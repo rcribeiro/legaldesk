@@ -1,0 +1,3 @@
+# No business logic in the database
+
+All business rules live in application code. PostgreSQL holds data, constraints, indexes and (where useful) read views — no triggers or stored procedures implementing business behaviour. This deliberately breaks with the Legacy Solution, where roughly 40% of billing logic (e.g. `SSJR.FAT_FATURAMENTO`, ~8.6K lines) and the whole SISJURI v11 ↔ LegalDesk integration live in PL/SQL. Keeping rules in code makes them testable, readable by AI agents, and avoids database lock-in. The legacy PL/SQL and Delphi code is treated as a specification to re-implement, not as code to translate.

@@ -1,0 +1,3 @@
+# User documentation lives with the code and is enforced by CI
+
+Every Feature has a Feature Guide: user docs in pt-BR, en and es, its Guided Tour definition, field help and screenshots. It is stored in the repo next to the Feature's code, and the docs site, in-app help, tours and the Help Assistant are all built from it. A pull request that changes a Feature must update its guide. CI fails when a Feature has no guide, a language is missing, or a tour targets a UI element that no longer exists. Screenshots are re-captured by Playwright on every release. We rejected a separate documentation tool or wiki maintained by people, because it always falls behind the product, and a Help Assistant answering from stale docs is worse than none.
