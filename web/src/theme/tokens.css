@@ -1,7 +1,9 @@
 /*
  * juriTIs DS Core tokens (ADR-0006), taken from the Figma library "juriTIs DS Core", page "tokens",
  * using the LIVE variable values (the "Docs" frames on that page are older in places, e.g. brand-base).
- * Do not tune by hand: change the Figma variable, then update this file to match.
+ * Where the DS fails WCAG 2.2 AA, this file wins and Figma should be updated to match:
+ *   foreground/secondary #73808C -> #66727D (4.04:1 -> 4.92:1 on white, 4.71:1 on background/secondary)
+ *   border/primary       #ABB3BA -> #878F97 (2.12:1 -> 3.28:1 on white; input borders need 3:1)
  *
  * Layer 1 (--ds-*): the DS variables, same names as Figma with "/" turned into "-".
  * Layer 2: shadcn/ui names mapped onto DS semantic tokens, so components never use primitives.
@@ -14,7 +16,7 @@
 :root {
   /* foreground */
   --ds-foreground-primary: #454d54;
-  --ds-foreground-secondary: #73808c;
+  --ds-foreground-secondary: #66727d; /* DS #73808C, darkened for AA */
   --ds-foreground-brand: #274059;
   --ds-foreground-light: #ffffff;
   --ds-foreground-emphasis: #0646ce;
@@ -40,7 +42,7 @@
   --ds-background-success-emphasis: #d9f2e4;
 
   /* border */
-  --ds-border-primary: #abb3ba;
+  --ds-border-primary: #878f97; /* DS #ABB3BA, darkened for AA */
   --ds-border-secondary: #e3e6e8;
   --ds-border-brand-base: #274059;
   --ds-border-brand-emphasis: #b8cde0;

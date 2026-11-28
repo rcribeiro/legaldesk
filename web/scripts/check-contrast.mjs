@@ -1,6 +1,6 @@
 // WCAG 2.2 AA contrast check for the theme tokens in src/theme/tokens.css (light :root and .dark).
 // Text pairs need 4.5:1, UI component boundaries (inputs, focus ring) need 3:1.
-// Runs in `npm run lint`. KNOWN_EXCEPTIONS lists juriTIs DS Core values that fail and are reported to the designer.
+// Runs in `npm run lint`.
 import { readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("../src/theme/tokens.css", import.meta.url), "utf8");
@@ -57,14 +57,8 @@ const PAIRS = [
   ["--primary", "--background", UI],
 ];
 
-const KNOWN_EXCEPTIONS = {
-  "light --muted-foreground/--background":
-    "DS foreground/secondary #73808C on white is 4.04:1; reported to the designer",
-  "light --muted-foreground/--card": "same as above",
-  "light --muted-foreground/--muted":
-    "DS foreground/secondary on background/secondary is 3.87:1; reported to the designer",
-  "light --input/--background": "DS border/primary #ABB3BA on white is 2.12:1; reported to the designer",
-};
+// Add an entry here only with a reason and an issue link; the goal is to keep this empty.
+const KNOWN_EXCEPTIONS = {};
 
 let failures = 0;
 let known = 0;
@@ -83,4 +77,6 @@ for (const [theme, vars] of Object.entries(themes)) {
   }
 }
 if (failures) process.exit(1);
-console.log(`Theme contrast: ${PAIRS.length} pairs per theme pass WCAG AA, except ${known} known DS exceptions above.`);
+console.log(
+  `Theme contrast: ${PAIRS.length} pairs per theme pass WCAG AA${known ? `, except ${known} known exceptions above` : ""}.`,
+);
