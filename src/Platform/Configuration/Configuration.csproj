@@ -5,6 +5,10 @@
     <RootNamespace>LegalDesk.Platform.Configuration</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Cel" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Configuration.Tests" />
     <ProjectReference Include="../Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
   </ItemGroup>

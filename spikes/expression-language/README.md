@@ -1,6 +1,6 @@
 # Expression-language spike: CEL vs JsonLogic
 
-Decision: **CEL**. See [ADR-0023](../../docs/adr/0023-cel-for-conditions-and-formulas.md). This folder keeps the evidence and the harness that becomes the shared conformance suite of `Configuration.Expressions`. It is not part of `LegalDesk.sln` or CI.
+Decision: **CEL**. See [ADR-0023](../../docs/adr/0023-cel-for-conditions-and-formulas.md). This folder keeps the evidence. The cases now live on as `tests/conformance/expressions.json`, run by both engines in `make test`. It is not part of `LegalDesk.sln` or CI.
 
 - `cases.json`: 28 cases taken from the Legacy Solution, using synthetic values only. The sources are:
   - SISJURI v11: tax formulas, import layouts, hourly-rate, success-fee and due-date rules;
