@@ -89,9 +89,9 @@ In month 2 a new firm runs its whole revenue cycle and legal core alone, guided 
 | Area | MVP — month 2 | Pilots — month 3 | Later |
 | --- | --- | --- | --- |
 | Master data | Clients, Matters, professionals, offices/companies, currencies, fee tables | Adjustments from the pilots' real use | — |
-| Legal | Dossiers with 6 standard Dossier Types (Cível, Trabalhista, Tributário, Consultivo, Contratos, Atos Societários), Lawsuits and Instances, parties, Deadlines on the Court Calendar, agenda, case events, Publications via LegalData + manual triage, Automation "case event creates deadline" | Claims, Provisions and monetary correction by official indices, contingency report, full Automation, AI Publication triage | More providers |
+| Legal | Dossiers with 6 standard Dossier Types (Cível, Trabalhista, Tributário, Consultivo, Contratos, Atos Societários), Lawsuits and Instances, parties, Deadlines on the Court Holiday Calendar, agenda, case events, Publications via LegalData + manual triage, Automation "case event creates deadline" | Claims, Provisions and monetary correction by official indices, contingency report, full Automation, AI Publication triage | More providers |
 | Time & expense | Timesheet, expenses, advances | Outlook add-in (before most Cutovers) | — |
-| Billing | Pre-invoice → Invoice → NFS-e Nacional (+ SP) → boleto/PIX → settlement; multi-payer, write-off, multi-currency, IBS/CBS | Parity Run passed on the pilots' data | Other municipalities on demand |
+| Billing | Pre-bill → Invoice → NFS-e Nacional (+ SP) → boleto/PIX → settlement; multi-payer, write-off, multi-currency, IBS/CBS | Parity Run passed on the pilots' data | Other municipalities on demand |
 | Finance | Basic receivables and payables, cash, bank reconciliation | DDA, CNAB for the pilots' banks | — |
 | Accounting | Export of entries to the firm's accounting system | — | SPED/EFD/REINF/DIRF, Controllership, management KPIs |
 | Other modules | — | As the pilots use them | Budget control, CRM, physical archive, document management, Protheus |
@@ -131,7 +131,7 @@ The Legal module is LegalDesk 12's most used and most configured area. Its flexi
 | Dossier Types | Runtime metadata defines fields, sections, child records, Layouts, rules and Automations per type, with profile variants; 6 editable standard types | MVP |
 | Configuration engine | Custom Fields, Custom Records, Layouts, choice lists and cascading lookups, field-level permissions, a safe expression language (CEL or JsonLogic, decided in a week-2 spike); versioned with history and rollback; edited in Tenant Admin. No SQL or code | Foundation (weeks 1–6) |
 | Automation | One engine: event → condition → actions. Actions: create a deadline or task tree; assign by round-robin, workload, responsibility, area, state, comarca or Client; notify; set a field; call a webhook. Execution log and loop protection | Basic in MVP; full before Wave 1 |
-| Court Calendar | National, state and municipal holidays, court recess (20 Dec–20 Jan), per-court suspensions maintained in the Console, office holidays; business-day or calendar-day counting per the law. Goes through the full Spec Factory | MVP; suspension feed by the pilots |
+| Court Holiday Calendar | National, state and municipal holidays, court recess (20 Dec–20 Jan), per-court suspensions maintained in the Console, office holidays; business-day or calendar-day counting per the law. Goes through the full Spec Factory | MVP; suspension feed by the pilots |
 | Claims and Provisions | Typed, versioned official indices (IPCA-E, INPC, Selic, TR, court tables) instead of formulas; auditable contingency report (CPC 25 / IAS 37); Parity Run against `LegalCalculator` | Pilots |
 | Publications | LegalData first, behind a provider interface; a standard mapping instead of XSL layouts | MVP |
 | Configuration migration | The Configuration Translator converts dictionary records (E/T/O/S), screen classes, `C_*` fields, `LDESK_CUSTOM` tables, preferences and profile rules. The Readiness Scan lists what can't be translated (`SIS_GATILHO` scripts, SQL restrictions, XSL layouts) for an explicit decision | Pilots |
@@ -177,7 +177,7 @@ Each Tenant moves in a single weekend Cutover, with the window cut to the Delta 
 | Weeks −6 to −1 | ≥ 3 full timed rehearsals on fresh copies | Last one: zero differences, < 50% of the window |
 | Weeks −2 to 0 | Sandbox with the customer's own data: training + user acceptance | Formal customer sign-off |
 | Friday 19:00 | Legacy read-only; Delta migration (per-row hash) | Delta ≤ 4 h |
-| Saturday | Automated reconciliation: counts, balance per Client, receivables aging, open Pre-invoices, accounting totals | Signed by the customer's finance lead |
+| Saturday | Automated reconciliation: counts, balance per Client, receivables aging, open Pre-bills, accounting totals | Signed by the customer's finance lead |
 | Sunday 18:00 | Go / no-go. No-go = legacy reopened Monday, untouched | Decision recorded |
 | Weeks +1 and +2 | Hypercare: dedicated channel, Tenant health in the Console | Tickets under control |
 | Day +30 | Legacy (read-only) archived | — |
@@ -263,7 +263,7 @@ All user help comes from one source per Feature, the Feature Guide, and CI keeps
 | Help Assistant level 1 | Answers from Feature Guides only, with deep links and a "show me" button that starts the tour. On by default (no Tenant data), small cheap model, included in the subscription | MVP |
 | Escalation | When it can't resolve, opens a support ticket with conversation, screen and error; support reviews unanswered questions weekly | MVP |
 | Help Assistant level 2 | Answers with Tenant data under the User's permissions, reusing the MCP tools; opt-in with LGPD consent; part of the AI add-on | After pilots |
-| In-product AI | Publication triage, time-entry wording, Pre-invoice review, natural-language search. Off by default, metered, sold as an add-on | From pilots |
+| In-product AI | Publication triage, time-entry wording, Pre-bill review, natural-language search. Off by default, metered, sold as an add-on | From pilots |
 
 **Automatic release notes.**
 1. Every PR links its Linear issue and carries a label (`feature`, `fix`, `breaking`, `internal`).
@@ -318,7 +318,7 @@ The SaaS is run through two consoles built in the repo, on infrastructure where 
     - plans and entitlements
     - feature flags and Release Rings (internal → pilots → early adopters → everyone)
     - per-Tenant health and Cutover tracking
-    - court suspensions for the Court Calendar
+    - court suspensions for the Court Holiday Calendar
     - time-limited support access, with the Tenant's consent
     - usage metering exported to billing: TOTVS for resold Tenants, Legal Desk for direct sales
     - on-premises fleet view: version, licence, heartbeat
@@ -343,7 +343,7 @@ Exception: each Tenant's data and configuration are runtime operations through T
 **Reliability, security and LGPD**
 
 - SaaS data in Brazil (`sa-east-1`); daily backup + point-in-time recovery, monthly restore test.
-- Availability 99.5% in year 1, 99.9% in year 2. Screens p95 < 300 ms; 1,000-line Pre-invoice < 5 s.
+- Availability 99.5% in year 1, 99.9% in year 2. Screens p95 < 300 ms; 1,000-line Pre-bill < 5 s.
 - Sizing: ~50 Tenants and 2,000 concurrent Users in year 1, ~300 Tenants in year 2, load-tested before the pilots.
 - Append-only audit trail per Tenant; encryption at rest and in transit; field-level encryption and field-level permissions for sensitive data; LGPD flows (consent, access, deletion, retention). Chain of DPAs: customer → TOTVS → Legal Desk for resold Tenants.
 - On-premises: monthly stable release, update tool with automatic rollback, last 2 versions supported; on-premises contract priced higher to encourage SaaS.
@@ -476,9 +476,9 @@ By the end of week 2 the golden module (Clients and Matters) runs end to end on 
 Canonical terms are defined in `GLOSSARY.md`, with terms to avoid:
 
 - **Products and parties:** LegalDesk / LegalDesk 2027, LegalDesk 12, SISJURI v11, Legacy Solution, Development Partner (Legal Desk), Tenant, Client, User
-- **Legal:** Matter, Dossier, Dossier Type, Lawsuit, Instance, Claim, Provision, Publication, Deadline, Court Calendar
+- **Legal:** Matter, Dossier, Dossier Type, Lawsuit, Instance, Claim, Provision, Publication, Deadline, Court Holiday Calendar
 - **Configuration:** Custom Field, Custom Record, Layout, Automation
-- **Billing and currency:** Pre-invoice, Invoice, Service Tax Invoice, Functional/Billing Currency, Exchange Rate
+- **Billing and currency:** Pre-bill, Invoice, Service Tax Invoice, Functional/Billing Currency, Exchange Rate
 - **Migration:** Cutover, Wave, Readiness Scan, Pre-load, Delta, Hypercare
 - **Spec Factory:** Spec, Capability, Acceptance Example, Rule Catalogue, Suspect, Intentional Divergence, Regulation Reference, Parity Run
 - **Assistance:** Feature, Feature Guide, Guided Tour, Help Assistant, Setup Checklist

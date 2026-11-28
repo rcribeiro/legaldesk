@@ -38,7 +38,7 @@ No customer data is included.
 **C. Queue (`LDESK.SIS_SYNC_FILA`)**
 - Columns: `acao` I/A/E, `tipo`, `origem` LD/SSJR, `id_cadastro`, `codigo1..4`, `situacao` P/C and `erro`.
 - `LDESK.SIS_PD_SYNC_FILA` dispatches by `tipo`:
-  - CLOBs of Case, Pre-invoice and Invoice;
+  - CLOBs of Case, Pre-bill and Invoice;
   - finance (expense, entries, quotation, receivables, collection);
   - billing tables;
   - case history and contracts;
@@ -68,7 +68,7 @@ No customer data is included.
 | SISJURI v11 → LegalDesk 12 only | Currency, language, office, legal group, category, Professional (plus current account and absences), practice area and subarea, billing type, originator type, e-billing tables, service table and items, expense type, holidays, countries, states and cities |
 | Both directions | Client, Person and address, payer, Supplier and address, Case (plus parties, contract, instalments, junction, parent case), plan of accounts, document type, company taxes, segment, return status, archive module, category HR/cost, business plan, preferences (`ssjr.cad_preferencia` ↔ `ldesk.sis_preferencia`, mapped one by one) |
 | SISJURI v11 → LegalDesk 12 (Users) | `ssjr.conf_usuario` → `ldesk.sis_usuario` plus default profiles (`LDESK.TBEIUD_REPLICAUSER_LDESK`) |
-| Transactional, same machinery | Time entries, expenses, tabulated charges, Pre-invoices, Invoices, receivables, entries, quotations, requisitions |
+| Transactional, same machinery | Time entries, expenses, tabulated charges, Pre-bills, Invoices, receivables, entries, quotations, requisitions |
 
 - With an external back-office (preference `LD_BACKOFFICE` = S, P or L), Client and Case come from it.
 - Synced fields are read-only in LegalDesk 12. Records that have become Definitive can no longer be edited there (`.ia/manual-cadastros/index.html` §9).
@@ -105,7 +105,7 @@ No customer data is included.
 - **Shared Person:** if a Person is used by other records, the sync creates a new `cad_pessoa` instead of updating the shared one (lines ~27940 and ~33392).
 - **Preference translations:** `UT` → `U`/`T`; cut-off 15 → `Q`/`M`; `PERIODO_CORTE_TOLERANCIA` is split on `/`.
 - **User sync** chooses the authentication provider from `TIPOAUTENTICACAOUSUARIOLEGALDESK` (AD or DB) and the default profiles from `LDESK_PERFIL_PAD_W`, `_O` and `_D`.
-- **State checks** in expense, time entry and Pre-invoice triggers, for example -20051 "Time Sheet já transferido".
+- **State checks** in expense, time entry and Pre-bill triggers, for example -20051 "Time Sheet já transferido".
 - **Suspect comparison** in `PD_ATUALIZACLIENTE`: the update's WHERE compares with `=` where `<>` looks intended.
 
 ## What this means for migration

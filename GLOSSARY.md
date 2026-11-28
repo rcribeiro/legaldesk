@@ -196,9 +196,9 @@ _Avoid_: Request, petição, demand
 The amount a **Client** must recognise in its books for the **Claims** it is likely to lose, per CPC 25 / IAS 37.
 _Avoid_: Contingência (unqualified), reserve, risk value
 
-**Court Calendar**:
+**Court Holiday Calendar**:
 The non-working days that count for a **Deadline**: national, state and municipal holidays, the court recess, suspensions decreed by each court, and the **Tenant**'s office holidays.
-_Avoid_: Feriados (unqualified), holiday table, business-day calendar
+_Avoid_: Court calendar (in US usage, a court's hearing schedule), Feriados (unqualified), holiday table, business-day calendar
 
 **Publication** (pt-BR: Publicação):
 A court gazette notice about a **Lawsuit**, imported from a publication supplier, that may start a **Deadline**.
@@ -210,12 +210,12 @@ _Avoid_: Due date (used for **Invoices**), task, compromisso (an agenda appointm
 
 ## Billing
 
-**Pre-invoice** (pt-BR: Pré-fatura):
+**Pre-bill** (pt-BR: Pré-fatura):
 The set of billable time, expenses and fees of one or more **Matters** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
-_Avoid_: Minuta, draft invoice, pro-forma
+_Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
 
 **Invoice** (pt-BR: Fatura):
-The amount a **Tenant** bills a **Client**, issued from an approved **Pre-invoice**, which becomes a receivable.
+The amount a **Tenant** bills a **Client**, issued from an approved **Pre-bill**, which becomes a receivable.
 _Avoid_: Bill, nota (a nota is the **Service Tax Invoice**)
 
 **Service Tax Invoice** (pt-BR: NFS-e):

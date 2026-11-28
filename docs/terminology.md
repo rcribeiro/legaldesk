@@ -1,0 +1,342 @@
+# LegalDesk terminology: pt-BR / en (North America) / es (South America)
+
+The wording for UI text, docs and Feature Guides in the three languages (ADR-0008). `GLOSSARY.md` defines the concepts; this file says how each language names them. Researched 2026-11-28; the Domain Expert reviews the pt-BR column. Input: `GLOSSARY.md` (55 defined terms; the 56th bold line is part of the Legacy Solution definition). Decisions on English canonical terms are in §5.
+
+**Legacy source keys** (all under `/mnt/e/Projetos/_trunk/LegalDesk/.ia/`):
+CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa, Timesheet, Tabelado), FIN = `manual-financeiro/index.html` (this is the Caixinha manual), GER = `manual-gerencial/index.html`, REG = `manual-regras/index.html`, RUL = `rules.md`, BKO = `BackOffice/*.md` (new pré-fatura), CFG = `configurador-tela/README.md`.
+`manual-telas/` and `manual-caixinha/` do not exist. The Caixinha content is in FIN.
+
+**Caution on the legacy manuals:** their running prose is in European Portuguese (*ecrã, utilizador, registo, contacto, telemóvel, partilhada, controlo*). Those words are **not** LegalDesk 12 vocabulary and must not reach pt-BR UI text. Only the quoted screen labels (field names, «values», buttons) count as evidence. Where the screen says *Usuário*, *Contato* or *Celular*, use those words.
+
+"—" in the pt-BR column means the term does not appear in the legacy screens (it is internal to the programme). The pt-BR shown there is a proposal.
+
+---
+
+## 1. Glossary terms
+
+### Product and programme (internal; mostly team and docs vocabulary)
+
+| English (canonical) | pt-BR | es (South America) | Notes |
+|---|---|---|---|
+| LegalDesk | LegalDesk | LegalDesk | Brand; never translate. |
+| SISJURI v11 | SISJURI v11 | SISJURI v11 | Brand. |
+| LegalDesk 12 | LegalDesk 12 | LegalDesk 12 | Brand. |
+| Development Partner | — Parceiro de desenvolvimento | Socio de desarrollo | es: avoid *partner* untranslated. *Socio* is fine here, but it clashes with the law-firm sense of *socio*; *Proveedor de desarrollo* is an alternative. |
+| Legacy Solution | — Solução legada | Solución heredada | es: *heredada* is the usual software term in LatAm. *Legada* is also understood. |
+| Pilot Customer | — Cliente piloto | Cliente piloto | |
+| Cutover | — Virada | Paso a producción (*cutover*) | pt-BR IT jargon *virada*. es: *cutover* is often kept in English in IT projects. |
+| Wave | — Onda | Ola | |
+| Readiness Scan | — Varredura de prontidão | Análisis de preparación | |
+| Pre-load | — Pré-carga | Precarga | |
+| Delta | — Delta | Delta | |
+| Hypercare | — Hypercare | Hypercare (soporte intensivo) | Kept in English in all three languages (common usage in TOTVS and SAP projects). |
+| Domain Expert | — Especialista de domínio | Experto de dominio | |
+| Spec | — Spec (especificação) | Especificación | |
+| Acceptance Example | — Exemplo de aceite | Ejemplo de aceptación | pt-BR *aceite* is the Brazilian IT usage, as in "critério de aceite". |
+| Capability | — Capacidade | Capacidad | BKO already says "chaves de capacidade". |
+| Rule Catalogue | Catálogo de regras (RUL calls them "Regras de Negócio") | Catálogo de reglas | en-US spelling is *Catalog*. See §5. |
+| Suspect | — Suspeita | Sospecha | Do not confuse with the client stage «Suspect» (CAD). |
+| Intentional Divergence | — Divergência intencional | Divergencia intencional | |
+| Regulation Reference | — Referência regulatória | Referencia normativa | es: *normativa* is the usual LatAm word for a body of rules. |
+| Parity Run | — Execução de paridade | Ejecución de paridad | |
+
+### Assistance
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Feature | Tela / funcionalidade (CAD: "tela") | Pantalla / funcionalidad | LD12 users say **tela** for what they open. Use *tela* in UI text and keep *Feature* as the internal term. |
+| Feature Guide | — Guia da tela | Guía de la pantalla | |
+| Guided Tour | — Tour guiado | Recorrido guiado | es: *tour guiado* is also common in SaaS. |
+| Help Assistant | — Assistente de ajuda | Asistente de ayuda | In LD12, *Assistente* means the step-by-step form wizard (CAD, Terminologia). Always write the full *Assistente de ajuda*. |
+| Setup Checklist | — Lista de configuração inicial | Lista de configuración inicial | |
+
+### Operations
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Tenant Admin | — Administração do escritório | Administración del estudio | |
+| Operations Console | — Console de operações | Consola de operaciones | es: *consola* (LatAm and Spain). |
+| Release Ring | — Anel de liberação | Anillo de lanzamiento | |
+
+### Parties and configuration
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Tenant | Escritório (LD12 internally calls it «Licença», CAD) | Estudio jurídico | User-facing text: **escritório** / **estudio**. es alternatives: *firma* (Colombia, Chile), *despacho* (Mexico and Spain; avoid), *bufete* (Spain; avoid). Inside the platform *Escritório* is also a field (a branch office), so use *escritório* for Tenant only in prose. |
+| Client | Cliente (CAD) | Cliente | |
+| User | Usuário (CAD «Usuário», "Configurações do Usuário") | Usuario | LD12 also has **Profissional**, a person on staff who need not be a User. Keep the distinction. |
+| Tenant Setting | Preferência (CAD "Preferência do sistema") | Preferencia / configuración | pt-BR UI can keep **Preferência**, which LD12 users know. The glossary avoids the word only in code. |
+| Custom Field | Campo customizado (seen once in the repo) / Campo adicional | Campo personalizado | es: *personalizado* is the standard. Avoid *customizado* in es. |
+| Custom Record | Tabela customizada (RUL, REG) | Registro personalizado / tabla personalizada | |
+| Layout | Configurador de Tela → "tela configurada" (CFG) | Diseño de pantalla | en: Salesforce's *page layout* is the familiar North American usage. |
+| Condition | Condição (REG; "Regras por Perfil") | Condición | |
+| Formula | Fórmula | Fórmula | |
+| Automation | — Automação (LD12 has *Gatilho* in RUL and *Workflow* via Fluig) | Automatización | North America: Clio calls these "automated workflows". |
+
+### Legal work
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Matter | Caso (CAD) | Asunto | **Asunto** is the South American legal-billing term (LemonSuite uses "asuntos"). Risk: pt-BR *Assunto* = Dossier. Bilingual staff must be warned. Alternatives: *causa*, *caso*. *Expediente* is not a billing unit. |
+| Dossier | Assunto / Assunto jurídico (REG, RUL) | Expediente | *Expediente* is the generic legal record or file (Argentina, Colombia, Peru, Uruguay). In Chile a court file is a *causa* or *rol*. Unverified by a product source. |
+| Dossier Type | Tipo de Assunto (CAD) | Tipo de expediente | |
+| Lawsuit | Processo (REG, RUL) | Proceso judicial | *Proceso* (Colombia's CGP, Peru, Uruguay's CGP); *juicio* (Chile, Argentina); *causa*. |
+| Instance | Desdobramento (REG, RUL) | Instancia / incidente | The Spanish *instancia* (primera/segunda instancia) is natural. See §5 for the English term. |
+| Claim | Pedido (RUL: Pedido with ValorProvavel/Possivel/Remoto) | Pretensión | *Pretensión* is the procedural term (Colombia CGP art. 82). *Reclamo* is too generic. |
+| Provision | Provisão (RUL: "valores de provisão") | Provisión | IAS 37 = NIC 37 in Spanish. Probability scale: provável / possível / remota → probable / posible / remota. en-US GAAP says *loss contingency accrual* (ASC 450). |
+| Court Holiday Calendar | Feriados (REG/RUL "Feriado"), plus suspensões | Calendario judicial / días inhábiles | es: court recess = *feria judicial* (Argentina, Uruguay), *vacancia judicial* (Colombia). Public holiday = *feriado* (Southern Cone, Peru), *festivo* (Colombia). See §5. |
+| Publication | Publicação (REG: "tombamento de publicações") | Publicación (Diario de Justicia) | Brazil-specific (Diário de Justiça). en and es keep a gloss. |
+| Deadline | Prazo (REG/RUL; shown on the agenda as a **Compromisso**) | Plazo / vencimiento | *Plazo* is the period. *Vencimiento* is also used for invoices, so prefer *plazo*. |
+
+### Billing and currency
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Pre-bill | Pré-fatura (ADV; screen "Revisão de Pré-Faturas") | Prefactura | Chile's LemonSuite uses *borrador* / *liquidación* ("Pre-liquidación"). *Prefactura* is generic and understood everywhere. North America says **pre-bill** (Aderant, BigHand) or **proforma** (Elite 3E). See §5. |
+| Invoice | Fatura (ADV, GER) | Factura | Clio says *bill*. MyCase, PracticePanther and most firms say *invoice*. Keep. |
+| Service Tax Invoice | NFS-e | NFS-e (factura electrónica de servicios brasileña) | Keep the code in every language. Never translate as *factura electrónica* alone, which in LatAm means each country's own scheme (AFIP/ARCA, SII, DIAN). |
+| Functional Currency | Moeda nacional (GER "Moeda Nacional") | Moneda funcional | en: ASC 830 / IAS 21 term. pt-BR UI: LD12 users know *Moeda Nacional*. |
+| Billing Currency | Moeda (do cliente/caso) (CAD "Moeda"); GER "Moeda Original" | Moneda de facturación | |
+| Exchange Rate | Cotação (GER, RUL "cotação") | Tipo de cambio | es: *tipo de cambio* (LatAm). *Cotización* is also used in Argentina. Keep **PTAX** untranslated. |
+
+---
+
+## 2. Everyday fields and operations (Clients, Matters, time and billing)
+
+Labels are quoted from the legacy screens. Brazil-specific identifiers keep their Brazilian names, with a gloss.
+
+### Client (Cliente) form, CAD
+
+| English | pt-BR (LD12 label) | es | Notes |
+|---|---|---|---|
+| Client type | Tipo (Física / Jurídica / Estrangeira) | Tipo de persona (humana o física / jurídica / extranjera) | en: Individual / Company / Foreign. es: Argentina says *persona humana* (CCyC); elsewhere *persona natural* (Colombia, Chile, Peru) or *física*. |
+| CNPJ / CPF | CNPJ/CPF | CNPJ/CPF | Gloss: Brazilian company and individual tax IDs. Do not equate them with RUT, CUIT, NIT or RUC. |
+| Legal name | Razão Social | Razón social | |
+| Trade name | Nome Fantasia | Nombre comercial | *Nombre de fantasía* in Argentina, Chile and Uruguay. en: "DBA". |
+| State / municipal registration | Inscrição Estadual / Inscrição Municipal | Inscripción Estadual / Municipal (IE/IM) | Brazil-only. Gloss: state (ICMS) and municipal (ISS) taxpayer numbers. |
+| Code | Código | Código | |
+| Existing relationship? | Relacionamento Já Existente? | ¿Relación existente? | en: "Existing contact?" |
+| Responsible attorney | Profissional Responsável | Abogado responsable / socio responsable | en: Clio "Responsible Attorney". Large firms say "Billing partner". LD12 only allows partners or reviewers here. |
+| Client stage | Tipo de Cliente (Suspect / Prospect / Efetivo) | Etapa (sospechoso / prospecto / cliente activo) | en: Lead / Prospect / Active client. Do not copy the legacy word *Suspect*. |
+| Status | Situação (Em Andamento / Encerrado) | Estado (vigente / cerrado) | en: Active / Closed. |
+| Record status | Situação do Cadastro (Provisório / Definitivo) | Estado del registro (provisorio / definitivo) | en: Provisional / Confirmed. Do not use *Draft*, which belongs to bills. es: *provisorio* (Southern Cone) or *provisional*. |
+| Opening date | Data de Abertura | Fecha de apertura | en: Open date (Clio `open_date`). |
+| Closing date | Data do Encerramento | Fecha de cierre | en: Close date. |
+| Firm's own client? | Cliente do Escritório? | ¿Cliente interno? | en: "Internal (firm) client". |
+| Uses e-billing? | Utiliza e-Billing? | ¿Usa facturación electrónica LEDES? | en: e-billing (LEDES/UTBMS). In es, plain *e-billing* reads as tax e-invoicing, so name LEDES. |
+| Corporate group | Grupo de Empresas | Grupo económico | en: Corporate family / client group. |
+| Payor only | Somente Pagador | Solo pagador | en: Elite 3E's term is *payor*. |
+| Payor | Pagador / Cliente Pagador | Pagador | en: *Payor*. The spelling *payer* also appears. |
+| Primary payor | Pagador — Principal | Pagador principal | |
+| Rate table | Tabela de Honorários | Tarifario / tabla de tarifas | LemonSuite: "tarifario". |
+| Service price list | Tabela de Serviços | Tabla de servicios | en: "flat-fee schedule". |
+| Currency | Moeda | Moneda | |
+| Report language | Idioma do Relatório | Idioma del informe | |
+| Billing letter language | Idioma da Carta de Cobrança | Idioma de la carta de cobro | |
+| Billing cover letter | Carta de Cobrança | Carta de cobro | LemonSuite: "carta de cobro". |
+| Payment method | Forma de Pagamento | Forma de pago | |
+| Bank account | Conta Corrente | Cuenta bancaria | es: *cuenta corriente* is also the name of a bank account type in LatAm; acceptable. |
+| Collections contact | Profissional de Cobrança | Responsable de cobranza | es: *cobranza* (LatAm). *Cobro* is the act of charging. |
+| Default discount | Desconto Padrão | Descuento predeterminado | |
+| Billing cycle | Tipo de Fechamento | Ciclo de facturación | |
+| Gross-up | Tipo / Percentual de Gross-up | Gross-up (tipo / porcentaje) | Kept in English in all three. |
+| Payment installments require approval | Requer Aprovação de Parcelas | Cuotas requieren aprobación | |
+| Itemize expenses | Imprimir Despesas Discriminadas | Detallar gastos | |
+| E-mail invoices | Enviar Faturas por E-mail | Enviar facturas por correo electrónico | |
+| Accept new matters | Novos Casos | Acepta nuevos asuntos | |
+| Due date rule | Definir Vencimento Por; Dias de Vencimento no Mês/na Semana; Dias Após a Emissão; Apenas Dias Úteis | Vencimiento por; días del mes/de la semana; días desde la emisión; solo días hábiles | en: Payment terms (Net 30); "business days only". |
+| Contacts | Contatos | Contactos | pt-BR **Contato**, not *contacto*. |
+| Address fields | Endereço; CEP; Logradouro; Número; Complemento; Bairro; Cidade; Estado; País | Dirección; código postal; calle; número; piso/depto; barrio; ciudad; provincia / departamento / región; país | en: ZIP code / Postal code (Canada), State/Province. es: the subdivision name differs by country. |
+| Mobile phone | Celular | Celular | Not *telemóvel*. es-AR/CL/CO/PE: *celular*. |
+| Notes | Observação / Observações | Observaciones | en: Notes. |
+| Origination credit | Participações; Tipo de Originação | Participación; tipo de originación | en: "Originating attorney" / "origination credit". |
+| Credit start / end date | Data Inicial / Data Final | Fecha de inicio / fin | |
+
+### Matter (Caso) form, CAD
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Matter description | Assunto (title of the Caso) | Descripción del asunto | LD12 labels the Caso's title *Assunto*. Rename it in the new UI (e.g. *Título*), because *Assunto* is the Dossier. |
+| Matter number | Código do Caso | Número de asunto | en: Clio "Matter number" (`display_number`). |
+| Practice area | Área Jurídica | Área de práctica | en: Clio `practice_area`. |
+| Practice sub-area | Subárea Jurídica | Subárea | |
+| Office | Escritório | Oficina / sede | |
+| Requested by | Solicitante | Solicitante | |
+| Responsible attorney | Responsável | Abogado responsable | |
+| Billing reviewer | Revisor do Caso | Revisor | en: "Billing attorney" / "pre-bill reviewer". |
+| Discount % | Percentual Desconto | Porcentaje de descuento | |
+| Entry language | Idioma do Lançamento | Idioma de los registros | |
+| Contingency / success fee | Êxito; condição de êxito | Honorarios de éxito / pacto de cuota litis | en: *contingency fee* (percentage of recovery). Brazilian *êxito* can be a fixed bonus; say "success fee" when it is not a percentage. |
+| Block time / expense / flat-fee entries | Bloqueia Timesheet / Despesa / Tabelado | Bloquear horas / gastos / servicios | |
+| Matter status | Situação do Caso (Andamento / Encerrado) | Estado (en curso / cerrado) | en: Open / Closed (Clio adds Pending). |
+| Reopen date | Data de Reabertura | Fecha de reapertura | |
+| Closing / reopening reason | Motivo Encerramento / Motivo Reabertura | Motivo de cierre / de reapertura | |
+| Active record | Cadastro Ativo | Activo | |
+| Confidential | Confidencial | Confidencial | |
+| Bill expenses / flat fees | Cobrar Despesas / Cobrar Tabelado | Facturar gastos / servicios | |
+| Umbrella matter | O caso é um contrato? | ¿Es un asunto contrato marco? | en: "Master matter". es: *contrato marco* (LatAm). |
+| Favorite matters | Casos Favoritos | Asuntos favoritos | |
+
+### Time, expenses and flat-fee services, ADV
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Time entry | Lançamento de timesheet | Registro de horas | LemonSuite: "registro de horas", "trabajos". Argentina: *carga de horas*. |
+| Timesheet | Timesheet | Hoja de tiempo / registro de horas | pt-BR users say *timesheet*. Keep it. |
+| Date | Data | Fecha | |
+| Time worked | Tempo (in UTs or hh:mm) | Tiempo trabajado | *UT* (unidade de tempo) → en "billing increment" (e.g. 0.1 h), es "unidad de tiempo". |
+| Activity type | Tipo Atividade | Tipo de actividad | en: UTBMS activity code. |
+| Narrative | Descrição | Descripción | en: "narrative" is the billing term for the text the client sees. |
+| Internal note | Observação | Nota interna | |
+| Billable | Cobrável | Facturable | |
+| Reviewed time | Tempo Revisado | Tiempo revisado | en: "adjusted time". |
+| Reviewed | Revisado | Revisado | |
+| Review status | Revisão (Pendente / Aprovado / Recusado) | Revisión (pendiente / aprobado / rechazado) | |
+| Billing status | Situação (Pendente / Faturada / Write-off) | Estado (pendiente / facturado / castigado) | en: Unbilled / Billed / Written off. |
+| After-hours | Horário Especial? | Fuera de horario | |
+| Rejection reason | Motivo Reprovação | Motivo de rechazo | |
+| Professional's justification | Justificativa do Profissional; JUSTIFICAR | Justificación | |
+| Timer | Cronômetro | Cronómetro | en: Timer. |
+| Copy / replicate entry | Replicar; Copiado? | Replicar / duplicar | en: Duplicate. |
+| Phase / Task / Activity (e-billing) | Fase / Tarefa / Atividade (E-billing) | Fase / tarea / actividad (LEDES) | UTBMS codes. |
+| Expense | Despesa (Cliente / Escritório) | Gasto (de cliente / del estudio) | en: Client cost (disbursement) / Firm expense. |
+| Expense type | Tipo de Despesa | Tipo de gasto | |
+| Mileage / route | Quilometragem / Localidade / Ida e Volta | Kilometraje / trayecto / ida y vuelta | en: mileage (miles in the US). |
+| Expense classification | Classificação de Despesa | Clasificación contable del gasto | en: GL expense category. |
+| Cost center / practice group | Grupo Jurídico; Centro de Custo | Centro de costos; grupo de práctica | en: "Practice group" / "cost center". es: *centro de costos* (LatAm). |
+| Budget project / item | Projeto / Finalidade; Item | Proyecto presupuestario; ítem | |
+| Expense status | Situação (Pendente / Aprovada / Cancelada) | Estado (pendiente / aprobado / anulado) | |
+| Flat-fee service entry | Tabelado; Serviço; Quantidade; Concluído?; Data de Conclusão | Servicio tarifado; servicio; cantidad; ¿concluido?; fecha de conclusión | en: flat-fee activity (Clio "flat rate"). |
+| Calendar appointment | Compromisso (agenda) | Evento de agenda | en: Calendar event. A Deadline is a kind of Compromisso in LD12. |
+
+### Billing, finance and Caixinha (ADV, BKO, GER, FIN)
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Pre-bill review | Revisão de Pré-Faturas | Revisión de prefacturas | |
+| Generate pre-invoice | Emitir (pré-fatura) | Generar prefactura | BKO uses *emitir* for both pré-fatura and fatura. In en, *issue* applies only to invoices. |
+| Pre-bill statuses | Em revisão (P), Revisada (R), Em ajuste (AF), Encaminhada (EF/EM), Faturada (FT), Cancelada (C) | En revisión, revisada, en ajuste, enviada a facturar, facturada, anulada | en: In review, Reviewed, Returned for changes, Ready to bill, Billed, Canceled (US spelling, one *l*). |
+| Draft invoice | Minuta (status EM/ME in BKO) | Borrador | The glossary avoids *Minuta* for Pre-bill, but LD12 has a distinct "emitir minuta" step. The Domain Expert should name it. |
+| Forward / recall / return to review | Encaminhar / Recolher / Retornar à revisão | Enviar / retirar / devolver a revisión | |
+| Request changes | Solicitar ajuste | Solicitar ajuste | |
+| Mark reviewed / zero out | Marcar revisado / Zerar | Marcar como revisado / poner en cero | en: "Mark as reviewed" / "No charge". |
+| Transfer entry | Transferir | Transferir | en: "Transfer to another matter". |
+| Write-off | W.O. / WO (baixa de lançamento) | Castigo (write-off) | en: *write-down* before billing and *write-off* after (Clio). LD12 WO is on unbilled entries, so en = "write-down" or "write-off (unbilled)". es: *castigo* is the accounting term in Chile and Colombia, and LatAm firms often keep *write-off*. Unverified in a South American product. |
+| Issue invoice | Emitir fatura | Emitir factura | |
+| Fixed fee installment | Honorário Fixo; Parcela Fixa | Honorario fijo; cuota | en: Flat fee / fixed fee installment. LemonSuite: "Flat fee", "Hitos". |
+| Additional fee | Adicional | Adicional | |
+| Accounts receivable | Contas a Receber; Recebimento | Cuentas por cobrar; cobro recibido | en: A/R; Payment received. |
+| Client advance | Adiantamento | Anticipo | en: Advance payment / retainer. Brazil has no IOLTA, so do not call it "trust" unless real trust accounting is built. |
+| Unbilled (to be billed) | A Faturar; Total A Faturar | Por facturar | en: WIP / Unbilled. |
+| Realization metrics | Receita bruta / líquida; Margem de contribuição; Lucro | Ingreso bruto / neto; margen de contribución; utilidad | es: *utilidad* (LatAm) or *ganancia*. |
+| Matter financial position | Posição Financeira do Caso | Situación financiera del asunto | en: "Matter financial summary". |
+| Period close | Fechamento de Período | Cierre de período | |
+| Petty cash advance | Caixinha; Solicitação / Aprovação de Caixinha; Liberar | Caja chica; solicitud / aprobación; liberar | en: Cash advance; Release funds. |
+| Expense report | Prestação de Contas | Rendición de gastos / de cuentas | |
+| Withheld taxes | ISS, IRRF, PIS/COFINS/CSLL | ISS, IRRF, PIS/COFINS/CSLL | Brazilian tax codes, kept with a gloss (e.g. "ISS – Brazilian municipal service tax"). |
+
+### Legal-work fields (REG, RUL)
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Party | Envolvido | Parte / interviniente | |
+| Plaintiff / defendant side | Polo ativo / Polo passivo | Parte actora / demandada | |
+| Opposing party | Parte contrária | Contraparte | |
+| Docket entry | Andamento | Movimiento procesal / actuación | Argentina "movimientos" (SHAP); Colombia "actuación". |
+| Court number | Número do processo (CNJ) | Número de proceso / de expediente | en: "Docket number" (avoids *case*). |
+| Court / judicial district | Vara / Comarca / Foro | Juzgado / circunscripción o distrito judicial | |
+| Amount in controversy | Valor da causa | Cuantía | |
+| Outcome assessment | Prognóstico (Provável / Possível / Remoto) | Pronóstico (probable / posible / remoto) | en: Likelihood of loss (probable / reasonably possible / remote, ASC 450). |
+| Monetary correction | Correção monetária | Actualización monetaria / indexación / reajuste | Chile *reajuste*, Colombia *indexación*. |
+| Correspondent counsel | Correspondente | Abogado corresponsal | en: Local counsel. |
+| Conflict check | Conflito de interesse (Oportunidade) | Verificación de conflictos | |
+| Intake / opportunity | Oportunidade | Oportunidad | en: Matter intake / lead. |
+| Task | Tarefa | Tarea | |
+| Holiday | Feriado | Feriado (festivo in Colombia) | |
+
+### Common actions (all screens)
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| New | Novo | Nuevo | |
+| Save | Salvar (LD12 prose also says *gravar*) | Guardar | Use *Salvar* on buttons. es: *guardar* (not *salvar*). |
+| Cancel | Cancelar | Cancelar | |
+| Edit | Editar | Editar | |
+| View details | Detalhe / Visualizar | Ver detalle | |
+| Delete | Excluir | Eliminar | Physical removal only. *Borrar* is too casual. |
+| Deactivate / reactivate | Inativar / Ativar | Desactivar / activar | Not the same as Close (CAD §4). |
+| Close | Encerrar | Cerrar | Blocks new entries. |
+| Reopen | Reabrir | Reabrir | |
+| Approve / reject | Aprovar / Reprovar (Recusar on timesheet) | Aprobar / rechazar | Pick *Reprovar* for both in the new UI. |
+| Review | Revisar | Revisar | |
+| Search / filter | Pesquisar / Filtrar | Buscar / filtrar | |
+| Export to Excel | Exportar | Exportar | |
+| Attach | Anexo | Adjunto | |
+| Copy | Copiar | Copiar | |
+| Release | Liberar | Liberar | |
+| Generate report | Gerar Relatório | Generar informe | es: *informe* (Southern Cone, Peru); *reporte* (Colombia; widely understood). |
+
+---
+
+## 3. Conventions
+
+**Capitalization**
+- **pt-BR and es:** sentence case for every label, button, title and menu item ("Data de abertura", "Fecha de apertura"). LD12 uses Title Case ("Data do Encerramento"). Do not carry that over. Sentence case is the common convention in current Brazilian and Latin American SaaS; this was not checked against the Microsoft guides. Proper names, acronyms (CNPJ, NFS-e, PTAX) and the product name keep their capitals. Spanish never capitalizes months or weekdays.
+- **en-US:** sentence case for labels, buttons and messages ("Open date", "Save draft"). Title case for page and module titles is acceptable, but use one rule consistently. Glossary terms are not capitalized in UI text ("matter", not "Matter").
+
+**Address**
+- **pt-BR: *você*.** Universal in Brazilian SaaS. Prefer impersonal or imperative phrasing ("Informe o CNPJ"). Never *tu* or *o senhor*.
+- **en: "you".** Use the imperative ("Enter the tax ID").
+- **es: *tú*, in neutral Latin American form**, with no voseo (*seleccionás*) and no Spanish *vosotros*. LemonSuite, the leading South American legal-billing SaaS, writes in *tú* ("te diriges… seleccionas"). Microsoft's neutral and Mexico Spanish style guides cover tú/usted per product, but the rule was **not verified** for this report. *Usted* remains the conservative choice for formal business letters. Recommendation: *tú* in UI, *usted* in generated client-facing documents such as cartas de cobro.
+
+**Formats** (checked with ICU `Intl` in Node)
+
+| | Date | Number | Time | Currency |
+|---|---|---|---|---|
+| pt-BR | 28/11/2026 | 1.234.567,89 | 14:30 | R$ 1.234,56 |
+| en-US | 11/28/2026 | 1,234,567.89 | 2:30 PM | $1,234.56 (write BRL amounts as R$ or "BRL 1,234.56") |
+| en-CA | 2026-11-28 | 1,234,567.89 | 2:30 p.m. | |
+| es-419 | 28/11/2026 | **1,234,567.89** | 2:30 p.m. | |
+| es-AR / es-CO / es-UY | 28/11/2026 | 1.234.567,89 | | |
+| es-CL | **28-11-2026** | 1.234.567,89 | | |
+| es-PE | 28/11/2026 | 1,234,567.89 | | |
+
+Most South American countries use a decimal comma, but CLDR's `es-419` uses a decimal point. Do not hard-code `es-419` for numbers. Format with the user's country locale (es-AR, es-CL, es-CO, es-PE…), and default to es-AR-style comma decimals when the locale is unknown. `es-419` remains the translation locale. Prefer 24-hour time in pt-BR and es.
+
+---
+
+## 4. Sources
+
+**Legacy (pt-BR):** the files listed at the top, read 2026-11-28.
+
+**English**
+- Clio Matters API (fields `responsible_attorney`, `originating_attorney`, `practice_area`, `status` open/pending/closed, `display_number`, custom fields): https://docs.developers.clio.com/guides/clio-manage/matters/
+- Clio, write-down vs write-off: https://www.clio.com/blog/law-firm-write-downs/ ; write-offs and credit notes: https://help.clio.com/hc/en-us/articles/9285299888539
+- Clio custom fields: https://help.clio.com/hc/en-au/articles/9285496802331 ; billing manager (draft, approval): https://www.clio.com/roles/billing-manager/
+- Aderant prebill: https://www.aderant.com/blog/friday-feature-paperless-billing-inbox/ ; BigHand PrebillManager: https://www.bighand.com/en-au/our-solutions/prebillmanager/
+- Elite 3E Proforma: https://legal.thomsonreuters.com/en/products/3e/proforma ; https://legal.thomsonreuters.com/blog/streamline-the-proforma-process-to-maximize-lawyers-billable-time/
+- Trust and IOLTA (Rule 1.15 "Safekeeping Property"): https://www.calbar.ca.gov/index%2Ephp/legal-professionals/maintaining-compliance/client-trust-accounting-iolta/client-trust-account-guidelines-attorneys ; https://iardc.org/Files/ClientTrustAccountHandbook.pdf
+- Deadline rolling for weekends and court holidays: https://lawtoolbox.freshdesk.com/support/solutions/articles/16000132316-faq-rolling-rules-for-weekends-and-holidays ; https://www.typelaw.com/?p=3403
+- ASC 450 (probable / reasonably possible / remote): https://dart.deloitte.com/USDART/home/codification/liabilities/asc450-10/deloitte-s-roadmap-contingencies-loss-recoveries/chapter-2-loss-contingencies-commitments/2-1-overview
+
+**Spanish**
+- LemonSuite help center (Chile): "asuntos", "formas de cobro", "tarifario", "Socio", tú form: https://intercom.help/ls-enterprise/es/articles/12953888-formas-de-cobro-en-lemonsuite-enterprise ; billing stages *Borrador*, *Pendiente de facturar*, "registro de horas", "trabajos": https://intercom.help/lemonsuite/es/articles/11486266-como-es-el-proceso-de-liquidacion-en-lemonsuite
+- Argentine practice software ("asuntos", "causa", "movimientos procesales"): https://aldiaargentina.microjuris.com/2019/06/06/herramienta-recomendada-soft-class-para-abogados/
+- NIC 37 in Spanish (provisiones; probable / posible / remota): https://www.ifrs.org/content/dam/ifrs/publications/html-standards/spanish/2025/issued/ias37.html ; Uruguay: https://www.gub.uy/ministerio-economia-finanzas/institucional/normativa/norma-internacional-contabilidad-n-37-nic-37
+- Cuota litis: Chile https://www.diarioconstitucional.cl/2024/05/07/honorarios-de-abogado-en-base-a-cuota-litis-debe-ser-pactado-claramente-entre-las-partes-resuelve-la-corte-suprema/ ; Córdoba (Argentina) https://www.rentascordoba.gob.ar/cms/wp-content/uploads/2025/05/ley_n°_11042_–_modifica_co-Codigo-Arancelario-para-Abogados-y-Procuradores.pdf
+- Feria judicial and días hábiles: Uruguay CGP https://impo.com.uy/bases/codigo-general-proceso/15982-1988/94 ; Argentina https://www.lanacion.com.ar/sociedad/cuando-es-la-feria-judicial-de-invierno-2025-nid08072025/ ; DPEJ "día feriado" https://dpej.rae.es/lema/d%C3%ADa-feriado
+- Pretensiones (Colombia CGP art. 82): https://procesal.uexternado.edu.co/codigo-general/articulo-82-requisitos-de-la-demanda/
+- Microsoft localization style guides (Spanish neutral, Mexico; Brazilian Portuguese): https://download.microsoft.com/download/4/3/1/431d9836-40dc-4f2b-aafc-def5c7b5d0f3/spa-neu-StyleGuide.pdf ; https://download.microsoft.com/download/8/e/3/8e349e32-9eb9-4b63-9909-7586b94a24dd/por-bra-StyleGuide.pdf
+
+**Not verified by a source:** *expediente* for Dossier; *castigo* for write-off in a South American legal product; *nombre comercial* vs *nombre de fantasía* by country; *verificación de conflictos*; the exact tú/usted rule in Microsoft's guides. The Domain Expert or a South American reviewer should confirm these.
+
+---
+
+## 5. Decisions on English canonical terms (2026-11-28)
+
+1. **Pre-invoice → Pre-bill: adopted.** North American law-firm finance says *prebill* or *pre-bill* (Aderant, BigHand PrebillManager, "pre-bill review") or *proforma* (Elite 3E). "Pre-invoice" was a calque of *Pré-fatura*; the glossary now lists it under _Avoid_.
+2. **Court Calendar → Court Holiday Calendar: adopted.** In US usage a "court calendar" is a court's schedule of hearings. Deadline tools speak of *court holidays* and *non-court days* (LawToolBox, TypeLaw).
+3. **Instance: open, for the Domain Expert.** "Instance" for an appeal is a civil-law calque, and in software it also means a running deployment. Candidates: **Proceeding** or **Related Proceeding**.
+4. **Rule Catalogue: kept.** The repository's documentation uses British spelling throughout. English UI text follows US spelling ("catalog", "behavior").
+
+No change for **Matter, Client, Invoice, Deadline, Custom Field, Provision** (US GAAP synonym: *loss contingency accrual*), **Functional/Billing Currency** or **Exchange Rate**. These already match North American usage.

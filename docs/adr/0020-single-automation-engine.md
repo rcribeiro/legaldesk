@@ -20,5 +20,5 @@ Every run is logged, and loop protection is built in. We rejected keeping a gene
 
 ## Consequences
 
-- Deadlines are counted against a Court Calendar (national, state and municipal holidays, the court recess, per-court suspensions, office holidays), not office holidays alone.
+- Deadlines are counted against a Court Holiday Calendar (national, state and municipal holidays, the court recess, per-court suspensions, office holidays), not office holidays alone.
 - Deadline counting goes through the full Spec Factory, because a wrong deadline is malpractice.
