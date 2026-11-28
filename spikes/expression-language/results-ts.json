@@ -1,0 +1,348 @@
+{
+  "rows": [
+    {
+      "id": "sj-tax-base",
+      "expected": 65,
+      "cel": {
+        "value": 65,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 65,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-tax-cents",
+      "expected": 57.40704,
+      "cel": {
+        "value": 57.40704000000001,
+        "verdict": "FAIL"
+      },
+      "jsonlogic": {
+        "value": 57.40704000000001,
+        "verdict": "FAIL"
+      }
+    },
+    {
+      "id": "money-sum-exact",
+      "expected": true,
+      "cel": {
+        "value": false,
+        "verdict": "FAIL"
+      },
+      "jsonlogic": {
+        "value": false,
+        "verdict": "FAIL"
+      }
+    },
+    {
+      "id": "round-half-up",
+      "expected": 1.01,
+      "cel": {
+        "value": 1.01,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 1.01,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "round-abnt",
+      "expected": 2.34,
+      "cel": {
+        "value": 2.34,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 2.34,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-min-retention",
+      "expected": 0,
+      "cel": {
+        "value": 0,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 0,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-hourly-rate-percent",
+      "expected": 550,
+      "cel": {
+        "value": 550,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 550,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-success-fee-tier",
+      "expected": 10,
+      "cel": {
+        "value": 10,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 10,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-layout-in",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-layout-substring",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "sj-due-date-business-days",
+      "expected": "2026-12-31",
+      "cel": {
+        "value": "2026-12-31",
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": "2026-12-31",
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "layout-show-field",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "permission-own-matter",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "required-when-closed",
+      "expected": false,
+      "cel": {
+        "value": false,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": false,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "date-compare",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "list-exists",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "missing-field-is-error",
+      "expected": {
+        "error": true
+      },
+      "cel": {
+        "error": "field not found: stauts",
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": false,
+        "verdict": "FAIL"
+      }
+    },
+    {
+      "id": "type-mismatch-is-error",
+      "expected": {
+        "error": true
+      },
+      "cel": {
+        "error": "found no matching overload for '_>_' applied to '(string, int)'",
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "FAIL"
+      }
+    },
+    {
+      "id": "ld-restriction-own",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-trigger-changed",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-trigger-doubled",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-required-if-list",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-readonly-regex",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-contains-ci",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-formula-index",
+      "expected": 10462,
+      "cel": {
+        "value": 10462,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 10462,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "ld-formula-months",
+      "expected": 10500,
+      "cel": {
+        "value": 10500,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 10500,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "money-rounded-tax",
+      "expected": 57.41,
+      "cel": {
+        "value": 57.41,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": 57.41,
+        "verdict": "pass"
+      }
+    },
+    {
+      "id": "money-rounded-sum",
+      "expected": true,
+      "cel": {
+        "value": true,
+        "verdict": "pass"
+      },
+      "jsonlogic": {
+        "value": true,
+        "verdict": "pass"
+      }
+    }
+  ],
+  "speed": {
+    "celNs": 1293.611305,
+    "jlNs": 21.074130000000086
+  }
+}
