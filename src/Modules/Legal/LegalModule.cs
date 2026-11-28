@@ -1,11 +1,13 @@
 using LegalDesk.Modules.Legal.Api;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Modules.Legal.Preload;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,6 +29,21 @@ public static class LegalModule
         services.AddScoped<ClientService>();
         services.AddScoped<MatterService>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
+
+        // CNPJ lookup (ADR-0027): CompanyRegistry:Enabled / CompanyRegistry:BaseUrl.
+        services.AddMemoryCache();
+        services.AddSingleton(sp =>
+        {
+            var options = new CompanyRegistryOptions();
+            sp.GetRequiredService<IConfiguration>().GetSection("CompanyRegistry").Bind(options);
+            return options;
+        });
+        services.AddHttpClient<ICompanyRegistry, BrasilApiCompanyRegistry>((sp, http) =>
+        {
+            http.BaseAddress = new Uri(sp.GetRequiredService<CompanyRegistryOptions>().BaseUrl);
+            http.Timeout = TimeSpan.FromSeconds(5);
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("LegalDesk/2027"); // a generic client name, no customer data
+        });
         return services;
     }
 

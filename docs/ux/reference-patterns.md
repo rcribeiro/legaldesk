@@ -39,7 +39,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 | Conta Azul | Source | We do |
 |---|---|---|
 | "Novo cadastro" with **Tipo de pessoa first**, then the document (CPF/CNPJ) and the name; fields adapt to the type | HC/115007916448 (screenshot) | Already so (our default Layout). PJ-only fields can be hidden with Conditions |
-| **"Buscar dados"** next to the CNPJ, filling data from the Receita; two failure messages (not found → fill by hand; service unavailable → try later) | HC/115007916448 | **Wanted, needs a decision on the data source** (below). Not built yet |
+| **"Buscar dados"** next to the CNPJ, filling data from the Receita; two failure messages (not found → fill by hand; service unavailable → try later) | HC/115007916448 | **Done** (ADR-0027): "Buscar dados" next to the CNPJ for companies |
 | (?) help icon next to labels | HC/115007916448 (screenshot) | Field help **stays visible under the field** (better for accessibility, and it is the Feature Guide's field help, ADR-0013) |
 | Duplicate CPF/CNPJ: a warning, and the user decides | HC/115007916448 | **Intentional difference:** a Person is unique by tax ID in our model (ADR-0024), so the duplicate is refused, **with a one-click "use the existing person" (branch) action** instead of a dead end |
 | Few required fields, with an inline "Campo obrigatório" | HC/115007916448 | Required fields are marked and messages appear inline (done) |
@@ -96,10 +96,5 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 - Generic errors.
 - A global search that finds menus but not records. Ours (a command palette, P3) will find Clients and Matters by number and name.
 
-## Open decision: CNPJ "Buscar dados"
-Filling company data from the CNPJ needs a source of Receita Federal registration data:
-- a public API such as BrasilAPI (MIT-licensed, free, no SLA);
-- a paid provider with an SLA;
-- Receita's own services.
-
-The server would call it (company data is public, so this is no LGPD issue for legal entities), with a timeout and the two failure messages above. To decide: the provider, its rate limits, and whether on-premises installs may call out to the internet.
+## CNPJ "Buscar dados" (decided 2026-11-28)
+Built with **BrasilAPI**, and allowed on-premises as well: see ADR-0027. The server calls it, uses company fields only, times out after 5 seconds, and shows two distinct failure messages, as in Conta Azul.
