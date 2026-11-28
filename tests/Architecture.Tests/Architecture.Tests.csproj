@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Architecture.Tests</AssemblyName>
+    <RootNamespace>LegalDesk.Architecture.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Brings every module assembly into the output folder, so their references can be inspected. -->
+    <ProjectReference Include="../../src/Host.Api/Host.Api.csproj" />
+  </ItemGroup>
+</Project>

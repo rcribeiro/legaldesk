@@ -1,4 +1,3 @@
-using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;

@@ -1,5 +1,5 @@
-using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
