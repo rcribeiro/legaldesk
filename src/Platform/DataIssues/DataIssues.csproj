@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Data Issues: records migrated with imperfect legacy data, owned and resolved by the Tenant (ADR-0028). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.DataIssues</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.DataIssues</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataIssues.Contracts/DataIssues.Contracts.csproj" />
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,12 +2,13 @@ using System.Globalization;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>Matters and their Payors (docs/specs/clients-and-matters.md, ADR-0024).</summary>
-internal sealed class MatterService(LegalDbContext db, IRecordValidator records, LegalClock clock)
+internal sealed class MatterService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues)
 {
     public async Task<MatterPage> ListAsync(MatterQuery q, CancellationToken ct)
     {
@@ -122,6 +123,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         {
             return Outcome<Matter>.Conflict();
         }
+        await LegalDataIssues.ResolveAfterMatterSaveAsync(dataIssues, matter.Id, actor.Login, ct);
         return Outcome<Matter>.Ok(matter);
     }
 

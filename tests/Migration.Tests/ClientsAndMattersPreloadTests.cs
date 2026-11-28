@@ -1,6 +1,8 @@
 using LegalDesk.Host.Migration;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.DataIssues.Infrastructure;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
@@ -33,10 +35,11 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var dryRun = await PreloadRunner.RunAsync(services, "preload_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
-        Assert.Equal(6, dryRun.For("client").Created);
+        Assert.Equal(7, dryRun.For("client").Created);
         await using (var scope = services.CreateTenantScope("preload_dry"))
         {
             Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Clients.CountAsync(ct));
+            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.CountAsync(ct));
         }
 
         var first = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
@@ -46,7 +49,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
 
         await using var tenant = services.CreateTenantScope("preload");
         var db = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
-        Assert.Equal(["100-01", "100-02", "101", "102", "103", "104"], await db.Clients.OrderBy(c => c.Code).Select(c => c.Code).ToListAsync(ct));
+        Assert.Equal(["100-01", "100-02", "101", "102", "103", "104", "105"], await db.Clients.OrderBy(c => c.Code).Select(c => c.Code).ToListAsync(ct));
         var globex = await db.Clients.SingleAsync(c => c.LegacyId == "c-globex", ct);
         Assert.Equal((OpenStatus.Closed, new DateOnly(2023, 12, 31)), (globex.Status, globex.ClosedOn!.Value));
 
@@ -56,15 +59,18 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.True(matters["m-2"].TimeEntriesBlocked);
         var holding = await db.Persons.SingleAsync(p => p.LegacyId == "p-holding", ct);
         Assert.Equal(holding.Id, Assert.Single(matters["m-2"].Payors).PersonId); // paid by another Person
-        var mariaPerson = await db.Clients.Where(c => c.Id == matters["m-9"].ClientId).Select(c => c.PersonId).SingleAsync(ct);
-        Assert.Equal(mariaPerson, Assert.Single(matters["m-9"].Payors).PersonId); // invalid payor → the Client
 
-        // Duplicate CNPJ rows are one Person; the duplicate's address comes along and is the Payor's contact.
-        var acme = await db.Persons.SingleAsync(p => p.LegacyId == "p-acme", ct);
+        // Every Person is migrated (ADR-0028): an invalid CNPJ is left empty and still pays its Matter; a company without a
+        // CNPJ is still a Client; rows sharing a CNPJ stay separate Persons, each with its own address.
+        var invalid = await db.Persons.SingleAsync(p => p.LegacyId == "p-invalido", ct);
+        Assert.Null(invalid.TaxId);
+        Assert.Equal(invalid.Id, Assert.Single(matters["m-9"].Payors).PersonId);
+        Assert.True(await db.Clients.AnyAsync(c => c.LegacyId == "c-semdoc", ct));
+        var acmeDup = await db.Persons.SingleAsync(p => p.LegacyId == "p-acme-dup", ct);
         var m10Payor = Assert.Single(matters["m-10"].Payors);
-        Assert.Equal(acme.Id, m10Payor.PersonId);
-        Assert.Equal(acme.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id, m10Payor.AddressId);
-        Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-acme-dup", ct));
+        Assert.Equal((acmeDup.Id, acmeDup.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id), (m10Payor.PersonId, m10Payor.AddressId));
+        Assert.Equal(2, await db.Persons.CountAsync(p => p.TaxId == "11222333000181", ct));
+
         // Closed without a date: its last Matter's close date. A billing address filed under a contact Person moves to the payor.
         var dormant = await db.Clients.SingleAsync(c => c.LegacyId == "c-dormant", ct);
         Assert.Equal((OpenStatus.Closed, new DateOnly(2022, 8, 15)), (dormant.Status, dormant.ClosedOn!.Value));
@@ -72,28 +78,40 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal((holding.Id, holding.Addresses.Single(a => a.LegacyId == "a-holding-c").Id), (m12Payor.PersonId, m12Payor.AddressId));
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
+        // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().ToListAsync(ct);
+        Assert.Equal(
+            ["client:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
+             "person:possible-duplicate", "person:unknown-country"],
+            issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
+        Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
+        Assert.Equal("11222333000199", issues.Single(i => i.Code == "invalid-tax-id").LegacyValue);
+        Assert.Equal(invalid.Id, issues.Single(i => i.Code == "invalid-tax-id").RecordId);
+
         // History is written once, not on every run; counters continue after the legacy numbers.
         Assert.Equal(3, await db.StatusChanges.CountAsync(ct));
-        Assert.Equal(105, await db.NextAsync("client", ct));
+        Assert.Equal(106, await db.NextAsync("client", ct));
     }
 
     private static void AssertReport(PreloadReport report, bool created)
     {
-        Assert.False(report.Ready);
-        foreach (var (entity, rows) in new[] { ("person", 6L), ("client", 6L), ("matter", 11L) })
+        Assert.False(report.Ready); // the temporary codes block the Cutover
+        foreach (var (entity, rows) in new[] { ("person", 9L), ("client", 7L), ("matter", 11L) })
         {
             var r = report.For(entity);
             Assert.Equal(created ? (rows, 0L) : (0L, rows), (r.Created, r.Updated));
         }
-        Assert.Equal(["invalid-tax-id:p-invalido", "required-tax-id:p-semdoc"], Findings(report.For("person").Problems));
-        Assert.Contains("merged-duplicate-tax-id:p-acme-dup", Findings(report.For("person").Warnings));
-        Assert.Equal(["person-not-migrated:c-semdoc", "temporary-code:c-temp"], Findings(report.For("client").Problems));
-        Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02", "close-date-inferred:c-dormant"], Findings(report.For("client").Warnings));
+        Assert.Empty(report.For("person").Problems);
+        Assert.Equal(["temporary-code:c-temp"], Findings(report.For("client").Problems));
         Assert.Equal(["temporary-code:m-8"], Findings(report.For("matter").Problems));
-        Assert.Equal(["duplicate-title:m-4", "payor-fallback-to-client:m-9", "tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
-        Assert.Equal(4, report.For("client").Totals["status:Open"]);
-        // Names and tax IDs stay in the local details, never in the findings.
-        Assert.Equal("Empresa Sem Documento Ltda; ", report.For("person").LocalDetails[new Finding("required-tax-id", "p-semdoc")]);
+        Assert.Equal(
+            ["invalid-tax-id:p-invalido", "missing-tax-id:p-semdoc", "possible-duplicate:p-acme", "possible-duplicate:p-acme-dup", "unknown-country:a-novo"],
+            Findings(report.For("person").Issues));
+        Assert.Equal(["close-date-inferred:c-dormant"], Findings(report.For("client").Issues));
+        Assert.Equal(["duplicate-title:m-4"], Findings(report.For("matter").Issues));
+        Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02"], Findings(report.For("client").Warnings));
+        Assert.Equal(["tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
+        Assert.Equal(5, report.For("client").Totals["status:Open"]);
     }
 
     private static IEnumerable<string> Findings(IEnumerable<Finding> findings) =>

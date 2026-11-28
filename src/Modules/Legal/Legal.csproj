@@ -8,6 +8,7 @@
     <InternalsVisibleTo Include="LegalDesk.Legal.Tests" />
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Migration.Contracts/Migration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />

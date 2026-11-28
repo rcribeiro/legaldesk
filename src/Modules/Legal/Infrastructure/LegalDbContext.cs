@@ -21,7 +21,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var person = modelBuilder.Entity<Person>();
-        person.ToTable(this.PortableTable("person"));
+        person.ToTable(this.PortableTable("person"), t => t.HasAllowedValues<PersonKind>(this, "kind"));
         person.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);
         person.Property(p => p.Name).HasMaxLength(255);
         person.Property(p => p.TradeName).HasMaxLength(200);
@@ -36,7 +36,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.HasIndex(p => new { p.LegacySource, p.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         person.Property(p => p.UpdatedBy).HasMaxLength(200);
         person.Property(p => p.Version).IsConcurrencyToken();
-        person.HasIndex(p => p.TaxId).IsUnique(); // many nulls allowed on both databases
+        person.HasIndex(p => p.TaxId); // not unique: migrated duplicates are allowed until merged; the application refuses new ones (ADR-0028)
         person.OwnsMany(p => p.Addresses, address =>
         {
             address.ToTable(this.PortableTable("person_address"));
@@ -56,7 +56,11 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.Navigation(p => p.Addresses).HasField("_addresses");
 
         var client = modelBuilder.Entity<Client>();
-        client.ToTable(this.PortableTable("client"));
+        client.ToTable(this.PortableTable("client"), t =>
+        {
+            t.HasAllowedValues<ClientStage>(this, "stage");
+            t.HasAllowedValues<OpenStatus>(this, "status");
+        });
         client.Property(c => c.Code).HasMaxLength(50);
         client.HasIndex(c => c.Code).IsUnique();
         client.HasOne(c => c.Person).WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
@@ -75,7 +79,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
 
         var matter = modelBuilder.Entity<Matter>();
-        matter.ToTable(this.PortableTable("matter"));
+        matter.ToTable(this.PortableTable("matter"), t => t.HasAllowedValues<OpenStatus>(this, "status"));
         matter.HasOne(m => m.Client).WithMany().HasForeignKey(m => m.ClientId).OnDelete(DeleteBehavior.Restrict);
         matter.HasOne<Matter>().WithMany().HasForeignKey(m => m.ParentMatterId).OnDelete(DeleteBehavior.Restrict);
         matter.Property(m => m.Number).HasMaxLength(50).HasPortableName(this, "matter_number");
@@ -97,7 +101,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
         matter.OwnsMany(m => m.Payors, payor =>
         {
-            payor.ToTable(this.PortableTable("matter_payor"));
+            payor.ToTable(this.PortableTable("matter_payor"), t => t.HasRange(this, "share_percent", 0.01m, 100m));
             payor.WithOwner().HasForeignKey("MatterId");
             payor.HasKey(p => p.Id);
             payor.Property(p => p.Id).ValueGeneratedNever();
@@ -107,7 +111,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Navigation(m => m.Payors).HasField("_payors");
 
         var change = modelBuilder.Entity<StatusChange>();
-        change.ToTable(this.PortableTable("status_change"));
+        change.ToTable(this.PortableTable("status_change"), t => t.HasAllowedValues<StatusChangeKind>(this, "kind"));
         change.Property(c => c.EntityType).HasMaxLength(20);
         change.Property(c => c.Kind).HasConversion<string>().HasMaxLength(40);
         change.Property(c => c.Reason).HasMaxLength(2000);

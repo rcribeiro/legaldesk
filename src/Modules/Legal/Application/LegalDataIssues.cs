@@ -1,0 +1,102 @@
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Legal.Application;
+
+/// <summary>
+/// The Legal module's Data Issue codes (ADR-0028; docs/specs/migration-clients-matters.md) and which save resolves them.
+/// </summary>
+internal static class LegalDataIssues
+{
+    public const string Person = "person";
+    public const string Client = "client";
+    public const string Matter = "matter";
+
+    public const string InvalidTaxId = "invalid-tax-id";
+    public const string MissingTaxId = "missing-tax-id";
+    public const string MissingName = "missing-name";
+    public const string InvalidEmail = "invalid-email";
+    public const string UnknownCountry = "unknown-country";
+    public const string AddressWithoutStreet = "address-without-street";
+    public const string MainAddressNotFound = "main-address-not-found";
+    public const string PossibleDuplicate = "possible-duplicate";
+    public const string CloseDateInferred = "close-date-inferred";
+    public const string DuplicateTitle = "duplicate-title";
+    public const string InvalidParent = "invalid-parent";
+    public const string PayorFallbackToClient = "payor-fallback-to-client";
+    public const string PayorContactAddressOfOtherPerson = "payor-contact-address-of-other-person";
+    public const string PayorAddressNotFound = "payor-address-not-found";
+
+    /// <summary>The name given to a Person the legacy system had without one (with a <see cref="MissingName"/> issue).</summary>
+    public const string NoNamePlaceholder = "(sem nome)";
+
+    /// <summary>
+    /// Saving a Person's identity validly settles every issue about its fields (the User has seen and confirmed them); a
+    /// possible duplicate is settled only when no other Person shares the tax ID (or by merging).
+    /// </summary>
+    public static async Task ResolveAfterPersonSaveAsync(IDataIssues issues, LegalDbContext db, Person person, string? previousTaxId, string user, CancellationToken ct)
+    {
+        var open = (await issues.ForRecordAsync(Person, person.Id, ct)).Where(i => i.Status == DataIssueStatus.Open).Select(i => i.Code);
+        await issues.ResolveAsync(Person, person.Id, open.Where(c => c != PossibleDuplicate).ToList(), user, ct);
+
+        // A tax ID now held by a single Person is no longer a possible duplicate, whether it was this one's old or new tax ID.
+        foreach (var taxId in new[] { previousTaxId, person.TaxId }.OfType<string>().Distinct(StringComparer.Ordinal))
+        {
+            var holders = await db.Persons.AsNoTracking().Where(p => p.TaxId == taxId).Select(p => p.Id).Take(2).ToListAsync(ct);
+            if (holders.Count == 1)
+            {
+                await issues.ResolveAsync(Person, holders[0], [PossibleDuplicate], user, ct);
+            }
+        }
+
+        if (person.TaxId is null)
+        {
+            await issues.ResolveAsync(Person, person.Id, [PossibleDuplicate], user, ct);
+        }
+    }
+
+    /// <summary>Saving a Matter validly settles its title, parent and Payor issues (the User has seen and confirmed them).</summary>
+    public static Task ResolveAfterMatterSaveAsync(IDataIssues issues, Guid matterId, string user, CancellationToken ct) =>
+        issues.ResolveAsync(Matter, matterId, null, user, ct);
+}
+
+/// <summary>Labels and screen links of Legal records in the Data Issues list (glossary: Data Issue).</summary>
+internal sealed class LegalDataIssueRecords(LegalDbContext db) : IDataIssueRecords
+{
+    public IReadOnlyCollection<string> Entities { get; } = [LegalDataIssues.Person, LegalDataIssues.Client, LegalDataIssues.Matter];
+
+    public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, DataIssueRecord>();
+        foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            switch (entity)
+            {
+                case LegalDataIssues.Person:
+                    foreach (var p in await db.Persons.AsNoTracking().Where(p => chunk.Contains(p.Id))
+                        .Select(p => new { p.Id, p.Name, p.TaxId, ClientId = db.Clients.Where(c => c.PersonId == p.Id).OrderBy(c => c.Code).Select(c => (Guid?)c.Id).FirstOrDefault() })
+                        .ToListAsync(ct))
+                    {
+                        result[p.Id] = new($"{p.Name}{(p.TaxId is null ? "" : $" ({p.TaxId})")}", p.ClientId is { } c ? $"/clients/{c}" : null);
+                    }
+                    break;
+                case LegalDataIssues.Client:
+                    foreach (var c in await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.Id)).Select(c => new { c.Id, c.Code, c.Person.Name }).ToListAsync(ct))
+                    {
+                        result[c.Id] = new($"{c.Code} · {c.Name}", $"/clients/{c.Id}");
+                    }
+                    break;
+                case LegalDataIssues.Matter:
+                    foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id)).Select(m => new { m.Id, m.Number, m.Title, m.Client.Code }).ToListAsync(ct))
+                    {
+                        result[m.Id] = new($"{m.Code}/{m.Number} · {m.Title}", $"/matters/{m.Id}");
+                    }
+                    break;
+            }
+        }
+
+        return result;
+    }
+}

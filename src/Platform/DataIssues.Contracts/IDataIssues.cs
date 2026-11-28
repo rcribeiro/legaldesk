@@ -1,0 +1,53 @@
+namespace LegalDesk.Platform.DataIssues.Contracts;
+
+/// <summary>
+/// Data Issues (glossary; ADR-0028): flags on records migrated with imperfect legacy data. The Tenant owns them: they are
+/// resolved by fixing the record (the owning module calls <see cref="ResolveAsync"/> after a valid save) or accepted as they
+/// are, with a reason, by a Tenant Admin. One issue per record and code.
+/// </summary>
+public interface IDataIssues
+{
+    /// <summary>
+    /// The Pre-load's view of <paramref name="entity"/>: <paramref name="issues"/> are raised (or refreshed, reopened when
+    /// they had been resolved; an accepted issue stays accepted), and every other open migration issue of the given records
+    /// is resolved, because the legacy data was fixed.
+    /// </summary>
+    Task SyncMigrationIssuesAsync(string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken cancellationToken);
+
+    /// <summary>Resolves the record's open issues with these codes (all of them when <paramref name="codes"/> is null).</summary>
+    Task ResolveAsync(string entity, Guid recordId, IReadOnlyCollection<string>? codes, string resolvedBy, CancellationToken cancellationToken);
+
+    /// <summary>The record's issues, open first.</summary>
+    Task<IReadOnlyList<DataIssueView>> ForRecordAsync(string entity, Guid recordId, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// An issue to raise. <paramref name="LegacyValue"/> is the value the legacy system had (e.g. an invalid CPF): it is the
+/// Tenant's own data, shown to its Users, never to engineering or agents (ADR-0025).
+/// </summary>
+public sealed record DataIssueInput(string Entity, Guid RecordId, string Code, string? LegacyId, string? LegacyValue);
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<DataIssueStatus>))]
+public enum DataIssueStatus
+{
+    Open,
+    Resolved,
+    Accepted,
+}
+
+public sealed record DataIssueView(
+    Guid Id, string Entity, Guid RecordId, string Code, DataIssueStatus Status, string? LegacyId, string? LegacyValue,
+    DateTimeOffset RaisedAt, DateTimeOffset? ClosedAt, string? ClosedBy, string? Note);
+
+/// <summary>
+/// Implemented by each module that owns records with Data Issues: a label and a screen link per record, for the Data Issues
+/// list and export (e.g. "100 · Indústria Exemplo", "/clients/{id}").
+/// </summary>
+public interface IDataIssueRecords
+{
+    IReadOnlyCollection<string> Entities { get; }
+
+    Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken cancellationToken);
+}
+
+public sealed record DataIssueRecord(string Label, string? Link);

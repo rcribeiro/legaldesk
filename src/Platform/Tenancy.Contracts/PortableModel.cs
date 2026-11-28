@@ -33,6 +33,38 @@ public static class PortableModel
         property.HasColumnName(Name(context, column));
 
     /// <summary>
+    /// A CHECK constraint that a text column holds one of an enum's names (enums are stored as text). Integrity only, not
+    /// business logic (ADR-0003): it stops a bad migration or a manual SQL fix from writing a value the code cannot read.
+    /// </summary>
+    public static void HasAllowedValues<TEnum>(this TableBuilder table, DbContext context, string column)
+        where TEnum : struct, Enum =>
+        table.HasCheckConstraint(
+            CheckName(table.Metadata.GetTableName()!, column),
+            $"{Name(context, column)} IN ({string.Join(", ", Enum.GetNames<TEnum>().Select(n => $"'{n}'"))})");
+
+    /// <summary>A CHECK constraint that a numeric column stays within a range (integrity only, ADR-0003).</summary>
+    public static void HasRange(this TableBuilder table, DbContext context, string column, decimal min, decimal max) =>
+        table.HasCheckConstraint(
+            CheckName(table.Metadata.GetTableName()!, column),
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Name(context, column)} BETWEEN {min} AND {max}"));
+
+    /// <summary>Same as <see cref="HasAllowedValues{TEnum}(TableBuilder, DbContext, string)"/>, for owned tables.</summary>
+    public static void HasAllowedValues<TEnum, TOwner, TOwned>(this OwnedNavigationTableBuilder<TOwner, TOwned> table, DbContext context, string column)
+        where TEnum : struct, Enum where TOwner : class where TOwned : class =>
+        table.HasCheckConstraint(
+            CheckName(table.Metadata.GetTableName()!, column),
+            $"{Name(context, column)} IN ({string.Join(", ", Enum.GetNames<TEnum>().Select(n => $"'{n}'"))})");
+
+    /// <summary>Same as <see cref="HasRange(TableBuilder, DbContext, string, decimal, decimal)"/>, for owned tables.</summary>
+    public static void HasRange<TOwner, TOwned>(this OwnedNavigationTableBuilder<TOwner, TOwned> table, DbContext context, string column, decimal min, decimal max)
+        where TOwner : class where TOwned : class =>
+        table.HasCheckConstraint(
+            CheckName(table.Metadata.GetTableName()!, column),
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Name(context, column)} BETWEEN {min} AND {max}"));
+
+    private static string CheckName(string table, string column) => $"CK_{table}_{column}".ToUpperInvariant();
+
+    /// <summary>
     /// A table name in the provider's convention: snake_case on PostgreSQL, UPPER_SNAKE_CASE on Oracle, so Oracle tables
     /// are ordinary unquoted names (PERSON, not "person") that DBAs and raw SQL can use.
     /// </summary>

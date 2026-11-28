@@ -3,12 +3,13 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
-internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock)
+internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues)
 {
     public async Task<ClientPage> ListAsync(ClientQuery q, CancellationToken ct)
     {
@@ -113,8 +114,12 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
             return Outcome<Client>.Conflict();
         }
 
+        // A tax ID another Person has is refused only when it is new or changed: a migrated duplicate stays editable until it
+        // is merged (ADR-0028).
+        var previousTaxId = client.Person.TaxId;
         var problems = PersonValidator.Validate(command.Person);
-        if (problems.Count == 0 && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
+        if (problems.Count == 0 && NormalizedOrNull(command.Person.TaxId) != previousTaxId
+            && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
         {
             problems.Add(taken);
         }
@@ -141,6 +146,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         {
             return Outcome<Client>.Conflict();
         }
+        await LegalDataIssues.ResolveAfterPersonSaveAsync(dataIssues, db, client.Person, previousTaxId, actor.Login, ct);
         return Outcome<Client>.Ok(client);
     }
 
@@ -165,13 +171,13 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
             return Outcome<Client>.Invalid(problems);
         }
 
-        return await ChangeAsync(client, () => client.Close(on, reason ?? "", actor.Login, clock.Now), ct);
+        return await ChangeAsync(client, () => client.Close(on, reason ?? "", actor.Login, clock.Now), actor.Login, ct);
     }
 
     public async Task<Outcome<Client>> ReopenAsync(Guid id, string? reason, Actor actor, CancellationToken ct)
     {
         var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
-        return client is null ? Outcome<Client>.Missing() : await ChangeAsync(client, () => client.Reopen(reason ?? "", actor.Login, clock.Now), ct);
+        return client is null ? Outcome<Client>.Missing() : await ChangeAsync(client, () => client.Reopen(reason ?? "", actor.Login, clock.Now), actor.Login, ct);
     }
 
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
@@ -183,7 +189,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         return await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized).ToListAsync(ct);
     }
 
-    private async Task<Outcome<Client>> ChangeAsync(Client client, Func<StatusChange> change, CancellationToken ct)
+    private async Task<Outcome<Client>> ChangeAsync(Client client, Func<StatusChange> change, string user, CancellationToken ct)
     {
         try
         {
@@ -194,8 +200,12 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
             return Outcome<Client>.Invalid(e.Code == "reason-required" ? "reason" : "status", e.Code, e.Message);
         }
         await db.SaveChangesAsync(ct);
+        // Closing or reopening sets the status explicitly, so an inferred close date no longer stands.
+        await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id, [LegalDataIssues.CloseDateInferred], user, ct);
         return Outcome<Client>.Ok(client);
     }
+
+    private static string? NormalizedOrNull(string? taxId) => string.IsNullOrWhiteSpace(taxId) ? null : TaxId.Normalize(taxId);
 
     private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, CancellationToken ct)
     {

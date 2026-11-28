@@ -1,0 +1,139 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Data Issues and migrated duplicates (ADR-0028). Synthetic data only.</summary>
+public sealed class DataIssueApiTests(DatabaseFixture database)
+{
+    private const string Cnpj = "11222333000181";
+
+    [Fact]
+    public async Task A_migrated_duplicate_stays_editable_and_a_valid_save_resolves_its_field_issues()
+    {
+        var (factory, admin, lawyer) = await ApiAsync("di_save");
+        var ct = TestContext.Current.CancellationToken;
+        var client = await CreateClientAsync(admin, ct);
+        var personId = Guid.Parse((string)client["person"]!["id"]!);
+        var duplicate = await MigratedDuplicateAsync(factory, "di_save", ct);
+        await RaiseAsync(factory, "di_save", ct,
+            new DataIssueInput("person", personId, "possible-duplicate", "p-1", Cnpj),
+            new DataIssueInput("person", personId, "invalid-email", "p-1", "financeiro@@exemplo"),
+            new DataIssueInput("person", duplicate, "possible-duplicate", "p-2", Cnpj));
+
+        var before = await lawyer.GetFromJsonAsync<JsonArray>($"/api/data-issues/record/person/{personId}", ct);
+        Assert.Equal(2, before!.Count(i => (string)i!["status"]! == "Open"));
+
+        // Saving the Client without touching the shared CNPJ is allowed, and settles the field issues it confirms.
+        var saved = await admin.PutAsJsonAsync($"/api/clients/{client["id"]}", UpdateOf(client), ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var after = (await lawyer.GetFromJsonAsync<JsonArray>($"/api/data-issues/record/person/{personId}", ct))!
+            .ToDictionary(i => (string)i!["code"]!, i => (string)i!["status"]!);
+        Assert.Equal("Resolved", after["invalid-email"]);
+        Assert.Equal("Open", after["possible-duplicate"]); // the other Person still has the CNPJ
+
+        // A new Person with a CNPJ that is already taken is still refused.
+        var again = await admin.PostAsJsonAsync("/api/clients", new { person = CompanyPerson() }, ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_Tenant_Admin_lists_exports_and_accepts_Data_Issues_and_other_Users_cannot()
+    {
+        var (factory, admin, lawyer) = await ApiAsync("di_admin");
+        var ct = TestContext.Current.CancellationToken;
+        var client = await CreateClientAsync(admin, ct);
+        var personId = Guid.Parse((string)client["person"]!["id"]!);
+        await RaiseAsync(factory, "di_admin", ct, new DataIssueInput("person", personId, "invalid-tax-id", "p-1", "11222333000199"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/data-issues", ct)).StatusCode);
+
+        var page = (await admin.GetFromJsonAsync<JsonObject>("/api/data-issues", ct))!;
+        Assert.Equal(1, (int)page["total"]!);
+        var item = page["items"]![0]!;
+        Assert.Equal($"Empresa Exemplo Ltda ({Cnpj})", (string)item["record"]!["label"]!);
+        Assert.Equal($"/clients/{client["id"]}", (string)item["record"]!["link"]!);
+        Assert.Equal("11222333000199", (string)item["issue"]!["legacyValue"]!);
+        var id = (string)item["issue"]!["id"]!;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync($"/api/data-issues/{id}/accept", new { reason = "x" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await admin.PostAsJsonAsync($"/api/data-issues/{id}/accept", new { reason = " " }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"/api/data-issues/{id}/accept", new { reason = "CNPJ antigo, empresa baixada" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/data-issues/{id}/accept", new { reason = "again" }, ct)).StatusCode);
+        Assert.Equal(0, (int)(await admin.GetFromJsonAsync<JsonObject>("/api/data-issues", ct))!["total"]!);
+
+        var export = await admin.GetAsync("/api/data-issues/export", ct);
+        var bytes = await export.Content.ReadAsByteArrayAsync(ct);
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]); // BOM: Excel in pt-BR opens it directly
+        var csv = System.Text.Encoding.UTF8.GetString(bytes[3..]);
+        Assert.StartsWith("entity;code;status;record;", csv);
+        Assert.Contains("person;invalid-tax-id;Accepted;", csv);
+        Assert.Contains("CNPJ antigo, empresa baixada", csv);
+    }
+
+    private static object CompanyPerson(string name = "Empresa Exemplo Ltda") => new
+    {
+        kind = "Company",
+        name,
+        taxId = Cnpj,
+        addresses = new[] { new { street = "Rua Exemplo", number = "100", city = "São Paulo", state = "SP", main = true } },
+    };
+
+    private static async Task<JsonObject> CreateClientAsync(HttpClient api, CancellationToken ct)
+    {
+        var created = await api.PostAsJsonAsync("/api/clients", new { person = CompanyPerson() }, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        return (await created.Content.ReadFromJsonAsync<JsonObject>(ct))!;
+    }
+
+    private static object UpdateOf(JsonObject client) => new
+    {
+        version = (int)client["version"]!,
+        personVersion = (int)client["person"]!["version"]!,
+        person = CompanyPerson(),
+        stage = (string)client["stage"]!,
+        openedOn = (string)client["openedOn"]!,
+        acceptsNewMatters = (bool)client["acceptsNewMatters"]!,
+        confidential = (bool)client["confidential"]!,
+        notes = (string?)client["notes"],
+    };
+
+    /// <summary>A second Person with the same CNPJ, as the Pre-load writes it (the API would refuse it).</summary>
+    private static async Task<Guid> MigratedDuplicateAsync(ApiFactory factory, string tenant, CancellationToken ct)
+    {
+        await using var scope = factory.Services.CreateTenantScope(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+        var person = Person.Create(new PersonData(PersonKind.Company, "EMPRESA EXEMPLO LTDA (cobrança)", TaxId: Cnpj), "migration", DateTimeOffset.UtcNow);
+        db.Persons.Add(person);
+        await db.SaveChangesAsync(ct);
+        return person.Id;
+    }
+
+    private static async Task RaiseAsync(ApiFactory factory, string tenant, CancellationToken ct, params DataIssueInput[] issues)
+    {
+        await using var scope = factory.Services.CreateTenantScope(tenant);
+        foreach (var group in issues.GroupBy(i => i.Entity))
+        {
+            await scope.ServiceProvider.GetRequiredService<IDataIssues>()
+                .SyncMigrationIssuesAsync(group.Key, group.Select(i => i.RecordId).Distinct().ToList(), group.ToList(), ct);
+        }
+    }
+
+    private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Lawyer)> ApiAsync(string tenant)
+    {
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
+        }
+        return (factory, factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), factory.CreateClient().As("bruno.lawyer", tenant, "user"));
+    }
+}

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -48,6 +49,7 @@ public static class TenantDbContextExtensions
                     .MigrationsHistoryTable(history.ToUpperInvariant(), schema)
                     .UseOracleSQLCompatibility(OracleSQLCompatibility.DatabaseVersion19))
                 .UseUpperSnakeCaseNamingConvention()
+                .ReplaceService<IMigrationsSqlGenerator, OracleCheckConstraintsSqlGenerator>()
                 .AddInterceptors(new OracleCurrentSchema(schema));
         }
         else

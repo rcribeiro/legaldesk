@@ -1,0 +1,181 @@
+using System.Globalization;
+using System.Text;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.DataIssues.Domain;
+using LegalDesk.Platform.DataIssues.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Platform.DataIssues.Application;
+
+/// <summary>Raises, resolves, lists and accepts Data Issues (ADR-0028).</summary>
+internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IDataIssueRecords> records, TimeProvider clock) : IDataIssues
+{
+    public const string MigrationOrigin = "migration";
+
+    public async Task SyncMigrationIssuesAsync(
+        string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var scope = recordIds.ToHashSet();
+        var existing = (await db.Issues.Where(i => i.Entity == entity && i.Origin == MigrationOrigin).ToListAsync(ct))
+            .Where(i => scope.Contains(i.RecordId))
+            .ToDictionary(i => (i.RecordId, i.Code));
+
+        // One issue per record and code: several findings of the same kind (e.g. two addresses without a street) are joined.
+        var raised = issues.Where(i => i.Entity == entity)
+            .GroupBy(i => (i.RecordId, i.Code))
+            .Select(g => g.Count() == 1 ? g.First() : g.First() with
+            {
+                LegacyId = Join(g.Select(i => i.LegacyId)),
+                LegacyValue = Join(g.Select(i => i.LegacyValue)),
+            })
+            .ToList();
+        foreach (var input in raised)
+        {
+            if (existing.Remove((input.RecordId, input.Code), out var issue))
+            {
+                issue.Refresh(input, now);
+            }
+            else
+            {
+                db.Issues.Add(DataIssue.Raise(input, MigrationOrigin, now));
+            }
+        }
+
+        foreach (var gone in existing.Values)
+        {
+            gone.Resolve(MigrationOrigin, "Fixed in the legacy system.", now);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task ResolveAsync(string entity, Guid recordId, IReadOnlyCollection<string>? codes, string resolvedBy, CancellationToken ct)
+    {
+        var open = await db.Issues.Where(i => i.Entity == entity && i.RecordId == recordId && i.Status == DataIssueStatus.Open).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        foreach (var issue in open.Where(i => codes is null || codes.Contains(i.Code)))
+        {
+            issue.Resolve(resolvedBy, "Fixed in LegalDesk.", now);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<DataIssueView>> ForRecordAsync(string entity, Guid recordId, CancellationToken ct) =>
+        (await db.Issues.AsNoTracking().Where(i => i.Entity == entity && i.RecordId == recordId).ToListAsync(ct))
+            .OrderBy(i => i.Status).ThenBy(i => i.Code, StringComparer.Ordinal).Select(i => i.ToView()).ToList();
+
+    public async Task<DataIssuePage> ListAsync(DataIssueQuery q, CancellationToken ct)
+    {
+        var page = Math.Max(q.Page, 1);
+        var pageSize = Math.Clamp(q.PageSize, 1, 100);
+        var query = Filtered(q);
+        var counts = await query.GroupBy(i => new { i.Entity, i.Code }).Select(g => new { g.Key.Entity, g.Key.Code, Count = g.Count() }).ToListAsync(ct);
+        var statusCounts = await Filtered(q with { Status = null }).GroupBy(i => i.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var total = counts.Sum(c => c.Count);
+        var items = await query.OrderBy(i => i.Entity).ThenBy(i => i.Code).ThenBy(i => i.RaisedAt).ThenBy(i => i.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new DataIssuePage(
+            await DescribeAsync(items, ct), total, page, pageSize,
+            counts.OrderBy(c => c.Entity, StringComparer.Ordinal).ThenBy(c => c.Code, StringComparer.Ordinal).Select(c => new DataIssueCount(c.Entity, c.Code, c.Count)).ToList(),
+            Enum.GetValues<DataIssueStatus>().ToDictionary(s => s, s => statusCounts.GetValueOrDefault(s)));
+    }
+
+    /// <summary>Every issue matching the filter, as CSV (semicolons and a BOM, so Excel in pt-BR opens it directly).</summary>
+    public async Task<string> ExportCsvAsync(DataIssueQuery q, CancellationToken ct)
+    {
+        var csv = new StringBuilder("entity;code;status;record;link;legacy_id;legacy_value;raised_at;closed_at;closed_by;note\r\n");
+        foreach (var chunk in (await Filtered(q).OrderBy(i => i.Entity).ThenBy(i => i.Code).ThenBy(i => i.RaisedAt).ToListAsync(ct)).Chunk(500))
+        {
+            foreach (var i in await DescribeAsync(chunk, ct))
+            {
+                csv.AppendJoin(';', [
+                    i.Issue.Entity, i.Issue.Code, i.Issue.Status.ToString(), Cell(i.Record?.Label), Cell(i.Record?.Link), Cell(i.Issue.LegacyId), Cell(i.Issue.LegacyValue),
+                    i.Issue.RaisedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), i.Issue.ClosedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "",
+                    Cell(i.Issue.ClosedBy), Cell(i.Issue.Note)]).Append("\r\n");
+            }
+        }
+
+        return csv.ToString();
+    }
+
+    public async Task<AcceptResult> AcceptAsync(Guid id, string? reason, string user, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return AcceptResult.ReasonRequired;
+        }
+
+        var issue = await db.Issues.FirstOrDefaultAsync(i => i.Id == id, ct);
+        if (issue is null)
+        {
+            return AcceptResult.NotFound;
+        }
+
+        if (!issue.Accept(user, reason.Trim(), clock.GetUtcNow()))
+        {
+            return AcceptResult.NotOpen;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return AcceptResult.Accepted;
+    }
+
+    private IQueryable<DataIssue> Filtered(DataIssueQuery q)
+    {
+        var query = db.Issues.AsNoTracking();
+        if (q.Entity is { Length: > 0 } entity)
+        {
+            query = query.Where(i => i.Entity == entity);
+        }
+        if (q.Code is { Length: > 0 } code)
+        {
+            query = query.Where(i => i.Code == code);
+        }
+        if (q.Status is { } status)
+        {
+            query = query.Where(i => i.Status == status);
+        }
+        return query;
+    }
+
+    private async Task<IReadOnlyList<DataIssueItem>> DescribeAsync(IReadOnlyCollection<DataIssue> issues, CancellationToken ct)
+    {
+        var described = new Dictionary<(string, Guid), DataIssueRecord>();
+        foreach (var group in issues.GroupBy(i => i.Entity))
+        {
+            if (records.FirstOrDefault(r => r.Entities.Contains(group.Key)) is { } provider)
+            {
+                foreach (var (id, record) in await provider.DescribeAsync(group.Key, group.Select(i => i.RecordId).Distinct().ToList(), ct))
+                {
+                    described[(group.Key, id)] = record;
+                }
+            }
+        }
+
+        return issues.Select(i => new DataIssueItem(i.ToView(), described.GetValueOrDefault((i.Entity, i.RecordId)))).ToList();
+    }
+
+    private static string? Join(IEnumerable<string?> values) =>
+        string.Join("; ", values.OfType<string>().Distinct(StringComparer.Ordinal)) is { Length: > 0 } joined ? joined[..Math.Min(joined.Length, 2000)] : null;
+
+    private static string Cell(string? value) => value is null ? "" : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+}
+
+public sealed record DataIssueQuery(string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50);
+
+public sealed record DataIssueItem(DataIssueView Issue, DataIssueRecord? Record);
+
+public sealed record DataIssueCount(string Entity, string Code, int Count);
+
+public sealed record DataIssuePage(
+    IReadOnlyList<DataIssueItem> Items, int Total, int Page, int PageSize, IReadOnlyList<DataIssueCount> Counts, IReadOnlyDictionary<DataIssueStatus, int> StatusCounts);
+
+public enum AcceptResult
+{
+    Accepted,
+    NotFound,
+    NotOpen,
+    ReasonRequired,
+}

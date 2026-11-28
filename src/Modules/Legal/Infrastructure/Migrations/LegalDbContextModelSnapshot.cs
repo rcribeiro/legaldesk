@@ -126,7 +126,12 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_client_legacy_source_legacy_id");
 
-                    b.ToTable("client", (string)null);
+                    b.ToTable("client", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_STAGE", "stage IN ('Lead', 'Prospect', 'Active')");
+
+                            t.HasCheckConstraint("CK_CLIENT_STATUS", "status IN ('Open', 'Closed')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
@@ -255,7 +260,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_matter_legacy_source_legacy_id");
 
-                    b.ToTable("matter", (string)null);
+                    b.ToTable("matter", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_STATUS", "status IN ('Open', 'Closed')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
@@ -346,14 +354,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasName("pk_person");
 
                     b.HasIndex("TaxId")
-                        .IsUnique()
                         .HasDatabaseName("ix_person_tax_id");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
                         .HasDatabaseName("ix_person_legacy_source_legacy_id");
 
-                    b.ToTable("person", (string)null);
+                    b.ToTable("person", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PERSON_KIND", "kind IN ('Individual', 'Company', 'Foreign')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.StatusChange", b =>
@@ -401,7 +411,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("EntityType", "EntityId", "ChangedAt")
                         .HasDatabaseName("ix_status_change_entity_type_entity_id_changed_at");
 
-                    b.ToTable("status_change", (string)null);
+                    b.ToTable("status_change", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_STATUS_CHANGE_KIND", "kind IN ('Closed', 'Reopened', 'TimeEntriesBlocked', 'TimeEntriesUnblocked', 'ExpensesBlocked', 'ExpensesUnblocked', 'Deactivated', 'Reactivated')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Infrastructure.Counter", b =>
@@ -480,7 +493,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                             b1.HasIndex("PersonId")
                                 .HasDatabaseName("ix_matter_payor_person_id");
 
-                            b1.ToTable("matter_payor", (string)null);
+                            b1.ToTable("matter_payor", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_MATTER_PAYOR_SHARE_PERCENT", "share_percent BETWEEN 0.01 AND 100");
+                                });
 
                             b1.WithOwner()
                                 .HasForeignKey("MatterId")
