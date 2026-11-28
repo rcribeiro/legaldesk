@@ -1,7 +1,9 @@
 using LegalDesk.Modules.Legal.Api;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.Legal.Preload;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +26,7 @@ public static class LegalModule
         services.AddSingleton<IConfigurableEntity, MatterEntity>();
         services.AddScoped<ClientService>();
         services.AddScoped<MatterService>();
+        services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
         return services;
     }
 

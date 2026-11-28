@@ -31,6 +31,9 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.Property(p => p.Email).HasMaxLength(200);
         person.Property(p => p.Phone).HasMaxLength(60);
         person.Property(p => p.CreatedBy).HasMaxLength(200);
+        person.Property(p => p.LegacySource).HasMaxLength(60);
+        person.Property(p => p.LegacyId).HasMaxLength(100);
+        person.HasIndex(p => new { p.LegacySource, p.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         person.Property(p => p.UpdatedBy).HasMaxLength(200);
         person.Property(p => p.Version).IsConcurrencyToken();
         person.HasIndex(p => p.TaxId).IsUnique(); // many nulls allowed on both databases
@@ -48,6 +51,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             address.Property(a => a.City).HasMaxLength(100);
             address.Property(a => a.State).HasMaxLength(60);
             address.Property(a => a.Country).HasMaxLength(2);
+            address.Property(a => a.LegacyId).HasMaxLength(100);
         });
         person.Navigation(p => p.Addresses).HasField("_addresses");
 
@@ -60,6 +64,9 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         client.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
         client.Property(c => c.Notes).HasMaxLength(10_000);
         client.Property(c => c.CreatedBy).HasMaxLength(200);
+        client.Property(c => c.LegacySource).HasMaxLength(60);
+        client.Property(c => c.LegacyId).HasMaxLength(100);
+        client.HasIndex(c => new { c.LegacySource, c.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         client.Property(c => c.UpdatedBy).HasMaxLength(200);
         client.Property(c => c.Version).IsConcurrencyToken();
         client.JsonColumn(c => c.CustomFields, this, "custom_fields").HasConversion(
@@ -77,6 +84,9 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Property(m => m.Description).HasMaxLength(10_000);
         matter.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
         matter.Property(m => m.CreatedBy).HasMaxLength(200);
+        matter.Property(m => m.LegacySource).HasMaxLength(60);
+        matter.Property(m => m.LegacyId).HasMaxLength(100);
+        matter.HasIndex(m => new { m.LegacySource, m.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         matter.Property(m => m.UpdatedBy).HasMaxLength(200);
         matter.Property(m => m.Version).IsConcurrencyToken();
         matter.HasIndex(m => new { m.ClientId, m.Number }).IsUnique();
@@ -111,6 +121,23 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             counter.Property(c => c.Key).HasMaxLength(100).HasPortableName(this, "counter_key");
             counter.Property(c => c.Value).HasPortableName(this, "counter_value");
         });
+    }
+
+    /// <summary>Raises a counter to at least <paramref name="value"/> (never lowers it): new numbers continue after migrated ones.</summary>
+    public async Task SetCounterAtLeastAsync(string key, long value, CancellationToken cancellationToken)
+    {
+        if (this.IsOracle())
+        {
+            await Database.ExecuteSqlAsync($"""
+                MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
+                WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = GREATEST(c.COUNTER_VALUE, s.V)
+                WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
+                """, cancellationToken);
+            return;
+        }
+        await Database.ExecuteSqlAsync(
+            $"INSERT INTO counter (counter_key, counter_value) VALUES ({key}, {value}) ON CONFLICT (counter_key) DO UPDATE SET counter_value = GREATEST(counter.counter_value, EXCLUDED.counter_value)",
+            cancellationToken);
     }
 
     /// <summary>Atomically returns the next number for a key (Client codes, Matter numbers per Client).</summary>

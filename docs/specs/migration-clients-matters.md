@@ -65,3 +65,25 @@ After each run, the tool reports per entity:
 - control totals: Clients and Matters by status, and confidential counts.
 
 These must match a count query on the source. The report lists legacy IDs only, never names or tax IDs.
+
+## Running the Pre-load (`src/Host.Migration`)
+
+Practise first on the synthetic data: `make legacy` starts it, and `tests/Migration.Tests` shows a full run.
+
+For a real copy (ADR-0015, or ADR-0025 for Juritis), the person authorized to handle that copy runs it on infrastructure they control:
+
+1. **A read-only legacy user:** `SELECT` on `LDESK.CAD_PESSOA`, `CAD_PESSOAENDERECO`, `CAD_CLIENTE`, `CAD_CLIENTEPAGADOR`, `CAD_CASO`, `CAD_CIDADE`, `CAD_ESTADO` and `CAD_PAIS`. The tool never writes to the legacy database.
+2. **The environment.** The legacy connection string is read only from the environment, never from arguments or files:
+   ```bash
+   export LEGACY_CONNECTION='User Id=<reader>;Password=<…>;Data Source=<host>:1521/<service>'
+   export ConnectionStrings__LegalDesk='<target PostgreSQL or Oracle connection string>'
+   export Database__Provider=PostgreSql   # or Oracle
+   ```
+3. **A dry run, which is the Readiness Scan:**
+   ```bash
+   dotnet run --project src/Host.Migration -- preload --tenant juritis --name "Juritis" --dry-run --report readiness.json
+   ```
+   It writes nothing but the (empty) Tenant schema. Exit code 0 means ready; 2 means some rows were left behind.
+4. **Fix or decide each problem** (codes in the tables above), in the source or as an Intentional Divergence. Then run the dry run again.
+5. **The Pre-load:** the same command without `--dry-run`. It can be run again at any time; rows are matched by legacy key and updated.
+6. **Share the report** (`--report preload.json`) with engineering and agents. It contains counts, codes and legacy IDs only. Don't share the console session if it shows anything else.

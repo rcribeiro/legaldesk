@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- How modules take part in migrating a Tenant from the Legacy Solution (ADR-0016, ADR-0017). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Migration.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Migration.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

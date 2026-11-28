@@ -42,6 +42,18 @@ public sealed class Client : IVersioned
     public bool Confidential { get; private set; }
     public string? Notes { get; private set; }
 
+    /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_cliente</c>; null for rows created here.</summary>
+    public string? LegacySource { get; private set; }
+
+    /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
+    public string? LegacyId { get; private set; }
+
+    internal void SetLegacyKey(string source, string id)
+    {
+        LegacySource = source;
+        LegacyId = id;
+    }
+
     /// <summary>Custom Field values by key (jsonb), validated against the published configuration.</summary>
     public JsonObject CustomFields { get; private set; }
 
@@ -80,6 +92,14 @@ public sealed class Client : IVersioned
         CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
         UpdatedBy = user;
         UpdatedAt = now;
+    }
+
+    /// <summary>Pre-load only: the legacy code and status, as they are (ADR-0017).</summary>
+    internal void ApplyLegacyState(string code, OpenStatus status, DateOnly? closedOn)
+    {
+        Code = code;
+        Status = status;
+        ClosedOn = status == OpenStatus.Closed ? closedOn : null;
     }
 
     public StatusChange Close(DateOnly closedOn, string reason, string user, DateTimeOffset now)

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;

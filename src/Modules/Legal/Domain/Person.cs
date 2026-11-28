@@ -35,6 +35,18 @@ public sealed class Person : IVersioned
     public string? Email { get; private set; }
     public string? Phone { get; private set; }
     public IReadOnlyList<Address> Addresses => _addresses;
+
+    /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_cliente</c>; null for rows created here.</summary>
+    public string? LegacySource { get; private set; }
+
+    /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
+    public string? LegacyId { get; private set; }
+
+    internal void SetLegacyKey(string source, string id)
+    {
+        LegacySource = source;
+        LegacyId = id;
+    }
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
@@ -66,10 +78,11 @@ public sealed class Person : IVersioned
 
         // Addresses keep their identity when the caller sends their id (a Payor may point at one).
         var incoming = data.Addresses ?? [];
-        _addresses.RemoveAll(a => incoming.All(i => i.Id != a.Id));
+        _addresses.RemoveAll(a => incoming.All(i => i.Id != a.Id && (i.LegacyId is null || i.LegacyId != a.LegacyId)));
         foreach (var input in incoming)
         {
-            var existing = input.Id is { } id ? _addresses.FirstOrDefault(a => a.Id == id) : null;
+            var existing = input.Id is { } id ? _addresses.FirstOrDefault(a => a.Id == id)
+                : input.LegacyId is { } legacyId ? _addresses.FirstOrDefault(a => a.LegacyId == legacyId) : null;
             if (existing is null)
             {
                 existing = new Address(Guid.CreateVersion7(now));
@@ -101,8 +114,12 @@ public sealed class Address(Guid id)
 
     public bool Main { get; private set; }
 
+    /// <summary>The legacy address key (ADR-0016), so migrated Payors can find their billing address.</summary>
+    public string? LegacyId { get; private set; }
+
     internal void Set(AddressData data)
     {
+        LegacyId = data.LegacyId ?? LegacyId;
         Street = data.Street.Trim();
         Number = data.Number?.Trim();
         Complement = data.Complement?.Trim();
@@ -136,4 +153,5 @@ public sealed record AddressData(
     string? State = null,
     string? Country = "BR",
     bool Main = false,
-    Guid? Id = null);
+    Guid? Id = null,
+    string? LegacyId = null);

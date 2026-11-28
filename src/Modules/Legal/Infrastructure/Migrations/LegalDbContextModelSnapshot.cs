@@ -62,6 +62,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("custom_fields");
 
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(10000)
                         .HasColumnType("character varying(10000)")
@@ -112,6 +122,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("PersonId")
                         .HasDatabaseName("ix_client_person_id");
 
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_client_legacy_source_legacy_id");
+
                     b.ToTable("client", (string)null);
                 });
 
@@ -161,6 +175,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Property<bool>("ExpensesBlocked")
                         .HasColumnType("boolean")
                         .HasColumnName("expenses_blocked");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
 
                     b.Property<string>("NormalizedTitle")
                         .IsRequired()
@@ -227,6 +251,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_matter_client_id_matter_number");
 
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_legacy_source_legacy_id");
+
                     b.ToTable("matter", (string)null);
                 });
 
@@ -257,6 +285,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
 
                     b.Property<string>("MunicipalRegistration")
                         .HasMaxLength(30)
@@ -310,6 +348,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("TaxId")
                         .IsUnique()
                         .HasDatabaseName("ix_person_tax_id");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_person_legacy_source_legacy_id");
 
                     b.ToTable("person", (string)null);
                 });
@@ -485,6 +527,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                                 .HasMaxLength(100)
                                 .HasColumnType("character varying(100)")
                                 .HasColumnName("district");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("legacy_id");
 
                             b1.Property<bool>("Main")
                                 .HasColumnType("boolean")

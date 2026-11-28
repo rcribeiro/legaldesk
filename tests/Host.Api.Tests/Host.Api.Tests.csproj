@@ -5,10 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Host.Api/Host.Api.csproj" />
+    <ProjectReference Include="../TestSupport/TestSupport.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
-    <PackageReference Include="Testcontainers.Oracle" />
   </ItemGroup>
 </Project>
