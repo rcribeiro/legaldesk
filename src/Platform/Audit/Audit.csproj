@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Audit trail of who did what, per Tenant. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Audit</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Audit</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Audit.Contracts/Audit.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

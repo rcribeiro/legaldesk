@@ -5,6 +5,7 @@
 .claude/settings.local.json
 
 # .NET
+.cache/
 bin/
 obj/
 *.user

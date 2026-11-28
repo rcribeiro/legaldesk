@@ -15,13 +15,14 @@
   "containerEnv": {
     // Services from compose.yaml are published on the host; reach them from here.
     "LEGALDESK_SERVICES_HOST": "host.docker.internal",
-    "TESTCONTAINERS_HOST_OVERRIDE": "host.docker.internal"
+    "TESTCONTAINERS_HOST_OVERRIDE": "host.docker.internal",
+    // Same NuGet cache path as the api/worker containers in compose.yaml.
+    "NUGET_PACKAGES": "${containerWorkspaceFolder}/.cache/nuget"
   },
   "mounts": [
-    "source=legaldesk-nuget,target=/home/ubuntu/.nuget,type=volume",
     "source=legaldesk-claude,target=/home/ubuntu/.claude,type=volume"
   ],
-  "postCreateCommand": "sudo chown -R ubuntu:ubuntu /home/ubuntu/.nuget /home/ubuntu/.claude",
+  "postCreateCommand": "sudo chown -R ubuntu:ubuntu /home/ubuntu/.claude",
 
   "customizations": {
     "vscode": {

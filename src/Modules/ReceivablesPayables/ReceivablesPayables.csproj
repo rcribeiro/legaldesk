@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Receivables, payables, cash and bank reconciliation. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Modules.ReceivablesPayables</AssemblyName>
+    <RootNamespace>LegalDesk.Modules.ReceivablesPayables</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ReceivablesPayables.Contracts/ReceivablesPayables.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

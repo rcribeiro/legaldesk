@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The only project other modules may reference (ADR-0007). Public interfaces, DTOs and events. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Modules.Billing.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Modules.Billing.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

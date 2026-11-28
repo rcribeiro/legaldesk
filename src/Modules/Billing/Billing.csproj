@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pre-invoices, Invoices and Service Tax Invoices. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Modules.Billing</AssemblyName>
+    <RootNamespace>LegalDesk.Modules.Billing</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Billing.Contracts/Billing.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

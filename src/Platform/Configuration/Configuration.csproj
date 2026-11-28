@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runtime configuration engine: Dossier Types, Custom Fields, Custom Records, Layouts (ADR-0019). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Configuration</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Configuration</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Configuration.Contracts/Configuration.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Export of accounting entries to the Tenant's accounting system. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Modules.AccountingExport</AssemblyName>
+    <RootNamespace>LegalDesk.Modules.AccountingExport</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AccountingExport.Contracts/AccountingExport.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

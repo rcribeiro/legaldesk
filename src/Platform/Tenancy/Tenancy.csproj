@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tenant catalog, Tenant resolution per request, and provisioning of Tenant schemas (ADR-0002). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Tenancy</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Tenancy</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
+  </ItemGroup>
+</Project>

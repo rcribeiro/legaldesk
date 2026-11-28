@@ -81,6 +81,48 @@ services:
     entrypoint: ["/bin/sh", "-c", "echo 's3.bucket.create -name ${S3_BUCKET}' | weed shell -master=seaweedfs:9333"]
     restart: "no"
 
+  # ── The app (hot reload). The repo is mounted at the same absolute path as on the host, and
+  # containers run as your uid, so bin/obj and the NuGet cache stay shared with the dev container.
+  api:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: ${PWD}
+    command: ["dotnet", "watch", "run", "--project", "src/Host.Api", "--non-interactive", "--no-launch-profile"]
+    environment: &app-env
+      HOME: /tmp
+      DOTNET_CLI_HOME: /tmp
+      NUGET_PACKAGES: ${PWD}/.cache/nuget
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      DOTNET_USE_POLLING_FILE_WATCHER: "1"
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:5080
+      ConnectionStrings__LegalDesk: Host=postgres;Database=legaldesk;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Identity__MetadataAddress: http://keycloak:8080/realms/legaldesk/.well-known/openid-configuration
+      Identity__RequireHttpsMetadata: "false"
+    ports: ["5080:5080"]
+    volumes: ["${PWD}:${PWD}"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:5080/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 60
+
+  worker:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: ${PWD}
+    command: ["dotnet", "watch", "run", "--project", "src/Host.Worker", "--non-interactive", "--no-launch-profile"]
+    environment:
+      <<: *app-env
+    volumes: ["${PWD}:${PWD}"]
+    depends_on:
+      api: { condition: service_healthy }   # the API builds the shared projects first
+
 volumes:
   postgres-data:
   seaweedfs-data:

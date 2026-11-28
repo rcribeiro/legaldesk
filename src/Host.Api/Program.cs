@@ -1,0 +1,76 @@
+using LegalDesk.Host.Api;
+using LegalDesk.Platform.Identity;
+using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddLegalDeskModules(builder.Configuration);
+builder.Services.AddIdentityPlatform(builder.Configuration);
+builder.Services.AddHealthChecks().AddDbContextCheck<TenancyDbContext>("database");
+
+var app = builder.Build();
+
+// Maintenance verbs: `migrate` brings every Tenant schema up to date; `seed` provisions the demo Tenant
+// (synthetic data only; never real customer data, ADR-0015).
+if (args.Length > 0 && args[0] is "migrate" or "seed")
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var provisioner = scope.ServiceProvider.GetRequiredService<TenantProvisioner>();
+    if (args[0] == "migrate")
+    {
+        await provisioner.MigrateAllAsync(CancellationToken.None);
+    }
+    else
+    {
+        await provisioner.ProvisionAsync(DemoTenant.Slug, DemoTenant.Name, CancellationToken.None);
+    }
+
+    return;
+}
+
+app.UseAuthentication();
+app.UseTenantResolution();
+app.UseAuthorization();
+
+app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponse.WriteAsync });
+
+app.MapGet("/api/me", (HttpContext http, ITenantContext tenant) => Results.Ok(new
+{
+    user = http.User.Identity?.Name,
+    tenant = tenant.Slug,
+    roles = http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value),
+})).RequireAuthorization();
+
+app.MapLegalDeskModules();
+
+await app.RunAsync();
+
+/// <summary>Entry point, public so integration tests can host it.</summary>
+public partial class Program
+{
+}
+
+namespace LegalDesk.Host.Api
+{
+    internal static class DemoTenant
+    {
+        public const string Slug = "demo";
+        public const string Name = "Escritório Demonstração (dados sintéticos)";
+    }
+
+    internal static class HealthResponse
+    {
+        public static Task WriteAsync(HttpContext http, HealthReport report) =>
+            http.Response.WriteAsJsonAsync(new
+            {
+                status = report.Status == HealthStatus.Healthy ? "healthy" : report.Status.ToString().ToLowerInvariant(),
+                checks = report.Entries.ToDictionary(e => e.Key, e => e.Value.Status.ToString().ToLowerInvariant()),
+            });
+    }
+}

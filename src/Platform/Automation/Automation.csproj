@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The single Automation engine: event, condition, actions (ADR-0020). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Automation</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Automation</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Automation.Contracts/Automation.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>
