@@ -1,0 +1,136 @@
+-- SYNTHETIC LegalDesk 12 data for testing the migration tool (ADR-0015, ADR-0017).
+-- Table shapes copied from "Instalação LegalDesk 01 - Estrutura Dados.sql" (CAD_PESSOA, CAD_PESSOAENDERECO,
+-- CAD_CLIENTE, CAD_CLIENTEPAGADOR, CAD_CASO), without tablespaces. Every name, tax ID and address below is invented;
+-- tax IDs have valid check digits. Never put real customer data in this file.
+ALTER SESSION SET CONTAINER = FREEPDB1;
+
+CREATE USER ldesk IDENTIFIED BY "local-dev-only" QUOTA UNLIMITED ON users;
+GRANT CREATE SESSION, CREATE TABLE TO ldesk;
+
+CREATE TABLE ldesk.cad_pessoa (
+  id_pessoa VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL,
+  nome VARCHAR2(255) NOT NULL, nome_fantasia VARCHAR2(200), tipo VARCHAR2(1) DEFAULT 'J' NOT NULL,
+  estrangeiro VARCHAR2(1) DEFAULT 'N', cnpjcpf VARCHAR2(14), inscricao_estadual VARCHAR2(30), inscricao_municipal VARCHAR2(30),
+  dbm VARCHAR2(1) DEFAULT 'N' NOT NULL, manutencao_dbm VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50) NOT NULL, origem_alteracao VARCHAR2(10), email VARCHAR2(200), telefone VARCHAR2(60), rede_social VARCHAR2(100),
+  virtual VARCHAR2(1) DEFAULT 'N' NOT NULL);
+
+CREATE TABLE ldesk.cad_pessoaendereco (
+  id_pessoaendereco VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_pessoa VARCHAR2(50) NOT NULL,
+  logradouro VARCHAR2(300), numero VARCHAR2(10), complemento VARCHAR2(60), bairro VARCHAR2(60), cep VARCHAR2(10),
+  id_pais VARCHAR2(50), id_estado VARCHAR2(50), id_cidade VARCHAR2(50), endereco_internacional VARCHAR2(4000),
+  telefone VARCHAR2(60), celular VARCHAR2(60), fax VARCHAR2(60), email VARCHAR2(255), observacao VARCHAR2(4000),
+  id_classificacaobairro VARCHAR2(50), id_tipologradouro VARCHAR2(50),
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50) NOT NULL, origem_alteracao VARCHAR2(10));
+
+CREATE TABLE ldesk.cad_cliente (
+  id_cliente VARCHAR2(50) NOT NULL PRIMARY KEY, id_pessoa VARCHAR2(50) NOT NULL, id_licenca INTEGER DEFAULT 1 NOT NULL,
+  codigo VARCHAR2(50) NOT NULL, loja VARCHAR2(50), tipo_cliente VARCHAR2(1) DEFAULT 'E' NOT NULL,
+  situacao_cadastro VARCHAR2(1) DEFAULT 'D' NOT NULL, situacao VARCHAR2(1) DEFAULT 'A' NOT NULL,
+  data_abertura TIMESTAMP WITH TIME ZONE NOT NULL, data_encerramento TIMESTAMP WITH TIME ZONE,
+  id_profissional_resp VARCHAR2(50) NOT NULL, id_resp_cobranca VARCHAR2(50), id_moeda VARCHAR2(50) NOT NULL,
+  id_idiomarelatorio VARCHAR2(50) NOT NULL, id_idiomacarta VARCHAR2(50) NOT NULL,
+  cliente_escritorio VARCHAR2(1) DEFAULT 'N' NOT NULL, utiliza_ebilling VARCHAR2(1) DEFAULT 'N' NOT NULL, id_ebillingempresa VARCHAR2(50),
+  id_tabelaservico VARCHAR2(50), cliente_raiz VARCHAR2(50), codigo_simplificado VARCHAR2(50), observacao_cad CLOB,
+  novos_casos VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  cod_cliente INTEGER, origem_alteracao VARCHAR2(10), extradata VARCHAR2(4000), id_grupoempresa VARCHAR2(50), observacao_faturamento VARCHAR2(4000),
+  abertura_automatica_caso VARCHAR2(1) DEFAULT 'N' NOT NULL, tipo_abertura_automatica_caso VARCHAR2(1) DEFAULT 'P' NOT NULL,
+  encerramento_automatico_caso VARCHAR2(1) DEFAULT 'N' NOT NULL, confidencial VARCHAR2(1) DEFAULT 'N', id_segmento VARCHAR2(50),
+  id_pessoaendereco_principal VARCHAR2(50),
+  CONSTRAINT cad_cliente_codigo_uk UNIQUE (codigo, loja, id_licenca));
+
+CREATE TABLE ldesk.cad_clientepagador (
+  id_clientepagador VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_cliente VARCHAR2(50) NOT NULL,
+  codigo VARCHAR2(50) NOT NULL, codigo_pagador VARCHAR2(50), id_pessoaend_contato VARCHAR2(50) NOT NULL, id_pessoa_pagador VARCHAR2(50) NOT NULL,
+  padrao_cliente VARCHAR2(1) DEFAULT 'N' NOT NULL, observacao VARCHAR2(4000), situacao VARCHAR2(1) DEFAULT 'A' NOT NULL, codigo2 VARCHAR2(50),
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  origem_alteracao VARCHAR2(10));
+
+CREATE TABLE ldesk.cad_caso (
+  id_caso VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, codigo VARCHAR2(50) NOT NULL, codigo2 VARCHAR2(50),
+  id_cliente VARCHAR2(50) NOT NULL, assunto VARCHAR2(200) NOT NULL, id_escritorio VARCHAR2(50), id_areajuridica VARCHAR2(50),
+  id_subareajuridica VARCHAR2(50), id_tabelaservico VARCHAR2(50), observacao_cadastro VARCHAR2(4000), id_moeda VARCHAR2(50),
+  id_idiomarelatorio VARCHAR2(50) NOT NULL, id_idiomacarta VARCHAR2(50), id_clientepagador VARCHAR2(50) NOT NULL,
+  id_profissional_resp VARCHAR2(50), id_profissional_solic VARCHAR2(50), situacao_juridica VARCHAR2(1) DEFAULT 'A' NOT NULL,
+  data_abertura TIMESTAMP WITH TIME ZONE NOT NULL, data_encerramento TIMESTAMP WITH TIME ZONE,
+  bloqueia_timesheet VARCHAR2(1) DEFAULT 'N' NOT NULL, bloqueia_despesa VARCHAR2(1) DEFAULT 'N' NOT NULL, bloqueia_tabelado VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  situacao_cadastro VARCHAR2(1) DEFAULT 'P',
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  cod_cliente VARCHAR2(50), id_tipocobranca VARCHAR2(50), cobrar_despesas VARCHAR2(1) DEFAULT 'S' NOT NULL, cobrar_tabelado VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  percentual_alocacao NUMBER, cod_caso INTEGER, origem_alteracao VARCHAR2(10), extradata VARCHAR2(4000), observacao_faturamento CLOB, redacao CLOB,
+  contrato VARCHAR2(1) DEFAULT 'N' NOT NULL, assunto_contrato VARCHAR2(200), id_contrato VARCHAR2(50), tipo_contrato VARCHAR2(1),
+  origem VARCHAR2(10) DEFAULT 'F' NOT NULL, id_profissional_encerramento VARCHAR2(50), motivo_encerramento VARCHAR2(2000),
+  id_profissional_reabertura VARCHAR2(50), data_reabertura TIMESTAMP WITH TIME ZONE, id_profissional_originador VARCHAR2(50),
+  id_profissional_revisor VARCHAR2(50), id_tabelahonorario VARCHAR2(50), id_caso_mae VARCHAR2(50), confidencial VARCHAR2(1) DEFAULT 'N',
+  aprovar_parcelas VARCHAR2(1) DEFAULT 'N', id_segmento VARCHAR2(50), codigo_segmento VARCHAR2(50), codigo_simplificado VARCHAR2(50),
+  percentual_desconto NUMBER(17,2));
+
+-- Persons: a company (with two branch Clients), an individual, a foreign entity, and a payor-only company.
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, nome_fantasia, tipo, cnpjcpf, inscricao_municipal, codigo, email)
+  VALUES ('p-acme', 'Indústria Exemplo Ltda', 'Exemplo', 'J', '11222333000181', '1234567', 'P1', 'financeiro@exemplo.invalid');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo, telefone)
+  VALUES ('p-maria', 'Maria Fictícia da Silva', 'F', '12345678909', 'P2', '+55 11 90000-0000');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, estrangeiro, codigo)
+  VALUES ('p-globex', 'Globex Example Inc.', 'E', 'S', 'P3');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-holding', 'Holding Exemplo S.A.', 'J', '44555666000181', 'P4');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-novo', 'Empresa Alfanumérica Exemplo Ltda', 'J', '12ABC345000188', 'P5');
+
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, bairro, cep, id_estado, id_cidade, codigo)
+  VALUES ('a-acme', 'p-acme', 'Rua das Flores Fictícias', '100', 'Centro', '01000-000', 'SP', 'São Paulo', '1/E');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
+  VALUES ('a-maria', 'p-maria', 'Avenida Exemplo', '42', '20000-000', 'RJ', 'Rio de Janeiro', '2/E');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, endereco_internacional, codigo)
+  VALUES ('a-globex', 'p-globex', '1 Example Plaza, Springfield, USA', '3/E');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
+  VALUES ('a-holding', 'p-holding', 'Alameda Modelo', '7', '30000-000', 'MG', 'Belo Horizonte', '4/E');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, codigo)
+  VALUES ('a-novo', 'p-novo', 'Rua Nova Exemplo', '5/E');
+
+-- Clients: two branches of the same Person (LOJA 01/02), an individual, a closed foreign Client,
+-- a prospect that refuses new Matters, and one still on a temporary negative code (never synced).
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, loja, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta, id_pessoaendereco_principal, confidencial)
+  VALUES ('c-acme-01', 'p-acme', '100', '01', 'E', 'A', TIMESTAMP '2019-03-01 00:00:00 -03:00', 'prof-1', 'BRL', 'pt', 'pt', 'a-acme', 'N');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, loja, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta, id_pessoaendereco_principal)
+  VALUES ('c-acme-02', 'p-acme', '100', '02', 'E', 'A', TIMESTAMP '2021-06-15 00:00:00 -03:00', 'prof-1', 'BRL', 'pt', 'pt', 'a-acme');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta, id_pessoaendereco_principal, confidencial)
+  VALUES ('c-maria', 'p-maria', '101', 'E', 'A', TIMESTAMP '2020-01-10 00:00:00 -03:00', 'prof-2', 'BRL', 'pt', 'pt', 'a-maria', 'S');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao, data_abertura, data_encerramento, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta, id_pessoaendereco_principal)
+  VALUES ('c-globex', 'p-globex', '102', 'E', 'E', TIMESTAMP '2018-05-01 00:00:00 -03:00', TIMESTAMP '2023-12-31 00:00:00 -03:00', 'prof-1', 'USD', 'en', 'en', 'a-globex');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta, novos_casos)
+  VALUES ('c-holding', 'p-holding', '103', 'P', 'A', TIMESTAMP '2024-02-01 00:00:00 -03:00', 'prof-2', 'BRL', 'pt', 'pt', 'N');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao_cadastro, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta)
+  VALUES ('c-temp', 'p-novo', '-48211', 'S', 'P', 'A', TIMESTAMP '2026-10-01 00:00:00 -03:00', 'prof-2', 'BRL', 'pt', 'pt');
+
+-- Payors: each Client's own default payor, plus the holding paying for the first branch.
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-acme', 'c-acme-01', '100/1', 'a-acme', 'p-acme', 'S');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-acme2', 'c-acme-02', '100/2', 'a-acme', 'p-acme', 'S');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding', 'c-acme-01', '100/3', 'a-holding', 'p-holding', 'N');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-maria', 'c-maria', '101/1', 'a-maria', 'p-maria', 'S');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-globex', 'c-globex', '102/1', 'a-globex', 'p-globex', 'S');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding2', 'c-holding', '103/1', 'a-holding', 'p-holding', 'S');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-temp', 'c-temp', '-48211/1', 'a-novo', 'p-novo', 'S');
+
+-- Matters: open, blocked, closed with reason, a parent/child pair, one paid by another Person,
+-- a title that collides with another only by case (RN-136 was not always enforced), and one on a temporary client.
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, confidencial)
+  VALUES ('m-1', '0001', 'c-acme-01', '100', 'Consultoria Trabalhista', 'pt', 'pg-acme', 'A', TIMESTAMP '2019-03-05 00:00:00 -03:00', 'N');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, bloqueia_timesheet, bloqueia_despesa)
+  VALUES ('m-2', '0002', 'c-acme-01', '100', 'Ação Indenizatória Fictícia', 'pt', 'pg-holding', 'A', TIMESTAMP '2020-07-01 00:00:00 -03:00', 'S', 'N');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, id_caso_mae)
+  VALUES ('m-3', '0003', 'c-acme-01', '100', 'Recurso da Ação Indenizatória', 'pt', 'pg-acme', 'A', TIMESTAMP '2022-02-01 00:00:00 -03:00', 'm-2');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
+  VALUES ('m-4', '0004', 'c-acme-01', '100', 'CONSULTORIA TRABALHISTA', 'pt', 'pg-acme', 'A', TIMESTAMP '2023-01-01 00:00:00 -03:00');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
+  VALUES ('m-5', '0001', 'c-acme-02', '100', 'Contratos da Filial', 'pt', 'pg-acme2', 'A', TIMESTAMP '2021-07-01 00:00:00 -03:00');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, confidencial)
+  VALUES ('m-6', '0001', 'c-maria', '101', 'Inventário Fictício', 'pt', 'pg-maria', 'A', TIMESTAMP '2020-02-01 00:00:00 -03:00', 'S');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, data_encerramento, motivo_encerramento)
+  VALUES ('m-7', '0001', 'c-globex', '102', 'Cross-border Advisory', 'en', 'pg-globex', 'E', TIMESTAMP '2018-05-10 00:00:00 -03:00', TIMESTAMP '2023-12-20 00:00:00 -03:00', 'Projeto concluído');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, situacao_cadastro, data_abertura)
+  VALUES ('m-8', '-9001', 'c-temp', '-48211', 'Caso Provisório', 'pt', 'pg-temp', 'A', 'P', TIMESTAMP '2026-10-02 00:00:00 -03:00');
+COMMIT;
