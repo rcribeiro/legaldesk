@@ -27,9 +27,10 @@ test("a lawyer opens a matter split between two payors and blocks its time entri
     await page.getByRole("searchbox", { name: "Adicionar pagador" }).fill(name);
     await page.getByRole("option", { name: new RegExp(name) }).click();
   }
-  const shares = page.getByRole("spinbutton", { name: "Percentual (%)" });
+  const shares = page.getByRole("spinbutton", { name: /^Percentual \(%\)/ });
   await shares.nth(0).fill("60");
   await shares.nth(1).fill("30");
+  await expect(page.getByTestId("payors-total")).toContainText("Faltam 10");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("A soma dos percentuais dos pagadores deve ser 100%.")).toBeVisible();
 
@@ -42,5 +43,6 @@ test("a lawyer opens a matter split between two payors and blocks its time entri
   await page.getByRole("button", { name: "Bloquear horas" }).click();
   await page.getByRole("textbox", { name: /Motivo/ }).fill("Aguardando contrato");
   await page.getByRole("button", { name: "Confirmar" }).click();
-  await expect(page.getByTestId("matter-status")).toHaveText("Em andamento · Lançamento de horas bloqueado");
+  await expect(page.getByTestId("matter-status")).toContainText("Em andamento");
+  await expect(page.getByTestId("matter-status")).toContainText("Lançamento de horas bloqueado");
 });

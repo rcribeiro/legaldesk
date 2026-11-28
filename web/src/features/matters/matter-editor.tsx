@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useCurrentUser } from "@/auth/current-user";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -220,15 +221,13 @@ export function MatterEditor() {
             {isNew ? m.newMatter : `${loaded!.client.code}/${loaded!.number} · ${loaded!.title}`}
           </h1>
           {!isNew && (
-            <p className="text-xs text-muted-foreground" data-testid="matter-status">
-              {[
-                loaded!.status === "Closed" ? m.statusClosed : m.statusOpen,
-                loaded!.timeEntriesBlocked && m.timeEntriesBlocked,
-                loaded!.expensesBlocked && m.expensesBlocked,
-                !loaded!.active && m.inactive,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+            <p className="mt-1 flex flex-wrap gap-1" data-testid="matter-status">
+              <Badge tone={loaded!.status === "Closed" ? "neutral" : "success"}>
+                {loaded!.status === "Closed" ? m.statusClosed : m.statusOpen}
+              </Badge>
+              {loaded!.timeEntriesBlocked && <Badge tone="warning">{m.timeEntriesBlocked}</Badge>}
+              {loaded!.expensesBlocked && <Badge tone="warning">{m.expensesBlocked}</Badge>}
+              {!loaded!.active && <Badge>{m.inactive}</Badge>}
             </p>
           )}
         </div>

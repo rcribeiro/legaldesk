@@ -1,8 +1,17 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
+import {
+  EmptyState,
+  FilterBar,
+  Pagination,
+  RowActionsTrigger,
+  SkeletonRows,
+  StatusTabs,
+} from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/form";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
@@ -26,31 +35,41 @@ type MatterPage = {
   }[];
   total: number;
   pageSize: number;
+  counts: { open: number; closed: number; all: number };
 };
 
-/** The Matters list, optionally for one Client (?clientId=). */
+const FILTER_KEYS = ["search", "status", "clientId", "blocked", "active", "confidential"] as const;
+
+/** Matters list, optionally for one Client (?clientId=), following docs/ux/reference-patterns.md (List pages). */
 export function MattersPage() {
-  const { m, format, date } = useI18n(matterMessages);
+  const { m, date } = useI18n(matterMessages);
+  const { m: lm } = useI18n(listMessages);
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get("search") ?? "");
   const page = Number(params.get("page") ?? "1");
-  const clientId = params.get("clientId");
-  const status = params.get("status") ?? "";
+  const pageSize = Number(params.get("pageSize") ?? "25");
+  const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const query = new URLSearchParams({
     page: String(page),
-    pageSize: "25",
-    ...(clientId ? { clientId } : {}),
-    ...(status ? { status } : {}),
-    ...(params.get("search") ? { search: params.get("search")! } : {}),
+    pageSize: String(pageSize),
+    ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
   });
   const result = useApi<MatterPage>(`/api/matters?${query}`);
-  const pages = result.status === "ok" ? Math.max(1, Math.ceil(result.data.total / result.data.pageSize)) : 1;
-  const go = (changes: Record<string, string>) => setParams({ ...Object.fromEntries(params), ...changes });
+  const go = (changes: Record<string, string>) =>
+    setParams(
+      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
+    );
+  const clientId = values.clientId ?? "";
+  const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]);
+  const yesNo = [
+    { value: "true", label: m.yes },
+    { value: "false", label: m.no },
+  ];
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="matters-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="matters-title" className="text-xl font-semibold">
+    <section className="flex flex-col gap-4" aria-labelledby="matters-heading">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 id="matters-heading" className="mr-auto text-xl font-semibold">
           {clientId ? m.clientMatters : m.matters}
         </h1>
         <Button asChild data-tour="new-matter">
@@ -60,41 +79,61 @@ export function MattersPage() {
         </Button>
       </div>
 
-      <form
-        className="flex flex-wrap gap-2"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          go({ search, page: "1" });
-        }}
-      >
-        <Input
-          className="max-w-sm"
-          type="search"
-          placeholder={m.search}
-          aria-label={m.search}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Select
-          className="max-w-48"
-          aria-label={m.status}
-          value={status}
-          onChange={(e) => go({ status: e.target.value, page: "1" })}
-        >
-          <option value="">{m.all}</option>
-          <option value="Open">{m.statusOpen}</option>
-          <option value="Closed">{m.statusClosed}</option>
-        </Select>
-        <Button type="submit" variant="outline">
-          <Icon name="search" /> <span className="sr-only">{m.search}</span>
-        </Button>
-      </form>
+      <FilterBar
+        search={values.search ?? ""}
+        placeholder={m.search}
+        values={values}
+        onChange={go}
+        filters={[
+          {
+            key: "blocked",
+            label: m.blockedFilter,
+            options: [
+              { value: "true", label: m.withBlock },
+              { value: "false", label: m.withoutBlock },
+            ],
+          },
+          { key: "active", label: m.activeFilter, options: yesNo },
+          { key: "confidential", label: m.confidential, options: yesNo },
+        ]}
+      />
 
-      {result.status === "loading" && <p className="text-muted-foreground">{m.loading}</p>}
+      <StatusTabs
+        value={values.status ?? ""}
+        onChange={(status) => go({ status, page: "1" })}
+        tabs={[
+          {
+            value: "Open",
+            label: m.statusOpen,
+            count: result.status === "ok" ? result.data.counts.open : undefined,
+            tone: "success",
+          },
+          {
+            value: "Closed",
+            label: m.statusClosed,
+            count: result.status === "ok" ? result.data.counts.closed : undefined,
+          },
+          { value: "", label: lm.all, count: result.status === "ok" ? result.data.counts.all : undefined },
+        ]}
+      />
+
       {result.status === "error" && <p role="alert">{result.message}</p>}
-      {result.status === "ok" && result.data.items.length === 0 && <p className="text-muted-foreground">{m.empty}</p>}
-      {result.status === "ok" && result.data.items.length > 0 && (
+      {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
+        <EmptyState
+          icon="create_new_folder"
+          title={m.firstTitle}
+          body={m.firstBody}
+          action={
+            <Button asChild>
+              <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
+                <Icon name="add" /> {m.newMatter}
+              </Link>
+            </Button>
+          }
+        />
+      ) : result.status === "ok" && result.data.items.length === 0 ? (
+        <EmptyState icon="search_off" title={lm.noResults} />
+      ) : (
         <>
           <Table>
             <thead>
@@ -104,49 +143,64 @@ export function MattersPage() {
                 <Th>{m.title}</Th>
                 <Th>{m.status}</Th>
                 <Th>{m.openedOn}</Th>
+                <Th>
+                  <span className="sr-only">{lm.actions}</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
-              {result.data.items.map((x) => (
-                <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                  <Td>
-                    <span className="tabular-nums">{x.clientCode}</span> · {x.clientName}
-                  </Td>
-                  <Td className="tabular-nums">{x.number}</Td>
-                  <Td>
-                    <Link
-                      to={`/matters/${x.id}`}
-                      className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                    >
-                      {x.title}
-                    </Link>
-                    {(x.timeEntriesBlocked || x.expensesBlocked || !x.active) && (
-                      <span className="block text-xs text-muted-foreground">
-                        {[
-                          x.timeEntriesBlocked && m.timeEntriesBlocked,
-                          x.expensesBlocked && m.expensesBlocked,
-                          !x.active && m.inactive,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+              {result.status !== "ok" ? (
+                <SkeletonRows columns={6} />
+              ) : (
+                result.data.items.map((x) => (
+                  <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
+                    <Td>
+                      <span className="tabular-nums">{x.clientCode}</span> · {x.clientName}
+                    </Td>
+                    <Td className="tabular-nums">{x.number}</Td>
+                    <Td>
+                      <Link
+                        to={`/matters/${x.id}`}
+                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                      >
+                        {x.title}
+                      </Link>
+                    </Td>
+                    <Td>
+                      <span className="flex flex-wrap gap-1">
+                        <Badge tone={x.status === "Closed" ? "neutral" : "success"}>
+                          {x.status === "Closed" ? m.statusClosed : m.statusOpen}
+                        </Badge>
+                        {x.timeEntriesBlocked && <Badge tone="warning">{m.timeEntriesBlocked}</Badge>}
+                        {x.expensesBlocked && <Badge tone="warning">{m.expensesBlocked}</Badge>}
+                        {!x.active && <Badge>{m.inactive}</Badge>}
                       </span>
-                    )}
-                  </Td>
-                  <Td>{x.status === "Closed" ? m.statusClosed : m.statusOpen}</Td>
-                  <Td className="tabular-nums">{date(x.openedOn)}</Td>
-                </tr>
-              ))}
+                    </Td>
+                    <Td className="tabular-nums">{date(x.openedOn)}</Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => navigate(`/matters/${x.id}`)}>
+                            <Icon name="edit" size="sm" /> {m.open}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${x.clientId}`)}>
+                            <Icon name="folder_open" size="sm" /> {m.clientMatters}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => navigate(`/matters/new?clientId=${x.clientId}`)}>
+                            <Icon name="create_new_folder" size="sm" /> {m.newMatter}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </Table>
-          <nav className="flex items-center justify-end gap-2 text-sm" aria-label={format(m.page, { page, pages })}>
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go({ page: String(page - 1) })}>
-              {m.previous}
-            </Button>
-            <span>{format(m.page, { page, pages })}</span>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => go({ page: String(page + 1) })}>
-              {m.next}
-            </Button>
-          </nav>
+          {result.status === "ok" && (
+            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+          )}
         </>
       )}
     </section>

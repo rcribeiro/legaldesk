@@ -62,6 +62,13 @@ export const clientMessages = defineMessages({
     history: "Histórico",
     matters: "Casos",
     newMatter: "Novo caso",
+    edit: "Abrir cadastro",
+    firstTitle: "Nenhum cliente cadastrado ainda",
+    firstBody: "Cadastre o primeiro cliente para abrir casos, lançar horas e faturar.",
+    closedReason: "O cliente está encerrado. Reabra-o para abrir casos.",
+    useExisting: "Usar a pessoa existente (filial)",
+    duplicateHint:
+      "Este CNPJ/CPF já pertence a uma pessoa cadastrada. Você pode cadastrar este cliente como filial dela.",
   },
   en: {
     clients: "Clients",
@@ -123,6 +130,13 @@ export const clientMessages = defineMessages({
     history: "History",
     matters: "Matters",
     newMatter: "New matter",
+    edit: "Open record",
+    firstTitle: "No clients yet",
+    firstBody: "Add your first client to open matters, record time and bill.",
+    closedReason: "This client is closed. Reopen it to open matters.",
+    useExisting: "Use the existing person (branch)",
+    duplicateHint:
+      "This CNPJ/CPF already belongs to a registered person. You can add this client as one of its branches.",
   },
   es: {
     clients: "Clientes",
@@ -185,6 +199,13 @@ export const clientMessages = defineMessages({
     history: "Historial",
     matters: "Asuntos",
     newMatter: "Nuevo asunto",
+    edit: "Abrir registro",
+    firstTitle: "Todavía no hay clientes",
+    firstBody: "Registre el primer cliente para abrir asuntos, registrar horas y facturar.",
+    closedReason: "El cliente está cerrado. Reábralo para abrir asuntos.",
+    useExisting: "Usar la persona existente (sucursal)",
+    duplicateHint:
+      "Este CNPJ/CPF ya pertenece a una persona registrada. Puede registrar este cliente como una de sus sucursales.",
   },
 });
 

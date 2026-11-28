@@ -1,0 +1,276 @@
+import { useState, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input, Select } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { Td } from "@/components/ui/table";
+import { useI18n } from "@/i18n/i18n";
+import { cn } from "@/lib/utils";
+
+import { listMessages } from "./messages";
+
+/** A filter behind "Mais filtros": a field and its values. Applied ones show as removable chips. */
+export type FilterDefinition = { key: string; label: string; options: { value: string; label: string }[] };
+
+/**
+ * One search box (with clear), "Mais filtros" and the applied filters as chips (docs/ux/reference-patterns.md).
+ * `values` are the current URL parameters; `onChange` writes them back.
+ */
+export function FilterBar({
+  search,
+  placeholder,
+  filters,
+  values,
+  onChange,
+  tour,
+}: {
+  search: string;
+  placeholder: string;
+  filters: FilterDefinition[];
+  values: Record<string, string>;
+  onChange: (changes: Record<string, string>) => void;
+  tour?: string;
+}) {
+  const { m, format } = useI18n(listMessages);
+  const [text, setText] = useState(search);
+  const applied = filters.filter((f) => values[f.key]);
+  return (
+    <div className="flex flex-col gap-2" data-tour={tour}>
+      <form
+        role="search"
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onChange({ search: text.trim(), page: "1" });
+        }}
+      >
+        <div className="relative w-full max-w-md">
+          <Input
+            type="search"
+            aria-label={placeholder}
+            placeholder={placeholder}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="pr-16"
+          />
+          {text && (
+            <button
+              type="button"
+              aria-label={m.clear}
+              className="absolute top-1/2 right-9 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setText("");
+                onChange({ search: "", page: "1" });
+              }}
+            >
+              <Icon name="close" size="sm" />
+            </button>
+          )}
+          <button
+            type="submit"
+            aria-label={m.search}
+            className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          >
+            <Icon name="search" />
+          </button>
+        </div>
+        {filters.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline">
+                <Icon name="filter_list" /> {m.moreFilters}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {filters.flatMap((f) =>
+                f.options.map((o) => (
+                  <DropdownMenuItem
+                    key={`${f.key}=${o.value}`}
+                    onSelect={() => onChange({ [f.key]: o.value, page: "1" })}
+                  >
+                    <span className="text-muted-foreground">{f.label}:</span> {o.label}
+                  </DropdownMenuItem>
+                )),
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </form>
+      {(applied.length > 0 || search) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {applied.map((f) => (
+            <span
+              key={f.key}
+              className="inline-flex items-center gap-1 rounded-[var(--ds-radius-pill)] border px-2 py-0.5"
+            >
+              {f.label}: {f.options.find((o) => o.value === values[f.key])?.label ?? values[f.key]}
+              <button
+                type="button"
+                aria-label={format(m.removeFilter, { name: f.label })}
+                onClick={() => onChange({ [f.key]: "", page: "1" })}
+              >
+                <Icon name="close" size="sm" />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 text-[var(--ds-foreground-brand)] hover:underline"
+            onClick={() => {
+              setText("");
+              onChange({ search: "", page: "1", ...Object.fromEntries(filters.map((f) => [f.key, ""])) });
+            }}
+          >
+            <Icon name="delete_sweep" size="sm" /> {m.clearFilters}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Status tabs with counts that act as the status filter (e.g. Em andamento 120 · Encerrado 8 · Todos 128). */
+export function StatusTabs({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: { value: string; label: string; count?: number; tone?: "success" | "neutral" }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      className="grid auto-cols-fr grid-flow-col overflow-hidden rounded-lg border"
+      data-tour="status-tabs"
+    >
+      {tabs.map((t) => (
+        <button
+          key={t.value || "all"}
+          type="button"
+          role="tab"
+          aria-selected={value === t.value}
+          onClick={() => onChange(t.value)}
+          className={cn(
+            "flex flex-col items-center gap-0.5 border-b-[3px] px-3 py-2 text-xs text-muted-foreground hover:bg-muted",
+            value === t.value ? "border-primary bg-muted font-semibold text-foreground" : "border-transparent",
+          )}
+        >
+          {t.label}
+          {t.count !== undefined && (
+            <span
+              className={cn(
+                "text-base font-semibold tabular-nums",
+                t.tone === "success" ? "text-success" : "text-[var(--ds-foreground-brand)]",
+              )}
+            >
+              {t.count}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** "Por página" and previous/next, kept in the URL by the caller. */
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  onChange,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  onChange: (changes: Record<string, string>) => void;
+}) {
+  const { m, format } = useI18n(listMessages);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <nav className="flex flex-wrap items-center justify-end gap-2 text-sm" aria-label={format(m.page, { page, pages })}>
+      <label className="flex items-center gap-1 text-xs text-muted-foreground">
+        {m.perPage}
+        <Select
+          className="h-7 w-20"
+          value={String(pageSize)}
+          onChange={(e) => onChange({ pageSize: e.target.value, page: "1" })}
+        >
+          {[10, 25, 50, 100].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+      </label>
+      <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange({ page: String(page - 1) })}>
+        {m.previous}
+      </Button>
+      <span>{format(m.page, { page, pages })}</span>
+      <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => onChange({ page: String(page + 1) })}>
+        {m.next}
+      </Button>
+    </nav>
+  );
+}
+
+/** Grey placeholder rows while a list loads. */
+export function SkeletonRows({ columns, rows = 5 }: { columns: number; rows?: number }) {
+  const { m } = useI18n(listMessages);
+  return (
+    <>
+      {Array.from({ length: rows }, (_, r) => (
+        <tr key={r} aria-hidden={r > 0}>
+          {Array.from({ length: columns }, (_, c) => (
+            <Td key={c}>
+              <span className="block h-3 animate-pulse rounded-xs bg-muted">
+                {r === 0 && c === 0 && <span className="sr-only">{m.loading}</span>}
+              </span>
+            </Td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+/** First-use or no-results state: an icon, a sentence and the next step. */
+export function EmptyState({
+  icon,
+  title,
+  body,
+  action,
+}: {
+  icon: string;
+  title: string;
+  body?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
+      <Icon name={icon} size="lg" className="text-[var(--ds-foreground-brand)]" />
+      <p className="font-semibold">{title}</p>
+      {body && <p className="max-w-md text-sm text-muted-foreground">{body}</p>}
+      {action}
+    </div>
+  );
+}
+
+/** The row "Ações" menu trigger. */
+export function RowActionsTrigger() {
+  const { m } = useI18n(listMessages);
+  return (
+    <DropdownMenuTrigger asChild>
+      <Button variant="outline" size="sm">
+        {m.actions} <Icon name="expand_more" size="sm" />
+      </Button>
+    </DropdownMenuTrigger>
+  );
+}

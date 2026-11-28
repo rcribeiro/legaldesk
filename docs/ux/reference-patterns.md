@@ -1,0 +1,105 @@
+# UX reference patterns (Conta Azul as reference, juriTIs DS Core as identity)
+
+The plan's goal 4 is "a modern experience (Conta Azul as reference) with the LegalDesk/juriTIs identity". This file is how we apply it:
+
+- **We take interaction patterns from Conta Azul,** not its look.
+- **Everything visual comes from juriTIs DS Core:** tokens, typography, icons and components.
+- **Every new screen follows this file.** When a pattern changes, update this file in the same PR.
+
+**Sources (2026-11-28):**
+- Conta Azul's public help centre, `HC/<id>` = `https://ajuda.contaazul.com/hc/pt-br/articles/<id>`. The product screenshots inside its articles were viewed with Playwright. **No login was used, and no screenshot is stored in this repository** (they are Conta Azul's material).
+- contaazul.com.
+- Public reviews.
+
+## Confirmed patterns and our decisions
+
+### Shell and navigation
+| Conta Azul | Source | We do |
+|---|---|---|
+| Left sidebar grouped by business area, with starred favourites | HC/7659658873613 (screenshot), HC/21512814617357 | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; later Faturamento, Financeiro…). Favourites: P2 |
+| Global **"+ Novo ▾"** in the top bar listing everything creatable, with shortcuts (Alt+L new client) | HC/45443744932109, HC/115007916448 | **"+ Novo" menu** in the top bar (Cliente, Caso). Shortcuts: P2 |
+| "Ajuda" link in the top bar | HC/7659658873613 (screenshot) | Help comes from our Feature Guides and Guided Tours (ADR-0013); a top-bar entry arrives with the tour runner |
+
+### List pages
+| Conta Azul | Source | We do |
+|---|---|---|
+| Toolbar: primary "Novo cliente" first, then Exportar ▾ / Imprimir / Mais ações ▾ | HC/7659658873613 (screenshot) | **Page header with the primary "Novo …" button**. Export: P2 |
+| **One search box** with a clear (×) button and a search button; **"Mais filtros ▾"** listing filterable fields; **"Limpar filtros"** | HC/7659658873613, HC/45769438451469 (screenshots) | **Filter bar**: search with a clear button, "Mais filtros" for the less common filters |
+| **Applied filters as removable chips** ("Recorrência: Sim ×") | HC/45769438451469 (screenshot) | **Filter chips** for each active filter |
+| **Status tabs with counts** (Ativo 35332 / Inativo 250 / Todos 35582); in finance, tabs with totals that act as filters | HC/7659658873613, HC/45769438451469 (screenshots) | **Status tabs with counts** for Clients and Matters; totals tabs for money lists (Billing, Receivables) |
+| Status as a coloured pill ("Ativo") | HC/7659658873613 (screenshot) | **Status badge**, using DS success, neutral and warning colours |
+| Per-row **"Ações ▾"** menu, including next steps ("Vender", "Orçar") | HC/7659658873613 (screenshot), HC/115007916448 | **Row actions menu** with next steps: Client → "Novo caso"; Matter → "Lançar horas" (when time entries exist) |
+| Checkbox column and a selection bar ("0 registro(s) selecionado(s)" Excluir / Inativar) | HC/7659658873613 (screenshot) | Bulk actions: **P2** (useful for post-migration clean-up) |
+| Sortable column headers | HC/7659658873613 (screenshot) | P2 |
+| Skeleton rows while loading | HC/7659658873613 (screenshot) | **Skeleton rows** |
+| Empty Clients screen: illustration, message and actions (new, import) | HC/115007916448 (screenshot) | **Empty state** with the primary action (import: P2) |
+| Pagination with records per page; totals footer on money lists | HC/45769438451469 | **Pagination with "por página"**, kept in the URL |
+
+### Forms
+| Conta Azul | Source | We do |
+|---|---|---|
+| "Novo cadastro" with **Tipo de pessoa first**, then the document (CPF/CNPJ) and the name; fields adapt to the type | HC/115007916448 (screenshot) | Already so (our default Layout). PJ-only fields can be hidden with Conditions |
+| **"Buscar dados"** next to the CNPJ, filling data from the Receita; two failure messages (not found → fill by hand; service unavailable → try later) | HC/115007916448 | **Wanted, needs a decision on the data source** (below). Not built yet |
+| (?) help icon next to labels | HC/115007916448 (screenshot) | Field help **stays visible under the field** (better for accessibility, and it is the Feature Guide's field help, ADR-0013) |
+| Duplicate CPF/CNPJ: a warning, and the user decides | HC/115007916448 | **Intentional difference:** a Person is unique by tax ID in our model (ADR-0024), so the duplicate is refused, **with a one-click "use the existing person" (branch) action** instead of a dead end |
+| Few required fields, with an inline "Campo obrigatório" | HC/115007916448 | Required fields are marked and messages appear inline (done) |
+
+### Actions, feedback and copy
+| Conta Azul | Source | We do |
+|---|---|---|
+| Prefer inactivating to deleting; deleting a linked record is blocked, with the reason | HC/7659658873613 | Same: there is no delete for Clients and Matters, only close, inactivate and their inverses |
+| State changes are undone by an explicit inverse action, not an undo toast | HC/45329264273805 | Same (Reabrir, Desbloquear, Reativar), with a reason and history |
+| Disabled actions explain why | HC/45683599641741 | **Disabled actions carry their reason** (e.g. "Novo caso" on a closed Client) |
+| Microcopy: implicit "você", says what happened and what to do next | HC/115007916448 | `api/problem-messages.ts` follows it; **never** "Ocorreu um erro inesperado" |
+| Payment instalments edited as rows | HC/11069160384013 | **Payors editor shows the remaining percentage live** (our extrapolation) |
+
+### Onboarding
+| Conta Azul | Source | We do |
+|---|---|---|
+| "Primeiros Passos" checklist of missions with a progress bar, which can be resumed | HC/38448268587661 | The **Setup Checklist** (glossary): P2 |
+| Spreadsheet import from a template, skipping existing documents | HC/40895995641485 | P2, together with the migration tooling |
+
+## What users say about Conta Azul (2026-11-28)
+
+**Evidence quality:** readable review text came only from B2B Stack (18 reviews, mostly 2018–2023; ease of use 4.8/5). Reclame Aqui, Capterra and G2 refused automated access, so their themes come from search snippets and are treated as unverified. Ratings:
+- B2B Stack 4.2/5;
+- Reclame Aqui 8.4/10, about 4,950 complaints from February to July 2026;
+- App Store 4.7, Google Play 4.1.
+
+**What users praise:**
+- By far the most: **simple, clean, intuitive and easy to learn**.
+- A clear view of what is payable and receivable.
+- Fast entry of the most frequent record (a sale).
+- Automation of repetitive work: bank reconciliation, boletos, invoices.
+
+**What users complain about:**
+- **Too simple to customise**, especially reports and fields.
+- **Manual re-entry** where integrations or import are missing.
+- Actions without immediate confirmation ("Funcional mas confuso", December 2021: waiting for a reload to confirm a sale).
+- Unverified: slowness and regressions after updates.
+
+**What we take from it:**
+| | Takeaway | Where it lands |
+|---|---|---|
+| Adopt | Few concepts per screen in daily flows; resist dense legacy screens | Every screen; reviewed against this file |
+| Adopt | A home view of what needs attention (Deadlines, unbilled time, overdue Invoices) | Home, with those modules |
+| Adopt | Quick add for the most frequent record (a time entry) with minimal required fields | Time entries; the global "+ Novo" |
+| Adopt | Immediate, visible confirmation after every action | A success message after save and status changes (done); optimistic updates where safe |
+| Adopt | Money made legible: gross, deductions and net side by side | Billing and Receivables |
+| Avoid | Simple but closed: users hit a wall on reports and fields | Custom Fields and Layouts exist already (ADR-0019); saved filters and a report builder come early |
+| Avoid | Manual re-entry | Import/export (CSV/XLSX) and the public API from day one (ADR-0022) |
+| Avoid | Regressions and forced layout changes after updates | Feature flags and Release Rings; announce changes through Guided Tour updates; never remove a way of working without a path back |
+| Avoid | Slow lists | Performance budgets for list and search screens, tested with large synthetic Tenants |
+
+## Do not copy
+- Forcing a new layout with no way back (HC/44433031117453; users complain on Reclame Aqui).
+- Generic errors.
+- A global search that finds menus but not records. Ours (a command palette, P3) will find Clients and Matters by number and name.
+
+## Open decision: CNPJ "Buscar dados"
+Filling company data from the CNPJ needs a source of Receita Federal registration data:
+- a public API such as BrasilAPI (MIT-licensed, free, no SLA);
+- a paid provider with an SLA;
+- Receita's own services.
+
+The server would call it (company data is public, so this is no LGPD issue for legal entities), with a timeout and the two failure messages above. To decide: the provider, its rate limits, and whether on-premises installs may call out to the internet.

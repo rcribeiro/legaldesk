@@ -17,8 +17,8 @@ internal static class MatterEndpoints
     {
         var matters = endpoints.MapGroup("/api/matters").RequireAuthorization().WithTags("Matters");
 
-        matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, int? page, int? pageSize, MatterService service, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25), ct)));
+        matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, int? page, int? pageSize, MatterService service, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential), ct)));
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
