@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!-- Background jobs, built from the same modules as the API (ADR-0007). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Host.Worker</AssemblyName>
+    <RootNamespace>LegalDesk.Host.Worker</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Tenancy/Tenancy.csproj" />
+    <ProjectReference Include="../Platform/Identity/Identity.csproj" />
+    <ProjectReference Include="../Platform/Configuration/Configuration.csproj" />
+    <ProjectReference Include="../Platform/Automation/Automation.csproj" />
+    <ProjectReference Include="../Platform/Audit/Audit.csproj" />
+    <ProjectReference Include="../Modules/Legal/Legal.csproj" />
+    <ProjectReference Include="../Modules/TimeExpense/TimeExpense.csproj" />
+    <ProjectReference Include="../Modules/Billing/Billing.csproj" />
+    <ProjectReference Include="../Modules/ReceivablesPayables/ReceivablesPayables.csproj" />
+    <ProjectReference Include="../Modules/AccountingExport/AccountingExport.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Host.Api/ModuleRegistration.cs" Link="ModuleRegistration.cs" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+  </ItemGroup>
+</Project>

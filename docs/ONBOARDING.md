@@ -11,7 +11,7 @@ About 1 hour of manual setup, then Claude does the rest with `/bootstrap`.
 ## 2. Inside Ubuntu (WSL)
 
 ```bash
-sudo apt update && sudo apt install -y git make curl unzip jq
+sudo apt update && sudo apt install -y git make curl unzip jq libatomic1
 # GitHub CLI: https://github.com/cli/cli/blob/trunk/docs/install_linux.md
 gh auth login                      # use your Legal Desk GitHub account
 curl -fsSL https://claude.ai/install.sh | bash   # Claude Code; sign in with your Legal Desk Claude account

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sign-in is delegated to Keycloak (ADR-0010); this module validates its tokens. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Identity</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Identity</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,25 @@
+# Secrets and local settings
+.env
+.env.local
+.env.*.local
+.claude/settings.local.json
+
+# .NET
+.cache/
+bin/
+obj/
+*.user
+TestResults/
+
+# Node / web
+node_modules/
+dist/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/playwright/.cache/
+
+# Editors / OS
+.vs/
+.idea/
+.DS_Store

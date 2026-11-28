@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Identity.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Identity.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

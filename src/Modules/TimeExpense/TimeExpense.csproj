@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Timesheet, expenses and advances. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Modules.TimeExpense</AssemblyName>
+    <RootNamespace>LegalDesk.Modules.TimeExpense</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Matters, Dossiers, Lawsuits, Instances, Deadlines, Publications. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Modules.Legal</AssemblyName>
+    <RootNamespace>LegalDesk.Modules.Legal</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

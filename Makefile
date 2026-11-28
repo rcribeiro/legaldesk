@@ -1,0 +1,80 @@
+# LegalDesk 2027: developer commands. CI runs the same targets (`make lint test e2e`).
+#
+# Docker targets (up, down, logs, seed, reset) work from WSL or inside the dev container.
+# Toolchain targets (build, test, lint, e2e) need .NET and Node: they run directly inside the
+# dev container or CI, and from WSL they are forwarded to the running dev container.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+# compose.yaml mounts the repo at its absolute path and runs containers as your uid.
+export PWD := $(CURDIR)
+export LOCAL_UID := $(shell id -u)
+export LOCAL_GID := $(shell id -g)
+
+ENV_FILE := .env.local
+COMPOSE  := docker compose --env-file $(ENV_FILE)
+
+# Run toolchain commands here if .NET is available, otherwise in the dev container.
+ifeq ($(shell command -v dotnet 2>/dev/null),)
+DEVCONTAINER = $(shell docker ps -q --filter label=devcontainer.local_folder=$(CURDIR) | head -n1)
+TOOL = $(if $(DEVCONTAINER),docker exec -u ubuntu -w $(CURDIR) $(DEVCONTAINER),$(error .NET not found and no dev container running: run `devcontainer up --workspace-folder .` or open the repo in VS Code with "Reopen in Container"))
+else
+TOOL =
+endif
+
+.PHONY: help up down logs build test lint format seed migrate e2e reset
+
+help: ## Show this help
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
+
+$(ENV_FILE):
+	cp .env.example $(ENV_FILE)
+	@echo "Created $(ENV_FILE) from .env.example (local-only values, git-ignored)."
+
+up: $(ENV_FILE) ## Start every service (PostgreSQL, Keycloak, Mailpit, SeaweedFS, api, worker, web)
+	$(COMPOSE) up -d --wait
+	@echo ""
+	@echo "  Web app     http://localhost:5173"
+	@echo "  API health  http://localhost:5080/health"
+	@echo "  Keycloak    http://localhost:8180  (admin console: /admin)"
+	@echo "  Mailpit     http://localhost:8025"
+	@echo "  SeaweedFS   http://localhost:8888  (filer)  · S3 API http://localhost:8333"
+
+down: ## Stop every service (keeps data)
+	$(COMPOSE) down
+
+logs: ## Follow service logs (make logs s=api for one service)
+	$(COMPOSE) logs -f --tail 100 $(s)
+
+migrate: ## Apply every module's migrations to every Tenant schema
+	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- migrate
+
+seed: ## Provision the demo Tenant with SYNTHETIC data only (never real customer data)
+	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed
+
+build: web/node_modules ## Build backend and web
+	$(TOOL) dotnet build LegalDesk.sln -nologo
+	$(TOOL) npm --prefix web run build
+
+test: ## Run backend tests (xUnit + Testcontainers)
+	$(TOOL) dotnet test --solution LegalDesk.sln
+
+lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
+	$(TOOL) dotnet format LegalDesk.sln --verify-no-changes
+	$(TOOL) npm --prefix web run lint
+
+format: web/node_modules ## Fix formatting (dotnet format, Prettier)
+	$(TOOL) dotnet format LegalDesk.sln
+	$(TOOL) npm --prefix web run format
+
+e2e: web/node_modules ## Run Playwright end-to-end tests against the running stack (make up seed first)
+	$(TOOL) npm --prefix web run e2e
+
+reset: $(ENV_FILE) ## Delete all local data, then start and seed again
+	$(COMPOSE) down -v --remove-orphans
+	$(MAKE) up seed
+
+web/node_modules: web/package-lock.json
+	$(TOOL) npm --prefix web ci --no-audit --no-fund
+	@touch web/node_modules

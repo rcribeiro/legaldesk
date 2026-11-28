@@ -1,0 +1,155 @@
+# LegalDesk 2027: local services. Start with `make up`.
+# Every image is pinned to an exact version.
+name: legaldesk
+
+services:
+  postgres:
+    image: postgres:18.7-bookworm   # 18, not 19: match what RDS (ADR-0012) offers
+    environment:
+      POSTGRES_DB: legaldesk
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["5432:5432"]
+    volumes: [postgres-data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d legaldesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+      # Browsers see Keycloak at localhost:8180; containers reach it at keycloak:8080.
+      # (Host port 8180, not 8080: Windows often reserves 8080 via Hyper-V/WinNAT.)
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Substituted into realm-dev.json on import (synthetic test Users only).
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
+      WEB_ORIGIN: ${WEB_ORIGIN}
+    ports: ["8180:8080"]
+    volumes: [./infra/keycloak/realm-dev.json:/opt/keycloak/data/import/realm-dev.json:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI
+
+  # S3-compatible object storage (SeaweedFS, Apache-2.0). Stands in for S3 (ADR-0012).
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        sed -e "s|__ACCESS_KEY__|$$S3_ACCESS_KEY|" -e "s|__SECRET_KEY__|$$S3_SECRET_KEY|" \
+          /etc/seaweedfs/s3.template.json > /etc/seaweedfs/s3.json
+        exec /entrypoint.sh "$$@"
+      - --
+    ports:
+      - "8333:8333"   # S3 API
+      - "9333:9333"   # master UI
+      - "8888:8888"   # filer UI (browse buckets)
+    volumes:
+      - seaweedfs-data:/data
+      - ./infra/seaweedfs/s3.template.json:/etc/seaweedfs/s3.template.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: create the local bucket (idempotent).
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.55
+    depends_on:
+      seaweedfs: { condition: service_healthy }
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if echo 's3.bucket.list' | weed shell -master=seaweedfs:9333 | grep -qw "${S3_BUCKET}"; then
+          echo "bucket ${S3_BUCKET} already exists"
+        else
+          echo 's3.bucket.create -name ${S3_BUCKET}' | weed shell -master=seaweedfs:9333
+        fi
+    restart: "no"
+
+  # ── The app (hot reload). The repo is mounted at the same absolute path as on the host, and
+  # containers run as your uid, so bin/obj and the NuGet cache stay shared with the dev container.
+  api:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: ${PWD}
+    command: ["dotnet", "watch", "run", "--project", "src/Host.Api", "--non-interactive", "--no-launch-profile"]
+    environment: &app-env
+      HOME: /tmp
+      DOTNET_CLI_HOME: /tmp
+      NUGET_PACKAGES: ${PWD}/.cache/nuget
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      DOTNET_USE_POLLING_FILE_WATCHER: "1"
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:5080
+      ConnectionStrings__LegalDesk: Host=postgres;Database=legaldesk;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Identity__MetadataAddress: http://keycloak:8080/realms/legaldesk/.well-known/openid-configuration
+      Identity__RequireHttpsMetadata: "false"
+    ports: ["5080:5080"]
+    volumes: ["${PWD}:${PWD}"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      seaweedfs-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:5080/health >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 60
+
+  worker:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: ${PWD}
+    command: ["dotnet", "watch", "run", "--project", "src/Host.Worker", "--non-interactive", "--no-launch-profile"]
+    environment:
+      <<: *app-env
+    volumes: ["${PWD}:${PWD}"]
+    depends_on:
+      api: { condition: service_healthy }   # the API builds the shared projects first
+
+  web:
+    image: node:26.13.1-bookworm-slim
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: ${PWD}/web
+    command: ["sh", "-c", "[ -d node_modules ] || npm ci --no-audit --no-fund; exec npm run dev"]
+    environment:
+      HOME: /tmp
+      API_PROXY_TARGET: http://api:5080
+    ports: ["5173:5173"]
+    volumes: ["${PWD}:${PWD}"]
+    depends_on:
+      api: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  seaweedfs-data:

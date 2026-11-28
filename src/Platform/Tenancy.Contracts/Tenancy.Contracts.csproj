@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- How every module gets a DbContext scoped to the current Tenant's schema (ADR-0002). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Tenancy.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Tenancy.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+</Project>

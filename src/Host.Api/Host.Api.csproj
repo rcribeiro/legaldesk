@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The HTTP host. It composes the modules; it holds no business logic (ADR-0007). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Host.Api</AssemblyName>
+    <RootNamespace>LegalDesk.Host.Api</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Platform/Tenancy/Tenancy.csproj" />
+    <ProjectReference Include="../Platform/Identity/Identity.csproj" />
+    <ProjectReference Include="../Platform/Configuration/Configuration.csproj" />
+    <ProjectReference Include="../Platform/Automation/Automation.csproj" />
+    <ProjectReference Include="../Platform/Audit/Audit.csproj" />
+    <ProjectReference Include="../Modules/Legal/Legal.csproj" />
+    <ProjectReference Include="../Modules/TimeExpense/TimeExpense.csproj" />
+    <ProjectReference Include="../Modules/Billing/Billing.csproj" />
+    <ProjectReference Include="../Modules/ReceivablesPayables/ReceivablesPayables.csproj" />
+    <ProjectReference Include="../Modules/AccountingExport/AccountingExport.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
