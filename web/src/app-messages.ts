@@ -1,0 +1,47 @@
+import { defineMessages } from "@/i18n/locale";
+
+/** Text of the application shell (sign-in, header, home). Features keep their own messages next to their code. */
+export const appMessages = defineMessages({
+  "pt-BR": {
+    loading: "Carregando…",
+    authError: "Erro de autenticação: {message}",
+    localEnvironment: "Ambiente local de desenvolvimento",
+    signIn: "Entrar",
+    signOut: "Sair",
+    unreachable: "indisponível",
+    tenant: "Tenant",
+    language: "Idioma",
+    theme: "Tema",
+    themeLight: "Tema claro",
+    themeDark: "Tema escuro",
+    themeSystem: "Tema do sistema",
+  },
+  en: {
+    loading: "Loading…",
+    authError: "Sign-in error: {message}",
+    localEnvironment: "Local development environment",
+    signIn: "Sign in",
+    signOut: "Sign out",
+    unreachable: "unreachable",
+    tenant: "Tenant",
+    language: "Language",
+    theme: "Theme",
+    themeLight: "Light theme",
+    themeDark: "Dark theme",
+    themeSystem: "System theme",
+  },
+  es: {
+    loading: "Cargando…",
+    authError: "Error de autenticación: {message}",
+    localEnvironment: "Entorno de desarrollo local",
+    signIn: "Iniciar sesión",
+    signOut: "Cerrar sesión",
+    unreachable: "no disponible",
+    tenant: "Tenant",
+    language: "Idioma",
+    theme: "Tema",
+    themeLight: "Tema claro",
+    themeDark: "Tema oscuro",
+    themeSystem: "Tema del sistema",
+  },
+});
