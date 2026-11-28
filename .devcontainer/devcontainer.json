@@ -1,0 +1,38 @@
+{
+  "name": "LegalDesk 2027",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "ubuntu",
+
+  // Mount the repo at the same path as on the host, so `docker compose` run from
+  // inside the container (Docker outside of Docker) resolves bind mounts correctly.
+  "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+  "workspaceFolder": "${localWorkspaceFolder}",
+
+  "features": {
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1.10.3": { "moby": false }
+  },
+  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
+  "containerEnv": {
+    // Services from compose.yaml are published on the host; reach them from here.
+    "LEGALDESK_SERVICES_HOST": "host.docker.internal",
+    "TESTCONTAINERS_HOST_OVERRIDE": "host.docker.internal"
+  },
+  "mounts": [
+    "source=legaldesk-nuget,target=/home/ubuntu/.nuget,type=volume",
+    "source=legaldesk-claude,target=/home/ubuntu/.claude,type=volume"
+  ],
+  "postCreateCommand": "sudo chown -R ubuntu:ubuntu /home/ubuntu/.nuget /home/ubuntu/.claude",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csharp",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss",
+        "ms-playwright.playwright",
+        "anthropic.claude-code"
+      ]
+    }
+  }
+}
