@@ -25,6 +25,7 @@ public static class ConfigurationModule
         services.AddSingleton<IExpressionEngine, CelExpressionEngine>();
         services.AddScoped<ConfigurationValidator>();
         services.AddScoped<ConfigurationService>();
+        services.AddSingleton<ILayoutRules, LayoutRules>();
         services.AddScoped<IConfigurationReader>(sp => sp.GetRequiredService<ConfigurationService>());
         return services;
     }

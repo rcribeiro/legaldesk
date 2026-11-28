@@ -1,0 +1,645 @@
+{
+  "$comment": "Conformance cases for Layout rules (ILayoutRules, ADR-0019). Run by the .NET tests (tests/Configuration.Tests) and the web tests (web/src/configuration/layout-rules.test.ts). The entity is a 'matter' with standardFields below. expected: per field, 'visible' or 'hidden', plus ',required' and/or ',readOnly'. missingRequired: visible required fields that are empty (null, blank text, empty list). Values are synthetic.",
+  "entity": {
+    "name": "matter",
+    "standardFields": [
+      {
+        "name": "title",
+        "type": "Text"
+      },
+      {
+        "name": "status",
+        "type": "Text"
+      },
+      {
+        "name": "claimValue",
+        "type": "Money"
+      },
+      {
+        "name": "openingDate",
+        "type": "Date"
+      },
+      {
+        "name": "closingDate",
+        "type": "Date"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "no-conditions",
+      "description": "Without Conditions every field is visible, optional and editable",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "courtRegion",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": false
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "title"
+              },
+              {
+                "field": "custom.courtRegion"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "title": "Ação de cobrança"
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "title": "visible",
+        "custom.courtRegion": "visible"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "visible-when",
+      "description": "visibleWhen shows a field only when its Condition holds",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "courtRegion",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": false
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "status"
+              },
+              {
+                "field": "custom.courtRegion",
+                "visibleWhen": "matter.status == 'Open'"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "status": "Closed"
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "status": "visible",
+        "custom.courtRegion": "hidden"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "hidden-section",
+      "description": "A hidden section hides its fields, and a hidden required Custom Field is not required",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "courtRegion",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": true
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "title"
+              }
+            ]
+          },
+          {
+            "key": "court",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "custom.courtRegion"
+              }
+            ],
+            "visibleWhen": "matter.status == 'Lawsuit'"
+          }
+        ]
+      },
+      "record": {
+        "title": "X",
+        "status": "Open"
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "title": "visible",
+        "custom.courtRegion": "hidden"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "required-when",
+      "description": "requiredWhen makes a field required; an empty required field blocks saving",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "courtRegion",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": false
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "claimValue"
+              },
+              {
+                "field": "custom.courtRegion",
+                "requiredWhen": "matter.claimValue > 500000.0"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "claimValue": 750000.0,
+        "custom": {
+          "courtRegion": "  "
+        }
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "claimValue": "visible",
+        "custom.courtRegion": "visible,required"
+      },
+      "missingRequired": [
+        "custom.courtRegion"
+      ]
+    },
+    {
+      "id": "required-custom-field",
+      "description": "A required Custom Field is required wherever it is visible; filled means not missing",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "courtRegion",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": true
+        },
+        {
+          "entity": "matter",
+          "key": "tags",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "MultiChoice",
+          "required": true,
+          "options": [
+            {
+              "key": "a",
+              "label": {
+                "pt-BR": "T",
+                "en": "T",
+                "es": "T"
+              }
+            },
+            {
+              "key": "b",
+              "label": {
+                "pt-BR": "T",
+                "en": "T",
+                "es": "T"
+              }
+            }
+          ]
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "custom.courtRegion"
+              },
+              {
+                "field": "custom.tags"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "custom": {
+          "courtRegion": "SP",
+          "tags": []
+        }
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "custom.courtRegion": "visible,required",
+        "custom.tags": "visible,required"
+      },
+      "missingRequired": [
+        "custom.tags"
+      ]
+    },
+    {
+      "id": "read-only-by-role",
+      "description": "readOnlyWhen can depend on the User's roles",
+      "customFields": [],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "status",
+                "readOnlyWhen": "!('tenant-admin' in user.roles)"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "status": "Open"
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "status": "visible,readOnly"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "read-only-admin",
+      "description": "The same rule leaves the field editable for a Tenant Admin",
+      "customFields": [],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "status",
+                "readOnlyWhen": "!('tenant-admin' in user.roles)"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "status": "Open"
+      },
+      "user": {
+        "id": "u-2",
+        "login": "ana.admin",
+        "roles": [
+          "user",
+          "tenant-admin"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "status": "visible"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "absent-fields-are-null",
+      "description": "Fields the record lacks are null, so null checks work",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "closingReason",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": false
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "custom.closingReason",
+                "visibleWhen": "matter.closingDate != null",
+                "requiredWhen": "matter.closingDate != null"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "status": "Open"
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "custom.closingReason": "hidden"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "failing-condition-uses-default",
+      "description": "A Condition that fails at runtime (null compared with a number) falls back to the default",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "courtRegion",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": false
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "custom.courtRegion",
+                "visibleWhen": "matter.claimValue > 1.0",
+                "requiredWhen": "matter.claimValue > 1.0"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {},
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "custom.courtRegion": "visible"
+      },
+      "missingRequired": []
+    },
+    {
+      "id": "today-and-dates",
+      "description": "Conditions can compare record dates with today",
+      "customFields": [
+        {
+          "entity": "matter",
+          "key": "reviewNote",
+          "label": {
+            "pt-BR": "T",
+            "en": "T",
+            "es": "T"
+          },
+          "type": "Text",
+          "required": false
+        }
+      ],
+      "layout": {
+        "entity": "matter",
+        "key": "default",
+        "name": {
+          "pt-BR": "T",
+          "en": "T",
+          "es": "T"
+        },
+        "sections": [
+          {
+            "key": "main",
+            "label": {
+              "pt-BR": "T",
+              "en": "T",
+              "es": "T"
+            },
+            "fields": [
+              {
+                "field": "custom.reviewNote",
+                "visibleWhen": "daysBetween(matter.openingDate, today) > 30"
+              }
+            ]
+          }
+        ]
+      },
+      "record": {
+        "openingDate": "2026-09-01"
+      },
+      "user": {
+        "id": "u-1",
+        "login": "bruno.lawyer",
+        "roles": [
+          "user"
+        ]
+      },
+      "today": "2026-11-28",
+      "expected": {
+        "custom.reviewNote": "visible"
+      },
+      "missingRequired": []
+    }
+  ]
+}
