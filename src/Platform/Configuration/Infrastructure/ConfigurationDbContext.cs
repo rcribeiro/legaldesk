@@ -9,9 +9,9 @@ namespace LegalDesk.Platform.Configuration.Infrastructure;
 
 /// <summary>
 /// The Configuration module's tables inside one Tenant schema (ADR-0002).
-/// Never call HasDefaultSchema here: the Tenant schema comes from the connection's search_path.
+/// Never call HasDefaultSchema here: the Tenant schema comes from the session (search_path / CURRENT_SCHEMA, ADR-0026).
 /// </summary>
-public sealed class ConfigurationDbContext(DbContextOptions<ConfigurationDbContext> options) : DbContext(options)
+public class ConfigurationDbContext(DbContextOptions options) : DbContext(options)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -20,30 +20,39 @@ public sealed class ConfigurationDbContext(DbContextOptions<ConfigurationDbConte
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var version = modelBuilder.Entity<ConfigurationVersion>();
-        version.ToTable("configuration_version");
+        version.ToTable(this.PortableTable("configuration_version"));
         version.HasKey(v => v.Id);
         version.Property(v => v.Status).HasConversion<string>().HasMaxLength(20);
-        version.Property(v => v.Document)
-            .HasColumnType("jsonb")
-            .HasConversion(
-                d => JsonSerializer.Serialize(d, Json),
-                s => JsonSerializer.Deserialize<ConfigurationDocument>(s, Json) ?? ConfigurationDocument.Empty,
-                new ValueComparer<ConfigurationDocument>(
-                    (a, b) => JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json),
-                    d => JsonSerializer.Serialize(d, Json).GetHashCode(StringComparison.Ordinal),
-                    d => JsonSerializer.Deserialize<ConfigurationDocument>(JsonSerializer.Serialize(d, Json), Json)!));
+        version.JsonColumn(v => v.Document, this, "document").HasConversion(
+            d => JsonSerializer.Serialize(d, Json),
+            s => JsonSerializer.Deserialize<ConfigurationDocument>(s, Json) ?? ConfigurationDocument.Empty,
+            new ValueComparer<ConfigurationDocument>(
+                (a, b) => JsonSerializer.Serialize(a, Json) == JsonSerializer.Serialize(b, Json),
+                d => JsonSerializer.Serialize(d, Json).GetHashCode(StringComparison.Ordinal),
+                d => JsonSerializer.Deserialize<ConfigurationDocument>(JsonSerializer.Serialize(d, Json), Json)!));
+        version.Property(v => v.Number).HasPortableName(this, "version_number");
+        version.Property(v => v.Comment).HasPortableName(this, "publish_comment");
+        version.Property(v => v.CurrentSlot).HasMaxLength(20);
         version.Property(v => v.Revision).IsConcurrencyToken();
         version.Property(v => v.CreatedBy).HasMaxLength(200);
         version.Property(v => v.UpdatedBy).HasMaxLength(200);
         version.Property(v => v.PublishedBy).HasMaxLength(200);
         version.Property(v => v.Comment).HasMaxLength(500);
 
-        // At most one draft and one published version per Tenant; numbers never repeat.
-        version.HasIndex(v => v.Status).IsUnique().HasFilter("status IN ('Draft', 'Published')").HasDatabaseName("ux_configuration_version_current");
-        version.HasIndex(v => v.Number).IsUnique().HasFilter("number IS NOT NULL");
+        // At most one draft and one published version per Tenant; numbers never repeat. Both columns are null for
+        // the rows the rule does not cover, and both databases allow many nulls in a unique index.
+        version.HasIndex(v => v.CurrentSlot).IsUnique();
+        version.HasIndex(v => v.Number).IsUnique();
     }
 }
 
-/// <summary>Lets `dotnet ef` create the context at design time.</summary>
+/// <summary>The same model on Oracle; it exists so EF keeps the Oracle migrations apart (Infrastructure/Migrations/Oracle).</summary>
+public sealed class OracleConfigurationDbContext(DbContextOptions options) : ConfigurationDbContext(options);
+
+/// <summary>Lets `dotnet ef` create the PostgreSQL context at design time.</summary>
 public sealed class ConfigurationDbContextDesignTimeFactory()
     : TenantDbContextDesignTimeFactory<ConfigurationDbContext>(ConfigurationModule.Name);
+
+/// <summary>Lets `dotnet ef` create the Oracle context at design time.</summary>
+public sealed class OracleConfigurationDbContextDesignTimeFactory()
+    : TenantDbContextDesignTimeFactory<OracleConfigurationDbContext>(ConfigurationModule.Name, DatabaseProvider.Oracle);

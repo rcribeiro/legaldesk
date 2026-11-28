@@ -14,7 +14,7 @@ public static class AccountingExportModule
 
     public static IServiceCollection AddAccountingExportModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<AccountingExportDbContext>(Name);
+        services.AddTenantDbContext<AccountingExportDbContext, OracleAccountingExportDbContext>(Name);
         return services;
     }
 

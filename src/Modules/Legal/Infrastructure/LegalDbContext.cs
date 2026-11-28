@@ -3,14 +3,15 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LegalDesk.Modules.Legal.Infrastructure;
 
 /// <summary>
 /// The Legal module's tables inside one Tenant schema (ADR-0002).
-/// Never call HasDefaultSchema here: the Tenant schema comes from the connection's search_path.
+/// Never call HasDefaultSchema here: the Tenant schema comes from the session (search_path / CURRENT_SCHEMA, ADR-0026).
 /// </summary>
-public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : DbContext(options)
+public class LegalDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Client> Clients => Set<Client>();
@@ -20,7 +21,7 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var person = modelBuilder.Entity<Person>();
-        person.ToTable("person");
+        person.ToTable(this.PortableTable("person"));
         person.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);
         person.Property(p => p.Name).HasMaxLength(255);
         person.Property(p => p.TradeName).HasMaxLength(200);
@@ -31,16 +32,16 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
         person.Property(p => p.Phone).HasMaxLength(60);
         person.Property(p => p.CreatedBy).HasMaxLength(200);
         person.Property(p => p.UpdatedBy).HasMaxLength(200);
-        person.Property(p => p.Version).IsRowVersion();
-        person.HasIndex(p => p.TaxId).IsUnique().HasFilter("tax_id IS NOT NULL");
+        person.Property(p => p.Version).IsConcurrencyToken();
+        person.HasIndex(p => p.TaxId).IsUnique(); // many nulls allowed on both databases
         person.OwnsMany(p => p.Addresses, address =>
         {
-            address.ToTable("person_address");
+            address.ToTable(this.PortableTable("person_address"));
             address.WithOwner().HasForeignKey("PersonId");
             address.HasKey(a => a.Id);
             address.Property(a => a.Id).ValueGeneratedNever();
             address.Property(a => a.Street).HasMaxLength(300);
-            address.Property(a => a.Number).HasMaxLength(20);
+            address.Property(a => a.Number).HasMaxLength(20).HasPortableName(this, "street_number");
             address.Property(a => a.Complement).HasMaxLength(100);
             address.Property(a => a.District).HasMaxLength(100);
             address.Property(a => a.PostalCode).HasMaxLength(20);
@@ -51,7 +52,7 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
         person.Navigation(p => p.Addresses).HasField("_addresses");
 
         var client = modelBuilder.Entity<Client>();
-        client.ToTable("client");
+        client.ToTable(this.PortableTable("client"));
         client.Property(c => c.Code).HasMaxLength(50);
         client.HasIndex(c => c.Code).IsUnique();
         client.HasOne(c => c.Person).WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
@@ -60,43 +61,43 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
         client.Property(c => c.Notes).HasMaxLength(10_000);
         client.Property(c => c.CreatedBy).HasMaxLength(200);
         client.Property(c => c.UpdatedBy).HasMaxLength(200);
-        client.Property(c => c.Version).IsRowVersion();
-        client.Property(c => c.CustomFields).HasColumnType("jsonb").HasConversion(
+        client.Property(c => c.Version).IsConcurrencyToken();
+        client.JsonColumn(c => c.CustomFields, this, "custom_fields").HasConversion(
             v => v.ToJsonString(null),
             s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
 
         var matter = modelBuilder.Entity<Matter>();
-        matter.ToTable("matter");
+        matter.ToTable(this.PortableTable("matter"));
         matter.HasOne(m => m.Client).WithMany().HasForeignKey(m => m.ClientId).OnDelete(DeleteBehavior.Restrict);
         matter.HasOne<Matter>().WithMany().HasForeignKey(m => m.ParentMatterId).OnDelete(DeleteBehavior.Restrict);
-        matter.Property(m => m.Number).HasMaxLength(50);
+        matter.Property(m => m.Number).HasMaxLength(50).HasPortableName(this, "matter_number");
         matter.Property(m => m.Title).HasMaxLength(200);
         matter.Property(m => m.NormalizedTitle).HasMaxLength(200);
         matter.Property(m => m.Description).HasMaxLength(10_000);
         matter.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
         matter.Property(m => m.CreatedBy).HasMaxLength(200);
         matter.Property(m => m.UpdatedBy).HasMaxLength(200);
-        matter.Property(m => m.Version).IsRowVersion();
+        matter.Property(m => m.Version).IsConcurrencyToken();
         matter.HasIndex(m => new { m.ClientId, m.Number }).IsUnique();
         matter.HasIndex(m => new { m.ClientId, m.NormalizedTitle }).IsUnique();
-        matter.Property(m => m.CustomFields).HasColumnType("jsonb").HasConversion(
+        matter.JsonColumn(m => m.CustomFields, this, "custom_fields").HasConversion(
             v => v.ToJsonString(null),
             s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
         matter.OwnsMany(m => m.Payors, payor =>
         {
-            payor.ToTable("matter_payor");
+            payor.ToTable(this.PortableTable("matter_payor"));
             payor.WithOwner().HasForeignKey("MatterId");
             payor.HasKey(p => p.Id);
             payor.Property(p => p.Id).ValueGeneratedNever();
-            payor.Property(p => p.Share).HasPrecision(5, 2);
+            payor.Property(p => p.Share).HasPrecision(5, 2).HasPortableName(this, "share_percent");
             payor.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         matter.Navigation(m => m.Payors).HasField("_payors");
 
         var change = modelBuilder.Entity<StatusChange>();
-        change.ToTable("status_change");
+        change.ToTable(this.PortableTable("status_change"));
         change.Property(c => c.EntityType).HasMaxLength(20);
         change.Property(c => c.Kind).HasConversion<string>().HasMaxLength(40);
         change.Property(c => c.Reason).HasMaxLength(2000);
@@ -105,17 +106,62 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
 
         modelBuilder.Entity<Counter>(counter =>
         {
-            counter.ToTable("counter");
+            counter.ToTable(this.PortableTable("counter"));
             counter.HasKey(c => c.Key);
-            counter.Property(c => c.Key).HasMaxLength(100);
+            counter.Property(c => c.Key).HasMaxLength(100).HasPortableName(this, "counter_key");
+            counter.Property(c => c.Value).HasPortableName(this, "counter_value");
         });
     }
 
     /// <summary>Atomically returns the next number for a key (Client codes, Matter numbers per Client).</summary>
-    public async Task<long> NextAsync(string key, CancellationToken cancellationToken) =>
-        (await Database.SqlQuery<long>(
-            $"INSERT INTO counter (key, value) VALUES ({key}, 1) ON CONFLICT (key) DO UPDATE SET value = counter.value + 1 RETURNING value AS \"Value\"")
-            .ToListAsync(cancellationToken)).Single();
+    public async Task<long> NextAsync(string key, CancellationToken cancellationToken)
+    {
+        if (!this.IsOracle())
+        {
+            return (await Database.SqlQuery<long>(
+                $"INSERT INTO counter (counter_key, counter_value) VALUES ({key}, 1) ON CONFLICT (counter_key) DO UPDATE SET counter_value = counter.counter_value + 1 RETURNING counter_value AS \"Value\"")
+                .ToListAsync(cancellationToken)).Single();
+        }
+
+        // Oracle: increment under a row lock, inserting the first value if the key is new (ADR-0026).
+        var connection = Database.GetDbConnection();
+        if (connection.State != System.Data.ConnectionState.Open)
+        {
+            await Database.OpenConnectionAsync(cancellationToken);
+        }
+
+        await using var command = connection.CreateCommand();
+        if (command is Oracle.ManagedDataAccess.Client.OracleCommand oracle)
+        {
+            oracle.BindByName = true;
+        }
+
+        command.Transaction = Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = """
+            BEGIN
+              UPDATE COUNTER SET COUNTER_VALUE = COUNTER_VALUE + 1 WHERE COUNTER_KEY = :k RETURNING COUNTER_VALUE INTO :v;
+              IF SQL%ROWCOUNT = 0 THEN
+                BEGIN
+                  INSERT INTO COUNTER (COUNTER_KEY, COUNTER_VALUE) VALUES (:k, 1);
+                  :v := 1;
+                EXCEPTION WHEN DUP_VAL_ON_INDEX THEN
+                  UPDATE COUNTER SET COUNTER_VALUE = COUNTER_VALUE + 1 WHERE COUNTER_KEY = :k RETURNING COUNTER_VALUE INTO :v;
+                END;
+              END IF;
+            END;
+            """;
+        var keyParameter = command.CreateParameter();
+        keyParameter.ParameterName = "k";
+        keyParameter.Value = key;
+        command.Parameters.Add(keyParameter);
+        var valueParameter = command.CreateParameter();
+        valueParameter.ParameterName = "v";
+        valueParameter.DbType = System.Data.DbType.Int64;
+        valueParameter.Direction = System.Data.ParameterDirection.Output;
+        command.Parameters.Add(valueParameter);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return Convert.ToInt64(valueParameter.Value, System.Globalization.CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>A per-Tenant sequence used for business numbers.</summary>
@@ -125,6 +171,13 @@ public sealed class Counter
     public long Value { get; set; }
 }
 
-/// <summary>Lets `dotnet ef` create the context at design time.</summary>
+/// <summary>The same model on Oracle; it exists so EF keeps the Oracle migrations apart (Infrastructure/Migrations/Oracle).</summary>
+public sealed class OracleLegalDbContext(DbContextOptions options) : LegalDbContext(options);
+
+/// <summary>Lets `dotnet ef` create the PostgreSQL context at design time.</summary>
 public sealed class LegalDbContextDesignTimeFactory()
     : TenantDbContextDesignTimeFactory<LegalDbContext>(LegalModule.Name);
+
+/// <summary>Lets `dotnet ef` create the Oracle context at design time.</summary>
+public sealed class OracleLegalDbContextDesignTimeFactory()
+    : TenantDbContextDesignTimeFactory<OracleLegalDbContext>(LegalModule.Name, DatabaseProvider.Oracle);

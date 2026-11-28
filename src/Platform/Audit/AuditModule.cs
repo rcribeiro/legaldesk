@@ -14,7 +14,7 @@ public static class AuditModule
 
     public static IServiceCollection AddAuditModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<AuditDbContext>(Name);
+        services.AddTenantDbContext<AuditDbContext, OracleAuditDbContext>(Name);
         return services;
     }
 

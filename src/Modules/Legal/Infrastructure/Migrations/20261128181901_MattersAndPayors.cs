@@ -34,7 +34,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+                    xmin = table.Column<int>(type: "xid", rowVersion: true, nullable: false)
                 },
                 constraints: table =>
                 {

@@ -31,9 +31,9 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
 
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
-            var pattern = $"%{q.Search.Trim()}%";
-            query = query.Where(m => EF.Functions.ILike(m.Title, pattern) || EF.Functions.ILike(m.Number, pattern)
-                || EF.Functions.ILike(m.Client.Code, pattern) || EF.Functions.ILike(m.Client.Person.Name, pattern));
+            var pattern = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
+            query = query.Where(m => EF.Functions.Like(m.Title.ToUpper(), pattern) || EF.Functions.Like(m.Number.ToUpper(), pattern)
+                || EF.Functions.Like(m.Client.Code.ToUpper(), pattern) || EF.Functions.Like(m.Client.Person.Name.ToUpper(), pattern));
         }
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(m => m.Client.Person.Name).ThenBy(m => m.Client.Code).ThenBy(m => m.Number)
@@ -84,7 +84,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         return Outcome<Matter>.Ok(matter);
     }
 
-    public async Task<Outcome<Matter>> UpdateAsync(Guid id, uint version, MatterData data, Actor actor, CancellationToken ct)
+    public async Task<Outcome<Matter>> UpdateAsync(Guid id, int version, MatterData data, Actor actor, CancellationToken ct)
     {
         var matter = await db.Matters.Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
         if (matter is null)

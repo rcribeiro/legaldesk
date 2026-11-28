@@ -14,7 +14,7 @@ public static class TimeExpenseModule
 
     public static IServiceCollection AddTimeExpenseModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<TimeExpenseDbContext>(Name);
+        services.AddTenantDbContext<TimeExpenseDbContext, OracleTimeExpenseDbContext>(Name);
         return services;
     }
 

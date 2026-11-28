@@ -61,7 +61,7 @@ internal sealed record CreateClientRequest(
 }
 
 internal sealed record UpdateClientRequest(
-    uint Version, uint PersonVersion, PersonData Person, ClientStage Stage, DateOnly OpenedOn, bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject? Custom)
+    int Version, int PersonVersion, PersonData Person, ClientStage Stage, DateOnly OpenedOn, bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject? Custom)
 {
     public ClientData ToData() => new(Stage, OpenedOn, AcceptsNewMatters, Confidential, Notes, Custom);
 }
@@ -69,7 +69,7 @@ internal sealed record UpdateClientRequest(
 internal sealed record StatusRequest(string? Reason, DateOnly? On);
 
 internal sealed record ClientResponse(
-    Guid Id, string Code, uint Version, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, DateOnly? ClosedOn,
+    Guid Id, string Code, int Version, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, DateOnly? ClosedOn,
     bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject Custom, PersonResponse Person,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
@@ -79,7 +79,7 @@ internal sealed record ClientResponse(
 }
 
 internal sealed record PersonResponse(
-    Guid Id, uint Version, PersonKind Kind, string Name, string? TradeName, string? TaxId, string? StateRegistration,
+    Guid Id, int Version, PersonKind Kind, string Name, string? TradeName, string? TaxId, string? StateRegistration,
     string? MunicipalRegistration, string? Email, string? Phone, IReadOnlyList<Address> Addresses)
 {
     public static PersonResponse From(Person p) => new(

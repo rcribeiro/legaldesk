@@ -36,7 +36,7 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                     b.Property<string>("Comment")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
-                        .HasColumnName("comment");
+                        .HasColumnName("publish_comment");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -48,6 +48,11 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("CurrentSlot")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("current_slot");
+
                     b.Property<string>("Document")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -55,7 +60,7 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
 
                     b.Property<int?>("Number")
                         .HasColumnType("integer")
-                        .HasColumnName("number");
+                        .HasColumnName("version_number");
 
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
@@ -90,15 +95,13 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_configuration_version");
 
+                    b.HasIndex("CurrentSlot")
+                        .IsUnique()
+                        .HasDatabaseName("ix_configuration_version_current_slot");
+
                     b.HasIndex("Number")
                         .IsUnique()
-                        .HasDatabaseName("ix_configuration_version_number")
-                        .HasFilter("number IS NOT NULL");
-
-                    b.HasIndex("Status")
-                        .IsUnique()
-                        .HasDatabaseName("ux_configuration_version_current")
-                        .HasFilter("status IN ('Draft', 'Published')");
+                        .HasDatabaseName("ix_configuration_version_version_number");
 
                     b.ToTable("configuration_version", (string)null);
                 });

@@ -54,13 +54,13 @@ internal sealed record CreateMatterRequest(
 }
 
 internal sealed record UpdateMatterRequest(
-    uint Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, IReadOnlyList<PayorData> Payors, JsonObject? Custom)
+    int Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, IReadOnlyList<PayorData> Payors, JsonObject? Custom)
 {
     public MatterData ToData() => new(Title, Description, ParentMatterId, OpenedOn, Confidential, Payors, Custom);
 }
 
 internal sealed record MatterResponse(
-    Guid Id, string Number, uint Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
+    Guid Id, string Number, int Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
     DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential, IReadOnlyList<MatterPayor> Payors,
     JsonObject Custom, MatterClient Client, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {

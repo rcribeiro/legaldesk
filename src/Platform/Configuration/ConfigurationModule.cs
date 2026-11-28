@@ -19,7 +19,7 @@ public static class ConfigurationModule
 
     public static IServiceCollection AddConfigurationModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<ConfigurationDbContext>(Name);
+        services.AddTenantDbContext<ConfigurationDbContext, OracleConfigurationDbContext>(Name);
         services.AddMemoryCache();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IExpressionEngine, CelExpressionEngine>();
