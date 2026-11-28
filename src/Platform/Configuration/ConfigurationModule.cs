@@ -1,10 +1,13 @@
+using LegalDesk.Platform.Configuration.Api;
+using LegalDesk.Platform.Configuration.Application;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Contracts.Expressions;
 using LegalDesk.Platform.Configuration.Infrastructure;
 using LegalDesk.Platform.Configuration.Infrastructure.Expressions;
 using LegalDesk.Platform.Tenancy.Contracts;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Platform.Configuration;
 
@@ -17,13 +20,18 @@ public static class ConfigurationModule
     public static IServiceCollection AddConfigurationModule(this IServiceCollection services)
     {
         services.AddTenantDbContext<ConfigurationDbContext>(Name);
+        services.AddMemoryCache();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IExpressionEngine, CelExpressionEngine>();
+        services.AddScoped<ConfigurationValidator>();
+        services.AddScoped<ConfigurationService>();
+        services.AddScoped<IConfigurationReader>(sp => sp.GetRequiredService<ConfigurationService>());
         return services;
     }
 
     public static IEndpointRouteBuilder MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGroup("/api/configuration").RequireAuthorization();
+        ConfigurationEndpoints.Map(endpoints);
         return endpoints;
     }
 }

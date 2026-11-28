@@ -10,6 +10,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="LegalDesk.Configuration.Tests" />
     <ProjectReference Include="../Configuration.Contracts/Configuration.Contracts.csproj" />
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
   </ItemGroup>
 </Project>
