@@ -1,0 +1,11 @@
+{
+  "name": "expression-language-spike",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node run.ts" },
+  "dependencies": {
+    "@bufbuild/cel": "0.6.2",
+    "@bufbuild/protobuf": "2.17.0",
+    "json-logic-engine": "5.0.9"
+  }
+}

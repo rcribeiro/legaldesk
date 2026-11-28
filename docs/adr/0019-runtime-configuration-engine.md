@@ -6,7 +6,7 @@ Per-practice flexibility is delivered by runtime metadata, applied instantly and
 - Custom Fields and Custom Records (JSONB, indexed where needed)
 - Layouts, choice lists and cascading lookups
 - field-level permissions
-- conditions written in a safe, sandboxed expression language (CEL or JsonLogic, chosen in a week-2 spike)
+- conditions written in a safe, sandboxed expression language: CEL, chosen in the week-2 spike (ADR-0023)
 
 Tenant admins and implementation consultants edit it in a visual editor in Tenant Admin. Every screen of the product is rendered from this engine from the first module onward.
 

@@ -154,8 +154,16 @@ _Avoid_: Custom table, tabela customizada, LDESK_CUSTOM
 The configured arrangement of a screen (sections, tabs, grid columns, filters, header, labels) for an entity, **Dossier Type** and profile.
 _Avoid_: Tela customizada, view, form (unqualified)
 
+**Condition**:
+A true/false rule a **Tenant** configures, written in CEL and stored as configuration, such as when a field is shown, required or read-only in a **Layout**, which rows a profile may see, or when an **Automation** runs. It reads data and never changes it.
+_Avoid_: Regra (unqualified), restrição, CONDICAO, filter (a filter is one use of a Condition), script
+
+**Formula**:
+A calculation a **Tenant** configures, written in CEL, that returns a value, such as a monetary correction of a **Claim**. A Formula that returns money ends with an explicit rounding function.
+_Avoid_: Fórmula de cálculo, expression (unqualified), script
+
 **Automation**:
-A **Tenant**-configured rule that reacts to an event, checks a condition and performs actions such as creating a **Deadline**, assigning someone, notifying, setting a field or calling a webhook.
+A **Tenant**-configured rule that reacts to an event, checks a **Condition** and performs actions such as creating a **Deadline**, assigning someone, notifying, setting a field or calling a webhook.
 _Avoid_: Gatilho, trigger, workflow (one kind of Automation), script
 
 ## Legal work
