@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -35,6 +36,23 @@ internal static class ClientEndpoints
 
         clients.MapGet("/{id:guid}/history", async (Guid id, ClientService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
+
+        // "Buscar dados" (ADR-0027): company data for a CNPJ, server-side; never blocks the User.
+        endpoints.MapGet("/api/persons/cnpj/{cnpj}", async (string cnpj, ICompanyRegistry registry, CancellationToken ct) =>
+        {
+            if (!TaxId.IsValidCnpj(cnpj))
+            {
+                return Results.UnprocessableEntity(new { message = "This CNPJ is not valid.", problems = new[] { new FieldProblem("person.taxId", "invalid-cnpj", "This CNPJ is not valid.") } });
+            }
+
+            var lookup = await registry.LookupAsync(cnpj, ct);
+            return lookup.Result switch
+            {
+                CompanyLookupResult.Found => Results.Ok(lookup.Company),
+                CompanyLookupResult.NotFound => Results.NotFound(new { code = "cnpj-not-found", message = "No company with this CNPJ in the Receita Federal registry." }),
+                _ => Results.Json(new { code = "lookup-unavailable", message = "The CNPJ lookup is unavailable right now." }, statusCode: StatusCodes.Status503ServiceUnavailable),
+            };
+        }).RequireAuthorization().WithTags("Clients");
 
         endpoints.MapGet("/api/persons", async (string taxId, ClientService service, CancellationToken ct) =>
             Results.Ok((await service.FindPersonsAsync(taxId, ct)).Select(PersonResponse.From)))

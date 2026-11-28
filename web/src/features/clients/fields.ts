@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { LocalizedText } from "@/i18n/locale";
 import type { StandardField } from "@/configuration/layout-form";
 import type { Layout } from "@/configuration/types";
@@ -5,7 +7,7 @@ import type { Layout } from "@/configuration/types";
 import { clientMessages, type ClientMessages } from "./messages";
 
 /** The Client's standard fields as Layouts and Conditions see them (same names as ClientEntity on the server). */
-export function clientFields(m: ClientMessages, kind: string | undefined): StandardField[] {
+export function clientFields(m: ClientMessages, kind: string | undefined, taxIdAddon?: ReactNode): StandardField[] {
   return [
     { name: "code", kind: "text", label: m.code, readOnly: true },
     {
@@ -21,7 +23,15 @@ export function clientFields(m: ClientMessages, kind: string | undefined): Stand
     },
     { name: "name", kind: "text", label: kind === "Individual" ? m.name : m.legalName, required: true, maxLength: 255 },
     { name: "tradeName", kind: "text", label: m.tradeName, maxLength: 200 },
-    { name: "taxId", kind: "text", label: m.taxId, required: kind !== "Foreign", help: m.taxIdHelp, maxLength: 18 },
+    {
+      name: "taxId",
+      kind: "text",
+      label: m.taxId,
+      required: kind !== "Foreign",
+      help: m.taxIdHelp,
+      maxLength: 18,
+      addon: kind === "Company" ? taxIdAddon : undefined,
+    },
     { name: "stateRegistration", kind: "text", label: m.stateRegistration, maxLength: 30 },
     { name: "municipalRegistration", kind: "text", label: m.municipalRegistration, maxLength: 30 },
     { name: "email", kind: "text", label: m.email, maxLength: 200 },

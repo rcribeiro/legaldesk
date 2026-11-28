@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { useI18n } from "@/i18n/i18n";
@@ -22,6 +22,8 @@ export type StandardField = {
   options?: { value: string; label: string }[];
   help?: string;
   maxLength?: number;
+  /** Rendered beside the input, e.g. the "Buscar dados" button next to the CNPJ. */
+  addon?: ReactNode;
 };
 
 const messages = defineMessages({
@@ -114,7 +116,7 @@ export function LayoutForm({
                 ? (custom.options ?? []).map((o) => ({ value: o.key, label: text(o.label) }))
                 : (standard?.options ?? []);
               const wide = kind === "longText";
-              return (
+              const input = (
                 <Field
                   key={field}
                   id={id}
@@ -122,10 +124,18 @@ export function LayoutForm({
                   required={required}
                   help={help}
                   error={errors[field]}
-                  className={wide ? "sm:col-span-2" : undefined}
+                  className={standard?.addon ? "flex-1" : wide ? "sm:col-span-2" : undefined}
                 >
                   {control(kind, value, set, readOnly, options, m, standard?.maxLength, custom?.type === "MultiChoice")}
                 </Field>
+              );
+              return standard?.addon ? (
+                <div key={field} className="flex items-start gap-2">
+                  {input}
+                  <div className="pt-5">{standard.addon}</div>
+                </div>
+              ) : (
+                input
               );
             })}
           </fieldset>

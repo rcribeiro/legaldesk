@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
@@ -107,7 +107,7 @@ export function ClientEditor() {
   const navigate = useNavigate();
   const api = useApiClient();
   const { user, today } = useCurrentUser();
-  const { m } = useI18n(clientMessages);
+  const { m, format } = useI18n(clientMessages);
   const { m: pm, locale } = useI18n(problemMessages);
   const configuration = useApi<PublishedConfiguration>("/api/configuration");
 
@@ -132,11 +132,81 @@ export function ClientEditor() {
     });
   }, [api, id, isNew]);
 
-  const fields = useMemo(() => clientFields(m, values.kind as string | undefined), [m, values.kind]);
+  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+
+  /** "Buscar dados" (ADR-0027): fill the company from the Receita Federal registry, never blocking the User. */
+  async function lookupCnpj() {
+    setBusy(true);
+    const r = await api
+      .get<{
+        name: string;
+        tradeName: string | null;
+        status: string | null;
+        street: string | null;
+        number: string | null;
+        complement: string | null;
+        district: string | null;
+        postalCode: string | null;
+        city: string | null;
+        state: string | null;
+        phone: string | null;
+        email: string | null;
+      }>(`/api/persons/cnpj/${encodeURIComponent(String(values.taxId ?? ""))}`)
+      .finally(() => setBusy(false));
+    if (!r.ok) {
+      const text =
+        r.status === 404
+          ? m.lookupNotFound
+          : r.status === 422
+            ? r.problems[0]
+              ? message(r.problems[0])
+              : r.message
+            : m.lookupUnavailable;
+      setBanner({ kind: "error", text });
+      return;
+    }
+    const c = r.data;
+    setValues((v) => ({
+      ...v,
+      name: c.name,
+      tradeName: c.tradeName ?? v.tradeName,
+      phone: v.phone || c.phone,
+      email: v.email || c.email,
+    }));
+    setAddress((a) => ({
+      ...a,
+      street: c.street ?? a.street,
+      number: c.number ?? a.number,
+      complement: c.complement ?? a.complement,
+      district: c.district ?? a.district,
+      postalCode: c.postalCode ?? a.postalCode,
+      city: c.city ?? a.city,
+      state: c.state ?? a.state,
+      country: "BR",
+    }));
+    setErrors({});
+    setBanner(
+      c.status && c.status !== "ATIVA"
+        ? { kind: "error", text: `${m.lookupFilled} ${format(m.lookupStatus, { status: c.status })}` }
+        : { kind: "ok", text: m.lookupFilled },
+    );
+  }
+
+  const lookupButton = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={busy || !values.taxId}
+      onClick={() => void lookupCnpj()}
+      data-tour="client-cnpj-lookup"
+    >
+      <Icon name="travel_explore" /> {m.lookup}
+    </Button>
+  );
+  const fields = clientFields(m, values.kind as string | undefined, lookupButton);
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("client", document, defaultClientLayout);
 
-  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
   const showProblems = (problems: ApiProblem[], fallback: string) => {
     setErrors(Object.fromEntries(problems.map((p) => [fieldOf(p.path), message(p)])));
     setDuplicate(isNew && problems.some((p) => p.code === "duplicate-tax-id"));

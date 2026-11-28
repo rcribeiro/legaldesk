@@ -67,6 +67,11 @@ export const clientMessages = defineMessages({
     firstBody: "Cadastre o primeiro cliente para abrir casos, lançar horas e faturar.",
     closedReason: "O cliente está encerrado. Reabra-o para abrir casos.",
     useExisting: "Usar a pessoa existente (filial)",
+    lookup: "Buscar dados",
+    lookupFilled: "Dados preenchidos com o cadastro da Receita Federal (via BrasilAPI). Confira antes de salvar.",
+    lookupNotFound: "CNPJ não encontrado na Receita Federal. Preencha os dados manualmente.",
+    lookupUnavailable: "Não foi possível consultar o CNPJ agora. Tente de novo em instantes ou continue preenchendo.",
+    lookupStatus: "Atenção: situação cadastral na Receita Federal: {status}.",
     duplicateHint:
       "Este CNPJ/CPF já pertence a uma pessoa cadastrada. Você pode cadastrar este cliente como filial dela.",
   },
@@ -135,6 +140,11 @@ export const clientMessages = defineMessages({
     firstBody: "Add your first client to open matters, record time and bill.",
     closedReason: "This client is closed. Reopen it to open matters.",
     useExisting: "Use the existing person (branch)",
+    lookup: "Look up",
+    lookupFilled: "Filled from the Receita Federal registry (via BrasilAPI). Check before saving.",
+    lookupNotFound: "This CNPJ isn't in the Receita Federal registry. Fill in the details by hand.",
+    lookupUnavailable: "The CNPJ lookup isn't available right now. Try again shortly or keep typing.",
+    lookupStatus: "Note: registration status at the Receita Federal: {status}.",
     duplicateHint:
       "This CNPJ/CPF already belongs to a registered person. You can add this client as one of its branches.",
   },
@@ -204,6 +214,12 @@ export const clientMessages = defineMessages({
     firstBody: "Registre el primer cliente para abrir asuntos, registrar horas y facturar.",
     closedReason: "El cliente está cerrado. Reábralo para abrir asuntos.",
     useExisting: "Usar la persona existente (sucursal)",
+    lookup: "Buscar datos",
+    lookupFilled:
+      "Datos completados desde el registro de la Receita Federal (vía BrasilAPI). Revíselos antes de guardar.",
+    lookupNotFound: "El CNPJ no figura en la Receita Federal. Complete los datos manualmente.",
+    lookupUnavailable: "No se pudo consultar el CNPJ ahora. Intente de nuevo en unos instantes o siga completando.",
+    lookupStatus: "Atención: situación en la Receita Federal: {status}.",
     duplicateHint:
       "Este CNPJ/CPF ya pertenece a una persona registrada. Puede registrar este cliente como una de sus sucursales.",
   },

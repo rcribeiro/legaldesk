@@ -55,3 +55,41 @@ test("a duplicate CNPJ offers to add the client as a branch of the existing pers
   await page.getByRole("button", { name: "Usar a pessoa existente (filial)" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name); // the branch shares the person's name
 });
+
+// "Buscar dados" (ADR-0027). Our own lookup endpoint is intercepted in the browser, so the test never depends on BrasilAPI.
+test("Buscar dados fills the company from the registry, and says so when the CNPJ is not found", async ({ page }) => {
+  await signIn(page, "bruno.lawyer");
+  const cnpj = randomCnpj();
+  await page.route("**/api/persons/cnpj/**", (route) =>
+    route.request().url().includes(cnpj)
+      ? route.fulfill({
+          json: {
+            cnpj,
+            name: "EMPRESA CONSULTADA LTDA",
+            tradeName: "CONSULTADA",
+            status: "ATIVA",
+            street: "AVENIDA DAS NACOES",
+            number: "100",
+            complement: null,
+            district: "CENTRO",
+            postalCode: "01000000",
+            city: "SAO PAULO",
+            state: "SP",
+            phone: "1130000000",
+            email: null,
+          },
+        })
+      : route.fulfill({ status: 404, json: { code: "cnpj-not-found" } }),
+  );
+
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("button", { name: "Buscar dados" }).click();
+  await expect(page.getByText("CNPJ não encontrado na Receita Federal. Preencha os dados manualmente.")).toBeVisible();
+
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(cnpj);
+  await page.getByRole("button", { name: "Buscar dados" }).click();
+  await expect(page.getByRole("textbox", { name: "Razão social" })).toHaveValue("EMPRESA CONSULTADA LTDA");
+  await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("AVENIDA DAS NACOES");
+  await expect(page.getByText(/Dados preenchidos com o cadastro da Receita Federal/)).toBeVisible();
+});
