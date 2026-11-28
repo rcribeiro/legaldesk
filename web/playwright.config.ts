@@ -13,6 +13,8 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://localhost:5173",
+    // The product's default language; tests that check other languages set their own locale.
+    locale: "pt-BR",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
