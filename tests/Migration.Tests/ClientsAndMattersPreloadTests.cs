@@ -64,11 +64,12 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal(acme.Id, m10Payor.PersonId);
         Assert.Equal(acme.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id, m10Payor.AddressId);
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-acme-dup", ct));
-        // Closed without a date: its last Matter's close date. A contact address of another Person: the payor's main address.
+        // Closed without a date: its last Matter's close date. A billing address filed under a contact Person moves to the payor.
         var dormant = await db.Clients.SingleAsync(c => c.LegacyId == "c-dormant", ct);
         Assert.Equal((OpenStatus.Closed, new DateOnly(2022, 8, 15)), (dormant.Status, dormant.ClosedOn!.Value));
         var m12Payor = Assert.Single(matters["m-12"].Payors);
-        Assert.Equal((holding.Id, holding.Addresses.Single(a => a.Main).Id), (m12Payor.PersonId, m12Payor.AddressId));
+        Assert.Equal((holding.Id, holding.Addresses.Single(a => a.LegacyId == "a-holding-c").Id), (m12Payor.PersonId, m12Payor.AddressId));
+        Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
         // History is written once, not on every run; counters continue after the legacy numbers.
         Assert.Equal(3, await db.StatusChanges.CountAsync(ct));
@@ -88,7 +89,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal(["person-not-migrated:c-semdoc", "temporary-code:c-temp"], Findings(report.For("client").Problems));
         Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02", "close-date-inferred:c-dormant"], Findings(report.For("client").Warnings));
         Assert.Equal(["temporary-code:m-8"], Findings(report.For("matter").Problems));
-        Assert.Equal(["duplicate-title:m-4", "payor-contact-address-of-other-person:m-12", "payor-fallback-to-client:m-9", "tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
+        Assert.Equal(["duplicate-title:m-4", "payor-fallback-to-client:m-9", "tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
         Assert.Equal(4, report.For("client").Totals["status:Open"]);
         // Names and tax IDs stay in the local details, never in the findings.
         Assert.Equal("Empresa Sem Documento Ltda; ", report.For("person").LocalDetails[new Finding("required-tax-id", "p-semdoc")]);

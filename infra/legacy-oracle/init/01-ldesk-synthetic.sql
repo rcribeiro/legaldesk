@@ -180,8 +180,12 @@ INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, 
 INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-dormant', 'c-dormant', '104/1', 'a-dormant', 'p-dormant', 'S');
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, data_encerramento)
   VALUES ('m-11', '0001', 'c-dormant', '104', 'Revisão Contratual Antiga', 'pt', 'pg-dormant', 'E', TIMESTAMP '2015-02-01 00:00:00 -03:00', TIMESTAMP '2022-08-15 00:00:00 -03:00');
--- a payor whose contact address belongs to another Person (a contact person, not the payor);
-INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding3', 'c-holding', '103/2', 'a-maria', 'p-holding', 'N');
+-- a payor shaped like the SISJURI sync: the billing address is filed under a stand-in contact Person ('103/2C');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, codigo)
+  VALUES ('p-holding-c', 'Departamento Financeiro Fictício', 'F', '103/2C');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
+  VALUES ('a-holding-c', 'p-holding-c', 'Avenida da Cobrança', '900', '30100-000', 'uf-mg', 'cid-bh', '103/2E');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding3', 'c-holding', '103/2', 'a-holding-c', 'p-holding', 'N');
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
   VALUES ('m-12', '0001', 'c-holding', '103', 'Reestruturação Societária', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-02-10 00:00:00 -03:00');
 -- and a company without a CNPJ (required-tax-id), whose Client cannot be migrated.

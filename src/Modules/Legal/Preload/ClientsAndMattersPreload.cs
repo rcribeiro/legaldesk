@@ -37,6 +37,21 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             WHERE e.id_pessoa IN {used}
             ORDER BY e.id_pessoaendereco
             """, ct);
+        // The SISJURI v11 sync files each payor's billing address under a stand-in contact Person (CAD_PESSOA codigo
+        // "<client>/<address>C") and leaves the payor Person without one (Sync com Sisjuri.sql, trigger on RCR.ENDERECO).
+        // That address is the payor's billing address, so it moves to the payor Person, keeping its legacy ID.
+        var have = addresses.Select(a => (a.Text("ID_PESSOA"), a.Text("ID_PESSOAENDERECO"))).ToHashSet();
+        addresses.AddRange((await ReadAsync(context, $"""
+            SELECT DISTINCT e.id_pessoaendereco, pg.id_pessoa_pagador AS id_pessoa, e.logradouro, e.numero, e.complemento, e.bairro, e.cep,
+                   e.endereco_internacional, ci.nome AS cidade, es.sigla AS estado, pa.sigla AS pais
+            FROM {s}.cad_clientepagador pg
+            JOIN {s}.cad_pessoaendereco e ON e.id_pessoaendereco = pg.id_pessoaend_contato
+            LEFT JOIN {s}.cad_cidade ci ON ci.id_cidade = e.id_cidade
+            LEFT JOIN {s}.cad_estado es ON es.id_estado = e.id_estado
+            LEFT JOIN {s}.cad_pais pa ON pa.id_pais = e.id_pais
+            WHERE e.id_pessoa <> pg.id_pessoa_pagador
+            ORDER BY e.id_pessoaendereco
+            """, ct)).Where(a => have.Add((a.Text("ID_PESSOA"), a.Text("ID_PESSOAENDERECO")))));
         var clientRows = await ReadAsync(context, $"""
             SELECT c.id_cliente, c.id_pessoa, c.codigo, c.loja, c.tipo_cliente, c.situacao, c.novos_casos, c.confidencial, c.observacao_cad,
                    c.id_pessoaendereco_principal,
@@ -398,7 +413,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             var address = person.Addresses.FirstOrDefault(a => a.LegacyId == contact);
             if (address is null)
             {
-                // Say why, so the next Readiness Scan tells which cleansing rule is needed. Either way: the payor's main address.
+                // Rare now that contact addresses move to the payor; say why, and use the payor's main address.
                 report.Warning(contact is not null && addressOwners.TryGetValue(contact, out var owner) && owner != p.Text("ID_PESSOA_PAGADOR")
                     ? "payor-contact-address-of-other-person"
                     : "payor-address-not-found", legacyId);
