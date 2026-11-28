@@ -62,7 +62,9 @@ test: web/node_modules ## Run backend tests (xUnit + Testcontainers) and web uni
 	$(TOOL) npm --prefix web test
 
 test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL (ADR-0026; first run pulls a large image)
-	$(TOOL) env LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln
+	@# One test project at a time: each starts its own Oracle (the Pre-load tests start two), and several at once
+	@# exhaust a CI runner (ORA-03113 at startup).
+	$(TOOL) env LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln --max-parallel-test-modules 1
 
 lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
 	$(TOOL) dotnet format LegalDesk.sln --verify-no-changes
@@ -85,3 +87,5 @@ reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 web/node_modules: web/package-lock.json
 	$(TOOL) npm --prefix web ci --no-audit --no-fund
 	@touch web/node_modules
+	@# The web container serves from this folder: restart it so Vite doesn't keep stale module paths.
+	@$(COMPOSE) ps --status running --services 2>/dev/null | grep -qx web && $(COMPOSE) restart web >/dev/null || true

@@ -1,0 +1,93 @@
+import type { LocalizedText } from "@/i18n/locale";
+import type { StandardField } from "@/configuration/layout-form";
+import type { Layout } from "@/configuration/types";
+
+import { clientMessages, type ClientMessages } from "./messages";
+
+/** The Client's standard fields as Layouts and Conditions see them (same names as ClientEntity on the server). */
+export function clientFields(m: ClientMessages, kind: string | undefined): StandardField[] {
+  return [
+    { name: "code", kind: "text", label: m.code, readOnly: true },
+    {
+      name: "kind",
+      kind: "choice",
+      label: m.kind,
+      required: true,
+      options: [
+        { value: "Company", label: m.kindCompany },
+        { value: "Individual", label: m.kindIndividual },
+        { value: "Foreign", label: m.kindForeign },
+      ],
+    },
+    { name: "name", kind: "text", label: kind === "Individual" ? m.name : m.legalName, required: true, maxLength: 255 },
+    { name: "tradeName", kind: "text", label: m.tradeName, maxLength: 200 },
+    { name: "taxId", kind: "text", label: m.taxId, required: kind !== "Foreign", help: m.taxIdHelp, maxLength: 18 },
+    { name: "stateRegistration", kind: "text", label: m.stateRegistration, maxLength: 30 },
+    { name: "municipalRegistration", kind: "text", label: m.municipalRegistration, maxLength: 30 },
+    { name: "email", kind: "text", label: m.email, maxLength: 200 },
+    { name: "phone", kind: "text", label: m.phone, maxLength: 60 },
+    {
+      name: "stage",
+      kind: "choice",
+      label: m.stage,
+      required: true,
+      options: [
+        { value: "Lead", label: m.stageLead },
+        { value: "Prospect", label: m.stageProspect },
+        { value: "Active", label: m.stageActive },
+      ],
+    },
+    {
+      name: "status",
+      kind: "choice",
+      label: m.status,
+      readOnly: true,
+      options: [
+        { value: "Open", label: m.statusOpen },
+        { value: "Closed", label: m.statusClosed },
+      ],
+    },
+    { name: "openedOn", kind: "date", label: m.openedOn, required: true },
+    { name: "closedOn", kind: "date", label: m.closedOn, readOnly: true },
+    { name: "acceptsNewMatters", kind: "boolean", label: m.acceptsNewMatters, required: true },
+    { name: "confidential", kind: "boolean", label: m.confidential, required: true },
+    { name: "notes", kind: "longText", label: m.notes },
+  ];
+}
+
+const text = (key: keyof ClientMessages): LocalizedText => ({
+  "pt-BR": clientMessages["pt-BR"][key],
+  en: clientMessages.en[key],
+  es: clientMessages.es[key],
+});
+
+/** The product's default Client Layout, used until a Tenant publishes its own (ADR-0019). */
+export const defaultClientLayout: Layout = {
+  entity: "client",
+  key: "default",
+  name: text("clients"),
+  sections: [
+    {
+      key: "identification",
+      label: text("identification"),
+      fields: ["kind", "taxId", "name", "tradeName", "stateRegistration", "municipalRegistration"].map((field) => ({
+        field,
+      })),
+    },
+    { key: "contact", label: text("contact"), fields: ["email", "phone"].map((field) => ({ field })) },
+    {
+      key: "relationship",
+      label: text("relationship"),
+      fields: ["stage", "openedOn", "acceptsNewMatters", "confidential", "notes"].map((field) => ({ field })),
+    },
+  ],
+};
+
+/** CPF and CNPJ as people read them; anything else as typed. */
+export function formatTaxId(taxId: string | null | undefined): string {
+  if (!taxId) return "";
+  if (/^\d{11}$/.test(taxId)) return `${taxId.slice(0, 3)}.${taxId.slice(3, 6)}.${taxId.slice(6, 9)}-${taxId.slice(9)}`;
+  if (/^[0-9A-Z]{12}\d{2}$/.test(taxId))
+    return `${taxId.slice(0, 2)}.${taxId.slice(2, 5)}.${taxId.slice(5, 8)}/${taxId.slice(8, 12)}-${taxId.slice(12)}`;
+  return taxId;
+}

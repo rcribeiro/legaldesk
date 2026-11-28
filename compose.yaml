@@ -97,6 +97,7 @@ services:
     working_dir: ${PWD}
     command: ["dotnet", "watch", "run", "--project", "src/Host.Api", "--non-interactive", "--no-launch-profile"]
     environment: &app-env
+      Database__MigrateOnStartup: "true"
       HOME: /tmp
       DOTNET_CLI_HOME: /tmp
       NUGET_PACKAGES: ${PWD}/.cache/nuget

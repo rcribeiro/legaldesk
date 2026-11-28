@@ -1,0 +1,51 @@
+import { useMemo } from "react";
+import { useAuth } from "react-oidc-context";
+
+/** A problem the API reports on a field (422), e.g. { path: "person.taxId", code: "invalid-cnpj" }. */
+export type ApiProblem = { path: string; code: string; message: string };
+
+export type ApiResult<T> =
+  { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[] };
+
+async function send<T>(token: string | undefined, method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    return { ok: false, status: 0, message: String(error), problems: [] };
+  }
+  const text = await response.text();
+  let json: Record<string, unknown> = {};
+  try {
+    json = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    // Not JSON (e.g. a proxy or server error page): report the status, never throw.
+  }
+  if (response.ok) return { ok: true, data: json as T };
+  return {
+    ok: false,
+    status: response.status,
+    message: typeof json.message === "string" ? json.message : `HTTP ${response.status}`,
+    problems: Array.isArray(json.problems) ? (json.problems as ApiProblem[]) : [],
+  };
+}
+
+/** Calls to the LegalDesk API with the signed-in User's token. */
+export function useApiClient() {
+  const token = useAuth().user?.access_token;
+  return useMemo(
+    () => ({
+      get: <T>(path: string) => send<T>(token, "GET", path),
+      post: <T>(path: string, body: unknown = {}) => send<T>(token, "POST", path, body),
+      put: <T>(path: string, body: unknown) => send<T>(token, "PUT", path, body),
+    }),
+    [token],
+  );
+}
