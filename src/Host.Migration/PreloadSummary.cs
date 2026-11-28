@@ -1,3 +1,4 @@
+using System.Globalization;
 using LegalDesk.Platform.Migration.Contracts;
 
 namespace LegalDesk.Host.Migration;
@@ -47,4 +48,22 @@ internal static class PreloadSummary
             warnings = e.Value.Warnings.OrderBy(w => w.Code, StringComparer.Ordinal).ThenBy(w => w.LegacyId, StringComparer.Ordinal),
             totals = e.Value.Totals.OrderBy(t => t.Key, StringComparer.Ordinal).ToDictionary(t => t.Key, t => t.Value),
         });
+
+    /// <summary>
+    /// One line per problem with its local detail (name, tax ID), for fixing rows in the source. Semicolon-separated with a
+    /// BOM so Excel in pt-BR opens it directly. Contains personal data: local only (ADR-0025).
+    /// </summary>
+    public static string ToDetailsCsv(PreloadReport report)
+    {
+        var csv = new System.Text.StringBuilder("entity;problem;legacy_id;detail\r\n");
+        foreach (var (entity, r) in report.Entities.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            foreach (var p in r.Problems.OrderBy(p => p.Code, StringComparer.Ordinal).ThenBy(p => p.LegacyId, StringComparer.Ordinal))
+            {
+                var detail = r.LocalDetails.GetValueOrDefault(p)?.Replace("\"", "\"\"", StringComparison.Ordinal);
+                csv.Append(CultureInfo.InvariantCulture, $"{entity};{p.Code};{p.LegacyId};\"{detail}\"\r\n");
+            }
+        }
+        return csv.ToString();
+    }
 }

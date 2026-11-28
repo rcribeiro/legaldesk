@@ -58,7 +58,8 @@ fi
 
 mkdir -p migration-reports
 report="migration-reports/$( [[ $mode == check ]] && echo readiness || echo preload )-$(date +%Y%m%d-%H%M%S).json"
-flags=(); [[ $mode == check ]] && flags+=(--dry-run)
+details="${report%.json}-details.csv"
+flags=(--details "$PWD/$details"); [[ $mode == check ]] && flags+=(--dry-run)
 log=$(mktemp); trap 'rm -f "$log"' EXIT
 # Only the local database login comes from .env.local (it also holds the local legacy container's password, which must
 # not override the one in .env.legacy).
@@ -97,3 +98,6 @@ if grep -Eq '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-
 fi
 echo
 echo "Report saved: $report (counts, codes and legacy IDs only: safe to share)."
+if [[ -s "$details" ]] && (( $(wc -l < "$details") > 1 )); then
+  echo "Rows to fix, with names: $details (open it yourself, e.g. in Excel; it has personal data, so don't paste it here)."
+fi

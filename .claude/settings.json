@@ -4,7 +4,9 @@
       "Read(./.env.legacy)",
       "Edit(./.env.legacy)",
       "Bash(cat .env.legacy*)",
-      "Bash(*.env.legacy)"
+      "Bash(*.env.legacy)",
+      "Read(./migration-reports/*-details.csv)",
+      "Bash(*-details.csv*)"
     ]
   }
 }

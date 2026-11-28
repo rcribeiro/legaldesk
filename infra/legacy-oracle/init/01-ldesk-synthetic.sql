@@ -160,4 +160,33 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
 -- A Matter billed to the payor whose CNPJ is invalid: it falls back to the Client as Payor, with a warning.
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, bloqueia_tabelado)
   VALUES ('m-9', '0002', 'c-maria', '101', 'Partilha Fictícia', 'pt', 'pg-invalido', 'A', TIMESTAMP '2021-04-01 00:00:00 -03:00', 'S');
+
+-- Readiness Scan findings on the first real copy (2026-11-28), reproduced synthetically:
+-- a second Person row with the same CNPJ as p-acme (merged into it, bringing its address), paying for m-10;
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-acme-dup', 'INDUSTRIA EXEMPLO LTDA (cobrança)', 'J', '11222333000181', 'P7');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
+  VALUES ('a-acme-dup', 'p-acme-dup', 'Rua da Cobrança Fictícia', '200', '01000-100', 'uf-sp', 'cid-sp', '7/E');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-acme-dup', 'c-maria', '101/3', 'a-acme-dup', 'p-acme-dup', 'N');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
+  VALUES ('m-10', '0003', 'c-maria', '101', 'Cobrança pela Indústria', 'pt', 'pg-acme-dup', 'A', TIMESTAMP '2024-03-01 00:00:00 -03:00');
+-- a Client closed without a close date (inferred from its last closed Matter, m-11);
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-dormant', 'João Fictício Antigo', 'F', '52998224725', 'P8');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta)
+  VALUES ('c-dormant', 'p-dormant', '104', 'E', 'E', TIMESTAMP '2015-01-01 00:00:00 -03:00', 'prof-1', 'BRL', 'pt', 'pt');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
+  VALUES ('a-dormant', 'p-dormant', 'Travessa Antiga', '3', '20000-100', 'uf-rj', 'cid-rj', '8/E');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-dormant', 'c-dormant', '104/1', 'a-dormant', 'p-dormant', 'S');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, data_encerramento)
+  VALUES ('m-11', '0001', 'c-dormant', '104', 'Revisão Contratual Antiga', 'pt', 'pg-dormant', 'E', TIMESTAMP '2015-02-01 00:00:00 -03:00', TIMESTAMP '2022-08-15 00:00:00 -03:00');
+-- a payor whose contact address belongs to another Person (a contact person, not the payor);
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding3', 'c-holding', '103/2', 'a-maria', 'p-holding', 'N');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
+  VALUES ('m-12', '0001', 'c-holding', '103', 'Reestruturação Societária', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-02-10 00:00:00 -03:00');
+-- and a company without a CNPJ (required-tax-id), whose Client cannot be migrated.
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, codigo)
+  VALUES ('p-semdoc', 'Empresa Sem Documento Ltda', 'J', 'P9');
+INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta)
+  VALUES ('c-semdoc', 'p-semdoc', '105', 'E', 'A', TIMESTAMP '2025-05-05 00:00:00 -03:00', 'prof-2', 'BRL', 'pt', 'pt');
 COMMIT;

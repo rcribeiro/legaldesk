@@ -20,7 +20,7 @@ ADR-0016 requires a mapping spec for every migrated entity. This one feeds the P
 |---|---|---|
 | kind | `TIPO` F/J/E, `ESTRANGEIRO` | F → Individual, J → Company, E or `ESTRANGEIRO='S'` → Foreign |
 | name / tradeName | `NOME` / `NOME_FANTASIA` | Trimmed |
-| taxId | `CNPJCPF` | Normalized. Invalid check digits → `invalid-tax-id`. The same tax ID on two Persons → `duplicate-tax-id`; merging them is a Domain Expert decision |
+| taxId | `CNPJCPF` | Normalized. Invalid check digits → `invalid-tax-id`; missing where required → `required-tax-id` (other required fields: `required-name`, `required-street`). **Several rows with the same CPF/CNPJ are merged into one Person** (ADR-0024: unique by tax ID). The row a Client uses is kept, otherwise the first; the others point to it, their addresses move to it, and each gets warning `merged-duplicate-tax-id`. Decided 2026-11-28 after the first Readiness Scan (176 rows); pending the Domain Expert's review, and reversible until go-live because the Pre-load can be rerun. Each problem row's name and tax ID go only to the local details file (see "Running the Pre-load") |
 | stateRegistration / municipalRegistration | `INSCRICAO_ESTADUAL` / `INSCRICAO_MUNICIPAL` | |
 | email / phone | `EMAIL` / `TELEFONE` | Invalid e-mail → dropped, with warning `invalid-email` |
 | addresses | `CAD_PESSOAENDERECO` | street ← `LOGRADOURO`, or `ENDERECO_INTERNACIONAL` for foreign addresses. city and state come from the `ID_CIDADE` / `ID_ESTADO` lookups, and country from `ID_PAIS` (ISO code, default BR). **Main** is the Client's `ID_PESSOAENDERECO_PRINCIPAL`, else the first address |
@@ -32,7 +32,7 @@ ADR-0016 requires a mapping spec for every migrated entity. This one feeds the P
 | code | `CODIGO` (+ `LOJA`) | `CODIGO`. When the same `CODIGO` has more than one `LOJA`, it becomes `CODIGO-LOJA`, e.g. `100-01` (**Intentional Divergence**: codes are unique in the new model). `CODIGO < 0` → `temporary-code`, not migrated |
 | person | `ID_PESSOA` | |
 | stage | `TIPO_CLIENTE` S/P/E | S → Lead, P → Prospect, E → Active |
-| status / closedOn | `SITUACAO` A/E, `DATA_ENCERRAMENTO` | A → Open; E → Closed (missing close date → `missing-close-date`) |
+| status / closedOn | `SITUACAO` A/E, `DATA_ENCERRAMENTO` | A → Open; E → Closed. A Closed Client with no close date (151 on the first scan) gets the latest close date of its Matters, otherwise its open date, with warning `close-date-inferred` |
 | openedOn | `DATA_ABERTURA` | |
 | acceptsNewMatters | `NOVOS_CASOS` | S → yes |
 | confidential | `CONFIDENCIAL` | S → yes |
@@ -56,7 +56,7 @@ After the load, the Client counter is set past the highest numeric code, so new 
 | timeEntriesBlocked / expensesBlocked | `BLOQUEIA_TIMESHEET` / `BLOQUEIA_DESPESA` | S → yes, with a history entry by `migration` |
 | *(not yet)* | `BLOQUEIA_TABELADO` | No flat-fee block in this slice; `S` → warning `tariffed-block-dropped` |
 | confidential | `CONFIDENCIAL` | |
-| payors | `ID_CLIENTEPAGADOR` → `CAD_CLIENTEPAGADOR` | One Payor: `ID_PESSOA_PAGADOR` at `ID_PESSOAEND_CONTATO`, 100%. SISJURI v11 multi-payors (`SSJR.CAD_MULTIPAYER_PASTA`) come in the next mapping |
+| payors | `ID_CLIENTEPAGADOR` → `CAD_CLIENTEPAGADOR` | One Payor: `ID_PESSOA_PAGADOR` at `ID_PESSOAEND_CONTATO`, 100%. When the contact address is not one of the payor's addresses, the payor's main address is used, with warning `payor-contact-address-of-other-person` (the address belongs to another Person, e.g. a contact person) or `payor-address-not-found`. A payor whose Person was not migrated → the Client, with warning `payor-fallback-to-client`. SISJURI v11 multi-payors (`SSJR.CAD_MULTIPAYER_PASTA`) come in the next mapping |
 
 ## Reconciliation
 
@@ -81,7 +81,7 @@ The script (`scripts/preload.sh`) does the rest:
 - starts the stack and the dev container;
 - runs the tool with the secrets passed only through the environment;
 - explains common Oracle errors in plain words;
-- saves the report in `migration-reports/` (git-ignored);
+- saves the report in `migration-reports/` (git-ignored), plus a `*-details.csv` listing each problem row with its name and tax ID. That file is for the person who holds the copy, to fix rows in the source: it opens in Excel, is never printed, and Claude sessions are denied access to it;
 - refuses to print a report containing anything that looks like a CPF, CNPJ or e-mail address.
 
 Only the printed summary and the report are shared with engineering and agents.
