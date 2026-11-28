@@ -73,12 +73,20 @@ services:
       timeout: 3s
       retries: 20
 
-  # One-shot: create the local bucket.
+  # One-shot: create the local bucket (idempotent).
   seaweedfs-init:
     image: chrislusf/seaweedfs:4.55
     depends_on:
       seaweedfs: { condition: service_healthy }
-    entrypoint: ["/bin/sh", "-c", "echo 's3.bucket.create -name ${S3_BUCKET}' | weed shell -master=seaweedfs:9333"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if echo 's3.bucket.list' | weed shell -master=seaweedfs:9333 | grep -qw "${S3_BUCKET}"; then
+          echo "bucket ${S3_BUCKET} already exists"
+        else
+          echo 's3.bucket.create -name ${S3_BUCKET}' | weed shell -master=seaweedfs:9333
+        fi
     restart: "no"
 
   # ── The app (hot reload). The repo is mounted at the same absolute path as on the host, and
@@ -105,6 +113,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       keycloak: { condition: service_healthy }
+      seaweedfs-init: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://127.0.0.1:5080/health >/dev/null"]
       interval: 5s
