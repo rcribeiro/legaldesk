@@ -209,13 +209,13 @@ export function ClientEditor() {
   );
 
   return (
-    <section className="flex flex-col gap-6" aria-labelledby="client-title" lang={locale}>
+    <section className="flex flex-col gap-6" aria-labelledby="client-heading" lang={locale}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link to="/clients" className="text-xs text-muted-foreground hover:underline">
             ← {m.back}
           </Link>
-          <h1 id="client-title" className="text-xl font-semibold">
+          <h1 id="client-heading" className="text-xl font-semibold">
             {isNew ? m.newClient : `${loaded!.code} · ${loaded!.person.name}`}
           </h1>
           {!isNew && (
@@ -225,14 +225,26 @@ export function ClientEditor() {
           )}
         </div>
         {!isNew && (
-          <Button
-            variant="outline"
-            onClick={() => setStatusAction(loaded!.status === "Closed" ? "reopen" : "close")}
-            data-tour="client-status"
-          >
-            <Icon name={loaded!.status === "Closed" ? "lock_open" : "lock"} />{" "}
-            {loaded!.status === "Closed" ? m.reopen : m.close}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link to={`/matters?clientId=${loaded!.id}`}>
+                <Icon name="folder_open" /> {m.matters}
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to={`/matters/new?clientId=${loaded!.id}`}>
+                <Icon name="create_new_folder" /> {m.newMatter}
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setStatusAction(loaded!.status === "Closed" ? "reopen" : "close")}
+              data-tour="client-status"
+            >
+              <Icon name={loaded!.status === "Closed" ? "lock_open" : "lock"} />{" "}
+              {loaded!.status === "Closed" ? m.reopen : m.close}
+            </Button>
+          </div>
         )}
       </div>
 

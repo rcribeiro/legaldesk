@@ -31,7 +31,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(c => c.Person.Name).ThenBy(c => c.Code)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(c => new ClientListItem(c.Id, c.Code, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn))
+            .Select(c => new ClientListItem(c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn))
             .ToListAsync(ct);
         return new ClientPage(items, total, page, pageSize);
     }
@@ -255,7 +255,7 @@ public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData
 
 public sealed record UpdateClient(int Version, int PersonVersion, PersonData Person, ClientData Data);
 
-public sealed record ClientListItem(Guid Id, string Code, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn);
+public sealed record ClientListItem(Guid Id, string Code, Guid PersonId, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn);
 
 public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize);
 

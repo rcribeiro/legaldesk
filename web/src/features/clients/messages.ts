@@ -60,6 +60,8 @@ export const clientMessages = defineMessages({
     loading: "Carregando…",
     notFound: "Cliente não encontrado.",
     history: "Histórico",
+    matters: "Casos",
+    newMatter: "Novo caso",
   },
   en: {
     clients: "Clients",
@@ -119,6 +121,8 @@ export const clientMessages = defineMessages({
     loading: "Loading…",
     notFound: "Client not found.",
     history: "History",
+    matters: "Matters",
+    newMatter: "New matter",
   },
   es: {
     clients: "Clientes",
@@ -179,6 +183,8 @@ export const clientMessages = defineMessages({
     loading: "Cargando…",
     notFound: "Cliente no encontrado.",
     history: "Historial",
+    matters: "Asuntos",
+    newMatter: "Nuevo asunto",
   },
 });
 

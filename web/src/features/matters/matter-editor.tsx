@@ -1,0 +1,342 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+
+import { useApiClient, type ApiProblem } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { useCurrentUser } from "@/auth/current-user";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { LayoutForm } from "@/configuration/layout-form";
+import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
+import type { PublishedConfiguration } from "@/configuration/types";
+import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
+
+import { ClientPicker, type PickedClient } from "./client-picker";
+import { defaultMatterLayout, matterFields } from "./fields";
+import { matterMessages, type MatterMessages } from "./messages";
+import { PayorsEditor, type PayorRow } from "./payors-editor";
+
+type MatterResponse = {
+  id: string;
+  number: string;
+  version: number;
+  title: string;
+  description: string | null;
+  parentMatterId: string | null;
+  status: string;
+  openedOn: string;
+  closedOn: string | null;
+  timeEntriesBlocked: boolean;
+  expensesBlocked: boolean;
+  active: boolean;
+  confidential: boolean;
+  payors: { personId: string; personName: string | null; share: number }[];
+  custom: Record<string, unknown>;
+  client: { id: string; code: string; name: string; personId: string };
+};
+
+type ClientSummary = { id: string; code: string; stage: string; person: { name: string; kind: string } };
+
+type Action =
+  | "close"
+  | "reopen"
+  | "block-time-entries"
+  | "unblock-time-entries"
+  | "block-expenses"
+  | "unblock-expenses"
+  | "deactivate"
+  | "reactivate";
+
+function toValues(x: MatterResponse): Values {
+  return {
+    number: x.number,
+    title: x.title,
+    description: x.description,
+    status: x.status,
+    openedOn: x.openedOn,
+    closedOn: x.closedOn,
+    confidential: x.confidential,
+    custom: x.custom ?? {},
+  };
+}
+
+function actionsFor(x: MatterResponse, m: MatterMessages): { action: Action; label: string; icon: string }[] {
+  return [
+    x.status === "Closed"
+      ? { action: "reopen", label: m.reopen, icon: "lock_open" }
+      : { action: "close", label: m.close, icon: "lock" },
+    x.timeEntriesBlocked
+      ? { action: "unblock-time-entries", label: m.unblockTime, icon: "timer" }
+      : { action: "block-time-entries", label: m.blockTime, icon: "timer_off" },
+    x.expensesBlocked
+      ? { action: "unblock-expenses", label: m.unblockExpenses, icon: "receipt_long" }
+      : { action: "block-expenses", label: m.blockExpenses, icon: "money_off" },
+    x.active
+      ? { action: "deactivate", label: m.deactivate, icon: "visibility_off" }
+      : { action: "reactivate", label: m.reactivate, icon: "visibility" },
+  ];
+}
+
+/** Create or edit a Matter, its Payors and its status (docs/specs/clients-and-matters.md). */
+export function MatterEditor() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const isNew = id === undefined;
+  const navigate = useNavigate();
+  const api = useApiClient();
+  const { user, today } = useCurrentUser();
+  const { m } = useI18n(matterMessages);
+  const { m: pm } = useI18n(problemMessages);
+  const configuration = useApi<PublishedConfiguration>("/api/configuration");
+
+  const [loaded, setLoaded] = useState<MatterResponse | null>(null);
+  const [client, setClient] = useState<ClientSummary | null>(null);
+  const [values, setValues] = useState<Values>({ openedOn: today, confidential: false, status: "Open", custom: {} });
+  const [payors, setPayors] = useState<PayorRow[]>([]);
+  const [parentId, setParentId] = useState<string>("");
+  const [siblings, setSiblings] = useState<{ id: string; number: string; title: string }[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [pending, setPending] = useState<{ action: Action; label: string } | null>(null);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+
+  const loadClient = (clientId: string) =>
+    void api.get<ClientSummary>(`/api/clients/${clientId}`).then((r) => r.ok && setClient(r.data));
+
+  useEffect(() => {
+    if (isNew) {
+      const clientId = params.get("clientId");
+      if (clientId) loadClient(clientId);
+      return;
+    }
+    void api.get<MatterResponse>(`/api/matters/${id}`).then((r) => {
+      if (!r.ok) return setNotFound(true);
+      setLoaded(r.data);
+      setValues(toValues(r.data));
+      setPayors(
+        r.data.payors.map((p) => ({ personId: p.personId, personName: p.personName ?? p.personId, share: p.share })),
+      );
+      setParentId(r.data.parentMatterId ?? "");
+      loadClient(r.data.client.id);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per Matter
+  }, [api, id, isNew]);
+
+  useEffect(() => {
+    if (!client) return;
+    void api
+      .get<{ items: { id: string; number: string; title: string }[] }>(
+        `/api/matters?clientId=${client.id}&pageSize=100`,
+      )
+      .then((r) => {
+        if (r.ok) setSiblings(r.data.items.filter((s) => s.id !== id));
+      });
+  }, [api, client, id]);
+
+  const fields = useMemo(() => matterFields(m), [m]);
+  const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
+  const layout = layoutFor("matter", document, defaultMatterLayout);
+  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+
+  async function save() {
+    if (!client) {
+      setErrors({ clientId: pm.required });
+      return;
+    }
+    setBusy(true);
+    setBanner(null);
+    const body = {
+      title: values.title ?? "",
+      description: values.description || null,
+      parentMatterId: parentId || null,
+      openedOn: values.openedOn,
+      confidential: values.confidential,
+      payors: payors.map((p) => ({ personId: p.personId, share: p.share ?? 0 })),
+      custom: values.custom,
+    };
+    const result = await (
+      isNew
+        ? api.post<MatterResponse>("/api/matters", { clientId: client.id, ...body })
+        : api.put<MatterResponse>(`/api/matters/${id}`, { version: loaded!.version, ...body })
+    ).finally(() => setBusy(false));
+    if (result.ok) {
+      setErrors({});
+      setBanner({ kind: "ok", text: m.saved });
+      if (isNew) navigate(`/matters/${result.data.id}`, { replace: true });
+      else {
+        setLoaded({
+          ...result.data,
+          payors: result.data.payors.map((p) => ({
+            ...p,
+            personName: payors.find((r) => r.personId === p.personId)?.personName ?? null,
+          })),
+        });
+        setValues(toValues(result.data));
+      }
+      return;
+    }
+    setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
+    setBanner({
+      kind: "error",
+      text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+    });
+  }
+
+  async function act() {
+    if (!pending || !loaded) return;
+    setBusy(true);
+    const result = await api
+      .post<MatterResponse>(`/api/matters/${loaded.id}/${pending.action}`, { reason })
+      .finally(() => setBusy(false));
+    if (!result.ok) {
+      setBanner({ kind: "error", text: result.problems[0] ? message(result.problems[0]) : result.message });
+      return;
+    }
+    setLoaded({ ...loaded, ...result.data, payors: loaded.payors });
+    setValues(toValues(result.data));
+    setPending(null);
+    setReason("");
+    setBanner({ kind: "ok", text: m.saved });
+  }
+
+  if (notFound) return <p role="alert">{m.notFound}</p>;
+  if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
+
+  return (
+    <section className="flex flex-col gap-6" aria-labelledby="matter-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link
+            to={client ? `/matters?clientId=${client.id}` : "/matters"}
+            className="text-xs text-muted-foreground hover:underline"
+          >
+            ← {m.back}
+          </Link>
+          <h1 id="matter-heading" className="text-xl font-semibold">
+            {isNew ? m.newMatter : `${loaded!.client.code}/${loaded!.number} · ${loaded!.title}`}
+          </h1>
+          {!isNew && (
+            <p className="text-xs text-muted-foreground" data-testid="matter-status">
+              {[
+                loaded!.status === "Closed" ? m.statusClosed : m.statusOpen,
+                loaded!.timeEntriesBlocked && m.timeEntriesBlocked,
+                loaded!.expensesBlocked && m.expensesBlocked,
+                !loaded!.active && m.inactive,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
+        </div>
+        {!isNew && (
+          <div className="flex flex-wrap gap-2" data-tour="matter-actions">
+            {actionsFor(loaded!, m).map((a) => (
+              <Button key={a.action} variant="outline" size="sm" onClick={() => setPending(a)}>
+                <Icon name={a.icon} size="sm" /> {a.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-destructive" : "text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+
+      {pending && (
+        <form
+          className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act();
+          }}
+        >
+          <Field id="matter-action-reason" label={`${pending.label}: ${m.reason}`} className="min-w-64 flex-1">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+          </Field>
+          <Button type="submit" disabled={busy}>
+            {m.confirm}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setPending(null)}>
+            {m.cancel}
+          </Button>
+        </form>
+      )}
+
+      <form
+        className="flex flex-col gap-6"
+        noValidate
+        data-tour="matter-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="matter-client" label={m.client} required error={errors.clientId}>
+            {client ? (
+              <Input value={`${client.code} · ${client.person.name}`} readOnly />
+            ) : (
+              <ClientPicker id="matter-client" label={m.chooseClient} onPick={(c: PickedClient) => loadClient(c.id)} />
+            )}
+          </Field>
+          <Field id="matter-parent" label={m.parentMatter} error={errors.parentMatterId}>
+            <Select value={parentId} onChange={(e) => setParentId(e.target.value)} disabled={!client}>
+              <option value="">{m.none}</option>
+              {siblings.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.number} · {s.title}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+
+        <LayoutForm
+          entity="matter"
+          idPrefix="matter"
+          layout={layout}
+          configuration={document}
+          standardFields={fields}
+          values={values}
+          onChange={(field, value) => setValues((v) => setValue(v, field, value))}
+          errors={errors}
+          user={user}
+          today={today}
+          extraRecord={
+            client
+              ? {
+                  client: {
+                    code: client.code,
+                    name: client.person.name,
+                    kind: client.person.kind,
+                    stage: client.stage,
+                  },
+                }
+              : undefined
+          }
+        />
+
+        <PayorsEditor rows={payors} onChange={setPayors} errors={errors} />
+
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy} data-tour="matter-save">
+            <Icon name="save" /> {m.save}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => navigate(-1)}>
+            {m.cancel}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}

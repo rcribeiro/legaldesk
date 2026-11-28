@@ -71,6 +71,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             data = data with { Payors = [new PayorData(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, 100m)] };
         }
 
+        data = data with { Payors = await WithMainAddressesAsync(data.Payors, ct) };
         var problems = await ValidateAsync(client, matterId: null, data, OpenStatus.Open, closedOn: null, number: "", actor, ct);
         if (problems.Count > 0)
         {
@@ -97,6 +98,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             return Outcome<Matter>.Conflict();
         }
 
+        data = data with { Payors = await WithMainAddressesAsync(data.Payors, ct) };
         var problems = await ValidateAsync(matter.Client, matter.Id, data, matter.Status, matter.ClosedOn, matter.Number, actor, ct);
         if (problems.Count > 0)
         {
@@ -161,6 +163,13 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         }
         await db.SaveChangesAsync(ct);
         return Outcome<Matter>.Ok(matter);
+    }
+
+    /// <summary>Names of the given Persons, for showing a Matter's Payors.</summary>
+    public async Task<Dictionary<Guid, string>> PersonNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.Distinct().ToList();
+        return await db.Persons.AsNoTracking().Where(p => list.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
     }
 
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
@@ -278,6 +287,21 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         }
 
         return problems;
+    }
+
+    /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>
+    private async Task<IReadOnlyList<PayorData>> WithMainAddressesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
+    {
+        var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
+        if (missing.Count == 0)
+        {
+            return payors;
+        }
+
+        var main = await db.Persons.AsNoTracking().Where(p => missing.Contains(p.Id))
+            .Select(p => new { p.Id, Main = p.Addresses.Where(a => a.Main).Select(a => (Guid?)a.Id).FirstOrDefault() })
+            .ToDictionaryAsync(p => p.Id, p => p.Main, ct);
+        return payors.Select(p => p.AddressId is null && main.GetValueOrDefault(p.PersonId) is { } a ? p with { AddressId = a } : p).ToList();
     }
 
     private async Task<bool> IsDescendantAsync(Guid candidate, Guid ancestor, CancellationToken ct)

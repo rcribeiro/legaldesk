@@ -21,7 +21,9 @@ internal static class MatterEndpoints
             Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25), ct)));
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
-            await service.GetAsync(id, ct) is { } matter ? Results.Ok(MatterResponse.From(matter)) : Results.NotFound());
+            await service.GetAsync(id, ct) is { } matter
+                ? Results.Ok(MatterResponse.From(matter, await service.PersonNamesAsync(matter.Payors.Select(p => p.PersonId), ct)))
+                : Results.NotFound());
 
         matters.MapPost("/", async (CreateMatterRequest request, MatterService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct), created: true));
@@ -61,13 +63,18 @@ internal sealed record UpdateMatterRequest(
 
 internal sealed record MatterResponse(
     Guid Id, string Number, int Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
-    DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential, IReadOnlyList<MatterPayor> Payors,
+    DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential, IReadOnlyList<PayorResponse> Payors,
     JsonObject Custom, MatterClient Client, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    public static MatterResponse From(Matter m) => new(
+    /// <param name="names">Payor names by Person id, when the caller has them (GET); otherwise names are null.</param>
+    public static MatterResponse From(Matter m, IReadOnlyDictionary<Guid, string>? names = null) => new(
         m.Id, m.Number, m.Version, m.Title, m.Description, m.ParentMatterId, m.Status, m.OpenedOn, m.ClosedOn, m.TimeEntriesBlocked,
-        m.ExpensesBlocked, m.Active, m.Confidential, m.Payors, m.CustomFields,
+        m.ExpensesBlocked, m.Active, m.Confidential,
+        m.Payors.Select(p => new PayorResponse(p.PersonId, names?.GetValueOrDefault(p.PersonId), p.AddressId, p.Share)).ToList(),
+        m.CustomFields,
         new MatterClient(m.Client.Id, m.Client.Code, m.Client.Person.Name, m.Client.PersonId), m.CreatedBy, m.CreatedAt, m.UpdatedBy, m.UpdatedAt);
 }
 
 internal sealed record MatterClient(Guid Id, string Code, string Name, Guid PersonId);
+
+internal sealed record PayorResponse(Guid PersonId, string? PersonName, Guid? AddressId, decimal Share);
