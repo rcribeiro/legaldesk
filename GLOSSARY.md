@@ -80,6 +80,10 @@ _Avoid_: Bug (not yet confirmed), issue, finding
 A flag on a record that was migrated with imperfect legacy data, such as an invalid CPF, a possible duplicate **Person** or an inferred date. The **Tenant** owns it and resolves it by fixing the record or accepting it with a reason (ADR-0028).
 _Avoid_: Migration error (the row was migrated), warning, problem (a problem blocks the **Cutover**)
 
+**Legacy Archive** (pt-BR: Arquivo do sistema anterior; es: Archivo del sistema anterior):
+A read-only copy of every row and column of a **Tenant**'s **Legacy Solution** database, kept in the Tenant until each table is mapped or declared unused, so nothing is lost at the **Cutover** (ADR-0029).
+_Avoid_: Backup, dump, staging tables
+
 **Migration Report** (pt-BR: Relatório de Migração; es: Informe de Migración):
 What a **Tenant** receives and signs at its **Cutover**: the reconciliation proving every legacy row was accounted for, its **Data Issues** by type, and the **Intentional Divergences** that affect it (ADR-0028).
 _Avoid_: Readiness Scan (that comes before the Cutover), migration log
