@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Configuration.Tests</AssemblyName>
+    <RootNamespace>LegalDesk.Configuration.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Platform/Configuration/Configuration.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared with the web engine's tests, so the browser and the server must agree. -->
+    <Content Include="../conformance/expressions.json" Link="conformance/expressions.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

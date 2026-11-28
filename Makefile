@@ -57,8 +57,9 @@ build: web/node_modules ## Build backend and web
 	$(TOOL) dotnet build LegalDesk.sln -nologo
 	$(TOOL) npm --prefix web run build
 
-test: ## Run backend tests (xUnit + Testcontainers)
+test: web/node_modules ## Run backend tests (xUnit + Testcontainers) and web unit tests
 	$(TOOL) dotnet test --solution LegalDesk.sln
+	$(TOOL) npm --prefix web test
 
 lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
 	$(TOOL) dotnet format LegalDesk.sln --verify-no-changes

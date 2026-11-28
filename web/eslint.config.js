@@ -18,7 +18,7 @@ export default defineConfig([
     languageOptions: { ecmaVersion: 2023, globals: globals.browser },
   },
   {
-    files: ["e2e/**/*.ts", "*.config.ts"],
+    files: ["e2e/**/*.ts", "*.config.ts", "src/**/*.test.ts"],
     languageOptions: { globals: globals.node },
   },
   {

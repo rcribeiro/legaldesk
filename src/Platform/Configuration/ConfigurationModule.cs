@@ -1,4 +1,6 @@
+using LegalDesk.Platform.Configuration.Contracts.Expressions;
 using LegalDesk.Platform.Configuration.Infrastructure;
+using LegalDesk.Platform.Configuration.Infrastructure.Expressions;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -15,6 +17,7 @@ public static class ConfigurationModule
     public static IServiceCollection AddConfigurationModule(this IServiceCollection services)
     {
         services.AddTenantDbContext<ConfigurationDbContext>(Name);
+        services.AddSingleton<IExpressionEngine, CelExpressionEngine>();
         return services;
     }
 

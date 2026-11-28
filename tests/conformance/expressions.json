@@ -1,0 +1,363 @@
+{
+  "$comment": "Conformance cases for Conditions and Formulas (ADR-0023). Run by the .NET engine (tests/Configuration.Tests) and the web engine (web/src/configuration/expressions.test.ts); both must give exactly `expected` (numbers compared as exact decimals). `{\"error\": true}` means evaluation must fail. Values are synthetic. Inputs: numbers and money are doubles, dates are ISO 'yyyy-MM-dd' strings. Add a case whenever you add a host function or fix an engine difference.",
+  "cases": [
+    {
+      "id": "sj-tax-base",
+      "origin": "SISJURI v11 tax base formula, FIN_VATRIBUTOS.VATBASECALC: ($VALORBASEMES-$DEDUCAO)*$ALIQUOTA/100",
+      "context": {
+        "baseMonth": 10000.0,
+        "deduction": 0.0,
+        "rate": 0.65
+      },
+      "expected": 65,
+      "expression": "(baseMonth - deduction) * rate / 100.0"
+    },
+    {
+      "id": "round-half-up",
+      "origin": "SISJURI v11 preference ARREDIMP (round vs truncate); 1.005 rounds to 1.01 in decimal, 1.00 in binary floating point",
+      "context": {
+        "value": 1.005
+      },
+      "expected": 1.01,
+      "expression": "roundHalfUp(value, 2)"
+    },
+    {
+      "id": "round-abnt",
+      "origin": "SISJURI v11 fat_fn_CalculaImpostos_abnt (ABNT NBR 5891 rounding)",
+      "context": {
+        "value": 2.345
+      },
+      "expected": 2.34,
+      "expression": "roundAbnt(value, 2)"
+    },
+    {
+      "id": "sj-min-retention",
+      "origin": "SISJURI v11 VATMINRET: withhold nothing below the minimum",
+      "context": {
+        "tax": 9.99,
+        "minRetention": 10.0
+      },
+      "expected": 0,
+      "expression": "tax < minRetention ? 0.0 : tax"
+    },
+    {
+      "id": "sj-hourly-rate-percent",
+      "origin": "SISJURI v11 CAD_EXCHONCATEG_HIST REGRA=P VALOR=10: category rate plus 10%",
+      "context": {
+        "rate": 500.0,
+        "percent": 10.0
+      },
+      "expected": 550,
+      "expression": "rate * (1.0 + percent / 100.0)"
+    },
+    {
+      "id": "sj-success-fee-tier",
+      "origin": "SISJURI v11 DETALHECONDEXITO: value band 0..100000 gets 10%",
+      "context": {
+        "awarded": 80000.0,
+        "tiers": [
+          {
+            "from": 0.0,
+            "to": 100000.0,
+            "percent": 10.0
+          },
+          {
+            "from": 100000.0,
+            "to": 1000000.0,
+            "percent": 8.0
+          }
+        ]
+      },
+      "expected": 10,
+      "expression": "tiers.filter(t, awarded >= t.from && awarded < t.to)[0].percent"
+    },
+    {
+      "id": "sj-layout-in",
+      "origin": "SISJURI v11 import layout conditional: <column> Em 'A,B,C'",
+      "context": {
+        "code": "B"
+      },
+      "expected": true,
+      "expression": "code in ['A', 'B', 'C']"
+    },
+    {
+      "id": "sj-layout-substring",
+      "origin": "SISJURI v11 import layout conditional: start 10, length 2, Igual 'XX'",
+      "context": {
+        "line": "000000001XX0042"
+      },
+      "expected": true,
+      "expression": "line.substring(9, 11) == 'XX'"
+    },
+    {
+      "id": "sj-due-date-business-days",
+      "origin": "SISJURI v11 CAD_CLI_DIASVENC TIPO=D VALOR=5 DIASUTEIS=S (fat_fn_datavenc)",
+      "context": {
+        "issueDate": "2026-12-23",
+        "holidays": [
+          "2026-12-25",
+          "2027-01-01"
+        ]
+      },
+      "expected": "2026-12-31",
+      "expression": "addBusinessDays(issueDate, 5, holidays)"
+    },
+    {
+      "id": "layout-show-field",
+      "origin": "Layout condition: show 'Valor da causa' for Lawsuits over R$ 500k",
+      "context": {
+        "matter": {
+          "dossierType": "Lawsuit",
+          "claimValue": 750000.0
+        }
+      },
+      "expected": true,
+      "expression": "matter.dossierType == 'Lawsuit' && matter.claimValue > 500000.0"
+    },
+    {
+      "id": "permission-own-matter",
+      "origin": "SISJURI v11 CONF_RESTRICAO (p.socio_responsavel = <user>), expressed as a row condition",
+      "context": {
+        "matter": {
+          "responsiblePartner": "usr.demo"
+        },
+        "user": {
+          "login": "usr.demo",
+          "roles": [
+            "user"
+          ]
+        }
+      },
+      "expected": true,
+      "expression": "matter.responsiblePartner == user.login || 'tenant-admin' in user.roles"
+    },
+    {
+      "id": "required-when-closed",
+      "origin": "Field rule: closing date required when status is Closed",
+      "context": {
+        "matter": {
+          "status": "Closed",
+          "closingDate": null
+        }
+      },
+      "expected": false,
+      "expression": "matter.status != 'Closed' || matter.closingDate != null"
+    },
+    {
+      "id": "date-compare",
+      "origin": "Automation condition: Matter opened on or after 2026-01-01",
+      "context": {
+        "matter": {
+          "openingDate": "2026-03-15T00:00:00Z"
+        }
+      },
+      "expected": true,
+      "expression": "timestamp(matter.openingDate) >= timestamp('2026-01-01T00:00:00Z')"
+    },
+    {
+      "id": "list-exists",
+      "origin": "Condition over children: the Lawsuit has a party with role 'Autor'",
+      "context": {
+        "parties": [
+          {
+            "name": "Parte A",
+            "role": "Réu"
+          },
+          {
+            "name": "Parte B",
+            "role": "Autor"
+          }
+        ]
+      },
+      "expected": true,
+      "expression": "parties.exists(p, p.role == 'Autor')"
+    },
+    {
+      "id": "missing-field-is-error",
+      "origin": "Safety: a typo in a field name must fail loudly, not silently evaluate to false",
+      "context": {
+        "matter": {
+          "status": "Open"
+        }
+      },
+      "expected": {
+        "error": true
+      },
+      "expression": "matter.stauts == 'Open'"
+    },
+    {
+      "id": "type-mismatch-is-error",
+      "origin": "Safety: comparing text with a number must fail, not coerce",
+      "context": {
+        "matter": {
+          "claimValue": "1000"
+        }
+      },
+      "expected": {
+        "error": true
+      },
+      "expression": "matter.claimValue > 500"
+    },
+    {
+      "id": "ld-restriction-own",
+      "origin": "LegalDesk 12 SIS_RESTRICAO: (ResponsavelId = @0$PROF_ID Or UsuarioInclusao = @1$USER_ID) And Ativo = \"S\"",
+      "context": {
+        "record": {
+          "responsibleId": "p-7",
+          "createdBy": "u-1",
+          "active": true
+        },
+        "user": {
+          "id": "u-9",
+          "professionalId": "p-7"
+        }
+      },
+      "expected": true,
+      "expression": "(record.responsibleId == user.professionalId || record.createdBy == user.id) && record.active"
+    },
+    {
+      "id": "ld-trigger-changed",
+      "origin": "LegalDesk 12 SIS_GATILHO.CONDICAO: _action == \"Update\" and _new.Codigo != _old.Codigo",
+      "context": {
+        "action": "Update",
+        "new": {
+          "code": "A-2"
+        },
+        "old": {
+          "code": "A-1"
+        }
+      },
+      "expected": true,
+      "expression": "action == 'Update' && new.code != old.code"
+    },
+    {
+      "id": "ld-trigger-doubled",
+      "origin": "LegalDesk 12 SIS_GATILHO.CONDICAO: _new.Valor >= _old.Valor * 2",
+      "context": {
+        "new": {
+          "value": 2500.0
+        },
+        "old": {
+          "value": 1250.0
+        }
+      },
+      "expected": true,
+      "expression": "new.value >= old.value * 2.0"
+    },
+    {
+      "id": "ld-required-if-list",
+      "origin": "LegalDesk 12 dictionary RequiredIf(\"TipoPrestacao\",\"C|E|I\")",
+      "context": {
+        "record": {
+          "serviceType": "E"
+        }
+      },
+      "expected": true,
+      "expression": "record.serviceType in ['C', 'E', 'I']"
+    },
+    {
+      "id": "ld-readonly-regex",
+      "origin": "LegalDesk 12 ReadOnlyIf with Operator.RegExMatch (tax id format)",
+      "context": {
+        "record": {
+          "taxId": "12.345.678/0001-90"
+        }
+      },
+      "expected": true,
+      "expression": "record.taxId.matches('^[0-9]{2}\\\\.[0-9]{3}\\\\.[0-9]{3}/[0-9]{4}-[0-9]{2}$')"
+    },
+    {
+      "id": "ld-contains-ci",
+      "origin": "LegalDesk 12 workflow criterion operator C (contains), case-insensitive",
+      "context": {
+        "matter": {
+          "title": "Ação Trabalhista - Horas Extras"
+        }
+      },
+      "expected": true,
+      "expression": "matter.title.lowerAscii().contains('trabalhista')"
+    },
+    {
+      "id": "ld-formula-index",
+      "origin": "LegalDesk 12 CAD_INDICE formula: _valorInicial * (1 + _vlrIndiceDtValor / 100)",
+      "context": {
+        "initialValue": 10000.0,
+        "indexPercent": 4.62
+      },
+      "expected": 10462,
+      "expression": "initialValue * (1.0 + indexPercent / 100.0)"
+    },
+    {
+      "id": "ld-formula-months",
+      "origin": "LegalDesk 12 CAD_JURO formula: 1% simple interest per whole month minus one, floored at zero (fMonthsBetween)",
+      "context": {
+        "initialValue": 10000.0,
+        "valueDate": "2026-01-10",
+        "cutoffDate": "2026-07-10"
+      },
+      "expected": 10500,
+      "expression": "initialValue * (1.0 + double(monthsBetween(valueDate, cutoffDate) - 1 > 0 ? monthsBetween(valueDate, cutoffDate) - 1 : 0) / 100.0)"
+    },
+    {
+      "id": "money-rounded-tax",
+      "origin": "Proposed rule: a money formula must end in an explicit rounding function (sj-tax-cents, rounded)",
+      "context": {
+        "base": 1234.56,
+        "rate": 4.65
+      },
+      "expected": 57.41,
+      "expression": "roundHalfUp(base * rate / 100.0, 2)"
+    },
+    {
+      "id": "money-rounded-sum",
+      "origin": "Proposed rule: compare money after rounding (money-sum-exact, rounded)",
+      "context": {
+        "a": 0.1,
+        "b": 0.2
+      },
+      "expected": true,
+      "expression": "roundHalfUp(a + b, 2) == 0.3"
+    },
+    {
+      "id": "days-between",
+      "origin": "Deadline Condition: at most 5 days until the deadline",
+      "context": {
+        "today": "2026-11-28",
+        "deadline": "2026-12-02"
+      },
+      "expression": "daysBetween(today, deadline) <= 5",
+      "expected": true
+    },
+    {
+      "id": "upper-ascii",
+      "origin": "Case-insensitive code comparison",
+      "context": {
+        "code": "abc-1"
+      },
+      "expression": "upperAscii(code) == 'ABC-1'",
+      "expected": true
+    },
+    {
+      "id": "division-by-zero-is-error",
+      "origin": "Safety: integer division by zero fails loudly",
+      "context": {
+        "n": 0
+      },
+      "expression": "10 / int(n)",
+      "expected": {
+        "error": true
+      }
+    },
+    {
+      "id": "number-equality",
+      "origin": "Whole numbers from records compare with integer literals (JS has one number type)",
+      "context": {
+        "matter": {
+          "instalments": 3
+        }
+      },
+      "expression": "matter.instalments == 3",
+      "expected": true
+    }
+  ]
+}
