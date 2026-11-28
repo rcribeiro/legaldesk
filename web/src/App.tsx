@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
+import { NavLink, Route, Routes } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { appMessages } from "@/app-messages";
 import { Icon } from "@/components/ui/icon";
+import { ClientEditor } from "@/features/clients/client-editor";
+import { ClientsPage } from "@/features/clients/clients-page";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
@@ -38,18 +41,38 @@ export default function App() {
     );
   }
 
-  return <Home onSignOut={() => void auth.signoutRedirect()} />;
+  return (
+    <Shell onSignOut={() => void auth.signoutRedirect()}>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/clients" element={<ClientsPage />} />
+        <Route path="/clients/new" element={<ClientEditor />} />
+        <Route path="/clients/:id" element={<ClientEditor />} />
+        <Route path="*" element={<Home />} />
+      </Routes>
+    </Shell>
+  );
 }
 
-function Home({ onSignOut }: { onSignOut: () => void }) {
-  const health = useApi<Health>("/health");
-  const me = useApi<Me>("/api/me");
+/** Header with navigation, language, theme and sign-out around every signed-in page. */
+function Shell({ onSignOut, children }: { onSignOut: () => void; children: ReactNode }) {
   const { m } = useI18n(appMessages);
-
+  const link = ({ isActive }: { isActive: boolean }) =>
+    `rounded-sm px-2 py-1 text-sm ${isActive ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground hover:bg-accent"}`;
   return (
-    <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">LegalDesk 2027</h1>
+    <div className="mx-auto flex min-h-svh max-w-6xl flex-col gap-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <span className="text-xl font-semibold">LegalDesk 2027</span>
+          <nav aria-label={m.navigation} className="flex gap-1">
+            <NavLink to="/" end className={link}>
+              {m.home}
+            </NavLink>
+            <NavLink to="/clients" className={link} data-tour="nav-clients">
+              {m.clients}
+            </NavLink>
+          </nav>
+        </div>
         <div className="flex items-center gap-2">
           <LanguageSelect />
           <ThemeToggle />
@@ -58,7 +81,18 @@ function Home({ onSignOut }: { onSignOut: () => void }) {
           </Button>
         </div>
       </header>
+      <main>{children}</main>
+    </div>
+  );
+}
 
+function Home() {
+  const health = useApi<Health>("/health");
+  const me = useApi<Me>("/api/me");
+  const { m } = useI18n(appMessages);
+
+  return (
+    <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader>

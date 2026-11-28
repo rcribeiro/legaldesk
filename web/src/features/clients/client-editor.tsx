@@ -1,0 +1,313 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import { useApiClient, type ApiProblem } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { useCurrentUser } from "@/auth/current-user";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { LayoutForm } from "@/configuration/layout-form";
+import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
+import type { PublishedConfiguration } from "@/configuration/types";
+import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
+
+import { clientFields, defaultClientLayout } from "./fields";
+import { clientMessages } from "./messages";
+
+type Address = {
+  id?: string;
+  street: string;
+  number?: string | null;
+  complement?: string | null;
+  district?: string | null;
+  postalCode?: string | null;
+  city?: string | null;
+  state?: string | null;
+  country?: string | null;
+  main: boolean;
+};
+
+type ClientResponse = {
+  id: string;
+  code: string;
+  version: number;
+  stage: string;
+  status: string;
+  openedOn: string;
+  closedOn: string | null;
+  acceptsNewMatters: boolean;
+  confidential: boolean;
+  notes: string | null;
+  custom: Record<string, unknown>;
+  person: {
+    id: string;
+    version: number;
+    kind: string;
+    name: string;
+    tradeName: string | null;
+    taxId: string | null;
+    stateRegistration: string | null;
+    municipalRegistration: string | null;
+    email: string | null;
+    phone: string | null;
+    addresses: Address[];
+  };
+};
+
+const PERSON_FIELDS = [
+  "kind",
+  "name",
+  "tradeName",
+  "taxId",
+  "stateRegistration",
+  "municipalRegistration",
+  "email",
+  "phone",
+] as const;
+
+function toValues(c: ClientResponse): Values {
+  return {
+    code: c.code,
+    status: c.status,
+    closedOn: c.closedOn,
+    stage: c.stage,
+    openedOn: c.openedOn,
+    acceptsNewMatters: c.acceptsNewMatters,
+    confidential: c.confidential,
+    notes: c.notes,
+    custom: c.custom ?? {},
+    ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, c.person[f]])),
+  };
+}
+
+function emptyValues(today: string): Values {
+  return {
+    kind: "Company",
+    stage: "Active",
+    status: "Open",
+    openedOn: today,
+    acceptsNewMatters: true,
+    confidential: false,
+    custom: {},
+  };
+}
+
+/** API problem paths → form fields: person.taxId → taxId, person.addresses[0].street → address.street. */
+function fieldOf(path: string): string {
+  if (path.startsWith("person.addresses")) return `address.${path.split(".").pop()}`;
+  return path.startsWith("person.") ? path.slice(7) : path;
+}
+
+/** Create or edit a Client and its Person (docs/specs/clients-and-matters.md). */
+export function ClientEditor() {
+  const { id } = useParams();
+  const isNew = id === undefined;
+  const navigate = useNavigate();
+  const api = useApiClient();
+  const { user, today } = useCurrentUser();
+  const { m } = useI18n(clientMessages);
+  const { m: pm, locale } = useI18n(problemMessages);
+  const configuration = useApi<PublishedConfiguration>("/api/configuration");
+
+  const [loaded, setLoaded] = useState<ClientResponse | null>(null);
+  const [values, setValues] = useState<Values>(() => emptyValues(today));
+  const [address, setAddress] = useState<Address>({ street: "", country: "BR", main: true });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [statusAction, setStatusAction] = useState<"close" | "reopen" | null>(null);
+  const [reason, setReason] = useState("");
+  const [notFound, setNotFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (isNew) return;
+    void api.get<ClientResponse>(`/api/clients/${id}`).then((r) => {
+      if (!r.ok) return setNotFound(true);
+      setLoaded(r.data);
+      setValues(toValues(r.data));
+      setAddress(r.data.person.addresses.find((a) => a.main) ?? { street: "", country: "BR", main: true });
+    });
+  }, [api, id, isNew]);
+
+  const fields = useMemo(() => clientFields(m, values.kind as string | undefined), [m, values.kind]);
+  const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
+  const layout = layoutFor("client", document, defaultClientLayout);
+
+  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const showProblems = (problems: ApiProblem[], fallback: string) => {
+    setErrors(Object.fromEntries(problems.map((p) => [fieldOf(p.path), message(p)])));
+    setBanner({ kind: "error", text: problems.length ? pm.attention : fallback });
+  };
+
+  async function save() {
+    setBusy(true);
+    setBanner(null);
+    const person = {
+      ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, values[f] === "" ? null : values[f]])),
+      addresses: address.street.trim() ? [{ ...address, main: true }] : [],
+    };
+    const client = {
+      stage: values.stage,
+      openedOn: values.openedOn,
+      acceptsNewMatters: values.acceptsNewMatters,
+      confidential: values.confidential,
+      notes: values.notes || null,
+      custom: values.custom,
+    };
+    const result = isNew
+      ? await api.post<ClientResponse>("/api/clients", { person, ...client })
+      : await api.put<ClientResponse>(`/api/clients/${id}`, {
+          version: loaded!.version,
+          personVersion: loaded!.person.version,
+          person,
+          ...client,
+        });
+    setBusy(false);
+    if (result.ok) {
+      setErrors({});
+      setBanner({ kind: "ok", text: m.saved });
+      if (isNew) navigate(`/clients/${result.data.id}`, { replace: true });
+      else {
+        setLoaded(result.data);
+        setValues(toValues(result.data));
+      }
+      return;
+    }
+    showProblems(result.problems, result.status === 409 ? pm.conflict : result.message);
+  }
+
+  async function changeStatus() {
+    if (!statusAction || !loaded) return;
+    setBusy(true);
+    const result = await api
+      .post<ClientResponse>(`/api/clients/${loaded.id}/${statusAction}`, { reason })
+      .finally(() => setBusy(false));
+    if (!result.ok) {
+      const problem = result.problems[0];
+      setBanner({ kind: "error", text: problem ? message(problem) : result.message });
+      return;
+    }
+    setLoaded(result.data);
+    setValues(toValues(result.data));
+    setStatusAction(null);
+    setReason("");
+    setBanner({ kind: "ok", text: m.saved });
+  }
+
+  if (notFound) return <p role="alert">{m.notFound}</p>;
+  if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
+
+  const addressField = (key: keyof Address, label: string, className?: string) => (
+    <Field id={`client-address-${key}`} label={label} error={errors[`address.${key}`]} className={className}>
+      <Input
+        value={(address[key] as string) ?? ""}
+        onChange={(e) => setAddress({ ...address, [key]: e.target.value })}
+      />
+    </Field>
+  );
+
+  return (
+    <section className="flex flex-col gap-6" aria-labelledby="client-title" lang={locale}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Link to="/clients" className="text-xs text-muted-foreground hover:underline">
+            ← {m.back}
+          </Link>
+          <h1 id="client-title" className="text-xl font-semibold">
+            {isNew ? m.newClient : `${loaded!.code} · ${loaded!.person.name}`}
+          </h1>
+          {!isNew && (
+            <p className="text-xs text-muted-foreground" data-testid="client-status">
+              {loaded!.status === "Closed" ? m.statusClosed : m.statusOpen}
+            </p>
+          )}
+        </div>
+        {!isNew && (
+          <Button
+            variant="outline"
+            onClick={() => setStatusAction(loaded!.status === "Closed" ? "reopen" : "close")}
+            data-tour="client-status"
+          >
+            <Icon name={loaded!.status === "Closed" ? "lock_open" : "lock"} />{" "}
+            {loaded!.status === "Closed" ? m.reopen : m.close}
+          </Button>
+        )}
+      </div>
+
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-destructive" : "text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+
+      {statusAction && (
+        <form
+          className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void changeStatus();
+          }}
+        >
+          <Field id="client-status-reason" label={m.reason} required className="min-w-64 flex-1">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+          </Field>
+          <Button type="submit" disabled={busy}>
+            {m.confirm}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setStatusAction(null)}>
+            {m.cancel}
+          </Button>
+        </form>
+      )}
+
+      <form
+        className="flex flex-col gap-6"
+        noValidate
+        data-tour="client-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <LayoutForm
+          entity="client"
+          idPrefix="client"
+          layout={layout}
+          configuration={document}
+          standardFields={fields}
+          values={values}
+          onChange={(field, value) => setValues((v) => setValue(v, field, value))}
+          errors={errors}
+          user={user}
+          today={today}
+        />
+
+        <fieldset className="grid gap-4 sm:grid-cols-4" data-section="address">
+          <legend className="mb-2 text-sm font-semibold">{m.address}</legend>
+          {addressField("street", m.street, "sm:col-span-3")}
+          {addressField("number", m.streetNumber)}
+          {addressField("complement", m.complement)}
+          {addressField("district", m.district)}
+          {addressField("postalCode", m.postalCode)}
+          {addressField("city", m.city)}
+          {addressField("state", m.state)}
+          {addressField("country", m.country)}
+        </fieldset>
+
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy} data-tour="client-save">
+            <Icon name="save" /> {m.save}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => navigate("/clients")}>
+            {m.cancel}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}

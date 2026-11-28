@@ -34,6 +34,14 @@ if (args.Length > 0 && args[0] is "migrate" or "seed")
     return;
 }
 
+// Local development only (compose sets Database__MigrateOnStartup): bring every Tenant schema up to date at startup, so
+// pulling new migrations never leaves the local API failing. Elsewhere migrations run as an explicit job (`migrate`).
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().MigrateAllAsync(CancellationToken.None);
+}
+
 app.UseAuthentication();
 app.UseTenantResolution();
 app.UseAuthorization();

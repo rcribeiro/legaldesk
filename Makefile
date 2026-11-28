@@ -85,3 +85,5 @@ reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 web/node_modules: web/package-lock.json
 	$(TOOL) npm --prefix web ci --no-audit --no-fund
 	@touch web/node_modules
+	@# The web container serves from this folder: restart it so Vite doesn't keep stale module paths.
+	@$(COMPOSE) ps --status running --services 2>/dev/null | grep -qx web && $(COMPOSE) restart web >/dev/null || true

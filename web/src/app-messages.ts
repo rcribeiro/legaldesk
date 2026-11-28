@@ -4,6 +4,9 @@ import { defineMessages } from "@/i18n/locale";
 export const appMessages = defineMessages({
   "pt-BR": {
     loading: "Carregando…",
+    navigation: "Navegação principal",
+    home: "Início",
+    clients: "Clientes",
     authError: "Erro de autenticação: {message}",
     localEnvironment: "Ambiente local de desenvolvimento",
     signIn: "Entrar",
@@ -18,6 +21,9 @@ export const appMessages = defineMessages({
   },
   en: {
     loading: "Loading…",
+    navigation: "Main navigation",
+    home: "Home",
+    clients: "Clients",
     authError: "Sign-in error: {message}",
     localEnvironment: "Local development environment",
     signIn: "Sign in",
@@ -32,6 +38,9 @@ export const appMessages = defineMessages({
   },
   es: {
     loading: "Cargando…",
+    navigation: "Navegación principal",
+    home: "Inicio",
+    clients: "Clientes",
     authError: "Error de autenticación: {message}",
     localEnvironment: "Entorno de desarrollo local",
     signIn: "Iniciar sesión",

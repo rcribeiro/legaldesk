@@ -1,0 +1,33 @@
+{
+  "feature": "clients",
+  "route": "/clients",
+  "steps": [
+    {
+      "target": "[data-tour='nav-clients']",
+      "title": { "pt-BR": "Clientes", "en": "Clients", "es": "Clientes" },
+      "body": {
+        "pt-BR": "Aqui ficam as pessoas e empresas que o escritório representa e fatura.",
+        "en": "This is where the people and companies your firm represents and bills live.",
+        "es": "Aquí están las personas y empresas que el estudio representa y factura."
+      }
+    },
+    {
+      "target": "[data-tour='client-search']",
+      "title": { "pt-BR": "Buscar", "en": "Search", "es": "Buscar" },
+      "body": {
+        "pt-BR": "Busque por nome, código ou CNPJ/CPF e filtre pela situação.",
+        "en": "Search by name, client number or CNPJ/CPF, and filter by status.",
+        "es": "Busque por nombre, código o CNPJ/CPF y filtre por estado."
+      }
+    },
+    {
+      "target": "[data-tour='new-client']",
+      "title": { "pt-BR": "Novo cliente", "en": "New client", "es": "Nuevo cliente" },
+      "body": {
+        "pt-BR": "Cadastre um cliente. O código é gerado automaticamente.",
+        "en": "Add a client. The client number is assigned automatically.",
+        "es": "Registre un cliente. El código se asigna automáticamente."
+      }
+    }
+  ]
+}
