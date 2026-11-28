@@ -16,6 +16,12 @@ public interface IPreloadStep
 
     /// <summary>Runs inside a scope for the target Tenant. In a dry run it reads and checks everything but writes nothing.</summary>
     Task RunAsync(PreloadContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The legacy columns this step maps into the new model, as <c>SCHEMA.TABLE.COLUMN</c> (upper case). Every other column
+    /// is "archived only" in the coverage report (ADR-0029).
+    /// </summary>
+    IReadOnlyCollection<string> MappedColumns => [];
 }
 
 /// <summary>Read access to the legacy database. Implementations never log row contents.</summary>
@@ -26,10 +32,57 @@ public interface ILegacySource
 
     /// <summary>Runs a read-only query; each row is a dictionary keyed by upper-case column name.</summary>
     IAsyncEnumerable<IReadOnlyDictionary<string, object?>> QueryAsync(string sql, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every table the login can read in the legacy schemas, with its columns and primary key (ADR-0029). When
+    /// <paramref name="schemas"/> is empty, every schema except the database's own.
+    /// </summary>
+    Task<IReadOnlyList<LegacyTable>> ListTablesAsync(IReadOnlyCollection<string> schemas, CancellationToken cancellationToken);
+
+    /// <summary>The exact number of rows in a table.</summary>
+    Task<long> CountAsync(LegacyTable table, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Every row of a table, with every column as exact text (see <see cref="LegacyRow"/>). Rows are streamed, never held
+    /// together in memory.
+    /// </summary>
+    IAsyncEnumerable<LegacyRow> ReadTableAsync(LegacyTable table, CancellationToken cancellationToken);
 }
 
-public sealed class PreloadContext(ILegacySource source, bool dryRun, PreloadReport report)
+/// <summary>A legacy table: its columns in order, its primary key (empty when it has none) and the database's estimates.</summary>
+public sealed record LegacyTable(
+    string Schema, string Name, IReadOnlyList<LegacyColumn> Columns, IReadOnlyList<string> PrimaryKey, long? EstimatedRows, long? EstimatedBytes)
 {
+    public string FullName => $"{Schema}.{Name}";
+
+    /// <summary>Columns whose type the archive cannot read (reported as problems, so nothing is lost silently).</summary>
+    public IEnumerable<LegacyColumn> Unsupported => Columns.Where(c => c.Kind == LegacyColumnKind.Unsupported);
+}
+
+public sealed record LegacyColumn(string Name, string DatabaseType, LegacyColumnKind Kind);
+
+public enum LegacyColumnKind
+{
+    /// <summary>Kept as text: numbers as exact decimals, dates and timestamps as ISO 8601, strings and CLOBs as they are.</summary>
+    Text,
+    /// <summary>Bytes (BLOB, LONG RAW, RAW): stored in object storage, referenced from the row.</summary>
+    Binary,
+    /// <summary>A type the archive cannot read yet.</summary>
+    Unsupported,
+}
+
+/// <summary>One legacy row: every text column (null when NULL) and every non-null binary column.</summary>
+public sealed record LegacyRow(IReadOnlyDictionary<string, string?> Values, IReadOnlyDictionary<string, byte[]> Binaries);
+
+public sealed class PreloadContext(
+    ILegacySource source, bool dryRun, PreloadReport report, IReadOnlyCollection<string>? archiveSchemas = null, Action<string>? progress = null)
+{
+    /// <summary>Reports progress to the operator (table names and counts only, never values).</summary>
+    public void Progress(string message) => progress?.Invoke(message);
+
+    /// <summary>The legacy schemas to archive (ADR-0029); empty means every schema the login can read.</summary>
+    public IReadOnlyCollection<string> ArchiveSchemas { get; } = archiveSchemas ?? [];
+
     public ILegacySource Source { get; } = source;
     public bool DryRun { get; } = dryRun;
     public PreloadReport Report { get; } = report;
@@ -45,8 +98,25 @@ public sealed class PreloadReport
 
     public EntityReport For(string entity) => Entities.GetOrAdd(entity, _ => new EntityReport());
 
+    /// <summary>Per legacy table (<c>SCHEMA.TABLE</c>): volume, archive counts and column coverage (ADR-0029).</summary>
+    public ConcurrentDictionary<string, LegacyTableReport> LegacyTables { get; } = new(StringComparer.Ordinal);
+
     /// <summary>True when no row was skipped: the Readiness Scan is clean.</summary>
     public bool Ready => Entities.Values.All(e => e.Problems.IsEmpty);
+}
+
+/// <summary>What happened to one legacy table. Names and counts only, never values (ADR-0025).</summary>
+public sealed class LegacyTableReport
+{
+    public long Rows { get; set; }
+    public long? EstimatedBytes { get; set; }
+    public long Archived { get; set; }
+    public long Unchanged { get; set; }
+    public long Updated { get; set; }
+    public long DeletedInSource { get; set; }
+    public IReadOnlyList<string> Columns { get; set; } = [];
+    public IReadOnlyList<string> MappedColumns { get; set; } = [];
+    public IReadOnlyList<string> ArchivedOnlyColumns => Columns.Except(MappedColumns, StringComparer.Ordinal).ToList();
 }
 
 public sealed class EntityReport
@@ -69,6 +139,9 @@ public sealed class EntityReport
     public ConcurrentDictionary<string, long> Totals { get; } = new(StringComparer.Ordinal);
 
     public void CountRead() => Interlocked.Increment(ref _read);
+    public void AddRead(long rows) => Interlocked.Add(ref _read, rows);
+    public void AddCreated(long rows) => Interlocked.Add(ref _created, rows);
+    public void AddUpdated(long rows) => Interlocked.Add(ref _updated, rows);
     public void CountCreated() => Interlocked.Increment(ref _created);
     public void CountUpdated() => Interlocked.Increment(ref _updated);
     /// <summary>

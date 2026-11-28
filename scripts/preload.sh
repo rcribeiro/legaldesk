@@ -65,6 +65,11 @@ log=$(mktemp); trap 'rm -f "$log"' EXIT
 # not override the one in .env.legacy).
 pg_user=$(grep -E '^POSTGRES_USER=' .env.local | cut -d= -f2-)
 pg_password=$(grep -E '^POSTGRES_PASSWORD=' .env.local | cut -d= -f2-)
+s3_bucket=$(grep -E '^S3_BUCKET=' .env.local | cut -d= -f2-)
+s3_access_key=$(grep -E '^S3_ACCESS_KEY=' .env.local | cut -d= -f2-)
+s3_secret_key=$(grep -E '^S3_SECRET_KEY=' .env.local | cut -d= -f2-)
+# The Legacy Archive copies every schema the login can read, unless LEGACY_ARCHIVE_SCHEMAS lists them (ADR-0029).
+[[ -n "${LEGACY_ARCHIVE_SCHEMAS:-}" ]] && flags+=(--archive-schemas "$LEGACY_ARCHIVE_SCHEMAS")
 
 echo "Reading the legacy database ($( [[ $mode == check ]] && echo 'dry run: nothing is migrated' || echo 'Pre-load' ))…"
 # The tool builds into its own folder: the API's `dotnet watch` rebuilds the same projects in bin/obj, and sharing them
@@ -72,6 +77,8 @@ echo "Reading the legacy database ($( [[ $mode == check ]] && echo 'dry run: not
 docker exec -u ubuntu -w "$PWD" \
   -e LEGACY_CONNECTION="User Id=${LEGACY_DB_USER};Password=${LEGACY_DB_PASSWORD};Data Source=${legacy_host}:${LEGACY_DB_PORT:-1521}/${LEGACY_DB_SERVICE}" \
   -e Logging__LogLevel__Default=Error \
+  -e Storage__ServiceUrl="http://${services_host:-host.docker.internal}:8333" -e Storage__Bucket="$s3_bucket" \
+  -e Storage__AccessKey="$s3_access_key" -e Storage__SecretKey="$s3_secret_key" \
   -e ConnectionStrings__LegalDesk="Host=${services_host:-host.docker.internal};Database=legaldesk;Username=${pg_user};Password=${pg_password}" \
   "$container" bash -c 'out=/tmp/legaldesk-preload; dotnet build src/Host.Migration -v q -nologo --artifacts-path $out > $out.log 2>&1 || { grep -E "error" $out.log | sort -u | head -5; echo "The migration tool did not build (see above)."; exit 1; }; dotnet $out/bin/Host.Migration/debug/LegalDesk.Host.Migration.dll preload --tenant "$0" --name "$1" --legacy-schema "$2" --report "$3" "${@:4}" 2>&1 | grep -v -E "^   at |^--- End of stack|^https://docs.oracle"' \
   "${PRELOAD_TENANT:-juritis}" "${PRELOAD_TENANT_NAME:-Juritis}" "${LEGACY_SCHEMA:-LDESK}" "$PWD/$report" "${flags[@]}" | tee "$log" || true

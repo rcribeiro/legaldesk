@@ -28,6 +28,7 @@ internal static class PreloadSummary
                 Console.WriteLine($"           total    {key,-28} {value,5}");
             }
         }
+        PrintArchive(report, dryRun);
         Console.WriteLine((report.Ready, dryRun) switch
         {
             (true, true) => "Ready: every row can be migrated. Run the Pre-load next.",
@@ -37,7 +38,57 @@ internal static class PreloadSummary
         });
     }
 
-    public static object ToJson(PreloadReport report) => report.Entities.OrderBy(e => e.Key, StringComparer.Ordinal).ToDictionary(
+    /// <summary>Volume, the largest tables and column coverage of the Legacy Archive (ADR-0029). Names and counts only.</summary>
+    private static void PrintArchive(PreloadReport report, bool dryRun)
+    {
+        var tables = report.LegacyTables;
+        if (tables.IsEmpty)
+        {
+            return;
+        }
+
+        var schemas = tables.Keys.Select(k => k[..k.IndexOf('.', StringComparison.Ordinal)]).Distinct().Count();
+        var columns = tables.Values.Sum(t => t.Columns.Count);
+        var mapped = tables.Values.Sum(t => t.MappedColumns.Count);
+        Console.WriteLine();
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Legacy Archive{(dryRun ? " (would copy)" : "")}: {tables.Count:N0} tables in {schemas} schema(s), {tables.Values.Sum(t => t.Rows):N0} rows, {Size(tables.Values.Sum(t => t.EstimatedBytes ?? 0))}"));
+        foreach (var (name, t) in tables.OrderByDescending(t => t.Value.Rows).Take(10))
+        {
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  {name,-48} {t.Rows,14:N0} rows  {Size(t.EstimatedBytes ?? 0)}"));
+        }
+
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"  Mapped into the new model: {mapped:N0} of {columns:N0} columns ({(columns == 0 ? 0 : 100.0 * mapped / columns):0.0}%); every other column is archived only."));
+    }
+
+    /// <summary>From Oracle's optimizer statistics, so an estimate; "size unknown" when the tables have none.</summary>
+    private static string Size(long bytes) => bytes switch
+    {
+        0 => "size unknown",
+        >= 1L << 30 => string.Create(CultureInfo.InvariantCulture, $"~{bytes / (double)(1L << 30):0.0} GB"),
+        >= 1L << 20 => string.Create(CultureInfo.InvariantCulture, $"~{bytes / (double)(1L << 20):0.0} MB"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"~{Math.Max(1, bytes / 1024):0} KB"),
+    };
+
+    public static object ToJson(PreloadReport report) => new
+    {
+        entities = Entities(report),
+        legacyTables = report.LegacyTables.OrderBy(t => t.Key, StringComparer.Ordinal).ToDictionary(t => t.Key, t => new
+        {
+            t.Value.Rows,
+            t.Value.EstimatedBytes,
+            t.Value.Archived,
+            t.Value.Updated,
+            t.Value.Unchanged,
+            t.Value.DeletedInSource,
+            columns = t.Value.Columns.Count,
+            mapped = t.Value.MappedColumns,
+            archivedOnly = t.Value.ArchivedOnlyColumns,
+        }),
+    };
+
+    private static object Entities(PreloadReport report) => report.Entities.OrderBy(e => e.Key, StringComparer.Ordinal).ToDictionary(
         e => e.Key,
         e => new
         {

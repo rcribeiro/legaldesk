@@ -12,6 +12,8 @@
     <ProjectReference Include="../Platform/Configuration/Configuration.csproj" />
     <ProjectReference Include="../Platform/Automation/Automation.csproj" />
     <ProjectReference Include="../Platform/Audit/Audit.csproj" />
+    <ProjectReference Include="../Platform/Storage/Storage.csproj" />
+    <ProjectReference Include="../Platform/Migration/Migration.csproj" />
     <ProjectReference Include="../Modules/Legal/Legal.csproj" />
     <ProjectReference Include="../Modules/TimeExpense/TimeExpense.csproj" />
     <ProjectReference Include="../Modules/Billing/Billing.csproj" />
