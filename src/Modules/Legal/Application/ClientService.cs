@@ -1,0 +1,293 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Legal.Application;
+
+/// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
+internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock)
+{
+    public async Task<ClientPage> ListAsync(string? search, OpenStatus? status, int page, int pageSize, CancellationToken ct)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        page = Math.Max(page, 1);
+        var query = db.Clients.AsNoTracking().Include(c => c.Person).AsQueryable();
+        if (status is { } s)
+        {
+            query = query.Where(c => c.Status == s);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            var taxId = TaxId.Normalize(search);
+            query = query.Where(c => EF.Functions.ILike(c.Code, pattern) || EF.Functions.ILike(c.Person.Name, pattern)
+                || (c.Person.TradeName != null && EF.Functions.ILike(c.Person.TradeName, pattern))
+                || (taxId.Length >= 3 && c.Person.TaxId != null && c.Person.TaxId.StartsWith(taxId)));
+        }
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderBy(c => c.Person.Name).ThenBy(c => c.Code)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(c => new ClientListItem(c.Id, c.Code, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn))
+            .ToListAsync(ct);
+        return new ClientPage(items, total, page, pageSize);
+    }
+
+    public async Task<Client?> GetAsync(Guid id, CancellationToken ct) =>
+        await db.Clients.AsNoTracking().Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+
+    public async Task<Outcome<Client>> CreateAsync(CreateClient command, Actor actor, CancellationToken ct)
+    {
+        var problems = new List<FieldProblem>();
+        Person? person;
+        if (command.PersonId is { } personId)
+        {
+            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == personId, ct);
+            if (person is null)
+            {
+                return Outcome<Client>.Invalid("personId", "not-found", "This Person does not exist.");
+            }
+        }
+        else if (command.Person is { } data)
+        {
+            problems.AddRange(PersonValidator.Validate(data));
+            if (problems.Count == 0 && await TaxIdTakenAsync(data, exceptPersonId: null, ct) is { } taken)
+            {
+                problems.Add(taken);
+            }
+
+            person = problems.Count == 0 ? Person.Create(data, actor.Login, clock.Now) : null;
+        }
+        else
+        {
+            return Outcome<Client>.Invalid("person", "required", "Send the Person's data, or the id of an existing Person.");
+        }
+
+        var clientData = command.Data with { CustomFields = command.Data.CustomFields ?? [] };
+        problems.AddRange(ValidateDates(clientData.OpenedOn, closedOn: null));
+        if (person is not null)
+        {
+            problems.AddRange(await ValidateRecordAsync(person, clientData, code: "", OpenStatus.Open, closedOn: null, actor, ct));
+        }
+
+        if (problems.Count > 0)
+        {
+            return Outcome<Client>.Invalid(problems);
+        }
+
+        var code = (await db.NextAsync("client", ct)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (db.Entry(person!).State == EntityState.Detached)
+        {
+            db.Persons.Add(person!);
+        }
+
+        var client = Client.Create(code, person!, clientData, actor.Login, clock.Now);
+        db.Clients.Add(client);
+        await db.SaveChangesAsync(ct);
+        return Outcome<Client>.Ok(client);
+    }
+
+    public async Task<Outcome<Client>> UpdateAsync(Guid id, UpdateClient command, Actor actor, CancellationToken ct)
+    {
+        var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (client is null)
+        {
+            return Outcome<Client>.Missing();
+        }
+
+        if (client.Version != command.Version || client.Person.Version != command.PersonVersion)
+        {
+            return Outcome<Client>.Conflict();
+        }
+
+        var problems = PersonValidator.Validate(command.Person);
+        if (problems.Count == 0 && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
+        {
+            problems.Add(taken);
+        }
+
+        problems.AddRange(ValidateDates(command.Data.OpenedOn, client.ClosedOn));
+        if (problems.Count == 0)
+        {
+            // Validate against the record as it will be, with the edited identity.
+            var preview = Person.Create(command.Person, actor.Login, clock.Now);
+            problems.AddRange(await ValidateRecordAsync(preview, command.Data, client.Code, client.Status, client.ClosedOn, actor, ct));
+        }
+        if (problems.Count > 0)
+        {
+            return Outcome<Client>.Invalid(problems);
+        }
+
+        client.Person.Update(command.Person, actor.Login, clock.Now);
+        client.Update(command.Data, actor.Login, clock.Now);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<Client>.Conflict();
+        }
+        return Outcome<Client>.Ok(client);
+    }
+
+    public async Task<Outcome<Client>> CloseAsync(Guid id, string? reason, DateOnly? closedOn, Actor actor, CancellationToken ct)
+    {
+        var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (client is null)
+        {
+            return Outcome<Client>.Missing();
+        }
+
+        var on = closedOn ?? clock.Today;
+        var problems = ValidateDates(client.OpenedOn, on);
+        if (problems.Count > 0)
+        {
+            return Outcome<Client>.Invalid(problems);
+        }
+
+        return await ChangeAsync(client, () => client.Close(on, reason ?? "", actor.Login, clock.Now), ct);
+    }
+
+    public async Task<Outcome<Client>> ReopenAsync(Guid id, string? reason, Actor actor, CancellationToken ct)
+    {
+        var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        return client is null ? Outcome<Client>.Missing() : await ChangeAsync(client, () => client.Reopen(reason ?? "", actor.Login, clock.Now), ct);
+    }
+
+    public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
+        await db.StatusChanges.AsNoTracking().Where(s => s.EntityType == "client" && s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Person>> FindPersonsAsync(string taxId, CancellationToken ct)
+    {
+        var normalized = TaxId.Normalize(taxId);
+        return await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized).ToListAsync(ct);
+    }
+
+    private async Task<Outcome<Client>> ChangeAsync(Client client, Func<StatusChange> change, CancellationToken ct)
+    {
+        try
+        {
+            db.StatusChanges.Add(change());
+        }
+        catch (DomainException e)
+        {
+            return Outcome<Client>.Invalid(e.Code == "reason-required" ? "reason" : "status", e.Code, e.Message);
+        }
+        await db.SaveChangesAsync(ct);
+        return Outcome<Client>.Ok(client);
+    }
+
+    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, CancellationToken ct)
+    {
+        if (data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId))
+        {
+            return null;
+        }
+
+        var normalized = TaxId.Normalize(data.TaxId);
+        var other = await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.Id != exceptPersonId).Select(p => new { p.Id, p.Name }).FirstOrDefaultAsync(ct);
+        return other is null
+            ? null
+            : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.");
+    }
+
+    private List<FieldProblem> ValidateDates(DateOnly openedOn, DateOnly? closedOn)
+    {
+        var problems = new List<FieldProblem>();
+        if (openedOn > clock.Today)
+        {
+            problems.Add(new("openedOn", "future-date", "The open date cannot be in the future."));
+        }
+
+        if (closedOn is { } c && c > clock.Today)
+        {
+            problems.Add(new("closedOn", "future-date", "The close date cannot be in the future."));
+        }
+
+        if (closedOn is { } d && d < openedOn)
+        {
+            problems.Add(new("closedOn", "before-open-date", "The close date cannot be before the open date."));
+        }
+
+        return problems;
+    }
+
+    /// <summary>Custom Fields and Layout-required fields, through the Configuration module (ADR-0019).</summary>
+    private async Task<IEnumerable<FieldProblem>> ValidateRecordAsync(
+        Person person, ClientData data, string code, OpenStatus status, DateOnly? closedOn, Actor actor, CancellationToken ct)
+    {
+        var record = new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["kind"] = person.Kind.ToString(),
+            ["name"] = person.Name,
+            ["tradeName"] = person.TradeName,
+            ["taxId"] = person.TaxId,
+            ["stateRegistration"] = person.StateRegistration,
+            ["municipalRegistration"] = person.MunicipalRegistration,
+            ["email"] = person.Email,
+            ["phone"] = person.Phone,
+            ["stage"] = data.Stage.ToString(),
+            ["status"] = status.ToString(),
+            ["openedOn"] = data.OpenedOn,
+            ["closedOn"] = closedOn,
+            ["acceptsNewMatters"] = data.AcceptsNewMatters,
+            ["confidential"] = data.Confidential,
+            ["notes"] = data.Notes,
+            ["custom"] = JsonPlain.ToDictionary(data.CustomFields),
+        };
+        var problems = await records.ValidateAsync(ClientEntity.EntityName, record, actor.ToLayoutUser(), clock.Today, ct);
+        return problems.Select(p => new FieldProblem(p.Path, p.Code, p.Message));
+    }
+}
+
+public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData Data);
+
+public sealed record UpdateClient(uint Version, uint PersonVersion, PersonData Person, ClientData Data);
+
+public sealed record ClientListItem(Guid Id, string Code, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn);
+
+public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize);
+
+/// <summary>Who is acting: the signed-in User.</summary>
+public sealed record Actor(string Login, IReadOnlyList<string> Roles)
+{
+    public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
+}
+
+/// <summary>JSON values (Custom Fields) as the plain values Conditions and validators expect.</summary>
+internal static class JsonPlain
+{
+    public static Dictionary<string, object?> ToDictionary(JsonObject? json) =>
+        json is null ? [] : json.ToDictionary(p => p.Key, p => ToPlain(p.Value));
+
+    public static object? ToPlain(JsonNode? node) => node switch
+    {
+        null => null,
+        JsonObject o => ToDictionary(o),
+        JsonArray a => a.Select(ToPlain).ToList(),
+        JsonValue v => v.GetValueKind() switch
+        {
+            JsonValueKind.String => v.GetValue<string>(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Number => v.GetValue<double>(),
+            _ => null,
+        },
+        _ => null,
+    };
+}
+
+/// <summary>Now and today in the Tenant's time zone (Brasília until it becomes a Tenant Setting).</summary>
+public sealed class LegalClock(TimeProvider time)
+{
+    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    public DateTimeOffset Now => time.GetUtcNow();
+
+    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone).DateTime);
+}

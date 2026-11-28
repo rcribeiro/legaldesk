@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Legal.Tests</AssemblyName>
+    <RootNamespace>LegalDesk.Legal.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Modules/Legal/Legal.csproj" />
+  </ItemGroup>
+</Project>

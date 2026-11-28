@@ -1,12 +1,15 @@
+using LegalDesk.Modules.Legal.Api;
+using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Modules.Legal;
 
-/// <summary>Registers the Legal module with a host. Matters, Dossiers, Lawsuits, Instances, Deadlines, Publications.</summary>
+/// <summary>Registers the Legal module with a host. Clients and Matters (golden module), later Dossiers, Lawsuits, Deadlines, Publications.</summary>
 public static class LegalModule
 {
     /// <summary>Module name, used for its migrations history table in each Tenant schema.</summary>
@@ -15,12 +18,16 @@ public static class LegalModule
     public static IServiceCollection AddLegalModule(this IServiceCollection services)
     {
         services.AddTenantDbContext<LegalDbContext>(Name);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<LegalClock>();
+        services.AddSingleton<IConfigurableEntity, ClientEntity>();
+        services.AddScoped<ClientService>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapLegalEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGroup("/api/legal").RequireAuthorization();
+        ClientEndpoints.Map(endpoints);
         return endpoints;
     }
 }
