@@ -26,3 +26,20 @@ public static class TenancyModule
     public static IApplicationBuilder UseTenantResolution(this IApplicationBuilder app) =>
         app.UseMiddleware<TenantResolutionMiddleware>();
 }
+
+/// <summary>Acting for one Tenant outside an HTTP request (worker jobs, the migration host).</summary>
+public static class TenantScopes
+{
+    /// <summary>A service scope whose ITenantContext is the given Tenant. Dispose it when the work is done.</summary>
+    public static AsyncServiceScope CreateTenantScope(this IServiceProvider services, string slug)
+    {
+        if (!TenantSchema.IsValidSlug(slug))
+        {
+            throw new ArgumentException($"Invalid Tenant slug '{slug}'.", nameof(slug));
+        }
+
+        var scope = services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Slug = slug;
+        return scope;
+    }
+}

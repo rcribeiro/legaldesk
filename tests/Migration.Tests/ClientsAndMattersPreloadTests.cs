@@ -1,0 +1,84 @@
+using LegalDesk.Host.Migration;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+[assembly: AssemblyFixture(typeof(DatabaseFixture))]
+[assembly: AssemblyFixture(typeof(LegacyOracleFixture))]
+
+namespace LegalDesk.Migration.Tests;
+
+/// <summary>
+/// The Pre-load of Persons, Clients, Matters and Payors from the synthetic LegalDesk 12 database, into PostgreSQL or Oracle
+/// (docs/specs/migration-clients-matters.md). Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
+/// </summary>
+public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy)
+{
+    [Fact]
+    public async Task Pre_load_follows_the_mapping_spec_and_can_run_again()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
+            ["Database:Provider"] = database.Provider.ToString(),
+        }).Build();
+        await using var services = PreloadRunner.BuildServices(configuration);
+
+        var dryRun = await PreloadRunner.RunAsync(services, "preload_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
+        Assert.Equal(5, dryRun.For("client").Created);
+        await using (var scope = services.CreateTenantScope("preload_dry"))
+        {
+            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Clients.CountAsync(ct));
+        }
+
+        var first = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        AssertReport(first, created: true);
+        var second = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        AssertReport(second, created: false);
+
+        await using var tenant = services.CreateTenantScope("preload");
+        var db = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
+        Assert.Equal(["100-01", "100-02", "101", "102", "103"], await db.Clients.OrderBy(c => c.Code).Select(c => c.Code).ToListAsync(ct));
+        var globex = await db.Clients.SingleAsync(c => c.LegacyId == "c-globex", ct);
+        Assert.Equal((OpenStatus.Closed, new DateOnly(2023, 12, 31)), (globex.Status, globex.ClosedOn!.Value));
+
+        var matters = await db.Matters.ToDictionaryAsync(m => m.LegacyId!, ct);
+        Assert.Equal("CONSULTORIA TRABALHISTA (0004)", matters["m-4"].Title);
+        Assert.Equal(matters["m-2"].Id, matters["m-3"].ParentMatterId);
+        Assert.True(matters["m-2"].TimeEntriesBlocked);
+        var holding = await db.Persons.SingleAsync(p => p.LegacyId == "p-holding", ct);
+        Assert.Equal(holding.Id, Assert.Single(matters["m-2"].Payors).PersonId); // paid by another Person
+        var mariaPerson = await db.Clients.Where(c => c.Id == matters["m-9"].ClientId).Select(c => c.PersonId).SingleAsync(ct);
+        Assert.Equal(mariaPerson, Assert.Single(matters["m-9"].Payors).PersonId); // invalid payor → the Client
+
+        // History is written once, not on every run; counters continue after the legacy numbers.
+        Assert.Equal(2, await db.StatusChanges.CountAsync(ct));
+        Assert.Equal(104, await db.NextAsync("client", ct));
+    }
+
+    private static void AssertReport(PreloadReport report, bool created)
+    {
+        Assert.False(report.Ready);
+        foreach (var (entity, rows) in new[] { ("person", 5L), ("client", 5L), ("matter", 8L) })
+        {
+            var r = report.For(entity);
+            Assert.Equal(created ? (rows, 0L) : (0L, rows), (r.Created, r.Updated));
+        }
+        Assert.Equal(["invalid-tax-id:p-invalido"], Findings(report.For("person").Problems));
+        Assert.Equal(["temporary-code:c-temp"], Findings(report.For("client").Problems));
+        Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02"], Findings(report.For("client").Warnings));
+        Assert.Equal(["temporary-code:m-8"], Findings(report.For("matter").Problems));
+        Assert.Equal(["duplicate-title:m-4", "payor-fallback-to-client:m-9", "tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
+        Assert.Equal(4, report.For("client").Totals["status:Open"]);
+    }
+
+    private static IEnumerable<string> Findings(IEnumerable<Finding> findings) =>
+        findings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal);
+}

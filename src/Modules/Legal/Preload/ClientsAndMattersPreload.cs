@@ -1,0 +1,432 @@
+using System.Globalization;
+using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Migration.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Legal.Preload;
+
+/// <summary>
+/// Pre-load of Persons, Clients, Matters and Payors from LegalDesk 12 (docs/specs/migration-clients-matters.md).
+/// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
+/// </summary>
+internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clock) : IPreloadStep
+{
+    private const string Actor = "migration";
+    private const string PersonSource = "ldesk.cad_pessoa";
+    private const string ClientSource = "ldesk.cad_cliente";
+    private const string MatterSource = "ldesk.cad_caso";
+
+    public string Name => "legal.clients-matters";
+
+    public int Order => 100;
+
+    public async Task RunAsync(PreloadContext context, CancellationToken ct)
+    {
+        var s = context.Source.Schema;
+        var used = $"(SELECT id_pessoa FROM {s}.cad_cliente UNION SELECT id_pessoa_pagador FROM {s}.cad_clientepagador)";
+
+        var addresses = await ReadAsync(context, $"""
+            SELECT e.id_pessoaendereco, e.id_pessoa, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.endereco_internacional,
+                   ci.nome AS cidade, es.sigla AS estado, pa.sigla AS pais
+            FROM {s}.cad_pessoaendereco e
+            LEFT JOIN {s}.cad_cidade ci ON ci.id_cidade = e.id_cidade
+            LEFT JOIN {s}.cad_estado es ON es.id_estado = e.id_estado
+            LEFT JOIN {s}.cad_pais pa ON pa.id_pais = e.id_pais
+            WHERE e.id_pessoa IN {used}
+            ORDER BY e.id_pessoaendereco
+            """, ct);
+        var clientRows = await ReadAsync(context, $"""
+            SELECT c.id_cliente, c.id_pessoa, c.codigo, c.loja, c.tipo_cliente, c.situacao, c.novos_casos, c.confidencial, c.observacao_cad,
+                   c.id_pessoaendereco_principal,
+                   TO_CHAR(c.data_abertura AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS aberto_em,
+                   TO_CHAR(c.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em,
+                   (SELECT COUNT(DISTINCT x.loja) FROM {s}.cad_cliente x WHERE x.codigo = c.codigo) AS lojas
+            FROM {s}.cad_cliente c
+            ORDER BY c.id_cliente
+            """, ct);
+
+        var persons = await LoadPersonsAsync(context, s, used, addresses, clientRows, ct);
+        var clients = await LoadClientsAsync(context, clientRows, persons, ct);
+        await LoadMattersAsync(context, s, clients, persons, ct);
+
+        if (!context.DryRun)
+        {
+            await db.SaveChangesAsync(ct);
+            await AdvanceCountersAsync(clients.Values, ct);
+        }
+        await TotalsAsync(context, ct);
+    }
+
+    private async Task<Dictionary<string, Person>> LoadPersonsAsync(
+        PreloadContext context, string s, string used, List<Row> addressRows, List<Row> clientRows, CancellationToken ct)
+    {
+        var report = context.Report.For("person");
+        var mainAddress = clientRows.Where(c => c.Text("ID_PESSOAENDERECO_PRINCIPAL") is not null)
+            .GroupBy(c => c.Text("ID_PESSOA")!).ToDictionary(g => g.Key, g => g.First().Text("ID_PESSOAENDERECO_PRINCIPAL")!);
+        var addressesByPerson = addressRows.GroupBy(a => a.Text("ID_PESSOA")!).ToDictionary(g => g.Key, g => g.ToList());
+        var existing = await db.Persons.Where(p => p.LegacySource == PersonSource).ToDictionaryAsync(p => p.LegacyId!, ct);
+        var taxIdsTaken = new Dictionary<string, string>(StringComparer.Ordinal);
+        var result = new Dictionary<string, Person>(StringComparer.Ordinal);
+
+        foreach (var row in await ReadAsync(context, $"""
+            SELECT p.id_pessoa, p.tipo, p.estrangeiro, p.nome, p.nome_fantasia, p.cnpjcpf, p.inscricao_estadual, p.inscricao_municipal,
+                   p.email, p.telefone
+            FROM {s}.cad_pessoa p
+            WHERE p.id_pessoa IN {used}
+            ORDER BY p.id_pessoa
+            """, ct))
+        {
+            report.CountRead();
+            var legacyId = row.Text("ID_PESSOA")!;
+            var kind = row.Text("ESTRANGEIRO") == "S" ? PersonKind.Foreign : row.Text("TIPO") switch
+            {
+                "F" => PersonKind.Individual,
+                "E" => PersonKind.Foreign,
+                _ => PersonKind.Company,
+            };
+            var email = row.Text("EMAIL");
+            if (email is not null && !System.Net.Mail.MailAddress.TryCreate(email, out _))
+            {
+                report.Warning("invalid-email", legacyId);
+                email = null;
+            }
+            var addresses = Addresses(addressesByPerson.GetValueOrDefault(legacyId) ?? [], mainAddress.GetValueOrDefault(legacyId), report, legacyId);
+            var data = new PersonData(kind, row.Text("NOME") ?? "", row.Text("NOME_FANTASIA"), row.Text("CNPJCPF"),
+                row.Text("INSCRICAO_ESTADUAL"), row.Text("INSCRICAO_MUNICIPAL"), email, row.Text("TELEFONE"), addresses);
+
+            var problem = PersonValidator.Validate(data).FirstOrDefault();
+            if (problem is not null)
+            {
+                report.Problem(problem.Code is "invalid-cpf" or "invalid-cnpj" ? "invalid-tax-id" : problem.Code, legacyId);
+                continue;
+            }
+            if (kind != PersonKind.Foreign && data.TaxId is { } taxId && !taxIdsTaken.TryAdd(TaxId.Normalize(taxId), legacyId))
+            {
+                report.Problem("duplicate-tax-id", legacyId);
+                continue;
+            }
+
+            if (existing.TryGetValue(legacyId, out var person))
+            {
+                person.Update(data, Actor, clock.Now);
+                report.CountUpdated();
+            }
+            else
+            {
+                person = Person.Create(data, Actor, clock.Now);
+                person.SetLegacyKey(PersonSource, legacyId);
+                db.Persons.Add(person);
+                report.CountCreated();
+            }
+            result[legacyId] = person;
+        }
+        return result;
+    }
+
+    private static List<AddressData> Addresses(List<Row> rows, string? mainLegacyId, EntityReport report, string personLegacyId)
+    {
+        var result = new List<AddressData>();
+        foreach (var a in rows)
+        {
+            var street = a.Text("LOGRADOURO") ?? a.Text("ENDERECO_INTERNACIONAL");
+            if (street is null)
+            {
+                report.Warning("address-without-street", a.Text("ID_PESSOAENDERECO")!);
+                continue;
+            }
+            var country = Country(a.Text("PAIS"));
+            if (country is null)
+            {
+                report.Warning("unknown-country", a.Text("ID_PESSOAENDERECO")!);
+                country = "BR";
+            }
+            result.Add(new AddressData(street, a.Text("NUMERO"), a.Text("COMPLEMENTO"), a.Text("BAIRRO"), a.Text("CEP"), a.Text("CIDADE"),
+                a.Text("ESTADO"), country, Main: false, LegacyId: a.Text("ID_PESSOAENDERECO")));
+        }
+        if (result.Count == 0)
+        {
+            return result;
+        }
+
+        var main = result.FindIndex(r => r.LegacyId == mainLegacyId);
+        if (main < 0)
+        {
+            main = 0;
+            if (mainLegacyId is not null)
+            {
+                report.Warning("main-address-not-found", personLegacyId);
+            }
+        }
+        result[main] = result[main] with { Main = true };
+        return result;
+    }
+
+    /// <summary>ISO alpha-2 from the legacy country code; Brazil when absent.</summary>
+    private static string? Country(string? code) => code?.Trim().ToUpperInvariant() switch
+    {
+        null or "" or "BR" or "BRA" or "BRASIL" or "1058" => "BR",
+        { Length: 2 } two when two.All(char.IsAsciiLetter) => two,
+        _ => null,
+    };
+
+    private async Task<Dictionary<string, Client>> LoadClientsAsync(
+        PreloadContext context, List<Row> rows, Dictionary<string, Person> persons, CancellationToken ct)
+    {
+        var report = context.Report.For("client");
+        var existing = await db.Clients.Where(c => c.LegacySource == ClientSource).ToDictionaryAsync(c => c.LegacyId!, ct);
+        var result = new Dictionary<string, Client>(StringComparer.Ordinal);
+
+        foreach (var row in rows)
+        {
+            report.CountRead();
+            var legacyId = row.Text("ID_CLIENTE")!;
+            var code = row.Text("CODIGO") ?? "";
+            if (code.StartsWith('-'))
+            {
+                report.Problem("temporary-code", legacyId);
+                continue;
+            }
+            if (!persons.TryGetValue(row.Text("ID_PESSOA") ?? "", out var person))
+            {
+                report.Problem("person-not-migrated", legacyId);
+                continue;
+            }
+            if (row.Number("LOJAS") > 1 && row.Text("LOJA") is { } loja)
+            {
+                code = $"{code}-{loja}";
+                report.Warning("branch-code", legacyId);
+            }
+            var closed = row.Text("SITUACAO") == "E";
+            var closedOn = row.Date("ENCERRADO_EM");
+            if (closed && closedOn is null)
+            {
+                report.Problem("missing-close-date", legacyId);
+                continue;
+            }
+            if (row.Date("ABERTO_EM") is not { } openedOn)
+            {
+                report.Problem("missing-open-date", legacyId);
+                continue;
+            }
+            var stage = row.Text("TIPO_CLIENTE") switch { "S" => ClientStage.Lead, "P" => ClientStage.Prospect, _ => ClientStage.Active };
+            var data = new ClientData(stage, openedOn, row.Text("NOVOS_CASOS") != "N", row.Text("CONFIDENCIAL") == "S", row.Text("OBSERVACAO_CAD"), null);
+
+            if (existing.TryGetValue(legacyId, out var client))
+            {
+                client.Update(data with { CustomFields = client.CustomFields }, Actor, clock.Now); // keep values set in the new platform
+                report.CountUpdated();
+            }
+            else
+            {
+                client = Client.Create(code, person, data, Actor, clock.Now);
+                client.SetLegacyKey(ClientSource, legacyId);
+                db.Clients.Add(client);
+                report.CountCreated();
+            }
+            client.ApplyLegacyState(code, closed ? OpenStatus.Closed : OpenStatus.Open, closedOn);
+            result[legacyId] = client;
+        }
+        return result;
+    }
+
+    private async Task LoadMattersAsync(PreloadContext context, string s, Dictionary<string, Client> clients, Dictionary<string, Person> persons, CancellationToken ct)
+    {
+        var report = context.Report.For("matter");
+        var payors = (await ReadAsync(context, $"SELECT id_clientepagador, id_pessoa_pagador, id_pessoaend_contato FROM {s}.cad_clientepagador", ct))
+            .ToDictionary(p => p.Text("ID_CLIENTEPAGADOR")!, StringComparer.Ordinal);
+        var existing = await db.Matters.Where(m => m.LegacySource == MatterSource).ToDictionaryAsync(m => m.LegacyId!, ct);
+        var titles = await db.Matters.Where(m => m.LegacySource != MatterSource || m.LegacySource == null)
+            .Select(m => new { m.ClientId, m.NormalizedTitle }).ToListAsync(ct);
+        var takenTitles = titles.GroupBy(t => t.ClientId).ToDictionary(g => g.Key, g => g.Select(t => t.NormalizedTitle).ToHashSet(StringComparer.Ordinal));
+        var migrated = new Dictionary<string, (Matter Matter, string? Parent)>(StringComparer.Ordinal);
+
+        foreach (var row in await ReadAsync(context, $"""
+            SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
+                   m.bloqueia_timesheet, m.bloqueia_despesa, m.bloqueia_tabelado, m.confidencial, m.id_clientepagador,
+                   TO_CHAR(m.data_abertura AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS aberto_em,
+                   TO_CHAR(m.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em
+            FROM {s}.cad_caso m
+            ORDER BY m.id_cliente, m.codigo, m.id_caso
+            """, ct))
+        {
+            report.CountRead();
+            var legacyId = row.Text("ID_CASO")!;
+            var number = row.Text("CODIGO") ?? "";
+            if (number.StartsWith('-'))
+            {
+                report.Problem("temporary-code", legacyId);
+                continue;
+            }
+            if (!clients.TryGetValue(row.Text("ID_CLIENTE") ?? "", out var client))
+            {
+                report.Problem("client-not-migrated", legacyId);
+                continue;
+            }
+            var closed = row.Text("SITUACAO_JURIDICA") == "E";
+            var closedOn = row.Date("ENCERRADO_EM");
+            if (closed && closedOn is null)
+            {
+                report.Problem("missing-close-date", legacyId);
+                continue;
+            }
+            if (row.Date("ABERTO_EM") is not { } openedOn)
+            {
+                report.Problem("missing-open-date", legacyId);
+                continue;
+            }
+
+            var title = (row.Text("ASSUNTO") ?? "").Trim();
+            var seen = takenTitles.TryGetValue(client.Id, out var set) ? set : takenTitles[client.Id] = new HashSet<string>(StringComparer.Ordinal);
+            if (!seen.Add(Matter.Normalize(title)))
+            {
+                title = $"{title} ({number})";
+                seen.Add(Matter.Normalize(title));
+                report.Warning("duplicate-title", legacyId);
+            }
+            if (row.Text("BLOQUEIA_TABELADO") == "S")
+            {
+                report.Warning("tariffed-block-dropped", legacyId);
+            }
+
+            var payor = Payor(row.Text("ID_CLIENTEPAGADOR"), payors, persons, client, report, legacyId);
+            var data = new MatterData(title, row.Text("OBSERVACAO_CADASTRO"), null, openedOn, row.Text("CONFIDENCIAL") == "S", [payor], null);
+            var timeBlocked = row.Text("BLOQUEIA_TIMESHEET") == "S";
+            var expensesBlocked = row.Text("BLOQUEIA_DESPESA") == "S";
+
+            if (existing.TryGetValue(legacyId, out var matter))
+            {
+                matter.Update(data with { CustomFields = matter.CustomFields }, Actor, clock.Now); // keep values set in the new platform
+                report.CountUpdated();
+            }
+            else
+            {
+                matter = Matter.Create(client, number, data, Actor, clock.Now);
+                matter.SetLegacyKey(MatterSource, legacyId);
+                db.Matters.Add(matter);
+                report.CountCreated();
+                AddHistory(matter, closed, closedOn, row.Text("MOTIVO_ENCERRAMENTO"), timeBlocked, expensesBlocked);
+            }
+            matter.ApplyLegacyState(closed ? OpenStatus.Closed : OpenStatus.Open, closedOn, timeBlocked, expensesBlocked, active: true);
+            migrated[legacyId] = (matter, row.Text("ID_CASO_MAE"));
+        }
+
+        // Parents last, once every Matter has its new id.
+        foreach (var (legacyId, (matter, parent)) in migrated)
+        {
+            if (parent is null)
+            {
+                matter.SetParent(null);
+                continue;
+            }
+            if (migrated.TryGetValue(parent, out var p) && p.Matter.ClientId == matter.ClientId && p.Matter.Id != matter.Id)
+            {
+                matter.SetParent(p.Matter.Id);
+            }
+            else
+            {
+                matter.SetParent(null);
+                report.Warning("invalid-parent", legacyId);
+            }
+        }
+    }
+
+    private static PayorData Payor(string? payorId, Dictionary<string, Row> payors, Dictionary<string, Person> persons, Client client, EntityReport report, string legacyId)
+    {
+        if (payorId is not null && payors.TryGetValue(payorId, out var p) && persons.TryGetValue(p.Text("ID_PESSOA_PAGADOR") ?? "", out var person))
+        {
+            var address = person.Addresses.FirstOrDefault(a => a.LegacyId == p.Text("ID_PESSOAEND_CONTATO"));
+            if (address is null)
+            {
+                report.Warning("payor-address-not-found", legacyId);
+            }
+
+            return new PayorData(person.Id, address?.Id, 100m);
+        }
+        report.Warning("payor-fallback-to-client", legacyId);
+        return new PayorData(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, 100m);
+    }
+
+    /// <summary>On first migration only: the legacy close reason and blocks become history entries by "migration".</summary>
+    private void AddHistory(Matter matter, bool closed, DateOnly? closedOn, string? reason, bool timeBlocked, bool expensesBlocked)
+    {
+        var now = clock.Now;
+        if (closed)
+        {
+            var at = new DateTimeOffset(closedOn!.Value.ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(-3)).ToUniversalTime(); // noon in Brasília, stored as UTC
+            db.StatusChanges.Add(StatusChange.New("matter", matter.Id, StatusChangeKind.Closed, reason ?? "Closed in the legacy system", Actor, at));
+        }
+        if (timeBlocked)
+        {
+            db.StatusChanges.Add(StatusChange.New("matter", matter.Id, StatusChangeKind.TimeEntriesBlocked, "Blocked in the legacy system", Actor, now));
+        }
+
+        if (expensesBlocked)
+        {
+            db.StatusChanges.Add(StatusChange.New("matter", matter.Id, StatusChangeKind.ExpensesBlocked, "Blocked in the legacy system", Actor, now));
+        }
+    }
+
+    /// <summary>New Clients and Matters continue after the highest legacy numbers (ADR-0017).</summary>
+    private async Task AdvanceCountersAsync(IEnumerable<Client> clients, CancellationToken ct)
+    {
+        var all = clients.ToList();
+        await db.SetCounterAtLeastAsync("client", all.Select(c => Leading(c.Code)).DefaultIfEmpty(0).Max(), ct);
+        foreach (var group in await db.Matters.Where(m => m.LegacySource == MatterSource).GroupBy(m => m.ClientId)
+            .Select(g => new { ClientId = g.Key, Numbers = g.Select(m => m.Number).ToList() }).ToListAsync(ct))
+        {
+            await db.SetCounterAtLeastAsync($"matter:{group.ClientId}", group.Numbers.Select(Leading).DefaultIfEmpty(0).Max(), ct);
+        }
+    }
+
+    private static long Leading(string code) =>
+        long.TryParse(new string(code.TakeWhile(char.IsAsciiDigit).ToArray()), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+
+    private async Task TotalsAsync(PreloadContext context, CancellationToken ct)
+    {
+        if (context.DryRun)
+        {
+            return;
+        }
+
+        var clients = context.Report.For("client").Totals;
+        foreach (var g in await db.Clients.Where(c => c.LegacySource == ClientSource).GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.LongCount() }).ToListAsync(ct))
+        {
+            clients[$"status:{g.Key}"] = g.Count;
+        }
+
+        clients["confidential"] = await db.Clients.LongCountAsync(c => c.LegacySource == ClientSource && c.Confidential, ct);
+        var matters = context.Report.For("matter").Totals;
+        foreach (var g in await db.Matters.Where(m => m.LegacySource == MatterSource).GroupBy(m => m.Status).Select(g => new { g.Key, Count = g.LongCount() }).ToListAsync(ct))
+        {
+            matters[$"status:{g.Key}"] = g.Count;
+        }
+
+        matters["confidential"] = await db.Matters.LongCountAsync(m => m.LegacySource == MatterSource && m.Confidential, ct);
+        matters["timeEntriesBlocked"] = await db.Matters.LongCountAsync(m => m.LegacySource == MatterSource && m.TimeEntriesBlocked, ct);
+    }
+
+    private static async Task<List<Row>> ReadAsync(PreloadContext context, string sql, CancellationToken ct)
+    {
+        var rows = new List<Row>();
+        await foreach (var row in context.Source.QueryAsync(sql, ct))
+        {
+            rows.Add(new Row(row));
+        }
+
+        return rows;
+    }
+
+    /// <summary>A legacy row with typed accessors; blank strings read as null.</summary>
+    private sealed record Row(IReadOnlyDictionary<string, object?> Values)
+    {
+        public string? Text(string column) =>
+            Values.GetValueOrDefault(column) is { } v && Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() is { Length: > 0 } s ? s : null;
+
+        public long Number(string column) => Values.GetValueOrDefault(column) is { } v ? Convert.ToInt64(v, CultureInfo.InvariantCulture) : 0;
+
+        public DateOnly? Date(string column) =>
+            Text(column) is { } s ? DateOnly.ParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+    }
+}

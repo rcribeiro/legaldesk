@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared test infrastructure: the target database (PostgreSQL or Oracle) and the synthetic legacy Oracle. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.TestSupport</AssemblyName>
+    <RootNamespace>LegalDesk.TestSupport</RootNamespace>
+    <OutputType>Library</OutputType>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../infra/legacy-oracle/init/*.sql" LinkBase="legacy-oracle-init" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.Oracle" />
+  </ItemGroup>
+</Project>

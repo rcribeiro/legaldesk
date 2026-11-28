@@ -68,6 +68,27 @@ CREATE TABLE ldesk.cad_caso (
   aprovar_parcelas VARCHAR2(1) DEFAULT 'N', id_segmento VARCHAR2(50), codigo_segmento VARCHAR2(50), codigo_simplificado VARCHAR2(50),
   percentual_desconto NUMBER(17,2));
 
+CREATE TABLE ldesk.cad_pais (
+  id_pais VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(40) NOT NULL, sigla VARCHAR2(10) NOT NULL,
+  estados VARCHAR2(1) DEFAULT 'S' NOT NULL, codigo VARCHAR2(50), id_regiao VARCHAR2(50));
+CREATE TABLE ldesk.cad_estado (
+  id_estado VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(40) NOT NULL, sigla VARCHAR2(10) NOT NULL,
+  id_pais VARCHAR2(50) NOT NULL, codigo VARCHAR2(50), id_regiao VARCHAR2(50));
+CREATE TABLE ldesk.cad_cidade (
+  id_cidade VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL, id_pais VARCHAR2(50) NOT NULL,
+  id_estado VARCHAR2(50), codigo VARCHAR2(50), id_regiao VARCHAR2(50), tipo VARCHAR2(1) DEFAULT 'A' NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  codigo2 VARCHAR2(50) NOT NULL, chave_cnj VARCHAR2(1), codigo_totvs VARCHAR2(4));
+
+INSERT INTO ldesk.cad_pais (id_pais, nome, sigla) VALUES ('pais-br', 'Brasil', 'BR');
+INSERT INTO ldesk.cad_pais (id_pais, nome, sigla) VALUES ('pais-us', 'Estados Unidos', 'US');
+INSERT INTO ldesk.cad_pais (id_pais, nome, sigla) VALUES ('pais-xx', 'País Desconhecido', 'XYZ');
+INSERT INTO ldesk.cad_estado (id_estado, nome, sigla, id_pais) VALUES ('uf-sp', 'São Paulo', 'SP', 'pais-br');
+INSERT INTO ldesk.cad_estado (id_estado, nome, sigla, id_pais) VALUES ('uf-rj', 'Rio de Janeiro', 'RJ', 'pais-br');
+INSERT INTO ldesk.cad_estado (id_estado, nome, sigla, id_pais) VALUES ('uf-mg', 'Minas Gerais', 'MG', 'pais-br');
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-sp', 'São Paulo', 'pais-br', 'uf-sp', '3550308');
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-rj', 'Rio de Janeiro', 'pais-br', 'uf-rj', '3304557');
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-bh', 'Belo Horizonte', 'pais-br', 'uf-mg', '3106200');
+
 -- Persons: a company (with two branch Clients), an individual, a foreign entity, and a payor-only company.
 INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, nome_fantasia, tipo, cnpjcpf, inscricao_municipal, codigo, email)
   VALUES ('p-acme', 'Indústria Exemplo Ltda', 'Exemplo', 'J', '11222333000181', '1234567', 'P1', 'financeiro@exemplo.invalid');
@@ -78,18 +99,20 @@ INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, estrangeiro, codigo)
 INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
   VALUES ('p-holding', 'Holding Exemplo S.A.', 'J', '44555666000181', 'P4');
 INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-invalido', 'Empresa Com CNPJ Inválido Ltda', 'J', '11222333000199', 'P6');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
   VALUES ('p-novo', 'Empresa Alfanumérica Exemplo Ltda', 'J', '12ABC345000188', 'P5');
 
 INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, bairro, cep, id_estado, id_cidade, codigo)
-  VALUES ('a-acme', 'p-acme', 'Rua das Flores Fictícias', '100', 'Centro', '01000-000', 'SP', 'São Paulo', '1/E');
+  VALUES ('a-acme', 'p-acme', 'Rua das Flores Fictícias', '100', 'Centro', '01000-000', 'uf-sp', 'cid-sp', '1/E');
 INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
-  VALUES ('a-maria', 'p-maria', 'Avenida Exemplo', '42', '20000-000', 'RJ', 'Rio de Janeiro', '2/E');
-INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, endereco_internacional, codigo)
-  VALUES ('a-globex', 'p-globex', '1 Example Plaza, Springfield, USA', '3/E');
+  VALUES ('a-maria', 'p-maria', 'Avenida Exemplo', '42', '20000-000', 'uf-rj', 'cid-rj', '2/E');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, endereco_internacional, id_pais, codigo)
+  VALUES ('a-globex', 'p-globex', '1 Example Plaza, Springfield, USA', 'pais-us', '3/E');
 INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
-  VALUES ('a-holding', 'p-holding', 'Alameda Modelo', '7', '30000-000', 'MG', 'Belo Horizonte', '4/E');
-INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, codigo)
-  VALUES ('a-novo', 'p-novo', 'Rua Nova Exemplo', '5/E');
+  VALUES ('a-holding', 'p-holding', 'Alameda Modelo', '7', '30000-000', 'uf-mg', 'cid-bh', '4/E');
+INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, id_pais, codigo)
+  VALUES ('a-novo', 'p-novo', 'Rua Nova Exemplo', 'pais-xx', '5/E');
 
 -- Clients: two branches of the same Person (LOJA 01/02), an individual, a closed foreign Client,
 -- a prospect that refuses new Matters, and one still on a temporary negative code (never synced).
@@ -113,6 +136,7 @@ INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_
 INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-maria', 'c-maria', '101/1', 'a-maria', 'p-maria', 'S');
 INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-globex', 'c-globex', '102/1', 'a-globex', 'p-globex', 'S');
 INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding2', 'c-holding', '103/1', 'a-holding', 'p-holding', 'S');
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-invalido', 'c-maria', '101/2', 'a-maria', 'p-invalido', 'N');
 INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-temp', 'c-temp', '-48211/1', 'a-novo', 'p-novo', 'S');
 
 -- Matters: open, blocked, closed with reason, a parent/child pair, one paid by another Person,
@@ -133,4 +157,7 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
   VALUES ('m-7', '0001', 'c-globex', '102', 'Cross-border Advisory', 'en', 'pg-globex', 'E', TIMESTAMP '2018-05-10 00:00:00 -03:00', TIMESTAMP '2023-12-20 00:00:00 -03:00', 'Projeto concluído');
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, situacao_cadastro, data_abertura)
   VALUES ('m-8', '-9001', 'c-temp', '-48211', 'Caso Provisório', 'pt', 'pg-temp', 'A', 'P', TIMESTAMP '2026-10-02 00:00:00 -03:00');
+-- A Matter billed to the payor whose CNPJ is invalid: it falls back to the Client as Payor, with a warning.
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, bloqueia_tabelado)
+  VALUES ('m-9', '0002', 'c-maria', '101', 'Partilha Fictícia', 'pt', 'pg-invalido', 'A', TIMESTAMP '2021-04-01 00:00:00 -03:00', 'S');
 COMMIT;

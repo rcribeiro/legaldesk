@@ -77,7 +77,7 @@ jobs:
           retention-days: 7
 
   backend-oracle:
-    name: Backend tests on Oracle (ADR-0026)
+    name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -94,6 +94,13 @@ jobs:
       - name: Pull Oracle Database Free (large image, pulled up front so test timeouts stay meaningful)
         run: docker pull gvenzl/oracle-free:23.26.4-slim-faststart
 
-      - name: Test on Oracle 23ai in 19c compatibility (xUnit + Testcontainers)
+      - name: Test on Oracle 23ai in 19c compatibility, including the Pre-load into Oracle (xUnit + Testcontainers)
         run: make test-oracle
+        env:
+          LEGALDESK_TEST_LEGACY: "1"
+
+      - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
+        run: dotnet test --project tests/Migration.Tests
+        env:
+          LEGALDESK_TEST_LEGACY: "1"
 

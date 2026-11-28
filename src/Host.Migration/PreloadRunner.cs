@@ -1,0 +1,41 @@
+using LegalDesk.Host.Api;
+using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+
+namespace LegalDesk.Host.Migration;
+
+/// <summary>Provisions the target Tenant, then runs every module's Pre-load step in order. Used by Program and the tests.</summary>
+public static class PreloadRunner
+{
+    /// <summary>The services the Pre-load needs: every module, configured from <paramref name="configuration"/>.</summary>
+    public static ServiceProvider BuildServices(IConfiguration configuration)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(configuration);
+        services.AddLogging(logging => logging.AddConsole().AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning).AddFilter("LegalDesk", LogLevel.Warning));
+        services.AddLegalDeskModules(configuration);
+        return services.BuildServiceProvider();
+    }
+
+    public static async Task<PreloadReport> RunAsync(
+        IServiceProvider services, string tenant, string tenantName, string legacyConnection, string legacySchema, bool dryRun, CancellationToken cancellationToken)
+    {
+        await using (var scope = services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, tenantName, cancellationToken);
+        }
+
+        var report = new PreloadReport();
+        var source = new OracleLegacySource(legacyConnection, legacySchema);
+        await using (var scope = services.CreateTenantScope(tenant))
+        {
+            foreach (var step in scope.ServiceProvider.GetServices<IPreloadStep>().OrderBy(s => s.Order))
+            {
+                Console.WriteLine($"{(dryRun ? "Checking" : "Loading")} {step.Name}…");
+                await step.RunAsync(new PreloadContext(source, dryRun, report), cancellationToken);
+            }
+        }
+        return report;
+    }
+}

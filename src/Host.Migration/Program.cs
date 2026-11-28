@@ -1,0 +1,54 @@
+using System.Text.Json;
+using LegalDesk.Host.Migration;
+
+// Pre-load a Tenant from LegalDesk 12 (ADR-0017):
+//   LEGACY_CONNECTION="User Id=...;Password=...;Data Source=host:1521/SERVICE" \
+//   dotnet run --project src/Host.Migration -- preload --tenant <slug> [--name "<Tenant name>"] [--legacy-schema LDESK] [--dry-run] [--report preload.json]
+// The target database comes from the usual configuration (ConnectionStrings__LegalDesk, Database__Provider).
+// The legacy connection string is read from the environment only, so it never lands in shell history or logs.
+// Reports hold counts, codes and legacy IDs, never personal data (ADR-0025).
+
+var options = PreloadOptions.Parse(args);
+if (options is null)
+{
+    Console.Error.WriteLine("Usage: preload --tenant <slug> [--name <Tenant name>] [--legacy-schema LDESK] [--dry-run] [--report <file.json>]");
+    return 64;
+}
+var legacy = Environment.GetEnvironmentVariable("LEGACY_CONNECTION");
+if (string.IsNullOrWhiteSpace(legacy))
+{
+    Console.Error.WriteLine("Set LEGACY_CONNECTION to the legacy Oracle connection string (environment only).");
+    return 64;
+}
+
+var configuration = new ConfigurationBuilder()
+    .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json"), optional: true)
+    .AddEnvironmentVariables()
+    .Build();
+await using var services = PreloadRunner.BuildServices(configuration);
+var report = await PreloadRunner.RunAsync(
+    services, options.Tenant, options.Name ?? options.Tenant, legacy, options.LegacySchema, options.DryRun, CancellationToken.None);
+
+PreloadSummary.Print(report, options.DryRun);
+if (options.ReportPath is { } path)
+{
+    await File.WriteAllTextAsync(path, JsonSerializer.Serialize(PreloadSummary.ToJson(report), new JsonSerializerOptions { WriteIndented = true }));
+    Console.WriteLine($"Report: {path}");
+}
+return report.Ready ? 0 : 2;
+
+internal sealed record PreloadOptions(string Tenant, string? Name, string LegacySchema, bool DryRun, string? ReportPath)
+{
+    public static PreloadOptions? Parse(string[] args)
+    {
+        if (args.Length == 0 || args[0] != "preload")
+        {
+            return null;
+        }
+
+        string? Value(string flag) => Array.IndexOf(args, flag) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        return Value("--tenant") is { } tenant
+            ? new PreloadOptions(tenant, Value("--name"), Value("--legacy-schema") ?? "LDESK", args.Contains("--dry-run"), Value("--report"))
+            : null;
+    }
+}

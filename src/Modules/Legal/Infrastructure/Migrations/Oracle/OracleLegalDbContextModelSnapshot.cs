@@ -62,6 +62,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("CLOB")
                         .HasColumnName("CUSTOM_FIELDS");
 
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(10000)
                         .HasColumnType("NCLOB")
@@ -112,6 +122,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("PersonId")
                         .HasDatabaseName("IX_CLIENT_PERSON_ID");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CLIENT_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
                     b.ToTable("CLIENT", null, t =>
                         {
@@ -165,6 +180,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.Property<bool>("ExpensesBlocked")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("EXPENSES_BLOCKED");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
 
                     b.Property<string>("NormalizedTitle")
                         .IsRequired()
@@ -232,6 +257,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("IX_MATTER_CLIENT_ID_MATTER_NUMBER");
 
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MATTER_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
                     b.ToTable("MATTER", null, t =>
                         {
                             t.HasCheckConstraint("CK_MATTER_CUSTOM_FIELDS", "CUSTOM_FIELDS IS JSON");
@@ -265,6 +295,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("KIND");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
 
                     b.Property<string>("MunicipalRegistration")
                         .HasMaxLength(30)
@@ -319,6 +359,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("IX_PERSON_TAX_ID")
                         .HasFilter("\"TAX_ID\" IS NOT NULL");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PERSON_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
                     b.ToTable("PERSON", (string)null);
                 });
@@ -494,6 +539,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                                 .HasMaxLength(100)
                                 .HasColumnType("NVARCHAR2(100)")
                                 .HasColumnName("DISTRICT");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("NVARCHAR2(100)")
+                                .HasColumnName("LEGACY_ID");
 
                             b1.Property<bool>("Main")
                                 .HasColumnType("NUMBER(1)")

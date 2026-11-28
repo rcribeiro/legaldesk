@@ -41,6 +41,18 @@ public sealed class Matter : IVersioned
     public bool Active { get; private set; }
 
     public bool Confidential { get; private set; }
+
+    /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_cliente</c>; null for rows created here.</summary>
+    public string? LegacySource { get; private set; }
+
+    /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
+    public string? LegacyId { get; private set; }
+
+    internal void SetLegacyKey(string source, string id)
+    {
+        LegacySource = source;
+        LegacyId = id;
+    }
     public IReadOnlyList<MatterPayor> Payors => _payors;
     public JsonObject CustomFields { get; private set; }
     public string CreatedBy { get; private set; }
@@ -86,6 +98,18 @@ public sealed class Matter : IVersioned
         UpdatedBy = user;
         UpdatedAt = now;
     }
+
+    /// <summary>Pre-load only: the legacy status, blocks and parent, as they are (ADR-0017).</summary>
+    internal void ApplyLegacyState(OpenStatus status, DateOnly? closedOn, bool timeEntriesBlocked, bool expensesBlocked, bool active)
+    {
+        Status = status;
+        ClosedOn = status == OpenStatus.Closed ? closedOn : null;
+        TimeEntriesBlocked = timeEntriesBlocked;
+        ExpensesBlocked = expensesBlocked;
+        Active = active;
+    }
+
+    internal void SetParent(Guid? parentMatterId) => ParentMatterId = parentMatterId;
 
     public StatusChange Close(DateOnly closedOn, string reason, string user, DateTimeOffset now)
     {

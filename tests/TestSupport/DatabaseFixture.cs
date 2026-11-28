@@ -2,9 +2,7 @@ using LegalDesk.Platform.Tenancy.Contracts;
 using Testcontainers.Oracle;
 using Testcontainers.PostgreSql;
 
-[assembly: AssemblyFixture(typeof(LegalDesk.Host.Api.Tests.DatabaseFixture))]
-
-namespace LegalDesk.Host.Api.Tests;
+namespace LegalDesk.TestSupport;
 
 /// <summary>
 /// One throwaway database per test run (ADR-0026): PostgreSQL by default, Oracle Database Free (23ai, run in 19c
