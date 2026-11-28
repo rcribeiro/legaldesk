@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy.Contracts;
 
 namespace LegalDesk.Modules.Legal.Domain;
 
@@ -18,7 +19,7 @@ public enum OpenStatus
 }
 
 /// <summary>A role of a Person: someone the Tenant represents and bills (glossary: Client, ADR-0024).</summary>
-public sealed class Client
+public sealed class Client : IVersioned
 {
     private Client()
     {
@@ -48,7 +49,10 @@ public sealed class Client
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
-    public uint Version { get; private set; }
+    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
 
     public static Client Create(string code, Person person, ClientData data, string user, DateTimeOffset now)
     {

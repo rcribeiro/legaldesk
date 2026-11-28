@@ -97,11 +97,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("updated_by");
 
-                    b.Property<uint>("Version")
+                    b.Property<int>("Version")
                         .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_client");
@@ -173,7 +172,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
-                        .HasColumnName("number");
+                        .HasColumnName("matter_number");
 
                     b.Property<DateOnly>("OpenedOn")
                         .HasColumnType("date")
@@ -209,11 +208,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("updated_by");
 
-                    b.Property<uint>("Version")
+                    b.Property<int>("Version")
                         .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_matter");
@@ -227,7 +225,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
                     b.HasIndex("ClientId", "Number")
                         .IsUnique()
-                        .HasDatabaseName("ix_matter_client_id_number");
+                        .HasDatabaseName("ix_matter_client_id_matter_number");
 
                     b.ToTable("matter", (string)null);
                 });
@@ -301,19 +299,17 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("updated_by");
 
-                    b.Property<uint>("Version")
+                    b.Property<int>("Version")
                         .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
                         .HasName("pk_person");
 
                     b.HasIndex("TaxId")
                         .IsUnique()
-                        .HasDatabaseName("ix_person_tax_id")
-                        .HasFilter("tax_id IS NOT NULL");
+                        .HasDatabaseName("ix_person_tax_id");
 
                     b.ToTable("person", (string)null);
                 });
@@ -371,11 +367,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Property<string>("Key")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
-                        .HasColumnName("key");
+                        .HasColumnName("counter_key");
 
                     b.Property<long>("Value")
                         .HasColumnType("bigint")
-                        .HasColumnName("value");
+                        .HasColumnName("counter_value");
 
                     b.HasKey("Key")
                         .HasName("pk_counter");
@@ -431,7 +427,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                             b1.Property<decimal>("Share")
                                 .HasPrecision(5, 2)
                                 .HasColumnType("numeric(5,2)")
-                                .HasColumnName("share");
+                                .HasColumnName("share_percent");
 
                             b1.HasKey("Id")
                                 .HasName("pk_matter_payor");
@@ -497,7 +493,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                             b1.Property<string>("Number")
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
-                                .HasColumnName("number");
+                                .HasColumnName("street_number");
 
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")

@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>Matter Acceptance Examples 4–9 from docs/specs/clients-and-matters.md. Synthetic data only.</summary>
-public sealed class MatterApiTests(PostgresFixture postgres)
+public sealed class MatterApiTests(DatabaseFixture database)
 {
     private static readonly Dictionary<string, string> Text = new() { ["pt-BR"] = "Texto", ["en"] = "Text", ["es"] = "Texto" };
 
@@ -139,7 +139,7 @@ public sealed class MatterApiTests(PostgresFixture postgres)
 
         var edit = new
         {
-            version = (uint)parent["version"]!,
+            version = (int)parent["version"]!,
             title = "Principal",
             openedOn = (string)parent["openedOn"]!,
             confidential = false,
@@ -175,7 +175,7 @@ public sealed class MatterApiTests(PostgresFixture postgres)
 
     private async Task<(HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
     {
-        var factory = new ApiFactory(postgres.ConnectionString);
+        var factory = new ApiFactory(database);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);

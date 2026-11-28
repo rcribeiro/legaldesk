@@ -14,7 +14,7 @@ public static class ReceivablesPayablesModule
 
     public static IServiceCollection AddReceivablesPayablesModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<ReceivablesPayablesDbContext>(Name);
+        services.AddTenantDbContext<ReceivablesPayablesDbContext, OracleReceivablesPayablesDbContext>(Name);
         return services;
     }
 

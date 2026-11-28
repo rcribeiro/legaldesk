@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>Draft, publish, history and rollback of a Tenant's configuration through the API (ADR-0019).</summary>
-public sealed class ConfigurationApiTests(PostgresFixture postgres)
+public sealed class ConfigurationApiTests(DatabaseFixture database)
 {
     private static readonly LocalizedText Region = new("Região", "Region", "Región");
 
@@ -142,7 +142,7 @@ public sealed class ConfigurationApiTests(PostgresFixture postgres)
     /// <summary>A fresh Tenant per test (its own schema), with a Tenant Admin client and a plain User client.</summary>
     private async Task<(HttpClient Admin, HttpClient User)> ClientsAsync(string tenant)
     {
-        var factory = new ApiFactory(postgres.ConnectionString);
+        var factory = new ApiFactory(database);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>()

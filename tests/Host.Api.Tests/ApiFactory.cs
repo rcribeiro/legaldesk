@@ -6,11 +6,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
 
-public sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
+public sealed class ApiFactory(DatabaseFixture database) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseSetting("ConnectionStrings:LegalDesk", connectionString);
+        builder.UseSetting("ConnectionStrings:LegalDesk", database.ConnectionString);
+        builder.UseSetting("Database:Provider", database.Provider.ToString());
         builder.UseSetting("Identity:Authority", "http://keycloak.invalid/realms/legaldesk");
         builder.UseSetting("Identity:RequireHttpsMetadata", "false");
         builder.ConfigureTestServices(services =>

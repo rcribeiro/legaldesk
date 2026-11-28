@@ -14,7 +14,7 @@ public static class AutomationModule
 
     public static IServiceCollection AddAutomationModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<AutomationDbContext>(Name);
+        services.AddTenantDbContext<AutomationDbContext, OracleAutomationDbContext>(Name);
         return services;
     }
 

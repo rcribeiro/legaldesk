@@ -33,6 +33,12 @@ public sealed class ConfigurationVersion
 
     public ConfigurationStatus Status { get; private set; }
 
+    /// <summary>
+    /// "draft" or "published" while the version is current, null once superseded. A plain unique index on it allows one
+    /// draft and one published version per Tenant on both PostgreSQL and Oracle (no filtered index needed, ADR-0026).
+    /// </summary>
+    public string? CurrentSlot { get; private set; }
+
     public ConfigurationDocument Document { get; private set; }
 
     /// <summary>The published version a draft started from (0 if none), to detect publishing over someone else's work.</summary>
@@ -53,6 +59,7 @@ public sealed class ConfigurationVersion
     {
         Id = Guid.CreateVersion7(now),
         Status = ConfigurationStatus.Draft,
+        CurrentSlot = "draft",
         Document = document,
         BasedOn = basedOn,
         Revision = 1,
@@ -75,6 +82,7 @@ public sealed class ConfigurationVersion
     {
         EnsureStatus(ConfigurationStatus.Draft);
         Status = ConfigurationStatus.Published;
+        CurrentSlot = "published";
         Number = number;
         PublishedBy = user;
         PublishedAt = now;
@@ -85,6 +93,7 @@ public sealed class ConfigurationVersion
     {
         EnsureStatus(ConfigurationStatus.Published);
         Status = ConfigurationStatus.Superseded;
+        CurrentSlot = null;
     }
 
     private void EnsureStatus(ConfigurationStatus expected)

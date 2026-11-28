@@ -17,7 +17,7 @@ public static class LegalModule
 
     public static IServiceCollection AddLegalModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<LegalDbContext>(Name);
+        services.AddTenantDbContext<LegalDbContext, OracleLegalDbContext>(Name);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<LegalClock>();
         services.AddSingleton<IConfigurableEntity, ClientEntity>();

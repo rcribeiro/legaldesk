@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>Client Acceptance Examples from docs/specs/clients-and-matters.md. Synthetic data only.</summary>
-public sealed class ClientApiTests(PostgresFixture postgres)
+public sealed class ClientApiTests(DatabaseFixture database)
 {
     private static object Company(string cnpj = "11.222.333/0001-81", string name = "Empresa Exemplo Ltda") => new { person = CompanyPerson(cnpj, name) };
 
@@ -91,8 +91,8 @@ public sealed class ClientApiTests(PostgresFixture postgres)
         var client = (await (await api.PostAsJsonAsync("/api/clients", Company(), ct)).Content.ReadFromJsonAsync<JsonObject>(ct))!;
         object Edit(string name) => new
         {
-            version = (uint)client["version"]!,
-            personVersion = (uint)client["person"]!["version"]!,
+            version = (int)client["version"]!,
+            personVersion = (int)client["person"]!["version"]!,
             person = new { kind = "Company", name, taxId = "11222333000181" },
             stage = "Active",
             openedOn = (string)client["openedOn"]!,
@@ -138,7 +138,7 @@ public sealed class ClientApiTests(PostgresFixture postgres)
 
     private async Task<HttpClient> ClientAsync(string tenant)
     {
-        var factory = new ApiFactory(postgres.ConnectionString);
+        var factory = new ApiFactory(database);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);

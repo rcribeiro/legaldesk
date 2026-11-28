@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy.Contracts;
 
 namespace LegalDesk.Modules.Legal.Domain;
 
@@ -6,7 +7,7 @@ namespace LegalDesk.Modules.Legal.Domain;
 /// A unit of work and billing for a Client (glossary: Matter, ADR-0024). Dossiers (legal records) belong to a Matter
 /// and arrive with the legal-work slice.
 /// </summary>
-public sealed class Matter
+public sealed class Matter : IVersioned
 {
     private readonly List<MatterPayor> _payors = [];
 
@@ -46,7 +47,10 @@ public sealed class Matter
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
-    public uint Version { get; private set; }
+    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
 
     public static string Normalize(string title) => string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 

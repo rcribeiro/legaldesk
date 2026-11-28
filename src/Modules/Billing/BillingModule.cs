@@ -14,7 +14,7 @@ public static class BillingModule
 
     public static IServiceCollection AddBillingModule(this IServiceCollection services)
     {
-        services.AddTenantDbContext<BillingDbContext>(Name);
+        services.AddTenantDbContext<BillingDbContext, OracleBillingDbContext>(Name);
         return services;
     }
 

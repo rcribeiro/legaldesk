@@ -22,10 +22,10 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var pattern = $"%{search.Trim()}%";
+            var pattern = $"%{search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
             var taxId = TaxId.Normalize(search);
-            query = query.Where(c => EF.Functions.ILike(c.Code, pattern) || EF.Functions.ILike(c.Person.Name, pattern)
-                || (c.Person.TradeName != null && EF.Functions.ILike(c.Person.TradeName, pattern))
+            query = query.Where(c => EF.Functions.Like(c.Code.ToUpper(), pattern) || EF.Functions.Like(c.Person.Name.ToUpper(), pattern)
+                || (c.Person.TradeName != null && EF.Functions.Like(c.Person.TradeName.ToUpper(), pattern))
                 || (taxId.Length >= 3 && c.Person.TaxId != null && c.Person.TaxId.StartsWith(taxId)));
         }
         var total = await query.CountAsync(ct);
@@ -253,7 +253,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
 
 public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData Data);
 
-public sealed record UpdateClient(uint Version, uint PersonVersion, PersonData Person, ClientData Data);
+public sealed record UpdateClient(int Version, int PersonVersion, PersonData Person, ClientData Data);
 
 public sealed record ClientListItem(Guid Id, string Code, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn);
 

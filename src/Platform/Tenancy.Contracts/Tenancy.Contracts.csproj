@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- How every module gets a DbContext scoped to the current Tenant's schema (ADR-0002). -->
+  <!-- How every module gets a DbContext scoped to the current Tenant's schema (ADR-0002), on PostgreSQL or Oracle (ADR-0026). -->
   <PropertyGroup>
     <AssemblyName>LegalDesk.Platform.Tenancy.Contracts</AssemblyName>
     <RootNamespace>LegalDesk.Platform.Tenancy.Contracts</RootNamespace>
@@ -7,5 +7,6 @@
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Oracle.EntityFrameworkCore" />
   </ItemGroup>
 </Project>

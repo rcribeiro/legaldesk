@@ -1,3 +1,4 @@
+using LegalDesk.Platform.Tenancy.Contracts;
 namespace LegalDesk.Modules.Legal.Domain;
 
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PersonKind>))]
@@ -12,7 +13,7 @@ public enum PersonKind
 /// One real individual, company or foreign entity known to the Tenant (glossary: Person, ADR-0024). Clients and Payors
 /// are roles of a Person; editing the identity here changes it for every role.
 /// </summary>
-public sealed class Person
+public sealed class Person : IVersioned
 {
     private readonly List<Address> _addresses = [];
 
@@ -39,8 +40,10 @@ public sealed class Person
     public string UpdatedBy { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    /// <summary>Optimistic concurrency (PostgreSQL xmin).</summary>
-    public uint Version { get; private set; }
+    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
 
     public static Person Create(PersonData data, string user, DateTimeOffset now)
     {
