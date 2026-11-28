@@ -16,7 +16,7 @@ sudo apt update && sudo apt install -y git make curl unzip jq
 gh auth login                      # use your Legal Desk GitHub account
 curl -fsSL https://claude.ai/install.sh | bash   # Claude Code; sign in with your Legal Desk Claude account
 mkdir -p ~/src && cd ~/src
-gh repo clone <legal-desk-org>/legaldesk
+gh repo clone rcribeiro/legaldesk   # moves to Legal Desk's GitHub Enterprise later
 cd legaldesk
 claude
 ```
@@ -36,7 +36,7 @@ Type `/bootstrap`. Claude will:
 
 ## Accounts you need (ask the programme lead)
 
-- GitHub: member of Legal Desk's organization, with access to `legaldesk`
+- GitHub: collaborator on `rcribeiro/legaldesk` (moves to Legal Desk's GitHub Enterprise later)
 - Claude: a Legal Desk Claude Code seat
 - Linear: Legal Desk workspace
 - AWS: SSO access to the dev account (week 2, for the dev cluster)
