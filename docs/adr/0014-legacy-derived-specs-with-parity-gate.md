@@ -2,7 +2,7 @@
 
 Billing (and later other sensitive Capabilities) is not specified by people writing requirements. Instead:
 
-1. Agents build a Rule Catalogue from the PL/SQL, Delphi, LegalDesk, Crystal and preference sources.
+1. Agents build a Rule Catalogue from the PL/SQL, Delphi, LegalDesk 12, Crystal and preference sources.
 2. Agents mine historical data for Acceptance Examples.
 3. Two agents independently draft each Spec, without seeing each other's draft.
 4. Agents raise Suspects (possible legacy bugs) with evidence.

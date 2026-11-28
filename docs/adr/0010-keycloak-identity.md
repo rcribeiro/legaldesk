@@ -4,4 +4,4 @@ Authentication is delegated to Keycloak (open source, self-hostable), which prov
 
 ## Consequences
 
-- Before implementing, confirm TOTVS has no mandatory corporate identity service. If it does, this decision is revisited.
+- Keycloak also signs Legal Desk staff in to the Operations Console, through a separate realm with MFA.

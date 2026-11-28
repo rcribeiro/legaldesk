@@ -1,6 +1,6 @@
 # React + TypeScript + shadcn/ui for the front end
 
-The web front end is React + TypeScript + Vite with shadcn/ui (Radix + Tailwind), themed from the TOTVS design system in Figma. We rejected continuing with Vue 3 (LegalDesk's current front end) because it is tied to a paid Kendo licence and AI agents, not the team, will write most of the UI. We also rejected Angular + PO UI (TOTVS's own component library): it gives a stronger out-of-the-box TOTVS identity, but looks like a corporate ERP rather than the modern Conta Azul-style experience we want. If TOTVS brand guidelines turn out to make PO UI mandatory, this decision must be revisited.
+The web front end is React + TypeScript + Vite with shadcn/ui (Radix + Tailwind), themed from the juriTIs DS Core design system in Figma, carrying the LegalDesk / juriTIs identity (ADR-0021). We rejected continuing with Vue 3 (LegalDesk 12's current front end) because it is tied to a paid Kendo licence and AI agents, not the team, will write most of the UI. We also rejected Angular + PO UI (TOTVS's own component library): it carries TOTVS's identity rather than LegalDesk's, and looks like a corporate ERP rather than the modern Conta Azul-style experience we want.
 
 ## Consequences
 

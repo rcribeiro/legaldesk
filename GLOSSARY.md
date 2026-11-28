@@ -1,27 +1,27 @@
-# SISJURI Platform
+# LegalDesk Platform
 
-The single platform that replaces SISJURI v11 (back-office) and LegalDesk (front-office) for law firms, sold as SaaS or installed on a customer's own infrastructure.
+The single platform that replaces SISJURI v11 (back-office) and LegalDesk 12 (front-office) for law firms, sold as SaaS or installed on a customer's own infrastructure.
 
 ## Product and programme
 
-**SISJURI**:
-The commercial brand of the product sold to law firms, kept for the new platform.
-_Avoid_: Using "SISJURI" alone to mean the legacy back-office
-
-**SISJURI One**:
-The new platform: back-office and front-office in one product, sold as SaaS or installed by the customer.
-_Avoid_: New SISJURI, SISJURI 12, LegalDesk Next, "the rewrite"
+**LegalDesk**:
+The new platform: today's front-office extended with the back-office, in one product sold as SaaS or installed by the customer. Its first generation, starting with the MVP, is marketed as **LegalDesk 2027**.
+_Avoid_: SISJURI, SISJURI One, LegalDesk Next, LegalDesk 13, "the rewrite"; and never "LegalDesk" alone for today's front-office (that is **LegalDesk 12**)
 
 **SISJURI v11**:
 The legacy back-office (billing, finance, accounting, controllership) that the new platform replaces.
-_Avoid_: Sisjuri (unqualified), BCS
+_Avoid_: Sisjuri (unqualified), BCS, SISJURI (TOTVS's brand for the legacy solution, not used for the new platform)
 
-**LegalDesk**:
-The legacy front-office (legal matters, timesheet, pre-invoicing, budgeting and more) that the new platform replaces.
-_Avoid_: LD, front
+**LegalDesk 12**:
+Today's front-office (version line 12.1.x: legal matters, timesheet, pre-invoicing, budgeting and more), which the new **LegalDesk** replaces.
+_Avoid_: LegalDesk (unqualified), LD, front
+
+**Development Partner**:
+Legal Desk, the software company that builds the new **LegalDesk** and supplies its engineers, designer and **Domain Expert**.
+_Avoid_: LegalDesk (that is a product, not the company), juriTIs, vendor, fábrica
 
 **Legacy Solution**:
-**SISJURI v11** and **LegalDesk** together, as installed for a **Tenant** today.
+**SISJURI v11** and **LegalDesk 12** together, as installed for a **Tenant** today.
 _Avoid_: Old system, current version
 
 **Pilot Customer**:
@@ -146,15 +146,51 @@ _Avoid_: Preferência, parameter, flag (a feature flag is a release tool, not a 
 An extra field a **Tenant** adds to a standard entity such as a **Client** or **Matter**.
 _Avoid_: Campo customizado, user field, extension column
 
+**Custom Record**:
+A list of child records whose structure a **Tenant** defines itself and attaches to a standard entity, such as a list of a **Dossier**'s guarantors.
+_Avoid_: Custom table, tabela customizada, LDESK_CUSTOM
+
+**Layout**:
+The configured arrangement of a screen (sections, tabs, grid columns, filters, header, labels) for an entity, **Dossier Type** and profile.
+_Avoid_: Tela customizada, view, form (unqualified)
+
+**Automation**:
+A **Tenant**-configured rule that reacts to an event, checks a condition and performs actions such as creating a **Deadline**, assigning someone, notifying, setting a field or calling a webhook.
+_Avoid_: Gatilho, trigger, workflow (one kind of Automation), script
+
 ## Legal work
 
 **Matter** (pt-BR: Caso):
-A unit of work a **Tenant** performs for a **Client**, against which time, expenses and invoices are recorded.
+A unit of work a **Tenant** performs for a **Client**, against which time, expenses and invoices are recorded; it groups any number of **Dossiers**.
 _Avoid_: Pasta, case (in English UI text), job, project
 
+**Dossier** (pt-BR: Assunto):
+One legal record of a given **Dossier Type** (a lawsuit, contract, corporate act, opinion or legal request) belonging to a **Matter**.
+_Avoid_: Assunto (in code and English text), matter, file, record (unqualified)
+
+**Dossier Type** (pt-BR: Tipo de Assunto):
+The definition, maintained as configuration, of which fields, sections, child records, layouts, rules and **Automations** apply to a kind of **Dossier**, with optional variants per profile.
+_Avoid_: Área, natureza (these are attributes of a Dossier), template
+
 **Lawsuit** (pt-BR: Processo):
-A court proceeding that belongs to a **Matter**; a **Matter** may have none, one or several.
-_Avoid_: Case, processo judicial (as a separate term), action
+A **Dossier** whose type is a judicial or administrative proceeding.
+_Avoid_: Case, action, ação (an ação is one attribute of a Lawsuit)
+
+**Instance** (pt-BR: Desdobramento):
+An appeal, incident or higher-court stage that belongs to a **Lawsuit** and has its own court, parties and decision.
+_Avoid_: Sub-process, recurso (one kind of Instance), child lawsuit
+
+**Claim** (pt-BR: Pedido):
+An amount sought in a **Lawsuit**, with its probable, possible and remote values and their monetary correction.
+_Avoid_: Request, petição, demand
+
+**Provision** (pt-BR: Provisão):
+The amount a **Client** must recognise in its books for the **Claims** it is likely to lose, per CPC 25 / IAS 37.
+_Avoid_: Contingência (unqualified), reserve, risk value
+
+**Court Calendar**:
+The non-working days that count for a **Deadline**: national, state and municipal holidays, the court recess, suspensions decreed by each court, and the **Tenant**'s office holidays.
+_Avoid_: Feriados (unqualified), holiday table, business-day calendar
 
 **Publication** (pt-BR: Publicação):
 A court gazette notice about a **Lawsuit**, imported from a publication supplier, that may start a **Deadline**.
