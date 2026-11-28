@@ -76,6 +76,14 @@ _Avoid_: Rules list, regras de negócio (unqualified)
 A legacy behaviour that may be a bug, raised with evidence and awaiting the **Domain Expert**'s decision to keep, fix or drop it.
 _Avoid_: Bug (not yet confirmed), issue, finding
 
+**Data Issue** (pt-BR: Pendência de cadastro; es: Pendiente de registro):
+A flag on a record that was migrated with imperfect legacy data, such as an invalid CPF, a possible duplicate **Person** or an inferred date. The **Tenant** owns it and resolves it by fixing the record or accepting it with a reason (ADR-0028).
+_Avoid_: Migration error (the row was migrated), warning, problem (a problem blocks the **Cutover**)
+
+**Migration Report** (pt-BR: Relatório de Migração; es: Informe de Migración):
+What a **Tenant** receives and signs at its **Cutover**: the reconciliation proving every legacy row was accounted for, its **Data Issues** by type, and the **Intentional Divergences** that affect it (ADR-0028).
+_Avoid_: Readiness Scan (that comes before the Cutover), migration log
+
 **Intentional Divergence**:
 A **Domain Expert**-approved difference between the new platform's behaviour and the **Legacy Solution**'s, communicated to every affected **Tenant** before its **Cutover**.
 _Avoid_: Fix, change, deviation
