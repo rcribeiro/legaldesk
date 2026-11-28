@@ -20,7 +20,7 @@ ADR-0016 requires a mapping spec for every migrated entity. This one feeds the P
 |---|---|---|
 | kind | `TIPO` F/J/E, `ESTRANGEIRO` | F → Individual, J → Company, E or `ESTRANGEIRO='S'` → Foreign |
 | name / tradeName | `NOME` / `NOME_FANTASIA` | Trimmed |
-| taxId | `CNPJCPF` | Normalized. Invalid check digits → `invalid-tax-id`; missing where required → `required-tax-id` (other required fields: `required-name`, `required-street`). **Several rows with the same CPF/CNPJ are merged into one Person** (ADR-0024: unique by tax ID). The row a Client uses is kept, otherwise the first; the others point to it, their addresses move to it, and each gets warning `merged-duplicate-tax-id`. Decided 2026-11-28 after the first Readiness Scan (176 rows); pending the Domain Expert's review, and reversible until go-live because the Pre-load can be rerun. Each problem row's name and tax ID go only to the local details file (see "Running the Pre-load") |
+| taxId | `CNPJCPF` | Normalized. **Every Person is migrated (ADR-0028).** An invalid CPF/CNPJ leaves the field empty, with Data Issue `invalid-tax-id` holding the legacy value; a missing one where required → Data Issue `missing-tax-id`. **Rows sharing a CPF/CNPJ are not merged:** each is migrated with Data Issue `possible-duplicate`, and the customer merges them with the Person merge tool, before or after the Cutover. Why there are so many: the LD12 sync creates a new Person when a payor's data changes and the old Person is used elsewhere |
 | stateRegistration / municipalRegistration | `INSCRICAO_ESTADUAL` / `INSCRICAO_MUNICIPAL` | |
 | email / phone | `EMAIL` / `TELEFONE` | Invalid e-mail → dropped, with warning `invalid-email` |
 | addresses | `CAD_PESSOAENDERECO` | street ← `LOGRADOURO`, or `ENDERECO_INTERNACIONAL` for foreign addresses. city and state come from the `ID_CIDADE` / `ID_ESTADO` lookups, and country from `ID_PAIS` (ISO code, default BR). **Main** is the Client's `ID_PESSOAENDERECO_PRINCIPAL`, else the first address |
@@ -32,7 +32,7 @@ ADR-0016 requires a mapping spec for every migrated entity. This one feeds the P
 | code | `CODIGO` (+ `LOJA`) | `CODIGO`. When the same `CODIGO` has more than one `LOJA`, it becomes `CODIGO-LOJA`, e.g. `100-01` (**Intentional Divergence**: codes are unique in the new model). `CODIGO < 0` → `temporary-code`, not migrated |
 | person | `ID_PESSOA` | |
 | stage | `TIPO_CLIENTE` S/P/E | S → Lead, P → Prospect, E → Active |
-| status / closedOn | `SITUACAO` A/E, `DATA_ENCERRAMENTO` | A → Open; E → Closed. A Closed Client with no close date (151 on the first scan) gets the latest close date of its Matters, otherwise its open date, with warning `close-date-inferred` |
+| status / closedOn | `SITUACAO` A/E, `DATA_ENCERRAMENTO` | A → Open; E → Closed. A Closed Client with no close date (151 on the first scan) gets the latest close date of its Matters, otherwise its open date, with Data Issue `close-date-inferred` (ADR-0028) |
 | openedOn | `DATA_ABERTURA` | |
 | acceptsNewMatters | `NOVOS_CASOS` | S → yes |
 | confidential | `CONFIDENCIAL` | S → yes |
