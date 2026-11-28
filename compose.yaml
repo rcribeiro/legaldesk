@@ -150,6 +150,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # ── Legacy Oracle (optional: `docker compose --profile legacy up -d legacy-oracle`). Oracle Database Free for
+  # testing the migration tool against SYNTHETIC data shaped like SISJURI v11 / LegalDesk 12 (ADR-0015, ADR-0017).
+  # Never load a real customer copy here: real copies live only in the reference environment, after anonymization.
+  # Licence: Oracle Free Use Terms (dev/test tool, not shipped; approved 2026-11-28).
+  legacy-oracle:
+    profiles: ["legacy"]
+    image: gvenzl/oracle-free:23.26.4-slim-faststart
+    environment:
+      ORACLE_PASSWORD: ${LEGACY_ORACLE_PASSWORD}
+    ports: ["1521:1521"]
+    volumes:
+      - legacy-oracle-data:/opt/oracle/oradata
+      - ./infra/legacy-oracle/init:/container-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
   postgres-data:
+  legacy-oracle-data:
   seaweedfs-data:

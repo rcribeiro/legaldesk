@@ -10,7 +10,7 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 
 ## Non-negotiable rules
 
-- **No real customer data.** Never on a laptop, in a prompt, a test, a fixture or a log. Only anonymized copies inside the locked-down reference environment (ADR-0015).
+- **No real customer data.** Never on a laptop, in a prompt, a test, a fixture or a log. Only anonymized copies inside the locked-down reference environment (ADR-0015). The single exception is Juritis's own copy for the first pilot, handled only by its partner; agents still never see its records (ADR-0025).
 - **No per-customer code.** Tenants differ only by configuration, Automations, API and webhooks (ADR-0009, ADR-0019, ADR-0020).
 - **No business logic in the database.** No business triggers or stored procedures (ADR-0003).
 - **No secrets in Git.** Use `.env.local` (git-ignored) locally, and AWS Secrets Manager or SOPS elsewhere.
@@ -19,7 +19,7 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 
 ## Stack (summary; the ADRs are authoritative)
 
-- C#/.NET 10, ASP.NET Core, EF Core + Npgsql, PostgreSQL, one schema per Tenant; a modular monolith plus a worker.
+- C#/.NET 10, ASP.NET Core, EF Core; PostgreSQL by default and Oracle 19c/23ai supported (ADR-0026: portable data code, CI on both), one schema per Tenant; a modular monolith plus a worker.
 - React + TypeScript + Vite + shadcn/ui, themed from juriTIs DS Core.
 - Keycloak; Docker Compose locally; Helm + Argo CD + OpenTofu in the cloud.
 

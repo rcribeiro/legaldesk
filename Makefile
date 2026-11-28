@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-.PHONY: help up down logs build test lint format seed migrate e2e reset
+.PHONY: help up down logs build test lint format seed migrate e2e reset legacy
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -71,6 +71,9 @@ format: web/node_modules ## Fix formatting (dotnet format, Prettier)
 
 e2e: web/node_modules ## Run Playwright end-to-end tests against the running stack (make up seed first)
 	$(TOOL) npm --prefix web run e2e
+
+legacy: $(ENV_FILE) ## Start the legacy Oracle (SYNTHETIC LegalDesk 12 data, for the migration tool) on localhost:1521
+	$(COMPOSE) --profile legacy up -d --wait legacy-oracle
 
 reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 	$(COMPOSE) down -v --remove-orphans
