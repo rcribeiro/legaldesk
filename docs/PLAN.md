@@ -4,7 +4,7 @@ Versão de 27/11/2026. Versão de referência, com diagramas: documento comparti
 
 ## Resumo executivo
 
-O **LegalDesk 2027** une o back-office do SISJURI v11 (Delphi 7 + PL/SQL, da TOTVS) e o front-office LegalDesk 12 (.NET Framework 4.8) em uma única plataforma em C#/.NET 10, React e PostgreSQL, vendida como SaaS na AWS ou instalada pelo cliente. A plataforma é da **Legal Desk**, que a constrói; a **TOTVS a revende** à base atual de clientes SISJURI. O programa dura 2 anos e começa com 2 engenheiros e 1 Especialista de Domínio da Legal Desk (o 3º engenheiro entra na semana 3–4), com agentes de IA (Claude Code) escrevendo a maior parte do código, dos testes e da documentação.
+O **LegalDesk 2027** une o back-office do SISJURI v11 (Delphi 7 + PL/SQL, da TOTVS) e o front-office LegalDesk 12 (.NET Framework 4.8) em uma única plataforma em C#/.NET 10, React e PostgreSQL, vendida como SaaS na AWS ou instalada pelo cliente. A plataforma é da **Legal Desk**, que a constrói; a **TOTVS a revende** à base atual de clientes SISJURI. O programa dura 2 anos e começa com 1 engenheiro e 1 Especialista de Domínio da Legal Desk (o 2º engenheiro entra até a semana 3; o 3º, a confirmar), com agentes de IA (Claude Code) escrevendo a maior parte do código, dos testes e da documentação.
 
 | Marco | Prazo | Resultado |
 | --- | --- | --- |
@@ -389,13 +389,13 @@ Ferramentas: OpenTelemetry → Grafana (operação); eventos de produto sem dado
 
 ## Equipe e papéis
 
-Todo o time do LegalDesk 2027 vem da Legal Desk (cerca de 120 pessoas, 40 no desenvolvimento, 18 engenheiros). O núcleo começa com 2 engenheiros e o Especialista de Domínio; o restante mantém o legado e entra por etapas. Um patrocinador nomeado da TOTVS aprova escopo, o relatório semanal e decisões comerciais da revenda.
+Todo o time do LegalDesk 2027 vem da Legal Desk (cerca de 120 pessoas, 40 no desenvolvimento, 18 engenheiros). O núcleo começa com 1 engenheiro (plataforma) e o Especialista de Domínio; o engenheiro de domínio entra até a semana 3; o restante mantém o legado e entra por etapas. Um patrocinador nomeado da TOTVS aprova escopo, o relatório semanal e decisões comerciais da revenda.
 
 | Papel | Pessoas | Responsabilidades | A partir de |
 | --- | --- | --- | --- |
 | Engenheiro de plataforma | 1 | Infraestrutura, Keycloak, motor de configuração, CI/CD, pipeline de agentes | Semana 1 |
-| Engenheiro de domínio | 1 | Módulo de ouro (Clients e Matters), Spec Factory, Parity Run, ferramenta de migração | Semana 1 |
-| 3º engenheiro | 1 | Faturamento e fiscal, quando as Specs começam a fluir | Semanas 3–4 |
+| Engenheiro de domínio | 1 | Módulo de ouro (Clients e Matters), Spec Factory, Parity Run, ferramenta de migração | Até a semana 3 |
+| 3º engenheiro | 1 | Faturamento e fiscal, quando as Specs começam a fluir | A confirmar |
 | Especialista de Domínio | 1, dedicação integral | Decide Suspects, mantém a Regulation Reference, aprova Specs e notas de versão, valida no preview | Semana 1 |
 | Designer (emprestado) | 1, ~2 semanas | Estende o juriTIs DS Core: cor de marca, info, modo escuro, paleta de gráficos, combobox, paleta de comandos, drawer, estados vazios, modernização | Semanas 1–2 |
 | Equipe de Cutover | 4–6 do time do legado que conhecem os dados dos clientes | Readiness Scans, saneamento, ensaios, sandbox, Hypercare | Mês 3 |
@@ -403,7 +403,7 @@ Todo o time do LegalDesk 2027 vem da Legal Desk (cerca de 120 pessoas, 40 no des
 | Manutenção do legado | Restante do time | Mudanças legais/fiscais, bugs críticos, segurança; diminui a cada onda concluída | Hoje |
 | Patrocinador TOTVS | 1 | Escopo, relatório semanal, incentivos da Onda 2, acordo de IP | Semana 1 |
 
-Não há QA nem designer dedicados: agentes escrevem e executam os testes, e o design system define a interface. O que a IA não substitui é saber a resposta certa para faturamento, impostos e prazos. Isso fica com o Especialista de Domínio e com o aceite dos usuários de cada cliente antes do Cutover. Começar com 1 engenheiro só é viável aceitando o MVP por volta do mês 4 e um ponto único de falha. No mês 6 decide-se o tamanho do time do ano 2 pela vazão medida.
+Não há QA nem designer dedicados: agentes escrevem e executam os testes, e o design system define a interface. O que a IA não substitui é saber a resposta certa para faturamento, impostos e prazos. Isso fica com o Especialista de Domínio e com o aceite dos usuários de cada cliente antes do Cutover. Enquanto há um só engenheiro (semanas 1–2), ele faz a trilha de plataforma (bootstrap, motor de configuração, Keycloak, tenancy) e o Especialista de Domínio já roda a Spec Factory sobre o código do LegalDesk 12, que é da Legal Desk e não depende do acordo com a TOTVS. O MVP de 2 meses se mantém se o 2º engenheiro entrar até a semana 3; cada semana de atraso move o MVP em cerca de uma semana, e o relatório semanal mostra isso. No mês 6 decide-se o tamanho do time do ano 2 pela vazão medida.
 
 ## Ferramentas e custos
 
@@ -448,10 +448,10 @@ Ao fim da semana 2, o módulo de ouro (Clients e Matters) roda de ponta a ponta 
 **Semana 1 — decisões e fundação**
 
 - [ ] **Bloqueador:** assinar com a TOTVS o acordo para analisar o código do SISJURI v11, executá-lo no ambiente de referência e cooperar na migração (revenda e cadeia de DPAs no mesmo acordo)
-- [ ] Nomear o patrocinador TOTVS, os 2 engenheiros e o Especialista de Domínio; liberar o designer por 2 semanas
+- [ ] Nomear o patrocinador TOTVS; o engenheiro de plataforma e o Especialista de Domínio começam; confirmar a entrada do engenheiro de domínio até a semana 3; liberar o designer por 2 semanas
 - [ ] Anunciar o congelamento de funcionalidades do legado
 - [ ] Contratar GitHub (Team), Linear e assinaturas Claude Code; confirmar a versão do Telerik Reporting; criar a organização AWS da Legal Desk
-- [ ] Criar o repositório `legaldesk` no GitHub da Legal Desk a partir de `C:\ProjetosSisjuriNext` (glossário e 22 ADRs prontos)
+- [ ] Criar o repositório `legaldesk` no GitHub pessoal do responsável pelo programa (migra para o GitHub Enterprise da Legal Desk quando contratado) a partir de `C:\ProjetosSisjuriNext` (glossário, 22 ADRs, `CLAUDE.md`, guia de onboarding e skill `/bootstrap` prontos); o engenheiro segue `docs/ONBOARDING.md` e roda `/bootstrap` no Claude Code
 - [ ] Dev Container + Docker Compose, `CLAUDE.md`, esqueleto do monólito modular, pipeline de CI
 - [ ] Designer: corrigir a cor de marca e exportar os tokens do juriTIs DS Core para o tema shadcn
 - [ ] Escolher os 2 Pilot Customers no TOTVS Cloud e iniciar o aditivo/DPA para uso de dados anonimizados
@@ -463,7 +463,7 @@ Ao fim da semana 2, o módulo de ouro (Clients e Matters) roda de ponta a ponta 
 - [ ] Keycloak, schema por Tenant, Tenant Admin mínimo, auditoria
 - [ ] OpenTofu do cluster de desenvolvimento na AWS + Argo CD + preview por PR
 - [ ] Após o acordo: ambiente de referência Oracle e pipeline de anonimização com a primeira cópia de piloto; dump completo de schema
-- [ ] Rule Catalogue do faturamento e a primeira Spec (conversão de moeda) até o portão do especialista
+- [ ] Especialista de Domínio: primeiras Specs a partir do LegalDesk 12 (Clients, Matters, Dossier Types); após o acordo, Rule Catalogue do faturamento e a primeira Spec (conversão de moeda)
 - [ ] Linear com marcos (MVP, Pilotos, Ondas) e o primeiro relatório semanal automático
 - [ ] Designer: componentes faltantes (combobox, paleta de comandos, drawer, estados vazios) e passe de modernização
 

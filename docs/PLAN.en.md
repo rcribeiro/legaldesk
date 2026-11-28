@@ -8,7 +8,7 @@ As of 2026-11-27. Portuguese (pt-BR) is the reference version (`docs/PLAN.md` an
 - the SISJURI v11 back-office (Delphi 7 + PL/SQL, owned by TOTVS)
 - the LegalDesk 12 front-office (.NET Framework 4.8)
 
-It is sold as SaaS on AWS or installed by the customer. The platform belongs to **Legal Desk**, which builds it; **TOTVS resells it** to the existing SISJURI customer base. The programme runs 2 years and starts with 2 engineers and 1 Domain Expert from Legal Desk (the 3rd engineer joins in week 3–4). AI agents (Claude Code) write most of the code, tests and documentation.
+It is sold as SaaS on AWS or installed by the customer. The platform belongs to **Legal Desk**, which builds it; **TOTVS resells it** to the existing SISJURI customer base. The programme runs 2 years and starts with 1 engineer and 1 Domain Expert from Legal Desk (the 2nd engineer joins by week 3; the 3rd is to be confirmed). AI agents (Claude Code) write most of the code, tests and documentation.
 
 | Milestone | When | Outcome |
 | --- | --- | --- |
@@ -393,13 +393,13 @@ Tools: OpenTelemetry → Grafana (operations); product events without personal d
 
 ## Team and roles
 
-The whole LegalDesk 2027 team comes from Legal Desk (about 120 people, 40 in development, 18 engineers). The core starts with 2 engineers and the Domain Expert; the rest keep the legacy running and join in stages. One named TOTVS sponsor approves scope, the weekly report and resale commercial decisions.
+The whole LegalDesk 2027 team comes from Legal Desk (about 120 people, 40 in development, 18 engineers). The core starts with 1 engineer (platform) and the Domain Expert; the domain engineer joins by week 3; the rest keep the legacy running and join in stages. One named TOTVS sponsor approves scope, the weekly report and resale commercial decisions.
 
 | Role | People | Responsibilities | From |
 | --- | --- | --- | --- |
 | Platform engineer | 1 | Infrastructure, Keycloak, configuration engine, CI/CD, agent pipeline | Week 1 |
-| Domain engineer | 1 | Golden module (Clients and Matters), Spec Factory, Parity Run, migration tool | Week 1 |
-| 3rd engineer | 1 | Billing and tax, once Specs start flowing | Weeks 3–4 |
+| Domain engineer | 1 | Golden module (Clients and Matters), Spec Factory, Parity Run, migration tool | By week 3 |
+| 3rd engineer | 1 | Billing and tax, once Specs start flowing | To be confirmed |
 | Domain Expert | 1, full-time | Decides Suspects, maintains the Regulation Reference, approves Specs and release notes, validates in preview | Week 1 |
 | Designer (on loan) | 1, ~2 weeks | Extends juriTIs DS Core: brand colour, info, dark mode, chart palette, combobox, command palette, drawer, empty states, modernization | Weeks 1–2 |
 | Cutover Team | 4–6 from the legacy team who know customer data | Readiness Scans, cleansing, rehearsals, sandbox, Hypercare | Month 3 |
@@ -407,7 +407,7 @@ The whole LegalDesk 2027 team comes from Legal Desk (about 120 people, 40 in dev
 | Legacy maintenance | Rest of the team | Legal/tax changes, critical bugs, security; shrinks with each completed wave | Today |
 | TOTVS sponsor | 1 | Scope, weekly report, Wave 2 incentives, IP agreement | Week 1 |
 
-There is no dedicated QA or designer: agents write and run the tests, and the design system defines the UI. What AI cannot replace — knowing the right answer for billing, taxes and deadlines — stays with the Domain Expert and with each customer's user acceptance before Cutover. Starting with a single engineer is only viable if the MVP moves to around month 4 and the programme accepts a single point of failure. In month 6 the year-2 team size is set from measured throughput.
+There is no dedicated QA or designer: agents write and run the tests, and the design system defines the UI. What AI cannot replace — knowing the right answer for billing, taxes and deadlines — stays with the Domain Expert and with each customer's user acceptance before Cutover. While there is a single engineer (weeks 1–2), they take the platform track (bootstrap, configuration engine, Keycloak, tenancy) and the Domain Expert already runs the Spec Factory on LegalDesk 12 code, which Legal Desk owns and which does not wait for the TOTVS agreement. The 2-month MVP holds if the 2nd engineer joins by week 3; each week of delay moves the MVP by about a week, and the weekly report shows it. In month 6 the year-2 team size is set from measured throughput.
 
 ## Tools and costs
 
@@ -452,10 +452,10 @@ By the end of week 2 the golden module (Clients and Matters) runs end to end on 
 **Week 1 — decisions and foundation**
 
 - [ ] **Blocker:** sign the TOTVS agreement to analyse SISJURI v11 code, run it in the reference environment and cooperate on migration (resale and the DPA chain in the same agreement)
-- [ ] Name the TOTVS sponsor, the 2 engineers and the Domain Expert; release the designer for 2 weeks
+- [ ] Name the TOTVS sponsor; the platform engineer and the Domain Expert start; confirm the domain engineer joins by week 3; release the designer for 2 weeks
 - [ ] Announce the legacy feature freeze
 - [ ] Buy GitHub (Team), Linear and Claude Code subscriptions; confirm the Telerik Reporting version; create Legal Desk's AWS organization
-- [ ] Create the `legaldesk` repository in Legal Desk's GitHub from `C:\ProjetosSisjuriNext` (glossary and 22 ADRs ready)
+- [ ] Create the `legaldesk` repository in the programme lead's personal GitHub (moved to Legal Desk's GitHub Enterprise once contracted) from `C:\ProjetosSisjuriNext` (glossary, 22 ADRs, `CLAUDE.md`, onboarding guide and `/bootstrap` skill ready); the engineer follows `docs/ONBOARDING.md` and runs `/bootstrap` in Claude Code
 - [ ] Dev Container + Docker Compose, `CLAUDE.md`, modular-monolith skeleton, CI pipeline
 - [ ] Designer: fix the brand colour and export juriTIs DS Core tokens to the shadcn theme
 - [ ] Choose the 2 Pilot Customers on TOTVS Cloud and start the contract addendum/DPA for anonymized data
@@ -467,7 +467,7 @@ By the end of week 2 the golden module (Clients and Matters) runs end to end on 
 - [ ] Keycloak, schema per Tenant, minimal Tenant Admin, audit
 - [ ] OpenTofu for the AWS dev cluster + Argo CD + per-PR preview
 - [ ] After the agreement: Oracle reference environment and anonymization pipeline with the first pilot copy; full schema dump
-- [ ] Billing Rule Catalogue and the first Spec (currency conversion) up to the expert gate
+- [ ] Domain Expert: first Specs from LegalDesk 12 (Clients, Matters, Dossier Types); after the agreement, the billing Rule Catalogue and the first Spec (currency conversion)
 - [ ] Linear with milestones (MVP, Pilots, Waves) and the first automatic weekly report
 - [ ] Designer: missing components (combobox, command palette, drawer, empty states) and modernization pass
 
