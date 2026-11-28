@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { defineMessages, detectLocale, interpolate } from "./locale.ts";
+import { defineMessages, detectLocale, interpolate, intlLocaleFor } from "./locale.ts";
 
 test("a remembered choice wins over the browser language", () => {
   assert.equal(detectLocale("es", ["en-US"]), "es");
@@ -26,4 +26,16 @@ test("placeholders are replaced and unknown ones are kept", () => {
 test("messages are declared in all three languages", () => {
   const messages = defineMessages({ "pt-BR": { save: "Salvar" }, en: { save: "Save" }, es: { save: "Guardar" } });
   assert.equal(messages.es.save, "Guardar");
+});
+
+test("numbers use the browser's regional variant of the chosen language", () => {
+  assert.equal(intlLocaleFor("es", ["es-AR"]), "es-AR");
+  assert.equal(
+    new Intl.NumberFormat(intlLocaleFor("es", ["es-CL"]), { minimumFractionDigits: 2 }).format(1234.56),
+    "1.234,56",
+  );
+  assert.equal(intlLocaleFor("es", ["pt-BR"]), "es-AR");
+  assert.equal(intlLocaleFor("es", ["es-PE"]), "es-PE");
+  assert.equal(intlLocaleFor("en", ["en-CA", "pt-BR"]), "en-CA");
+  assert.equal(intlLocaleFor("pt-BR", ["pt-PT"]), "pt-BR");
 });

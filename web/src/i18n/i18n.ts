@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
-import { INTL_LOCALE, detectLocale, interpolate, type Locale, type LocalizedText } from "./locale.ts";
+import { detectLocale, interpolate, intlLocaleFor, type Locale, type LocalizedText } from "./locale.ts";
 
 /**
  * The User's language, remembered in this browser and applied to <html lang>. Later this becomes a User preference
@@ -50,7 +50,7 @@ export function useLocale() {
 export function useI18n<T extends Record<string, string>>(messages: Record<Locale, T>) {
   const { locale, setLocale } = useLocale();
   return useMemo(() => {
-    const intl = INTL_LOCALE[locale];
+    const intl = intlLocaleFor(locale, navigator.languages ?? [navigator.language]);
     return {
       locale,
       setLocale,

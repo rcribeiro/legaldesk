@@ -85,9 +85,9 @@ No mês 2, um escritório novo consegue operar todo o ciclo de receita e o núcl
 | Área | MVP — mês 2 | Pilotos — mês 3 | Depois |
 | --- | --- | --- | --- |
 | Cadastros | Clients, Matters, profissionais, escritórios/empresas, moedas, tabelas de honorários | Ajustes do uso real dos pilotos | — |
-| Jurídico | Dossiers com 6 Dossier Types padrão (Cível, Trabalhista, Tributário, Consultivo, Contratos, Atos Societários), Lawsuits e Instances, partes, Deadlines pelo Court Calendar, agenda, andamentos, Publications via LegalData + triagem manual, Automation "andamento cria prazo" | Claims, Provisions e correção monetária por índices oficiais, relatório de contingência, Automation completa, triagem de Publications com IA | Mais fornecedores |
+| Jurídico | Dossiers com 6 Dossier Types padrão (Cível, Trabalhista, Tributário, Consultivo, Contratos, Atos Societários), Lawsuits e Instances, partes, Deadlines pelo Court Holiday Calendar, agenda, andamentos, Publications via LegalData + triagem manual, Automation "andamento cria prazo" | Claims, Provisions e correção monetária por índices oficiais, relatório de contingência, Automation completa, triagem de Publications com IA | Mais fornecedores |
 | Tempo e despesas | Timesheet, despesas, adiantamentos | Add-in do Outlook (antes da maioria dos Cutovers) | — |
-| Faturamento | Pre-invoice → Invoice → NFS-e Nacional (+ SP) → boleto/PIX → baixa; multipagador, write-off, multimoeda, IBS/CBS | Parity Run aprovado nos dados dos pilotos | Outros municípios sob demanda |
+| Faturamento | Pre-bill → Invoice → NFS-e Nacional (+ SP) → boleto/PIX → baixa; multipagador, write-off, multimoeda, IBS/CBS | Parity Run aprovado nos dados dos pilotos | Outros municípios sob demanda |
 | Financeiro | Contas a receber e a pagar básicas, caixa, conciliação bancária | DDA, CNAB dos bancos dos pilotos | — |
 | Contábil | Exportação de lançamentos para a contabilidade do escritório | — | SPED/EFD/REINF/DIRF, Controladoria, Gerencial |
 | Outros módulos | — | Conforme uso dos pilotos | Controle orçamentário, CRM, arquivo físico, GED, Protheus |
@@ -127,7 +127,7 @@ O módulo Jurídico é o mais usado e o mais configurado do LegalDesk 12. Por is
 | Dossier Types | Metadados em tempo de execução definem campos, seções, registros filhos, Layouts, regras e Automations por tipo, com variantes por perfil; 6 tipos padrão editáveis | MVP |
 | Motor de configuração | Custom Fields, Custom Records, Layouts, listas e lookups em cascata, permissões por campo, linguagem de expressões segura (CEL ou JsonLogic, decidida em spike na semana 2), versionado com histórico e rollback, editável no Tenant Admin. Nada de SQL ou código | Fundação (semanas 1–6) |
 | Automation | Um motor único: evento → condição → ações. Ações: criar prazo ou árvore de tarefas; distribuir por rodízio, carga, responsável, área, UF, comarca ou Client; notificar; alterar campo; chamar webhook. Log de execução e proteção contra loop | Básico no MVP; completo antes da Onda 1 |
-| Court Calendar | Feriados nacionais, estaduais e municipais, recesso forense (20/12–20/01), suspensões por tribunal mantidas no Console, feriados do escritório; contagem em dias úteis ou corridos conforme a lei. Passa pela Spec Factory completa | MVP; feed de suspensões nos pilotos |
+| Court Holiday Calendar | Feriados nacionais, estaduais e municipais, recesso forense (20/12–20/01), suspensões por tribunal mantidas no Console, feriados do escritório; contagem em dias úteis ou corridos conforme a lei. Passa pela Spec Factory completa | MVP; feed de suspensões nos pilotos |
 | Claims e Provisions | Índices oficiais tipados e versionados (IPCA-E, INPC, Selic, TR, tabelas dos tribunais) no lugar das fórmulas; relatório de contingência auditável (CPC 25 / IAS 37); Parity Run contra o `LegalCalculator` | Pilotos |
 | Publicações | LegalData primeiro, atrás de uma interface de provedor; mapeamento padrão no lugar dos layouts XSL | MVP |
 | Migração da configuração | Configuration Translator converte dicionário (E/T/O/S), classes de tela, campos `C_*`, tabelas `LDESK_CUSTOM`, preferências e regras por perfil. O Readiness Scan lista o que não traduz (scripts `SIS_GATILHO`, restrições em SQL, layouts XSL) para decisão explícita | Pilotos |
@@ -173,7 +173,7 @@ Cada Tenant migra em um único Cutover de fim de semana. A janela fica reduzida 
 | Semanas −6 a −1 | ≥ 3 ensaios completos cronometrados em cópias novas | Último ensaio: zero diferenças e < 50% da janela |
 | Semanas −2 a 0 | Sandbox com os dados do próprio cliente: treinamento + aceite dos usuários | Aceite formal do cliente |
 | Sexta 19h | Legado em somente leitura; migração do Delta (hash por linha) | Delta ≤ 4 h |
-| Sábado | Conciliação automática: contagens, saldo por Client, aging de recebíveis, Pre-invoices abertas, totais contábeis | Assinada pelo financeiro do cliente |
+| Sábado | Conciliação automática: contagens, saldo por Client, aging de recebíveis, Pre-bills abertas, totais contábeis | Assinada pelo financeiro do cliente |
 | Domingo 18h | Go / no-go. No-go = legado reaberto na segunda, intacto | Decisão registrada |
 | Semanas +1 e +2 | Hypercare: canal dedicado, saúde do Tenant no Console | Tickets sob controle |
 | Dia +30 | Legado (somente leitura) arquivado | — |
@@ -259,7 +259,7 @@ Toda ajuda ao usuário nasce de uma única fonte por Feature, o Feature Guide, e
 | Help Assistant nível 1 | Responde só com base nos Feature Guides, com links diretos para a tela e botão "mostre-me" que inicia o tour. Ligado por padrão (não envia dados do Tenant), modelo pequeno e barato, incluído na assinatura | MVP |
 | Escalonamento | Quando não resolve, abre ticket de suporte com a conversa, a tela e o erro; o suporte revisa semanalmente as perguntas sem resposta e melhora os guias | MVP |
 | Help Assistant nível 2 | Responde com dados do Tenant, com as permissões do User, reaproveitando as ferramentas do MCP; opt-in com consentimento LGPD; parte do add-on de IA | Após pilotos |
-| IA no produto | Triagem de Publications, redação de lançamentos de tempo, revisão de Pre-invoice, busca em linguagem natural. Desligada por padrão, medida e vendida como add-on | A partir dos pilotos |
+| IA no produto | Triagem de Publications, redação de lançamentos de tempo, revisão de Pre-bill, busca em linguagem natural. Desligada por padrão, medida e vendida como add-on | A partir dos pilotos |
 
 **Notas de versão automáticas.**
 1. Cada PR referencia sua issue do Linear e um rótulo (`feature`, `fix`, `breaking`, `internal`).
@@ -314,7 +314,7 @@ O SaaS é operado por dois consoles construídos no próprio repositório, sobre
     - planos e direitos
     - feature flags e Release Rings (interno → pilotos → early adopters → todos)
     - saúde por Tenant e acompanhamento de Cutovers
-    - suspensões dos tribunais para o Court Calendar
+    - suspensões dos tribunais para o Court Holiday Calendar
     - acesso de suporte com prazo e consentimento
     - medição de uso exportada ao faturamento: TOTVS para Tenants revendidos, Legal Desk para vendas diretas
     - visão das instalações on-premises: versão, licença, heartbeat
@@ -339,7 +339,7 @@ Exceção: dados e configuração de cada Tenant são operações de runtime pel
 **Confiabilidade, segurança e LGPD**
 
 - Dados do SaaS no Brasil (`sa-east-1`); backup diário + recuperação pontual (PITR), teste de restore mensal.
-- Disponibilidade: 99,5% no ano 1, 99,9% no ano 2. Desempenho: telas p95 < 300 ms; Pre-invoice de 1.000 linhas < 5 s.
+- Disponibilidade: 99,5% no ano 1, 99,9% no ano 2. Desempenho: telas p95 < 300 ms; Pre-bill de 1.000 linhas < 5 s.
 - Dimensionamento: ~50 Tenants e 2.000 Users simultâneos no ano 1, ~300 Tenants no ano 2, com testes de carga antes dos pilotos.
 - Trilha de auditoria append-only por Tenant, criptografia em repouso e em trânsito, criptografia e permissões por campo para dados sensíveis, fluxo LGPD (consentimento, acesso, exclusão, retenção). Cadeia de DPAs: cliente → TOTVS → Legal Desk para Tenants revendidos.
 - On-premises: release mensal estável, ferramenta de atualização com rollback automático, suporte às 2 últimas versões; contrato on-premises mais caro para incentivar o SaaS.
@@ -483,9 +483,9 @@ Os termos canônicos do programa estão definidos, com os termos a evitar, em `G
 | Dossier (Assunto), Dossier Type | Registro jurídico (processo, contrato, ato societário, parecer, solicitação) / sua definição configurável |
 | Lawsuit (Processo), Instance (Desdobramento) | Dossier judicial ou administrativo / recurso, incidente ou instância superior |
 | Claim (Pedido), Provision (Provisão) | Valor pedido com prognóstico e correção / valor a provisionar pelo Client (CPC 25) |
-| Publication, Deadline, Court Calendar | Publicação / prazo dela derivado / dias não úteis que contam para o prazo |
+| Publication, Deadline, Court Holiday Calendar | Publicação / prazo dela derivado / dias não úteis que contam para o prazo |
 | Custom Field, Custom Record, Layout, Automation | Campo extra / lista filha definida pelo Tenant / arranjo configurado da tela / regra evento → condição → ações |
-| Pre-invoice → Invoice → Service Tax Invoice | Pré-fatura (absorve a minuta) → Fatura → NFS-e |
+| Pre-bill → Invoice → Service Tax Invoice | Pré-fatura (absorve a minuta) → Fatura → NFS-e |
 | Functional / Billing Currency, Exchange Rate | Moeda dos livros (BRL) / moeda de cobrança do Client / câmbio registrado (PTAX por padrão) |
 | Cutover, Wave, Pre-load, Delta, Hypercare, Readiness Scan | Migração única de um Tenant, grupo de Cutovers, carga antecipada do histórico fechado, carga do fim de semana, suporte pós-migração, análise automática do banco legado |
 | Spec, Capability, Acceptance Example, Rule Catalogue, Suspect, Intentional Divergence, Regulation Reference, Parity Run | Peças da Spec Factory |
