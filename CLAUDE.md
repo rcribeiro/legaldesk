@@ -26,10 +26,33 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 ## Working agreements for agents
 
 - One task per git worktree and branch. Small PRs that link their Linear issue and carry a label (`feature`, `fix`, `breaking`, `internal`).
-- Run the same commands CI runs before opening a PR: `make lint test`.
+- Run the same commands CI runs before opening a PR: `make lint test` (and `make up seed e2e` when you touch the UI or sign-in).
 - Follow the golden module (Clients and Matters) as the template for new modules, once it exists.
 - When unsure about a business rule, stop and ask the Domain Expert; never guess billing, tax or deadline behaviour.
 
 ## Getting started
 
-New engineer: follow `docs/ONBOARDING.md`, then run `/bootstrap` in Claude Code at the repo root.
+New engineer: follow `docs/ONBOARDING.md`, then run `/bootstrap` in Claude Code at the repo root (it verifies everything below).
+
+```bash
+devcontainer up --workspace-folder .   # or VS Code: "Reopen in Container". Toolchain: .NET 10, Node, Playwright
+make up seed                           # start the stack, provision the synthetic 'demo' Tenant
+make lint test e2e                     # what CI runs
+make help                              # every command (down, logs, migrate, format, reset)
+```
+
+| Service | Local URL | Notes |
+| --- | --- | --- |
+| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin) or `bruno.lawyer`; password is `DEMO_USER_PASSWORD` in `.env.local` |
+| API | http://localhost:5080/health | `dotnet watch`, hot reload |
+| Keycloak | http://localhost:8180/admin | realm `legaldesk`, from `infra/keycloak/realm-dev.json`; port 8180 because Windows often reserves 8080 |
+| Mailpit | http://localhost:8025 | all outgoing e-mail |
+| SeaweedFS | http://localhost:8888 (filer), :8333 (S3 API) | S3-compatible storage; MinIO's repository was archived in 2025 |
+| PostgreSQL | localhost:5432 | catalog in schema `platform`; one `tenant_<slug>` schema per Tenant |
+
+Code map:
+
+- `src/Host.Api`, `src/Host.Worker`: hosts that compose the modules; `ModuleRegistration.cs` lists every module.
+- `src/Platform/*` and `src/Modules/*`: one project per module (Domain / Application / Infrastructure / Api folders) plus a `.Contracts` project, the only thing other modules may reference. `tests/Architecture.Tests` fails the build otherwise.
+- Module tables: a DbContext registered with `AddTenantDbContext<T>(Name)`, never `HasDefaultSchema`; migrations are applied to every Tenant schema by `make migrate`. Add one with `dotnet ef migrations add <Name> --project src/Modules/<Module> --startup-project src/Host.Api -o Infrastructure/Migrations`.
+- `web/`: React + Vite + shadcn/ui. `web/src/theme/tokens.css` is a placeholder until the juriTIs DS Core export. Features go in `web/src/features/<feature>/` with their Feature Guide in `guide/` (`scripts/check-feature-guides.sh`).
