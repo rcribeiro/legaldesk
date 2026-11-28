@@ -4,6 +4,7 @@ using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Modules.Legal.Preload;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -29,6 +30,7 @@ public static class LegalModule
         services.AddScoped<ClientService>();
         services.AddScoped<MatterService>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
+        services.AddScoped<IDataIssueRecords, LegalDataIssueRecords>();
 
         // CNPJ lookup (ADR-0027): CompanyRegistry:Enabled / CompanyRegistry:BaseUrl.
         services.AddMemoryCache();

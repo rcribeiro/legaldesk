@@ -6,6 +6,7 @@ using LegalDesk.Modules.TimeExpense;
 using LegalDesk.Platform.Audit;
 using LegalDesk.Platform.Automation;
 using LegalDesk.Platform.Configuration;
+using LegalDesk.Platform.DataIssues;
 using LegalDesk.Platform.Migration;
 using LegalDesk.Platform.Storage;
 using LegalDesk.Platform.Tenancy;
@@ -23,6 +24,7 @@ public static class ModuleRegistration
             .AddAuditModule()
             .AddStorageModule(configuration)
             .AddMigrationModule()
+            .AddDataIssuesModule()
             .AddLegalModule()
             .AddTimeExpenseModule()
             .AddBillingModule()
@@ -34,6 +36,7 @@ public static class ModuleRegistration
             .MapConfigurationEndpoints()
             .MapAutomationEndpoints()
             .MapAuditEndpoints()
+            .MapDataIssueEndpoints()
             .MapLegalEndpoints()
             .MapTimeExpenseEndpoints()
             .MapBillingEndpoints()

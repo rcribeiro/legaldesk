@@ -12,10 +12,15 @@ internal static class PreloadSummary
         Console.WriteLine(dryRun ? "Readiness Scan (dry run, nothing written)" : "Pre-load");
         foreach (var (entity, r) in report.Entities.OrderBy(e => e.Key, StringComparer.Ordinal))
         {
-            Console.WriteLine($"  {entity,-8} read {r.Read,6}  created {r.Created,6}  updated {r.Updated,6}  problems {r.Problems.Count,5}  warnings {r.Warnings.Count,5}");
+            Console.WriteLine($"  {entity,-8} read {r.Read,6}  created {r.Created,6}  updated {r.Updated,6}  problems {r.Problems.Count,5}  issues {r.Issues.Count,6}  warnings {r.Warnings.Count,5}");
             foreach (var g in r.Problems.GroupBy(p => p.Code).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 Console.WriteLine($"           problem  {g.Key,-28} {g.Count(),5}");
+            }
+
+            foreach (var g in r.Issues.GroupBy(i => i.Code).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                Console.WriteLine($"           issue    {g.Key,-28} {g.Count(),5}");
             }
 
             foreach (var g in r.Warnings.GroupBy(w => w.Code).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -29,12 +34,15 @@ internal static class PreloadSummary
             }
         }
         PrintArchive(report, dryRun);
+        Console.WriteLine();
+        Console.WriteLine("problem = blocks the Cutover (fix it in the legacy system); issue = migrated, becomes a Data Issue (Pendência de");
+        Console.WriteLine("cadastro) the firm fixes in LegalDesk before or after the Cutover; warning = an approved difference (Intentional Divergence).");
         Console.WriteLine((report.Ready, dryRun) switch
         {
             (true, true) => "Ready: every row can be migrated. Run the Pre-load next.",
             (true, false) => "Done: every row was migrated.",
-            (false, true) => "Not ready: the rows with problems would be left behind. Fix them in the source (or decide them) and run again.",
-            (false, false) => "Done, except the rows with problems: they were left behind. Fix them in the source (or decide them) and run again; it is safe to repeat.",
+            (false, true) => "Not ready: the rows with problems would be left behind and block the Cutover. Fix them in the legacy system and run again.",
+            (false, false) => "Done, except the rows with problems: they were left behind and block the Cutover. Fix them in the legacy system and run again; it is safe to repeat.",
         });
     }
 
@@ -96,6 +104,7 @@ internal static class PreloadSummary
             e.Value.Created,
             e.Value.Updated,
             problems = e.Value.Problems.OrderBy(p => p.Code, StringComparer.Ordinal).ThenBy(p => p.LegacyId, StringComparer.Ordinal),
+            issues = e.Value.Issues.OrderBy(i => i.Code, StringComparer.Ordinal).ThenBy(i => i.LegacyId, StringComparer.Ordinal),
             warnings = e.Value.Warnings.OrderBy(w => w.Code, StringComparer.Ordinal).ThenBy(w => w.LegacyId, StringComparer.Ordinal),
             totals = e.Value.Totals.OrderBy(t => t.Key, StringComparer.Ordinal).ToDictionary(t => t.Key, t => t.Value),
         });

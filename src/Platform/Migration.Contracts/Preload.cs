@@ -129,11 +129,17 @@ public sealed class EntityReport
     public long Created => _created;
     public long Updated => _updated;
 
-    /// <summary>Rows not migrated, as (problem code, legacy ID). Each needs a cleansing rule or a decision.</summary>
+    /// <summary>Rows not migrated, as (problem code, legacy ID). They block the Cutover: fix them in the source first.</summary>
     public ConcurrentBag<Finding> Problems { get; } = [];
 
-    /// <summary>Rows migrated with an Intentional Divergence or a dropped value, as (warning code, legacy ID).</summary>
+    /// <summary>Rows migrated with an Intentional Divergence, as (warning code, legacy ID).</summary>
     public ConcurrentBag<Finding> Warnings { get; } = [];
+
+    /// <summary>
+    /// Rows migrated with imperfect legacy data, each raised as a Data Issue the Tenant owns (ADR-0028), as (code, legacy ID).
+    /// They do not block the Cutover.
+    /// </summary>
+    public ConcurrentBag<Finding> Issues { get; } = [];
 
     /// <summary>Reconciliation totals in the new database, e.g. <c>status:Open</c> → 120.</summary>
     public ConcurrentDictionary<string, long> Totals { get; } = new(StringComparer.Ordinal);
@@ -162,6 +168,7 @@ public sealed class EntityReport
 
     public void Count(string total) => Totals.AddOrUpdate(total, 1, (_, n) => n + 1);
     public void Warning(string code, string legacyId) => Warnings.Add(new(code, legacyId));
+    public void Issue(string code, string legacyId) => Issues.Add(new(code, legacyId));
 }
 
 /// <summary>A problem or warning: a stable code and the legacy primary key. Never a name or a value.</summary>

@@ -1,0 +1,45 @@
+using System.Text;
+using LegalDesk.Platform.DataIssues.Application;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace LegalDesk.Platform.DataIssues.Api;
+
+/// <summary>
+/// Data Issues API (ADR-0028). A record's own issues: anyone signed in who opens the record. The list, the export and
+/// accepting an issue: Tenant Admins.
+/// </summary>
+internal static class DataIssueEndpoints
+{
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var api = endpoints.MapGroup("/api/data-issues").RequireAuthorization().WithTags("Data Issues");
+
+        api.MapGet("/record/{entity}/{recordId:guid}", async (string entity, Guid recordId, IDataIssues issues, CancellationToken ct) =>
+            TypedResults.Ok(await issues.ForRecordAsync(entity, recordId, ct)));
+
+        var admin = api.MapGroup("").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin));
+
+        admin.MapGet("/", async (string? entity, string? code, DataIssueStatus? status, int? page, int? pageSize, DataIssueService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.ListAsync(new DataIssueQuery(entity, code, status ?? DataIssueStatus.Open, page ?? 1, pageSize ?? 50), ct)));
+
+        admin.MapGet("/export", async (string? entity, string? code, DataIssueStatus? status, DataIssueService service, CancellationToken ct) =>
+            Results.File(
+                Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(await service.ExportCsvAsync(new DataIssueQuery(entity, code, status), ct))).ToArray(),
+                "text/csv; charset=utf-8", "pendencias.csv"));
+
+        admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>
+            await service.AcceptAsync(id, request.Reason, http.User.Identity?.Name ?? "unknown", ct) switch
+            {
+                AcceptResult.Accepted => Results.NoContent(),
+                AcceptResult.NotFound => Results.NotFound(),
+                AcceptResult.NotOpen => Results.Conflict(new { message = "This issue is no longer open." }),
+                _ => Results.UnprocessableEntity(new { problems = new[] { new { path = "reason", code = "required", message = "Say why the record is accepted as it is." } } }),
+            });
+    }
+
+    internal sealed record AcceptRequest(string? Reason);
+}

@@ -58,6 +58,23 @@ After the load, the Client counter is set past the highest numeric code, so new 
 | confidential | `CONFIDENCIAL` | |
 | payors | `ID_CLIENTEPAGADOR` → `CAD_CLIENTEPAGADOR` | One Payor: `ID_PESSOA_PAGADOR` at `ID_PESSOAEND_CONTATO`, 100%. **The billing address moves to the payor:** the SISJURI v11 sync files each payor's address (`RCR.ENDERECO`) under a stand-in contact Person (`CAD_PESSOA.CODIGO` `<client>/<address>C`, address `…E`) and leaves the payor Person without one (`Sync com Sisjuri.sql`, the `RCR.ENDERECO` trigger). The first Readiness Scan confirmed it: no contact address belonged to its payor. The address is added to the payor Person, keeping its legacy ID, and becomes the Payor's address. Contact Persons are not migrated as Persons. **Not carried over yet:** the contact's name (`RCR.ENDERECO.contato`, "A/C" on invoices). It belongs to Billing (Payor billing contact). Should a contact address still not resolve, the payor's main address is used, with warning `payor-contact-address-of-other-person` or `payor-address-not-found`. A payor whose Person was not migrated → the Client, with warning `payor-fallback-to-client`. SISJURI v11 multi-payors (`SSJR.CAD_MULTIPAYER_PASTA`) come in the next mapping |
 
+## Problems, Data Issues and warnings (ADR-0028)
+
+The Readiness Scan and the Pre-load sort every finding into one of three kinds:
+
+| Kind | Meaning | Codes |
+|---|---|---|
+| **Problem** | The row is not migrated and **blocks the Cutover**: fix it in the legacy system | `temporary-code` (Client or Matter never synced), `missing-open-date`, `missing-close-date` (Matter), `client-not-migrated`, `unsupported-column-type` and `archive-count-mismatch` (Legacy Archive) |
+| **Issue** | The row is migrated and gets a **Data Issue** (Pendência de cadastro) the firm resolves before or after the Cutover. The Data Issue holds the legacy value | Person: `invalid-tax-id`, `missing-tax-id`, `missing-name`, `truncated-<field>`, `invalid-email`, `unknown-country`, `address-without-street`, `main-address-not-found`, `possible-duplicate`. Client: `close-date-inferred`. Matter: `duplicate-title`, `invalid-parent`, `payor-fallback-to-client`, `payor-contact-address-of-other-person`, `payor-address-not-found` |
+| **Warning** | An approved difference from the legacy behaviour (Intentional Divergence), listed in the Migration Report | `branch-code`, `tariffed-block-dropped` |
+
+**How a Data Issue is resolved:**
+- **Saving the record validly in LegalDesk** resolves its field issues. For a Person, that means editing its Client; for a Matter, editing the Matter.
+- **Closing or reopening a Client** resolves `close-date-inferred`.
+- **`possible-duplicate`** is resolved when only one Person keeps the tax ID, by merging or by correcting it.
+- **A Tenant Admin** can also accept an issue as it is, with a reason.
+- **A later Pre-load or the Delta** resolves the issues no longer found, because they were fixed in the legacy system. It reopens issues that were resolved but are found again; an accepted issue stays accepted.
+
 ## Reconciliation
 
 After each run, the tool reports per entity:

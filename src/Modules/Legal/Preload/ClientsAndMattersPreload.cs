@@ -2,6 +2,7 @@ using System.Globalization;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,8 +12,11 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// Pre-load of Persons, Clients, Matters and Payors from LegalDesk 12 (docs/specs/migration-clients-matters.md).
 /// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
 /// </summary>
-internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clock) : IPreloadStep
+internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clock, IDataIssues dataIssues) : IPreloadStep
 {
+    private readonly List<DataIssueInput> issues = [];
+    private readonly Dictionary<string, HashSet<Guid>> migratedIds = new(StringComparer.Ordinal);
+
     private const string Actor = "migration";
     private const string PersonSource = "ldesk.cad_pessoa";
     private const string ClientSource = "ldesk.cad_cliente";
@@ -41,6 +45,8 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
+        issues.Clear();
+        migratedIds.Clear();
         var s = context.Source.Schema;
         var used = $"(SELECT id_pessoa FROM {s}.cad_cliente UNION SELECT id_pessoa_pagador FROM {s}.cad_clientepagador)";
 
@@ -89,6 +95,12 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         {
             await db.SaveChangesAsync(ct);
             await AdvanceCountersAsync(clients.Values, ct);
+
+            // Data Issues for the Tenant (ADR-0028); issues no longer raised for a migrated record were fixed in the legacy.
+            foreach (var (entity, ids) in migratedIds)
+            {
+                await dataIssues.SyncMigrationIssuesAsync(entity, ids, issues.Where(i => i.Entity == entity).ToList(), ct);
+            }
         }
         await TotalsAsync(context, ct);
     }
@@ -101,65 +113,35 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             .GroupBy(c => c.Text("ID_PESSOA")!).ToDictionary(g => g.Key, g => g.First().Text("ID_PESSOAENDERECO_PRINCIPAL")!);
         var addressesByPerson = addressRows.GroupBy(a => a.Text("ID_PESSOA")!).ToDictionary(g => g.Key, g => g.ToList());
         var existing = await db.Persons.Where(p => p.LegacySource == PersonSource).ToDictionaryAsync(p => p.LegacyId!, ct);
-        var taxIdsTaken = new Dictionary<string, string>(StringComparer.Ordinal);
         var result = new Dictionary<string, Person>(StringComparer.Ordinal);
 
-        var personRows = await ReadAsync(context, $"""
+        foreach (var row in await ReadAsync(context, $"""
             SELECT p.id_pessoa, p.tipo, p.estrangeiro, p.nome, p.nome_fantasia, p.cnpjcpf, p.inscricao_estadual, p.inscricao_municipal,
                    p.email, p.telefone
             FROM {s}.cad_pessoa p
             WHERE p.id_pessoa IN {used}
             ORDER BY p.id_pessoa
-            """, ct);
-
-        // LegalDesk 12 allows several Person rows with the same CPF/CNPJ; a Person is unique by tax ID here (ADR-0024).
-        // Merge them into one: the row a Client uses wins (then the first), the others point to it and bring their addresses.
-        var clientPersons = clientRows.Select(c => c.Text("ID_PESSOA")).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var mergedInto = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var group in personRows
-            .Where(r => KindOf(r) != PersonKind.Foreign && r.Text("CNPJCPF") is not null)
-            .GroupBy(r => TaxId.Normalize(r.Text("CNPJCPF")!), StringComparer.Ordinal)
-            .Where(g => g.Count() > 1))
-        {
-            var keep = group.OrderBy(r => clientPersons.Contains(r.Text("ID_PESSOA")!) ? 0 : 1).First().Text("ID_PESSOA")!;
-            foreach (var other in group.Select(r => r.Text("ID_PESSOA")!).Where(id => id != keep))
-            {
-                mergedInto[other] = keep;
-                if (addressesByPerson.Remove(other, out var moved))
-                {
-                    addressesByPerson[keep] = [.. addressesByPerson.GetValueOrDefault(keep) ?? [], .. moved];
-                }
-            }
-        }
-
-        foreach (var row in personRows)
+            """, ct))
         {
             report.CountRead();
             var legacyId = row.Text("ID_PESSOA")!;
-            if (mergedInto.ContainsKey(legacyId))
-            {
-                continue; // resolved after the loop
-            }
-            var kind = KindOf(row);
+            var issues = new List<(string Code, string LegacyId, string? Value)>();
             var email = row.Text("EMAIL");
             if (email is not null && !System.Net.Mail.MailAddress.TryCreate(email, out _))
             {
-                report.Warning("invalid-email", legacyId);
+                issues.Add((LegalDataIssues.InvalidEmail, legacyId, email));
                 email = null;
             }
-            var addresses = Addresses(addressesByPerson.GetValueOrDefault(legacyId) ?? [], mainAddress.GetValueOrDefault(legacyId), report, legacyId);
-            var data = new PersonData(kind, row.Text("NOME") ?? "", row.Text("NOME_FANTASIA"), row.Text("CNPJCPF"),
+            var addresses = Addresses(addressesByPerson.GetValueOrDefault(legacyId) ?? [], mainAddress.GetValueOrDefault(legacyId), issues, legacyId);
+            var data = new PersonData(KindOf(row), row.Text("NOME") ?? "", row.Text("NOME_FANTASIA"), row.Text("CNPJCPF"),
                 row.Text("INSCRICAO_ESTADUAL"), row.Text("INSCRICAO_MUNICIPAL"), email, row.Text("TELEFONE"), addresses);
 
-            var problem = PersonValidator.Validate(data).FirstOrDefault();
-            if (problem is not null)
+            // Every Person is migrated (ADR-0028): what the legacy data gets wrong is repaired as far as the model allows and
+            // raised as a Data Issue, with the legacy value, for the Tenant to fix before or after the Cutover.
+            data = Repair(data, legacyId, issues);
+            if (PersonValidator.Validate(data).Where(p => !(p.Path == "person.taxId" && p.Code == "required")).FirstOrDefault() is { } problem)
             {
-                report.Problem(ProblemCode(problem), legacyId, $"{data.Name}; {data.TaxId}");
-                continue;
-            }
-            if (kind != PersonKind.Foreign && data.TaxId is { } taxId && !taxIdsTaken.TryAdd(TaxId.Normalize(taxId), legacyId))
-            {
-                report.Problem("duplicate-tax-id", legacyId, $"{data.Name}; {data.TaxId}");
+                report.Problem(ProblemCode(problem), legacyId, $"{data.Name}; {data.TaxId}"); // unexpected: a repair is missing
                 continue;
             }
 
@@ -176,22 +158,76 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                 report.CountCreated();
             }
             result[legacyId] = person;
+            Track(LegalDataIssues.Person, person.Id);
+            foreach (var (code, id, value) in issues)
+            {
+                Raise(report, LegalDataIssues.Person, person.Id, code, id, value);
+            }
         }
 
-        foreach (var (merged, keep) in mergedInto)
+        // Rows sharing a CPF/CNPJ are all migrated, never merged (ADR-0028); the Tenant merges them with the merge tool.
+        foreach (var group in result.Where(r => r.Value.Kind != PersonKind.Foreign && r.Value.TaxId is not null)
+            .GroupBy(r => r.Value.TaxId!, StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
-            if (result.TryGetValue(keep, out var person))
+            foreach (var (legacyId, person) in group)
             {
-                result[merged] = person;
-                report.Warning("merged-duplicate-tax-id", merged);
-            }
-            else
-            {
-                report.Problem("merged-into-person-not-migrated", merged);
+                var others = string.Join(", ", group.Select(o => o.Key).Where(o => o != legacyId).Order(StringComparer.Ordinal));
+                Raise(report, LegalDataIssues.Person, person.Id, LegalDataIssues.PossibleDuplicate, legacyId, $"{group.Key} (legacy: {others})");
             }
         }
         return result;
     }
+
+    /// <summary>Repairs what the validator would refuse, raising one Data Issue per repair.</summary>
+    private static PersonData Repair(PersonData data, string legacyId, List<(string Code, string LegacyId, string? Value)> issues)
+    {
+        foreach (var problem in PersonValidator.Validate(data))
+        {
+            var field = problem.Path[(problem.Path.LastIndexOf('.') + 1)..];
+            switch (field, problem.Code)
+            {
+                case ("taxId", "invalid-cpf" or "invalid-cnpj"):
+                    issues.Add((LegalDataIssues.InvalidTaxId, legacyId, data.TaxId));
+                    data = data with { TaxId = null };
+                    break;
+                case ("taxId", "required"):
+                    issues.Add((LegalDataIssues.MissingTaxId, legacyId, null));
+                    break;
+                case ("name", "required"):
+                    issues.Add((LegalDataIssues.MissingName, legacyId, null));
+                    data = data with { Name = LegalDataIssues.NoNamePlaceholder };
+                    break;
+                case (_, "too-long"):
+                    issues.Add(($"truncated-{Kebab(field)}", legacyId, Field(data, field)));
+                    data = Truncate(data, field);
+                    break;
+            }
+        }
+
+        return data;
+    }
+
+    private static string? Field(PersonData data, string field) => field switch
+    {
+        "name" => data.Name,
+        "tradeName" => data.TradeName,
+        "stateRegistration" => data.StateRegistration,
+        "municipalRegistration" => data.MunicipalRegistration,
+        "phone" => data.Phone,
+        _ => null,
+    };
+
+    private static PersonData Truncate(PersonData data, string field) => field switch
+    {
+        "name" => data with { Name = data.Name.Trim()[..255] },
+        "tradeName" => data with { TradeName = data.TradeName!.Trim()[..200] },
+        "stateRegistration" => data with { StateRegistration = data.StateRegistration!.Trim()[..30] },
+        "municipalRegistration" => data with { MunicipalRegistration = data.MunicipalRegistration!.Trim()[..30] },
+        "phone" => data with { Phone = data.Phone!.Trim()[..60] },
+        _ => data,
+    };
+
+    private static string Kebab(string field) => string.Concat(field.Select(c => char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : c.ToString()));
 
     private static PersonKind KindOf(Row row) => row.Text("ESTRANGEIRO") == "S" ? PersonKind.Foreign : row.Text("TIPO") switch
     {
@@ -200,16 +236,14 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         _ => PersonKind.Company,
     };
 
-    /// <summary>A stable code naming the field, e.g. <c>required-tax-id</c> (the report has no values, so the code must say which field).</summary>
+    /// <summary>A stable code naming the field, e.g. <c>required-street</c> (the report has no values, so the code must say which field).</summary>
     private static string ProblemCode(FieldProblem problem) => problem.Code switch
     {
-        "invalid-cpf" or "invalid-cnpj" => "invalid-tax-id",
-        "required" => "required-" + string.Concat(problem.Path[(problem.Path.LastIndexOf('.') + 1)..]
-            .Select(c => char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : c.ToString())), // person.taxId → tax-id, addresses[0].street → street
+        "required" => "required-" + Kebab(problem.Path[(problem.Path.LastIndexOf('.') + 1)..]),
         var other => other,
     };
 
-    private static List<AddressData> Addresses(List<Row> rows, string? mainLegacyId, EntityReport report, string personLegacyId)
+    private static List<AddressData> Addresses(List<Row> rows, string? mainLegacyId, List<(string Code, string LegacyId, string? Value)> issues, string personLegacyId)
     {
         var result = new List<AddressData>();
         foreach (var a in rows)
@@ -217,13 +251,14 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             var street = a.Text("LOGRADOURO") ?? a.Text("ENDERECO_INTERNACIONAL");
             if (street is null)
             {
-                report.Warning("address-without-street", a.Text("ID_PESSOAENDERECO")!);
+                // Kept in the Legacy Archive; the Person gets a Data Issue to add the address again.
+                issues.Add((LegalDataIssues.AddressWithoutStreet, a.Text("ID_PESSOAENDERECO")!, Join(a.Text("CEP"), a.Text("CIDADE"), a.Text("ESTADO"))));
                 continue;
             }
             var country = Country(a.Text("PAIS"));
             if (country is null)
             {
-                report.Warning("unknown-country", a.Text("ID_PESSOAENDERECO")!);
+                issues.Add((LegalDataIssues.UnknownCountry, a.Text("ID_PESSOAENDERECO")!, a.Text("PAIS")));
                 country = "BR";
             }
             result.Add(new AddressData(street, a.Text("NUMERO"), a.Text("COMPLEMENTO"), a.Text("BAIRRO"), a.Text("CEP"), a.Text("CIDADE"),
@@ -240,12 +275,14 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             main = 0;
             if (mainLegacyId is not null)
             {
-                report.Warning("main-address-not-found", personLegacyId);
+                issues.Add((LegalDataIssues.MainAddressNotFound, personLegacyId, mainLegacyId));
             }
         }
         result[main] = result[main] with { Main = true };
         return result;
     }
+
+    private static string? Join(params string?[] parts) => string.Join(", ", parts.OfType<string>()) is { Length: > 0 } joined ? joined : null;
 
     /// <summary>ISO alpha-2 from the legacy country code; Brazil when absent.</summary>
     private static string? Country(string? code) => code?.Trim().ToUpperInvariant() switch
@@ -289,11 +326,11 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
             var closed = row.Text("SITUACAO") == "E";
             var closedOn = row.Date("ENCERRADO_EM");
-            if (closed && closedOn is null)
+            var closeDateInferred = closed && closedOn is null;
+            if (closeDateInferred)
             {
                 // Closed without a date in LegalDesk 12: the latest close date of its Matters, otherwise its open date.
                 closedOn = row.Date("ULTIMO_ENCERRAMENTO_CASO") is { } last && last > openedOn ? last : openedOn;
-                report.Warning("close-date-inferred", legacyId);
             }
             var stage = row.Text("TIPO_CLIENTE") switch { "S" => ClientStage.Lead, "P" => ClientStage.Prospect, _ => ClientStage.Active };
             var data = new ClientData(stage, openedOn, row.Text("NOVOS_CASOS") != "N", row.Text("CONFIDENCIAL") == "S", row.Text("OBSERVACAO_CAD"), null);
@@ -312,6 +349,11 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
             client.ApplyLegacyState(code, closed ? OpenStatus.Closed : OpenStatus.Open, closedOn);
             result[legacyId] = client;
+            Track(LegalDataIssues.Client, client.Id);
+            if (closeDateInferred)
+            {
+                Raise(report, LegalDataIssues.Client, client.Id, LegalDataIssues.CloseDateInferred, legacyId, closedOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
         }
         return result;
     }
@@ -368,19 +410,20 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
 
             var title = (row.Text("ASSUNTO") ?? "").Trim();
+            var found = new List<(string Code, string LegacyId, string? Value)>();
             var seen = takenTitles.TryGetValue(client.Id, out var set) ? set : takenTitles[client.Id] = new HashSet<string>(StringComparer.Ordinal);
             if (!seen.Add(Matter.Normalize(title)))
             {
+                found.Add((LegalDataIssues.DuplicateTitle, legacyId, title));
                 title = $"{title} ({number})";
                 seen.Add(Matter.Normalize(title));
-                report.Warning("duplicate-title", legacyId);
             }
             if (row.Text("BLOQUEIA_TABELADO") == "S")
             {
                 report.Warning("tariffed-block-dropped", legacyId);
             }
 
-            var payor = Payor(row.Text("ID_CLIENTEPAGADOR"), payors, addressOwners, persons, client, report, legacyId);
+            var payor = Payor(row.Text("ID_CLIENTEPAGADOR"), payors, addressOwners, persons, client, found, legacyId);
             var data = new MatterData(title, row.Text("OBSERVACAO_CADASTRO"), null, openedOn, row.Text("CONFIDENCIAL") == "S", [payor], null);
             var timeBlocked = row.Text("BLOQUEIA_TIMESHEET") == "S";
             var expensesBlocked = row.Text("BLOQUEIA_DESPESA") == "S";
@@ -400,6 +443,11 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
             matter.ApplyLegacyState(closed ? OpenStatus.Closed : OpenStatus.Open, closedOn, timeBlocked, expensesBlocked, active: true);
             migrated[legacyId] = (matter, row.Text("ID_CASO_MAE"));
+            Track(LegalDataIssues.Matter, matter.Id);
+            foreach (var (code, id, value) in found)
+            {
+                Raise(report, LegalDataIssues.Matter, matter.Id, code, id, value);
+            }
         }
 
         // Parents last, once every Matter has its new id.
@@ -417,12 +465,14 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             else
             {
                 matter.SetParent(null);
-                report.Warning("invalid-parent", legacyId);
+                Raise(report, LegalDataIssues.Matter, matter.Id, LegalDataIssues.InvalidParent, legacyId, parent);
             }
         }
     }
 
-    private static PayorData Payor(string? payorId, Dictionary<string, Row> payors, Dictionary<string, string> addressOwners, Dictionary<string, Person> persons, Client client, EntityReport report, string legacyId)
+    private static PayorData Payor(
+        string? payorId, Dictionary<string, Row> payors, Dictionary<string, string> addressOwners, Dictionary<string, Person> persons, Client client,
+        List<(string Code, string LegacyId, string? Value)> found, string legacyId)
     {
         if (payorId is not null && payors.TryGetValue(payorId, out var p) && persons.TryGetValue(p.Text("ID_PESSOA_PAGADOR") ?? "", out var person))
         {
@@ -431,15 +481,25 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             if (address is null)
             {
                 // Rare now that contact addresses move to the payor; say why, and use the payor's main address.
-                report.Warning(contact is not null && addressOwners.TryGetValue(contact, out var owner) && owner != p.Text("ID_PESSOA_PAGADOR")
-                    ? "payor-contact-address-of-other-person"
-                    : "payor-address-not-found", legacyId);
+                found.Add((contact is not null && addressOwners.TryGetValue(contact, out var owner) && owner != p.Text("ID_PESSOA_PAGADOR")
+                    ? LegalDataIssues.PayorContactAddressOfOtherPerson
+                    : LegalDataIssues.PayorAddressNotFound, legacyId, contact));
             }
 
             return new PayorData(person.Id, (address ?? person.Addresses.FirstOrDefault(a => a.Main))?.Id, 100m);
         }
-        report.Warning("payor-fallback-to-client", legacyId);
+        found.Add((LegalDataIssues.PayorFallbackToClient, legacyId, payorId));
         return new PayorData(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, 100m);
+    }
+
+    private void Track(string entity, Guid id) =>
+        (migratedIds.TryGetValue(entity, out var ids) ? ids : migratedIds[entity] = []).Add(id);
+
+    /// <summary>A Data Issue for the Tenant (written after the load) and its code in the shareable report (codes only).</summary>
+    private void Raise(EntityReport report, string entity, Guid recordId, string code, string legacyId, string? legacyValue)
+    {
+        report.Issue(code, legacyId);
+        issues.Add(new DataIssueInput(entity, recordId, code, legacyId, legacyValue));
     }
 
     /// <summary>On first migration only: the legacy close reason and blocks become history entries by "migration".</summary>
