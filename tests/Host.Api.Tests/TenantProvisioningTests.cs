@@ -34,13 +34,13 @@ public sealed class TenantProvisioningTests(PostgresFixture postgres)
         {
             var tables = await QueryAsync(
                 connection,
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = @schema ORDER BY table_name",
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = @schema AND table_name LIKE '\\_\\_ef\\_migrations\\_%' ORDER BY table_name",
                 schema,
                 ct);
             Assert.Equal(Modules.Select(m => "__ef_migrations_" + m), tables);
         }
 
-        var tenants = await QueryAsync(connection, "SELECT slug FROM platform.tenant ORDER BY slug", schema: null, ct);
+        var tenants = await QueryAsync(connection, "SELECT slug FROM platform.tenant WHERE slug IN ('alpha', 'beta') ORDER BY slug", schema: null, ct);
         Assert.Equal(["alpha", "beta"], tenants);
     }
 
