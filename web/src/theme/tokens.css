@@ -1,45 +1,142 @@
 /*
- * PLACEHOLDER THEME. Replace with the juriTIs DS Core export (ADR-0006).
- * Do not tune these by hand: the Figma library is the single source of truth.
- * Token names follow shadcn/ui, so the export can drop in without touching components.
+ * juriTIs DS Core tokens (ADR-0006), taken from the Figma library "juriTIs DS Core", page "tokens",
+ * using the LIVE variable values (the "Docs" frames on that page are older in places, e.g. brand-base).
+ * Do not tune by hand: change the Figma variable, then update this file to match.
+ *
+ * Layer 1 (--ds-*): the DS variables, same names as Figma with "/" turned into "-".
+ * Layer 2: shadcn/ui names mapped onto DS semantic tokens, so components never use primitives.
+ *
+ * Dark theme: juriTIs DS Core has no dark mode yet (its modes are desktop / mobile / accessibility), so the
+ * .dark block below is derived from DS primitives (neutral and primary ramps, support colours) plus a few
+ * in-between surface steps. Every text/background pair is checked against WCAG 2.2 AA by
+ * scripts/check-contrast.mjs (part of `make lint`). Hand it to the designer to adopt as a Figma mode.
  */
 :root {
-  --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.45 0.12 255);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --success: oklch(0.6 0.15 150);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  /* foreground */
+  --ds-foreground-primary: #454d54;
+  --ds-foreground-secondary: #73808c;
+  --ds-foreground-brand: #274059;
+  --ds-foreground-light: #ffffff;
+  --ds-foreground-emphasis: #0646ce;
+  --ds-foreground-danger: #801919;
+  --ds-foreground-warning: #826517;
+  --ds-foreground-success: #287149;
+
+  /* background */
+  --ds-background-primary: #ffffff;
+  --ds-background-secondary: #f9fafa;
+  --ds-background-tertiary: #e3e6e8;
+  --ds-background-quaternary: #73808c;
+  --ds-background-backdrop: #2c3135;
+  --ds-background-brand-base: #274059;
+  --ds-background-brand-tint: #3f678d;
+  --ds-background-brand-shade: #101a23;
+  --ds-background-brand-emphasis: #dce6ef;
+  --ds-background-danger-base: #801919;
+  --ds-background-danger-emphasis: #f7d4d4;
+  --ds-background-warning-base: #826517;
+  --ds-background-warning-emphasis: #f7eed4;
+  --ds-background-success-base: #287149;
+  --ds-background-success-emphasis: #d9f2e4;
+
+  /* border */
+  --ds-border-primary: #abb3ba;
+  --ds-border-secondary: #e3e6e8;
+  --ds-border-brand-base: #274059;
+  --ds-border-brand-emphasis: #b8cde0;
+  --ds-border-focus-visible: #171a1c;
+  --ds-border-danger-base: #801919;
+  --ds-border-warning-base: #826517;
+  --ds-border-success-base: #287149;
+
+  /* size */
+  --ds-radius-xs: 2px;
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 6px;
+  --ds-radius-lg: 8px;
+  --ds-radius-xlg: 12px;
+  --ds-radius-pill: 64px;
+  --ds-border-width-sm: 1px;
+  --ds-border-width-md: 2px;
+  --ds-border-width-lg: 3px;
+
+  /* typography */
+  --ds-font-family-body: "Open Sans Variable", "Open Sans", system-ui, sans-serif;
+
+  /* effects: Elevated/4 and the elevation colour (glass/900 at 14%) */
+  --ds-elevation-color: #2c313524;
+  --ds-elevation-sm: 0 0 2px 0 var(--ds-elevation-color), 0 2px 4px 0 var(--ds-elevation-color);
+
+  /* shadcn/ui mapping */
+  --radius: var(--ds-radius-lg);
+  --background: var(--ds-background-primary);
+  --foreground: var(--ds-foreground-primary);
+  --card: var(--ds-background-primary);
+  --card-foreground: var(--ds-foreground-primary);
+  --primary: var(--ds-background-brand-base);
+  --primary-foreground: var(--ds-foreground-light);
+  --primary-hover: var(--ds-background-brand-tint);
+  --primary-active: var(--ds-background-brand-shade);
+  --secondary: var(--ds-background-brand-emphasis);
+  --secondary-foreground: var(--ds-foreground-brand);
+  --muted: var(--ds-background-secondary);
+  --muted-foreground: var(--ds-foreground-secondary);
+  --accent: var(--ds-background-tertiary);
+  --accent-foreground: var(--ds-foreground-primary);
+  --destructive: var(--ds-background-danger-base);
+  --success: var(--ds-background-success-base);
+  --warning: var(--ds-background-warning-base);
+  --border: var(--ds-border-secondary);
+  --input: var(--ds-border-primary);
+  --ring: var(--ds-border-focus-visible);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.7 0.12 255);
-  --primary-foreground: oklch(0.145 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.7 0.15 150);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  color-scheme: dark;
+
+  /* foreground */
+  --ds-foreground-primary: #e3e6e8; /* neutral/xxx-contrast */
+  --ds-foreground-secondary: #abb3ba; /* neutral/x-contrast */
+  --ds-foreground-brand: #95b3d0; /* primary/x-contrast */
+  --ds-foreground-light: #ffffff;
+  --ds-foreground-emphasis: #8fb0ff;
+  --ds-foreground-danger: #f28b94;
+  --ds-foreground-warning: #e0b44c;
+  --ds-foreground-success: #5cc08a;
+
+  /* background: page = neutral/shade, then lighter steps for raised surfaces */
+  --ds-background-primary: #171a1c; /* neutral/shade */
+  --ds-background-secondary: #1d2124;
+  --ds-background-tertiary: #2c3135; /* glass/900 */
+  --ds-background-quaternary: #73808c;
+  --ds-background-backdrop: #000000;
+  --ds-background-brand-base: #95b3d0; /* primary/x-contrast */
+  --ds-background-brand-tint: #b8cde0;
+  --ds-background-brand-shade: #dce6ef; /* primary/xxx-contrast */
+  --ds-background-brand-emphasis: #22364b;
+  --ds-background-danger-base: #c4303e;
+  --ds-background-danger-emphasis: #4a1c20;
+  --ds-background-warning-base: #e0b44c;
+  --ds-background-warning-emphasis: #3d3215;
+  --ds-background-success-base: #5cc08a;
+  --ds-background-success-emphasis: #173a27;
+
+  /* border */
+  --ds-border-primary: #6b757e;
+  --ds-border-secondary: #2c3135;
+  --ds-border-brand-base: #95b3d0;
+  --ds-border-brand-emphasis: #3f678d; /* primary/tint */
+  --ds-border-focus-visible: #e3e6e8;
+  --ds-border-danger-base: #f28b94;
+  --ds-border-warning-base: #e0b44c;
+  --ds-border-success-base: #5cc08a;
+
+  --ds-elevation-color: #00000066;
+
+  /* shadcn/ui mapping: only what differs from :root */
+  --card: #202427; /* raised surface, one step above the page */
+  --primary-foreground: #101a23; /* primary/shade: dark text on the light brand button */
+  --success: var(--ds-foreground-success);
+  --warning: var(--ds-foreground-warning);
+  --destructive: var(--ds-background-danger-base);
 }
