@@ -27,7 +27,13 @@ internal static class PreloadSummary
                 Console.WriteLine($"           total    {key,-28} {value,5}");
             }
         }
-        Console.WriteLine(report.Ready ? "Ready: no row was left behind." : "Not ready: fix the problems in the source (or decide them) and run again.");
+        Console.WriteLine((report.Ready, dryRun) switch
+        {
+            (true, true) => "Ready: every row can be migrated. Run the Pre-load next.",
+            (true, false) => "Done: every row was migrated.",
+            (false, true) => "Not ready: the rows with problems would be left behind. Fix them in the source (or decide them) and run again.",
+            (false, false) => "Done, except the rows with problems: they were left behind. Fix them in the source (or decide them) and run again; it is safe to repeat.",
+        });
     }
 
     public static object ToJson(PreloadReport report) => report.Entities.OrderBy(e => e.Key, StringComparer.Ordinal).ToDictionary(

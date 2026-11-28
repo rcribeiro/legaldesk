@@ -70,7 +70,23 @@ These must match a count query on the source. The report lists legacy IDs only, 
 
 Practise first on the synthetic data: `make legacy` starts it, and `tests/Migration.Tests` shows a full run.
 
-For a real copy (ADR-0015, or ADR-0025 for Juritis), the person authorized to handle that copy runs it on infrastructure they control:
+### The short way: two steps (local machine)
+
+For a real copy (ADR-0015, or ADR-0025 for Juritis), the person authorized to handle that copy runs it on a machine they control:
+
+1. Run `make preload-check` once. It creates `.env.legacy` (git-ignored) from `.env.legacy.example`. Fill in the legacy Oracle host, port, service, user and password there. Nobody else, and no agent, ever sees this file.
+2. Run `make preload-check` again for the Readiness Scan, then `make preload` for the Pre-load. Both can be repeated.
+
+The script (`scripts/preload.sh`) does the rest:
+- starts the stack and the dev container;
+- runs the tool with the secrets passed only through the environment;
+- explains common Oracle errors in plain words;
+- saves the report in `migration-reports/` (git-ignored);
+- refuses to print a report containing anything that looks like a CPF, CNPJ or e-mail address.
+
+Only the printed summary and the report are shared with engineering and agents.
+
+### The manual way (any environment)
 
 1. **A read-only legacy user:** `SELECT` on `LDESK.CAD_PESSOA`, `CAD_PESSOAENDERECO`, `CAD_CLIENTE`, `CAD_CLIENTEPAGADOR`, `CAD_CASO`, `CAD_CIDADE`, `CAD_ESTADO` and `CAD_PAIS`. The tool never writes to the legacy database.
 2. **The environment.** The legacy connection string is read only from the environment, never from arguments or files:

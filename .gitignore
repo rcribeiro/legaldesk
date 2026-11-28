@@ -23,3 +23,7 @@ web/playwright/.cache/
 .vs/
 .idea/
 .DS_Store
+
+# Migration: legacy connection and reports stay on this machine (ADR-0025)
+.env.legacy
+migration-reports/
