@@ -1,0 +1,112 @@
+using System.Text.Json.Nodes;
+
+namespace LegalDesk.Modules.Legal.Domain;
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ClientStage>))]
+public enum ClientStage
+{
+    Lead,
+    Prospect,
+    Active,
+}
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<OpenStatus>))]
+public enum OpenStatus
+{
+    Open,
+    Closed,
+}
+
+/// <summary>A role of a Person: someone the Tenant represents and bills (glossary: Client, ADR-0024).</summary>
+public sealed class Client
+{
+    private Client()
+    {
+        Code = CreatedBy = UpdatedBy = "";
+        CustomFields = [];
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Sequential per Tenant for new Clients; the legacy code is kept on migration (ADR-0016).</summary>
+    public string Code { get; private set; }
+
+    public Guid PersonId { get; private set; }
+    public Person Person { get; private set; } = null!;
+    public ClientStage Stage { get; private set; }
+    public OpenStatus Status { get; private set; }
+    public DateOnly OpenedOn { get; private set; }
+    public DateOnly? ClosedOn { get; private set; }
+    public bool AcceptsNewMatters { get; private set; }
+    public bool Confidential { get; private set; }
+    public string? Notes { get; private set; }
+
+    /// <summary>Custom Field values by key (jsonb), validated against the published configuration.</summary>
+    public JsonObject CustomFields { get; private set; }
+
+    public string CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string UpdatedBy { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+    public uint Version { get; private set; }
+
+    public static Client Create(string code, Person person, ClientData data, string user, DateTimeOffset now)
+    {
+        var client = new Client
+        {
+            Id = Guid.CreateVersion7(now),
+            Code = code,
+            PersonId = person.Id,
+            Person = person,
+            Status = OpenStatus.Open,
+            CreatedBy = user,
+            CreatedAt = now,
+        };
+        client.Update(data, user, now);
+        return client;
+    }
+
+    public void Update(ClientData data, string user, DateTimeOffset now)
+    {
+        Stage = data.Stage;
+        OpenedOn = data.OpenedOn;
+        AcceptsNewMatters = data.AcceptsNewMatters;
+        Confidential = data.Confidential;
+        Notes = string.IsNullOrWhiteSpace(data.Notes) ? null : data.Notes.Trim();
+        CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    public StatusChange Close(DateOnly closedOn, string reason, string user, DateTimeOffset now)
+    {
+        if (Status == OpenStatus.Closed)
+        {
+            throw new DomainException("already-closed", "The Client is already closed.");
+        }
+
+        Status = OpenStatus.Closed;
+        ClosedOn = closedOn;
+        return StatusChange.For(this, StatusChangeKind.Closed, reason, user, now);
+    }
+
+    public StatusChange Reopen(string reason, string user, DateTimeOffset now)
+    {
+        if (Status == OpenStatus.Open)
+        {
+            throw new DomainException("already-open", "The Client is already open.");
+        }
+
+        Status = OpenStatus.Open;
+        ClosedOn = null;
+        return StatusChange.For(this, StatusChangeKind.Reopened, reason, user, now);
+    }
+}
+
+public sealed record ClientData(
+    ClientStage Stage,
+    DateOnly OpenedOn,
+    bool AcceptsNewMatters,
+    bool Confidential,
+    string? Notes,
+    JsonObject? CustomFields);

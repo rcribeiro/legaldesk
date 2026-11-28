@@ -1,0 +1,136 @@
+namespace LegalDesk.Modules.Legal.Domain;
+
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PersonKind>))]
+public enum PersonKind
+{
+    Individual,
+    Company,
+    Foreign,
+}
+
+/// <summary>
+/// One real individual, company or foreign entity known to the Tenant (glossary: Person, ADR-0024). Clients and Payors
+/// are roles of a Person; editing the identity here changes it for every role.
+/// </summary>
+public sealed class Person
+{
+    private readonly List<Address> _addresses = [];
+
+    private Person()
+    {
+        Name = CreatedBy = UpdatedBy = "";
+    }
+
+    public Guid Id { get; private set; }
+    public PersonKind Kind { get; private set; }
+    public string Name { get; private set; }
+    public string? TradeName { get; private set; }
+
+    /// <summary>CPF or CNPJ without punctuation (null for Foreign); unique per Tenant.</summary>
+    public string? TaxId { get; private set; }
+
+    public string? StateRegistration { get; private set; }
+    public string? MunicipalRegistration { get; private set; }
+    public string? Email { get; private set; }
+    public string? Phone { get; private set; }
+    public IReadOnlyList<Address> Addresses => _addresses;
+    public string CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string UpdatedBy { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// <summary>Optimistic concurrency (PostgreSQL xmin).</summary>
+    public uint Version { get; private set; }
+
+    public static Person Create(PersonData data, string user, DateTimeOffset now)
+    {
+        var person = new Person { Id = Guid.CreateVersion7(now), CreatedBy = user, CreatedAt = now };
+        person.Update(data, user, now);
+        return person;
+    }
+
+    /// <summary>Applies already-validated data (see PersonValidator).</summary>
+    public void Update(PersonData data, string user, DateTimeOffset now)
+    {
+        Kind = data.Kind;
+        Name = data.Name.Trim();
+        TradeName = Blank(data.TradeName);
+        TaxId = data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId) ? null : Domain.TaxId.Normalize(data.TaxId);
+        StateRegistration = Blank(data.StateRegistration);
+        MunicipalRegistration = Blank(data.MunicipalRegistration);
+        Email = Blank(data.Email);
+        Phone = Blank(data.Phone);
+
+        // Addresses keep their identity when the caller sends their id (a Payor may point at one).
+        var incoming = data.Addresses ?? [];
+        _addresses.RemoveAll(a => incoming.All(i => i.Id != a.Id));
+        foreach (var input in incoming)
+        {
+            var existing = input.Id is { } id ? _addresses.FirstOrDefault(a => a.Id == id) : null;
+            if (existing is null)
+            {
+                existing = new Address(Guid.CreateVersion7(now));
+                _addresses.Add(existing);
+            }
+            existing.Set(input);
+        }
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+/// <summary>A Person's postal address. Exactly one is main when there are any.</summary>
+public sealed class Address(Guid id)
+{
+    public Guid Id { get; private set; } = id;
+    public string Street { get; private set; } = "";
+    public string? Number { get; private set; }
+    public string? Complement { get; private set; }
+    public string? District { get; private set; }
+    public string? PostalCode { get; private set; }
+    public string? City { get; private set; }
+    public string? State { get; private set; }
+
+    /// <summary>ISO 3166-1 alpha-2, e.g. BR.</summary>
+    public string Country { get; private set; } = "BR";
+
+    public bool Main { get; private set; }
+
+    internal void Set(AddressData data)
+    {
+        Street = data.Street.Trim();
+        Number = data.Number?.Trim();
+        Complement = data.Complement?.Trim();
+        District = data.District?.Trim();
+        PostalCode = data.PostalCode is null ? null : new string(data.PostalCode.Where(char.IsAsciiLetterOrDigit).ToArray());
+        City = data.City?.Trim();
+        State = data.State?.Trim().ToUpperInvariant();
+        Country = string.IsNullOrWhiteSpace(data.Country) ? "BR" : data.Country.Trim().ToUpperInvariant();
+        Main = data.Main;
+    }
+}
+
+public sealed record PersonData(
+    PersonKind Kind,
+    string Name,
+    string? TradeName = null,
+    string? TaxId = null,
+    string? StateRegistration = null,
+    string? MunicipalRegistration = null,
+    string? Email = null,
+    string? Phone = null,
+    IReadOnlyList<AddressData>? Addresses = null);
+
+public sealed record AddressData(
+    string Street,
+    string? Number = null,
+    string? Complement = null,
+    string? District = null,
+    string? PostalCode = null,
+    string? City = null,
+    string? State = null,
+    string? Country = "BR",
+    bool Main = false,
+    Guid? Id = null);

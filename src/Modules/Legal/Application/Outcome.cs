@@ -1,0 +1,14 @@
+namespace LegalDesk.Modules.Legal.Application;
+
+/// <summary>A problem with what the User sent, located by field path (<c>person.taxId</c>, <c>custom.courtRegion</c>).</summary>
+public sealed record FieldProblem(string Path, string Code, string Message);
+
+/// <summary>The result of a command: a value, problems (422), not found (404) or a stale version (409).</summary>
+public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, bool NotFound = false, bool Stale = false)
+{
+    public static Outcome<T> Ok(T value) => new(value, []);
+    public static Outcome<T> Invalid(IReadOnlyList<FieldProblem> problems) => new(default, problems);
+    public static Outcome<T> Invalid(string path, string code, string message) => new(default, [new(path, code, message)]);
+    public static Outcome<T> Missing() => new(default, [], NotFound: true);
+    public static Outcome<T> Conflict() => new(default, [], Stale: true);
+}
