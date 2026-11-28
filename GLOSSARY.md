@@ -134,6 +134,14 @@ _Avoid_: Customer (except in commercial/contract language), license, escritório
 A person or company that a **Tenant** represents and bills (Cliente).
 _Avoid_: Customer
 
+**Person** (pt-BR: Pessoa):
+One real individual, company or foreign entity known to a **Tenant**, holding its identity (name, CPF/CNPJ, registrations, contacts, addresses). **Clients** and **Payors** are roles of a Person (ADR-0024).
+_Avoid_: Party (that is a role in a **Dossier**), contact (also a role), entity, CAD_PESSOA
+
+**Payor** (pt-BR: Pagador):
+A **Person** who pays a share of a **Matter**'s invoices, at a billing address; a Matter's Payors' shares add up to 100% (ADR-0024).
+_Avoid_: Payer (in UI text; North American legal billing says payor), cliente pagador, somente pagador
+
 **User**:
 A person who signs in to the platform on behalf of a **Tenant**, typically a lawyer or staff member.
 _Avoid_: Account, login, profissional (a professional need not be a User)
