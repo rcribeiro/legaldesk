@@ -21,13 +21,16 @@ public static class LegalModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<LegalClock>();
         services.AddSingleton<IConfigurableEntity, ClientEntity>();
+        services.AddSingleton<IConfigurableEntity, MatterEntity>();
         services.AddScoped<ClientService>();
+        services.AddScoped<MatterService>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapLegalEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ClientEndpoints.Map(endpoints);
+        MatterEndpoints.Map(endpoints);
         return endpoints;
     }
 }

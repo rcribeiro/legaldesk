@@ -20,7 +20,7 @@ public sealed class ConfigurationApiTests(PostgresFixture postgres)
                 new LayoutSection("main", new(label, "Details", "Datos"),
                 [
                     new LayoutField("title"),
-                    new LayoutField("custom.courtRegion", VisibleWhen: visibleWhen, RequiredWhen: "matter.claimValue > 500000.0"),
+                    new LayoutField("custom.courtRegion", VisibleWhen: visibleWhen, RequiredWhen: "matter.client.stage == 'Active'"),
                 ]),
             ]),
         ]);

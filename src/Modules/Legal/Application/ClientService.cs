@@ -144,6 +144,12 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
 
         var on = closedOn ?? clock.Today;
         var problems = ValidateDates(client.OpenedOn, on);
+        var openMatters = await db.Matters.CountAsync(m => m.ClientId == id && m.Status == OpenStatus.Open, ct);
+        if (openMatters > 0)
+        {
+            problems.Add(new("status", "open-matters", $"The Client still has {openMatters} open Matter(s); close them first."));
+        }
+
         if (problems.Count > 0)
         {
             return Outcome<Client>.Invalid(problems);

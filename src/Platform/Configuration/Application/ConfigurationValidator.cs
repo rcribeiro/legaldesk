@@ -10,7 +10,20 @@ namespace LegalDesk.Platform.Configuration.Application;
 /// </summary>
 internal sealed partial class ConfigurationValidator(IEnumerable<IConfigurableEntity> entities, IExpressionEngine expressions)
 {
-    private readonly Dictionary<string, IConfigurableEntity> _entities = entities.ToDictionary(e => e.Name, StringComparer.Ordinal);
+    private readonly Dictionary<string, IConfigurableEntity> _entities = Unique(entities);
+
+    private static Dictionary<string, IConfigurableEntity> Unique(IEnumerable<IConfigurableEntity> entities)
+    {
+        var byName = new Dictionary<string, IConfigurableEntity>(StringComparer.Ordinal);
+        foreach (var entity in entities)
+        {
+            if (!byName.TryAdd(entity.Name, entity))
+            {
+                throw new InvalidOperationException($"Two modules register the configurable entity '{entity.Name}'; names must be unique.");
+            }
+        }
+        return byName;
+    }
 
     public IReadOnlyList<ConfigurationProblem> Validate(ConfigurationDocument document)
     {

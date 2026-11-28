@@ -32,3 +32,29 @@ internal sealed class ClientEntity : IConfigurableEntity
         new("notes", ExpressionType.Text),
     ];
 }
+
+/// <summary>Matter as a configurable entity (<c>matter.title</c>, <c>matter.client.stage</c>).</summary>
+internal sealed class MatterEntity : IConfigurableEntity
+{
+    public const string EntityName = "matter";
+
+    public string Name => EntityName;
+
+    public LocalizedText Label { get; } = new("Caso", "Matter", "Asunto");
+
+    public IReadOnlyList<ExpressionField> StandardFields { get; } =
+    [
+        new("number", ExpressionType.Text),
+        new("title", ExpressionType.Text),
+        new("description", ExpressionType.Text),
+        new("status", ExpressionType.Text),
+        new("openedOn", ExpressionType.Date),
+        new("closedOn", ExpressionType.Date),
+        new("confidential", ExpressionType.Boolean),
+        ExpressionField.Record("client",
+            new ExpressionField("code", ExpressionType.Text),
+            new ExpressionField("name", ExpressionType.Text),
+            new ExpressionField("kind", ExpressionType.Text),
+            new ExpressionField("stage", ExpressionType.Text)),
+    ];
+}
