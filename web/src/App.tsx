@@ -1,9 +1,10 @@
-import { LogIn, LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Icon } from "@/components/ui/icon";
+import { ThemeToggle } from "@/theme/theme-toggle";
 import { useApi } from "@/useApi";
 
 type Health = { status: string };
@@ -25,7 +26,7 @@ export default function App() {
           </CardHeader>
           <CardContent>
             <Button className="w-full" onClick={() => void auth.signinRedirect()}>
-              <LogIn /> Entrar
+              <Icon name="login" /> Entrar
             </Button>
           </CardContent>
         </Card>
@@ -44,9 +45,12 @@ function Home({ onSignOut }: { onSignOut: () => void }) {
     <div className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 p-6">
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">LegalDesk 2027</h1>
-        <Button variant="outline" size="sm" onClick={onSignOut}>
-          <LogOut /> Sair
-        </Button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <Button variant="outline" size="sm" onClick={onSignOut}>
+            <Icon name="logout" size="sm" /> Sair
+          </Button>
+        </div>
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -77,5 +81,10 @@ function Home({ onSignOut }: { onSignOut: () => void }) {
 }
 
 function Centered({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-svh items-center justify-center p-6">{children}</div>;
+  return (
+    <div className="relative flex min-h-svh items-center justify-center p-6">
+      <ThemeToggle className="absolute top-6 right-6" />
+      {children}
+    </div>
+  );
 }
