@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env.legacy)",
+      "Edit(./.env.legacy)",
+      "Bash(cat .env.legacy*)",
+      "Bash(*.env.legacy)"
+    ]
+  }
+}

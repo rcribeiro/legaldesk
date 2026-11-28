@@ -80,6 +80,12 @@ e2e: web/node_modules ## Run Playwright end-to-end tests against the running sta
 legacy: $(ENV_FILE) ## Start the legacy Oracle (SYNTHETIC LegalDesk 12 data, for the migration tool) on localhost:1521
 	$(COMPOSE) --profile legacy up -d --wait legacy-oracle
 
+preload-check: $(ENV_FILE) ## Readiness Scan of the legacy copy in .env.legacy (dry run: reads, checks, migrates nothing)
+	@bash scripts/preload.sh check
+
+preload: $(ENV_FILE) ## Pre-load the legacy copy in .env.legacy into the local Tenant (re-runnable)
+	@bash scripts/preload.sh load
+
 reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 	$(COMPOSE) down -v --remove-orphans
 	$(MAKE) up seed
