@@ -98,6 +98,10 @@ services:
     command: ["dotnet", "watch", "run", "--project", "src/Host.Api", "--non-interactive", "--no-launch-profile"]
     environment: &app-env
       Database__MigrateOnStartup: "true"
+      Storage__ServiceUrl: http://seaweedfs:8333
+      Storage__Bucket: ${S3_BUCKET}
+      Storage__AccessKey: ${S3_ACCESS_KEY}
+      Storage__SecretKey: ${S3_SECRET_KEY}
       HOME: /tmp
       DOTNET_CLI_HOME: /tmp
       NUGET_PACKAGES: ${PWD}/.cache/nuget

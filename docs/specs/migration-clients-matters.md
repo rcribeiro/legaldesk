@@ -77,6 +77,8 @@ For a real copy (ADR-0015, or ADR-0025 for Juritis), the person authorized to ha
 1. Run `make preload-check` once. It creates `.env.legacy` (git-ignored) from `.env.legacy.example`. Fill in the legacy Oracle host, port, service, user and password there. Nobody else, and no agent, ever sees this file.
 2. Run `make preload-check` again for the Readiness Scan, then `make preload` for the Pre-load. Both can be repeated.
 
+**Before any mapping, the Legacy Archive (ADR-0029) copies every table, row and column** of every schema the login can read (or only those in `LEGACY_ARCHIVE_SCHEMAS`) into the Tenant's `legacy_archive_row`; BLOBs go to object storage. The dry run lists and counts the tables without copying. The summary shows the volume, the ten largest tables and how many columns are mapped; the report lists, per table, the mapped and the archived-only columns.
+
 The script (`scripts/preload.sh`) does the rest:
 - starts the stack and the dev container;
 - runs the tool with the secrets passed only through the environment;

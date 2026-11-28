@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Object storage for Tenant files: S3, or SeaweedFS locally (ADR-0012). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Storage</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Storage</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Storage.Contracts/Storage.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
+  </ItemGroup>
+</Project>

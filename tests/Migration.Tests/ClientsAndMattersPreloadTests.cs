@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 [assembly: AssemblyFixture(typeof(DatabaseFixture))]
 [assembly: AssemblyFixture(typeof(LegacyOracleFixture))]
+[assembly: AssemblyFixture(typeof(StorageFixture))]
 
 namespace LegalDesk.Migration.Tests;
 
@@ -17,7 +18,7 @@ namespace LegalDesk.Migration.Tests;
 /// The Pre-load of Persons, Clients, Matters and Payors from the synthetic LegalDesk 12 database, into PostgreSQL or Oracle
 /// (docs/specs/migration-clients-matters.md). Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
 /// </summary>
-public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy)
+public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
     public async Task Pre_load_follows_the_mapping_spec_and_can_run_again()
@@ -28,7 +29,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         {
             ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
             ["Database:Provider"] = database.Provider.ToString(),
-        }).Build();
+        }.Concat(storage.Settings)).Build();
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var dryRun = await PreloadRunner.RunAsync(services, "preload_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);

@@ -6,6 +6,8 @@ using LegalDesk.Modules.TimeExpense;
 using LegalDesk.Platform.Audit;
 using LegalDesk.Platform.Automation;
 using LegalDesk.Platform.Configuration;
+using LegalDesk.Platform.Migration;
+using LegalDesk.Platform.Storage;
 using LegalDesk.Platform.Tenancy;
 
 namespace LegalDesk.Host.Api;
@@ -19,6 +21,8 @@ public static class ModuleRegistration
             .AddConfigurationModule()
             .AddAutomationModule()
             .AddAuditModule()
+            .AddStorageModule(configuration)
+            .AddMigrationModule()
             .AddLegalModule()
             .AddTimeExpenseModule()
             .AddBillingModule()

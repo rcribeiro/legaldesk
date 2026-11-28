@@ -19,7 +19,8 @@ public static class PreloadRunner
     }
 
     public static async Task<PreloadReport> RunAsync(
-        IServiceProvider services, string tenant, string tenantName, string legacyConnection, string legacySchema, bool dryRun, CancellationToken cancellationToken)
+        IServiceProvider services, string tenant, string tenantName, string legacyConnection, string legacySchema, bool dryRun, CancellationToken cancellationToken,
+        IReadOnlyCollection<string>? archiveSchemas = null)
     {
         await using (var scope = services.CreateAsyncScope())
         {
@@ -30,10 +31,22 @@ public static class PreloadRunner
         var source = new OracleLegacySource(legacyConnection, legacySchema);
         await using (var scope = services.CreateTenantScope(tenant))
         {
-            foreach (var step in scope.ServiceProvider.GetServices<IPreloadStep>().OrderBy(s => s.Order))
+            var steps = scope.ServiceProvider.GetServices<IPreloadStep>().OrderBy(s => s.Order).ToList();
+            foreach (var step in steps)
             {
                 Console.WriteLine($"{(dryRun ? "Checking" : "Loading")} {step.Name}…");
-                await step.RunAsync(new PreloadContext(source, dryRun, report), cancellationToken);
+                await step.RunAsync(new PreloadContext(source, dryRun, report, archiveSchemas, Console.WriteLine), cancellationToken);
+            }
+
+            // Coverage (ADR-0029): which legacy columns some step maps; every other column is archived only.
+            foreach (var table in steps.SelectMany(s => s.MappedColumns)
+                .Select(c => $"{source.Schema}.{c}".ToUpperInvariant())
+                .GroupBy(c => c[..c.LastIndexOf('.')], StringComparer.Ordinal))
+            {
+                if (report.LegacyTables.TryGetValue(table.Key, out var stats))
+                {
+                    stats.MappedColumns = table.Select(c => c[(c.LastIndexOf('.') + 1)..]).Intersect(stats.Columns, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+                }
             }
         }
         return report;

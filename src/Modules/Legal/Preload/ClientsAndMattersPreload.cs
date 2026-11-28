@@ -22,6 +22,23 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
 
     public int Order => 100;
 
+    /// <summary>Every LegalDesk 12 column this step reads (docs/specs/migration-clients-matters.md); the rest is archived only.</summary>
+    public IReadOnlyCollection<string> MappedColumns { get; } =
+    [
+        .. Columns("CAD_PESSOA", "ID_PESSOA", "TIPO", "ESTRANGEIRO", "NOME", "NOME_FANTASIA", "CNPJCPF", "INSCRICAO_ESTADUAL", "INSCRICAO_MUNICIPAL", "EMAIL", "TELEFONE"),
+        .. Columns("CAD_PESSOAENDERECO", "ID_PESSOAENDERECO", "ID_PESSOA", "LOGRADOURO", "NUMERO", "COMPLEMENTO", "BAIRRO", "CEP", "ENDERECO_INTERNACIONAL", "ID_CIDADE", "ID_ESTADO", "ID_PAIS"),
+        .. Columns("CAD_CIDADE", "ID_CIDADE", "NOME"),
+        .. Columns("CAD_ESTADO", "ID_ESTADO", "SIGLA"),
+        .. Columns("CAD_PAIS", "ID_PAIS", "SIGLA"),
+        .. Columns("CAD_CLIENTE", "ID_CLIENTE", "ID_PESSOA", "CODIGO", "LOJA", "TIPO_CLIENTE", "SITUACAO", "NOVOS_CASOS", "CONFIDENCIAL", "OBSERVACAO_CAD",
+            "ID_PESSOAENDERECO_PRINCIPAL", "DATA_ABERTURA", "DATA_ENCERRAMENTO"),
+        .. Columns("CAD_CLIENTEPAGADOR", "ID_CLIENTEPAGADOR", "ID_CLIENTE", "ID_PESSOA_PAGADOR", "ID_PESSOAEND_CONTATO"),
+        .. Columns("CAD_CASO", "ID_CASO", "ID_CLIENTE", "CODIGO", "ASSUNTO", "OBSERVACAO_CADASTRO", "ID_CASO_MAE", "SITUACAO_JURIDICA", "MOTIVO_ENCERRAMENTO",
+            "BLOQUEIA_TIMESHEET", "BLOQUEIA_DESPESA", "BLOQUEIA_TABELADO", "CONFIDENCIAL", "ID_CLIENTEPAGADOR", "DATA_ABERTURA", "DATA_ENCERRAMENTO"),
+    ];
+
+    private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
+
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var s = context.Source.Schema;

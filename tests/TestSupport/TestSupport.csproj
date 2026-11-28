@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Shared test infrastructure: the target database (PostgreSQL or Oracle) and the synthetic legacy Oracle. -->
+  <!-- Shared test infrastructure: the target database (PostgreSQL or Oracle), the synthetic legacy Oracle and object storage. -->
   <PropertyGroup>
     <AssemblyName>LegalDesk.TestSupport</AssemblyName>
     <RootNamespace>LegalDesk.TestSupport</RootNamespace>
@@ -17,5 +17,6 @@
     <PackageReference Include="xunit.v3.extensibility.core" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.Oracle" />
+    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
 </Project>

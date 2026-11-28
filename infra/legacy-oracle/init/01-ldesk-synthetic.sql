@@ -194,3 +194,23 @@ INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, codigo)
 INSERT INTO ldesk.cad_cliente (id_cliente, id_pessoa, codigo, tipo_cliente, situacao, data_abertura, id_profissional_resp, id_moeda, id_idiomarelatorio, id_idiomacarta)
   VALUES ('c-semdoc', 'p-semdoc', '105', 'E', 'A', TIMESTAMP '2025-05-05 00:00:00 -03:00', 'prof-2', 'BRL', 'pt', 'pt');
 COMMIT;
+
+-- A second legacy schema, shaped like SISJURI v11's (ADR-0029: the Legacy Archive copies every schema the login can read),
+-- with the cases an archive must keep exactly: a table without a primary key holding identical rows, a 38-digit number,
+-- dates and timestamps with and without time zone, a RAW key, a CLOB and a BLOB.
+CREATE USER ssjr IDENTIFIED BY "local-dev-only" QUOTA UNLIMITED ON users;
+GRANT CREATE SESSION, CREATE TABLE TO ssjr;
+CREATE TABLE ssjr.fat_parametro (
+  id RAW(16) NOT NULL PRIMARY KEY, nome VARCHAR2(100) NOT NULL, valor_grande NUMBER(38), percentual NUMBER(9,6),
+  vigencia DATE, atualizado TIMESTAMP(6) WITH TIME ZONE, criado TIMESTAMP(9), observacao CLOB, anexo BLOB);
+CREATE TABLE ssjr.log_sem_chave (evento VARCHAR2(50), quando DATE);
+INSERT INTO ssjr.fat_parametro VALUES (HEXTORAW('0A0B0C0D0E0F10111213141516171819'), 'ARREDONDAMENTO', 12345678901234567890123456789012345678,
+  4.650000, DATE '2026-01-31', TIMESTAMP '2026-11-28 10:15:30.123456 -03:00', TIMESTAMP '2026-11-28 10:15:30.123456789',
+  'Texto longo fictício', HEXTORAW('00FF10203040'));
+INSERT INTO ssjr.fat_parametro (id, nome) VALUES (HEXTORAW('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'), 'VAZIO');
+INSERT INTO ssjr.log_sem_chave VALUES ('sync', DATE '2026-11-01');
+INSERT INTO ssjr.log_sem_chave VALUES ('sync', DATE '2026-11-01');
+INSERT INTO ssjr.log_sem_chave VALUES ('carga', NULL);
+GRANT SELECT ON ssjr.fat_parametro TO ldesk;
+GRANT SELECT ON ssjr.log_sem_chave TO ldesk;
+COMMIT;

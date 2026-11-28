@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Files of the current Tenant in object storage (S3 or compatible, ADR-0012). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Storage.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Storage.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>
