@@ -41,6 +41,21 @@ if [[ -z "$container" ]]; then
 fi
 services_host=$(docker exec "$container" printenv LEGALDESK_SERVICES_HOST 2>/dev/null || true)
 
+# Short Windows/intranet names (e.g. SERVER-01) often resolve on this machine but not inside the container, which uses
+# Docker's DNS. Then use the full name this machine resolves (or its address).
+legacy_host="$LEGACY_DB_HOST"
+if ! docker exec "$container" getent hosts "$legacy_host" >/dev/null 2>&1; then
+  read -r host_ip host_fqdn _ < <(getent hosts "$legacy_host" || true)
+  if [[ -n "${host_fqdn:-}" ]] && docker exec "$container" getent hosts "$host_fqdn" >/dev/null 2>&1; then
+    legacy_host="$host_fqdn"
+  elif [[ -n "${host_ip:-}" ]]; then
+    legacy_host="$host_ip"
+  fi
+  if [[ "$legacy_host" != "$LEGACY_DB_HOST" ]]; then
+    echo "Using $legacy_host for $LEGACY_DB_HOST (the dev container cannot resolve the short name)."
+  fi
+fi
+
 mkdir -p migration-reports
 report="migration-reports/$( [[ $mode == check ]] && echo readiness || echo preload )-$(date +%Y%m%d-%H%M%S).json"
 flags=(); [[ $mode == check ]] && flags+=(--dry-run)
@@ -53,7 +68,7 @@ pg_password=$(grep -E '^POSTGRES_PASSWORD=' .env.local | cut -d= -f2-)
 echo "Reading the legacy database ($( [[ $mode == check ]] && echo 'dry run: nothing is migrated' || echo 'Pre-load' ))…"
 # Secrets go to the container through the environment, never on a command line or in a file inside the repo.
 docker exec -u ubuntu -w "$PWD" \
-  -e LEGACY_CONNECTION="User Id=${LEGACY_DB_USER};Password=${LEGACY_DB_PASSWORD};Data Source=${LEGACY_DB_HOST}:${LEGACY_DB_PORT:-1521}/${LEGACY_DB_SERVICE}" \
+  -e LEGACY_CONNECTION="User Id=${LEGACY_DB_USER};Password=${LEGACY_DB_PASSWORD};Data Source=${legacy_host}:${LEGACY_DB_PORT:-1521}/${LEGACY_DB_SERVICE}" \
   -e Logging__LogLevel__Default=Error \
   -e ConnectionStrings__LegalDesk="Host=${services_host:-host.docker.internal};Database=legaldesk;Username=${pg_user};Password=${pg_password}" \
   "$container" bash -c 'dotnet run --project src/Host.Migration -v q -- preload --tenant "$0" --name "$1" --legacy-schema "$2" --report "$3" "${@:4}" 2>&1 | grep -v -E "^   at |^--- End of stack|^https://docs.oracle"' \
@@ -65,7 +80,7 @@ if [[ ! -s "$report" ]]; then
     echo "→ Oracle refused the login: check LEGACY_DB_USER and LEGACY_DB_PASSWORD in .env.legacy."
   elif grep -qE "ORA-12514|ORA-12505|ORA-12504" "$log"; then
     echo "→ Oracle is reachable but does not know that service: check LEGACY_DB_SERVICE in .env.legacy."
-  elif grep -qE "ORA-12541|ORA-12543|ORA-12170|ORA-50000|ORA-12545|ORA-50201|TNS" "$log"; then
+  elif grep -qE "ORA-12541|ORA-12543|ORA-12170|ORA-50000|ORA-12545|ORA-50201|ORA-12154|TNS" "$log"; then
     echo "→ This machine cannot reach the database: check LEGACY_DB_HOST, LEGACY_DB_PORT and LEGACY_DB_SERVICE, and the VPN if the copy is on another network."
   elif grep -qE "ORA-00942" "$log"; then
     echo "→ The login works but cannot see the LegalDesk 12 tables: check LEGACY_SCHEMA, or grant SELECT on them to that user."
