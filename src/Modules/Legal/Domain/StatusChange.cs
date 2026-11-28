@@ -35,9 +35,9 @@ public sealed class StatusChange
     internal static StatusChange For(Client client, StatusChangeKind kind, string reason, string user, DateTimeOffset now) =>
         New("client", client.Id, kind, reason, user, now);
 
-    internal static StatusChange New(string entityType, Guid entityId, StatusChangeKind kind, string reason, string user, DateTimeOffset now)
+    internal static StatusChange New(string entityType, Guid entityId, StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired = true)
     {
-        if (string.IsNullOrWhiteSpace(reason))
+        if (reasonRequired && string.IsNullOrWhiteSpace(reason))
         {
             throw new DomainException("reason-required", "A reason is required.");
         }
@@ -48,7 +48,7 @@ public sealed class StatusChange
             EntityType = entityType,
             EntityId = entityId,
             Kind = kind,
-            Reason = reason.Trim(),
+            Reason = reason?.Trim() ?? "",
             ChangedBy = user,
             ChangedAt = now,
         };

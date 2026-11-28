@@ -14,6 +14,7 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
 {
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Client> Clients => Set<Client>();
+    public DbSet<Matter> Matters => Set<Matter>();
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -64,6 +65,35 @@ public sealed class LegalDbContext(DbContextOptions<LegalDbContext> options) : D
             v => v.ToJsonString(null),
             s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
+
+        var matter = modelBuilder.Entity<Matter>();
+        matter.ToTable("matter");
+        matter.HasOne(m => m.Client).WithMany().HasForeignKey(m => m.ClientId).OnDelete(DeleteBehavior.Restrict);
+        matter.HasOne<Matter>().WithMany().HasForeignKey(m => m.ParentMatterId).OnDelete(DeleteBehavior.Restrict);
+        matter.Property(m => m.Number).HasMaxLength(50);
+        matter.Property(m => m.Title).HasMaxLength(200);
+        matter.Property(m => m.NormalizedTitle).HasMaxLength(200);
+        matter.Property(m => m.Description).HasMaxLength(10_000);
+        matter.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
+        matter.Property(m => m.CreatedBy).HasMaxLength(200);
+        matter.Property(m => m.UpdatedBy).HasMaxLength(200);
+        matter.Property(m => m.Version).IsRowVersion();
+        matter.HasIndex(m => new { m.ClientId, m.Number }).IsUnique();
+        matter.HasIndex(m => new { m.ClientId, m.NormalizedTitle }).IsUnique();
+        matter.Property(m => m.CustomFields).HasColumnType("jsonb").HasConversion(
+            v => v.ToJsonString(null),
+            s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
+            new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
+        matter.OwnsMany(m => m.Payors, payor =>
+        {
+            payor.ToTable("matter_payor");
+            payor.WithOwner().HasForeignKey("MatterId");
+            payor.HasKey(p => p.Id);
+            payor.Property(p => p.Id).ValueGeneratedNever();
+            payor.Property(p => p.Share).HasPrecision(5, 2);
+            payor.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+        matter.Navigation(m => m.Payors).HasField("_payors");
 
         var change = modelBuilder.Entity<StatusChange>();
         change.ToTable("status_change");

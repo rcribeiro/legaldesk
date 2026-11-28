@@ -116,6 +116,122 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.ToTable("client", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateOnly?>("ClosedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("closed_on");
+
+                    b.Property<bool>("Confidential")
+                        .HasColumnType("boolean")
+                        .HasColumnName("confidential");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CustomFields")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("custom_fields");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(10000)
+                        .HasColumnType("character varying(10000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("ExpensesBlocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("expenses_blocked");
+
+                    b.Property<string>("NormalizedTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("normalized_title");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("number");
+
+                    b.Property<DateOnly>("OpenedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("opened_on");
+
+                    b.Property<Guid?>("ParentMatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_matter_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<bool>("TimeEntriesBlocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("time_entries_blocked");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_matter");
+
+                    b.HasIndex("ParentMatterId")
+                        .HasDatabaseName("ix_matter_parent_matter_id");
+
+                    b.HasIndex("ClientId", "NormalizedTitle")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_client_id_normalized_title");
+
+                    b.HasIndex("ClientId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_client_id_number");
+
+                    b.ToTable("matter", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -277,6 +393,72 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasConstraintName("fk_client_person_person_id");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matter_client_client_id");
+
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                        .WithMany()
+                        .HasForeignKey("ParentMatterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_matter_matter_parent_matter_id");
+
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.MatterPayor", "Payors", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid?>("AddressId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("address_id");
+
+                            b1.Property<Guid>("MatterId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("matter_id");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<decimal>("Share")
+                                .HasPrecision(5, 2)
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("share");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_matter_payor");
+
+                            b1.HasIndex("MatterId")
+                                .HasDatabaseName("ix_matter_payor_matter_id");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_matter_payor_person_id");
+
+                            b1.ToTable("matter_payor", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("MatterId")
+                                .HasConstraintName("fk_matter_payor_matter_matter_id");
+
+                            b1.HasOne("LegalDesk.Modules.Legal.Domain.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_matter_payor_person_person_id");
+                        });
+
+                    b.Navigation("Client");
+
+                    b.Navigation("Payors");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>

@@ -1,0 +1,172 @@
+using System.Text.Json.Nodes;
+
+namespace LegalDesk.Modules.Legal.Domain;
+
+/// <summary>
+/// A unit of work and billing for a Client (glossary: Matter, ADR-0024). Dossiers (legal records) belong to a Matter
+/// and arrive with the legal-work slice.
+/// </summary>
+public sealed class Matter
+{
+    private readonly List<MatterPayor> _payors = [];
+
+    private Matter()
+    {
+        Number = Title = NormalizedTitle = CreatedBy = UpdatedBy = "";
+        CustomFields = [];
+    }
+
+    public Guid Id { get; private set; }
+    public Guid ClientId { get; private set; }
+    public Client Client { get; private set; } = null!;
+
+    /// <summary>Sequential per Client; the legacy number is kept on migration (ADR-0016).</summary>
+    public string Number { get; private set; }
+
+    public string Title { get; private set; }
+
+    /// <summary>Title in lower case with single spaces: unique per Client.</summary>
+    public string NormalizedTitle { get; private set; }
+
+    public string? Description { get; private set; }
+    public Guid? ParentMatterId { get; private set; }
+    public OpenStatus Status { get; private set; }
+    public DateOnly OpenedOn { get; private set; }
+    public DateOnly? ClosedOn { get; private set; }
+    public bool TimeEntriesBlocked { get; private set; }
+    public bool ExpensesBlocked { get; private set; }
+
+    /// <summary>Inactive Matters are hidden from pickers; nothing else changes.</summary>
+    public bool Active { get; private set; }
+
+    public bool Confidential { get; private set; }
+    public IReadOnlyList<MatterPayor> Payors => _payors;
+    public JsonObject CustomFields { get; private set; }
+    public string CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string UpdatedBy { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+    public uint Version { get; private set; }
+
+    public static string Normalize(string title) => string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
+    public static Matter Create(Client client, string number, MatterData data, string user, DateTimeOffset now)
+    {
+        var matter = new Matter
+        {
+            Id = Guid.CreateVersion7(now),
+            ClientId = client.Id,
+            Client = client,
+            Number = number,
+            Status = OpenStatus.Open,
+            Active = true,
+            CreatedBy = user,
+            CreatedAt = now,
+        };
+        matter.Update(data, user, now);
+        return matter;
+    }
+
+    /// <summary>Applies already-validated data (see MatterService).</summary>
+    public void Update(MatterData data, string user, DateTimeOffset now)
+    {
+        Title = string.Join(' ', data.Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        NormalizedTitle = Normalize(data.Title);
+        Description = string.IsNullOrWhiteSpace(data.Description) ? null : data.Description.Trim();
+        ParentMatterId = data.ParentMatterId;
+        OpenedOn = data.OpenedOn;
+        Confidential = data.Confidential;
+        CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
+        _payors.Clear();
+        _payors.AddRange(data.Payors.Select(p => new MatterPayor(Guid.CreateVersion7(now), p.PersonId, p.AddressId, p.Share)));
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    public StatusChange Close(DateOnly closedOn, string reason, string user, DateTimeOffset now)
+    {
+        if (Status == OpenStatus.Closed)
+        {
+            throw new DomainException("already-closed", "The Matter is already closed.");
+        }
+
+        var change = Record(StatusChangeKind.Closed, reason, user, now, reasonRequired: true);
+        Status = OpenStatus.Closed;
+        ClosedOn = closedOn;
+        return change;
+    }
+
+    public StatusChange Reopen(string reason, string user, DateTimeOffset now)
+    {
+        if (Status == OpenStatus.Open)
+        {
+            throw new DomainException("already-open", "The Matter is already open.");
+        }
+
+        var change = Record(StatusChangeKind.Reopened, reason, user, now, reasonRequired: true);
+        Status = OpenStatus.Open;
+        ClosedOn = null;
+        return change;
+    }
+
+    public StatusChange BlockTimeEntries(bool block, string reason, string user, DateTimeOffset now)
+    {
+        if (TimeEntriesBlocked == block)
+        {
+            throw new DomainException("no-change", block ? "Time entries are already blocked." : "Time entries are not blocked.");
+        }
+
+        var change = Record(block ? StatusChangeKind.TimeEntriesBlocked : StatusChangeKind.TimeEntriesUnblocked, reason, user, now, reasonRequired: block);
+        TimeEntriesBlocked = block;
+        return change;
+    }
+
+    public StatusChange BlockExpenses(bool block, string reason, string user, DateTimeOffset now)
+    {
+        if (ExpensesBlocked == block)
+        {
+            throw new DomainException("no-change", block ? "Expenses are already blocked." : "Expenses are not blocked.");
+        }
+
+        var change = Record(block ? StatusChangeKind.ExpensesBlocked : StatusChangeKind.ExpensesUnblocked, reason, user, now, reasonRequired: block);
+        ExpensesBlocked = block;
+        return change;
+    }
+
+    public StatusChange SetActive(bool active, string reason, string user, DateTimeOffset now)
+    {
+        if (Active == active)
+        {
+            throw new DomainException("no-change", active ? "The Matter is already active." : "The Matter is already inactive.");
+        }
+
+        var change = Record(active ? StatusChangeKind.Reactivated : StatusChangeKind.Deactivated, reason, user, now, reasonRequired: false);
+        Active = active;
+        return change;
+    }
+
+    private StatusChange Record(StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired) =>
+        StatusChange.New("matter", Id, kind, reason, user, now, reasonRequired);
+}
+
+/// <summary>A Person paying a share of a Matter's invoices, at one of its addresses (glossary: Payor).</summary>
+public sealed class MatterPayor(Guid id, Guid personId, Guid? addressId, decimal share)
+{
+    public Guid Id { get; private set; } = id;
+    public Guid PersonId { get; private set; } = personId;
+    public Guid? AddressId { get; private set; } = addressId;
+
+    /// <summary>Percentage with two decimals; a Matter's shares add up to exactly 100.00.</summary>
+    public decimal Share { get; private set; } = share;
+}
+
+public sealed record MatterData(
+    string Title,
+    string? Description,
+    Guid? ParentMatterId,
+    DateOnly OpenedOn,
+    bool Confidential,
+    IReadOnlyList<PayorData> Payors,
+    JsonObject? CustomFields);
+
+public sealed record PayorData(Guid PersonId, Guid? AddressId, decimal Share);
