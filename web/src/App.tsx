@@ -8,6 +8,8 @@ import { appMessages } from "@/app-messages";
 import { Icon } from "@/components/ui/icon";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
+import { MatterEditor } from "@/features/matters/matter-editor";
+import { MattersPage } from "@/features/matters/matters-page";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
@@ -48,6 +50,9 @@ export default function App() {
         <Route path="/clients" element={<ClientsPage />} />
         <Route path="/clients/new" element={<ClientEditor />} />
         <Route path="/clients/:id" element={<ClientEditor />} />
+        <Route path="/matters" element={<MattersPage />} />
+        <Route path="/matters/new" element={<MatterEditor />} />
+        <Route path="/matters/:id" element={<MatterEditor />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Shell>
@@ -70,6 +75,9 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
             </NavLink>
             <NavLink to="/clients" className={link} data-tour="nav-clients">
               {m.clients}
+            </NavLink>
+            <NavLink to="/matters" className={link} data-tour="nav-matters">
+              {m.matters}
             </NavLink>
           </nav>
         </div>
