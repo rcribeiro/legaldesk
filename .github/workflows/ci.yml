@@ -91,8 +91,15 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Pull Oracle Database Free (large image, pulled up front so test timeouts stay meaningful)
-        run: docker pull gvenzl/oracle-free:23.26.4-slim-faststart
+      - name: Free disk space (the Oracle images need it; drops preinstalled toolchains this job never uses)
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - name: Pull Oracle Database Free and SeaweedFS (pulled up front so test timeouts stay meaningful)
+        run: |
+          docker pull gvenzl/oracle-free:23.26.4-slim-faststart
+          docker pull chrislusf/seaweedfs:4.55
 
       - name: Test on Oracle 23ai in 19c compatibility, including the Pre-load into Oracle (xUnit + Testcontainers)
         run: make test-oracle
