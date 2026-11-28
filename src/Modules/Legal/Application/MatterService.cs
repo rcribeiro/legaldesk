@@ -18,22 +18,30 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         {
             query = query.Where(m => m.ClientId == clientId);
         }
-
-        if (q.Status is { } status)
-        {
-            query = query.Where(m => m.Status == status);
-        }
-
         if (q.Active is { } active)
         {
             query = query.Where(m => m.Active == active);
         }
-
+        if (q.Blocked is { } blocked)
+        {
+            query = query.Where(m => (m.TimeEntriesBlocked || m.ExpensesBlocked) == blocked);
+        }
+        if (q.Confidential is { } confidential)
+        {
+            query = query.Where(m => m.Confidential == confidential);
+        }
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var pattern = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
             query = query.Where(m => EF.Functions.Like(m.Title.ToUpper(), pattern) || EF.Functions.Like(m.Number.ToUpper(), pattern)
                 || EF.Functions.Like(m.Client.Code.ToUpper(), pattern) || EF.Functions.Like(m.Client.Person.Name.ToUpper(), pattern));
+        }
+
+        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
+        var counts = await query.GroupBy(m => m.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        if (q.Status is { } status)
+        {
+            query = query.Where(m => m.Status == status);
         }
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(m => m.Client.Person.Name).ThenBy(m => m.Client.Code).ThenBy(m => m.Number)
@@ -41,7 +49,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             .Select(m => new MatterListItem(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status, m.Active,
                 m.TimeEntriesBlocked, m.ExpensesBlocked, m.OpenedOn))
             .ToListAsync(ct);
-        return new MatterPage(items, total, page, pageSize);
+        return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
     public async Task<Matter?> GetAsync(Guid id, CancellationToken ct) =>
@@ -320,10 +328,11 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
     }
 }
 
-public sealed record MatterQuery(Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize);
+public sealed record MatterQuery(
+    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null);
 
 public sealed record MatterListItem(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, OpenStatus Status, bool Active,
     bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn);
 
-public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize);
+public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);

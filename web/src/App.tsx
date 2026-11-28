@@ -1,10 +1,16 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
-import { NavLink, Route, Routes } from "react-router";
+import { NavLink, Route, Routes, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { appMessages } from "@/app-messages";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
@@ -59,37 +65,73 @@ export default function App() {
   );
 }
 
-/** Header with navigation, language, theme and sign-out around every signed-in page. */
+/**
+ * The signed-in layout (docs/ux/reference-patterns.md, "Shell and navigation"): a sidebar grouped by area, and a top bar
+ * with the global "+ Novo" menu, language, theme and sign-out. On small screens the sidebar opens from a menu button.
+ */
 function Shell({ onSignOut, children }: { onSignOut: () => void; children: ReactNode }) {
   const { m } = useI18n(appMessages);
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const link = ({ isActive }: { isActive: boolean }) =>
-    `rounded-sm px-2 py-1 text-sm ${isActive ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground hover:bg-accent"}`;
+    `flex items-center gap-2 rounded-sm px-3 py-1.5 text-sm ${isActive ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`;
   return (
-    <div className="mx-auto flex min-h-svh max-w-6xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <span className="text-xl font-semibold">LegalDesk 2027</span>
-          <nav aria-label={m.navigation} className="flex gap-1">
-            <NavLink to="/" end className={link}>
-              {m.home}
-            </NavLink>
-            <NavLink to="/clients" className={link} data-tour="nav-clients">
-              {m.clients}
-            </NavLink>
-            <NavLink to="/matters" className={link} data-tour="nav-matters">
-              {m.matters}
-            </NavLink>
-          </nav>
-        </div>
-        <div className="flex items-center gap-2">
-          <LanguageSelect />
-          <ThemeToggle />
-          <Button variant="outline" size="sm" onClick={onSignOut}>
-            <Icon name="logout" size="sm" /> {m.signOut}
+    <div className="flex min-h-svh">
+      <aside
+        className={`${menuOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-56 flex-col gap-4 border-r bg-card p-4 md:static md:flex`}
+        aria-label={m.navigation}
+      >
+        <span className="px-3 text-lg font-semibold">LegalDesk 2027</span>
+        <nav className="flex flex-col gap-1" onClick={() => setMenuOpen(false)}>
+          <NavLink to="/" end className={link}>
+            <Icon name="home" /> {m.home}
+          </NavLink>
+          <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.legal}</p>
+          <NavLink to="/clients" className={link} data-tour="nav-clients">
+            <Icon name="groups" /> {m.clients}
+          </NavLink>
+          <NavLink to="/matters" className={link} data-tour="nav-matters">
+            <Icon name="folder_open" /> {m.matters}
+          </NavLink>
+        </nav>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="md:hidden"
+            aria-label={m.navigation}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            <Icon name="menu" />
           </Button>
-        </div>
-      </header>
-      <main>{children}</main>
+          <div className="ml-auto flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" data-tour="new-anything">
+                  <Icon name="add" size="sm" /> {m.new} <Icon name="expand_more" size="sm" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onSelect={() => navigate("/clients/new")}>
+                  <Icon name="person_add" size="sm" /> {m.client}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => navigate("/matters/new")}>
+                  <Icon name="create_new_folder" size="sm" /> {m.matter}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <LanguageSelect />
+            <ThemeToggle />
+            <Button variant="outline" size="sm" onClick={onSignOut}>
+              <Icon name="logout" size="sm" /> {m.signOut}
+            </Button>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">{children}</main>
+      </div>
     </div>
   );
 }

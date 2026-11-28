@@ -1,8 +1,17 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
+import {
+  EmptyState,
+  FilterBar,
+  Pagination,
+  RowActionsTrigger,
+  SkeletonRows,
+  StatusTabs,
+} from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/form";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
@@ -25,29 +34,37 @@ type ClientPage = {
   total: number;
   page: number;
   pageSize: number;
+  counts: { open: number; closed: number; all: number };
 };
 
-/** The Clients list: search, filter by status, page through (docs/specs/clients-and-matters.md). */
+const FILTER_KEYS = ["search", "status", "stage", "kind"] as const;
+
+/** Clients list, following docs/ux/reference-patterns.md (List pages). */
 export function ClientsPage() {
-  const { m, format, date } = useI18n(clientMessages);
+  const { m, date } = useI18n(clientMessages);
+  const { m: lm } = useI18n(listMessages);
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get("search") ?? "");
   const page = Number(params.get("page") ?? "1");
-  const status = params.get("status") ?? "";
+  const pageSize = Number(params.get("pageSize") ?? "25");
+  const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const query = new URLSearchParams({
     page: String(page),
-    pageSize: "25",
-    ...(status ? { status } : {}),
-    ...(params.get("search") ? { search: params.get("search")! } : {}),
+    pageSize: String(pageSize),
+    ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
   });
   const result = useApi<ClientPage>(`/api/clients?${query}`);
-  const pages = result.status === "ok" ? Math.max(1, Math.ceil(result.data.total / result.data.pageSize)) : 1;
-  const go = (changes: Record<string, string>) => setParams({ ...Object.fromEntries(params), ...changes });
+  const go = (changes: Record<string, string>) =>
+    setParams(
+      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
+    );
+  const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]);
+  const stageLabel = (s: string) => ({ Lead: m.stageLead, Prospect: m.stageProspect, Active: m.stageActive })[s] ?? s;
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="clients-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 id="clients-title" className="text-xl font-semibold">
+    <section className="flex flex-col gap-4" aria-labelledby="clients-heading">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 id="clients-heading" className="mr-auto text-xl font-semibold">
           {m.clients}
         </h1>
         <Button asChild data-tour="new-client">
@@ -57,42 +74,66 @@ export function ClientsPage() {
         </Button>
       </div>
 
-      <form
-        className="flex flex-wrap gap-2"
-        role="search"
-        data-tour="client-search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          go({ search, page: "1" });
-        }}
-      >
-        <Input
-          className="max-w-sm"
-          type="search"
-          placeholder={m.search}
-          aria-label={m.search}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Select
-          className="max-w-48"
-          aria-label={m.status}
-          value={status}
-          onChange={(e) => go({ status: e.target.value, page: "1" })}
-        >
-          <option value="">{m.all}</option>
-          <option value="Open">{m.statusOpen}</option>
-          <option value="Closed">{m.statusClosed}</option>
-        </Select>
-        <Button type="submit" variant="outline">
-          <Icon name="search" /> <span className="sr-only">{m.search}</span>
-        </Button>
-      </form>
+      <FilterBar
+        tour="client-search"
+        search={values.search ?? ""}
+        placeholder={m.search}
+        values={values}
+        onChange={go}
+        filters={[
+          {
+            key: "stage",
+            label: m.stage,
+            options: ["Lead", "Prospect", "Active"].map((v) => ({ value: v, label: stageLabel(v) })),
+          },
+          {
+            key: "kind",
+            label: m.kind,
+            options: [
+              { value: "Company", label: m.kindCompany },
+              { value: "Individual", label: m.kindIndividual },
+              { value: "Foreign", label: m.kindForeign },
+            ],
+          },
+        ]}
+      />
 
-      {result.status === "loading" && <p className="text-muted-foreground">{m.loading}</p>}
+      <StatusTabs
+        value={values.status ?? ""}
+        onChange={(status) => go({ status, page: "1" })}
+        tabs={[
+          {
+            value: "Open",
+            label: m.statusOpen,
+            count: result.status === "ok" ? result.data.counts.open : undefined,
+            tone: "success",
+          },
+          {
+            value: "Closed",
+            label: m.statusClosed,
+            count: result.status === "ok" ? result.data.counts.closed : undefined,
+          },
+          { value: "", label: lm.all, count: result.status === "ok" ? result.data.counts.all : undefined },
+        ]}
+      />
+
       {result.status === "error" && <p role="alert">{result.message}</p>}
-      {result.status === "ok" && result.data.items.length === 0 && <p className="text-muted-foreground">{m.empty}</p>}
-      {result.status === "ok" && result.data.items.length > 0 && (
+      {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
+        <EmptyState
+          icon="group_add"
+          title={m.firstTitle}
+          body={m.firstBody}
+          action={
+            <Button asChild>
+              <Link to="/clients/new">
+                <Icon name="add" /> {m.newClient}
+              </Link>
+            </Button>
+          }
+        />
+      ) : result.status === "ok" && result.data.items.length === 0 ? (
+        <EmptyState icon="search_off" title={lm.noResults} />
+      ) : (
         <>
           <Table>
             <thead>
@@ -103,38 +144,63 @@ export function ClientsPage() {
                 <Th>{m.stage}</Th>
                 <Th>{m.status}</Th>
                 <Th>{m.openedOn}</Th>
+                <Th>
+                  <span className="sr-only">{lm.actions}</span>
+                </Th>
               </tr>
             </thead>
             <tbody>
-              {result.data.items.map((c) => (
-                <tr key={c.id} className="hover:bg-muted">
-                  <Td className="tabular-nums">{c.code}</Td>
-                  <Td>
-                    <Link
-                      to={`/clients/${c.id}`}
-                      className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                    >
-                      {c.name}
-                    </Link>
-                    {c.tradeName && <span className="block text-xs text-muted-foreground">{c.tradeName}</span>}
-                  </Td>
-                  <Td className="tabular-nums">{formatTaxId(c.taxId)}</Td>
-                  <Td>{{ Lead: m.stageLead, Prospect: m.stageProspect, Active: m.stageActive }[c.stage] ?? c.stage}</Td>
-                  <Td>{c.status === "Closed" ? m.statusClosed : m.statusOpen}</Td>
-                  <Td className="tabular-nums">{date(c.openedOn)}</Td>
-                </tr>
-              ))}
+              {result.status !== "ok" ? (
+                <SkeletonRows columns={7} />
+              ) : (
+                result.data.items.map((c) => (
+                  <tr key={c.id} className="hover:bg-muted">
+                    <Td className="tabular-nums">{c.code}</Td>
+                    <Td>
+                      <Link
+                        to={`/clients/${c.id}`}
+                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                      >
+                        {c.name}
+                      </Link>
+                      {c.tradeName && <span className="block text-xs text-muted-foreground">{c.tradeName}</span>}
+                    </Td>
+                    <Td className="tabular-nums">{formatTaxId(c.taxId)}</Td>
+                    <Td>{stageLabel(c.stage)}</Td>
+                    <Td>
+                      <Badge tone={c.status === "Closed" ? "neutral" : "success"}>
+                        {c.status === "Closed" ? m.statusClosed : m.statusOpen}
+                      </Badge>
+                    </Td>
+                    <Td className="tabular-nums">{date(c.openedOn)}</Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => navigate(`/clients/${c.id}`)}>
+                            <Icon name="edit" size="sm" /> {m.edit}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${c.id}`)}>
+                            <Icon name="folder_open" size="sm" /> {m.matters}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={c.status === "Closed"}
+                            reason={m.closedReason}
+                            onSelect={() => navigate(`/matters/new?clientId=${c.id}`)}
+                          >
+                            <Icon name="create_new_folder" size="sm" /> {m.newMatter}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </Table>
-          <nav className="flex items-center justify-end gap-2 text-sm" aria-label={format(m.page, { page, pages })}>
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go({ page: String(page - 1) })}>
-              {m.previous}
-            </Button>
-            <span>{format(m.page, { page, pages })}</span>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => go({ page: String(page + 1) })}>
-              {m.next}
-            </Button>
-          </nav>
+          {result.status === "ok" && (
+            <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+          )}
         </>
       )}
     </section>

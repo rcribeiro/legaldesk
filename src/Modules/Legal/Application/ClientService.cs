@@ -10,30 +10,40 @@ namespace LegalDesk.Modules.Legal.Application;
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
 internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock)
 {
-    public async Task<ClientPage> ListAsync(string? search, OpenStatus? status, int page, int pageSize, CancellationToken ct)
+    public async Task<ClientPage> ListAsync(ClientQuery q, CancellationToken ct)
     {
-        pageSize = Math.Clamp(pageSize, 1, 100);
-        page = Math.Max(page, 1);
+        var page = Math.Max(q.Page, 1);
+        var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = db.Clients.AsNoTracking().Include(c => c.Person).AsQueryable();
-        if (status is { } s)
+        if (q.Stage is { } stage)
         {
-            query = query.Where(c => c.Status == s);
+            query = query.Where(c => c.Stage == stage);
         }
-
-        if (!string.IsNullOrWhiteSpace(search))
+        if (q.Kind is { } kind)
         {
-            var pattern = $"%{search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
-            var taxId = TaxId.Normalize(search);
+            query = query.Where(c => c.Person.Kind == kind);
+        }
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            var pattern = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
+            var taxId = TaxId.Normalize(q.Search);
             query = query.Where(c => EF.Functions.Like(c.Code.ToUpper(), pattern) || EF.Functions.Like(c.Person.Name.ToUpper(), pattern)
                 || (c.Person.TradeName != null && EF.Functions.Like(c.Person.TradeName.ToUpper(), pattern))
                 || (taxId.Length >= 3 && c.Person.TaxId != null && c.Person.TaxId.StartsWith(taxId)));
+        }
+
+        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
+        var counts = await query.GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        if (q.Status is { } status)
+        {
+            query = query.Where(c => c.Status == status);
         }
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(c => c.Person.Name).ThenBy(c => c.Code)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(c => new ClientListItem(c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn))
             .ToListAsync(ct);
-        return new ClientPage(items, total, page, pageSize);
+        return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
     public async Task<Client?> GetAsync(Guid id, CancellationToken ct) =>
@@ -257,7 +267,20 @@ public sealed record UpdateClient(int Version, int PersonVersion, PersonData Per
 
 public sealed record ClientListItem(Guid Id, string Code, Guid PersonId, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn);
 
-public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize);
+public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
+
+public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize);
+
+/// <summary>How many rows each status tab holds, given the other filters.</summary>
+public sealed record StatusCounts(int Open, int Closed, int All)
+{
+    public static StatusCounts From(IReadOnlyDictionary<OpenStatus, int> counts)
+    {
+        var open = counts.GetValueOrDefault(OpenStatus.Open);
+        var closed = counts.GetValueOrDefault(OpenStatus.Closed);
+        return new StatusCounts(open, closed, open + closed);
+    }
+}
 
 /// <summary>Who is acting: the signed-in User.</summary>
 public sealed record Actor(string Login, IReadOnlyList<string> Roles)

@@ -15,8 +15,8 @@ internal static class ClientEndpoints
     {
         var clients = endpoints.MapGroup("/api/clients").RequireAuthorization().WithTags("Clients");
 
-        clients.MapGet("/", async (string? search, OpenStatus? status, int? page, int? pageSize, ClientService service, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(search, status, page ?? 1, pageSize ?? 25, ct)));
+        clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, int? page, int? pageSize, ClientService service, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25), ct)));
 
         clients.MapGet("/{id:guid}", async (Guid id, ClientService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } client ? Results.Ok(ClientResponse.From(client)) : Results.NotFound());

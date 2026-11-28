@@ -120,6 +120,7 @@ export function ClientEditor() {
   const [reason, setReason] = useState("");
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [duplicate, setDuplicate] = useState(false);
 
   useEffect(() => {
     if (isNew) return;
@@ -138,6 +139,7 @@ export function ClientEditor() {
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
   const showProblems = (problems: ApiProblem[], fallback: string) => {
     setErrors(Object.fromEntries(problems.map((p) => [fieldOf(p.path), message(p)])));
+    setDuplicate(isNew && problems.some((p) => p.code === "duplicate-tax-id"));
     setBanner({ kind: "error", text: problems.length ? pm.attention : fallback });
   };
 
@@ -176,6 +178,29 @@ export function ClientEditor() {
       return;
     }
     showProblems(result.problems, result.status === 409 ? pm.conflict : result.message);
+  }
+
+  /** The CNPJ/CPF belongs to an existing Person: create this Client as one of its branches (ADR-0024). */
+  async function createBranchOfExistingPerson() {
+    setBusy(true);
+    const persons = await api.get<{ id: string }[]>(
+      `/api/persons?taxId=${encodeURIComponent(String(values.taxId ?? ""))}`,
+    );
+    const person = persons.ok ? persons.data[0] : undefined;
+    const result = person
+      ? await api.post<ClientResponse>("/api/clients", {
+          personId: person.id,
+          stage: values.stage,
+          openedOn: values.openedOn,
+          acceptsNewMatters: values.acceptsNewMatters,
+          confidential: values.confidential,
+          notes: values.notes || null,
+          custom: values.custom,
+        })
+      : null;
+    setBusy(false);
+    if (result?.ok) navigate(`/clients/${result.data.id}`, { replace: true });
+    else if (result) showProblems(result.problems, result.message);
   }
 
   async function changeStatus() {
@@ -275,6 +300,18 @@ export function ClientEditor() {
             {m.cancel}
           </Button>
         </form>
+      )}
+
+      {duplicate && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--ds-border-warning-base)] bg-[var(--ds-background-warning-emphasis)] p-3 text-sm"
+        >
+          <span className="flex-1">{m.duplicateHint}</span>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void createBranchOfExistingPerson()}>
+            <Icon name="account_tree" /> {m.useExisting}
+          </Button>
+        </div>
       )}
 
       <form

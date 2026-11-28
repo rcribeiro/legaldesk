@@ -30,9 +30,28 @@ test("a lawyer adds a client, sees field errors, finds it and closes it with a r
   await page.getByRole("button", { name: "Confirmar" }).click();
   await expect(page.getByTestId("client-status")).toHaveText("Encerrado");
 
-  // It can be found by name.
+  // It can be found by name, under the "Encerrado" status tab, and shows as a status pill.
   await page.getByRole("link", { name: "Voltar para clientes" }).click();
   await page.getByRole("searchbox").fill(name);
   await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("tab", { name: /Encerrado/ }).click();
   await expect(page.getByRole("link", { name })).toBeVisible();
+  await expect(page.getByRole("row", { name: new RegExp(name) }).getByText("Encerrado")).toBeVisible();
+});
+
+test("a duplicate CNPJ offers to add the client as a branch of the existing person", async ({ page }) => {
+  await signIn(page, "bruno.lawyer");
+  const cnpj = randomCnpj();
+  const name = `Matriz E2E ${Date.now()}`;
+  const fill = async (n: string) => {
+    await page.goto("/clients/new");
+    await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(cnpj);
+    await page.getByRole("textbox", { name: "Razão social" }).fill(n);
+    await page.getByRole("button", { name: "Salvar" }).click();
+  };
+  await fill(name);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(name); // the first one exists
+  await fill(`${name} filial`);
+  await page.getByRole("button", { name: "Usar a pessoa existente (filial)" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(name); // the branch shares the person's name
 });
