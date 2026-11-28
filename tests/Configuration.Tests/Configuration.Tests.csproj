@@ -8,6 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Shared with the web engine's tests, so the browser and the server must agree. -->
-    <Content Include="../conformance/expressions.json" Link="conformance/expressions.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../conformance/*.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
