@@ -67,12 +67,13 @@ pg_user=$(grep -E '^POSTGRES_USER=' .env.local | cut -d= -f2-)
 pg_password=$(grep -E '^POSTGRES_PASSWORD=' .env.local | cut -d= -f2-)
 
 echo "Reading the legacy database ($( [[ $mode == check ]] && echo 'dry run: nothing is migrated' || echo 'Pre-load' ))…"
-# Secrets go to the container through the environment, never on a command line or in a file inside the repo.
+# The tool builds into its own folder: the API's `dotnet watch` rebuilds the same projects in bin/obj, and sharing them
+# makes the two builds collide. Secrets go to the container through the environment, never on a command line or in a file inside the repo.
 docker exec -u ubuntu -w "$PWD" \
   -e LEGACY_CONNECTION="User Id=${LEGACY_DB_USER};Password=${LEGACY_DB_PASSWORD};Data Source=${legacy_host}:${LEGACY_DB_PORT:-1521}/${LEGACY_DB_SERVICE}" \
   -e Logging__LogLevel__Default=Error \
   -e ConnectionStrings__LegalDesk="Host=${services_host:-host.docker.internal};Database=legaldesk;Username=${pg_user};Password=${pg_password}" \
-  "$container" bash -c 'dotnet run --project src/Host.Migration -v q -- preload --tenant "$0" --name "$1" --legacy-schema "$2" --report "$3" "${@:4}" 2>&1 | grep -v -E "^   at |^--- End of stack|^https://docs.oracle"' \
+  "$container" bash -c 'out=/tmp/legaldesk-preload; dotnet build src/Host.Migration -v q -nologo --artifacts-path $out > $out.log 2>&1 || { grep -E "error" $out.log | sort -u | head -5; echo "The migration tool did not build (see above)."; exit 1; }; dotnet $out/bin/Host.Migration/debug/LegalDesk.Host.Migration.dll preload --tenant "$0" --name "$1" --legacy-schema "$2" --report "$3" "${@:4}" 2>&1 | grep -v -E "^   at |^--- End of stack|^https://docs.oracle"' \
   "${PRELOAD_TENANT:-juritis}" "${PRELOAD_TENANT_NAME:-Juritis}" "${LEGACY_SCHEMA:-LDESK}" "$PWD/$report" "${flags[@]}" | tee "$log" || true
 
 if [[ ! -s "$report" ]]; then
