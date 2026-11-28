@@ -11,7 +11,7 @@ using LegalDesk.Host.Migration;
 var options = PreloadOptions.Parse(args);
 if (options is null)
 {
-    Console.Error.WriteLine("Usage: preload --tenant <slug> [--name <Tenant name>] [--legacy-schema LDESK] [--dry-run] [--report <file.json>]");
+    Console.Error.WriteLine("Usage: preload --tenant <slug> [--name <Tenant name>] [--legacy-schema LDESK] [--dry-run] [--report <file.json>] [--details <file.csv>]");
     return 64;
 }
 var legacy = Environment.GetEnvironmentVariable("LEGACY_CONNECTION");
@@ -35,9 +35,14 @@ if (options.ReportPath is { } path)
     await File.WriteAllTextAsync(path, JsonSerializer.Serialize(PreloadSummary.ToJson(report), new JsonSerializerOptions { WriteIndented = true }));
     Console.WriteLine($"Report: {path}");
 }
+if (options.DetailsPath is { } details)
+{
+    // Personal data (names, tax IDs) for the person who holds the copy: never printed, never shared (ADR-0025).
+    await File.WriteAllTextAsync(details, PreloadSummary.ToDetailsCsv(report), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+}
 return report.Ready ? 0 : 2;
 
-internal sealed record PreloadOptions(string Tenant, string? Name, string LegacySchema, bool DryRun, string? ReportPath)
+internal sealed record PreloadOptions(string Tenant, string? Name, string LegacySchema, bool DryRun, string? ReportPath, string? DetailsPath)
 {
     public static PreloadOptions? Parse(string[] args)
     {
@@ -48,7 +53,7 @@ internal sealed record PreloadOptions(string Tenant, string? Name, string Legacy
 
         string? Value(string flag) => Array.IndexOf(args, flag) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         return Value("--tenant") is { } tenant
-            ? new PreloadOptions(tenant, Value("--name"), Value("--legacy-schema") ?? "LDESK", args.Contains("--dry-run"), Value("--report"))
+            ? new PreloadOptions(tenant, Value("--name"), Value("--legacy-schema") ?? "LDESK", args.Contains("--dry-run"), Value("--report"), Value("--details"))
             : null;
     }
 }

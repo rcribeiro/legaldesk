@@ -71,7 +71,23 @@ public sealed class EntityReport
     public void CountRead() => Interlocked.Increment(ref _read);
     public void CountCreated() => Interlocked.Increment(ref _created);
     public void CountUpdated() => Interlocked.Increment(ref _updated);
-    public void Problem(string code, string legacyId) => Problems.Add(new(code, legacyId));
+    /// <summary>
+    /// Identifying text for rows with problems (e.g. name and tax ID), so the person who holds the copy can find and fix them
+    /// in the source. Personal data: written only to the local details file, never to the report or the console (ADR-0025).
+    /// </summary>
+    public ConcurrentDictionary<Finding, string> LocalDetails { get; } = new();
+
+    public void Problem(string code, string legacyId, string? localDetail = null)
+    {
+        var finding = new Finding(code, legacyId);
+        Problems.Add(finding);
+        if (localDetail is not null)
+        {
+            LocalDetails[finding] = localDetail;
+        }
+    }
+
+    public void Count(string total) => Totals.AddOrUpdate(total, 1, (_, n) => n + 1);
     public void Warning(string code, string legacyId) => Warnings.Add(new(code, legacyId));
 }
 
