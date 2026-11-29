@@ -80,7 +80,7 @@ The Readiness Scan and the Pre-load sort every finding into one of three kinds:
 |---|---|---|
 | **Problem** | The row is not migrated and **blocks the Cutover**: fix it in the legacy system | `temporary-code` (Client or Matter never synced), `missing-open-date`, `missing-close-date` (Matter), `client-not-migrated`, `unsupported-column-type` and `archive-count-mismatch` (Legacy Archive) |
 | **Issue** | The row is migrated and gets a **Data Issue** (Pendência de cadastro) the firm resolves before or after the Cutover. The Data Issue holds the legacy value | Person: `invalid-tax-id`, `missing-tax-id`, `missing-name`, `truncated-<field>`, `invalid-email`, `unknown-country`, `unknown-municipality` (a Brazilian address that matched no IBGE Municipality keeps its city and state text), `address-without-street`, `main-address-not-found`, `possible-duplicate`. Client: `close-date-inferred`. Matter: `duplicate-title`, `invalid-parent`, `payor-fallback-to-client`, `payor-contact-address-of-other-person`, `payor-address-not-found` |
-| **Warning** | An approved difference from the legacy behaviour (Intentional Divergence), listed in the Migration Report | `branch-code`, `tariffed-block-dropped` |
+| **Warning** | An approved difference from the legacy behaviour (Intentional Divergence), listed in the Migration Report | `branch-code`, `tariffed-block-dropped`, `table-not-in-this-database` (Legacy Archive, ADR-0030) |
 
 **How a Data Issue is resolved:**
 - **Saving the record validly in LegalDesk** resolves its field issues. For a Person, that means editing its Client; for a Matter, editing the Matter.
@@ -93,10 +93,28 @@ The Readiness Scan and the Pre-load sort every finding into one of three kinds:
 ## Reconciliation
 
 After each run, the tool reports per entity:
-- rows read, migrated, updated, skipped by problem code, and warnings by code;
-- control totals: Clients and Matters by status, and confidential counts.
+- rows read, created, updated, merged (rows that resolve to a Person the Tenant merged into another), skipped by problem code, Data Issues and warnings by code;
+- control totals read back from the new database: Clients and Matters by status, confidential counts, Matters blocked for time entries;
+- per legacy table: rows read, archived, updated, unchanged and deleted in the source, and the mapped vs archived-only columns.
 
-These must match a count query on the source. The report lists legacy IDs only, never names or tax IDs.
+**Rows read = created + updated + merged + not migrated** for every entity, and **rows read = archived + updated + unchanged** for every legacy table; the Migration Report marks any line that doesn't add up. The report lists legacy IDs only, never names or tax IDs.
+
+## The Migration Report (ADR-0028)
+
+Every run is stored in the Tenant (`migration_run` in the Migration module), and the Tenant Admins see it in **Administração › Relatório de migração** (`/migration-report`; API `GET /api/migration/report`, `GET /api/migration/runs/{id}`).
+
+- **Which runs are stored:** the Pre-load and the Readiness Scan (dry run) alike. The dry run still writes nothing else, but a Readiness Scan result is what the firm needs to see weeks before the Cutover, so it is kept as kind `readiness-scan`. The Delta will be kind `delta`. A run that stops before the end stays in the history as unfinished. Runs recorded by the Legacy Archive before the report existed are kept as kind `archive` (archive counts only).
+- **What is stored per run:** kind, start and finish, ready (no row left behind), and a JSON summary: per entity the counts above, problems by code with their legacy IDs (up to 1,000 per code), Data Issues and warnings by code, control totals; per legacy table the counts and column coverage; and each warning code with the decision behind it. Counts, codes and legacy IDs only, as in the shareable report (ADR-0025).
+- **What the report shows:** the run's status, the reconciliation per entity and per legacy table, the rows left behind, Data Issues by code (at the run and open now, linking to the filtered Pendências list), the Intentional Divergences with their explanation, and the history of runs. "Imprimir" prints it for signing as a PDF.
+- **Intentional Divergences:** each Pre-load step declares the warning codes it reports with where they were decided (`IPreloadStep.Divergences`); the explanation in pt-BR, en and es is on the report screen (`web/src/features/migration-report/messages.ts`). `IntentionalDivergenceCatalogueTests` fails when a step reports a warning code that is not declared or not explained.
+
+| Code | Entity | Decided in | What the firm reads |
+|---|---|---|---|
+| `branch-code` | Client | This spec (Client code) | A legacy code with several `LOJA`s became `CODIGO-LOJA`, because Client codes are unique |
+| `tariffed-block-dropped` | Matter | This spec (Matter `BLOQUEIA_TABELADO`) | There is no block on flat-fee (tabelado) entries yet; the legacy value stays in the Legacy Archive |
+| `table-not-in-this-database` | Legacy Archive | ADR-0030 | A table the platform takes over doesn't exist in this installation; nothing to bring over |
+
+- **Sign-off:** a Tenant Admin accepts the report of the **latest finished Pre-load (or Delta) with no row left behind**, typing their name (and optionally a role and a note): `POST /api/migration/runs/{id}/acceptance`. It stores the signed-in User, the typed name, the time and the run, once per run; it can't be changed or removed. A Readiness Scan, an unfinished run, a run with rows left behind or an older run can't be accepted, and the screen says why.
 
 ## Running the Pre-load (`src/Host.Migration`)
 
@@ -133,7 +151,7 @@ Only the printed summary and the report are shared with engineering and agents.
    ```bash
    dotnet run --project src/Host.Migration -- preload --tenant juritis --name "Juritis" --dry-run --report readiness.json
    ```
-   It writes nothing but the (empty) Tenant schema. Exit code 0 means ready; 2 means some rows were left behind.
+   It writes nothing but the (empty) Tenant schema and the run's summary, which the Tenant Admins see in the Migration Report. Exit code 0 means ready; 2 means some rows were left behind.
 4. **Fix or decide each problem** (codes in the tables above), in the source or as an Intentional Divergence. Then run the dry run again.
 5. **The Pre-load:** the same command without `--dry-run`. It can be run again at any time; rows are matched by legacy key and updated.
 6. **Share the report** (`--report preload.json`) with engineering and agents. It contains counts, codes and legacy IDs only. Don't share the console session if it shows anything else.

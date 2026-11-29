@@ -4,7 +4,9 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Infrastructure;
+using LegalDesk.Platform.Migration.Application;
 using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Migration.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +49,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         AssertReport(first, created: true);
         var second = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         AssertReport(second, created: false);
+        await AssertStoredRunsAsync(services, ct);
 
         await using var tenant = services.CreateTenantScope("preload");
         var db = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
@@ -110,7 +113,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
             new Actor("ana.admin", ["tenant-admin"]), ct);
         Assert.True(outcome.Problems.Count == 0, string.Join("; ", outcome.Problems.Select(p => p.Code)));
         var third = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-        Assert.Equal(1, third.For("person").Totals["merged"]);
+        Assert.Equal(1, third.For("person").Merged);
         Assert.DoesNotContain(third.For("person").Issues, i => i.Code == "possible-duplicate");
         await using (var after = services.CreateTenantScope("preload"))
         {
@@ -154,6 +157,52 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02"], Findings(report.For("client").Warnings));
         Assert.Equal(["tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
         Assert.Equal(5, report.For("client").Totals["status:Open"]);
+    }
+
+    /// <summary>
+    /// Every run is stored in the Tenant with its summary (ADR-0028): the Readiness Scan in its own Tenant, both Pre-loads here,
+    /// and the Migration Report reconciles every legacy row read.
+    /// </summary>
+    private static async Task AssertStoredRunsAsync(IServiceProvider services, CancellationToken ct)
+    {
+        await using (var dry = services.CreateTenantScope("preload_dry"))
+        {
+            var scan = Assert.Single(await dry.ServiceProvider.GetRequiredService<MigrationDbContext>().Runs.ToListAsync(ct));
+            Assert.Equal((MigrationRunKind.ReadinessScan, false), (scan.Kind, scan.Ready));
+            Assert.NotNull(scan.FinishedAt);
+        }
+
+        await using var scope = services.CreateTenantScope("preload");
+        var report = await scope.ServiceProvider.GetRequiredService<MigrationReportService>().ReportAsync(ct);
+        Assert.Equal([MigrationRunKind.PreLoad, MigrationRunKind.PreLoad], report.Runs.Select(r => r.Kind));
+        var latest = report.Latest!;
+        Assert.Equal(report.Runs[0].Id, latest.Id);
+        Assert.False(latest.Ready); // the temporary codes block the Cutover
+        Assert.Equal("not-ready", latest.AcceptBlockedBy);
+
+        // Rows read = migrated + not migrated, per entity.
+        var reconciliation = latest.Reconciliation.ToDictionary(r => r.Entity);
+        Assert.Equal(["client", "matter", "person"], reconciliation.Keys.Order(StringComparer.Ordinal));
+        Assert.All(reconciliation.Values, r => Assert.True(r.Balanced, r.Entity));
+        Assert.Equal((8L, 0L, 7L, 1L), (reconciliation["client"].Read, reconciliation["client"].Created, reconciliation["client"].Updated, reconciliation["client"].NotMigrated));
+        Assert.Equal((12L, 11L, 1L), (reconciliation["matter"].Read, reconciliation["matter"].Updated, reconciliation["matter"].NotMigrated));
+        Assert.Equal(5, reconciliation["client"].Totals["status:Open"]);
+
+        // Per legacy table, every row read is in the archive.
+        var tables = latest.LegacyTables.ToDictionary(t => t.Table);
+        Assert.All(tables.Values, t => Assert.True(t.Balanced, t.Table));
+        Assert.Equal((12L, 12L), (tables["LDESK.CAD_CASO"].Rows, tables["LDESK.CAD_CASO"].Unchanged));
+        Assert.Contains("CODIGO", tables["LDESK.CAD_CLIENTE"].MappedColumns);
+        Assert.Contains("ID_PROFISSIONAL_RESP", tables["LDESK.CAD_CLIENTE"].ArchivedOnlyColumns);
+
+        // Problems with their legacy IDs, Data Issues and Intentional Divergences by code: no names, no values (ADR-0025).
+        Assert.Equal(["client:temporary-code:c-temp", "matter:temporary-code:m-8"],
+            latest.Problems.SelectMany(p => p.LegacyIds.Select(id => $"{p.Entity}:{p.Code}:{id}")).Order(StringComparer.Ordinal));
+        Assert.Equal(2, latest.DataIssues.Single(i => i.Entity == "person" && i.Code == "possible-duplicate").Count);
+        Assert.Equal(
+            ["archive:table-not-in-this-database:ADR-0030", "client:branch-code:Mapping Spec: Clients and Matters", "matter:tariffed-block-dropped:Mapping Spec: Clients and Matters"],
+            latest.Divergences.Select(d => $"{d.Entity}:{d.Code}:{d.DecidedIn}").Order(StringComparer.Ordinal));
+        Assert.Equal(2, latest.Divergences.Single(d => d.Code == "branch-code").Count);
     }
 
     private static IEnumerable<string> Findings(IEnumerable<Finding> findings) =>

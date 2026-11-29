@@ -25,6 +25,11 @@ internal sealed class LegacyArchiveStep(MigrationDbContext db, IFileStore files,
 
     public int Order => 0;
 
+    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
+    [
+        new("table-not-in-this-database", "ADR-0030"), // a declared table this installation doesn't have: reported, never fatal
+    ];
+
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var report = context.Report.For("archive");
@@ -38,7 +43,6 @@ internal sealed class LegacyArchiveStep(MigrationDbContext db, IFileStore files,
             report.Warning("table-not-in-this-database", missing); // e.g. back-office tables in a front-office-only install
         }
 
-        var run = new LegacyArchiveRun { Id = Guid.NewGuid(), StartedAt = clock.GetUtcNow() };
         var blobsSeen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var table in tables)
@@ -59,18 +63,10 @@ internal sealed class LegacyArchiveStep(MigrationDbContext db, IFileStore files,
                 continue;
             }
 
-            await ArchiveTableAsync(context, table, stats, run.Id, blobsSeen, report, ct);
+            await ArchiveTableAsync(context, table, stats, context.RunId, blobsSeen, report, ct);
         }
 
-        report.Totals["tables"] = tables.Count;
-        if (!context.DryRun)
-        {
-            run.FinishedAt = clock.GetUtcNow();
-            run.Summary = JsonSerializer.Serialize(context.Report.LegacyTables.OrderBy(t => t.Key, StringComparer.Ordinal)
-                .ToDictionary(t => t.Key, t => new { t.Value.Rows, t.Value.Archived, t.Value.Updated, t.Value.Unchanged, t.Value.DeletedInSource }));
-            db.ArchiveRuns.Add(run);
-            await db.SaveChangesAsync(ct);
-        }
+        report.Totals["tables"] = tables.Count; // the per-table counts are stored with the run (Migration Report, ADR-0028)
     }
 
     private async Task ArchiveTableAsync(

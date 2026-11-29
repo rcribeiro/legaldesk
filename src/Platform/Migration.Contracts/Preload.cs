@@ -29,6 +29,12 @@ public interface IPreloadStep
     /// <c>SCHEMA.TABLE</c> any other (e.g. <c>RCR.CLIENTE</c>). Tables of <see cref="MappedColumns"/> are included anyway.
     /// </summary>
     IReadOnlyCollection<string> ArchivedTables => [];
+
+    /// <summary>
+    /// The Intentional Divergences behind every warning code this step reports (glossary; ADR-0028): the Migration Report
+    /// explains each one that occurred. A warning code no step declares fails <c>IntentionalDivergenceCatalogueTests</c>.
+    /// </summary>
+    IReadOnlyCollection<IntentionalDivergence> Divergences => [];
 }
 
 /// <summary>Read access to the legacy database. Implementations never log row contents.</summary>
@@ -82,8 +88,12 @@ public enum LegacyColumnKind
 public sealed record LegacyRow(IReadOnlyDictionary<string, string?> Values, IReadOnlyDictionary<string, byte[]> Binaries);
 
 public sealed class PreloadContext(
-    ILegacySource source, bool dryRun, PreloadReport report, IReadOnlyCollection<string>? archiveTables = null, Action<string>? progress = null)
+    ILegacySource source, bool dryRun, PreloadReport report, IReadOnlyCollection<string>? archiveTables = null, Action<string>? progress = null,
+    Guid? runId = null)
 {
+    /// <summary>The Migration Run this step is part of (stored in the Tenant, ADR-0028); rows a step writes can point to it.</summary>
+    public Guid RunId { get; } = runId ?? Guid.NewGuid();
+
     /// <summary>Reports progress to the operator (table names and counts only, never values).</summary>
     public void Progress(string message) => progress?.Invoke(message);
 
@@ -131,10 +141,17 @@ public sealed class EntityReport
     private long _read;
     private long _created;
     private long _updated;
+    private long _merged;
 
     public long Read => _read;
     public long Created => _created;
     public long Updated => _updated;
+
+    /// <summary>
+    /// Rows read that resolve to a record the Tenant merged into another (ADR-0028): migrated before, now part of the kept
+    /// record. They are accounted for in the reconciliation, neither created nor updated.
+    /// </summary>
+    public long Merged => _merged;
 
     /// <summary>Rows not migrated, as (problem code, legacy ID). They block the Cutover: fix them in the source first.</summary>
     public ConcurrentBag<Finding> Problems { get; } = [];
@@ -157,6 +174,7 @@ public sealed class EntityReport
     public void AddUpdated(long rows) => Interlocked.Add(ref _updated, rows);
     public void CountCreated() => Interlocked.Increment(ref _created);
     public void CountUpdated() => Interlocked.Increment(ref _updated);
+    public void CountMerged() => Interlocked.Increment(ref _merged);
     /// <summary>
     /// Identifying text for rows with problems (e.g. name and tax ID), so the person who holds the copy can find and fix them
     /// in the source. Personal data: written only to the local details file, never to the report or the console (ADR-0025).

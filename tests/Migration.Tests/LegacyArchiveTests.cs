@@ -39,7 +39,9 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         Assert.Contains(dry.For("archive").Warnings, w => w.Code == "table-not-in-this-database" && w.LegacyId == "RCR.CLIENTE");
         await using (var scope = services.CreateTenantScope("archive_dry"))
         {
-            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<MigrationDbContext>().ArchiveRows.CountAsync(ct));
+            var db = scope.ServiceProvider.GetRequiredService<MigrationDbContext>();
+            Assert.Equal(0, await db.ArchiveRows.CountAsync(ct));
+            Assert.Equal(MigrationRunKind.ReadinessScan, (await db.Runs.SingleAsync(ct)).Kind); // only the Readiness Scan's summary is stored
         }
 
         // Load: every legacy row of every table is in the archive.
@@ -112,7 +114,10 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
             var db = scope.ServiceProvider.GetRequiredService<MigrationDbContext>();
             Assert.Equal("depois", (await Row(db, "LDESK", "ARQUIVO_TESTE", "1", ct))["VALOR"]);
             Assert.NotNull((await db.ArchiveRows.SingleAsync(r => r.SourceTable == "ARQUIVO_TESTE" && r.LegacyKey == "2", ct)).DeletedInSourceAt);
-            Assert.Equal(4, await db.ArchiveRuns.CountAsync(r => r.FinishedAt != null, ct)); // one per load, none for the dry run
+            // One stored run per load (ADR-0028); every archived row points to the run that last wrote it.
+            var runs = await db.Runs.Where(r => r.FinishedAt != null).Select(r => r.Id).ToListAsync(ct);
+            Assert.Equal(4, runs.Count);
+            Assert.True(await db.ArchiveRows.AllAsync(r => runs.Contains(r.RunId), ct));
         }
     }
 

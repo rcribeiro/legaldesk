@@ -28,6 +28,7 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Wave | — Onda | Ola | |
 | Readiness Scan | — Varredura de prontidão | Análisis de preparación | |
 | Pre-load | — Pré-carga | Precarga | |
+| Migration Report | — Relatório de migração | Informe de migración | Shown to Tenant Admins (Administração › Relatório de migração). |
 | Delta | — Delta | Delta | |
 | Hypercare | — Hypercare | Hypercare (soporte intensivo) | Kept in English in all three languages (common usage in TOTVS and SAP projects). |
 | Domain Expert | — Especialista de domínio | Experto de dominio | |

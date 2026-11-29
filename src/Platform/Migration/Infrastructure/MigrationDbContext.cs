@@ -5,14 +5,15 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Platform.Migration.Infrastructure;
 
 /// <summary>
-/// The Legacy Archive inside one Tenant schema (ADR-0029). Never call HasDefaultSchema here: the Tenant schema comes from
+/// The Legacy Archive (ADR-0029) and the Migration Runs with their sign-offs (ADR-0028) inside one Tenant schema. Never call HasDefaultSchema here: the Tenant schema comes from
 /// the session (ADR-0026). Generate migrations with <c>--namespace LegalDesk.LegacyArchiveMigrations</c> (and <c>.Oracle</c>):
 /// inside <c>LegalDesk.Platform.*</c> the <c>LegalDesk.Platform.Migration</c> namespace hides EF's <c>Migration</c> base class.
 /// </summary>
 public class MigrationDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<LegacyArchiveRow> ArchiveRows => Set<LegacyArchiveRow>();
-    public DbSet<LegacyArchiveRun> ArchiveRuns => Set<LegacyArchiveRun>();
+    public DbSet<MigrationRun> Runs => Set<MigrationRun>();
+    public DbSet<MigrationReportAcceptance> Acceptances => Set<MigrationReportAcceptance>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,11 +28,24 @@ public class MigrationDbContext(DbContextOptions options) : DbContext(options)
         row.Property(r => r.RowHash).HasMaxLength(64);
         row.HasIndex(r => new { r.SourceSchema, r.SourceTable, r.LegacyKey }).IsUnique();
 
-        var run = modelBuilder.Entity<LegacyArchiveRun>();
-        run.ToTable(this.PortableTable("legacy_archive_run"));
+        var run = modelBuilder.Entity<MigrationRun>();
+        run.ToTable(this.PortableTable("migration_run"));
         run.HasKey(r => r.Id);
         run.Property(r => r.Id).ValueGeneratedNever();
+        run.Property(r => r.Kind).HasMaxLength(20);
         run.JsonColumn(r => r.Summary, this, "summary");
+        run.HasIndex(r => r.StartedAt);
+
+        var acceptance = modelBuilder.Entity<MigrationReportAcceptance>();
+        acceptance.ToTable(this.PortableTable("migration_report_acceptance"));
+        acceptance.HasKey(a => a.Id);
+        acceptance.Property(a => a.Id).ValueGeneratedNever();
+        acceptance.Property(a => a.AcceptedBy).HasMaxLength(200);
+        acceptance.Property(a => a.SignerName).HasMaxLength(200);
+        acceptance.Property(a => a.SignerRole).HasMaxLength(200);
+        acceptance.Property(a => a.Note).HasMaxLength(2000);
+        acceptance.HasIndex(a => a.RunId).IsUnique(); // one sign-off per run, never replaced
+        acceptance.HasOne<MigrationRun>().WithMany().HasForeignKey(a => a.RunId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

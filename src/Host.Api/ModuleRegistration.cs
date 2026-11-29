@@ -45,6 +45,7 @@ public static class ModuleRegistration
             .MapConfigurationEndpoints()
             .MapAutomationEndpoints()
             .MapAuditEndpoints()
+            .MapMigrationReportEndpoints()
             .MapDataIssueEndpoints()
             .MapLocalityEndpoints()
             .MapLegalEndpoints()
