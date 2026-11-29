@@ -1,0 +1,37 @@
+{
+  "feature": "profiles",
+  "route": "/profiles",
+  "steps": [
+    {
+      "target": "[data-tour='profile-switcher']",
+      "title": { "pt-BR": "Perfil ativo", "en": "Active role", "es": "Perfil activo" },
+      "body": {
+        "pt-BR": "Aqui você vê com qual perfil está atuando e troca para outro que tenha. Só valem as permissões do perfil ativo.",
+        "en": "See which role you're acting as and switch to another one you hold. Only the active role's permissions count.",
+        "es": "Aquí ves con qué perfil actúas y cambias a otro que tengas. Solo valen los permisos del perfil activo."
+      }
+    },
+    {
+      "target": "[data-tour='profiles-tabs']",
+      "title": {
+        "pt-BR": "Perfis, usuários e histórico",
+        "en": "Roles, users and history",
+        "es": "Perfiles, usuarios e historial"
+      },
+      "body": {
+        "pt-BR": "Mantenha os perfis e suas permissões, dê perfis aos usuários e veja tudo o que mudou.",
+        "en": "Keep roles and their permissions, give users roles and see everything that changed.",
+        "es": "Mantén los perfiles y sus permisos, da perfiles a los usuarios y ve todo lo que cambió."
+      }
+    },
+    {
+      "target": "[data-tour='new-profile']",
+      "title": { "pt-BR": "Novo perfil", "en": "New role", "es": "Nuevo perfil" },
+      "body": {
+        "pt-BR": "Crie um perfil ou duplique um pronto. As exceções às regras de lançamento de horas também são permissões.",
+        "en": "Create a role or duplicate a built-in one. Exceptions to the time entry rules are permissions too.",
+        "es": "Crea un perfil o duplica uno listo. Las excepciones a las reglas de registro de horas también son permisos."
+      }
+    }
+  ]
+}

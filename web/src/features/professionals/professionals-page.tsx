@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearchParams } from "react-router";
 
-import { useCurrentUser } from "@/auth/current-user";
+import { useAccess } from "@/auth/access";
 import {
   EmptyState,
   FilterBar,
@@ -52,8 +52,7 @@ export function ProfessionalsPage() {
   const { m, date } = useI18n(professionalMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: dm } = useI18n(dataIssueMessages);
-  const { user } = useCurrentUser();
-  const isAdmin = user.roles.includes("tenant-admin");
+  const isAdmin = useAccess().can("professionals.manage");
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get("page") ?? "1");

@@ -31,7 +31,7 @@ El tiempo se **redondea hacia arriba** en fracciones de **10 minutos**: `1:01` p
 - **Sin fechas futuras:** solo se registran horas de hoy o de días anteriores.
 - **Hasta 24 horas por día** para cada profesional, sumando todos los registros del día. Cada registro tiene más de cero y como máximo 24 horas.
 - **Los asuntos con registros bloqueados** no aceptan horas: aparecen en la búsqueda, pero no se pueden elegir, y se muestra el motivo. Pide a quien lleva el asunto que lo desbloquee.
-- **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
+- **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Los perfiles con la excepción **Puede registrar en un asunto cerrado** (Administrador y Faturista, de inicio) no están sujetos a esto. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
 - La **descripción** es obligatoria (hasta 4.000 caracteres); la nota interna admite hasta 2.000.
 - El **tipo de actividad** debe estar activo.
 
@@ -39,7 +39,11 @@ El tiempo se **redondea hacia arriba** en fracciones de **10 minutos**: `1:01` p
 
 Cada usuario registra horas para **su propio profesional** y ve solo sus registros. Para eso, un administrador debe ingresar el usuario de acceso en la ficha del profesional; mientras tanto, la pantalla explica que todavía no puedes registrar horas.
 
-Los **administradores del estudio** pueden registrar y consultar horas de **cualquier profesional**: buscan el profesional por nombre o sigla en el formulario y filtran la Hoja de tiempo por profesional (por defecto, el propio).
+Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha; mira la guía de Perfiles):
+
+- **Registrar y corregir horas de otros profesionales** (Secretariado, Faturista, Administrador): buscas el profesional por nombre o sigla en el formulario y filtras la Hoja de tiempo por profesional (por defecto, el tuyo).
+- **Ver las horas de todos los profesionales** (Sócio revisor, Faturista, Administrador): filtras la Hoja de tiempo por profesional.
+- **Cambiar el profesional facturado** (Sócio revisor, Faturista, Administrador): el formulario muestra **Facturado como**, el profesional a cuyo nombre se facturan las horas. Déjalo vacío para facturar a nombre de quien trabajó. Nadie lo cambia en sus propias horas: el campo no aparece en tus registros.
 
 ## La semana
 

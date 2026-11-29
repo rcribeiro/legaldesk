@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
 import { EmptyState, FilterBar, Pagination, type FilterDefinition } from "@/components/list/list-controls";
 import { Button } from "@/components/ui/button";
@@ -36,13 +37,17 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * The Timesheet: a week of the User's time entries, with the quick add "Lançar horas" on top
  * (docs/ux/reference-patterns.md). `/time-entries/new` opens the quick add; `?matterId=` presets the Matter and filters
- * the list; `?entry=<id>` opens an entry for editing. Tenant Admins may record and see time for any Professional.
+ * the list; `?entry=<id>` opens an entry for editing. The Active Profile's Permissions decide whose time the User sees and
+ * records (ADR-0036).
  */
 export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const api = useApiClient();
   const navigate = useNavigate();
-  const { user, today } = useCurrentUser();
-  const isAdmin = user.roles.includes("tenant-admin");
+  const { today } = useCurrentUser();
+  const { can } = useAccess();
+  // Everyone's time: view-all or record-for-others (ADR-0036); recording for someone else: record-for-others.
+  const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
+  const recordsForOthers = can("time-entries.record-for-others");
   const { m } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
@@ -67,13 +72,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "50");
   const rawProfessional = params.get("professionalId");
-  const professionalId = isAdmin
+  const professionalId = seesAll
     ? rawProfessional === "all"
       ? ""
       : (rawProfessional ?? me?.id ?? "")
     : (me?.id ?? "");
-  const canRecord = isAdmin || !!me;
-  const ready = me !== undefined && canRecord;
+  const canRecord = recordsForOthers || (can("time-entries.record") && !!me);
+  const ready = me !== undefined && (seesAll || !!me);
 
   const go = (changes: Record<string, string>) => {
     // Removing the Professional chip shows everyone's time, not the default (the admin's own).
@@ -113,7 +118,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   }, [api, matterId]);
 
   // Label for the Professional chip when it isn't the admin's own (e.g. a shared link); loaded once per Professional.
-  const otherProfessional = isAdmin && professionalId && professionalId !== me?.id ? professionalId : "";
+  const otherProfessional = seesAll && professionalId && professionalId !== me?.id ? professionalId : "";
   useEffect(() => {
     if (!otherProfessional) return;
     let current = true;
@@ -158,7 +163,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   }
 
   const filters: FilterDefinition[] = [];
-  if (isAdmin && professionalId) {
+  if (seesAll && professionalId) {
     const chosen =
       me?.id === professionalId
         ? professionalLabel({ ...me, name: me.person.name })
@@ -172,7 +177,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       options: [{ value: professionalId, label: chosen }],
     });
   }
-  if (isAdmin) {
+  if (seesAll) {
     filters.push({ key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] });
   }
   if (matterId) {
@@ -198,7 +203,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     </div>
   );
 
-  if (me === null && !isAdmin) {
+  if (me === null && !seesAll && !recordsForOthers) {
     return (
       <section className="flex flex-col gap-4" aria-labelledby="time-entries-heading">
         {header}
@@ -230,7 +235,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             <TimeEntryForm
               key={`${editEntry.id}-${editEntry.version}`}
               entry={editEntry}
-              isAdmin={isAdmin}
+              recordsForOthers={recordsForOthers}
               me={me}
               settings={settings}
               today={today}
@@ -251,7 +256,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntryForm
             key={`new-${matterId}`}
             initialMatterId={matterId || undefined}
-            isAdmin={isAdmin}
+            recordsForOthers={recordsForOthers}
             me={me}
             settings={settings}
             today={today}
@@ -272,7 +277,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
       />
 
-      {isAdmin && (
+      {seesAll && (
         <div className="flex flex-wrap items-center gap-2" data-tour="professional-filter">
           <div className="w-full max-w-xs">
             <ProfessionalPicker
@@ -329,7 +334,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         <>
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
-            showProfessional={isAdmin && !professionalId}
+            showProfessional={seesAll && !professionalId}
             onEdit={(entry) => {
               setBanner(null);
               go({ entry: entry.id });
@@ -344,7 +349,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </>
       )}
 
-      {isAdmin && (
+      {can("activity-types.manage") && (
         <p className="text-xs text-muted-foreground">
           <Link to="/time-entries/activity-types" className="hover:underline">
             {m.manageActivityTypes}

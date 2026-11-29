@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
 import { NavLink, Route, Routes, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { appMessages } from "@/app-messages";
+import { useAccess } from "@/auth/access";
+import { AccessProvider } from "@/auth/access-provider";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +19,9 @@ import { ClientsPage } from "@/features/clients/clients-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
+import { ProfileEditor } from "@/features/profiles/profile-editor";
+import { ProfileSwitcher } from "@/features/profiles/profile-switcher";
+import { ProfilesPage } from "@/features/profiles/profiles-page";
 import { MatterEditor } from "@/features/matters/matter-editor";
 import { MattersPage } from "@/features/matters/matters-page";
 import { CategoriesPage } from "@/features/professionals/categories-page";
@@ -28,7 +33,6 @@ import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
 import { useApi } from "@/useApi";
-import { useCurrentUser } from "@/auth/current-user";
 
 type Health = { status: string };
 type Me = { user: string; tenant: string; roles: string[] };
@@ -59,7 +63,19 @@ export default function App() {
   }
 
   return (
-    <Shell onSignOut={() => void auth.signoutRedirect()}>
+    <AccessProvider>
+      <Shell onSignOut={() => void auth.signoutRedirect()}>
+        <AppRoutes />
+      </Shell>
+    </AccessProvider>
+  );
+}
+
+/** The screens; remounted when the User switches Profile, so every page reloads with the new Permissions (ADR-0036). */
+function AppRoutes() {
+  const { access } = useAccess();
+  return (
+    <Fragment key={access?.activeProfile?.id ?? "none"}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/clients" element={<ClientsPage />} />
@@ -78,9 +94,12 @@ export default function App() {
         <Route path="/data-issues" element={<DataIssuesPage />} />
         <Route path="/persons/merge" element={<PersonMergePage />} />
         <Route path="/migration-report" element={<MigrationReportPage />} />
+        <Route path="/profiles" element={<ProfilesPage />} />
+        <Route path="/profiles/new" element={<ProfileEditor />} />
+        <Route path="/profiles/:id" element={<ProfileEditor />} />
         <Route path="*" element={<Home />} />
       </Routes>
-    </Shell>
+    </Fragment>
   );
 }
 
@@ -92,7 +111,16 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
   const { m } = useI18n(appMessages);
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const { user } = useCurrentUser();
+  const { can } = useAccess();
+  const administers = (
+    [
+      "professionals.manage",
+      "activity-types.manage",
+      "data-issues.manage",
+      "migration-report.manage",
+      "profiles.manage",
+    ] as const
+  ).some(can);
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded-sm px-3 py-1.5 text-sm ${isActive ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`;
   return (
@@ -120,22 +148,33 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
           <NavLink to="/professionals" end className={link} data-tour="nav-professionals">
             <Icon name="badge" /> {m.professionals}
           </NavLink>
-          {user.roles.includes("tenant-admin") && (
-            <>
-              <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.admin}</p>
-              <NavLink to="/professionals/categories" className={link} data-tour="nav-categories">
-                <Icon name="category" /> {m.categories}
-              </NavLink>
-              <NavLink to="/time-entries/activity-types" className={link} data-tour="nav-activity-types">
-                <Icon name="work_history" /> {m.activityTypes}
-              </NavLink>
-              <NavLink to="/data-issues" className={link} data-tour="nav-data-issues">
-                <Icon name="report" /> {m.dataIssues}
-              </NavLink>
-              <NavLink to="/migration-report" className={link} data-tour="nav-migration-report">
-                <Icon name="fact_check" /> {m.migrationReport}
-              </NavLink>
-            </>
+          {administers && (
+            <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.admin}</p>
+          )}
+          {can("profiles.manage") && (
+            <NavLink to="/profiles" className={link} data-tour="nav-profiles">
+              <Icon name="manage_accounts" /> {m.profiles}
+            </NavLink>
+          )}
+          {can("professionals.manage") && (
+            <NavLink to="/professionals/categories" className={link} data-tour="nav-categories">
+              <Icon name="category" /> {m.categories}
+            </NavLink>
+          )}
+          {can("activity-types.manage") && (
+            <NavLink to="/time-entries/activity-types" className={link} data-tour="nav-activity-types">
+              <Icon name="work_history" /> {m.activityTypes}
+            </NavLink>
+          )}
+          {can("data-issues.manage") && (
+            <NavLink to="/data-issues" className={link} data-tour="nav-data-issues">
+              <Icon name="report" /> {m.dataIssues}
+            </NavLink>
+          )}
+          {can("migration-report.manage") && (
+            <NavLink to="/migration-report" className={link} data-tour="nav-migration-report">
+              <Icon name="fact_check" /> {m.migrationReport}
+            </NavLink>
           )}
         </nav>
       </aside>
@@ -159,22 +198,29 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                <DropdownMenuItem onSelect={() => navigate("/clients/new")}>
-                  <Icon name="person_add" size="sm" /> {m.client}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => navigate("/matters/new")}>
-                  <Icon name="create_new_folder" size="sm" /> {m.matter}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => navigate("/time-entries/new")}>
-                  <Icon name="more_time" size="sm" /> {m.timeEntry}
-                </DropdownMenuItem>
-                {user.roles.includes("tenant-admin") && (
+                {can("clients.edit") && (
+                  <DropdownMenuItem onSelect={() => navigate("/clients/new")}>
+                    <Icon name="person_add" size="sm" /> {m.client}
+                  </DropdownMenuItem>
+                )}
+                {can("matters.edit") && (
+                  <DropdownMenuItem onSelect={() => navigate("/matters/new")}>
+                    <Icon name="create_new_folder" size="sm" /> {m.matter}
+                  </DropdownMenuItem>
+                )}
+                {(can("time-entries.record") || can("time-entries.record-for-others")) && (
+                  <DropdownMenuItem onSelect={() => navigate("/time-entries/new")}>
+                    <Icon name="more_time" size="sm" /> {m.timeEntry}
+                  </DropdownMenuItem>
+                )}
+                {can("professionals.manage") && (
                   <DropdownMenuItem onSelect={() => navigate("/professionals/new")}>
                     <Icon name="badge" size="sm" /> {m.professional}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            <ProfileSwitcher />
             <LanguageSelect />
             <ThemeToggle />
             <Button variant="outline" size="sm" onClick={onSignOut}>
@@ -192,9 +238,9 @@ function Home() {
   const health = useApi<Health>("/health");
   const me = useApi<Me>("/api/me");
   const { m } = useI18n(appMessages);
-  const { user } = useCurrentUser();
-  // What needs attention (docs/ux/reference-patterns.md): open Data Issues, for the Tenant Admins who own them.
-  const issues = useApi<{ total: number }>(user.roles.includes("tenant-admin") ? "/api/data-issues?pageSize=1" : null);
+  const { can, access } = useAccess();
+  // What needs attention (docs/ux/reference-patterns.md): open Data Issues, for the Users who work on them.
+  const issues = useApi<{ total: number }>(can("data-issues.manage") ? "/api/data-issues?pageSize=1" : null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -233,7 +279,8 @@ function Home() {
           </CardHeader>
           {me.status === "ok" && (
             <CardContent className="text-sm text-muted-foreground">
-              {me.data.user} · {me.data.roles.join(", ")}
+              {me.data.user}
+              {access?.activeProfile && ` · ${access.activeProfile.name}`}
             </CardContent>
           )}
         </Card>

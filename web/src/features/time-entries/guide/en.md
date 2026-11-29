@@ -31,7 +31,7 @@ Time is **rounded up** to **10-minute increments**: `1:01` becomes `1:10`. The f
 - **No future dates:** you can record time for today or earlier days only.
 - **At most 24 hours per day** for each timekeeper, adding up all of that day's entries. Each entry is more than zero and at most 24 hours.
 - **Matters with time entries blocked** don't accept time: they show up in the search but can't be picked, and the reason is shown. Ask whoever handles the matter to unblock it.
-- **Closed matters** accept time only up to their close date; the form tells you and limits the date. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
+- **Closed matters** accept time only up to their close date; the form tells you and limits the date. Roles with the exception **May record time in a closed matter** (Administrador and Faturista, out of the box) aren't bound by this. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
 - The **activity type** must be active.
 
@@ -39,7 +39,11 @@ Time is **rounded up** to **10-minute increments**: `1:01` becomes `1:10`. The f
 
 Each user records time for **their own timekeeper** and sees only their own entries. For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.
 
-Your firm's **administrators** can record and review time for **any timekeeper**: they search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (their own by default).
+What else you can do depends on your **active role** (top right; see the Roles guide):
+
+- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default).
+- **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
+- **Change the billed-as timekeeper** (Sócio revisor, Faturista, Administrador): the form shows **Billed as**, the timekeeper the time is billed under. Leave it empty to bill it as the timekeeper who did the work. Nobody changes it on their own time: the field doesn't show on your own entries.
 
 ## The week
 

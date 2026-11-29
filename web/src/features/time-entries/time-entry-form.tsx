@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { useAccess } from "@/auth/access";
 import { EmptyState } from "@/components/list/list-controls";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -25,7 +26,16 @@ import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
 import { timeEntryMessages } from "./messages";
 
-const FIELDS = ["professionalId", "matterId", "activityTypeId", "workedOn", "minutes", "narrative", "note"];
+const FIELDS = [
+  "professionalId",
+  "billedAsProfessionalId",
+  "matterId",
+  "activityTypeId",
+  "workedOn",
+  "minutes",
+  "narrative",
+  "note",
+];
 
 /**
  * The quick add "Lançar horas" form (docs/ux/reference-patterns.md: quick add for the most frequent record), also used
@@ -35,7 +45,7 @@ const FIELDS = ["professionalId", "matterId", "activityTypeId", "workedOn", "min
 export function TimeEntryForm({
   entry,
   initialMatterId,
-  isAdmin,
+  recordsForOthers,
   me,
   settings,
   today,
@@ -45,7 +55,8 @@ export function TimeEntryForm({
 }: {
   entry?: TimeEntry;
   initialMatterId?: string;
-  isAdmin: boolean;
+  /** The Active Profile records anyone's time (time-entries.record-for-others): the Professional is a picker. */
+  recordsForOthers: boolean;
   me: MyProfessional | null;
   settings: TimeEntrySettings;
   today: string;
@@ -57,6 +68,7 @@ export function TimeEntryForm({
   const { m, format, date } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
   const types = useApi<ActivityType[]>("/api/activity-types?active=true");
+  const { can } = useAccess();
 
   const [professional, setProfessional] = useState<ProfessionalOption | null>(
     entry
@@ -66,6 +78,12 @@ export function TimeEntryForm({
         : null,
   );
   const professionalId = professional?.id ?? "";
+  // Billed as (ADR-0036 §7): only with time-entries.change-billed-as, and never on the User's own time; empty = the worker.
+  const [billedAs, setBilledAs] = useState<ProfessionalOption | null>(
+    entry && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
+  );
+  const billedAsRef = useRef<HTMLInputElement>(null);
+  const changesBilledAs = can("time-entries.change-billed-as") && !!professionalId && professionalId !== me?.id;
   const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
   const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
   const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? today);
@@ -116,7 +134,11 @@ export function TimeEntryForm({
       : m.timeHelp;
   const decimalHint = rounded !== null && rounded <= maxMinutes ? decimalAsClock(timeText) : null;
   // A closed Matter refuses only dates after its close date; with no close date it accepts any past date (as LD12).
-  const closedLimit = matter?.closed && matter.closedOn && matter.closedOn < today ? matter.closedOn : null;
+  // The exemption time-entries.closed-matter lifts the limit (ADR-0036).
+  const closedLimit =
+    matter?.closed && matter.closedOn && matter.closedOn < today && !can("time-entries.closed-matter")
+      ? matter.closedOn
+      : null;
   const dateMax = closedLimit ?? today;
   const blocked = matter?.timeEntriesBlocked ?? false;
 
@@ -168,6 +190,8 @@ export function TimeEntryForm({
       narrative: narrative.trim(),
       note: note.trim() || null,
       billable,
+      // Sent only when this User may change it; otherwise the server keeps the default (the worker, or the current one).
+      ...(changesBilledAs ? { billedAsProfessionalId: billedAs?.id ?? professionalId } : {}),
     };
     const result = entry
       ? await api.put<TimeEntry>(`/api/time-entries/${entry.id}`, body)
@@ -220,9 +244,9 @@ export function TimeEntryForm({
       <EmptyState
         icon="work_history"
         title={m.noActivityTypesTitle}
-        body={isAdmin ? m.noActivityTypesAdmin : m.noActivityTypesUser}
+        body={can("activity-types.manage") ? m.noActivityTypesAdmin : m.noActivityTypesUser}
         action={
-          isAdmin && (
+          can("activity-types.manage") && (
             <Button asChild>
               <Link to="/time-entries/activity-types">
                 <Icon name="add" /> {m.newActivityType}
@@ -263,7 +287,7 @@ export function TimeEntryForm({
           error={errors.professionalId}
           className="lg:col-span-2"
         >
-          {isAdmin ? (
+          {recordsForOthers ? (
             <ProfessionalPicker
               value={professional}
               inputRef={professionalRef}
@@ -277,6 +301,26 @@ export function TimeEntryForm({
             <Input readOnly value={me ? professionalLabel({ ...me, name: me.person.name }) : ""} />
           )}
         </Field>
+        {changesBilledAs && (
+          <Field
+            id="te-billed-as"
+            label={m.billedAs}
+            help={m.billedAsHelp}
+            error={errors.billedAsProfessionalId}
+            className="lg:col-span-2"
+          >
+            <ProfessionalPicker
+              value={billedAs}
+              inputRef={billedAsRef}
+              placeholder={professional ? professionalLabel(professional) : undefined}
+              onChange={(picked) => {
+                setBilledAs(picked);
+                clear("billedAsProfessionalId");
+                if (!picked) setTimeout(() => billedAsRef.current?.focus(), 0);
+              }}
+            />
+          </Field>
+        )}
         <Field id="te-matter" label={m.matter} required error={errors.matterId} className="lg:col-span-4">
           <MatterPicker
             value={matter}

@@ -1,0 +1,63 @@
+# Perfiles
+
+Un **perfil** reúne **permisos**: lo que un usuario puede hacer en LegalDesk. Cada usuario puede tener **varios perfiles** y elige con cuál actúa **arriba a la derecha** de la pantalla; solo valen los permisos del **perfil activo**. Quien no tiene perfil actúa con el **perfil predeterminado**.
+
+## Cambiar de perfil
+
+1. Haz clic en el nombre de tu perfil, arriba a la derecha.
+2. Elige otro perfil de la lista. LegalDesk lo confirma ("Ahora actúas como Faturista") y vuelve al Inicio con los nuevos permisos.
+
+El cambio queda en el historial y vale también en tus otras pestañas y dispositivos.
+
+## Perfiles que vienen listos
+
+Tu estudio empieza con estos perfiles. Sus nombres están en portugués, como el resto de los datos del estudio; puedes cambiarlos.
+
+| Perfil                                 | Qué puede hacer                                                                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Administrador**                      | Todo, incluso perfiles, usuarios y configuración, y no está sujeto a las reglas de registro de horas. No se puede modificar ni eliminar. |
+| **Sócio revisor** (socio revisor)      | Registra y modifica clientes y asuntos, registra sus propias horas, ve las horas de todos y cambia el profesional facturado.             |
+| **Advogado** (abogado; predeterminado) | Registra y modifica clientes y asuntos y registra sus propias horas.                                                                     |
+| **Paralegal**                          | Registra y modifica clientes y asuntos y registra sus propias horas.                                                                     |
+| **Estagiário** (pasante)               | Registra sus propias horas y consulta clientes y asuntos.                                                                                |
+| **Secretariado** (secretaría)          | Registra y modifica clientes y asuntos y registra horas para otros profesionales (por ejemplo, para un socio).                           |
+| **Faturista** (facturación)            | Ve y corrige las horas de todos, cambia el profesional facturado y tiene las excepciones a las reglas de registro de horas.              |
+| **Somente consulta** (solo consulta)   | Consulta, sin modificar nada.                                                                                                            |
+
+Advogado, Paralegal, Estagiário, Secretariado y Sócio revisor están **sujetos a las reglas** de registro de horas. Puedes renombrar, modificar o eliminar cualquier perfil, menos Administrador.
+
+## Crear o modificar un perfil
+
+En **Administración › Perfiles**:
+
+1. Haz clic en **Nuevo perfil**, o en **Acciones › Editar perfil** de un perfil existente. **Duplicar** empieza un perfil nuevo con los permisos de otro.
+2. Ingresa el **nombre** (único) y, si quieres, una **descripción**.
+3. Marca **Perfil predeterminado** si debe valer para quien todavía no tiene perfil. Solo un perfil es el predeterminado.
+4. Marca los **permisos**, agrupados en Administración, Registros, Horas y **Excepciones a las reglas de registro de horas**.
+5. Haz clic en **Guardar**.
+
+Un perfil que algún usuario tiene no se puede eliminar: quítaselo primero (el menú dice cuántos lo tienen).
+
+## Excepciones a las reglas de registro de horas
+
+Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos a quien corrige registros, como el equipo de facturación:
+
+- **Puede registrar en un asunto cerrado**: registra horas después de la fecha de cierre del asunto.
+- **Puede registrar en un período cerrado**: registra horas en un período de corte ya cerrado (vale cuando el período de corte esté configurado).
+- **Puede superar el límite diario de la categoría** (vale cuando el límite diario esté configurado).
+
+**Cambiar el profesional facturado** es un permiso aparte: nadie cambia el profesional facturado de sus propias horas, aunque lo tenga.
+
+## Dar perfiles a los usuarios
+
+La pestaña **Usuarios** muestra los usuarios que ya ingresaron a LegalDesk o que recibieron un perfil.
+
+1. Busca por usuario, nombre o correo, o filtra por perfil.
+2. En **Acciones › Cambiar perfiles**, marca los perfiles del usuario y haz clic en **Guardar**.
+3. Para alguien que todavía no ingresó, haz clic en **Dar un perfil a un usuario** e ingresa el nombre de usuario con el que ingresa.
+
+Quien ingresa con el rol de administrador del estudio en su cuenta de acceso siempre tiene el perfil Administrador, para que el estudio nunca se quede sin alguien que gestione los perfiles.
+
+## Historial
+
+La pestaña **Historial** muestra todo cambio de perfiles y de perfiles de usuarios, y todo cambio de perfil activo, con quién lo hizo, cuándo y qué cambió (por ejemplo, "+Puede registrar en un asunto cerrado").

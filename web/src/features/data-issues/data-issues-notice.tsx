@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import { useCurrentUser } from "@/auth/current-user";
+import { useAccess } from "@/auth/access";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
@@ -24,8 +24,7 @@ export function DataIssuesNotice({
   const first = useApi<DataIssue[]>(url(records[0]));
   const second = useApi<DataIssue[]>(url(records[1]));
   const { m, format } = useI18n(dataIssueMessages);
-  const { user } = useCurrentUser();
-  const canMerge = user.roles.includes("tenant-admin");
+  const canMerge = useAccess().can("persons.merge");
   const open = [first, second].flatMap((r) => (r.status === "ok" ? r.data : [])).filter((i) => i.status === "Open");
   if (open.length === 0) return null;
 

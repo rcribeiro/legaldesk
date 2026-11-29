@@ -31,7 +31,7 @@ O tempo é **arredondado para cima** em frações de **10 minutos**: `1:01` vira
 - **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores.
 - **Até 24 horas por dia** para cada profissional, somando todos os lançamentos do dia. Cada lançamento tem mais de zero e no máximo 24 horas.
 - **Casos com lançamentos bloqueados** não recebem horas: aparecem na busca, mas não podem ser escolhidos, e o motivo é mostrado. Peça a quem cuida do caso para desbloquear.
-- **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
+- **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Perfis com a exceção **Pode lançar em caso encerrado** (Administrador e Faturista, de início) não estão sujeitos a isso. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
 - O **tipo de atividade** precisa estar ativo.
 
@@ -39,7 +39,11 @@ O tempo é **arredondado para cima** em frações de **10 minutos**: `1:01` vira
 
 Cada usuário lança horas para o **seu próprio profissional** e vê somente os seus lançamentos. Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.
 
-Os **administradores do escritório** podem lançar e consultar horas de **qualquer profissional**: buscam o profissional por nome ou sigla no formulário e filtram o Timesheet por profissional (por padrão, o próprio).
+O que mais você pode fazer depende do seu **perfil ativo** (no canto superior direito; veja o guia de Perfis):
+
+- **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio).
+- **Ver as horas de todos os profissionais** (Sócio revisor, Faturista, Administrador): você filtra o Timesheet por profissional.
+- **Alterar o profissional revisado** (Sócio revisor, Faturista, Administrador): o formulário mostra **Profissional revisado**, em nome de quem as horas serão cobradas. Deixe vazio para cobrar em nome de quem trabalhou. Ninguém altera o das próprias horas: o campo não aparece nos seus lançamentos.
 
 ## A semana
 
