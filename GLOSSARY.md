@@ -231,7 +231,7 @@ A calculation a **Tenant** configures, written in CEL, that returns a value, suc
 _Avoid_: Fórmula de cálculo, expression (unqualified), script
 
 **Home Dashboard** (pt-BR: Área de trabalho; es: Panel de inicio):
-The home screen's arrangement of **Widgets** for one **User** and the **Profile** they are working in, starting from that Profile's default, which the **Tenant Admin** sets (ADR-0040).
+The home screen's arrangement of **Widgets** for one **User** and their **Active Profile**, starting from that Profile's default, which the Tenant's administrators set in **Tenant Admin** (ADR-0040).
 _Avoid_: Dashboard (unqualified: LegalDesk 12's "Gerencial › Dashboard" is managerial analytics), painel, home page, Página Inicial (the screen that holds it), DSH_COMPONENTE_USUARIO
 
 **Widget** (pt-BR: Widget; es: Widget):
@@ -239,7 +239,7 @@ One tile of the **Home Dashboard** that shows a KPI, a chart or a short list rea
 _Avoid_: Componente, card, tile, gadget, report (a report is printed or exported)
 
 **Widget Catalogue** (pt-BR: Catálogo de widgets; es: Catálogo de widgets):
-The **Widgets** a **User** may add to their **Home Dashboard**: those whose **Permissions** their active **Profile** holds, narrowed by the **Tenant Admin** to chosen Profiles if they wish.
+The **Widgets** a **User** may add to their **Home Dashboard**: those whose **Permissions** their **Active Profile** holds, optionally narrowed to chosen **Profiles** in **Tenant Admin**.
 _Avoid_: Gallery, store, Área de Trabalho (the LegalDesk 12 admin screen with that name assigns widgets to profiles)
 
 **Dataset** (pt-BR: Conjunto de dados; es: Conjunto de datos):
@@ -247,7 +247,7 @@ A read model a module publishes for **Widgets**: the fields that can filter, gro
 _Avoid_: Source, fonte, query, view, SQL, data source (unqualified)
 
 **Custom Widget** (pt-BR: Widget personalizado; es: Widget personalizado):
-A **Widget** a **Tenant Admin** defines in the **Tenant**'s configuration from a **Dataset**: a **Condition** as its filter, groupings, one measure, a period, a chart type and a title in three languages. It never contains SQL or code.
+A **Widget** that a **User** with the `configuration.manage` **Permission** defines, in **Tenant Admin**, in the **Tenant**'s configuration from a **Dataset**: a **Condition** as its filter, groupings, one measure, a period, a chart type and a title in three languages. It never contains SQL or code.
 _Avoid_: Custom query, SQL widget, custom report
 
 **Automation**:

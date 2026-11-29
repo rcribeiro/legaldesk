@@ -1,6 +1,6 @@
 # Spec: Home Dashboard (Widgets, Datasets, Custom Widgets)
 
-ADR-0040 decides the model, and `docs/terminology.md` ("Home Dashboard") the wording. The legacy research is `docs/legacy/lddashboard-research.md`, cited below as `RES §n`. Profiles, the Active Profile and Permissions come from ADR-0036 (in progress on `identity/roles-profiles`); Permission keys are those of `Identity.Contracts.Permissions`.
+ADR-0040 decides the model, and `docs/terminology.md` ("Home Dashboard") the wording. The legacy research is `docs/legacy/lddashboard-research.md`, cited below as `RES §n`. Profiles, the Active Profile and Permissions come from ADR-0036; Permission keys are those of `Identity.Contracts.Permissions`.
 
 **Out of this Spec:**
 - Managerial analytics (LegalDesk 12's APEX "Gerencial › Dashboard": margins and results);
@@ -155,17 +155,22 @@ All dates are the Tenant's calendar (Brasília until the Tenant Setting exists, 
 | `admin.data-issues` | Pendências de cadastro / Data issues / Pendientes de registro | kpi + bar; M, L | Open Data Issues: total, and by code (top 7 + Outros), with the code's label from the Data Issues screen | — (Dataset's) | Data Issues list filtered by code |
 | `admin.migration-status` | Situação da migração / Migration status / Estado de la migración | list; M | The latest Readiness Scan and the latest Pre-load: when, ok or not, problems (blocking) and warnings, accepted or not. A status badge with an icon: ✓ "Aceita", ⚠ "Pronta para aceite", ✕ "Com problemas" | — (Dataset's) | Migration Report |
 
-## 5. Defaults per built-in Profile (ADR-0036 keys)
+## 5. Defaults per built-in Profile
 
-| Profile | Default Widgets (size) |
-|---|---|
-| `lawyer`, `paralegal`, `trainee` | `time.my-hours-target` (S), `time.missing-time` (S), `time.my-hours-by-matter` (M) |
-| `partner` | `time.my-hours-target` (S), `time.my-hours-by-matter` (M), `time.unbilled` (L) |
-| `billing-clerk` | `time.unbilled` (L) |
-| `administrator` | `admin.migration-status` (M), `admin.data-issues` (M) |
-| `secretary`, `read-only` | none yet: the empty state offers the catalogue |
+Built-in Profiles as seeded by ADR-0036 (`BuiltInProfilesSeed`): the pt-BR name, then the `built_in_key` in brackets.
 
-A default only lists Widgets the Profile can see. If a Tenant removes a Permission from a Profile, that Widget is skipped, not shown broken.
+| Profile | Its relevant Permissions | Default Widgets (size) |
+|---|---|---|
+| Advogado (`lawyer`), Paralegal (`paralegal`), Estagiário (`trainee`) | `time-entries.record` | `time.my-hours-target` (S), `time.missing-time` (S), `time.my-hours-by-matter` (M) |
+| Sócio revisor (`partner`) | `time-entries.record`, `time-entries.view-all` | `time.my-hours-target` (S), `time.my-hours-by-matter` (M), `time.unbilled` (L) |
+| Faturista (`billing-clerk`) | `time-entries.view-all` | `time.unbilled` (L) |
+| Administrador (`administrator`) | all | `admin.migration-status` (M), `admin.data-issues` (M) |
+| Secretariado (`secretary`), Somente consulta (`read-only`) | | none yet: the empty state offers the catalogue |
+
+**How defaults are stored and kept valid:**
+- A migration seeds the defaults into the configuration's `homeDashboards`, keyed by Profile id, only for rows whose `built_in_key` still exists. This is the same rule ADR-0036 uses for granting new Permissions.
+- A Tenant may rename or change those Profiles, so a default lists only the Widgets the Profile can still see.
+- If a Tenant removes a Permission from a Profile, the Widget that needs it is skipped, not shown broken.
 
 ### Later Widgets (not in slice 1)
 
@@ -230,8 +235,8 @@ A published Custom Widget whose Dataset field was removed shows the error state 
 ## 8. Acceptance Examples
 
 **Synthetic Tenant:**
-- **Professionals:** BF (Bruno, `bruno.lawyer`, Profile `lawyer`, 8 h/day since 2026-01) and CF (Carla, no sign-in, 6 h/day since 2026-12).
-- **Users:** `ana.admin` holds `administrator`; `fabio.billing` holds `billing-clerk` with `time-entries.view-all`.
+- **Professionals:** BF (Bruno, `bruno.lawyer`, Active Profile Advogado, 8 h/day since 2026-01) and CF (Carla, no sign-in, 6 h/day since 2026-12).
+- **Users:** `ana.admin` acts as Administrador; `fabio.billing` acts as Faturista, which holds `time-entries.view-all`.
 - **Data:** Client "Empresa Fictícia Ltda" with Matters "Consultoria Fictícia" and "Contencioso Fictício".
 - **Today:** Wednesday 2026-12-09.
 
@@ -252,7 +257,7 @@ A published Custom Widget whose Dataset field was removed shows the error state 
 7. **Hours by Matter** (separate data). Bruno has 10:00 on "Consultoria Fictícia" and 6:30 on "Contencioso Fictício" this month. Two bars, the longest first. With 9 Matters, 7 bars and "Outros" carry the rest, and the total equals the month's minutes.
 8. **Scope parity.** `fabio.billing` sees `time.unbilled` with every Professional's billable Unbilled entries. Its total equals `GET /api/time-entries?billable=true&status=Unbilled` summed for him. For Bruno (no `view-all`), `time.unbilled` is not in the catalogue, and `GET /api/dashboard/widgets/time.unbilled/data` returns 403 `widget-not-available`.
 9. **No identity from the request.** Bruno calling `…/time.my-hours-target/data?professionalId=<Carla>` gets his own data. The parameter is ignored, and a test asserts it.
-10. **Lost Permission.** The Tenant Admin removes `time-entries.view-all` from `billing-clerk`.
+10. **Lost Permission.** In Tenant Admin › Perfis, Ana removes `time-entries.view-all` from Faturista.
     - `time.unbilled` disappears from Fábio's Home Dashboard, and his stored layout still lists it.
     - When the Permission returns, it reappears in the same position.
 11. **Layout save and conflict.**
@@ -260,7 +265,7 @@ A published Custom Widget whose Dataset field was removed shows the error state 
     - A save from a second tab with version 0 gets 409.
     - Adding `time.unbilled` gets 422 `widget-not-available`.
     - Adding the same Widget twice gets `duplicate-widget`.
-12. **Reset.** `DELETE /api/dashboard` returns Bruno to the `lawyer` default, and `isDefault` is true.
+12. **Reset.** `DELETE /api/dashboard` returns Bruno to Advogado's default, and `isDefault` is true.
 13. **Data Issues.** With 3 open `invalid-cpf`, 1 open `possible-duplicate-person` and 2 accepted, `admin.data-issues` shows 4 open in two bars. The bar links to `/data-issues?code=invalid-cpf&status=open`.
 14. **Migration status.**
     - A finished Pre-load with 0 problems and no acceptance shows ⚠ "Pronta para aceite".
@@ -311,7 +316,7 @@ A published Custom Widget whose Dataset field was removed shows the error state 
 
 ## 11. Delivery plan (PR-sized)
 
-Slice 1 is the framework and six Widgets over data that exists today. It depends on ADR-0036 (Profiles and Permissions) being merged. Until then, PR 1 can run against a stub `IAccess` that maps `tenant-admin` to `administrator` and `user` to `lawyer`.
+Slice 1 is the framework and six Widgets over data that exists today. It builds on ADR-0036 (on main): catalogue resolution reads `IAccess` and `AccessSnapshot`, and the endpoints use `RequirePermission`.
 
 | # | PR (label) | Contents | Tests |
 |---|---|---|---|

@@ -13,7 +13,7 @@ None of that can carry over:
 - per-customer widget files break ADR-0009;
 - a widget that bypasses the module's visibility rules leaks data.
 
-Profiles, the Active Profile, Permissions and `AccessSnapshot` are those of the Profiles and Permissions ADR (ADR-0036, in progress on the `identity/roles-profiles` branch). If that ADR lands under another number, the references here follow it.
+Profiles, the Active Profile, Permissions (the catalogue of ADR-0036 §8) and `AccessSnapshot` are those of ADR-0036.
 
 ## Decision
 
@@ -26,7 +26,7 @@ Profiles, the Active Profile, Permissions and `AccessSnapshot` are those of the 
 
 2. **Two kinds of Widget, one Widget Catalogue.**
    - **Built-in Widgets** are written by modules in code (`IWidgetDefinition`). They have titles and help in `defineMessages` (three languages), and a React renderer when they need more than the standard visuals, such as the Hours Target progress.
-   - **Custom Widgets** are defined by a Tenant Admin in the Tenant's versioned configuration (ADR-0019: draft, publish, versions, rollback). A Custom Widget is:
+   - **Custom Widgets** are defined by a Tenant Admin (a User whose Active Profile holds `configuration.manage`) in the Tenant's versioned configuration (ADR-0019: draft, publish, versions, rollback). A Custom Widget is:
      - a Dataset;
      - a filter written as a **Condition** in the translatable CEL subset (ADR-0023), translated to an EF query;
      - up to two group-by dimensions;
