@@ -67,7 +67,10 @@ internal sealed class ConfigurationService(
     public async Task DiscardDraftAsync(CancellationToken cancellationToken) =>
         await db.Versions.Where(v => v.Status == ConfigurationStatus.Draft).ExecuteDeleteAsync(cancellationToken);
 
-    /// <summary>Publishes the draft if it is current and valid.</summary>
+    /// <summary>
+    /// Publishes the draft if it is current and valid. The published Tenant Settings are kept as they are, whatever the draft
+    /// holds: settings change only through <see cref="ChangeAsync"/> or an explicit rollback with settings (ADR-0044).
+    /// </summary>
     public async Task<PublishResult> PublishAsync(int revision, string? comment, string user, CancellationToken cancellationToken)
     {
         var draft = await db.Versions.FirstOrDefaultAsync(v => v.Status == ConfigurationStatus.Draft, cancellationToken);
@@ -82,21 +85,31 @@ internal sealed class ConfigurationService(
             return PublishResult.Conflict($"Version {current?.Number} was published after this draft was started from version {draft.BasedOn}. Discard the draft or copy your changes into a new one.");
         }
 
-        var problems = await validator.ValidateForPublishAsync(draft.Document, cancellationToken);
+        var keep = draft.Document with { Settings = current?.Document.Settings };
+        var problems = await validator.ValidateForPublishAsync(keep, [], cancellationToken);
         if (problems.Count > 0)
         {
             return PublishResult.Invalid(problems);
         }
 
         var number = await NextNumberAsync(cancellationToken);
+        var now = clock.GetUtcNow();
+        if (ConfigurationValidator.SettingsDiff(draft.Document, keep).Count > 0)
+        {
+            draft.Edit(keep, user, now);
+        }
+
         current?.Supersede();
-        draft.Publish(number, user, clock.GetUtcNow(), comment);
+        draft.Publish(number, user, now, comment);
         await SaveAndForgetCacheAsync(cancellationToken);
         return PublishResult.Published(number);
     }
 
-    /// <summary>Publishes a copy of an earlier version as a new version. Any draft is left as it is.</summary>
-    public async Task<PublishResult?> RollbackAsync(int number, string? comment, string user, CancellationToken cancellationToken)
+    /// <summary>
+    /// Publishes a copy of an earlier version as a new version. Any draft is left as it is. The current Tenant Settings are kept
+    /// unless <paramref name="includeSettings"/> asks for the earlier version's too; that change is audited (ADR-0044).
+    /// </summary>
+    public async Task<PublishResult?> RollbackAsync(int number, string? comment, bool includeSettings, string user, CancellationToken cancellationToken)
     {
         var target = await db.Versions.AsNoTracking().FirstOrDefaultAsync(v => v.Number == number, cancellationToken);
         if (target is null)
@@ -104,20 +117,25 @@ internal sealed class ConfigurationService(
             return null;
         }
 
+        var current = await Published().FirstOrDefaultAsync(cancellationToken);
+        var before = current?.Document ?? ConfigurationDocument.Empty;
+        var document = includeSettings ? target.Document : target.Document with { Settings = before.Settings };
+        var diff = ConfigurationValidator.SettingsDiff(before, document);
+
         // Entities and their fields may have changed since: the old version must still be valid.
-        var problems = await validator.ValidateForPublishAsync(target.Document, cancellationToken);
+        var problems = await validator.ValidateForPublishAsync(document, [.. diff.Select(d => d.Key)], cancellationToken);
         if (problems.Count > 0)
         {
             return PublishResult.Invalid(problems);
         }
 
-        var current = await Published().FirstOrDefaultAsync(cancellationToken);
         var next = await NextNumberAsync(cancellationToken);
         var now = clock.GetUtcNow();
-        var copy = ConfigurationVersion.NewDraft(target.Document, current?.Number ?? 0, user, now);
+        var copy = ConfigurationVersion.NewDraft(document, current?.Number ?? 0, user, now);
         current?.Supersede();
         copy.Publish(next, user, now, comment ?? $"Rollback to version {number}");
         db.Versions.Add(copy); // inserted already published, so it never collides with an existing draft
+        Audit(next, diff, user, now);
         await SaveAndForgetCacheAsync(cancellationToken);
         return PublishResult.Published(next);
     }
@@ -127,6 +145,16 @@ internal sealed class ConfigurationService(
         var published = await GetPublishedAsync(cancellationToken);
         return validator.SettingsOf(published.Version, published.Document);
     }
+
+    public async Task<IReadOnlyList<ConfigurationProblem>> WarningsAsync(CancellationToken cancellationToken)
+    {
+        var values = await GetAsync(cancellationToken);
+        return await validator.ModuleProblemsAsync(values, [.. validator.Settings.Keys], cancellationToken);
+    }
+
+    /// <summary>The audit of Tenant Settings, newest first (ADR-0044).</summary>
+    public async Task<IReadOnlyList<TenantSettingChange>> SettingsHistoryAsync(CancellationToken cancellationToken) =>
+        await db.SettingChanges.AsNoTracking().OrderByDescending(c => c.VersionNumber).ThenBy(c => c.Key).ToListAsync(cancellationToken);
 
     public async Task<TenantSettingsChange> ChangeAsync(
         int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken)
@@ -153,13 +181,14 @@ internal sealed class ConfigurationService(
         }
 
         var changed = document with { Settings = settings };
-        if (Canonical(settings) == Canonical(document.Settings))
+        var diff = ConfigurationValidator.SettingsDiff(document, changed);
+        if (diff.Count == 0)
         {
             return TenantSettingsChange.Published(number, changed: false);
         }
 
-        // Only the settings are new; the rest was valid when it was published, but entities may have changed since.
-        var problems = await validator.ValidateForPublishAsync(changed, cancellationToken);
+        // Only the changed settings get the modules' checks: a stale reference elsewhere doesn't block this change.
+        var problems = await validator.ValidateForPublishAsync(changed, [.. diff.Select(d => d.Key)], cancellationToken);
         if (problems.Count > 0)
         {
             return TenantSettingsChange.Invalid(problems);
@@ -171,6 +200,7 @@ internal sealed class ConfigurationService(
         current?.Supersede();
         version.Publish(next, user, now, comment ?? "Tenant Settings changed");
         db.Versions.Add(version); // inserted already published, like a rollback: any draft is left as it is
+        Audit(next, diff, user, now);
         try
         {
             await SaveAndForgetCacheAsync(cancellationToken);
@@ -193,9 +223,8 @@ internal sealed class ConfigurationService(
     public async Task<ConfigurationDocument?> GetVersionAsync(int number, CancellationToken cancellationToken) =>
         (await db.Versions.AsNoTracking().FirstOrDefaultAsync(v => v.Number == number, cancellationToken))?.Document;
 
-    /// <summary>Settings as text in key order, so equal settings compare equal whatever order they were written in.</summary>
-    private static string Canonical(IReadOnlyDictionary<string, JsonElement>? settings) =>
-        string.Join('\n', (settings ?? new Dictionary<string, JsonElement>()).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value.GetRawText()}"));
+    private void Audit(int version, IReadOnlyList<(string Key, string? Before, string? After)> diff, string user, DateTimeOffset now) =>
+        db.SettingChanges.AddRange(diff.Select(d => TenantSettingChange.Create(version, d.Key, d.Before, d.After, user, now)));
 
     private IQueryable<ConfigurationVersion> Published() => db.Versions.Where(v => v.Status == ConfigurationStatus.Published);
 

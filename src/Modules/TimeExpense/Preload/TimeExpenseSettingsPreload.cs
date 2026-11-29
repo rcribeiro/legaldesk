@@ -21,6 +21,16 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
     private const string ComplementaryClient = "CLIENTE_TEMPOCOMP";
     private const string VacationMatter = "CASO_FERIAS";
 
+    /// <summary>
+    /// Every problem code this step reports, each explained on the Migration Report (<c>problem:&lt;code&gt;</c>, checked by
+    /// <c>IntentionalDivergenceCatalogueTests</c>): the settings checks it relays, and an unexpected one as <c>settings-invalid</c>.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> ProblemCodes =
+    [
+        "settings-changed-during-run", "settings-invalid", "client-not-found", "matter-not-found", "vacation-matter-not-of-client",
+        "invalid-setting", "unknown-setting", "out-of-range",
+    ];
+
     public string Name => "time-expense.settings";
 
     /// <summary>After Legal's Clients and Matters (100), which the settings name.</summary>
@@ -116,7 +126,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
             // The checks above mirror TimeExpenseSettings.ValidateAsync, so this means a damaged copy or a bug: it blocks the Cutover.
             foreach (var problem in result.Problems)
             {
-                report.Problem(problem.Code, problem.Path);
+                report.Problem(ProblemCodes.Contains(problem.Code) ? problem.Code : "settings-invalid", problem.Path);
             }
         }
         else

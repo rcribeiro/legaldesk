@@ -17,6 +17,9 @@ public class ConfigurationDbContext(DbContextOptions options) : DbContext(option
 
     public DbSet<ConfigurationVersion> Versions => Set<ConfigurationVersion>();
 
+    /// <summary>The audit of Tenant Settings: one row per setting a published version changed (ADR-0044).</summary>
+    public DbSet<TenantSettingChange> SettingChanges => Set<TenantSettingChange>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var version = modelBuilder.Entity<ConfigurationVersion>();
@@ -43,6 +46,17 @@ public class ConfigurationDbContext(DbContextOptions options) : DbContext(option
         // the rows the rule does not cover, and both databases allow many nulls in a unique index.
         version.HasIndex(v => v.CurrentSlot).IsUnique();
         version.HasIndex(v => v.Number).IsUnique();
+
+        var change = modelBuilder.Entity<TenantSettingChange>();
+        change.ToTable(this.PortableTable("tenant_setting_change"));
+        change.HasKey(c => c.Id);
+        change.Property(c => c.Id).ValueGeneratedNever();
+        change.Property(c => c.VersionNumber).HasPortableName(this, "version_number");
+        change.Property(c => c.Key).HasPortableName(this, "setting_key").HasMaxLength(100);
+        change.Property(c => c.OldValue).HasMaxLength(2000);
+        change.Property(c => c.NewValue).HasMaxLength(2000);
+        change.Property(c => c.ChangedBy).HasMaxLength(200);
+        change.HasIndex(c => c.VersionNumber);
     }
 }
 

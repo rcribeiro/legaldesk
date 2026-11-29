@@ -52,8 +52,10 @@ export function decimalAsClock(text: string): string | null {
  * returned as it is (the caller refuses it).
  */
 export function roundUp(minutes: number, increment: number): number {
+  if (!Number.isInteger(increment) || increment < 1)
+    throw new RangeError(`The billing increment must be a whole number of minutes from 1, not ${increment}.`);
   if (minutes <= 0) return minutes;
-  const step = Math.max(1, Math.trunc(increment));
+  const step = increment;
   const remainder = minutes % step;
   return remainder === 0 ? minutes : minutes - remainder + step;
 }
@@ -63,9 +65,9 @@ export function roundUp(minutes: number, increment: number): number {
  * rounded to hundredths, halves away from zero (10 → "0.17", 90 → "1.50"). Convert a total, never sum converted values.
  */
 export function toDecimalHours(minutes: number): string {
-  const sign = minutes < 0 ? "-" : "";
   const scaled = BigInt(Math.abs(Math.trunc(minutes))) * 100n; // hundredths of an hour, times 60
   const hundredths = scaled / 60n + ((scaled % 60n) * 2n >= 60n ? 1n : 0n);
+  const sign = minutes < 0 && hundredths > 0n ? "-" : ""; // never "-0.00"
   const text = hundredths.toString().padStart(3, "0");
   return `${sign}${text.slice(0, -2)}.${text.slice(-2)}`;
 }
@@ -109,4 +111,15 @@ export function addDays(iso: string, days: number): string {
 export function weekStart(iso: string): string {
   const day = new Date(`${iso}T00:00:00Z`).getUTCDay(); // 0 = Sunday
   return addDays(iso, day === 0 ? -6 : 1 - day);
+}
+
+/**
+ * The minutes a form saves: the stored minutes as they are while the typed time still shows them (so editing another field of
+ * a migrated 65-minute entry, or one saved under another increment, never changes its time, ADR-0034 §3), or the newly typed
+ * time rounded up to the Billing Increment. Null when the typed time isn't understood.
+ */
+export function minutesToSave(typed: string, stored: number | null, increment: number): number | null {
+  if (stored !== null && typed.trim() === formatDuration(stored)) return stored;
+  const parsed = parseDuration(typed);
+  return parsed === null ? null : roundUp(parsed, increment);
 }

@@ -3,22 +3,26 @@ import { useEffect, useState } from "react";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { ClientPicker } from "@/features/matters/client-picker";
+import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
+import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
 
 import { tenantSettingsMessages } from "./messages";
 
-/** GET/PUT /api/configuration/settings (ADR-0044): the published version and every setting's value, defaults applied. */
-type SettingsResponse = { version: number; values: Record<string, unknown> };
+/**
+ * GET/PUT /api/configuration/settings (ADR-0044): the published version, every setting's value (defaults applied) and the
+ * stored values that no longer pass their checks (a Client or Matter that is gone), as warnings.
+ */
+type SettingsResponse = { version: number; values: Record<string, unknown>; warnings?: ApiProblem[] };
 
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
 const MATTER = "timeExpense.vacationMatterId";
 
 type ClientRef = { id: string; code: string; name: string };
-type MatterOption = { id: string; number: string; title: string };
 
 /**
  * Tenant Settings (Tenant Admin › Configurações). Each save publishes a new version of the Tenant's configuration, so it can
@@ -32,8 +36,7 @@ export function SettingsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [increment, setIncrement] = useState("");
   const [client, setClient] = useState<ClientRef | null>(null);
-  const [matterId, setMatterId] = useState("");
-  const [matters, setMatters] = useState<MatterOption[]>([]);
+  const [matter, setMatter] = useState<PickedMatter | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,7 +44,8 @@ export function SettingsPage() {
   async function apply(settings: SettingsResponse) {
     setLoaded(settings);
     setIncrement(String(settings.values[INCREMENT] ?? ""));
-    setMatterId(typeof settings.values[MATTER] === "string" ? (settings.values[MATTER] as string) : "");
+    const matterId = settings.values[MATTER];
+    setMatter(typeof matterId === "string" ? await loadMatter(api, matterId) : null);
     const clientId = settings.values[CLIENT];
     if (typeof clientId === "string") {
       const r = await api.get<{ id: string; code: string; person: { name: string } }>(`/api/clients/${clientId}`);
@@ -66,18 +70,6 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; apply only sets state
   }, [api]);
 
-  // The Vacation Matter is one of the Complementary Time Client's Matters.
-  useEffect(() => {
-    if (!client) return;
-    let current = true;
-    void api
-      .get<{ items: MatterOption[] }>(`/api/matters?clientId=${client.id}&pageSize=200`)
-      .then((r) => current && setMatters(r.ok ? r.data.items : []));
-    return () => {
-      current = false;
-    };
-  }, [api, client]);
-
   const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
   async function save() {
@@ -92,7 +84,7 @@ export function SettingsPage() {
     setBusy(true);
     const result = await api.put<SettingsResponse>("/api/configuration/settings", {
       basedOn: loaded.version,
-      values: { [INCREMENT]: minutes, [CLIENT]: client?.id ?? null, [MATTER]: client && matterId ? matterId : null },
+      values: { [INCREMENT]: minutes, [CLIENT]: client?.id ?? null, [MATTER]: client && matter ? matter.id : null },
     });
     setBusy(false);
     if (!result.ok) {
@@ -124,6 +116,16 @@ export function SettingsPage() {
           {banner.kind === "ok" && <Icon name="check_circle" className="mr-1 align-[-2px]" />}
           {banner.text}
         </p>
+      )}
+      {(loaded?.warnings ?? []).length > 0 && (
+        <ul role="alert" className="flex flex-col gap-1 rounded-lg border border-warning p-3 text-sm text-warning">
+          {loaded!.warnings!.map((w) => (
+            <li key={w.path}>
+              <Icon name="warning" className="mr-1 align-[-2px]" />
+              {format(m.staleSetting, { problem: problemText(w) })}
+            </li>
+          ))}
+        </ul>
       )}
       <form
         noValidate
@@ -170,8 +172,7 @@ export function SettingsPage() {
                 size="sm"
                 onClick={() => {
                   setClient(null);
-                  setMatterId("");
-                  setMatters([]);
+                  setMatter(null);
                 }}
               >
                 <Icon name="close" size="sm" /> {m.removeClient}
@@ -183,7 +184,7 @@ export function SettingsPage() {
               label={m.chooseClient}
               onPick={(c) => {
                 setClient({ id: c.id, code: c.code, name: c.name });
-                setMatterId("");
+                setMatter(null);
               }}
             />
           )}
@@ -195,14 +196,11 @@ export function SettingsPage() {
           error={errors[MATTER]}
           className="max-w-md"
         >
-          <Select value={matterId} disabled={!client} onChange={(e) => setMatterId(e.target.value)}>
-            <option value="">{m.none}</option>
-            {matters.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.number} · {x.title}
-              </option>
-            ))}
-          </Select>
+          {client ? (
+            <MatterPicker key={client.id} clientId={client.id} value={matter} onChange={setMatter} />
+          ) : (
+            <Input disabled value="" placeholder={m.none} />
+          )}
         </Field>
         <div>
           <Button type="submit" disabled={busy || !loaded}>

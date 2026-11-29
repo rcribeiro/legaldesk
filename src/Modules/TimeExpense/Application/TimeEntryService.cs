@@ -429,7 +429,7 @@ internal sealed class TimeEntryService(
         {
             problems.Add(new("minutes", "invalid-duration", "Enter a time worked of more than zero and at most 24 hours."));
         }
-        else if (professional is not null && workedOn is { } date)
+        else if (professional is not null && workedOn is { } date && AddsTimeToDay(existing, professional.Id, date, minutes))
         {
             // Every other entry of the Professional's calendar day, the edited one excluded (ADR-0034 §5).
             var excluded = existing?.Id ?? Guid.Empty;
@@ -441,7 +441,7 @@ internal sealed class TimeEntryService(
             {
                 problems.Add(new("minutes", "day-over-24h", $"This day would have more than 24 hours for this Professional ({recorded} minutes already recorded)."));
             }
-            else if (await DailyLimitOfAsync(professional, date, ct) is { } limit && recorded + minutes > limit.Minutes && !IsExemptFromDailyHourLimit(actor, professional))
+            else if (await DailyLimitOfAsync(professional, date, ct) is { } limit && recorded + minutes > limit.Minutes && !IsExemptFromDailyHourLimit(actor))
             {
                 // The Category's Daily Hour Limit, in the Category of the entry's month (ADR-0044; LegalDesk 12 TimesheetEstagiario
                 // reads the Professional's current Category instead, which misclassifies past months).
@@ -513,6 +513,13 @@ internal sealed class TimeEntryService(
         return asked;
     }
 
+    /// <summary>
+    /// Whether a save can make the day's total grow: a new entry, a moved one (another Professional or day) or a longer one. An
+    /// edit that adds no time (a narrative fixed on a migrated day already over a limit) isn't refused by the daily checks.
+    /// </summary>
+    private static bool AddsTimeToDay(TimeEntry? existing, Guid professionalId, DateOnly day, int minutes) =>
+        existing is null || existing.ProfessionalId != professionalId || existing.WorkedOn != day || minutes > existing.Minutes;
+
     /// <summary>The Daily Hour Limit of the Category in the Professional Period of <paramref name="day"/>'s month, if it has one.</summary>
     private async Task<(int Minutes, string CategoryCode)?> DailyLimitOfAsync(Professional professional, DateOnly day, CancellationToken ct)
     {
@@ -522,17 +529,11 @@ internal sealed class TimeEntryService(
     }
 
     /// <summary>
-    /// Whether <paramref name="actor"/> may record past the Daily Hour Limit for <paramref name="professional"/>. The single place
-    /// where the exemption by permission (LegalDesk 12 switches the rule off per profile, research §1) plugs in once profiles and
-    /// permissions exist (branch identity/roles-profiles, PR #53): once it merges, return <c>actor.Can("time-entries.over-daily-cap")</c>.
-    /// Until then nobody is exempt, Tenant Admins included.
+    /// Whether <paramref name="actor"/> may record past the Daily Hour Limit: their Active Profile grants the exemption
+    /// <c>time-entries.over-daily-cap</c> (ADR-0036; LegalDesk 12 switched <c>TimesheetEstagiario</c> off per profile). The 24-hour
+    /// day has no exemption.
     /// </summary>
-    private static bool IsExemptFromDailyHourLimit(Actor actor, Professional professional)
-    {
-        _ = actor;
-        _ = professional;
-        return false;
-    }
+    private static bool IsExemptFromDailyHourLimit(Actor actor) => actor.Can(Permissions.TimeEntriesOverDailyCap);
 
     /// <summary>
     /// Locks the Professionals' rows until the transaction ends, in id order so two saves never wait on each other in a cycle.

@@ -23,13 +23,20 @@ public sealed class DurationConformanceTests
     public void Time_is_rounded_up_to_the_billing_increment(int minutes, int increment, int expected) =>
         Assert.Equal(expected, Durations.RoundUp(minutes, increment));
 
+    public static TheoryData<int> InvalidIncrements() => [.. File["invalidIncrements"]!.AsArray().Select(c => (int)c!)];
+
+    [Theory]
+    [MemberData(nameof(InvalidIncrements))]
+    public void An_increment_below_one_minute_is_an_error(int increment) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => Durations.RoundUp(10, increment));
+
     [Theory]
     [MemberData(nameof(ToDecimalHoursCases))]
     public void Minutes_convert_to_decimal_hours_with_two_decimals_halves_away_from_zero(long minutes, string expected)
     {
         var hours = Durations.ToDecimalHours(minutes);
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), hours);
-        Assert.Equal(expected, hours.ToString("0.00", CultureInfo.InvariantCulture));
+        Assert.Equal(expected, hours.ToString(CultureInfo.InvariantCulture)); // always two decimal places, as the API sends it
     }
 
     [Theory]

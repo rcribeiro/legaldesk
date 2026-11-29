@@ -34,22 +34,31 @@ public interface ITenantSettingsProvider
     IReadOnlyList<TenantSettingDefinition> Definitions { get; }
 
     /// <summary>
-    /// Problems with the settings that would be published (<paramref name="values"/> already have the right types and ranges).
-    /// Paths are <c>settings.&lt;key&gt;</c>.
+    /// Problems with the settings in <paramref name="keys"/> (those being changed; every key for the settings screen's warnings).
+    /// <paramref name="values"/> are all the values that would be in effect, of the right types and ranges. Only changed settings
+    /// are checked before publishing, so a reference that went stale since doesn't block unrelated changes; the settings screen
+    /// shows it as a warning. Paths are <c>settings.&lt;key&gt;</c>.
     /// </summary>
-    Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
 }
 
 /// <summary>Reads and changes the current Tenant's settings. Every change publishes a new configuration version (ADR-0044).</summary>
 public interface ITenantSettings
 {
-    /// <summary>Every defined setting's value in the published configuration, or its default. Cached briefly, like the configuration.</summary>
+    /// <summary>
+    /// Every defined setting's value in the published configuration, or its default. Cached like the configuration: a change
+    /// clears this instance's cache at once; other API instances see it within 30 seconds.
+    /// </summary>
     Task<TenantSettingValues> GetAsync(CancellationToken cancellationToken);
+
+    /// <summary>Settings whose stored value no longer passes its module's checks (e.g. a Client that is gone), as warnings.</summary>
+    Task<IReadOnlyList<ConfigurationProblem>> WarningsAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Publishes a new configuration version that differs from the published one only in <paramref name="values"/> (a JSON null
     /// sets a setting back to its default). Refused when <paramref name="basedOn"/> is given and another version was published
     /// since. Nothing is published when no value changes. A pending draft is left alone; publishing it later is refused as stale.
+    /// Each changed setting is audited with its value before and after.
     /// </summary>
     Task<TenantSettingsChange> ChangeAsync(
         int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken);

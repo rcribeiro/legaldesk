@@ -49,6 +49,17 @@ public sealed partial class IntentionalDivergenceCatalogueTests(DatabaseFixture 
         }
     }
 
+    [Fact]
+    public async Task Every_problem_the_settings_step_can_report_is_explained_in_three_languages()
+    {
+        var messages = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), WebMessages), TestContext.Current.CancellationToken);
+        foreach (var code in LegalDesk.Modules.TimeExpense.Preload.TimeExpenseSettingsPreload.ProblemCodes)
+        {
+            var translations = Regex.Matches(messages, $"\"problem:{Regex.Escape(code)}\":\\s*\"(?<text>[^\"]*)\"");
+            Assert.True(translations.Count == 3, $"problem:{code}: expected pt-BR, en and es in {WebMessages}, found {translations.Count}");
+        }
+    }
+
     /// <summary>Every registered step's divergences, code → where it was decided.</summary>
     private async Task<Dictionary<string, string>> CatalogueAsync()
     {

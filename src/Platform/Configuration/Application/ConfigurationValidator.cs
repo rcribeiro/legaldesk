@@ -36,27 +36,49 @@ internal sealed partial class ConfigurationValidator(
     /// <summary>The effective value of every setting in <paramref name="document"/>: its own value, or the default.</summary>
     public TenantSettingValues SettingsOf(int version, ConfigurationDocument document) => new(version, Settings.ToDictionary(
         d => d.Key,
-        d => document.Settings is { } set && set.TryGetValue(d.Key, out var value) ? value : TenantSettingValues.ToJson(d.Value.Default),
+        d => document.Settings is { } set && set.TryGetValue(d.Key, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
+            ? value
+            : TenantSettingValues.ToJson(d.Value.Default),
         StringComparer.Ordinal));
 
     /// <summary>
     /// <see cref="Validate"/>, plus the modules' own checks of the settings (records that must exist, settings that depend on
     /// each other), which need the database. Run before anything is published.
     /// </summary>
-    public async Task<IReadOnlyList<ConfigurationProblem>> ValidateForPublishAsync(ConfigurationDocument document, CancellationToken ct)
+    public async Task<IReadOnlyList<ConfigurationProblem>> ValidateForPublishAsync(
+        ConfigurationDocument document, IReadOnlyCollection<string> changedSettings, CancellationToken ct)
     {
         var problems = Validate(document).ToList();
-        if (problems.Any(p => p.Path.StartsWith("settings", StringComparison.Ordinal)))
+        if (changedSettings.Count == 0 || problems.Any(p => p.Path.StartsWith("settings", StringComparison.Ordinal)))
         {
-            return problems; // the modules' checks expect values of the right type
+            return problems; // nothing to check, or the modules' checks would get values of the wrong type
         }
 
-        var values = SettingsOf(0, document);
+        problems.AddRange(await ModuleProblemsAsync(SettingsOf(0, document), changedSettings, ct));
+        return problems;
+    }
+
+    /// <summary>The modules' checks of <paramref name="keys"/> (records that must exist, settings that depend on each other).</summary>
+    public async Task<IReadOnlyList<ConfigurationProblem>> ModuleProblemsAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken ct)
+    {
+        var problems = new List<ConfigurationProblem>();
         foreach (var provider in _providers)
         {
-            problems.AddRange(await provider.ValidateAsync(values, ct));
+            problems.AddRange(await provider.ValidateAsync(values, keys, ct));
         }
         return problems;
+    }
+
+    /// <summary>The keys whose stored values differ between two documents (a missing key and null both mean the default).</summary>
+    public static IReadOnlyList<(string Key, string? Before, string? After)> SettingsDiff(ConfigurationDocument before, ConfigurationDocument after)
+    {
+        static string? Raw(ConfigurationDocument d, string key) =>
+            d.Settings is { } s && s.TryGetValue(key, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.GetRawText() : null;
+
+        return (before.Settings?.Keys ?? []).Union(after.Settings?.Keys ?? [], StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(k => (k, Raw(before, k), Raw(after, k)))
+            .Where(d => d.Item2 != d.Item3)
+            .ToList();
     }
 
     private static Dictionary<string, IConfigurableEntity> Unique(IEnumerable<IConfigurableEntity> entities)
@@ -165,7 +187,7 @@ internal sealed partial class ConfigurationValidator(
 
             var valid = (definition.Type, value.ValueKind) switch
             {
-                (_, JsonValueKind.Null) => true, // the default
+                // A stored null would read as no value: a document stores only set values (the settings endpoint removes nulls).
                 (TenantSettingType.Integer, JsonValueKind.Number) => value.TryGetInt64(out _),
                 (TenantSettingType.Boolean, JsonValueKind.True or JsonValueKind.False) => true,
                 (TenantSettingType.Text, JsonValueKind.String) => true,

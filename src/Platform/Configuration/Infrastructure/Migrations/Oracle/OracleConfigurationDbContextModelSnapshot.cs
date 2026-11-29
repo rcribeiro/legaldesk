@@ -110,6 +110,51 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_CONFIGURATION_VERSION_DOCUMENT", "DOCUMENT IS JSON");
                         });
                 });
+
+            modelBuilder.Entity("LegalDesk.Platform.Configuration.Domain.TenantSettingChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CHANGED_AT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHANGED_BY");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("SETTING_KEY");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("NEW_VALUE");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("OLD_VALUE");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION_NUMBER");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TENANT_SETTING_CHANGE");
+
+                    b.HasIndex("VersionNumber")
+                        .HasDatabaseName("IX_TENANT_SETTING_CHANGE_VERSION_NUMBER");
+
+                    b.ToTable("TENANT_SETTING_CHANGE", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -105,6 +105,51 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
 
                     b.ToTable("configuration_version", (string)null);
                 });
+
+            modelBuilder.Entity("LegalDesk.Platform.Configuration.Domain.TenantSettingChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("setting_key");
+
+                    b.Property<string>("NewValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("new_value");
+
+                    b.Property<string>("OldValue")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("old_value");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("version_number");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_setting_change");
+
+                    b.HasIndex("VersionNumber")
+                        .HasDatabaseName("ix_tenant_setting_change_version_number");
+
+                    b.ToTable("tenant_setting_change", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

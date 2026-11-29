@@ -28,16 +28,21 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(VacationMatterId, TenantSettingType.Id),
     ];
 
-    public async Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, CancellationToken ct)
+    /// <summary>
+    /// Checks the Complementary Time Client when it is in <paramref name="keys"/>, and the Vacation Matter when either is. Clients
+    /// and Matters are never deleted (ADR-0031) and a Person merge moves a Client to the kept Person with its id (ADR-0028), so
+    /// a stored id stays valid; a failure here means a damaged copy, shown as a warning on the settings screen.
+    /// </summary>
+    public async Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken ct)
     {
         var problems = new List<ConfigurationProblem>();
         var clientId = values.Id(ComplementaryTimeClientId);
-        if (clientId is { } c && !(await clients.GetAsync([c], ct)).ContainsKey(c))
+        if (keys.Contains(ComplementaryTimeClientId) && clientId is { } c && !(await clients.GetAsync([c], ct)).ContainsKey(c))
         {
             problems.Add(new($"settings.{ComplementaryTimeClientId}", "client-not-found", "This Client doesn't exist."));
         }
 
-        if (values.Id(VacationMatterId) is { } m)
+        if ((keys.Contains(VacationMatterId) || keys.Contains(ComplementaryTimeClientId)) && values.Id(VacationMatterId) is { } m)
         {
             var matter = (await matters.GetAsync([m], ct)).GetValueOrDefault(m);
             if (matter is null)
@@ -61,11 +66,16 @@ internal sealed record TimeEntryPolicy(int IncrementMinutes, Guid? Complementary
     public static async Task<TimeEntryPolicy> ReadAsync(ITenantSettings settings, CancellationToken ct)
     {
         var values = await settings.GetAsync(ct);
-        return new((int)values.Integer(TimeExpenseSettings.BillingIncrementMinutes), values.Id(TimeExpenseSettings.ComplementaryTimeClientId),
-            values.Id(TimeExpenseSettings.VacationMatterId));
+        // Validation keeps the increment within 1 to 60; anything else read here (a damaged document) falls back to the default.
+        var increment = values.Integer(TimeExpenseSettings.BillingIncrementMinutes);
+        return new(increment is >= 1 and <= 60 ? (int)increment : TimeExpenseSettings.DefaultBillingIncrementMinutes,
+            values.Id(TimeExpenseSettings.ComplementaryTimeClientId), values.Id(TimeExpenseSettings.VacationMatterId));
     }
 
-    /// <summary>Future days are accepted only on the Complementary Time Client's Matters (LegalDesk 12 <c>TimesheetFuturo.cs:55-72</c>).</summary>
+    /// <summary>
+    /// Future days are accepted only on the Complementary Time Client's Matters (LegalDesk 12 <c>TimesheetFuturo.cs:55-72</c>).
+    /// With no Client set, or one no Matter belongs to (a stale id, flagged on the settings screen), no Matter accepts them.
+    /// </summary>
     public bool AcceptsFutureDays(Guid matterClientId) => ComplementaryTimeClientId == matterClientId;
 
     public int RoundUp(int minutes) => TimeEntryRules.RoundUp(minutes, IncrementMinutes);

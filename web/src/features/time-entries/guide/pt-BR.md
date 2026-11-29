@@ -30,7 +30,7 @@ O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do es
 
 - **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores. A exceção são os casos do **cliente de tempo complementar** (o cliente interno do escritório, definido em **Administração › Configurações**), que aceitam datas futuras, por exemplo para férias programadas; o formulário avisa quando o caso escolhido é dele.
 - **Até 24 horas por dia** para cada profissional, somando todos os lançamentos do dia. Cada lançamento tem mais de zero e no máximo 24 horas.
-- **Limite de horas por dia da categoria:** se a categoria do profissional tem um limite (por exemplo, 6 horas para estagiários), a soma do dia não pode passar dele. Vale a categoria do profissional **no mês do lançamento**, não a de hoje.
+- **Limite de horas por dia da categoria:** se a categoria do profissional tem um limite (por exemplo, 6 horas para estagiários), a soma do dia não pode passar dele. Vale a categoria do profissional **no mês do lançamento**, não a de hoje. Perfis com a exceção **Pode exceder o limite diário da categoria** (Administrador e Faturista, de início) não estão sujeitos a ele; ao limite de 24 horas, ninguém escapa. Editar um lançamento sem aumentar o tempo do dia é sempre aceito.
 - **Casos com lançamentos bloqueados** não recebem horas: aparecem na busca, mas não podem ser escolhidos, e o motivo é mostrado. Peça a quem cuida do caso para desbloquear.
 - **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Perfis com a exceção **Pode lançar em caso encerrado** (Administrador e Faturista, de início) não estão sujeitos a isso. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
@@ -55,7 +55,7 @@ O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anteri
 No menu **Ações** de cada lançamento:
 
 - **Editar** abre o lançamento no formulário.
-- **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem.
+- **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem. A cópia é um lançamento novo: seu tempo é arredondado na unidade de tempo atual do escritório. Editar um lançamento sem redigitar o tempo nunca muda o tempo salvo.
 - **Excluir** pede confirmação na própria linha.
 
 Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.

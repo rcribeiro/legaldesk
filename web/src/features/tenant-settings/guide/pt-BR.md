@@ -12,7 +12,9 @@ Em **Administração › Configurações**, os **administradores do escritório*
 
 Para buscar o cliente, digite parte do nome, do código ou do CNPJ/CPF e escolha-o na lista; **Remover** deixa o campo em branco. Clique em **Salvar**: a tela confirma com o número da nova versão.
 
-Na migração do LegalDesk 12, estes campos vêm das preferências _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_ e _CASO_FERIAS_.
+Na migração do LegalDesk 12, estes campos vêm das preferências _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_ e _CASO_FERIAS_. **Até a virada, cada pré-carga traz de novo os valores do sistema anterior**: o que for alterado aqui antes disso volta ao valor de lá.
+
+Mudar a unidade de tempo não altera lançamentos já salvos: o tempo de um lançamento só muda quando alguém digita outro tempo. Publicar outras alterações da configuração ou desfazer uma versão também não muda estas configurações, a não ser que se peça explicitamente; cada alteração fica registrada com o valor anterior e o novo. Se um cliente ou caso escolhido aqui deixar de ser válido, a tela mostra um aviso e a configuração fica sem efeito até ser revista.
 
 ## Horas decimais
 

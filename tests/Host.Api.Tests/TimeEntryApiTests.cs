@@ -365,8 +365,23 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 300, "Pesquisa"), ct), ct, HttpStatusCode.Created);
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 70, "Excede o limite"), ct), "over-daily-hour-limit", ct);
         await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 60, "Completa 6 h"), ct), ct, HttpStatusCode.Created);
-        // The Tenant Admin is held to it too, until exemptions by permission exist.
-        await AssertProblemAsync(s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 10, "Admin"), ct), "over-daily-hour-limit", ct);
+
+        // A migrated day already over the limit: an edit that adds no time is accepted; one that adds time is refused.
+        var legacyDay = monthStart.AddDays(2) <= Today ? monthStart.AddDays(2) : monthStart;
+        if (legacyDay != monthStart)
+        {
+            var over = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, legacyDay, 300, "Migrado"), ct), ct, HttpStatusCode.Created);
+            await using (var scope = s.Factory.Services.CreateTenantScope("te_limit"))
+            {
+                await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == Guid.Parse((string)over["id"]!))
+                    .ExecuteUpdateAsync(u => u.SetProperty(e => e.Minutes, 420), ct);
+            }
+
+            over = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)over["id"]!}", ct), ct);
+            over = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)over["id"]!}", Entry(s, legacyDay, 420, "Migrado, revisto") with { version = (int)over["version"]! }, ct), ct);
+            Assert.Equal(420, (int)over["minutes"]!);
+            await AssertProblemAsync(s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)over["id"]!}", Entry(s, legacyDay, 430, "Mais") with { version = (int)over["version"]! }, ct), "over-daily-hour-limit", ct);
+        }
 
         // Last month Bruno was an associate: the month's Category applies, not today's (LegalDesk 12 reads today's).
         var lastMonth = monthStart.AddDays(-1);
@@ -380,6 +395,113 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var total = (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}", ct))!["totals"]!["minutes"]!;
         Assert.True(total <= 360, $"{total} minutes recorded");
         Assert.Equal(already + 120 * responses.Count(r => r.StatusCode == HttpStatusCode.Created), total);
+
+        // Profiles granting time-entries.over-daily-cap (ADR-0036) are exempt: Administrador and Faturista record past it for
+        // Bruno; Bruno, as Advogado, stays held to it.
+        var profiles = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { ProfileId("lawyer") } }, ct), ct);
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/fatima.billing/profiles", new { profileIds = new[] { ProfileId("billing-clerk") } }, ct), ct);
+        var billing = s.Factory.CreateClient().As("fatima.billing", "te_limit", "user");
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 10, "Advogado"), ct), "over-daily-hour-limit", ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 30, "Administrador"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await billing.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 30, "Faturista"), ct), ct, HttpStatusCode.Created);
+        // The 24-hour day has no exemption.
+        await AssertProblemAsync(billing.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 1440, "Dia inteiro"), ct), "day-over-24h", ct);
+    }
+
+    [Fact]
+    public async Task Stored_minutes_never_change_unless_the_time_is_changed()
+    {
+        var s = await StartAsync("te_keep");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // A migrated 65-minute entry (no longer a multiple of the increment): editing its narrative keeps 65.
+        var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 70, "Migrado"), ct), ct, HttpStatusCode.Created);
+        var id = Guid.Parse((string)entry["id"]!);
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_keep"))
+        {
+            await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == id)
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.Minutes, 65), ct);
+        }
+
+        entry = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{id}", ct), ct);
+        entry = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 65, "Migrado, revisto") with { version = (int)entry["version"]! }, ct), ct);
+        Assert.Equal(65, (int)entry["minutes"]!);
+
+        // After the increment changes to 15, an entry saved under 10 keeps 70 when another field is edited; retyped time rounds.
+        var other = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 70, "Sob 10"), ct), ct, HttpStatusCode.Created);
+        var version = (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["version"]!;
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", Settings(version, increment: 15), ct), ct);
+        other = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)other["id"]!}", Entry(s, Today, 70, "Sob 10, revisto") with { version = (int)other["version"]! }, ct), ct);
+        Assert.Equal(70, (int)other["minutes"]!);
+        other = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)other["id"]!}", Entry(s, Today, 71, "Retipado") with { version = (int)other["version"]! }, ct), ct);
+        Assert.Equal(75, (int)other["minutes"]!);
+    }
+
+    [Fact]
+    public async Task Settings_change_only_through_the_settings_endpoint_or_an_explicit_rollback_and_every_change_is_audited()
+    {
+        var s = await StartAsync("te_settings_audit");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        const string Increment = "timeExpense.billingIncrementMinutes";
+
+        // v1: a configuration without settings (an empty draft published).
+        var draft = await JsonAsync(await s.Admin.GetAsync("/api/configuration/draft", ct), ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/configuration/draft/publish", new { revision = (int)draft["revision"]! }, ct), ct);
+        // v2: the increment set to 6.
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", Settings(1, increment: 6), ct), ct);
+
+        // v3: a draft that drops the settings is published; the settings stay.
+        draft = await JsonAsync(await s.Admin.GetAsync("/api/configuration/draft", ct), ct);
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/draft",
+            new { revision = (int)draft["revision"]!, document = new { customFields = Array.Empty<object>(), layouts = Array.Empty<object>() } }, ct), ct);
+        draft = await JsonAsync(await s.Admin.GetAsync("/api/configuration/draft", ct), ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/configuration/draft/publish", new { revision = (int)draft["revision"]! }, ct), ct);
+        Assert.Equal(6, (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["values"]![Increment]!);
+
+        // v4: rolling back to v1 keeps the settings; v5: with includeSettings it restores v1's (the default).
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/configuration/versions/1/rollback", new { }, ct), ct);
+        Assert.Equal(6, (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["values"]![Increment]!);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/configuration/versions/1/rollback", new { includeSettings = true }, ct), ct);
+        Assert.Equal(10, (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["values"]![Increment]!);
+
+        // The audit: v2 set 6, v5 set it back to the default; nothing else changed settings.
+        var history = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/configuration/settings/history", ct))!;
+        Assert.Equal([(5, Increment, "6", (string?)null), (2, Increment, (string?)null, "6")],
+            history.Select(h => ((int)h!["version"]!, (string)h["key"]!, (string?)h["before"], (string?)h["after"])));
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync("/api/configuration/settings/history", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_stale_Vacation_Matter_is_a_warning_and_does_not_block_other_settings()
+    {
+        var s = await StartAsync("te_settings_stale");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", Settings(0, clientId: s.ClientId, matterId: s.MatterId), ct), ct);
+
+        // The Matter moves to another Client behind the settings' back (a damaged copy, a manual fix).
+        var other = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Outra Fictícia Ltda", taxId = "11444777000161", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct), ct, HttpStatusCode.Created);
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_settings_stale"))
+        {
+            await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Matters.Where(m => m.Id == Guid.Parse(s.MatterId))
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.ClientId, Guid.Parse((string)other["id"]!)), ct);
+        }
+
+        var settings = await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct);
+        Assert.Contains(settings["warnings"]!.AsArray(), w => (string)w!["code"]! == "vacation-matter-not-of-client");
+        // Changing the increment isn't blocked by it.
+        var saved = await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", Settings((int)settings["version"]!, increment: 6), ct), ct);
+        Assert.Equal(6, (int)saved["values"]!["timeExpense.billingIncrementMinutes"]!);
+        // A future day on the Matter, now another Client's, is refused: it no longer belongs to the Complementary Time Client.
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(3), 60, "Futuro"), ct), "future-date", ct);
     }
 
     private static object Settings(int basedOn, int? increment = null, string? clientId = null, string? matterId = null)

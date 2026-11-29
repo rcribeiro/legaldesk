@@ -120,6 +120,14 @@ export const migrationReportMessages = defineMessages({
     "problem:professional-not-migrated": "Profissional do lançamento não foi trazido",
     "problem:billed-as-professional-not-migrated": "Profissional revisado do lançamento não foi trazido",
     "problem:activity-type-not-migrated": "Tipo de atividade do lançamento não foi trazido",
+    "problem:settings-changed-during-run": "Configurações alteradas durante a pré-carga: execute de novo",
+    "problem:settings-invalid": "Configuração do sistema anterior não pôde ser trazida",
+    "problem:client-not-found": "Cliente de tempo complementar não encontrado",
+    "problem:matter-not-found": "Caso de férias não encontrado",
+    "problem:vacation-matter-not-of-client": "Caso de férias não é do cliente de tempo complementar",
+    "problem:invalid-setting": "Valor de configuração inválido",
+    "problem:unknown-setting": "Configuração desconhecida",
+    "problem:out-of-range": "Valor de configuração fora do intervalo",
     "problem:missing-date": "Lançamento sem data",
     "problem:missing-start-date": "Sem data de entrada",
     "problem:temporary-code": "Código provisório (nunca sincronizado)",
@@ -148,6 +156,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:daily-hour-limit-not-positive": "Limite de horas por dia zerado",
     "divergence:daily-hour-limit-not-positive.help":
       "A categoria tinha limite de horas por dia igual a zero (ou negativo), o que recusaria qualquer lançamento. Ela foi trazida sem limite; o administrador pode informar o limite correto em Categorias.",
+    "divergence:daily-hour-limit-over-24h": "Limite de horas por dia acima de 24 horas",
+    "divergence:daily-hour-limit-over-24h.help":
+      "A categoria tinha limite de horas por dia acima de 24 horas. Como nenhum dia tem mais de 24 horas, o limite foi trazido como 24 horas, com o mesmo efeito.",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
     "divergence:billing-increment-not-mapped.help":
       "A preferência de minutos da UT não era um número inteiro de 1 a 60. Vale a unidade padrão, 10 minutos; o administrador pode ajustá-la em Configurações.",
@@ -308,6 +319,14 @@ export const migrationReportMessages = defineMessages({
     "problem:professional-not-migrated": "The time entry's timekeeper wasn't brought over",
     "problem:billed-as-professional-not-migrated": "The time entry's billed-as timekeeper wasn't brought over",
     "problem:activity-type-not-migrated": "The time entry's activity type wasn't brought over",
+    "problem:settings-changed-during-run": "Settings changed during the pre-load: run it again",
+    "problem:settings-invalid": "A legacy setting couldn't be brought over",
+    "problem:client-not-found": "Complementary time client not found",
+    "problem:matter-not-found": "Vacation matter not found",
+    "problem:vacation-matter-not-of-client": "Vacation matter isn't the complementary time client's",
+    "problem:invalid-setting": "Invalid setting value",
+    "problem:unknown-setting": "Unknown setting",
+    "problem:out-of-range": "Setting value out of range",
     "problem:missing-date": "Time entry without a date",
     "problem:missing-start-date": "No start date",
     "problem:temporary-code": "Temporary code (never synced)",
@@ -336,6 +355,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:daily-hour-limit-not-positive": "Zero daily hour limit",
     "divergence:daily-hour-limit-not-positive.help":
       "The classification had a daily hour limit of zero (or less), which would refuse every entry. It was brought over with no limit; an administrator can enter the right limit under Classifications.",
+    "divergence:daily-hour-limit-over-24h": "Daily hour limit above 24 hours",
+    "divergence:daily-hour-limit-over-24h.help":
+      "The classification had a daily hour limit above 24 hours. No day has more than 24 hours, so it was brought over as 24 hours, with the same effect.",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
     "divergence:billing-increment-not-mapped.help":
       "The UT minutes preference wasn't a whole number from 1 to 60. The default increment, 10 minutes, applies; an administrator can change it under Settings.",
@@ -498,6 +520,14 @@ export const migrationReportMessages = defineMessages({
     "problem:professional-not-migrated": "No se trajo el profesional del registro de horas",
     "problem:billed-as-professional-not-migrated": "No se trajo el profesional facturado del registro de horas",
     "problem:activity-type-not-migrated": "No se trajo el tipo de actividad del registro de horas",
+    "problem:settings-changed-during-run": "La configuración cambió durante la precarga: ejecútala de nuevo",
+    "problem:settings-invalid": "Una configuración del sistema anterior no se pudo traer",
+    "problem:client-not-found": "Cliente de tiempo complementario no encontrado",
+    "problem:matter-not-found": "Asunto de vacaciones no encontrado",
+    "problem:vacation-matter-not-of-client": "El asunto de vacaciones no es del cliente de tiempo complementario",
+    "problem:invalid-setting": "Valor de configuración no válido",
+    "problem:unknown-setting": "Configuración desconocida",
+    "problem:out-of-range": "Valor de configuración fuera de rango",
     "problem:missing-date": "Registro de horas sin fecha",
     "problem:missing-start-date": "Sin fecha de ingreso",
     "problem:temporary-code": "Código provisorio (nunca sincronizado)",
@@ -526,6 +556,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:daily-hour-limit-not-positive": "Límite de horas por día en cero",
     "divergence:daily-hour-limit-not-positive.help":
       "La categoría tenía un límite de horas por día igual a cero (o negativo), que rechazaría cualquier registro. Se trajo sin límite; el administrador puede ingresar el límite correcto en Categorías.",
+    "divergence:daily-hour-limit-over-24h": "Límite de horas por día mayor que 24 horas",
+    "divergence:daily-hour-limit-over-24h.help":
+      "La categoría tenía un límite de horas por día mayor que 24 horas. Ningún día tiene más de 24 horas, así que se trajo como 24 horas, con el mismo efecto.",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
     "divergence:billing-increment-not-mapped.help":
       "La preferencia de minutos de la UT no era un número entero de 1 a 60. Vale la unidad predeterminada, 10 minutos; el administrador puede cambiarla en Configuración.",

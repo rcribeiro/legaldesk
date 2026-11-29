@@ -30,7 +30,7 @@ Time is **rounded up** to the firm's **billing increment**, **10 minutes** by de
 
 - **No future dates:** you can record time for today or earlier days only. The exception is the matters of the **complementary time client** (the firm's own internal client, set in **Administration › Settings**), which accept future dates, for example for scheduled vacation; the form tells you when the chosen matter is one of them.
 - **At most 24 hours per day** for each timekeeper, adding up all of that day's entries. Each entry is more than zero and at most 24 hours.
-- **The classification's daily hour limit:** if the timekeeper's classification has a limit (for example, 6 hours for interns), the day's total can't go over it. The classification the timekeeper had **in the entry's month** applies, not today's.
+- **The classification's daily hour limit:** if the timekeeper's classification has a limit (for example, 6 hours for interns), the day's total can't go over it. The classification the timekeeper had **in the entry's month** applies, not today's. Roles with the exception **May exceed the classification's daily limit** (Administrador and Faturista, out of the box) aren't bound by it; nobody goes over 24 hours. Editing an entry without adding time to the day is always accepted.
 - **Matters with time entries blocked** don't accept time: they show up in the search but can't be picked, and the reason is shown. Ask whoever handles the matter to unblock it.
 - **Closed matters** accept time only up to their close date; the form tells you and limits the date. Roles with the exception **May record time in a closed matter** (Administrador and Faturista, out of the box) aren't bound by this. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
@@ -55,7 +55,7 @@ The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**,
 In each entry's **Actions** menu:
 
 - **Edit** opens the entry in the form.
-- **Duplicate to today** creates a copy dated today, handy for recurring work.
+- **Duplicate to today** creates a copy dated today, handy for recurring work. The copy is a new entry, so its time is rounded up to the firm's current billing increment. Editing an entry without retyping its time never changes the saved time.
 - **Delete** asks you to confirm on the row itself.
 
 Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** show a **Locked** badge and can't be edited or deleted (the menu says why). This also applies to entries brought over from the previous system in those states. Migrated entries without a narrative need one before they can be saved again.

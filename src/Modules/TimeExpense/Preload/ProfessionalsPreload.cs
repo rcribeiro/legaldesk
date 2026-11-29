@@ -55,6 +55,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
     [
         new("initials-taken", "spec:professionals"), // initials already taken get a ~2 suffix: initials are unique
         new("daily-hour-limit-not-positive", "adr-0044"), // LIMITE_HORAS ≤ 0 would refuse every entry: no limit instead
+        new("daily-hour-limit-over-24h", "adr-0044"), // LIMITE_HORAS above 24: 24 hours
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
@@ -430,6 +431,11 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
         {
             report.Warning("daily-hour-limit-not-positive", legacyId);
             return null;
+        }
+
+        if (h > 24)
+        {
+            report.Warning("daily-hour-limit-over-24h", legacyId); // no day has more: the limit is 24 hours, which the day already has
         }
 
         return (int)Math.Min(Math.Floor(h * 60m), TimeEntryRules.MinutesPerDay) is var minutes && minutes >= 1 ? minutes : 1;

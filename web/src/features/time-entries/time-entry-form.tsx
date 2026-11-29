@@ -21,7 +21,7 @@ import {
   type TimeEntry,
   type TimeEntrySettings,
 } from "./api";
-import { decimalAsClock, formatDuration, MAX_MINUTES, parseDuration, roundUp } from "./duration";
+import { decimalAsClock, formatDuration, MAX_MINUTES, minutesToSave, parseDuration } from "./duration";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
 import { timeEntryMessages } from "./messages";
@@ -122,7 +122,8 @@ export function TimeEntryForm({
 
   const maxMinutes = Math.min(settings.maxMinutesPerDay || MAX_MINUTES, MAX_MINUTES);
   const parsed = parseDuration(timeText);
-  const rounded = parsed === null ? null : roundUp(parsed, settings.incrementMinutes);
+  // An edited entry keeps its stored minutes until its time is retyped: only newly typed time is rounded (ADR-0034 §3).
+  const rounded = minutesToSave(timeText, entry?.minutes ?? null, settings.incrementMinutes);
   const liveTimeError =
     rounded !== null && rounded > maxMinutes
       ? pm["invalid-duration"]

@@ -22,6 +22,7 @@ export const tenantSettingsMessages = defineMessages({
     none: "Nenhum",
     save: "Salvar",
     saved: "Configurações salvas (versão {version}).",
+    staleSetting: "Revise esta configuração: {problem} Enquanto isso, ela não tem efeito.",
   },
   en: {
     title: "Settings",
@@ -43,6 +44,7 @@ export const tenantSettingsMessages = defineMessages({
     none: "None",
     save: "Save",
     saved: "Settings saved (version {version}).",
+    staleSetting: "Check this setting: {problem} Until then it has no effect.",
   },
   es: {
     title: "Configuración",
@@ -64,5 +66,6 @@ export const tenantSettingsMessages = defineMessages({
     none: "Ninguno",
     save: "Guardar",
     saved: "Configuración guardada (versión {version}).",
+    staleSetting: "Revisa esta configuración: {problem} Mientras tanto, no tiene efecto.",
   },
 });

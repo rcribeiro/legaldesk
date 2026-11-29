@@ -27,7 +27,9 @@ public sealed class ConfigurationValidatorTests
             new([], [], new Dictionary<string, System.Text.Json.JsonElement> { [key] = TenantSettingValues.ToJson(value) });
 
         Assert.Empty(Codes(With("test.increment", 6L)));
-        Assert.Empty(Codes(With("test.increment", null))); // null is the default
+        // A stored null is refused (a document stores only set values) and, if one is ever read, counts as the default.
+        Assert.Equal(["settings.test.increment:invalid-setting"], Codes(With("test.increment", null)));
+        Assert.Equal(10L, Validator.SettingsOf(1, With("test.increment", null)).Integer("test.increment"));
         Assert.Equal(["settings.test.increment:out-of-range"], Codes(With("test.increment", 61L)));
         Assert.Equal(["settings.test.increment:invalid-setting"], Codes(With("test.increment", "6")));
         Assert.Equal(["settings.test.client:invalid-setting"], Codes(With("test.client", "not-an-id")));
@@ -37,6 +39,11 @@ public sealed class ConfigurationValidatorTests
         var values = Validator.SettingsOf(3, With("test.increment", 6L));
         Assert.Equal((3, 6L, (Guid?)null), (values.Version, values.Integer("test.increment"), values.Id("test.client")));
         Assert.Equal(10L, Validator.SettingsOf(0, ConfigurationDocument.Empty).Integer("test.increment")); // the default
+
+        // The difference between two documents' settings, a missing key and the default being the same.
+        Assert.Equal([("test.increment", (string?)"10", (string?)"6")],
+            ConfigurationValidator.SettingsDiff(With("test.increment", 10L), With("test.increment", 6L)));
+        Assert.Empty(ConfigurationValidator.SettingsDiff(ConfigurationDocument.Empty, new([], [], new Dictionary<string, System.Text.Json.JsonElement>())));
     }
 
     [Fact]
@@ -99,6 +106,6 @@ internal sealed class Settings : ITenantSettingsProvider
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } =
         [new("test.increment", TenantSettingType.Integer, 10L, Min: 1, Max: 60), new("test.client", TenantSettingType.Id)];
 
-    public Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ConfigurationProblem>>([]);
 }

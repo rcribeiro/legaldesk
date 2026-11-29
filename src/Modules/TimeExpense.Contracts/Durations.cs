@@ -30,7 +30,7 @@ public static class Durations
     {
         var magnitude = Math.Abs(minutes) * 100; // hundredths of an hour, times 60
         var hundredths = magnitude / 60 + (magnitude % 60 * 2 >= 60 ? 1 : 0);
-        return Math.Sign(minutes) * hundredths / 100m;
+        return Math.Sign(minutes) * hundredths * 0.01m; // always two decimal places: 90 → 1.50, 0 → 0.00
     }
 
     /// <summary>
