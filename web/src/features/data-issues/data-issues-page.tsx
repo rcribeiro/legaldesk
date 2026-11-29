@@ -1,16 +1,20 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import {
   EmptyState,
   FilterBar,
+  ListError,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
+import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
+import { SortableTh } from "@/components/list/sort-filter";
+import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -42,7 +46,7 @@ export function DataIssuesPage() {
   const { m: lm } = useI18n(listMessages);
   const api = useApiClient();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const { params, sort, conditions, go, setSort, api: listParams } = useListUrl();
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState<DataIssue | null>(null);
   const [reason, setReason] = useState("");
@@ -58,11 +62,12 @@ export function DataIssuesPage() {
     ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
     status,
   });
-  const result = useApi<Page>(`/api/data-issues?${query}&r=${reload}`);
-  const go = (changes: Record<string, string>) =>
-    setParams(
-      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
-    );
+  const result = useApi<Page>(`/api/data-issues?${query}&r=${reload}${listParams}`);
+  const advanced: FilterField[] = [
+    { key: "legacyValue", label: m.legacyValue, type: "text" },
+    { key: "legacyId", label: m.legacyId, type: "text" },
+  ];
+  const th = (field: string, label: string) => <SortableTh field={field} label={label} sort={sort} onSort={setSort} />;
   const entityLabel = (e: string) =>
     ({ person: m.person, client: m.client, matter: m.matter, professional: m.professional, "time-entry": m.timeEntry })[
       e
@@ -91,7 +96,7 @@ export function DataIssuesPage() {
 
   async function exportCsv() {
     const exportQuery = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v)));
-    if (!(await api.download(`/api/data-issues/export?${exportQuery}`, "pendencias.csv"))) {
+    if (!(await api.download(`/api/data-issues/export?${exportQuery}${listParams}`, "pendencias.csv"))) {
       setBanner({ kind: "error", text: m.exportFailed });
     }
   }
@@ -158,6 +163,7 @@ export function DataIssuesPage() {
       <FilterBar
         values={values}
         onChange={go}
+        advanced={{ fields: advanced, conditions }}
         filters={[
           {
             key: "entity",
@@ -215,8 +221,10 @@ export function DataIssuesPage() {
         </form>
       )}
 
-      {result.status === "error" && <p role="alert">{result.message}</p>}
-      {result.status === "ok" && result.data.items.length === 0 ? (
+      {result.status === "error" && <ListError message={result.message} />}
+      {result.status === "ok" && result.data.items.length === 0 && conditions.length > 0 ? (
+        <EmptyState icon="search_off" title={lm.noResults} />
+      ) : result.status === "ok" && result.data.items.length === 0 ? (
         <EmptyState icon="task_alt" title={m.emptyTitle} body={m.emptyBody} />
       ) : (
         <>
@@ -224,10 +232,10 @@ export function DataIssuesPage() {
             <thead>
               <tr>
                 <Th>{m.record}</Th>
-                <Th>{m.code}</Th>
-                <Th>{m.legacyValue}</Th>
-                <Th>{m.since}</Th>
-                <Th>{m.status}</Th>
+                {th("code", m.code)}
+                {th("legacyValue", m.legacyValue)}
+                {th("raisedAt", m.since)}
+                {th("status", m.status)}
                 <Th>
                   <span className="sr-only">{lm.actions}</span>
                 </Th>

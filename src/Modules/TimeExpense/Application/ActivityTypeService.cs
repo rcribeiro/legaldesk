@@ -1,6 +1,6 @@
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;

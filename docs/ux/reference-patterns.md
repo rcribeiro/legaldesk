@@ -23,14 +23,14 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 ### List pages
 | Conta Azul | Source | We do |
 |---|---|---|
-| Toolbar: primary "Novo cliente" first, then Exportar ▾ / Imprimir / Mais ações ▾ | HC/7659658873613 (screenshot) | **Page header with the primary "Novo …" button**. Export: P2 |
-| **One search box** with a clear (×) button and a search button; **"Mais filtros ▾"** listing filterable fields; **"Limpar filtros"** | HC/7659658873613, HC/45769438451469 (screenshots) | **Filter bar**: search with a clear button, "Mais filtros" for the less common filters |
+| Toolbar: primary "Novo cliente" first, then Exportar ▾ / Imprimir / Mais ações ▾ | HC/7659658873613 (screenshot) | **Page header with the primary "Novo …" button** and **"Exportar"** (CSV of the filtered, sorted list; docs/ux/list-parity.md) |
+| **One search box** with a clear (×) button and a search button; **"Mais filtros ▾"** listing filterable fields; **"Limpar filtros"** | HC/7659658873613, HC/45769438451469 (screenshots) | **Filter bar**: search with a clear button, "Mais filtros" for the common quick filters, and **"Filtro avançado"** for combined conditions with operators per field type (LegalDesk 12 parity, docs/ux/list-parity.md); all kept in the URL |
 | **Applied filters as removable chips** ("Recorrência: Sim ×") | HC/45769438451469 (screenshot) | **Filter chips** for each active filter |
 | **Status tabs with counts** (Ativo 35332 / Inativo 250 / Todos 35582); in finance, tabs with totals that act as filters | HC/7659658873613, HC/45769438451469 (screenshots) | **Status tabs with counts** for Clients and Matters; totals tabs for money lists (Billing, Receivables) |
 | Status as a coloured pill ("Ativo") | HC/7659658873613 (screenshot) | **Status badge**, using DS success, neutral and warning colours |
 | Per-row **"Ações ▾"** menu, including next steps ("Vender", "Orçar") | HC/7659658873613 (screenshot), HC/115007916448 | **Row actions menu** with next steps: Client → "Novo caso"; Matter → "Lançar horas" (disabled with the reason when time entries are blocked) |
 | Checkbox column and a selection bar ("0 registro(s) selecionado(s)" Excluir / Inativar) | HC/7659658873613 (screenshot) | Bulk actions: **P2** (useful for post-migration clean-up) |
-| Sortable column headers | HC/7659658873613 (screenshot) | P2 |
+| Sortable column headers | HC/7659658873613 (screenshot) | **Sortable headers** (server-side; Shift+click for more keys; `aria-sort`), docs/ux/list-parity.md |
 | Skeleton rows while loading | HC/7659658873613 (screenshot) | **Skeleton rows** |
 | Empty Clients screen: illustration, message and actions (new, import) | HC/115007916448 (screenshot) | **Empty state** with the primary action (import: P2) |
 | Pagination with records per page; totals footer on money lists | HC/45769438451469 | **Pagination with "por página"**, kept in the URL |

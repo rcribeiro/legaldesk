@@ -1,0 +1,290 @@
+import { useId, useState } from "react";
+
+import { useApiClient } from "@/api/http";
+import { Button } from "@/components/ui/button";
+import { Checkbox, Input, Select } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { Th } from "@/components/ui/table";
+import { useI18n } from "@/i18n/i18n";
+import { cn } from "@/lib/utils";
+
+import {
+  isComplete,
+  nextSort,
+  operatorsFor,
+  takesNoValue,
+  type Condition,
+  type FilterField,
+  type Operator,
+  type SortKey,
+} from "./list-query";
+import { listMessages } from "./messages";
+import { useConditionText } from "./use-list-url";
+
+/**
+ * A column header that sorts the list: a click sorts by it (ascending, descending, then the default); Shift+click adds it as
+ * another sort key. The button is keyboard accessible (Enter, Space; Shift+Enter adds) and `aria-sort` tells screen readers the
+ * order of the main sort column.
+ */
+export function SortableTh({
+  field,
+  label,
+  sort,
+  onSort,
+  align = "left",
+  className,
+}: {
+  field: string;
+  label: string;
+  sort: SortKey[];
+  onSort: (keys: SortKey[]) => void;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const { m, format } = useI18n(listMessages);
+  const at = sort.findIndex((k) => k.field === field);
+  const key = at >= 0 ? sort[at] : undefined;
+  return (
+    <Th
+      aria-sort={at === 0 ? (key!.descending ? "descending" : "ascending") : "none"}
+      className={cn("p-0", className)}
+      data-sort-field={field}
+    >
+      <button
+        type="button"
+        title={m.sortHint}
+        aria-label={format(m.sortBy, { name: label })}
+        onClick={(e) => onSort(nextSort(sort, field, e.shiftKey))}
+        className={cn(
+          "flex w-full items-center gap-1 px-3 py-2 font-semibold outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
+          align === "right" ? "justify-end text-right" : "text-left",
+          key && "text-foreground",
+        )}
+      >
+        <span aria-hidden="true">{label}</span>
+        <Icon
+          name={key ? (key.descending ? "arrow_downward" : "arrow_upward") : "unfold_more"}
+          size="sm"
+          className={key ? undefined : "opacity-50"}
+        />
+        {key && sort.length > 1 && (
+          <span className="text-[10px] tabular-nums">
+            <span aria-hidden="true">{at + 1}</span>
+            <span className="sr-only">, {format(m.sortOrder, { n: at + 1 })}</span>
+          </span>
+        )}
+      </button>
+    </Th>
+  );
+}
+
+function blank(field: FilterField): Condition {
+  const op = operatorsFor(field)[0];
+  return { field: field.key, op, value: field.type === "boolean" ? "true" : "" };
+}
+
+/**
+ * The advanced filter's panel: one row per condition (field, operator, value), all of which must hold. Opened from the filter
+ * bar; "Aplicar filtro" writes the conditions to the URL, where they show as chips.
+ */
+export function AdvancedFilterPanel({
+  id,
+  fields,
+  conditions,
+  onApply,
+  onCancel,
+}: {
+  id: string;
+  fields: FilterField[];
+  conditions: Condition[];
+  onApply: (conditions: Condition[]) => void;
+  onCancel: () => void;
+}) {
+  const { m, format } = useI18n(listMessages);
+  const { opLabel } = useConditionText(fields);
+  const first = fields[0]!; // the filter bar offers the panel only with fields
+  const known = conditions.filter((c) => fields.some((f) => f.key === c.field));
+  const [drafts, setDrafts] = useState<Condition[]>(known.length ? known : [blank(first)]);
+  const [error, setError] = useState(false);
+  const baseId = useId();
+  const update = (i: number, change: Partial<Condition>) =>
+    setDrafts((d) => d.map((c, j) => (j === i ? { ...c, ...change } : c)));
+
+  return (
+    <form
+      id={id}
+      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+      aria-label={m.advancedFilter}
+      noValidate
+      data-tour="advanced-filter-panel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!drafts.every(isComplete)) return setError(true);
+        onApply(drafts);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+    >
+      <p className="text-xs text-muted-foreground">{m.allConditions}</p>
+      {drafts.map((c, i) => {
+        const field = fields.find((f) => f.key === c.field) ?? first;
+        const rowId = `${baseId}-${i}`;
+        const values = c.value.split(",");
+        const label = (part: string) => `${format(m.condition, { n: i + 1 })}: ${part}`;
+        const input = (value: string, onChange: (v: string) => void, part: string) => (
+          <Input
+            aria-label={label(part)}
+            className="w-44"
+            type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
+            step={field.type === "number" ? "any" : undefined}
+            maxLength={field.type === "text" || field.type === "code" ? 200 : undefined}
+            value={value}
+            aria-invalid={error && !value.trim()}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        );
+        return (
+          <fieldset key={i} className="flex flex-wrap items-center gap-2" data-condition={i}>
+            <legend className="sr-only">{format(m.condition, { n: i + 1 })}</legend>
+            {i > 0 && <span className="w-6 text-xs text-muted-foreground">{m.and}</span>}
+            <Select
+              aria-label={label(m.field)}
+              className="w-48"
+              value={field.key}
+              onChange={(e) => update(i, blank(fields.find((f) => f.key === e.target.value) ?? first))}
+            >
+              {fields.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label={label(m.operator)}
+              className="w-48"
+              value={c.op}
+              onChange={(e) => {
+                const op = e.target.value as Operator;
+                update(i, { op, value: takesNoValue(op) || op === "between" || c.op === "between" ? "" : c.value });
+              }}
+            >
+              {operatorsFor(field).map((op) => (
+                <option key={op} value={op}>
+                  {opLabel(field, op)}
+                </option>
+              ))}
+            </Select>
+            {takesNoValue(c.op) ? null : field.type === "boolean" ? (
+              <Select
+                aria-label={label(m.value)}
+                className="w-28"
+                value={c.value}
+                onChange={(e) => update(i, { value: e.target.value })}
+              >
+                <option value="true">{m.yes}</option>
+                <option value="false">{m.no}</option>
+              </Select>
+            ) : field.options ? (
+              <div
+                role="group"
+                aria-label={label(m.value)}
+                className="flex max-w-xl flex-wrap gap-x-3 gap-y-1 rounded-sm border px-2 py-1"
+              >
+                {field.options.map((o) => {
+                  const chosen = values.includes(o.value);
+                  return (
+                    <label key={o.value} className="flex items-center gap-1 text-sm" htmlFor={`${rowId}-${o.value}`}>
+                      <Checkbox
+                        id={`${rowId}-${o.value}`}
+                        checked={chosen}
+                        onChange={() =>
+                          update(i, {
+                            value: (chosen
+                              ? values.filter((v) => v !== o.value)
+                              : [...values.filter(Boolean), o.value]
+                            ).join(","),
+                          })
+                        }
+                      />
+                      {o.label}
+                    </label>
+                  );
+                })}
+              </div>
+            ) : c.op === "between" ? (
+              <>
+                {input(values[0] ?? "", (v) => update(i, { value: `${v},${values[1] ?? ""}` }), m.from)}
+                <span className="text-xs text-muted-foreground">{m.and}</span>
+                {input(values[1] ?? "", (v) => update(i, { value: `${values[0] ?? ""},${v}` }), m.to)}
+              </>
+            ) : (
+              input(c.value, (v) => update(i, { value: v }), m.value)
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={format(m.removeCondition, { n: i + 1 })}
+              onClick={() => setDrafts((d) => d.filter((_, j) => j !== i))}
+            >
+              <Icon name="close" size="sm" />
+            </Button>
+          </fieldset>
+        );
+      })}
+      {error && !drafts.every(isComplete) && (
+        <p role="alert" className="text-xs text-destructive">
+          {m.incomplete}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => setDrafts((d) => [...d, blank(first)])}>
+          <Icon name="add" size="sm" /> {m.addCondition}
+        </Button>
+        <span className="flex-1" />
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {m.cancel}
+        </Button>
+        <Button type="submit">
+          <Icon name="filter_alt" /> {m.apply}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * "Exportar": downloads the list as the API exports it (`path`, with the page's filters and sort) and says whether it worked.
+ */
+export function ExportButton({ path, fileName }: { path: string; fileName: string }) {
+  const api = useApiClient();
+  const { m } = useI18n(listMessages);
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  return (
+    <span className="inline-flex items-center gap-2" data-tour="list-export">
+      {state === "done" && (
+        <span role="status" className="text-xs text-success">
+          {m.exported}
+        </span>
+      )}
+      {state === "failed" && (
+        <span role="alert" className="text-xs text-destructive">
+          {m.exportFailed}
+        </span>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        title={m.exportHint}
+        disabled={state === "busy"}
+        onClick={async () => {
+          setState("busy");
+          setState((await api.download(path, fileName)) ? "done" : "failed");
+        }}
+      >
+        <Icon name="download" /> {state === "busy" ? m.exporting : m.export}
+      </Button>
+    </span>
+  );
+}

@@ -3,6 +3,8 @@ import { Link } from "react-router";
 
 import { RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import { accessMessages } from "@/auth/access-messages";
+import type { SortKey } from "@/components/list/list-query";
+import { SortableTh } from "@/components/list/sort-filter";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,10 @@ function ActionItem({
   );
 }
 
-/** The week's (or day's) time entries, with the row "Ações" menu. `entries` is null while loading. */
+/**
+ * The week's (or day's) time entries, with the row "Ações" menu and sortable columns (the Professional, Matter and activity
+ * type live in other tables, so they don't sort). `entries` is null while loading.
+ */
 export function TimeEntriesTable({
   entries,
   showProfessional,
@@ -47,8 +52,12 @@ export function TimeEntriesTable({
   onDelete,
   mayChange,
   mayChangeBilledAs,
+  sort,
+  onSort,
 }: {
   entries: TimeEntry[] | null;
+  sort: SortKey[];
+  onSort: (keys: SortKey[]) => void;
   showProfessional: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
   mayChange: (entry: TimeEntry) => boolean;
@@ -70,14 +79,14 @@ export function TimeEntriesTable({
       <Table>
         <thead>
           <tr>
-            <Th>{m.date}</Th>
+            <SortableTh field="workedOn" label={m.date} sort={sort} onSort={onSort} />
             {showProfessional && <Th>{m.professional}</Th>}
             <Th>{m.matter}</Th>
             <Th>{m.activityType}</Th>
-            <Th className="text-right">{m.time}</Th>
-            <Th>{m.narrative}</Th>
-            <Th>{m.billable}</Th>
-            <Th>{m.status}</Th>
+            <SortableTh field="minutes" label={m.time} sort={sort} onSort={onSort} align="right" />
+            <SortableTh field="narrative" label={m.narrative} sort={sort} onSort={onSort} />
+            <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} />
+            <SortableTh field="billingStatus" label={m.status} sort={sort} onSort={onSort} />
             <Th>
               <span className="sr-only">{lm.actions}</span>
             </Th>

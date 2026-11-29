@@ -31,3 +31,13 @@ Search by name, initials, bar number, user name or CPF. Use the **Active**, **In
 ## Your firm's fields
 
 Your firm's administrator can add fields and arrange the page in **Configuration**, as for clients.
+
+## Sort, filter and export
+
+- **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).
+- **Advanced filter:** click **Advanced filter** and choose the field, the operator (for example _contains_, _is on or after_, _is between_, _is_) and the value. **Add condition** combines several: the list shows only the records that meet every one. For a field with options, check more than one to accept any of them. Then click **Apply filter**.
+- Each condition shows as a chip above the list: click its × to remove it, or **Clear filters** to remove them all.
+- The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
+- **Export** downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).
+
+For example, the partners of one classification: _Partner equals Yes_ and _Classification is …_. The classifications list sorts and filters the same way.

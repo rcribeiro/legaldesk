@@ -19,3 +19,13 @@ With no payors, the client pays 100%. To split billing, add **payors** and enter
 - **Close/Reopen** requires a reason, which is kept in the history.
 - **Block time entries** or **Block expenses** stops new entries without closing the matter; it also requires a reason.
 - **Deactivate** only hides the matter from pick lists.
+
+## Sort, filter and export
+
+- **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).
+- **Advanced filter:** click **Advanced filter** and choose the field, the operator (for example _contains_, _is on or after_, _is between_, _is_) and the value. **Add condition** combines several: the list shows only the records that meet every one. For a field with options, check more than one to accept any of them. Then click **Apply filter**.
+- Each condition shows as a chip above the list: click its × to remove it, or **Clear filters** to remove them all.
+- The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
+- **Export** downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).
+
+For example, matters with time entries blocked opened since 2024: _Time entries blocked equals Yes_ and _Open date is on or after 01/01/2024_.

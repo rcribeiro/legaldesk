@@ -129,7 +129,13 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         {
             await JsonAsync(await api.PostAsJsonAsync("/api/time-entries", new
             {
-                professionalId = bruno, matterId = matters[0], activityTypeId = type, workedOn = day, minutes, narrative = $"Trabalho {minutes}", billable = minutes != 60,
+                professionalId = bruno,
+                matterId = matters[0],
+                activityTypeId = type,
+                workedOn = day,
+                minutes,
+                narrative = $"Trabalho {minutes}",
+                billable = minutes != 60,
             }, ct), ct, HttpStatusCode.Created);
         }
 

@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
-import { EmptyState, FilterBar, Pagination, type FilterDefinition } from "@/components/list/list-controls";
+import { EmptyState, FilterBar, ListError, Pagination, type FilterDefinition } from "@/components/list/list-controls";
+import type { Condition, FilterField } from "@/components/list/list-query";
+import { ExportButton } from "@/components/list/sort-filter";
+import { useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { listMessages } from "@/components/list/messages";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -51,10 +55,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const { m } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
+  const { m: lm } = useI18n(listMessages);
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
-  const [params, setParams] = useSearchParams();
+  const { params, sort, conditions, go: goList, setSort, api: listParams } = useListUrl();
+  const activityTypes = useApi<{ id: string; name: string }[]>("/api/activity-types");
   const [addOpen, setAddOpen] = useState(quickAdd);
   const [refresh, setRefresh] = useState(0);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -82,13 +88,34 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     recordsForOthers || (can("time-entries.record") && entry.professional.id === me?.id);
   const ready = me !== undefined && (seesAll || !!me);
 
-  const go = (changes: Record<string, string>) => {
+  const go = (changes: Record<string, string>, next?: Condition[]) => {
     // Removing the Professional chip shows everyone's time, not the default (the admin's own).
     if (changes.professionalId === "") changes = { ...changes, professionalId: "all" };
-    setParams(
-      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
-    );
+    goList(changes, next);
   };
+  const advanced: FilterField[] = [
+    { key: "workedOn", label: m.date, type: "date" },
+    { key: "minutes", label: m.minutes, type: "number" },
+    { key: "narrative", label: m.narrative, type: "text" },
+    {
+      key: "activityTypeId",
+      label: m.activityType,
+      type: "reference",
+      options: (activityTypes.status === "ok" ? activityTypes.data : []).map((t) => ({ value: t.id, label: t.name })),
+    },
+    { key: "billable", label: m.billable, type: "boolean" },
+    {
+      key: "billingStatus",
+      label: m.billingStatus,
+      type: "enum",
+      options: [
+        { value: "Unbilled", label: m.unbilled },
+        { value: "Billed", label: m.billed },
+        { value: "WrittenOff", label: m.writtenOff },
+      ],
+    },
+    { key: "reviewed", label: m.reviewed, type: "boolean" },
+  ];
 
   const query = (range: { from: string; to: string }, size: number, at: number) =>
     new URLSearchParams(
@@ -101,7 +128,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         pageSize: String(size),
         r: String(refresh),
       }).filter(([, v]) => v),
-    ).toString();
+    ).toString() + listParams;
   const list = useApi<TimeEntryPage>(
     ready ? `/api/time-entries?${query(day ? { from: day, to: day } : { from, to }, pageSize, page)}` : null,
   );
@@ -192,6 +219,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       <h1 id="time-entries-heading" className="mr-auto text-xl font-semibold">
         {m.timesheet}
       </h1>
+      {ready && (
+        <ExportButton
+          path={`/api/time-entries/export?${query(day ? { from: day, to: day } : { from, to }, 1, 1)}`}
+          fileName="lancamentos.csv"
+        />
+      )}
       {canRecord && me !== undefined && (
         <Button
           data-tour="quick-add"
@@ -302,13 +335,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </div>
       )}
 
-      {filters.length > 0 && (
-        <FilterBar
-          filters={filters}
-          values={{ professionalId, withIssues, matterId }}
-          onChange={(changes) => go(changes)}
-        />
-      )}
+      <FilterBar
+        filters={filters}
+        values={{ professionalId, withIssues, matterId }}
+        onChange={go}
+        advanced={{ fields: advanced, conditions }}
+      />
 
       {banner && (
         <p
@@ -319,8 +351,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </p>
       )}
 
-      {list.status === "error" && <p role="alert">{list.message}</p>}
-      {list.status === "ok" && list.data.items.length === 0 ? (
+      {list.status === "error" && <ListError message={list.message} />}
+      {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
+        <EmptyState icon="search_off" title={lm.noResults} />
+      ) : list.status === "ok" && list.data.items.length === 0 ? (
         <EmptyState
           icon="schedule"
           title={day ? m.emptyDay : m.emptyWeek}
@@ -338,6 +372,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
             showProfessional={seesAll && !professionalId}
+            sort={sort}
+            onSort={setSort}
             onEdit={(entry) => {
               setBanner(null);
               go({ entry: entry.id });
