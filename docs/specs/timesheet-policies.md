@@ -1,11 +1,11 @@
 # Spec: Timesheet Cut-off, Time Approval and exemptions (Time & Expense, slice 3)
 
-ADR-0042 decides the model and ADR-0043 the Work Groups it relies on (`docs/specs/work-groups.md`). Legacy research: `docs/legacy/timesheet-policies-research.md` (LegalDesk 12 profiles, cut-off, review, Work Groups, daily caps) and `docs/specs/time-entries.md` open questions 1 and 4, which this slice answers.
+ADR-0042 decides the model and ADR-0043 the Work Groups it relies on (`docs/specs/work-groups.md`). Legacy research: `docs/legacy/timesheet-policies-research.md` (LegalDesk 12 profiles, cut-off, review, Work Groups, Daily Hour Limits) and `docs/specs/time-entries.md` open questions 1 and 4, which this slice answers.
 
 Abbreviations: `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `PCH` = `LD/Rule/Helpers/PeriodoCorteHelper.cs`, `O4` = `LD/Banco de dados/Oracle/Instalação LegalDesk 04 - Dados Oficiais.sql`.
 
 **In:** the Cut-off setting and its enforcement, Cut-off Unlocks, Reclassification Windows, the Grace Window, Time Approval (approve, reject with reasons, resubmit, undo), the edit rules after approval, exemptions by permission, the Pre-load of all of these.
-**Out:** the Category daily cap and other Tenant Settings for time (branch `time/settings-caps`), reviewed and productive time (Billing), shared entries, timers, notifications (they use Work Groups when the notification slice arrives).
+**Out:** the Daily Hour Limit, the Billing Increment and future days (ADR-0044), reviewed and productive time (Billing), shared entries, timers, notifications (they use Work Groups when the notification slice arrives).
 
 ## Cut-off (Tenant Setting)
 
@@ -20,7 +20,7 @@ Abbreviations: `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `PCH` = `LD/Rule/Helpe
 | tolerance (each kind) | Tolerância | Grace period | Tolerancia | business days T ≥ 0 and optional time hh:mm | Closes at that time on the T-th business day after the period's last day (end of that day without a time); T = 0: end of the period's last day |
 | rejectedGraceDays | Prazo para corrigir recusados | Days to fix rejected entries | Días para corregir rechazados | business days ≥ 0 | `CORTE_FLUXO_REVISAO`; 0 = until the end of the rejection day |
 
-Defaults for new Tenants: everything off, grace 2 business days. Changing the setting needs the Tenant Admin role and is versioned with the Tenant's configuration.
+Defaults for new Tenants: everything off, grace 2 business days. It is a Tenant Setting of Time & Expense in the versioned configuration (ADR-0044 §1: keys `timeExpense.cutoff.*`, a change publishes a new version and is audited, never changed as a side effect of a draft or rollback), changed on Administração › Configurações by Profiles with `configuration.manage`.
 
 **Calendar and clock.** Business days are Monday to Friday minus the holidays of the office of the entry's Professional in the entry's month (ADR-0033 periods, when offices exist); until then, the Tenant's holiday list. "Now" is the office's time zone (the Tenant's until offices exist).
 
@@ -63,13 +63,13 @@ A Rejected entry can be edited or deleted by its worker (or whoever may record f
 | `time-entries.closed-period` | record, change and delete in closed periods (ADR-0036) |
 | `time-entries.closed-matter` | record after a closed Matter's close date (ADR-0036, already wired) |
 | `time-entries.blocked-matter` | record on a Matter with time entries blocked (new) |
-| `time-entries.over-daily-cap` | exceed the Category daily cap (ADR-0036) |
+| `time-entries.over-daily-cap` | exceed the Category's Daily Hour Limit (ADR-0036, ADR-0044 §4) |
 | `time-entries.unlock-periods` | create Cut-off Unlocks for anyone (new) |
 | `time-entries.manage-reclassification` | create Reclassification Windows (new) |
 | `time-entries.approve-any` | approve or reject anyone's entries, own included (new) |
 | `time-entries.record-for-others`, `time-entries.view-all` | record for and see anyone's time (ADR-0036); Work Groups grant the same per team without them |
 
-The new keys join the `Permissions` catalogue (`Identity.Contracts`) with labels in three languages and, for built-in Profiles, the migration that grants them (Faturista and Sócio revisor get the exemptions; Sócio revisor `approve-any`), as ADR-0036 §4 requires. Only the **Active Profile**'s Permissions count. A save that used one records it on the entry's audit row (`exemptions: ["time-entries.closed-period"]`). Never exemptable: 24 hours a day, inactive Professional or Activity Type, the future-day rule, frozen entries.
+The new keys join the `Permissions` catalogue (`Identity.Contracts`) with labels in three languages and, for built-in Profiles, the migration that grants them (Faturista and Sócio revisor get the exemptions; Sócio revisor `approve-any`), as ADR-0036 §4 requires. Only the **Active Profile**'s Permissions count. A save that used one records it on the entry's audit row (`exemptions: ["time-entries.closed-period"]`). Never exemptable: 24 hours a day, inactive Professional or Activity Type, future days outside the Complementary Time Client (ADR-0044 §5), frozen entries.
 
 ## Time Approval
 
