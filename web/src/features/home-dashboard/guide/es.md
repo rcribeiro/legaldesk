@@ -31,6 +31,28 @@ Si guardas en dos pestañas a la vez, la segunda te avisa que el panel cambió y
 
 Cada widget carga por su cuenta: uno lento o con problemas no retrasa a los demás. Si aparece "Tardó demasiado" o "No se pudo cargar este widget", haz clic en **Intentar de nuevo**.
 
+## Mis horas vs. meta
+
+Muestra las horas que registraste esta semana (de lunes a domingo) o este mes frente a tu **meta de horas**.
+
+- La meta de cada día hábil son las **horas por día** de tu registro de profesional en ese mes. Si tus horas por día cambiaron de un mes a otro, cada mes usa las suyas.
+- Por ahora, los días hábiles son **de lunes a viernes, sin descontar feriados**. Los feriados del estudio contarán cuando el calendario de feriados esté disponible.
+- Cuentan todas las horas registradas, facturables o no, incluso en fines de semana.
+- La marca en la barra es la **meta a la fecha**: los días hábiles hasta hoy, inclusive. Estás **En la meta** cuando lo registrado la alcanza; si no, aparece **Por debajo de lo esperado** y cuánto falta.
+- Elige **Esta semana** o **Este mes** en **Personalizar**.
+
+## Horas faltantes
+
+Lista los días hábiles ya pasados a los que aún les **faltan horas**: un día con menos horas registradas que tus horas por día, o sin ningún registro.
+
+- Mira el **período abierto**: el mes de ayer, del día 1 hasta ayer. El día 1 muestra todo el mes anterior.
+- El día de hoy nunca aparece, ni los fines de semana.
+- Muestra los 8 días más recientes y cuántos más hay. Haz clic en un día para abrir tu registro de horas en él.
+
+## Mis horas por asunto
+
+Tus horas de este mes por asunto, de mayor a menor. Con más de 7 asuntos, el resto se suma en **Otros**. **Ver como tabla** lista cada asunto con su total; haz clic en un asunto para ver sus registros.
+
 ## Navegar
 
 - El **menú** de la izquierda agrupa las pantallas por área: Jurídico, Tiempo y Administración. Haz clic en el nombre de un área para mostrar u ocultar sus elementos.

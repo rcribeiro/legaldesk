@@ -80,7 +80,7 @@ export function ProgressTarget({ data, view, title }: { data: ProgressData; view
       </Badge>
     ) : (
       <Badge tone="warning" className="gap-1" data-testid="progress-status">
-        <Icon name="warning" size="sm" /> {m.behind}
+        <Icon name="warning" size="sm" /> {m.behind} · {format(m.behindBy, { time: clock(data.behindMinutes) })}
       </Badge>
     );
 

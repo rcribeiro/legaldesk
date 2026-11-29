@@ -1,9 +1,11 @@
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Api;
 using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Dashboard;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Preload;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -36,6 +38,17 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
+
+        // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4). The seams default to Monday-Friday and the month of
+        // yesterday until the business-day calendar and the Cut-off (ADR-0042) replace them.
+        services.TryAddScoped<IWorkingDays, MondayToFridayWorkingDays>();
+        services.TryAddScoped<IOpenPeriods, MonthOfYesterdayOpenPeriods>();
+        services.AddScoped<OwnProfessional>();
+        services.AddDataset<TimeEntriesDataset>(TimeEntriesDataset.DatasetKey);
+        services.AddDataset<ProfessionalDaysDataset>(ProfessionalDaysDataset.DatasetKey);
+        services.AddWidget<MyHoursTargetWidget>();
+        services.AddWidget<MissingTimeWidget>();
+        services.AddWidget<MyHoursByMatterWidget>();
         return services;
     }
 
