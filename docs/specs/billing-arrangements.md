@@ -4,7 +4,7 @@
 
 **In plain words:** a Billing Arrangement is the deal with a Client about how some of its work is billed. It says what kind of fee it is (hourly, fixed, mixed…), in which currency and language, from which office, who pays and in what share, who receives the invoice, the discounts and caps, and the fixed-fee instalments. Its **coverage** says which kinds of items of which Matters it bills, from which month: fees, flat-fee services, expenses, success fees. Most Matters have one arrangement of their own for everything. A firm that bills twelve Matters of one Client on one monthly invoice puts all twelve in one arrangement; a firm that bills a Client's expenses quarterly on a separate invoice covers the expenses of its Matters with a second arrangement.
 
-**This Spec covers** the entity, its coverage and routing, discounts, presentation, screens, rules, the move of Payors and Invoice Contacts from the Matter, and the Pre-load. **It does not cover** how a Pre-bill computes fee amounts (each Fee Type's billing method gets its own Spec, ADR-0014), the NFS-e treatment of discounts (Regulation Reference), success-fee conditions (on the Matter) or rates (ADR-0039).
+**This Spec covers** the entity, its coverage and routing, discounts, the Valor mínimo and Misto definitions, Billing Issues, presentation, screens, rules, the move of Payors and Invoice Contacts from the Matter, and the Pre-load. **It does not cover** how a Pre-bill computes fee amounts (each Fee Type's billing method gets its own Spec, ADR-0014), the NFS-e treatment of discounts (Regulation Reference), success-fee conditions (on the Matter) or rates (ADR-0039).
 
 ## 1. Billing Arrangement
 
@@ -127,12 +127,13 @@ Every discount appears on the Pre-bill and the Invoice as a line with its label,
 **Computation**, per Pre-bill, in exact decimals:
 
 1. Per Matter, the fees (time plus flat-fee services, as SISJURI) and, if covered, expenses.
-2. **Cap excess** (overall and per-invoice cap) and **mixed excess %**, from the method's Spec, on fees before discounts.
+2. **Cap excess** (overall and per-invoice cap) and the **discount on the minimum** (Valor Mínimo, §4.2), from the method's Spec, on fees before discounts.
 3. **Percentage discounts**, each on its base: fees before discounts, or the amount after the discounts above it.
 4. **Fixed-amount discounts**, spread over the invoice's Matters in proportion to their fees.
 5. A **Payor discount** replaces step 3's percentage discounts on that Payor's Invoice (its share of the fees).
 6. **Invoice discount** typed by the reviewer (amount or % of fees, with a label): **replaces** the percentage discounts on this invoice by default, or **adds** to them when the reviewer chooses; spread like a fixed amount.
 7. Each discount is rounded to cents once per Matter; the remainder of a spread amount goes to the Matter with the largest base, ties by Matter number (Intentional Divergence from SISJURI, research Suspect 7).
+8. **Discounts never exceed the amount they apply to** (decided 2026-11-29). If the arrangement's discounts would, that arrangement's Pre-bill is not generated and a Billing Issue `discounts-exceed-amount` names each discount, its base and the excess (§13). A reviewer's invoice discount above the fees of an existing Pre-bill is refused on save with 422 `invoice-discount-exceeds-fees` (SISJURI `TBI_MINUTA_VALIDA_VALORES`, ATU:11240-11244).
 
 ## 4. Fee Types
 
@@ -144,15 +145,41 @@ Tenant Admin list (`fee_type`): code, name in pt-BR/en/es, **billing method**, a
 | hourlyOverallCap | Hora – limite geral | overallCap | LegalDesk 12 002; SISJURI "Valor Limite" |
 | hourlyInvoiceCap | Hora – limite por fatura | invoiceCap | LegalDesk 12 004 |
 | fixedInstalments | Fixo – parcelado | fixedFee | LegalDesk 12 003, 005, 006; SISJURI "Partido Fixo", "Parcelamento" |
-| mixed | Fixo e hora – misto | fixedFee + excess terms | LegalDesk 12 007; SISJURI "Misto", "Hora e Fixo" |
-| minimumValue | Valor mínimo | fixedFee | SISJURI "Valor Mínimo" |
+| mixed | Fixo e hora – misto | fixedFee + excess terms (frequency, allowance as value or hours) | LegalDesk 12 007; SISJURI "Misto", "Hora e Fixo" |
+| minimumValue | Valor mínimo | fixedFee (minimum per period); optional % discount on the minimum | SISJURI "Valor Mínimo" (`EXCEDENTEFIXO = 'S'`) |
 | noCharge | Não cobrar | — | SISJURI `TPCOBNCOBRAR`; LegalDesk 12 009 |
 
 ### 4.1 Fixed fee terms and instalments
 
-Fields (SISJURI `CasoCondicoesTipoFatFA.dfm:99-450`, LegalDesk 12 `_FX` columns): currency, base value, base date, billing periodicity (months), reference period start and end, first due date, correction (none / index / conversion table) with its index and periodicity, number of instalments, "open-ended" (next instalment created after each one is billed), "bill at the end of the Matter", excess handling for mixed (hours included, or a discount % on the excess hours: SISJURI `TIPOCOBEXCE` H/V with `LIMHORADESC`, RTF:2850-2858), instalment description for the invoice.
+Fields (SISJURI `CasoCondicoesTipoFatFA.dfm:99-450`, LegalDesk 12 `_FX` columns): currency, base value, base date, billing periodicity (months), reference period start and end, first due date, correction (none / index / conversion table) with its index and periodicity, number of instalments, "open-ended" (next instalment created after each one is billed), "bill at the end of the Matter", excess terms for mixed (excess frequency in months; allowance as a value, the fixed fee, or as hours included: SISJURI `TIPOCOBEXCE` V/H with `LIMHORADESC`, RTF:2850-2858) and the optional % discount on the minimum for minimum value, instalment description for the invoice.
 
 Instalments: number, reference period, due date, base and corrected value, currency, description, review note, status *pending / on a Pre-bill / billed / written off*. "Generate instalments" refuses with required fields missing or pending instalments present. A billed or written-off instalment can't be edited or deleted (SISJURI `CasoVencCondCobFA.pas:161-185`). Correction and amounts are computed by the fixed-fee Spec; this Spec stores them.
+
+### 4.2 Valor mínimo (decided 2026-11-29)
+
+Each billing period bills the **greater of the hours' value and the fixed minimum** for that period. Shown on the invoice as the hours and, when they fall short, a line "Complemento ao valor mínimo".
+
+| Month | Hours' value | Minimum | Billed | Lines |
+|---|---|---|---|---|
+| 2027-01 | 8.000,00 | 10.000,00 | **10.000,00** | Hours 8.000,00; Complemento ao valor mínimo 2.000,00 |
+| 2027-02 | 13.500,00 | 10.000,00 | **13.500,00** | Hours 13.500,00 |
+| 2027-03 | 10.000,00 | 10.000,00 | **10.000,00** | Hours 10.000,00 |
+
+With SISJURI's optional "% Desc." on the minimum (migrated arrangements; OBJ:12776-12782), the bill is `max(hours − minimum, 0) + minimum × (1 − %)`, the % shown as "Desconto sobre o valor mínimo": with 10% in 2027-01 it is 0 + 9.000,00 = **9.000,00**; in 2027-02 it is 3.500,00 + 9.000,00 = **12.500,00**.
+
+### 4.3 Misto (decided 2026-11-29, one open point)
+
+A **fixed fee charged every period** at its own frequency, and the **excess of the hours' value over the fixed fee** billed at **its own frequency**. Example used below: fixed R$ 10.000,00 billed **monthly**; excess billed **every three months**; hours' value 2027-01 R$ 12.000,00, 2027-02 R$ 7.000,00, 2027-03 R$ 14.000,00 (quarter R$ 33.000,00; fixed fees of the quarter R$ 30.000,00).
+
+- Each month's invoice: fixed R$ 10.000,00 (the hours are listed for information at no charge).
+- The excess invoice after 2027-03 depends on the **open point** (question 3):
+
+| Reading | Rule | 2027-01 | 2027-02 | 2027-03 | Excess billed |
+|---|---|---|---|---|---|
+| **A. Month by month** | Each month's hours above that month's fixed fee, accumulated; a month below the fixed fee adds nothing | 2.000,00 | 0,00 (−3.000,00 not offset) | 4.000,00 | **6.000,00** |
+| **B. Whole excess period** | The quarter's hours minus the quarter's fixed fees, never below zero | | | | 33.000,00 − 30.000,00 = **3.000,00** |
+
+SISJURI v11's code doesn't settle it (research §4.7): it subtracts **one** fixed amount from whatever hours period the operator emits and never reads the excess frequency. Emitted monthly it behaves like reading A, but bills the excess monthly; emitted once for the quarter it would bill 33.000,00 − 10.000,00 = 23.000,00, which is neither reading (Suspect 8). With the allowance in **hours** (`TIPOCOBEXCE = 'H'`), the same choice applies to hours: hours above the monthly allowance month by month, or above three allowances for the quarter, valued at the period's average hourly value (OBJ:12743-12756).
 
 ## 5. Invoice presentation (ADR-0045 §6)
 
@@ -216,13 +243,24 @@ Synthetic Tenant. Client **Empresa Fictícia Ltda** (CNPJ fictitious), Person **
 16. **Pre-load, SISJURI group.** Casos 10, 11, 12 of client 500 with `pastamaefilho` 10 become one arrangement, legacy key `ssjr.pasta:500/10`, with the settings and payors of Caso 10, presented as one under Caso 10; Matters 11 and 12 keep Parent Matter 10. Caso 12 with currency USD while 10 is BRL gets Data Issue `arrangement-member-differs` with `USD`. Caso 11 with `PASTADESPESA` 20 has its expenses covered by Caso 20's arrangement.
 17. **Pre-load, LegalDesk 12 rules sharing a Matter.** Matter M in rule R1 (fees, expenses) and R2 (expenses), R2's last Pre-bill billed M's expenses: R1 covers M's fees and success fees, R2 covers M's expenses, Data Issue `coverage-conflict` names R1 and R2, and the Cutover is not blocked.
 
+Examples 18-20 (Billing Issues) are in §13.
+
 ## 10. Domain Expert questions (researched first)
 
-1. **Splitting a shared fixed fee across Matters.** *In plain words:* a fixed R$ 20.000,00 per month covers three Matters. For profitability reports, should each Matter get a third, or a share the firm sets? *Checked:* SISJURI weighs it by `PESO_CONTRATO` per Caso (OBJ:11886-11888); LegalDesk 12 has none. *Built:* stored as an optional weight; equal shares when blank, pending confirmation.
-2. **Discounts larger than the fees.** *Checked:* SISJURI drops a Caso whose fees are wholly above the cap (OBJ:9624-9625) but has no rule for discounts above the fees; LegalDesk 12 BackOffice has none. *Question:* stop at zero, carry the rest to the next invoice, or let the reviewer decide each time? *Built:* a warning on the Pre-bill.
-3. **Range fee types and "Valor mínimo".** *Checked:* LegalDesk 12's range types 018-020 and 032-036 were not imported from Protheus (BO4:1742-1744); SISJURI's "Valor Mínimo" appears only as a label of the `tipocob` CASE (S05:35028-35087) and in the excess "Valor" option (RTF:2850-2858). *Question:* what does each compute, and does any Tenant use them? Each method gets its own Spec before it bills.
+1. **How a shared fixed fee is split among Matters in reports.** *In plain words:* an arrangement charges a fixed R$ 30.000,00 a month and covers the fees of three Matters: Tax, Labour and Corporate. The Client gets one invoice of R$ 30.000,00, so the invoice doesn't change. But the firm's reports need to know how much of the R$ 30.000,00 each Matter earned: revenue and profitability per Matter, per responsible partner, origination credits, and realization (value billed versus the hours' value). Four ways, for a month in which Tax had 50 hours worth R$ 20.000,00, Labour 30 hours worth R$ 5.000,00 and Corporate 20 hours worth R$ 15.000,00:
 
-Answered by the product owner on 2026-11-29: a Matter can be in several arrangements (routing by coverage); open Pre-bills keep their snapshot; SISJURI's discounts and more, all visible; mother/child as both legal parent and presentation; invoice and NFS-e to the Payor's billing address; every LegalDesk 12 BackOffice per-Payor override, falling back to the arrangement; SISJURI's expense and flat-fee groupings become coverage; `AGRUPAR` is a Pre-bill option.
+   | Split | Tax | Labour | Corporate |
+   |---|---|---|---|
+   | Equal | 10.000,00 | 10.000,00 | 10.000,00 |
+   | By hours worked (50/30/20%) | 15.000,00 | 9.000,00 | 6.000,00 |
+   | By the hours' value at rate (20k/5k/15k = 50/12.5/37.5%) | 15.000,00 | 3.750,00 | 11.250,00 |
+   | By a fixed weight per Matter, 2:1:1 (SISJURI `PESO_CONTRATO`) | 15.000,00 | 7.500,00 | 7.500,00 |
+
+   *Checked:* SISJURI splits a contract's fixed part by `PESO_CONTRATO` (OBJ:11886-11888, 12786-12793) and drops a Caso with weight 0; LegalDesk 12 has nothing. *Recommended:* **by the hours' value at rate**, falling back to **equal shares** in a month with no hours, with a **fixed weight per Matter** as an option on the arrangement (migrated SISJURI weights use it); cents left by rounding go to the largest share. *Question:* confirm the default.
+2. **Range fee types.** *Checked:* LegalDesk 12's range types 018-020 and 032-036 were not imported from Protheus (BO4:1742-1744), and nothing in LegalDesk 12 or SISJURI computes them. *Question:* does any Tenant use them, and what do they compute? Each gets its own Spec before it bills.
+3. **Misto: month by month, or over the whole excess period?** The two readings, with a worked example, are in §4.3. SISJURI's code settles neither (research §4.7). *Question:* reading A or B? *Built until answered:* nothing; the Misto method's Spec waits for it.
+
+Answered by the product owner on 2026-11-29: discounts never exceed the amount they apply to, and blocking conditions become Billing Issues (§13); Valor mínimo is the greater of the hours' value and the minimum (§4.2); Misto is a periodic fixed fee plus the excess billed at its own frequency (§4.3); a Matter can be in several arrangements (routing by coverage); open Pre-bills keep their snapshot; SISJURI's discounts and more, all visible; mother/child as both legal parent and presentation; invoice and NFS-e to the Payor's billing address; every LegalDesk 12 BackOffice per-Payor override, falling back to the arrangement; SISJURI's expense and flat-fee groupings become coverage; `AGRUPAR` is a Pre-bill option.
 
 ## 11. Implementation plan (PR-sized)
 
@@ -234,7 +272,7 @@ Answered by the product owner on 2026-11-29: a Matter can be in several arrangem
 6. **Fixed fee terms, instalments and caps** (`feature`): storage, generation, locks; amounts wait for the method Specs. Example 9.
 7. **Pre-load** (`feature`): SISJURI groups and groupings, LegalDesk 12 rules with coverage conflicts, Matter Payors, Data Issues, Readiness Scan counts; examples 16-17.
 8. **E-billing override** (`feature`): after PR #48 lands, the arrangement level of §6.
-9. **Pre-bill emission per arrangement** (Billing slice, separate Spec): routing, snapshot (example 10), discount lines.
+9. **Pre-bill emission per arrangement** (Billing slice, separate Spec): routing, snapshot (example 10), discount lines, and **Billing Issues** (§13, examples 18-20).
 
 ## 12. Conflicts with what exists and with open designs
 
@@ -250,3 +288,45 @@ Answered by the product owner on 2026-11-29: a Matter can be in several arrangem
 | Glossary **Pre-bill** | "of one or more Matters" | Emitted per arrangement | Updated |
 | `client-matter-mapping.md` | `CONTRATO` flags "model Contract explicitly"; `ValidaCasoEmJuncao` under "Billing module" | Junção is management allocation | Updated |
 | `docs/terminology.md` | "Umbrella matter / O caso é um contrato?" | The flag becomes coverage and presentation | Note added |
+
+## 13. Billing Issues (ADR-0045 §11)
+
+**In plain words:** when the platform can't produce a correct Pre-bill for an arrangement, it doesn't produce a wrong one and it doesn't stop the whole batch. It skips that arrangement, writes down why in the **Billing Issues** list, with a link to the record to fix, and goes on with the others. The billing operator fixes the cause and clicks "Reprocessar".
+
+| Field | pt-BR | en | es | Notes |
+|---|---|---|---|---|
+| type | Tipo | Type | Tipo | Code from the table below |
+| arrangement, client | Regra, cliente | Arrangement, client | Acuerdo, cliente | |
+| run | Emissão | Run | Emisión | The generation run and its parameters (period, Item Kinds, filters), stored for re-processing |
+| cause | Causa | Cause | Causa | Generated text naming the root cause and each record to fix, with counts (never personal data beyond names already on the record) |
+| fixLinks | Onde corrigir | Where to fix | Dónde corregir | Links to the records |
+| state | Situação | Status | Estado | Open / Resolved / Dismissed |
+| attempts, openedBy/At, resolvedBy/At, dismissReason | | | | History |
+
+| Code | Raised when | Where to fix |
+|---|---|---|
+| `missing-rate` | A Time Entry's Category (from the Professional Period of its month) has no rate in the Matter's Rate Table for that month | Rate Table, month and Category |
+| `missing-professional-period` | The Professional has no Professional Period for the month | Professional |
+| `missing-rate-table` | The Matter has no Matter Rate Terms for the month | Matter's Rate Terms |
+| `rate-table-currency` | The Matter's hours use Rate Tables in more than one currency (SISJURI OBJ:8255) | Matter's Rate Terms |
+| `missing-exchange-rate` | No Exchange Rate for a conversion the Pre-bill needs | Exchange Rates |
+| `discounts-exceed-amount` | The arrangement's discounts exceed the amount they apply to (§3 step 8) | Arrangement, Discounts tab |
+| `arrangement-not-ready` | The arrangement is not ready to bill (§2 rule 7) | Arrangement, with the missing fields |
+| `fixed-fee-incomplete` | A fixed-fee instalment is due but the terms it needs are missing | Arrangement, Fixed fee tab |
+
+More codes are added by each method's Spec; every code has a message in pt-BR, en and es and a fix link.
+
+- **Unit:** the arrangement. Its Pre-bill is not generated; every other arrangement of the run proceeds. A run with Issues ends as "concluded with Billing Issues", listing generated Pre-bills and Issues.
+- **One Issue per cause.** An arrangement with three Categories missing in a Rate Table gets one `missing-rate` Issue listing the three; another cause gets another Issue. A later run that meets the same open Issue increases its attempts instead of creating a new one (LegalDesk 12 BO:10658).
+- **Lifecycle.** *Open* → **Resolved** automatically when a re-process generates the arrangement's Pre-bill, or finds nothing left to bill (LegalDesk 12 `SEM_ITENS`); → **Dismissed** by a User with a reason, for example "Cliente pediu para não faturar este mês". A dismissed Issue reopens if a later run meets the same cause.
+- **Re-process** from the list, for one or several Issues: re-runs generation of those arrangements with the stored parameters. Issues whose cause is still there stay Open with the attempt counted; the screen says so per Issue.
+- **Who sees it:** Users whose Active Profile has the Permission **Billing Issues: view** (pt-BR *Pendências de faturamento: consultar*); **re-process** needs the Pre-bill generation Permission; **dismiss** needs **Billing Issues: dismiss**. The default filter is "opened by me"; the arrangement's billing attorney sees them on the arrangement and the Home Dashboard counts open ones.
+- **Not Data Issues.** A Data Issue (ADR-0028) flags a migrated record with imperfect legacy data, never blocks, and is resolved by fixing or accepting the record. A Billing Issue is raised by Pre-bill generation, blocks one arrangement's Pre-bill, and is resolved by re-processing. A Billing Issue can point at a record that also has a Data Issue, and links to it.
+- **Technical failures** (timeout, lost connection) are not Billing Issues: the run reports them and is retried as a whole.
+- API: `GET /api/billing-issues?state=&arrangement=`, `POST /api/billing-issues/reprocess` (ids), `POST /api/billing-issues/{id}/dismiss` (reason). Web: `features/billing-issues` with its Feature Guide; list per `docs/ux/reference-patterns.md` (status tabs Open / Resolved / Dismissed with counts, row actions "Corrigir", "Reprocessar", "Descartar").
+
+**Acceptance Examples**
+
+18. **Missing rate in a batch.** A run for 2026-11 covers arrangements X, Y and Z. Professional BF's Category *Associado Sênior* has no rate in Rate Table *Padrão* for 2026-11, and only Y has BF's time. X and Z get Pre-bills; Y gets Billing Issue `missing-rate` "Tabela *Padrão*: sem valor para *Associado Sênior* em 2026-11 (4 lançamentos, 1 profissional)" with a link to the table. After the rate is added, "Reprocessar" generates Y's Pre-bill and the Issue becomes Resolved.
+19. **Discounts above the fees.** Arrangement W has fees of R$ 2.000,00 and a fixed-amount discount of R$ 2.500,00. Its Pre-bill is not generated; Issue `discounts-exceed-amount` names "Desconto fidelidade" and an excess of R$ 500,00. A reviewer typing an invoice discount of R$ 3.000,00 on a Pre-bill with fees of R$ 2.000,00 gets 422 `invoice-discount-exceeds-fees`.
+20. **Dismiss.** The operator dismisses Y's Issue with reason "Faturar em dezembro"; it leaves the Open tab. The December run meets the same cause and reopens it.
