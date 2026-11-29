@@ -424,7 +424,7 @@ export function ClientEditor() {
       {duplicate && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--ds-border-warning-base)] bg-[var(--ds-background-warning-emphasis)] p-3 text-sm"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-warning bg-warning-surface p-3 text-sm"
         >
           <span className="flex-1">{m.duplicateHint}</span>
           <Button type="button" variant="outline" disabled={busy} onClick={() => void createBranchOfExistingPerson()}>

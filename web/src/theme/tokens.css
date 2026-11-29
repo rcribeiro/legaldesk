@@ -88,6 +88,7 @@
   --destructive: var(--ds-background-danger-base);
   --success: var(--ds-background-success-base);
   --warning: var(--ds-background-warning-base);
+  --warning-surface: var(--ds-background-warning-emphasis); /* notices and banners that need attention */
   --border: var(--ds-border-secondary);
   --input: var(--ds-border-primary);
   --ring: var(--ds-border-focus-visible);
@@ -140,5 +141,6 @@
   --primary-foreground: #101a23; /* primary/shade: dark text on the light brand button */
   --success: var(--ds-foreground-success);
   --warning: var(--ds-foreground-warning);
+  --warning-surface: var(--ds-background-warning-emphasis);
   --destructive: var(--ds-background-danger-base);
 }
