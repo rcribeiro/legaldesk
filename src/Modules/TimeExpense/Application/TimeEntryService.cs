@@ -108,9 +108,9 @@ internal sealed class TimeEntryService(
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockProfessionalsAsync([input.ProfessionalId], ct);
         var (data, problems) = await ValidateAsync(input, existing: null, actor, ct);
-        if (problems.Any(p => p.Code is BilledAsNotPermitted or BilledAsOwnTime))
+        if (problems.Count > 0 && problems.All(IsPermissionProblem))
         {
-            return new(default, problems, Forbidden: true);
+            return new(default, problems, Forbidden: true); // 403 only when permission is all that's wrong; else 422 with everything
         }
 
         if (problems.Count > 0)
@@ -133,6 +133,18 @@ internal sealed class TimeEntryService(
             return Outcome<TimeEntryView>.Missing();
         }
 
+        if (entry.Version != version)
+        {
+            return Outcome<TimeEntryView>.Conflict();
+        }
+
+        // Only who it is billed as changes: a reviewer or the billing team may do that on entries they see, without the right
+        // to record that Professional's time (ADR-0036 §8). The entry's other rules don't apply: nothing else changes.
+        if (OnlyBilledAsChanges(entry, input))
+        {
+            return await ChangeBilledAsAsync(entry, input.BilledAsProfessionalId!.Value, actor, ct);
+        }
+
         if (!await MayRecordForAsync(actor, entry.ProfessionalId, ct))
         {
             return NotPermitted();
@@ -143,17 +155,12 @@ internal sealed class TimeEntryService(
             return Forbidden();
         }
 
-        if (entry.Version != version)
-        {
-            return Outcome<TimeEntryView>.Conflict();
-        }
-
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockProfessionalsAsync([entry.ProfessionalId, input.ProfessionalId], ct); // see CreateAsync
         var (data, problems) = await ValidateAsync(input, entry, actor, ct);
-        if (problems.Any(p => p.Code is BilledAsNotPermitted or BilledAsOwnTime))
+        if (problems.Count > 0 && problems.All(IsPermissionProblem))
         {
-            return new(default, problems, Forbidden: true);
+            return new(default, problems, Forbidden: true); // 403 only when permission is all that's wrong; else 422 with everything
         }
 
         if (problems.Count > 0)
@@ -176,6 +183,45 @@ internal sealed class TimeEntryService(
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
         return Outcome<TimeEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
     }
+
+    /// <summary>True when the request sends the entry's own values and a different billed-as Professional.</summary>
+    private static bool OnlyBilledAsChanges(TimeEntry entry, TimeEntryInput input) =>
+        input.BilledAsProfessionalId is { } asked && asked != entry.BilledAsProfessionalId
+        && input.ProfessionalId == entry.ProfessionalId && input.MatterId == entry.MatterId && input.ActivityTypeId == entry.ActivityTypeId
+        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.Minutes && (input.Billable ?? true) == entry.Billable
+        && Same(input.Narrative, entry.Narrative) && Same(input.Note, entry.Note);
+
+    private static bool Same(string? sent, string? stored) =>
+        string.Equals(string.IsNullOrWhiteSpace(sent) ? null : sent.Trim(), stored, StringComparison.Ordinal);
+
+    private async Task<Outcome<TimeEntryView>> ChangeBilledAsAsync(TimeEntry entry, Guid billedAs, Actor actor, CancellationToken ct)
+    {
+        if (entry.Locked)
+        {
+            return Outcome<TimeEntryView>.Invalid("id", "entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
+        }
+
+        var problems = new List<FieldProblem>();
+        var asked = await BilledAsAsync(new TimeEntryInput(entry.ProfessionalId, null, null, null, null, null, null, null, billedAs), entry, entry.ProfessionalId, actor, problems, ct);
+        if (problems.Count > 0)
+        {
+            return problems.All(IsPermissionProblem) ? new(default, problems, Forbidden: true) : Outcome<TimeEntryView>.Invalid(problems);
+        }
+
+        entry.ChangeBilledAs(asked ?? entry.ProfessionalId, actor.Login, clock.Now);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<TimeEntryView>.Conflict();
+        }
+
+        return Outcome<TimeEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
+    }
+
+    private static bool IsPermissionProblem(FieldProblem p) => p.Code is BilledAsNotPermitted or BilledAsOwnTime;
 
     /// <summary>
     /// Deletes an entry that is not locked. Deleting is a physical removal, as in LegalDesk 12; billing will refuse it once the
@@ -354,7 +400,7 @@ internal sealed class TimeEntryService(
     /// <summary>
     /// The billed-as Professional asked for, when it differs from what the entry would get anyway (the worker, or the current
     /// one); null to keep the default. Changing it needs <c>time-entries.change-billed-as</c>, and never on the User's own
-    /// time: a Timekeeper doesn't choose who their own time is billed as (ADR-0036 §7).
+    /// time: a Timekeeper doesn't choose who their own time is billed as (ADR-0036 §8).
     /// </summary>
     private async Task<Guid?> BilledAsAsync(TimeEntryInput input, TimeEntry? existing, Guid workerId, Actor actor, List<FieldProblem> problems, CancellationToken ct)
     {
@@ -376,9 +422,16 @@ internal sealed class TimeEntryService(
             return null;
         }
 
-        if (!await db.Professionals.AnyAsync(p => p.Id == asked, ct))
+        var target = await db.Professionals.AsNoTracking().Where(p => p.Id == asked).Select(p => (ProfessionalStatus?)p.Status).FirstOrDefaultAsync(ct);
+        if (target is null)
         {
             problems.Add(new("billedAsProfessionalId", "required", "Choose the Professional the time is billed as."));
+            return null;
+        }
+
+        if (target != ProfessionalStatus.Active)
+        {
+            problems.Add(new("billedAsProfessionalId", "professional-inactive", "This Professional is inactive: time can't be billed as them."));
             return null;
         }
 

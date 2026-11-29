@@ -242,7 +242,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Pesquisa"), ct), ct, HttpStatusCode.Created);
         var id = (string)entry["id"]!;
 
-        // A lawyer can't change it (ADR-0036 §7); sending the current value is not a change.
+        // A lawyer can't change it (ADR-0036 §8); sending the current value is not a change.
         var refused = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa") with { version = (int)entry["version"]!, billedAsProfessionalId = s.Carla }, ct);
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Contains("billed-as-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
@@ -255,6 +255,23 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var billing = s.Factory.CreateClient().As("fatima.billing", "te_billed_as", "user");
         var changed = await JsonAsync(await billing.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa revista") with { version = (int)entry["version"]!, billedAsProfessionalId = s.Carla }, ct), ct);
         Assert.Equal((s.Bruno, s.Carla), ((string)changed["professional"]!["id"]!, (string)changed["billedAs"]!["id"]!));
+
+        // A reviewing partner without the right to record others' time changes only who it is billed as (ADR-0036 §8).
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/paulo.socio/profiles", new { profileIds = new[] { ProfileId("partner") } }, ct), ct);
+        var partner = s.Factory.CreateClient().As("paulo.socio", "te_billed_as", "user");
+        var back = await JsonAsync(await partner.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa revista") with { version = (int)changed["version"]!, billedAsProfessionalId = s.Bruno }, ct), ct);
+        Assert.Equal(s.Bruno, (string)back["billedAs"]!["id"]!);
+        var otherField = await partner.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 40, "Pesquisa revista") with { version = (int)back["version"]!, billedAsProfessionalId = s.Carla }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, otherField.StatusCode);
+        Assert.Contains("time-entries-not-permitted", await otherField.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // A permission problem together with other problems: 422 with all of them. Billed as an unknown Professional: 422.
+        var mixed = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, " ") with { version = (int)back["version"]!, billedAsProfessionalId = s.Carla }, ct);
+        var mixedBody = await mixed.Content.ReadAsStringAsync(ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, mixed.StatusCode);
+        Assert.Contains("billed-as-not-permitted", mixedBody, StringComparison.Ordinal);
+        Assert.Contains("\"required\"", mixedBody, StringComparison.Ordinal);
+        await AssertProblemAsync(billing.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa revista") with { version = (int)back["version"]!, billedAsProfessionalId = Guid.NewGuid().ToString() }, ct), "required", ct);
 
         // A reviewing partner can too, but never on their own time: Bruno holds Partner and switches to it.
         await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { ProfileId("lawyer"), ProfileId("partner") } }, ct), ct);

@@ -102,6 +102,14 @@ export const profileMessages = defineMessages({
     manageProfiles: "Gerenciar perfis",
     noAccess: "Sem perfil",
     duplicateName: "Outro perfil já tem este nome.",
+    implicitUsers: "+{count} sem perfil (usam o padrão)",
+    deleteDefault: "É o perfil padrão. Torne outro perfil o padrão antes de excluir.",
+    defaultLockedHelp: "Para trocar o padrão, marque outro perfil como padrão.",
+    signInAdministrator: "Administrador (conta de acesso)",
+    signInAdministratorHelp:
+      "A conta de acesso desta pessoa tem o papel de administrador do escritório: ela sempre tem o perfil Administrador, que não pode ser retirado aqui.",
+    continueLabel: "Continuar",
+    privilegedNote: "Só quem atua como Administrador pode dar, retirar ou alterar perfis que gerenciam perfis.",
   },
   en: {
     profiles: "Roles",
@@ -195,6 +203,14 @@ export const profileMessages = defineMessages({
     manageProfiles: "Manage roles",
     noAccess: "No role",
     duplicateName: "Another role already has this name.",
+    implicitUsers: "+{count} without a role (use the default)",
+    deleteDefault: "It's the default role. Make another role the default before deleting it.",
+    defaultLockedHelp: "To change the default, make another role the default.",
+    signInAdministrator: "Administrador (sign-in account)",
+    signInAdministratorHelp:
+      "This person's sign-in account carries your firm's administrator role: they always hold Administrador, which can't be taken away here.",
+    continueLabel: "Continue",
+    privilegedNote: "Only someone acting as Administrador can give, take away or change roles that manage roles.",
   },
   es: {
     profiles: "Perfiles",
@@ -289,5 +305,14 @@ export const profileMessages = defineMessages({
     manageProfiles: "Gestionar perfiles",
     noAccess: "Sin perfil",
     duplicateName: "Otro perfil ya tiene este nombre.",
+    implicitUsers: "+{count} sin perfil (usan el predeterminado)",
+    deleteDefault: "Es el perfil predeterminado. Haz que otro perfil sea el predeterminado antes de eliminarlo.",
+    defaultLockedHelp: "Para cambiar el predeterminado, marca otro perfil como predeterminado.",
+    signInAdministrator: "Administrador (cuenta de acceso)",
+    signInAdministratorHelp:
+      "La cuenta de acceso de esta persona tiene el rol de administrador del estudio: siempre tiene el perfil Administrador, que no se puede quitar aquí.",
+    continueLabel: "Continuar",
+    privilegedNote:
+      "Solo quien actúa como Administrador puede dar, quitar o modificar perfiles que gestionan perfiles.",
   },
 });

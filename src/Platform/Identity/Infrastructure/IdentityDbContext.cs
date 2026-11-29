@@ -26,7 +26,13 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
         profile.Property(p => p.Id).ValueGeneratedNever();
         profile.Property(p => p.BuiltInKey).HasMaxLength(40);
         profile.HasIndex(p => p.BuiltInKey).IsUnique(); // NULLs don't collide on either database
-        profile.Property(p => p.Name).HasMaxLength(Profile.NameMaxLength); // unique ignoring case, checked by the application
+        profile.Property(p => p.Name).HasMaxLength(Profile.NameMaxLength);
+        profile.Property(p => p.NameKey).HasMaxLength(Profile.NameMaxLength);
+        profile.HasIndex(p => p.NameKey).IsUnique(); // names unique ignoring case
+        profile.Property(p => p.DefaultSlot).HasMaxLength(10);
+        profile.HasIndex(p => p.DefaultSlot).IsUnique(); // one default per Tenant; NULLs don't collide on either database
+        profile.Ignore(p => p.IsDefault);
+        profile.Ignore(p => p.Privileged);
         profile.Property(p => p.Description).HasMaxLength(Profile.DescriptionMaxLength);
         profile.Property(p => p.CreatedBy).HasMaxLength(200);
         profile.Property(p => p.UpdatedBy).HasMaxLength(200);
@@ -46,7 +52,7 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
         user.Property(u => u.Login).HasMaxLength(TenantUser.LoginMaxLength);
         user.Property(u => u.Name).HasMaxLength(200);
         user.Property(u => u.Email).HasMaxLength(320);
-        user.Property(u => u.Version).IsConcurrencyToken();
+        user.Property(u => u.AssignmentVersion).IsConcurrencyToken();
         user.HasOne<Profile>().WithMany().HasForeignKey(u => u.ActiveProfileId).OnDelete(DeleteBehavior.SetNull);
         user.HasMany(u => u.Profiles).WithOne().HasForeignKey(p => p.Login).OnDelete(DeleteBehavior.Cascade);
         user.Navigation(u => u.Profiles).HasField("profiles").UsePropertyAccessMode(PropertyAccessMode.Field);

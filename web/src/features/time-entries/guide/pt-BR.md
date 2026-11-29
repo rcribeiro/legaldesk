@@ -43,7 +43,7 @@ O que mais você pode fazer depende do seu **perfil ativo** (no canto superior d
 
 - **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio).
 - **Ver as horas de todos os profissionais** (Sócio revisor, Faturista, Administrador): você filtra o Timesheet por profissional.
-- **Alterar o profissional revisado** (Sócio revisor, Faturista, Administrador): o formulário mostra **Profissional revisado**, em nome de quem as horas serão cobradas. Deixe vazio para cobrar em nome de quem trabalhou. Ninguém altera o das próprias horas: o campo não aparece nos seus lançamentos.
+- **Alterar o profissional revisado** (Sócio revisor, Faturista, Administrador): o formulário mostra **Profissional revisado**, em nome de quem as horas serão cobradas. Deixe vazio para cobrar em nome de quem trabalhou. Ninguém altera o das próprias horas: o campo não aparece nos seus lançamentos. Quem não pode lançar horas daquele profissional (como o sócio revisor) abre o lançamento com os demais campos bloqueados e altera só este. As ações sem permissão aparecem desabilitadas com o motivo.
 
 ## A semana
 

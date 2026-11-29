@@ -36,8 +36,9 @@ public partial class Initial : Migration
                 ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
                 BUILT_IN_KEY = table.Column<string>(type: "NVARCHAR2(40)", maxLength: 40, nullable: true),
                 NAME = table.Column<string>(type: "NVARCHAR2(100)", maxLength: 100, nullable: false),
+                NAME_KEY = table.Column<string>(type: "NVARCHAR2(100)", maxLength: 100, nullable: false),
                 DESCRIPTION = table.Column<string>(type: "NVARCHAR2(500)", maxLength: 500, nullable: true),
-                IS_DEFAULT = table.Column<bool>(type: "NUMBER(1)", nullable: false),
+                DEFAULT_SLOT = table.Column<string>(type: "NVARCHAR2(10)", maxLength: 10, nullable: true),
                 ALL_PERMISSIONS = table.Column<bool>(type: "NUMBER(1)", nullable: false),
                 CREATED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),
                 CREATED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false),
@@ -78,7 +79,8 @@ public partial class Initial : Migration
                 ACTIVE_PROFILE_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
                 CREATED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false),
                 LAST_SEEN_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
-                VERSION = table.Column<int>(type: "NUMBER(10)", nullable: false)
+                SIGN_IN_ADMINISTRATOR = table.Column<bool>(type: "NUMBER(1)", nullable: false),
+                ASSIGNMENT_VERSION = table.Column<int>(type: "NUMBER(10)", nullable: false)
             },
             constraints: table =>
             {
@@ -128,6 +130,19 @@ public partial class Initial : Migration
             column: "BUILT_IN_KEY",
             unique: true,
             filter: "\"BUILT_IN_KEY\" IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PROFILE_DEFAULT_SLOT",
+            table: "PROFILE",
+            column: "DEFAULT_SLOT",
+            unique: true,
+            filter: "\"DEFAULT_SLOT\" IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_PROFILE_NAME_KEY",
+            table: "PROFILE",
+            column: "NAME_KEY",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_TENANT_USER_ACTIVE_PROFILE_ID",

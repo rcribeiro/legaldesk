@@ -50,8 +50,8 @@ internal static class BuiltInProfilesSeed
         {
             migrationBuilder.InsertData(
                 N("profile"),
-                [N("id"), N("built_in_key"), N("name"), N("description"), N("is_default"), N("all_permissions"), N("created_by"), N("created_at"), N("updated_by"), N("updated_at"), N("version")],
-                [p.Id, p.Key, p.Name, p.Description, p.IsDefault, p.All, "system", At, "system", At, 0]);
+                [N("id"), N("built_in_key"), N("name"), N("name_key"), N("description"), N("default_slot"), N("all_permissions"), N("created_by"), N("created_at"), N("updated_by"), N("updated_at"), N("version")],
+                [p.Id, p.Key, p.Name, p.Name.ToUpperInvariant(), p.Description, p.IsDefault ? "default" : null, p.All, "system", At, "system", At, 0]);
             foreach (var permission in p.Permissions)
             {
                 migrationBuilder.InsertData(N("profile_permission"), [N("profile_id"), N("permission")], [p.Id, permission]);

@@ -78,6 +78,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       : (rawProfessional ?? me?.id ?? "")
     : (me?.id ?? "");
   const canRecord = recordsForOthers || (can("time-entries.record") && !!me);
+  const mayChange = (entry: TimeEntry) =>
+    recordsForOthers || (can("time-entries.record") && entry.professional.id === me?.id);
   const ready = me !== undefined && (seesAll || !!me);
 
   const go = (changes: Record<string, string>) => {
@@ -236,6 +238,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               key={`${editEntry.id}-${editEntry.version}`}
               entry={editEntry}
               recordsForOthers={recordsForOthers}
+              billedAsOnly={!mayChange(editEntry)}
               me={me}
               settings={settings}
               today={today}
@@ -342,6 +345,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             }}
             onDuplicate={(entry) => void duplicate(entry)}
             onDelete={(entry) => void remove(entry)}
+            mayChange={mayChange}
+            mayChangeBilledAs={(entry) => can("time-entries.change-billed-as") && entry.professional.id !== me?.id}
           />
           {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
             <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />

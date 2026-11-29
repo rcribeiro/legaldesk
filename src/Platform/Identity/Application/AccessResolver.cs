@@ -52,7 +52,8 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
         var defaultOnly = false;
         if (profiles.Count == 0)
         {
-            profiles = await db.Profiles.AsNoTracking().Include(p => p.Permissions).Where(p => p.IsDefault).Take(1).ToListAsync(ct);
+            profiles = await db.Profiles.AsNoTracking().Include(p => p.Permissions).Where(p => p.DefaultSlot != null)
+                .OrderBy(p => p.NameKey).ThenBy(p => p.Id).Take(1).ToListAsync(ct);
             defaultOnly = profiles.Count > 0;
         }
 
@@ -61,11 +62,11 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
             return AccessSnapshot.None(login);
         }
 
-        profiles = profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Id).ToList();
+        profiles = profiles.OrderBy(p => p.Name, StringComparer.InvariantCultureIgnoreCase).ThenBy(p => p.Id).ToList();
         var active = profiles.FirstOrDefault(p => p.Id == stored?.ActiveProfileId)
             ?? profiles.FirstOrDefault(p => p.AllPermissions)
             ?? profiles[0];
-        return new AccessSnapshot(login, Ref(active), profiles.Select(Ref).ToList(), active.Granted(), defaultOnly);
+        return new AccessSnapshot(login, Ref(active), profiles.Select(Ref).ToList(), active.Granted(), defaultOnly, active.AllPermissions);
     }
 
     private static ProfileRef Ref(Profile p) => new(p.Id, p.Name, p.BuiltInKey);

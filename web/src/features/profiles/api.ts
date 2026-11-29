@@ -16,6 +16,8 @@ export type Profile = {
   locked: boolean;
   permissions: string[];
   users: number;
+  /** On the default Profile: Users who hold none and act with it. */
+  implicitUsers: number;
   updatedBy: string;
   updatedAt: string;
 };
@@ -26,6 +28,8 @@ export type TenantUser = {
   email: string | null;
   lastSeenAt: string | null;
   version: number;
+  /** Their sign-in account carries the firm's administrator role: they always hold the Administrator Profile. */
+  signInAdministrator: boolean;
   profiles: ProfileRef[];
 };
 

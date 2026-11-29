@@ -1,6 +1,6 @@
 namespace LegalDesk.Platform.Identity.Domain;
 
-/// <summary>What changed in a Tenant's access (ADR-0036 §6).</summary>
+/// <summary>What changed in a Tenant's access (ADR-0036 §7).</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AccessChangeKind>))]
 public enum AccessChangeKind
 {

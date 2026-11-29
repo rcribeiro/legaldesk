@@ -34,7 +34,9 @@ Em **Administração › Perfis**:
 4. Marque as **permissões**, agrupadas em Administração, Cadastros, Horas e **Exceções às regras de lançamento de horas**.
 5. Clique em **Salvar**.
 
-Um perfil que algum usuário tem não pode ser excluído: retire-o dos usuários primeiro (o menu diz quantos o têm).
+Um perfil que algum usuário tem não pode ser excluído: retire-o dos usuários primeiro (o menu diz quantos o têm). O **perfil padrão** também não pode ser excluído nem deixar de ser o padrão: para trocá-lo, marque outro perfil como padrão. Na lista, o padrão mostra também quantos usuários sem perfil atuam com ele.
+
+**Perfis que gerenciam perfis.** O Administrador e qualquer perfil com a permissão **Gerenciar perfis e os perfis dos usuários** só podem ser criados, alterados, excluídos, dados ou retirados por quem está **atuando como Administrador**. Assim ninguém aumenta o próprio acesso.
 
 ## Exceções às regras de lançamento de horas
 
@@ -44,7 +46,7 @@ Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a 
 - **Pode lançar em período fechado**: lança horas em período de corte já fechado (vale quando o período de corte estiver configurado).
 - **Pode exceder o limite diário da categoria** (vale quando o limite diário estiver configurado).
 
-**Alterar o profissional revisado** é uma permissão à parte: ninguém altera o profissional revisado das próprias horas, mesmo com ela.
+**Alterar o profissional revisado** é uma permissão à parte: quem a tem pode alterar só o profissional revisado das horas que vê, mesmo sem poder lançar horas para aquele profissional (por exemplo, o sócio revisor). Ninguém altera o profissional revisado das próprias horas, mesmo com ela. O Administrador tem todas estas permissões.
 
 ## Dar perfis aos usuários
 
@@ -52,9 +54,11 @@ Na aba **Usuários** aparecem os usuários que já entraram no LegalDesk ou que 
 
 1. Busque pelo usuário, nome ou e-mail, ou filtre por perfil.
 2. Em **Ações › Alterar perfis**, marque os perfis do usuário e clique em **Salvar**.
-3. Para alguém que ainda não entrou, clique em **Dar perfil a um usuário** e informe o nome de usuário com que a pessoa entra.
+3. Para alguém que não está na lista, clique em **Dar perfil a um usuário**, informe o nome de usuário com que a pessoa entra e clique em **Continuar**. Se a pessoa já tiver perfis, eles aparecem marcados para você alterar.
 
-Quem entra com o papel de administrador do escritório na conta de acesso sempre tem o perfil Administrador, para que o escritório nunca fique sem quem administre os perfis.
+Se outra pessoa alterou os perfis do usuário enquanto você editava, o LegalDesk avisa e pede para recarregar, em vez de sobrescrever.
+
+Quem entra com o papel de administrador do escritório na conta de acesso aparece com **Administrador (conta de acesso)**: sempre tem o perfil Administrador, que não pode ser retirado aqui. O último usuário que tem o perfil Administrador marcado também não pode perdê-lo: dê o perfil a outra pessoa antes.
 
 ## Histórico
 

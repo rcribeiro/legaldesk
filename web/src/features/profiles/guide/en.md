@@ -36,7 +36,9 @@ In **Administration › Roles**:
 4. Check the **permissions**, grouped under Administration, Records, Time and **Exceptions to time entry rules**.
 5. Click **Save**.
 
-A role that any user holds can't be deleted: take it away from them first (the menu says how many hold it).
+A role that any user holds can't be deleted: take it away from them first (the menu says how many hold it). The **default role** can't be deleted or stop being the default either: to change it, make another role the default. In the list, the default also shows how many users without a role act as it.
+
+**Roles that manage roles.** Administrador and any role with the permission **Manage roles and users' roles** can be created, changed, deleted, given or taken away only by someone **acting as Administrador**. That way nobody raises their own access.
 
 ## Exceptions to time entry rules
 
@@ -46,7 +48,7 @@ Users with these permissions aren't bound by the matching rule. Give them to who
 - **May record time in a closed period**: records time in a cut-off period that has closed (applies once cut-off periods are set up).
 - **May exceed the classification's daily limit** (applies once daily limits are set up).
 
-**Change the billed-as timekeeper** is a separate permission: nobody changes who their own time is billed as, even with it.
+**Change the billed-as timekeeper** is a separate permission: with it you can change only the billed-as timekeeper of the time you can see, even without the right to record that timekeeper's time (for example, a reviewing partner). Nobody changes who their own time is billed as, even with it. Administrador has all of these permissions.
 
 ## Give users roles
 
@@ -54,9 +56,11 @@ The **Users** tab lists the users who have signed in to LegalDesk or have been g
 
 1. Search by user name, name or email, or filter by role.
 2. In **Actions › Change roles**, check the user's roles and click **Save**.
-3. For someone who hasn't signed in yet, click **Give a user a role** and enter the user name they sign in with.
+3. For someone who isn't on the list, click **Give a user a role**, enter the user name they sign in with and click **Continue**. If they already have roles, they show up checked for you to change.
 
-Anyone whose sign-in account carries your firm's administrator role always holds Administrador, so your firm is never left without someone who can manage roles.
+If someone else changed the user's roles while you were editing, LegalDesk tells you and asks you to reload instead of overwriting them.
+
+Anyone whose sign-in account carries your firm's administrator role shows as **Administrador (sign-in account)**: they always hold Administrador, which can't be taken away here. The last user with Administrador checked can't lose it either: give it to someone else first.
 
 ## History
 

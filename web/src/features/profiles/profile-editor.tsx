@@ -165,14 +165,14 @@ function Editor({
           <label className="flex items-center gap-2 text-sm">
             <Checkbox
               checked={draft.isDefault}
-              disabled={locked}
+              disabled={locked || !!existing?.isDefault}
               aria-describedby="profile-default-help"
               onChange={(e) => setDraft({ ...draft, isDefault: e.target.checked })}
             />
             {m.isDefault}
           </label>
           <p id="profile-default-help" className="text-xs text-muted-foreground">
-            {m.isDefaultHelp}
+            {existing?.isDefault ? `${m.isDefaultHelp} ${m.defaultLockedHelp}` : m.isDefaultHelp}
           </p>
         </div>
 

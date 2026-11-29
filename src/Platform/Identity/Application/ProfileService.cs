@@ -5,25 +5,37 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Platform.Identity.Application;
 
-/// <summary>Profiles and their Permissions (ADR-0036), changed by Users whose Active Profile grants <c>profiles.manage</c>.</summary>
+/// <summary>Who changes access: their sign-in, and whether their Active Profile is the Administrator (ADR-0036 §6).</summary>
+public sealed record AccessActor(string Login, bool IsAdministrator)
+{
+    public static AccessActor From(AccessSnapshot snapshot) => new(snapshot.Login, snapshot.ActsAsAdministrator);
+}
+
+/// <summary>
+/// Profiles and their Permissions (ADR-0036), changed by Users whose Active Profile grants <c>profiles.manage</c>. Privileged
+/// Profiles (the Administrator, or any granting <c>profiles.manage</c>) only by a User acting as Administrator.
+/// </summary>
 internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
 {
+    private const string AdministratorOnly = "administrator-only";
+
     public async Task<IReadOnlyList<ProfileView>> ListAsync(CancellationToken ct)
     {
         var profiles = await db.Profiles.AsNoTracking().Include(p => p.Permissions).ToListAsync(ct);
         var holders = await db.UserProfiles.AsNoTracking().GroupBy(u => u.ProfileId).Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        return profiles.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Id)
-            .Select(p => ProfileView.From(p, holders.GetValueOrDefault(p.Id))).ToList();
+        var implicitHolders = await ImplicitHoldersAsync(ct);
+        return profiles.OrderBy(p => p.Name, StringComparer.InvariantCultureIgnoreCase).ThenBy(p => p.Id)
+            .Select(p => ProfileView.From(p, holders.GetValueOrDefault(p.Id), p.IsDefault ? implicitHolders : 0)).ToList();
     }
 
     public async Task<ProfileView?> GetAsync(Guid id, CancellationToken ct)
     {
         var profile = await db.Profiles.AsNoTracking().Include(p => p.Permissions).FirstOrDefaultAsync(p => p.Id == id, ct);
-        return profile is null ? null : ProfileView.From(profile, await db.UserProfiles.CountAsync(u => u.ProfileId == id, ct));
+        return profile is null ? null : await ViewAsync(profile, ct);
     }
 
-    public async Task<Outcome<ProfileView>> CreateAsync(ProfileData data, string by, CancellationToken ct)
+    public async Task<Outcome<ProfileView>> CreateAsync(ProfileData data, AccessActor actor, CancellationToken ct)
     {
         var problems = await ValidateAsync(data, null, ct);
         if (problems.Count > 0)
@@ -31,16 +43,31 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
             return Outcome<ProfileView>.Invalid(problems);
         }
 
-        var profile = Profile.Create(data, by, clock.Now);
-        await ClearOtherDefaultsAsync(profile, by, ct);
+        if (!actor.IsAdministrator && data.Permissions.Contains(Permissions.ProfilesManage))
+        {
+            return Denied();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await ClearOtherDefaultsAsync(data, Guid.Empty, actor, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        var profile = Profile.Create(data, actor.Login, clock.Now);
         db.Profiles.Add(profile);
-        db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileCreated, by, clock.Now, profile.Id, profile.Name,
+        db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileCreated, actor.Login, clock.Now, profile.Id, profile.Name,
             detail: Diff(new HashSet<string>(), profile.Granted()) + (profile.IsDefault ? " (default)" : "")));
-        await db.SaveChangesAsync(ct);
-        return Outcome<ProfileView>.Ok(ProfileView.From(profile, 0));
+        if (!await TrySaveAsync(ct))
+        {
+            return Outcome<ProfileView>.Invalid("name", "duplicate-name", "Another profile already has this name."); // a concurrent save
+        }
+
+        await transaction.CommitAsync(ct);
+        return Outcome<ProfileView>.Ok(await ViewAsync(profile, ct));
     }
 
-    public async Task<Outcome<ProfileView>> UpdateAsync(Guid id, int version, ProfileData data, string by, CancellationToken ct)
+    public async Task<Outcome<ProfileView>> UpdateAsync(Guid id, int version, ProfileData data, AccessActor actor, CancellationToken ct)
     {
         var profile = await db.Profiles.Include(p => p.Permissions).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (profile is null)
@@ -59,21 +86,36 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
         }
 
         var problems = await ValidateAsync(data, profile, ct);
+        if (profile.IsDefault && !data.IsDefault)
+        {
+            problems.Add(new("isDefault", "default-required", "Make another profile the default instead: Users without a profile need one."));
+        }
+
         if (problems.Count > 0)
         {
             return Outcome<ProfileView>.Invalid(problems);
         }
 
+        if (!actor.IsAdministrator && (profile.Privileged || data.Permissions.Contains(Permissions.ProfilesManage)))
+        {
+            return Denied();
+        }
+
         var (before, oldName, wasDefault) = (profile.Granted(), profile.Name, profile.IsDefault);
-        profile.Update(data, by, clock.Now);
-        await ClearOtherDefaultsAsync(profile, by, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await ClearOtherDefaultsAsync(data, profile.Id, actor, ct) is { } refused)
+        {
+            return refused;
+        }
+
+        profile.Update(data, actor.Login, clock.Now);
         var detail = string.Join(' ', new[]
         {
             oldName != profile.Name ? $"name: {oldName} → {profile.Name}" : null,
             Diff(before, profile.Granted()),
-            wasDefault != profile.IsDefault ? (profile.IsDefault ? "(default)" : "(no longer default)") : null,
+            wasDefault != profile.IsDefault ? "(default)" : null,
         }.Where(s => !string.IsNullOrEmpty(s)));
-        db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileChanged, by, clock.Now, profile.Id, profile.Name, detail: detail));
+        db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileChanged, actor.Login, clock.Now, profile.Id, profile.Name, detail: detail));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -82,11 +124,16 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
         {
             return Outcome<ProfileView>.Conflict();
         }
+        catch (DbUpdateException)
+        {
+            return Outcome<ProfileView>.Invalid("name", "duplicate-name", "Another profile already has this name.");
+        }
 
-        return Outcome<ProfileView>.Ok(ProfileView.From(profile, await db.UserProfiles.CountAsync(u => u.ProfileId == id, ct)));
+        await transaction.CommitAsync(ct);
+        return Outcome<ProfileView>.Ok(await ViewAsync(profile, ct));
     }
 
-    public async Task<Outcome<ProfileView>> DeleteAsync(Guid id, int? version, string by, CancellationToken ct)
+    public async Task<Outcome<ProfileView>> DeleteAsync(Guid id, int? version, AccessActor actor, CancellationToken ct)
     {
         var profile = await db.Profiles.Include(p => p.Permissions).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (profile is null)
@@ -109,15 +156,25 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
             return Outcome<ProfileView>.Invalid("id", "profile-locked", "The Administrator profile can't be deleted.");
         }
 
+        if (profile.IsDefault)
+        {
+            return Outcome<ProfileView>.Invalid("id", "profile-is-default", "Users without a profile use this one. Make another profile the default first.");
+        }
+
+        if (!actor.IsAdministrator && profile.Privileged)
+        {
+            return Denied();
+        }
+
         var holders = await db.UserProfiles.CountAsync(u => u.ProfileId == id, ct);
         if (holders > 0)
         {
-            return Outcome<ProfileView>.Invalid("id", "profile-in-use", $"{holders} user(s) hold this profile. Take it away from them first.");
+            return InUse(holders);
         }
 
-        var view = ProfileView.From(profile, 0);
+        var view = ProfileView.From(profile, 0, 0);
         db.Profiles.Remove(profile);
-        db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileDeleted, by, clock.Now, profile.Id, profile.Name, detail: Diff(profile.Granted(), new HashSet<string>())));
+        db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileDeleted, actor.Login, clock.Now, profile.Id, profile.Name, detail: Diff(profile.Granted(), new HashSet<string>())));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -125,6 +182,10 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
         catch (DbUpdateConcurrencyException)
         {
             return Outcome<ProfileView>.Conflict();
+        }
+        catch (DbUpdateException)
+        {
+            return InUse(1); // assigned to someone meanwhile: the foreign key refused
         }
 
         return Outcome<ProfileView>.Ok(view);
@@ -143,18 +204,68 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
         return new AccessChangePage(items, total, page, pageSize);
     }
 
-    /// <summary>A Tenant has at most one default Profile: the one just saved as default wins.</summary>
-    private async Task ClearOtherDefaultsAsync(Profile profile, string by, CancellationToken ct)
+    private static Outcome<ProfileView> Denied() =>
+        Outcome<ProfileView>.Denied("permissions", AdministratorOnly, "Only a User acting as Administrator may change profiles that manage profiles.");
+
+    private static Outcome<ProfileView> InUse(int holders) =>
+        Outcome<ProfileView>.Invalid("id", "profile-in-use", $"{holders} user(s) hold this profile. Take it away from them first.");
+
+    private async Task<bool> TrySaveAsync(CancellationToken ct)
     {
-        if (!profile.IsDefault)
+        try
         {
-            return;
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Users seen by the Tenant who hold no Profile: they act with the default one.</summary>
+    private Task<int> ImplicitHoldersAsync(CancellationToken ct) => db.Users.CountAsync(u => !u.Profiles.Any() && !u.SignInAdministrator, ct);
+
+    private async Task<ProfileView> ViewAsync(Profile profile, CancellationToken ct) =>
+        ProfileView.From(profile, await db.UserProfiles.CountAsync(u => u.ProfileId == profile.Id, ct), profile.IsDefault ? await ImplicitHoldersAsync(ct) : 0);
+
+    /// <summary>
+    /// A Tenant has at most one default Profile (a unique index): when <paramref name="data"/> makes a Profile the default,
+    /// the old default is cleared and saved first, inside the caller's transaction, so the index never sees two. Taking the
+    /// default from a privileged Profile needs an Administrator, like giving it to one.
+    /// </summary>
+    private async Task<Outcome<ProfileView>?> ClearOtherDefaultsAsync(ProfileData data, Guid exceptId, AccessActor actor, CancellationToken ct)
+    {
+        if (!data.IsDefault)
+        {
+            return null;
         }
 
-        foreach (var other in await db.Profiles.Where(p => p.IsDefault && p.Id != profile.Id).ToListAsync(ct))
+        var others = await db.Profiles.Include(p => p.Permissions).Where(p => p.DefaultSlot != null && p.Id != exceptId).ToListAsync(ct);
+        if (others.Count == 0)
         {
-            other.ClearDefault(by, clock.Now);
-            db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileChanged, by, clock.Now, other.Id, other.Name, detail: "(no longer default)"));
+            return null;
+        }
+
+        if (!actor.IsAdministrator && others.Any(o => o.Privileged))
+        {
+            return Denied();
+        }
+
+        foreach (var other in others)
+        {
+            other.ClearDefault(actor.Login, clock.Now);
+            db.Changes.Add(AccessChange.Record(AccessChangeKind.ProfileChanged, actor.Login, clock.Now, other.Id, other.Name, detail: "(no longer default)"));
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+        catch (DbUpdateException)
+        {
+            return Outcome<ProfileView>.Conflict(); // the default changed meanwhile
         }
     }
 
@@ -172,9 +283,9 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
         }
         else
         {
-            var upper = name.ToUpperInvariant();
+            var key = Profile.KeyOf(name);
             var exceptId = existing?.Id ?? Guid.Empty;
-            if (await db.Profiles.AnyAsync(p => p.Id != exceptId && p.Name.ToUpper() == upper, ct))
+            if (await db.Profiles.AnyAsync(p => p.Id != exceptId && p.NameKey == key, ct))
             {
                 problems.Add(new("name", "duplicate-name", "Another profile already has this name."));
             }
@@ -199,13 +310,14 @@ internal sealed class ProfileService(IdentityDbContext db, IdentityClock clock)
             .Concat(before.Except(after).Order(StringComparer.Ordinal).Select(p => "-" + p)));
 }
 
+/// <remarks><see cref="ImplicitUsers"/>: on the default Profile, the Users who hold no Profile and so act with it.</remarks>
 public sealed record ProfileView(
     Guid Id, int Version, string Name, string? Description, string? BuiltInKey, bool IsDefault, bool AllPermissions, bool Locked,
-    IReadOnlyList<string> Permissions, int Users, string UpdatedBy, DateTimeOffset UpdatedAt)
+    IReadOnlyList<string> Permissions, int Users, int ImplicitUsers, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    public static ProfileView From(Profile p, int users) => new(
+    public static ProfileView From(Profile p, int users, int implicitUsers) => new(
         p.Id, p.Version, p.Name, p.Description, p.BuiltInKey, p.IsDefault, p.AllPermissions, p.Locked,
-        p.Granted().Order(StringComparer.Ordinal).ToList(), users, p.UpdatedBy, p.UpdatedAt);
+        p.Granted().Order(StringComparer.Ordinal).ToList(), users, implicitUsers, p.UpdatedBy, p.UpdatedAt);
 }
 
 public sealed record AccessChangeView(

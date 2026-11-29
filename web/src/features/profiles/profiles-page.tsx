@@ -155,6 +155,11 @@ function ProfilesTab({ saved }: { saved: string | null }) {
                     <Link to={`/profiles?tab=users&profileId=${p.id}`} className="hover:underline">
                       {p.users}
                     </Link>
+                    {p.isDefault && p.implicitUsers > 0 && (
+                      <span className="block text-xs text-muted-foreground">
+                        {format(m.implicitUsers, { count: p.implicitUsers })}
+                      </span>
+                    )}
                   </Td>
                   <Td className="text-right">
                     <DropdownMenu>
@@ -167,8 +172,14 @@ function ProfilesTab({ saved }: { saved: string | null }) {
                           <Icon name="content_copy" size="sm" /> {m.duplicateProfile}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          disabled={p.locked || p.users > 0}
-                          reason={p.locked ? m.deleteLocked : format(m.deleteInUse, { count: p.users })}
+                          disabled={p.locked || p.isDefault || p.users > 0}
+                          reason={
+                            p.locked
+                              ? m.deleteLocked
+                              : p.isDefault
+                                ? m.deleteDefault
+                                : format(m.deleteInUse, { count: p.users })
+                          }
                           onSelect={() => void remove(p)}
                         >
                           <Icon name="delete" size="sm" /> {m.deleteProfile}
@@ -185,6 +196,23 @@ function ProfilesTab({ saved }: { saved: string | null }) {
     </div>
   );
 }
+
+/** A User's Profiles being edited; "lookup" while a new sign-in name is typed, before its current Profiles load. */
+type Editing = {
+  login: string;
+  version?: number;
+  ids: string[];
+  step: "lookup" | "edit";
+  signInAdministrator: boolean;
+};
+
+const editingOf = (u: TenantUser): Editing => ({
+  login: u.login,
+  version: u.version,
+  ids: u.profiles.map((p) => p.id),
+  step: "edit",
+  signInAdministrator: u.signInAdministrator,
+});
 
 function UsersTab() {
   const api = useApiClient();
@@ -205,9 +233,7 @@ function UsersTab() {
   );
   const list = useApi<UserPage>(`/api/access/users?${query.toString()}`);
   const profiles = useApi<Profile[]>("/api/access/profiles");
-  const [editing, setEditing] = useState<{ login: string; version?: number; ids: string[]; isNew: boolean } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -223,13 +249,21 @@ function UsersTab() {
 
   async function save() {
     if (!editing) return;
-    if (!editing.login.trim()) {
+    const login = editing.login.trim().toLowerCase();
+    if (!login) {
       setErrors({ login: pm.required });
       return;
     }
     setBusy(true);
     setBanner(null);
-    const login = editing.login.trim().toLowerCase();
+    if (editing.step === "lookup") {
+      // A known User's current Profiles load first: they are edited, never replaced unseen.
+      const found = await api.get<TenantUser>(`/api/access/users/${encodeURIComponent(login)}`);
+      setBusy(false);
+      setErrors({});
+      setEditing(found.ok ? editingOf(found.data) : { login, ids: [], step: "edit", signInAdministrator: false });
+      return;
+    }
     const r = await api.put<TenantUser>(`/api/access/users/${encodeURIComponent(login)}/profiles`, {
       version: editing.version,
       profileIds: editing.ids,
@@ -257,7 +291,7 @@ function UsersTab() {
         void save();
       }}
     >
-      {editing.isNew ? (
+      {editing.step === "lookup" ? (
         <Field id="user-login" label={m.login} required help={m.addUserHelp} error={errors.login} className="max-w-sm">
           <Input
             value={editing.login}
@@ -270,8 +304,15 @@ function UsersTab() {
       ) : (
         <h2 className="text-base font-semibold">{format(m.userProfiles, { login: editing.login })}</h2>
       )}
-      <fieldset className="flex flex-col gap-2">
+      {editing.step === "edit" && editing.signInAdministrator && (
+        <p className="text-sm text-muted-foreground" role="note">
+          <Icon name="lock" size="sm" className="mr-1 align-[-3px]" />
+          {m.signInAdministratorHelp}
+        </p>
+      )}
+      <fieldset className="flex flex-col gap-2" hidden={editing.step === "lookup"}>
         <legend className="mb-1 text-xs font-semibold">{m.profiles}</legend>
+        <p className="text-xs text-muted-foreground">{m.privilegedNote}</p>
         {all.map((p) => (
           <label key={p.id} className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -296,7 +337,8 @@ function UsersTab() {
       </fieldset>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
-          <Icon name="save" /> {m.save}
+          <Icon name={editing.step === "lookup" ? "arrow_forward" : "save"} />{" "}
+          {editing.step === "lookup" ? m.continueLabel : m.save}
         </Button>
         <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
           {m.cancel}
@@ -327,7 +369,10 @@ function UsersTab() {
             tour="users-search"
           />
         </div>
-        <Button onClick={() => setEditing({ login: "", ids: [], isNew: true })} data-tour="add-user">
+        <Button
+          onClick={() => setEditing({ login: "", ids: [], step: "lookup", signInAdministrator: false })}
+          data-tour="add-user"
+        >
           <Icon name="person_add" /> {m.addUser}
         </Button>
       </div>
@@ -368,10 +413,15 @@ function UsersTab() {
                     {u.email && <span className="block text-xs text-muted-foreground">{u.email}</span>}
                   </Td>
                   <Td>
-                    {u.profiles.length === 0 ? (
+                    {u.profiles.length === 0 && !u.signInAdministrator ? (
                       <span className="text-sm text-muted-foreground">{m.noProfile}</span>
                     ) : (
                       <span className="flex flex-wrap gap-1">
+                        {u.signInAdministrator && (
+                          <Badge title={m.signInAdministratorHelp}>
+                            <Icon name="lock" size="sm" /> {m.signInAdministrator}
+                          </Badge>
+                        )}
                         {u.profiles.map((p: ProfileRef) => (
                           <Badge key={p.id}>{p.name}</Badge>
                         ))}
@@ -383,16 +433,7 @@ function UsersTab() {
                     <DropdownMenu>
                       <RowActionsTrigger />
                       <DropdownMenuContent>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setEditing({
-                              login: u.login,
-                              version: u.version,
-                              ids: u.profiles.map((p) => p.id),
-                              isNew: false,
-                            })
-                          }
-                        >
+                        <DropdownMenuItem onSelect={() => setEditing(editingOf(u))}>
                           <Icon name="manage_accounts" size="sm" /> {m.changeProfiles}
                         </DropdownMenuItem>
                       </DropdownMenuContent>

@@ -37,8 +37,9 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     built_in_key = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                    name_key = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     description = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
-                    is_default = table.Column<bool>(type: "boolean", nullable: false),
+                    default_slot = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: true),
                     all_permissions = table.Column<bool>(type: "boolean", nullable: false),
                     created_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -79,7 +80,8 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                     active_profile_id = table.Column<Guid>(type: "uuid", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     last_seen_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    version = table.Column<int>(type: "integer", nullable: false)
+                    sign_in_administrator = table.Column<bool>(type: "boolean", nullable: false),
+                    assignment_version = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -127,6 +129,18 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                 name: "ix_profile_built_in_key",
                 table: "profile",
                 column: "built_in_key",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_profile_default_slot",
+                table: "profile",
+                column: "default_slot",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_profile_name_key",
+                table: "profile",
+                column: "name_key",
                 unique: true);
 
             migrationBuilder.CreateIndex(

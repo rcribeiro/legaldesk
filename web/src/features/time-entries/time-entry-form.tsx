@@ -46,6 +46,7 @@ export function TimeEntryForm({
   entry,
   initialMatterId,
   recordsForOthers,
+  billedAsOnly = false,
   me,
   settings,
   today,
@@ -57,6 +58,8 @@ export function TimeEntryForm({
   initialMatterId?: string;
   /** The Active Profile records anyone's time (time-entries.record-for-others): the Professional is a picker. */
   recordsForOthers: boolean;
+  /** Editing someone else's entry with only the right to change who it is billed as: every other field is read-only. */
+  billedAsOnly?: boolean;
   me: MyProfessional | null;
   settings: TimeEntrySettings;
   today: string;
@@ -78,7 +81,7 @@ export function TimeEntryForm({
         : null,
   );
   const professionalId = professional?.id ?? "";
-  // Billed as (ADR-0036 §7): only with time-entries.change-billed-as, and never on the User's own time; empty = the worker.
+  // Billed as (ADR-0036 §8): only with time-entries.change-billed-as, and never on the User's own time; empty = the worker.
   const [billedAs, setBilledAs] = useState<ProfessionalOption | null>(
     entry && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
   );
@@ -258,6 +261,28 @@ export function TimeEntryForm({
     );
   }
 
+  const billedAsField = changesBilledAs && (
+    <Field
+      key="billed-as"
+      id="te-billed-as"
+      label={m.billedAs}
+      help={m.billedAsHelp}
+      error={errors.billedAsProfessionalId}
+      className="lg:col-span-2"
+    >
+      <ProfessionalPicker
+        value={billedAs}
+        inputRef={billedAsRef}
+        placeholder={professional ? professionalLabel(professional) : undefined}
+        onChange={(picked) => {
+          setBilledAs(picked);
+          clear("billedAsProfessionalId");
+          if (!picked) setTimeout(() => billedAsRef.current?.focus(), 0);
+        }}
+      />
+    </Field>
+  );
+
   return (
     <form
       ref={formRef}
@@ -279,7 +304,8 @@ export function TimeEntryForm({
           {banner.text}
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      {billedAsOnly && billedAsField}
+      <fieldset disabled={billedAsOnly} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Field
           id="te-professional"
           label={m.professional}
@@ -301,26 +327,7 @@ export function TimeEntryForm({
             <Input readOnly value={me ? professionalLabel({ ...me, name: me.person.name }) : ""} />
           )}
         </Field>
-        {changesBilledAs && (
-          <Field
-            id="te-billed-as"
-            label={m.billedAs}
-            help={m.billedAsHelp}
-            error={errors.billedAsProfessionalId}
-            className="lg:col-span-2"
-          >
-            <ProfessionalPicker
-              value={billedAs}
-              inputRef={billedAsRef}
-              placeholder={professional ? professionalLabel(professional) : undefined}
-              onChange={(picked) => {
-                setBilledAs(picked);
-                clear("billedAsProfessionalId");
-                if (!picked) setTimeout(() => billedAsRef.current?.focus(), 0);
-              }}
-            />
-          </Field>
-        )}
+        {!billedAsOnly && billedAsField}
         <Field id="te-matter" label={m.matter} required error={errors.matterId} className="lg:col-span-4">
           <MatterPicker
             value={matter}
@@ -436,10 +443,10 @@ export function TimeEntryForm({
             </Button>
           </div>
         )}
-      </div>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <label className="mr-auto flex items-center gap-2 text-sm">
-          <Checkbox checked={billable} onChange={(e) => setBillable(e.target.checked)} />
+          <Checkbox disabled={billedAsOnly} checked={billable} onChange={(e) => setBillable(e.target.checked)} />
           {m.billable}
         </label>
         {onCancel && (

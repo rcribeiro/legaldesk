@@ -100,20 +100,27 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("DefaultSlot")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("default_slot");
+
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
-
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_default");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_key");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -136,6 +143,14 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                     b.HasIndex("BuiltInKey")
                         .IsUnique()
                         .HasDatabaseName("ix_profile_built_in_key");
+
+                    b.HasIndex("DefaultSlot")
+                        .IsUnique()
+                        .HasDatabaseName("ix_profile_default_slot");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_profile_name_key");
 
                     b.ToTable("profile", (string)null);
                 });
@@ -168,6 +183,11 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("active_profile_id");
 
+                    b.Property<int>("AssignmentVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("assignment_version");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -186,10 +206,9 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
-                    b.Property<int>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("integer")
-                        .HasColumnName("version");
+                    b.Property<bool>("SignInAdministrator")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sign_in_administrator");
 
                     b.HasKey("Login")
                         .HasName("pk_tenant_user");

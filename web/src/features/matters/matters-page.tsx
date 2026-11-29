@@ -8,6 +8,8 @@ import {
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
+import { useAccess } from "@/auth/access";
+import { accessMessages } from "@/auth/access-messages";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,9 @@ const FILTER_KEYS = ["search", "status", "clientId", "blocked", "active", "confi
 
 /** Matters list, optionally for one Client (?clientId=), following docs/ux/reference-patterns.md (List pages). */
 export function MattersPage() {
+  const { can } = useAccess();
+  const { m: am } = useI18n(accessMessages);
+  const records = can("time-entries.record") || can("time-entries.record-for-others");
   const { m, date } = useI18n(matterMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
@@ -77,11 +82,13 @@ export function MattersPage() {
         <h1 id="matters-heading" className="mr-auto text-xl font-semibold">
           {clientId ? m.clientMatters : m.matters}
         </h1>
-        <Button asChild data-tour="new-matter">
-          <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
-            <Icon name="add" /> {m.newMatter}
-          </Link>
-        </Button>
+        {can("matters.edit") && (
+          <Button asChild data-tour="new-matter">
+            <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
+              <Icon name="add" /> {m.newMatter}
+            </Link>
+          </Button>
+        )}
       </div>
 
       <FilterBar
@@ -130,11 +137,13 @@ export function MattersPage() {
           title={m.firstTitle}
           body={m.firstBody}
           action={
-            <Button asChild>
-              <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
-                <Icon name="add" /> {m.newMatter}
-              </Link>
-            </Button>
+            can("matters.edit") && (
+              <Button asChild>
+                <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
+                  <Icon name="add" /> {m.newMatter}
+                </Link>
+              </Button>
+            )
           }
         />
       ) : result.status === "ok" && result.data.items.length === 0 ? (
@@ -192,17 +201,23 @@ export function MattersPage() {
                             <Icon name="edit" size="sm" /> {m.open}
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            disabled={x.timeEntriesBlocked}
+                            disabled={x.timeEntriesBlocked || !records}
                             onSelect={() => navigate(`/time-entries/new?matterId=${x.id}`)}
                           >
                             <Icon name="more_time" size="sm" /> {m.recordTime}
-                            {x.timeEntriesBlocked && <span className="text-xs">— {m.recordTimeBlocked}</span>}
+                            {(x.timeEntriesBlocked || !records) && (
+                              <span className="text-xs">— {records ? m.recordTimeBlocked : am.notPermitted}</span>
+                            )}
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${x.clientId}`)}>
                             <Icon name="folder_open" size="sm" /> {m.clientMatters}
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => navigate(`/matters/new?clientId=${x.clientId}`)}>
+                          <DropdownMenuItem
+                            disabled={!can("matters.edit")}
+                            onSelect={() => navigate(`/matters/new?clientId=${x.clientId}`)}
+                          >
                             <Icon name="create_new_folder" size="sm" /> {m.newMatter}
+                            {!can("matters.edit") && <span className="text-xs">— {am.notPermitted}</span>}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

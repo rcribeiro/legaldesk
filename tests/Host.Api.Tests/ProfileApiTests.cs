@@ -83,20 +83,111 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         await AssertProblemAsync(admin.PutAsJsonAsync($"/api/access/profiles/{(string)administrator["id"]!}", new { version = (int)administrator["version"]!, name = "Chefe" }, ct), "profile-locked", ct);
         await AssertProblemAsync(admin.DeleteAsync($"/api/access/profiles/{(string)administrator["id"]!}?version={(int)administrator["version"]!}", ct), "profile-locked", ct);
 
+        // The default can't be deleted or un-defaulted: Users without a Profile need one. Another one takes its place instead.
+        await AssertProblemAsync(admin.PutAsJsonAsync($"/api/access/profiles/{id}", new { version = (int)changed["version"]!, name = "Revisor externo", isDefault = false, permissions = new[] { Permissions.TimeEntriesViewAll } }, ct), "default-required", ct);
+        await AssertProblemAsync(admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)changed["version"]!}", ct), "profile-is-default", ct);
+
         // A held Profile can't be deleted until nobody holds it.
         var held = await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/carla.revisora/profiles", new { profileIds = new[] { id } }, ct), ct);
         Assert.Equal("Revisor externo", (string)held["profiles"]![0]!["name"]!);
-        await AssertProblemAsync(admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)changed["version"]!}", ct), "profile-in-use", ct);
+        var lawyerProfile = profiles.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.Lawyer)!;
+        var lawyerAgain = await JsonAsync(await admin.PutAsJsonAsync($"/api/access/profiles/{(string)lawyerProfile["id"]!}", new
+        {
+            version = (int)lawyerProfile["version"]!,
+            name = (string)lawyerProfile["name"]!,
+            description = (string?)lawyerProfile["description"],
+            isDefault = true,
+            permissions = lawyerProfile["permissions"]!.AsArray().Select(x => (string)x!).ToArray(),
+        }, ct), ct);
+        Assert.True((bool)lawyerAgain["isDefault"]!);
+        var current = await JsonAsync(await admin.GetAsync($"/api/access/profiles/{id}", ct), ct);
+        Assert.False((bool)current["isDefault"]!);
+        await AssertProblemAsync(admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)current["version"]!}", ct), "profile-in-use", ct);
         await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/carla.revisora/profiles", new { version = (int)held["version"]!, profileIds = Array.Empty<string>() }, ct), ct);
-        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)changed["version"]!}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)current["version"]!}", ct)).StatusCode);
 
         var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes", ct))!["items"]!.AsArray();
-        Assert.Equal(
-            ["ProfileDeleted", "UserProfilesChanged", "UserProfilesChanged", "ProfileChanged", "ProfileChanged", "ProfileCreated"],
-            history.Select(h => (string)h!["kind"]!).Take(6));
+        Assert.Equal("ProfileDeleted", (string)history[0]!["kind"]!);
         Assert.Contains(history, h => (string?)h!["detail"] == "+time-entries.closed-matter (default)");
         Assert.Contains(history, h => (string?)h!["login"] == "carla.revisora" && (string?)h!["detail"] == "+Revisor externo");
+        Assert.Contains(history, h => (string?)h!["login"] == "carla.revisora" && (string?)h!["detail"] == "-Revisor externo");
         Assert.All(history, h => Assert.Equal("ana.admin", (string)h!["changedBy"]!));
+    }
+
+    [Fact]
+    public async Task Nobody_raises_their_own_access_and_the_last_Administrator_stays()
+    {
+        var (factory, admin, _) = await StartAsync("acc_escalate");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+
+        // The Administrator creates a Profile that manages profiles and gives it to Gil.
+        var manager = await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles", new { name = "Gestor de acesso", permissions = new[] { Permissions.ProfilesManage } }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/gil.gestor/profiles", new { profileIds = new[] { (string)manager["id"]! } }, ct), ct);
+        var gil = factory.CreateClient().As("gil.gestor", "acc_escalate", "user");
+
+        // Gil manages ordinary Profiles and Users...
+        await JsonAsync(await gil.PutAsJsonAsync("/api/access/users/hugo.advogado/profiles", new { profileIds = new[] { ProfileId(BuiltInProfiles.Lawyer) } }, ct), ct);
+        await JsonAsync(await gil.PostAsJsonAsync("/api/access/profiles", new { name = "Consulta de horas", permissions = new[] { Permissions.TimeEntriesViewAll } }, ct), ct, HttpStatusCode.Created);
+
+        // ...but never grants, changes or takes away a privileged one, himself included.
+        await AssertDeniedAsync(gil.PutAsJsonAsync("/api/access/users/gil.gestor/profiles",
+            new { version = 1, profileIds = new[] { (string)manager["id"]!, ProfileId(BuiltInProfiles.Administrator) } }, ct), ct);
+        await AssertDeniedAsync(gil.PostAsJsonAsync("/api/access/profiles", new { name = "Outro gestor", permissions = new[] { Permissions.ProfilesManage } }, ct), ct);
+        await AssertDeniedAsync(gil.PutAsJsonAsync($"/api/access/profiles/{(string)manager["id"]!}",
+            new { version = (int)manager["version"]!, name = "Gestor de acesso", permissions = new[] { Permissions.ProfilesManage, Permissions.ConfigurationManage } }, ct), ct);
+        await AssertDeniedAsync(gil.PutAsJsonAsync("/api/access/users/hugo.advogado/profiles",
+            new { version = 1, profileIds = new[] { ProfileId(BuiltInProfiles.Lawyer), (string)manager["id"]! } }, ct), ct);
+
+        // A known User's Profiles are never replaced unseen: without the version read, 409.
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync("/api/access/users/hugo.advogado/profiles", new { profileIds = Array.Empty<string>() }, ct)).StatusCode);
+        var hugo = await JsonAsync(await admin.GetAsync("/api/access/users/hugo.advogado", ct), ct);
+        Assert.Equal("Advogado", (string)hugo["profiles"]![0]!["name"]!);
+
+        // The last User explicitly holding the Administrator keeps it.
+        var ivo = await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/ivo.admin/profiles", new { profileIds = new[] { ProfileId(BuiltInProfiles.Administrator) } }, ct), ct);
+        await AssertProblemAsync(admin.PutAsJsonAsync("/api/access/users/ivo.admin/profiles", new { version = (int)ivo["version"]!, profileIds = Array.Empty<string>() }, ct), "last-administrator", ct);
+    }
+
+    [Fact]
+    public async Task A_custom_Profile_opens_exactly_the_administrative_areas_it_grants()
+    {
+        var (factory, admin, lawyer) = await StartAsync("acc_custom");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+        var operations = await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles", new
+        {
+            name = "Operações",
+            permissions = new[] { Permissions.ConfigurationManage, Permissions.DataIssuesManage, Permissions.MigrationReportManage, Permissions.ProfessionalsManage, Permissions.PersonsMerge },
+        }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/olga.operacoes/profiles", new { profileIds = new[] { (string)operations["id"]! } }, ct), ct);
+        var olga = factory.CreateClient().As("olga.operacoes", "acc_custom", "user");
+
+        foreach (var path in new[] { "/api/configuration/draft", "/api/data-issues", "/api/migration/report", "/api/persons/merge-candidates?taxId=39053344705" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await olga.GetAsync(path, ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync(path, ct)).StatusCode);
+        }
+
+        // Managing Professionals: she creates the Person and sees its CPF; a lawyer doesn't.
+        var person = await JsonAsync(await olga.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Pessoa Fictícia", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "X", taxId = "11144477735" }, ct)).StatusCode);
+        var category = await JsonAsync(await olga.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created);
+        var professional = await JsonAsync(await olga.PostAsJsonAsync("/api/professionals",
+            new { personId = (string)person["id"]!, initials = "PF", startedOn = "2024-01-02", period = new { categoryId = (string)category["id"]!, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+        var id = (string)professional["id"]!;
+        Assert.Equal("39053344705", (string?)(await olga.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);
+        Assert.Null((string?)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);
+
+        // Users without a Profile show as implicit holders of the default one; the bootstrap Administrator is marked.
+        await lawyer.GetAsync("/api/me/access", ct);
+        await admin.GetAsync("/api/me/access", ct);
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        Assert.True((int)profiles.Single(p => (bool)p!["isDefault"]!)!["implicitUsers"]! >= 1);
+        var users = (await admin.GetFromJsonAsync<JsonObject>("/api/access/users", ct))!["items"]!.AsArray();
+        Assert.Contains(users, u => (string)u!["login"]! == "ana.admin" && (bool)u["signInAdministrator"]!);
     }
 
     [Fact]
@@ -174,6 +265,14 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var body = await response.Content.ReadAsStringAsync(ct);
         Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{response.StatusCode}: {body}");
         Assert.Contains($"\"{code}\"", body, StringComparison.Ordinal);
+    }
+
+    private static async Task AssertDeniedAsync(Task<HttpResponseMessage> call, CancellationToken ct)
+    {
+        var response = await call;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{response.StatusCode}: {body}");
+        Assert.Contains("administrator-only", body, StringComparison.Ordinal);
     }
 
     private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)

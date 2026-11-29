@@ -34,7 +34,7 @@ public sealed class TimeEntry : IVersioned
     /// <summary>
     /// The Professional the time is billed under (LegalDesk 12 <c>ID_PROFISSIONAL_REV</c>, SISJURI v11 <c>cod_advg</c>). The
     /// worker unless the legacy system said otherwise or a User whose Active Profile grants
-    /// <c>time-entries.change-billed-as</c> set another one (ADR-0036 §7).
+    /// <c>time-entries.change-billed-as</c> set another one (ADR-0036 §8).
     /// </summary>
     public Guid BilledAsProfessionalId { get; private set; }
 
@@ -126,6 +126,19 @@ public sealed class TimeEntry : IVersioned
         }
 
         Apply(data, user, now);
+    }
+
+    /// <summary>Changes only who the time is billed as (a reviewer's or the billing team's correction, ADR-0036 §8).</summary>
+    public void ChangeBilledAs(Guid professionalId, string user, DateTimeOffset now)
+    {
+        if (Locked)
+        {
+            throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
+        }
+
+        BilledAsProfessionalId = professionalId;
+        UpdatedBy = user;
+        UpdatedAt = now;
     }
 
     /// <summary>Pre-load only: every field as the legacy system has it, including the billing state (ADR-0017).</summary>

@@ -18,9 +18,11 @@ public sealed record ProfileRef(Guid Id, string Name, string? BuiltInKey);
 /// <summary>
 /// The User's access in the Tenant. <see cref="Profiles"/> may be the Tenant's default Profile alone when nobody assigned
 /// one (<see cref="DefaultOnly"/>); <see cref="ActiveProfile"/> is null only when the User holds none.
+/// <see cref="ActsAsAdministrator"/>: the Active Profile is the Administrator (needed to grant or change privileged Profiles).
 /// </summary>
 public sealed record AccessSnapshot(
-    string Login, ProfileRef? ActiveProfile, IReadOnlyList<ProfileRef> Profiles, IReadOnlySet<string> Permissions, bool DefaultOnly)
+    string Login, ProfileRef? ActiveProfile, IReadOnlyList<ProfileRef> Profiles, IReadOnlySet<string> Permissions, bool DefaultOnly,
+    bool ActsAsAdministrator = false)
 {
     public static AccessSnapshot None(string login) => new(login, null, [], new HashSet<string>(), false);
 

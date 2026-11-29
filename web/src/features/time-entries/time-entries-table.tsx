@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router";
 
 import { RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { accessMessages } from "@/auth/access-messages";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,9 +45,15 @@ export function TimeEntriesTable({
   onEdit,
   onDuplicate,
   onDelete,
+  mayChange,
+  mayChangeBilledAs,
 }: {
   entries: TimeEntry[] | null;
   showProfessional: boolean;
+  /** The Active Profile records this entry's Professional's time (ADR-0036). */
+  mayChange: (entry: TimeEntry) => boolean;
+  /** The Active Profile may change only who this entry is billed as (a reviewer's correction). */
+  mayChangeBilledAs: (entry: TimeEntry) => boolean;
   onEdit: (entry: TimeEntry) => void;
   onDuplicate: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
@@ -54,6 +61,7 @@ export function TimeEntriesTable({
   const { m, date, format } = useI18n(timeEntryMessages);
   const { today } = useCurrentUser();
   const { m: lm } = useI18n(listMessages);
+  const { m: am } = useI18n(accessMessages);
   const [confirming, setConfirming] = useState<string | null>(null);
   const columns = showProfessional ? 9 : 8;
 
@@ -81,11 +89,22 @@ export function TimeEntriesTable({
           ) : (
             entries.map((x) => {
               const blocked = x.matter.timeEntriesBlocked ? m.matterBlocked : null;
-              const changeReason = x.locked ? m.lockedShort : blocked;
+              const permitted = mayChange(x);
+              const notPermitted = permitted ? null : am.notPermitted;
+              const changeReason = x.locked ? m.lockedShort : (blocked ?? notPermitted);
+              const editReason = x.locked
+                ? m.lockedShort
+                : permitted
+                  ? blocked
+                  : mayChangeBilledAs(x)
+                    ? null
+                    : notPermitted;
               // Duplicating dates the copy today, which a Matter closed before today refuses.
               const closedBeforeToday = x.matter.closed && x.matter.closedOn && x.matter.closedOn < today;
               const duplicateReason =
-                blocked ?? (closedBeforeToday ? format(m.matterClosedOn, { date: date(x.matter.closedOn!) }) : null);
+                notPermitted ??
+                blocked ??
+                (closedBeforeToday ? format(m.matterClosedOn, { date: date(x.matter.closedOn!) }) : null);
               return (
                 <Fragment key={x.id}>
                   <tr className="hover:bg-muted">
@@ -130,7 +149,7 @@ export function TimeEntriesTable({
                       <DropdownMenu>
                         <RowActionsTrigger />
                         <DropdownMenuContent>
-                          <ActionItem icon="edit" label={m.edit} reason={changeReason} onSelect={() => onEdit(x)} />
+                          <ActionItem icon="edit" label={m.edit} reason={editReason} onSelect={() => onEdit(x)} />
                           <ActionItem
                             icon="content_copy"
                             label={m.duplicateToday}

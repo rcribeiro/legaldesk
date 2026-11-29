@@ -43,7 +43,7 @@ What else you can do depends on your **active role** (top right; see the Roles g
 
 - **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default).
 - **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
-- **Change the billed-as timekeeper** (Sócio revisor, Faturista, Administrador): the form shows **Billed as**, the timekeeper the time is billed under. Leave it empty to bill it as the timekeeper who did the work. Nobody changes it on their own time: the field doesn't show on your own entries.
+- **Change the billed-as timekeeper** (Sócio revisor, Faturista, Administrador): the form shows **Billed as**, the timekeeper the time is billed under. Leave it empty to bill it as the timekeeper who did the work. Nobody changes it on their own time: the field doesn't show on your own entries. If you can't record that timekeeper's time (as a reviewing partner), the entry opens with every other field locked and you change only this one. Actions your role doesn't allow show disabled, with the reason.
 
 ## The week
 

@@ -100,20 +100,27 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("CREATED_BY");
 
+                    b.Property<string>("DefaultSlot")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("DEFAULT_SLOT");
+
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("NVARCHAR2(500)")
                         .HasColumnName("DESCRIPTION");
-
-                    b.Property<bool>("IsDefault")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("IS_DEFAULT");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("NVARCHAR2(100)")
                         .HasColumnName("NAME");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("NAME_KEY");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
@@ -137,6 +144,15 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("IX_PROFILE_BUILT_IN_KEY")
                         .HasFilter("\"BUILT_IN_KEY\" IS NOT NULL");
+
+                    b.HasIndex("DefaultSlot")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PROFILE_DEFAULT_SLOT")
+                        .HasFilter("\"DEFAULT_SLOT\" IS NOT NULL");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PROFILE_NAME_KEY");
 
                     b.ToTable("PROFILE", (string)null);
                 });
@@ -169,6 +185,11 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ACTIVE_PROFILE_ID");
 
+                    b.Property<int>("AssignmentVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ASSIGNMENT_VERSION");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CREATED_AT");
@@ -187,10 +208,9 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("NAME");
 
-                    b.Property<int>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("NUMBER(10)")
-                        .HasColumnName("VERSION");
+                    b.Property<bool>("SignInAdministrator")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("SIGN_IN_ADMINISTRATOR");
 
                     b.HasKey("Login")
                         .HasName("PK_TENANT_USER");

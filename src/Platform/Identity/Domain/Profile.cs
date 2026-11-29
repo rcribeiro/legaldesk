@@ -28,10 +28,16 @@ public sealed class Profile : IVersioned
 
     public string Name { get; private set; }
 
+    /// <summary>The name upper-cased: unique per Tenant, so two Profiles never share a name ignoring case (enforced by an index).</summary>
+    public string NameKey { get; private set; } = "";
+
     public string? Description { get; private set; }
 
     /// <summary>Held by every User who has no Profile assigned. At most one Profile of a Tenant is the default.</summary>
-    public bool IsDefault { get; private set; }
+    public bool IsDefault => DefaultSlot is not null;
+
+    /// <summary>"default" on the default Profile, null on the others: a unique index keeps one default per Tenant.</summary>
+    public string? DefaultSlot { get; private set; }
 
     /// <summary>Grants every Permission, present and future: the Administrator Profile only.</summary>
     public bool AllPermissions { get; private set; }
@@ -48,8 +54,19 @@ public sealed class Profile : IVersioned
 
     void IVersioned.IncrementVersion() => Version++;
 
+    public const string DefaultSlotValue = "default";
+
     /// <summary>True for the Administrator Profile, which nobody may change or delete.</summary>
     public bool Locked => AllPermissions;
+
+    /// <summary>
+    /// The Administrator, or any Profile that grants <c>profiles.manage</c>: only a User acting as Administrator may grant,
+    /// revoke, change or delete it, or make it the default (ADR-0036 §6), so nobody can raise their own access.
+    /// </summary>
+    public bool Privileged => AllPermissions || permissions.Any(p => p.Permission == Contracts.Permissions.ProfilesManage);
+
+    /// <summary>A name as its unique key: trimmed and upper-cased.</summary>
+    public static string KeyOf(string name) => name.Trim().ToUpperInvariant();
 
     /// <summary>What this Profile grants: the stored Permissions, or every Permission for the Administrator.</summary>
     public IReadOnlySet<string> Granted() =>
@@ -72,8 +89,9 @@ public sealed class Profile : IVersioned
         }
 
         Name = data.Name.Trim();
+        NameKey = KeyOf(Name);
         Description = string.IsNullOrWhiteSpace(data.Description) ? null : data.Description.Trim();
-        IsDefault = data.IsDefault;
+        DefaultSlot = data.IsDefault ? DefaultSlotValue : null;
         var wanted = data.Permissions.Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
         permissions.RemoveAll(p => !wanted.Contains(p.Permission));
         foreach (var permission in wanted.Where(w => permissions.All(p => p.Permission != w)).Order(StringComparer.Ordinal))
@@ -88,7 +106,7 @@ public sealed class Profile : IVersioned
     /// <summary>Another Profile became the default.</summary>
     public void ClearDefault(string user, DateTimeOffset now)
     {
-        IsDefault = false;
+        DefaultSlot = null;
         UpdatedBy = user;
         UpdatedAt = now;
     }

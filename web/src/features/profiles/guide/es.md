@@ -36,7 +36,9 @@ En **Administración › Perfiles**:
 4. Marca los **permisos**, agrupados en Administración, Registros, Horas y **Excepciones a las reglas de registro de horas**.
 5. Haz clic en **Guardar**.
 
-Un perfil que algún usuario tiene no se puede eliminar: quítaselo primero (el menú dice cuántos lo tienen).
+Un perfil que algún usuario tiene no se puede eliminar: quítaselo primero (el menú dice cuántos lo tienen). El **perfil predeterminado** tampoco se puede eliminar ni dejar de ser el predeterminado: para cambiarlo, marca otro perfil como predeterminado. En la lista, el predeterminado muestra también cuántos usuarios sin perfil actúan con él.
+
+**Perfiles que gestionan perfiles.** El Administrador y cualquier perfil con el permiso **Gestionar perfiles y los perfiles de los usuarios** solo los puede crear, modificar, eliminar, dar o quitar quien está **actuando como Administrador**. Así nadie aumenta su propio acceso.
 
 ## Excepciones a las reglas de registro de horas
 
@@ -46,7 +48,7 @@ Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos 
 - **Puede registrar en un período cerrado**: registra horas en un período de corte ya cerrado (vale cuando el período de corte esté configurado).
 - **Puede superar el límite diario de la categoría** (vale cuando el límite diario esté configurado).
 
-**Cambiar el profesional facturado** es un permiso aparte: nadie cambia el profesional facturado de sus propias horas, aunque lo tenga.
+**Cambiar el profesional facturado** es un permiso aparte: con él puedes cambiar solo el profesional facturado de las horas que ves, aunque no puedas registrar horas de ese profesional (por ejemplo, un socio revisor). Nadie cambia el profesional facturado de sus propias horas, aunque lo tenga. El Administrador tiene todos estos permisos.
 
 ## Dar perfiles a los usuarios
 
@@ -54,9 +56,11 @@ La pestaña **Usuarios** muestra los usuarios que ya ingresaron a LegalDesk o qu
 
 1. Busca por usuario, nombre o correo, o filtra por perfil.
 2. En **Acciones › Cambiar perfiles**, marca los perfiles del usuario y haz clic en **Guardar**.
-3. Para alguien que todavía no ingresó, haz clic en **Dar un perfil a un usuario** e ingresa el nombre de usuario con el que ingresa.
+3. Para alguien que no está en la lista, haz clic en **Dar un perfil a un usuario**, ingresa el nombre de usuario con el que ingresa y haz clic en **Continuar**. Si ya tiene perfiles, aparecen marcados para que los cambies.
 
-Quien ingresa con el rol de administrador del estudio en su cuenta de acceso siempre tiene el perfil Administrador, para que el estudio nunca se quede sin alguien que gestione los perfiles.
+Si otra persona cambió los perfiles del usuario mientras editabas, LegalDesk te avisa y te pide recargar, en lugar de sobrescribirlos.
+
+Quien ingresa con el rol de administrador del estudio en su cuenta de acceso aparece como **Administrador (cuenta de acceso)**: siempre tiene el perfil Administrador, que no se puede quitar aquí. El último usuario con el perfil Administrador marcado tampoco puede perderlo: dáselo antes a otra persona.
 
 ## Historial
 
