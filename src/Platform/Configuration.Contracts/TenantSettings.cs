@@ -18,7 +18,7 @@ public enum TenantSettingType
 }
 
 /// <summary>
-/// A typed option that changes how the platform behaves for one Tenant (ADR-0019, ADR-0035). Its value lives in the Tenant's
+/// A typed option that changes how the platform behaves for one Tenant (ADR-0019, ADR-0044). Its value lives in the Tenant's
 /// versioned configuration (<see cref="ConfigurationDocument.Settings"/>); while none is set, <paramref name="Default"/> applies.
 /// </summary>
 /// <param name="Key">Unique name, <c>module.camelCase</c>, e.g. <c>timeExpense.billingIncrementMinutes</c>.</param>
@@ -40,7 +40,7 @@ public interface ITenantSettingsProvider
     Task<IReadOnlyList<ConfigurationProblem>> ValidateAsync(TenantSettingValues values, CancellationToken cancellationToken);
 }
 
-/// <summary>Reads and changes the current Tenant's settings. Every change publishes a new configuration version (ADR-0035).</summary>
+/// <summary>Reads and changes the current Tenant's settings. Every change publishes a new configuration version (ADR-0044).</summary>
 public interface ITenantSettings
 {
     /// <summary>Every defined setting's value in the published configuration, or its default. Cached briefly, like the configuration.</summary>

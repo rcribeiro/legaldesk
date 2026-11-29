@@ -29,7 +29,7 @@ public sealed class Category : IVersioned
     /// <summary>
     /// Daily Hour Limit (glossary): the most minutes a Professional of this Category records on one calendar day, e.g. 360 for
     /// trainees (LegalDesk 12 <c>LIMITE_HORAS</c>, in hours). Null means only the 24-hour day applies. Read through the
-    /// Professional Period of the entry's month (ADR-0035).
+    /// Professional Period of the entry's month (ADR-0044).
     /// </summary>
     public int? DailyLimitMinutes { get; private set; }
 

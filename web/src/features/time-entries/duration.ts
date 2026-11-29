@@ -1,7 +1,7 @@
 /**
  * Time worked as the User types it, and as LegalDesk shows it (h:mm and Decimal Hours). Pure functions, so they run in
  * `node --test`. The server is authoritative: it rounds up to the Tenant's Billing Increment and checks the limits on save.
- * `roundUp`, `toDecimalHours` and `fromDecimalHours` mirror `Durations` (TimeExpense.Contracts, ADR-0035) and run the same
+ * `roundUp`, `toDecimalHours` and `fromDecimalHours` mirror `Durations` (TimeExpense.Contracts, ADR-0044) and run the same
  * cases (tests/conformance/durations.json). Integer arithmetic only: no floating point touches a duration.
  */
 

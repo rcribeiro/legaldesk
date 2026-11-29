@@ -15,7 +15,7 @@ import {
   weekStart,
 } from "./duration.ts";
 
-// tests/conformance/durations.json: the same cases the .NET Durations run (ADR-0035).
+// tests/conformance/durations.json: the same cases the .NET Durations run (ADR-0044).
 const conformance = JSON.parse(
   readFileSync(new URL("../../../../tests/conformance/durations.json", import.meta.url), "utf8"),
 ) as {

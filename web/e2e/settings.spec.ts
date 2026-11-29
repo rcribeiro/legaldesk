@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { signIn } from "./sign-in";
 
-// Tenant Settings (ADR-0035) on the shared demo Tenant: the spec saves the default Billing Increment (10) only, so specs
+// Tenant Settings (ADR-0044) on the shared demo Tenant: the spec saves the default Billing Increment (10) only, so specs
 // running in parallel keep rounding to 10 minutes.
 test("a Tenant Admin saves the time entry settings, and a category gets a daily hour limit", async ({ page }) => {
   await signIn(page, "ana.admin");

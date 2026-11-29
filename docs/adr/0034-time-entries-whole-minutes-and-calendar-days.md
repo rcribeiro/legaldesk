@@ -1,6 +1,6 @@
 # Time Entries: whole minutes rounded up to the billing increment, on a calendar day
 
-> **§2 amended by ADR-0035:** the Billing Increment is the Tenant Setting `timeExpense.billingIncrementMinutes` (default 10), and time is always rounded up, with no "fractional hours" exception. Decimal Hours have one shared rule. The rest of this ADR still applies.
+> **§2 amended by ADR-0044:** the Billing Increment is the Tenant Setting `timeExpense.billingIncrementMinutes` (default 10), and time is always rounded up, with no "fractional hours" exception. Decimal Hours have one shared rule. The rest of this ADR still applies.
 
 A Time Entry says that a Professional worked some time on a Matter on some day. The legacy systems store both facts awkwardly (`docs/legacy/professionals-time-mapping.md` §3.3, §3.6):
 

@@ -5,7 +5,7 @@ using LegalDesk.Platform.Configuration.Contracts;
 namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>
-/// Time &amp; Expense's Tenant Settings (ADR-0035; docs/specs/time-entries.md, "Tenant Settings"). Values live in the Tenant's
+/// Time &amp; Expense's Tenant Settings (ADR-0044; docs/specs/time-entries.md, "Tenant Settings"). Values live in the Tenant's
 /// versioned configuration; read them with <see cref="ITenantSettings"/>.
 /// </summary>
 internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirectory matters) : ITenantSettingsProvider

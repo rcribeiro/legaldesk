@@ -323,7 +323,7 @@ The text of a **Time Entry** that the **Client** reads on the **Pre-bill** and *
 _Avoid_: Description (in English UI and code), complemento, comment
 
 **Billing Increment** (pt-BR: Unidade de tempo, UT; es: Unidad de tiempo):
-The number of minutes a **Time Entry**'s time is rounded up to a multiple of, a **Tenant Setting** of 1 to 60 minutes, 10 by default (LegalDesk 12 `UT_QUANT_MINUTOS`; SISJURI v11 counts in UTs of 6 per hour). Time is always rounded up, whatever the display format (ADR-0035).
+The number of minutes a **Time Entry**'s time is rounded up to a multiple of, a **Tenant Setting** of 1 to 60 minutes, 10 by default (LegalDesk 12 `UT_QUANT_MINUTOS`; SISJURI v11 counts in UTs of 6 per hour). Time is always rounded up, whatever the display format (ADR-0044).
 _Avoid_: UT (in English text and code), time unit, rounding (unqualified)
 
 **Hours Target** (pt-BR: Meta de horas; es: Meta de horas; English UI: Target hours):
@@ -335,11 +335,11 @@ A past working day on which a **Professional** recorded less than the expected d
 _Avoid_: Late time entry, pending hours, horas pendentes, timesheet atrasado (in code)
 
 **Decimal Hours** (pt-BR: Horas decimais; es: Horas decimales):
-A number of minutes shown or used as hours: minutes / 60, rounded to two decimal places with halves away from zero, always from a total of minutes, never summed after converting (10 minutes are 0.17; ADR-0035).
+A number of minutes shown or used as hours: minutes / 60, rounded to two decimal places with halves away from zero, always from a total of minutes, never summed after converting (10 minutes are 0.17; ADR-0044).
 _Avoid_: Fractional hours, HF, hours (unqualified)
 
 **Daily Hour Limit** (pt-BR: Limite de horas por dia; es: Límite de horas por día):
-The most time a **Professional** of a **Category** may record on one calendar day, such as 6 hours for trainees; read from the Category of the **Professional Period** of the entry's month (ADR-0035).
+The most time a **Professional** of a **Category** may record on one calendar day, such as 6 hours for trainees; read from the Category of the **Professional Period** of the entry's month (ADR-0044).
 _Avoid_: Cap, LIMITE_HORAS, trainee rule, estagiário rule
 
 **Complementary Time Client** (pt-BR: Cliente de tempo complementar; es: Cliente de tiempo complementario):

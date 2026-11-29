@@ -1,7 +1,7 @@
 namespace LegalDesk.Modules.TimeExpense.Contracts;
 
 /// <summary>
-/// The one set of rules for time arithmetic (ADR-0035), shared by every module that reads Time Entries (valuation, pre-bills,
+/// The one set of rules for time arithmetic (ADR-0044), shared by every module that reads Time Entries (valuation, pre-bills,
 /// reports) and mirrored in the browser by <c>web/src/features/time-entries/duration.ts</c>. Both run the cases in
 /// <c>tests/conformance/durations.json</c>. Integer and <see cref="decimal"/> arithmetic only, never floating point.
 /// </summary>

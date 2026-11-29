@@ -33,7 +33,7 @@ internal static class TimeEntryEndpoints
                     ListCsv.FileName("lancamentos", clock.Today), ct)
                 : ListResults.Problems(problems));
 
-        // What the screen needs to enter durations and days (ADR-0034, ADR-0035), from the Tenant Settings; any User reads it.
+        // What the screen needs to enter durations and days (ADR-0034, ADR-0044), from the Tenant Settings; any User reads it.
         entries.MapGet("/settings", async (ITenantSettings settings, CancellationToken ct) =>
         {
             var policy = await TimeEntryPolicy.ReadAsync(settings, ct);

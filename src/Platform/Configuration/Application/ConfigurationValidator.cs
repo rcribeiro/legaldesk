@@ -7,7 +7,7 @@ namespace LegalDesk.Platform.Configuration.Application;
 
 /// <summary>
 /// Checks a configuration document before it is published: known entities and fields, keys, the three languages
-/// (ADR-0008), choice options, every Condition (ADR-0023) and every Tenant Setting (ADR-0035). A draft may be saved with
+/// (ADR-0008), choice options, every Condition (ADR-0023) and every Tenant Setting (ADR-0044). A draft may be saved with
 /// problems; publishing may not.
 /// </summary>
 internal sealed partial class ConfigurationValidator(

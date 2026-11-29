@@ -54,7 +54,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
         new("initials-taken", "spec:professionals"), // initials already taken get a ~2 suffix: initials are unique
-        new("daily-hour-limit-not-positive", "adr-0035"), // LIMITE_HORAS ≤ 0 would refuse every entry: no limit instead
+        new("daily-hour-limit-not-positive", "adr-0044"), // LIMITE_HORAS ≤ 0 would refuse every entry: no limit instead
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");

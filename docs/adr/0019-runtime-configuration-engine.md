@@ -1,6 +1,6 @@
 # A runtime configuration engine, built into the foundation
 
-> **Extended by ADR-0035:** Tenant Settings are part of the versioned configuration; each change of settings publishes a new version.
+> **Extended by ADR-0044:** Tenant Settings are part of the versioned configuration; each change of settings publishes a new version.
 
 Per-practice flexibility is delivered by runtime metadata, applied instantly and versioned. That metadata covers:
 

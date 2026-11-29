@@ -8,7 +8,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace LegalDesk.Platform.Configuration.Application;
 
-/// <summary>Draft, publish, history and rollback of the current Tenant's configuration (ADR-0019), and its Tenant Settings (ADR-0035).</summary>
+/// <summary>Draft, publish, history and rollback of the current Tenant's configuration (ADR-0019), and its Tenant Settings (ADR-0044).</summary>
 internal sealed class ConfigurationService(
     ConfigurationDbContext db,
     ConfigurationValidator validator,

@@ -189,7 +189,7 @@ public sealed record TimeEntryData(
     Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable,
     Guid? BilledAsProfessionalId = null);
 
-/// <summary>Durations (ADR-0034, ADR-0035). The arithmetic itself is <see cref="Durations"/>, shared with other modules and the browser.</summary>
+/// <summary>Durations (ADR-0034, ADR-0044). The arithmetic itself is <see cref="Durations"/>, shared with other modules and the browser.</summary>
 public static class TimeEntryRules
 {
     /// <summary>A day has 24 hours: no Professional records more on one calendar day (LegalDesk 12 RN-187).</summary>

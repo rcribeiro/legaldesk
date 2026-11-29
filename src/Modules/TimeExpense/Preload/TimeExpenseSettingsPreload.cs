@@ -8,7 +8,7 @@ using LegalDesk.Platform.Migration.Contracts;
 namespace LegalDesk.Modules.TimeExpense.Preload;
 
 /// <summary>
-/// Pre-load of Time &amp; Expense's Tenant Settings from LegalDesk 12 preferences (ADR-0035; docs/specs/time-entries.md,
+/// Pre-load of Time &amp; Expense's Tenant Settings from LegalDesk 12 preferences (ADR-0044; docs/specs/time-entries.md,
 /// "Tenant Settings"): the Billing Increment (<c>UT_QUANT_MINUTOS</c>), the Complementary Time Client (<c>CLIENTE_TEMPOCOMP</c>,
 /// a <c>CAD_CLIENTE</c> id) and the Vacation Matter (<c>CASO_FERIAS</c>, a <c>CAD_CASO</c> id). None of them has profile or
 /// User exceptions in LegalDesk 12 (<c>EXCECAO_*</c> = 'N', Dados Oficiais.sql:5923, 5977, 6956), so the general value is
@@ -30,9 +30,9 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
 
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
-        new("billing-increment-not-mapped", "adr-0035"), // not a whole number of 1 to 60 minutes: the default (10) applies
-        new("complementary-time-client-not-migrated", "adr-0035"), // the Client wasn't migrated: no Complementary Time Client
-        new("vacation-matter-not-mapped", "adr-0035"), // not migrated, or not a Matter of that Client: no Vacation Matter
+        new("billing-increment-not-mapped", "adr-0044"), // not a whole number of 1 to 60 minutes: the default (10) applies
+        new("complementary-time-client-not-migrated", "adr-0044"), // the Client wasn't migrated: no Complementary Time Client
+        new("vacation-matter-not-mapped", "adr-0044"), // not migrated, or not a Matter of that Client: no Vacation Matter
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)

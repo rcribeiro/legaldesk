@@ -289,7 +289,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await using var _ = s.Factory;
         var ct = TestContext.Current.CancellationToken;
 
-        // Only a Tenant Admin reads or changes Tenant Settings; the defaults apply until one is set (ADR-0035).
+        // Only a Tenant Admin reads or changes Tenant Settings; the defaults apply until one is set (ADR-0044).
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync("/api/configuration/settings", ct)).StatusCode);
         var settings = await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct);
         Assert.Equal(10, (int)settings["values"]!["timeExpense.billingIncrementMinutes"]!);

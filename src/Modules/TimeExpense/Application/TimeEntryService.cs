@@ -443,7 +443,7 @@ internal sealed class TimeEntryService(
             }
             else if (await DailyLimitOfAsync(professional, date, ct) is { } limit && recorded + minutes > limit.Minutes && !IsExemptFromDailyHourLimit(actor, professional))
             {
-                // The Category's Daily Hour Limit, in the Category of the entry's month (ADR-0035; LegalDesk 12 TimesheetEstagiario
+                // The Category's Daily Hour Limit, in the Category of the entry's month (ADR-0044; LegalDesk 12 TimesheetEstagiario
                 // reads the Professional's current Category instead, which misclassifies past months).
                 problems.Add(new("minutes", "over-daily-hour-limit",
                     $"Professionals of the Category {limit.CategoryCode} record at most {limit.Minutes} minutes a day ({recorded} minutes already recorded on this day)."));

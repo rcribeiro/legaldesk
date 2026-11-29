@@ -370,7 +370,7 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
          'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
   FROM dual CONNECT BY level <= 1005;
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
--- the Pre-load maps to Tenant Settings (ADR-0035): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
+-- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
 CREATE TABLE ldesk.sis_preferencia (
   id_preferencia VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(50) NOT NULL, codigo VARCHAR2(50),

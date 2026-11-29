@@ -31,7 +31,7 @@ type Category = {
   code: string;
   name: string;
   active: boolean;
-  /** Daily Hour Limit in minutes (ADR-0035); null when only the 24-hour day applies. */
+  /** Daily Hour Limit in minutes (ADR-0044); null when only the 24-hour day applies. */
   dailyLimitMinutes: number | null;
   version: number;
   professionals: number;

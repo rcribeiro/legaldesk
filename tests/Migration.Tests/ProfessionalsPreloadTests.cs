@@ -53,10 +53,10 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.LegacyId!, ct);
         Assert.Equal(["ADV", "EST", "SOC"], categories.Values.Select(c => c.Code).Order(StringComparer.Ordinal));
         Assert.False(categories["cat-est"].Active);
-        // LIMITE_HORAS 6 is a Daily Hour Limit of 360 minutes; null is no limit (ADR-0035).
+        // LIMITE_HORAS 6 is a Daily Hour Limit of 360 minutes; null is no limit (ADR-0044).
         Assert.Equal([null, 360, null], categories.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Value.DailyLimitMinutes));
 
-        // Tenant Settings from the LegalDesk 12 preferences (ADR-0035), published once however often the Pre-load runs.
+        // Tenant Settings from the LegalDesk 12 preferences (ADR-0044), published once however often the Pre-load runs.
         var legal = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
         var settings = await tenant.ServiceProvider.GetRequiredService<ITenantSettings>().GetAsync(ct);
         Assert.Equal(6, settings.Integer("timeExpense.billingIncrementMinutes"));

@@ -157,7 +157,7 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Caso de férias não trazido",
     "divergence:vacation-matter-not-mapped.help":
       "O caso de férias não foi trazido ou não é um caso do cliente de tempo complementar. O administrador pode escolhê-lo em Configurações.",
-    "decision:adr-0035": "decisão de arquitetura ADR-0035 (configurações do lançamento de horas)",
+    "decision:adr-0044": "decisão de arquitetura ADR-0044 (configurações do lançamento de horas)",
     "divergence:branch-code": "Código do cliente com a loja",
     "divergence:branch-code.help":
       "No sistema anterior, o mesmo código de cliente podia ter mais de uma loja. No LegalDesk, o código do cliente é único, então esses clientes receberam o código seguido da loja (por exemplo, 100-01 e 100-02).",
@@ -345,7 +345,7 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Vacation matter not brought over",
     "divergence:vacation-matter-not-mapped.help":
       "The vacation matter wasn't brought over, or isn't a matter of the complementary time client. An administrator can choose it under Settings.",
-    "decision:adr-0035": "architecture decision ADR-0035 (time entry settings)",
+    "decision:adr-0044": "architecture decision ADR-0044 (time entry settings)",
     "divergence:branch-code": "Client code with its branch",
     "divergence:branch-code.help":
       "In the legacy system, one client code could have more than one branch (loja). In LegalDesk a client code is unique, so these clients got the code followed by the branch (for example, 100-01 and 100-02).",
@@ -535,7 +535,7 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Asunto de vacaciones no traído",
     "divergence:vacation-matter-not-mapped.help":
       "El asunto de vacaciones no se trajo o no es un asunto del cliente de tiempo complementario. El administrador puede elegirlo en Configuración.",
-    "decision:adr-0035": "decisión de arquitectura ADR-0035 (configuración del registro de horas)",
+    "decision:adr-0044": "decisión de arquitectura ADR-0044 (configuración del registro de horas)",
     "divergence:branch-code": "Código del cliente con la sucursal",
     "divergence:branch-code.help":
       "En el sistema anterior, un mismo código de cliente podía tener más de una sucursal (loja). En LegalDesk el código del cliente es único, así que estos clientes recibieron el código seguido de la sucursal (por ejemplo, 100-01 y 100-02).",

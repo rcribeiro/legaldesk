@@ -4,7 +4,7 @@ using LegalDesk.Modules.TimeExpense.Contracts;
 
 namespace LegalDesk.Host.Api.Tests;
 
-/// <summary>Runs tests/conformance/durations.json, the cases the web duration rules also run (ADR-0035).</summary>
+/// <summary>Runs tests/conformance/durations.json, the cases the web duration rules also run (ADR-0044).</summary>
 public sealed class DurationConformanceTests
 {
     private static readonly JsonNode File = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "conformance", "durations.json")))!;

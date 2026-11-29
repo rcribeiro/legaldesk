@@ -40,7 +40,7 @@ internal static class ConfigurationEndpoints
         admin.MapPost("/draft/publish", async (PublishRequest request, ConfigurationService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.PublishAsync(request.Revision, request.Comment, UserOf(http), ct)));
 
-        // Tenant Settings (ADR-0035): each change publishes a new version with only the settings changed.
+        // Tenant Settings (ADR-0044): each change publishes a new version with only the settings changed.
         admin.MapGet("/settings", async (ITenantSettings settings, ConfigurationValidator validator, CancellationToken ct) =>
             TypedResults.Ok(SettingsResponse.From(await settings.GetAsync(ct), validator)));
 

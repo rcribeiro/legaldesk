@@ -1,7 +1,7 @@
 namespace LegalDesk.Modules.Legal.Contracts;
 
 /// <summary>
-/// Read access to Clients for other modules (ADR-0031 §4), e.g. a Tenant Setting that names a Client (ADR-0035). Clients are
+/// Read access to Clients for other modules (ADR-0031 §4), e.g. a Tenant Setting that names a Client (ADR-0044). Clients are
 /// created and changed only through Legal's own API.
 /// </summary>
 public interface IClientDirectory

@@ -10,7 +10,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import { tenantSettingsMessages } from "./messages";
 
-/** GET/PUT /api/configuration/settings (ADR-0035): the published version and every setting's value, defaults applied. */
+/** GET/PUT /api/configuration/settings (ADR-0044): the published version and every setting's value, defaults applied. */
 type SettingsResponse = { version: number; values: Record<string, unknown> };
 
 const INCREMENT = "timeExpense.billingIncrementMinutes";
@@ -22,7 +22,7 @@ type MatterOption = { id: string; number: string; title: string };
 
 /**
  * Tenant Settings (Tenant Admin › Configurações). Each save publishes a new version of the Tenant's configuration, so it can
- * be rolled back like any other change (ADR-0019, ADR-0035). Sections are grouped by area; Time entries is the first.
+ * be rolled back like any other change (ADR-0019, ADR-0044). Sections are grouped by area; Time entries is the first.
  */
 export function SettingsPage() {
   const api = useApiClient();

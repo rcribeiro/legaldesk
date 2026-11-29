@@ -47,7 +47,7 @@ export type TimeEntryPage = {
 };
 
 /**
- * From the Tenant Settings (ADR-0035): the Billing Increment, the display format, the daily maximum, and the Complementary
+ * From the Tenant Settings (ADR-0044): the Billing Increment, the display format, the daily maximum, and the Complementary
  * Time Client (its Matters accept future days) with its Vacation Matter.
  */
 export type TimeEntrySettings = {
