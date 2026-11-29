@@ -2,9 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Identity.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -21,7 +26,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
 
         var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
         Assert.Equal(
-            ["administrator", "billing-clerk", "lawyer", "paralegal", "partner", "read-only", "secretary", "trainee"],
+            ["administrator", "billing-admin", "billing-clerk", "finance-admin", "lawyer", "paralegal", "partner", "read-only", "secretary", "trainee"],
             profiles.Select(p => (string)p!["builtInKey"]!).Order(StringComparer.Ordinal));
         var administrator = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.Administrator)!;
         Assert.True((bool)administrator["locked"]!);
@@ -29,6 +34,16 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal("lawyer", (string)profiles.Single(p => (bool)p!["isDefault"]!)!["builtInKey"]!);
         var billing = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingClerk)!;
         Assert.Contains(Permissions.TimeEntriesClosedMatter, billing["permissions"]!.AsArray().Select(p => (string)p!));
+
+        // The billing registries' Profile keeps Clients and Matters but never time; the finance one waits for Finance (ADR-0036 §10).
+        var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
+        Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
+        Assert.Equal(
+            [Permissions.ActivityTypesManage, Permissions.ClientsEdit, Permissions.ClientsExportTaxIds, Permissions.MattersEdit, Permissions.PersonsMerge],
+            billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
+        var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
+        Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
+        Assert.Empty(financeAdmin["permissions"]!.AsArray());
 
         // The Keycloak tenant-admin realm role always holds the Administrator Profile (the bootstrap), active by default.
         var mine = (await admin.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
@@ -225,6 +240,46 @@ public sealed class ProfileApiTests(DatabaseFixture database)
 
         var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes", ct))!["items"]!.AsArray();
         Assert.Contains(history, h => (string)h!["kind"]! == "ActiveProfileSwitched" && (string?)h["login"] == "bruno.lawyer" && (string?)h["detail"] == "Faturista → Somente consulta");
+    }
+
+    [Fact]
+    public async Task A_built_in_Profile_added_later_never_takes_the_name_of_a_Tenants_own_Profile()
+    {
+        var (factory, admin, _) = await StartAsync("acc_addlater");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // As a Tenant created before the migration: no Administrador de faturamento yet, and one of its own by that name.
+        await using (var scope = factory.Services.CreateTenantScope("acc_addlater"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM profile_permission WHERE profile_id IN (SELECT id FROM profile WHERE built_in_key = 'billing-admin')", ct);
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM profile WHERE built_in_key = 'billing-admin'", ct);
+        }
+
+        await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles", new { name = "administrador de faturamento", permissions = new[] { Permissions.ClientsEdit } }, ct), ct, HttpStatusCode.Created);
+
+        // The migration's SQL, twice: the second run adds nothing.
+        await using (var scope = factory.Services.CreateTenantScope("acc_addlater"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            for (var run = 0; run < 2; run++)
+            {
+                var builder = new MigrationBuilder(db.Database.ProviderName);
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.AdminProfilesSeed.Up(builder, oracle: database.Provider == DatabaseProvider.Oracle);
+                foreach (var sql in builder.Operations.OfType<SqlOperation>())
+                {
+                    await db.Database.ExecuteSqlRawAsync(sql.Sql, ct);
+                }
+            }
+        }
+
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        Assert.Contains(profiles, p => (string)p!["name"]! == "administrador de faturamento" && (string?)p["builtInKey"] is null);
+        var added = profiles.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.BillingAdmin)!;
+        Assert.Equal("Administrador de faturamento (LegalDesk)", (string)added["name"]!);
+        Assert.Equal(5, added["permissions"]!.AsArray().Count);
+        Assert.Single(profiles, p => (string?)p!["builtInKey"] == BuiltInProfiles.FinanceAdmin);
     }
 
     [Fact]
