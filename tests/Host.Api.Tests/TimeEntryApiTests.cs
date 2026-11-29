@@ -1,0 +1,238 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Time Entries and Activity Types (docs/specs/time-entries.md, ADR-0034). Synthetic data only.</summary>
+public sealed class TimeEntryApiTests(DatabaseFixture database)
+{
+    private static readonly DateOnly Today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime);
+
+    [Fact]
+    public async Task Activity_types_are_a_Tenant_Admin_list_with_unique_names()
+    {
+        var s = await StartAsync("te_types");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.PostAsJsonAsync("/api/activity-types", new { name = "Audiência" }, ct)).StatusCode);
+        var hearing = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/activity-types", new { name = "Audiência" }, ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(s.Admin.PostAsJsonAsync("/api/activity-types", new { name = "audiência" }, ct), "duplicate-name", ct);
+        await AssertProblemAsync(s.Admin.PostAsJsonAsync("/api/activity-types", new { name = " " }, ct), "required", ct);
+
+        var id = (string)hearing["id"]!;
+        var off = await JsonAsync(await s.Admin.PutAsJsonAsync($"/api/activity-types/{id}", new { version = (int)hearing["version"]!, name = "Audiência", active = false }, ct), ct);
+        Assert.False((bool)off["active"]!);
+        Assert.Equal(HttpStatusCode.Conflict, (await s.Admin.PutAsJsonAsync($"/api/activity-types/{id}", new { version = (int)hearing["version"]!, name = "X" }, ct)).StatusCode);
+        Assert.DoesNotContain((await s.Lawyer.GetFromJsonAsync<JsonArray>("/api/activity-types?active=true", ct))!, t => (string)t!["id"]! == id);
+    }
+
+    [Fact]
+    public async Task A_User_records_their_own_time_rounded_up_to_the_billing_increment_and_sees_the_totals()
+    {
+        var s = await StartAsync("te_record");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var yesterday = Today.AddDays(-1);
+        var created = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, yesterday, 65, "Análise do contrato fictício"), ct), ct, HttpStatusCode.Created);
+        Assert.Equal(70, (int)created["minutes"]!); // 65 minutes, rounded up to the 10-minute increment (RN-200)
+        Assert.Equal(s.Bruno, (string)created["professional"]!["id"]!);
+        Assert.Equal(s.Bruno, (string)created["billedAs"]!["id"]!); // billed as the worker
+        Assert.Equal("Unbilled", (string)created["billingStatus"]!);
+        Assert.False((bool)created["locked"]!);
+        Assert.Equal("Consultoria Fictícia", (string)created["matter"]!["title"]!);
+
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, yesterday, 30, "Reunião", billable: false), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 60, "Petição"), ct), ct, HttpStatusCode.Created);
+
+        var week = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={Today.AddDays(-6):yyyy-MM-dd}&to={Today:yyyy-MM-dd}", ct);
+        Assert.Equal(3, (int)week!["total"]!);
+        Assert.Equal((160, 130), ((int)week["totals"]!["minutes"]!, (int)week["totals"]!["billableMinutes"]!));
+        Assert.Equal(
+            [($"{yesterday:yyyy-MM-dd}", 100), ($"{Today:yyyy-MM-dd}", 60)],
+            week["days"]!.AsArray().Select(d => ((string)d!["date"]!, (int)d["minutes"]!)));
+        Assert.Equal($"{Today:yyyy-MM-dd}", (string)week["items"]![0]!["workedOn"]!); // newest first
+
+        // The settings the screen needs to enter durations (ADR-0034).
+        var settings = await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/time-entries/settings", ct);
+        Assert.Equal((10, "HM"), ((int)settings!["incrementMinutes"]!, (string)settings["display"]!));
+    }
+
+    [Fact]
+    public async Task A_User_records_and_sees_only_their_own_Professionals_time_and_a_Tenant_Admin_anyones()
+    {
+        var s = await StartAsync("te_who");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var forCarla = Entry(s, Today, 60, "Pesquisa") with { professionalId = s.Carla };
+        var refused = await s.Lawyer.PostAsJsonAsync("/api/time-entries", forCarla, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains("not-your-professional", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        var carlas = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", forCarla, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Própria"), ct), ct, HttpStatusCode.Created);
+
+        // A User without a Professional records nothing and sees nothing.
+        var nobody = s.Factory.CreateClient().As("carla.semlogin", "te_who", "user");
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobody.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "X"), ct)).StatusCode);
+        Assert.Equal(0, (int)(await nobody.GetFromJsonAsync<JsonObject>("/api/time-entries", ct))!["total"]!);
+
+        // The lawyer sees only Bruno's entry, even when asking for Carla's; another's entry reads as not found.
+        Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/time-entries", ct))!["total"]!);
+        Assert.Equal(0, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?professionalId={s.Carla}", ct))!["total"]!);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.GetAsync($"/api/time-entries/{(string)carlas["id"]!}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.DeleteAsync($"/api/time-entries/{(string)carlas["id"]!}", ct)).StatusCode);
+
+        // The Tenant Admin sees everyone's, and filters by Professional or Client.
+        Assert.Equal(2, (int)(await s.Admin.GetFromJsonAsync<JsonObject>("/api/time-entries", ct))!["total"]!);
+        Assert.Equal(1, (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries?professionalId={s.Carla}", ct))!["total"]!);
+        Assert.Equal(2, (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries?clientId={s.ClientId}", ct))!["total"]!);
+        Assert.Equal(0, (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries?clientId={Guid.NewGuid()}", ct))!["total"]!);
+    }
+
+    [Fact]
+    public async Task Blocked_and_closed_Matters_inactive_records_future_days_and_more_than_24_hours_a_day_are_refused()
+    {
+        var s = await StartAsync("te_rules");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(1), 60, "Amanhã"), ct), "future-date", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 0, "Nada"), ct), "invalid-duration", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, " "), ct), "required", ct);
+
+        // At most 24 hours per Professional per calendar day (RN-187), whatever the Matter.
+        var day = Today.AddDays(-2);
+        var long1 = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, day, 1400, "Longo dia"), ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, day, 50, "Excede"), ct), "day-over-24h", ct);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, day, 40, "Completa 24 h"), ct), ct, HttpStatusCode.Created);
+        // Editing an entry doesn't count it twice.
+        await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)long1["id"]!}", Entry(s, day, 1400, "Longo dia revisto") with { version = (int)long1["version"]! }, ct), ct);
+
+        // An inactive Activity Type can't be used (RN-191).
+        var old = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/activity-types", new { name = "Antiga", active = false }, ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "X") with { activityTypeId = (string)old["id"]! }, ct), "activity-type-inactive", ct);
+
+        // A Matter with time entries blocked refuses new entries and deleting old ones (CasoBloqueado).
+        var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Antes do bloqueio"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/block-time-entries", new { reason = "Cliente inadimplente" }, ct), ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Bloqueado"), ct), "matter-time-entries-blocked", ct);
+        await AssertProblemAsync(s.Lawyer.DeleteAsync($"/api/time-entries/{(string)entry["id"]!}?version={(int)entry["version"]!}", ct), "matter-time-entries-blocked", ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/unblock-time-entries", new { reason = "Regularizado" }, ct), ct);
+
+        // A closed Matter accepts time up to its close date only (CasoEncerrado, tolerance 0 days).
+        var closedOn = Today.AddDays(-10);
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/close", new { reason = "Concluído", on = closedOn.ToString("yyyy-MM-dd") }, ct), ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, closedOn.AddDays(1), 30, "Depois"), ct), "matter-closed", ct);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, closedOn, 30, "No dia do encerramento"), ct), ct, HttpStatusCode.Created);
+
+        // An inactive Professional can't record time (LancamentoProfissionalInativo).
+        var carla = await JsonAsync(await s.Admin.GetAsync($"/api/professionals/{s.Carla}", ct), ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/professionals/{s.Carla}/deactivate", new { reason = "Saiu", on = Today.ToString("yyyy-MM-dd"), version = (int)carla["version"]! }, ct), ct);
+        await AssertProblemAsync(s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, closedOn, 30, "X") with { professionalId = s.Carla }, ct), "professional-inactive", ct);
+    }
+
+    [Fact]
+    public async Task Entries_are_edited_with_their_version_duplicated_and_deleted_unless_billed()
+    {
+        var s = await StartAsync("te_edit");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-3), 90, "Rascunho de parecer"), ct), ct, HttpStatusCode.Created);
+        var id = (string)entry["id"]!;
+        var edited = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today.AddDays(-3), 120, "Parecer fictício") with { version = (int)entry["version"]!, note = "Interno" }, ct), ct);
+        Assert.Equal((120, "Parecer fictício", "Interno"), ((int)edited["minutes"]!, (string)edited["narrative"]!, (string)edited["note"]!));
+        Assert.Equal(HttpStatusCode.Conflict, (await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "X") with { version = (int)entry["version"]! }, ct)).StatusCode);
+
+        // Duplicate to today (LegalDesk 12 "Replicar"): same Matter, time and narrative.
+        var copy = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{id}/duplicate", new { }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(($"{Today:yyyy-MM-dd}", 120, "Parecer fictício"), ((string)copy["workedOn"]!, (int)copy["minutes"]!, (string)copy["narrative"]!));
+        Assert.NotEqual(id, (string)copy["id"]!);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Lawyer.DeleteAsync($"/api/time-entries/{(string)copy["id"]!}?version={(int)copy["version"]!}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.GetAsync($"/api/time-entries/{(string)copy["id"]!}", ct)).StatusCode);
+
+        // A billed entry (migrated from the legacy system) can't be changed or deleted (RN-158).
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_edit"))
+        {
+            await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == Guid.Parse(id))
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.BillingStatus, BillingStatus.Billed), ct);
+        }
+
+        var billed = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{id}", ct), ct);
+        Assert.True((bool)billed["locked"]!);
+        await AssertProblemAsync(s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "X") with { version = (int)billed["version"]! }, ct), "entry-locked", ct);
+        await AssertProblemAsync(s.Lawyer.DeleteAsync($"/api/time-entries/{id}", ct), "entry-locked", ct);
+    }
+
+    private sealed record Setup(
+        ApiFactory Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
+
+    private sealed record EntryRequest(
+        int? version, string professionalId, string matterId, string activityTypeId, string workedOn, int minutes, string narrative, string? note, bool billable);
+
+    private static EntryRequest Entry(Setup s, DateOnly day, int minutes, string narrative, bool billable = true) =>
+        new(null, s.Bruno, s.MatterId, s.ActivityTypeId, day.ToString("yyyy-MM-dd"), minutes, narrative, null, billable);
+
+    /// <summary>
+    /// A Tenant with a Category, two Professionals (Bruno, linked to the lawyer's sign-in, and Carla, without one), a Client, a
+    /// Matter and an Activity Type.
+    /// </summary>
+    private async Task<Setup> StartAsync(string tenant)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, $"Synthetic Firm {tenant}", ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var lawyer = factory.CreateClient().As("bruno.lawyer", tenant, "user");
+        var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
+
+        async Task<string> ProfessionalAsync(string name, string cpf, string initials, string? login)
+        {
+            var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
+            var professional = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
+                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+            return (string)professional["id"]!;
+        }
+
+        var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer");
+        var carla = await ProfessionalAsync("Carla Fictícia", "11144477735", "CF", null);
+        var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct), ct, HttpStatusCode.Created);
+        var matter = await JsonAsync(await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
+        var type = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        return new Setup(factory, admin, lawyer, bruno, carla, (string)client["id"]!, (string)matter["id"]!, type);
+    }
+
+    private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)
+    {
+        var response = await call;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{response.StatusCode}: {body}");
+        Assert.Contains($"\"{code}\"", body, StringComparison.Ordinal);
+    }
+
+    private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == expected, $"{response.StatusCode}: {body}");
+        return JsonNode.Parse(body)!.AsObject();
+    }
+}

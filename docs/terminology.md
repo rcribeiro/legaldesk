@@ -185,11 +185,11 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 
 | English | pt-BR | es | Notes |
 |---|---|---|---|
-| Time entry | Lançamento de timesheet | Registro de horas | LemonSuite: "registro de horas", "trabajos". Argentina: *carga de horas*. |
+| Time entry | Lançamento de horas (ADV also says *lançamento de timesheet*, about a third as often) | Registro de horas | LemonSuite: "registro de horas", "trabajos". Argentina: *carga de horas*. Action: *Lançar horas* / Record time / *Registrar horas*. |
 | Timesheet | Timesheet | Hoja de tiempo / registro de horas | pt-BR users say *timesheet*. Keep it. |
 | Date | Data | Fecha | |
 | Time worked | Tempo (in UTs or hh:mm) | Tiempo trabajado | *UT* (unidade de tempo) → en "billing increment" (e.g. 0.1 h), es "unidad de tiempo". |
-| Activity type | Tipo Atividade | Tipo de actividad | en: UTBMS activity code. |
+| Activity type | Tipo de atividade (ADV; *Tipo Atividade* on old labels) | Tipo de actividad | Not the UTBMS activity code, which is an e-billing classification. |
 | Narrative | Descrição | Descripción | en: "narrative" is the billing term for the text the client sees. |
 | Internal note | Observação | Nota interna | |
 | Billable | Cobrável | Facturable | |

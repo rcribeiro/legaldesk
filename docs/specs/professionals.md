@@ -172,9 +172,9 @@ Each was researched first. Only questions the code doesn't answer, or answers in
 6. **Rate exceptions by Category and by Professional** (SISJURI `CAD_EXCHONCATEG_HIST`, `CAD_EXCHONPROF_HIST`; `fat_fn_calculavalorhora`). LegalDesk 12 has no trace of them (grep of all its DDL), and BKO 12 §5 calls them "out of the product".
    - *Question:* drop them, or keep them for SISJURI customers? How are those customers migrated? (Billing slice.)
 7. **Time entry: worker and billed-as Professional.** The legacy label "Profissional Revisado" (`LD/ViewModel/Cadastro/DefaultTimesheetView.cs:530`), the sync (TRAB → `cod_advg_real`, REV → `cod_advg`) and valuation by REV show that REV is *the Professional the time is billed under*.
-   - *Question:* should new entries keep both, and who may set a different billed-as Professional? (Time-entry slice.)
+   - *Question:* should new entries keep both, and who may set a different billed-as Professional? (Time-entry slice: both are kept, billed-as is the worker; see `docs/specs/time-entries.md`, question 2.)
 8. **Recording time for others.** The legacy requires the actor to be a Professional with Work Group authority over the target (`LD/Rule/Faturamento/TimesheetManagedProfessional.cs`); the target needs no User.
-   - *Question:* keep Work Groups, or a simpler "assistant" permission? (Time-entry slice.)
+   - *Question:* keep Work Groups, or a simpler "assistant" permission? (Moved to `docs/specs/time-entries.md`, question 1.)
 9. **Matter without a rate-table row for the entry's month.** The code refuses; the owner's note says fall back to the previous month (BKO 11 vs 12); `FAT_FN_TABELA_PADRAO` falls back to the Matter's value (Objetos.sql:1838-1880). (Billing slice.)
 10. **Which cut-off policy firms use.**
     - *Searched:* `PERIODO_CORTE|CORTE_FLUXO_REVISAO|CORTE_PERMITE` over `Instalação LegalDesk 04 - Dados Oficiais.sql` and the BackOffice preference script. I also read `LD/Rule/Helpers/PeriodoCorteHelper.cs`, the four `TimesheetPeriodoCorte*.cs` rules and `LD/Model/Services/PreferenciaUtil.cs`, and searched SISJURI for `CORTE`.
@@ -192,4 +192,4 @@ Each was researched first. Only questions the code doesn't answer, or answers in
       - **Neither has a LEDES export.**
       - SISJURI also maps a Category to the e-billing timekeeper classification (`EBILL_CATEG`, `EBILL_TPCATEG_RELAC`) and keeps a firm code per office (`EBILL_CODESCRITORIO`). LegalDesk 12 dropped both.
     - *Question:* is e-billing needed for the first Tenants, and should Category carry a LEDES classification? Nothing in the code says Brazilian firms need it. (Billing slice.)
-13. **24 h per day and the Category cap compare exact instants**, not calendar days (`.ia/rules.md:2948`; `TimesheetEstagiario.cs:64-67`). *Proposal:* compare calendar days. (Time-entry slice.)
+13. **24 h per day and the Category cap compare exact instants**, not calendar days (`.ia/rules.md:2948`; `TimesheetEstagiario.cs:64-67`). *Decided:* calendar days (ADR-0034 §5).

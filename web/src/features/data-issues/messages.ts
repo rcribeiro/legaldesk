@@ -82,6 +82,7 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client.help":
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira e salve.",
     professional: "Profissional",
+    timeEntry: "Lançamento de horas",
     "shared-person": "Pessoa com mais de um profissional",
     "shared-person.help":
       "Outro profissional é a mesma pessoa. Inative o cadastro que não é mais usado, ou aceite a pendência se os dois devem continuar.",
@@ -115,6 +116,20 @@ export const dataIssueMessages = defineMessages({
     "virtual-professional": "Profissional virtual",
     "virtual-professional.help":
       "Cadastro técnico usado pelo rateio gerencial do sistema anterior. Inative-o se não for uma pessoa que lança horas.",
+    "fractional-minutes": "Tempo com fração de minuto",
+    "fractional-minutes.help":
+      "O tempo trabalhado tinha fração de minuto e foi arredondado para cima. Confira e salve o lançamento.",
+    "zero-duration": "Tempo zerado",
+    "zero-duration.help": "O lançamento não tinha tempo trabalhado. Informe o tempo e salve, ou exclua o lançamento.",
+    "duration-over-24h": "Mais de 24 horas",
+    "duration-over-24h.help": "O lançamento tinha mais de 24 horas e foi limitado a 24. Informe o tempo certo e salve.",
+    "narrative-missing": "Sem descrição",
+    "narrative-missing.help": "O lançamento não tinha descrição. Escreva o que foi feito e salve.",
+    "narrative-too-long": "Descrição longa demais",
+    "narrative-too-long.help": "A descrição passava de 4.000 caracteres e foi cortada. Confira e salve.",
+    "unknown-billing-status": "Situação desconhecida",
+    "unknown-billing-status.help":
+      "A situação de faturamento do sistema anterior não é conhecida; o lançamento ficou bloqueado como faturado. Aceite a pendência se estiver certo.",
     "payor-address": "Endereço de cobrança não encontrado",
     "payor-address.help":
       "O endereço de cobrança do pagador não foi encontrado; foi usado o endereço principal. Confira e salve.",
@@ -198,6 +213,7 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client.help":
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check it and save.",
     professional: "Timekeeper",
+    timeEntry: "Time entry",
     "shared-person": "Person with more than one timekeeper",
     "shared-person.help":
       "Another timekeeper is the same person. Deactivate the record that's no longer used, or accept the issue if both should stay.",
@@ -230,6 +246,20 @@ export const dataIssueMessages = defineMessages({
     "virtual-professional": "Placeholder timekeeper",
     "virtual-professional.help":
       "A technical record the legacy system used for managerial allocation. Deactivate it if it isn't a person who records time.",
+    "fractional-minutes": "Fraction of a minute",
+    "fractional-minutes.help":
+      "The time worked had a fraction of a minute and was rounded up. Check it and save the entry.",
+    "zero-duration": "No time worked",
+    "zero-duration.help": "The entry had no time worked. Enter the time and save, or delete the entry.",
+    "duration-over-24h": "More than 24 hours",
+    "duration-over-24h.help": "The entry had more than 24 hours and was limited to 24. Enter the right time and save.",
+    "narrative-missing": "No narrative",
+    "narrative-missing.help": "The entry had no narrative. Describe the work done and save.",
+    "narrative-too-long": "Narrative too long",
+    "narrative-too-long.help": "The narrative was longer than 4,000 characters and was cut. Check it and save.",
+    "unknown-billing-status": "Unknown billing status",
+    "unknown-billing-status.help":
+      "The previous system's billing status is unknown; the entry was locked as billed. Accept the issue if that is right.",
     "payor-address": "Billing address not found",
     "payor-address.help": "The payor's billing address wasn't found, so its main address was used. Check it and save.",
   },
@@ -311,6 +341,7 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client.help":
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revíselo y guarde.",
     professional: "Profesional",
+    timeEntry: "Registro de horas",
     "shared-person": "Persona con más de un profesional",
     "shared-person.help":
       "Otro profesional es la misma persona. Inactive el registro que ya no se usa, o acepte el pendiente si ambos deben seguir.",
@@ -344,6 +375,21 @@ export const dataIssueMessages = defineMessages({
     "virtual-professional": "Profesional virtual",
     "virtual-professional.help":
       "Registro técnico que el sistema anterior usaba para la distribución gerencial. Inactívelo si no es una persona que registra horas.",
+    "fractional-minutes": "Fracción de minuto",
+    "fractional-minutes.help":
+      "El tiempo trabajado tenía una fracción de minuto y se redondeó hacia arriba. Revisa y guarda el registro.",
+    "zero-duration": "Sin tiempo",
+    "zero-duration.help": "El registro no tenía tiempo trabajado. Ingresa el tiempo y guarda, o elimina el registro.",
+    "duration-over-24h": "Más de 24 horas",
+    "duration-over-24h.help":
+      "El registro tenía más de 24 horas y se limitó a 24. Ingresa el tiempo correcto y guarda.",
+    "narrative-missing": "Sin descripción",
+    "narrative-missing.help": "El registro no tenía descripción. Describe el trabajo y guarda.",
+    "narrative-too-long": "Descripción demasiado larga",
+    "narrative-too-long.help": "La descripción superaba los 4.000 caracteres y se cortó. Revisa y guarda.",
+    "unknown-billing-status": "Estado desconocido",
+    "unknown-billing-status.help":
+      "El estado de facturación del sistema anterior es desconocido; el registro quedó bloqueado como facturado. Acepta el pendiente si es correcto.",
     "payor-address": "Dirección de cobro no encontrada",
     "payor-address.help":
       "No se encontró la dirección de cobro del pagador; se usó su dirección principal. Revísela y guarde.",

@@ -38,4 +38,7 @@ public static class LegalLegacySources
 {
     /// <summary>Persons migrated from LegalDesk 12 <c>CAD_PESSOA</c>.</summary>
     public const string Person = "ldesk.cad_pessoa";
+
+    /// <summary>Matters migrated from LegalDesk 12 <c>CAD_CASO</c>.</summary>
+    public const string Matter = "ldesk.cad_caso";
 }

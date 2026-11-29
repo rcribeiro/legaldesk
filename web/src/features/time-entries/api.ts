@@ -1,0 +1,108 @@
+import { useEffect, useState } from "react";
+
+import { useApiClient } from "@/api/http";
+
+/** Shapes of the Time Entries API (src/Modules/TimeExpense/Api/TimeEntryEndpoints.cs). Dates are yyyy-MM-dd. */
+export type BillingStatus = "Unbilled" | "Billed" | "WrittenOff";
+
+export type TimeEntryMatter = {
+  id: string;
+  number: string;
+  title: string;
+  clientId: string;
+  clientCode: string;
+  clientName: string;
+  closed: boolean;
+  closedOn: string | null;
+  timeEntriesBlocked: boolean;
+};
+
+export type TimeEntry = {
+  id: string;
+  version: number;
+  professional: { id: string; initials: string; name: string };
+  billedAs: { id: string; initials: string; name: string };
+  matter: TimeEntryMatter;
+  activityType: { id: string; name: string };
+  workedOn: string;
+  minutes: number;
+  /** Null only on migrated entries that had none (they carry a Data Issue); saving requires one. */
+  narrative: string | null;
+  note: string | null;
+  billable: boolean;
+  billingStatus: BillingStatus;
+  reviewed: boolean;
+  onPreBill: boolean;
+  locked: boolean;
+  openIssues: number;
+};
+
+export type TimeEntryPage = {
+  items: TimeEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totals: { minutes: number; billableMinutes: number };
+  days?: { date: string; minutes: number }[];
+};
+
+export type TimeEntrySettings = { incrementMinutes: number; display: string; maxMinutesPerDay: number };
+
+export type ActivityType = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
+
+export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };
+
+export type ProfessionalOption = { id: string; initials: string; name: string; displayName: string | null };
+
+/** A Matter as the picker and the form need it. */
+export type PickedMatter = Omit<TimeEntryMatter, "clientId">;
+
+/** "clientCode/number · title", the way LegalDesk 12 users identify a Matter. */
+export const matterLabel = (m: Pick<PickedMatter, "clientCode" | "number" | "title">) =>
+  `${m.clientCode}/${m.number} · ${m.title}`;
+
+type MatterDetail = {
+  id: string;
+  number: string;
+  title: string;
+  status: string;
+  closedOn: string | null;
+  timeEntriesBlocked: boolean;
+  client: { id: string; code: string; name: string };
+};
+
+/** Loads one Matter (for ?matterId= and for a closed Matter's close date). */
+export async function loadMatter(api: ReturnType<typeof useApiClient>, id: string): Promise<PickedMatter | null> {
+  const r = await api.get<MatterDetail>(`/api/matters/${id}`);
+  if (!r.ok) return null;
+  const m = r.data;
+  return {
+    id: m.id,
+    number: m.number,
+    title: m.title,
+    clientCode: m.client.code,
+    clientName: m.client.name,
+    closed: m.status === "Closed",
+    closedOn: m.closedOn,
+    timeEntriesBlocked: m.timeEntriesBlocked,
+  };
+}
+
+/** The signed-in User's Professional: undefined while loading, null when the User has none (404). */
+export function useMyProfessional(): MyProfessional | null | undefined {
+  const api = useApiClient();
+  const [me, setMe] = useState<MyProfessional | null | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void api.get<MyProfessional>("/api/professionals/me").then((r) => {
+      if (current) setMe(r.ok ? r.data : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [api]);
+  return me;
+}
+
+export const professionalLabel = (p: { initials: string; displayName?: string | null; name: string }) =>
+  `${p.initials} · ${p.displayName || p.name}`;

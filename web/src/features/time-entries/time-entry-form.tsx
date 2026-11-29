@@ -1,0 +1,413 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+
+import { useApiClient, type ApiProblem } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { EmptyState } from "@/components/list/list-controls";
+import { Button } from "@/components/ui/button";
+import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
+
+import {
+  loadMatter,
+  professionalLabel,
+  type ActivityType,
+  type MyProfessional,
+  type PickedMatter,
+  type ProfessionalOption,
+  type TimeEntry,
+  type TimeEntrySettings,
+} from "./api";
+import { formatDuration, MAX_MINUTES, parseDuration, roundUp } from "./duration";
+import { MatterPicker } from "./matter-picker";
+import { timeEntryMessages } from "./messages";
+
+const FIELDS = ["professionalId", "matterId", "activityTypeId", "workedOn", "minutes", "narrative", "note"];
+
+/**
+ * The quick add "Lançar horas" form (docs/ux/reference-patterns.md: quick add for the most frequent record), also used
+ * to edit an entry. After a new entry is saved it confirms visibly and clears itself, keeping the Professional and the
+ * date, so the next entry is typed right away. The server is authoritative; the form mirrors its rules to help.
+ */
+export function TimeEntryForm({
+  entry,
+  initialMatterId,
+  isAdmin,
+  me,
+  settings,
+  today,
+  autoFocus,
+  onSaved,
+  onCancel,
+}: {
+  entry?: TimeEntry;
+  initialMatterId?: string;
+  isAdmin: boolean;
+  me: MyProfessional | null;
+  settings: TimeEntrySettings;
+  today: string;
+  autoFocus?: boolean;
+  onSaved: (entry: TimeEntry) => void;
+  onCancel?: () => void;
+}) {
+  const api = useApiClient();
+  const { m, format, date } = useI18n(timeEntryMessages);
+  const { m: pm } = useI18n(problemMessages);
+  const professionals = useApi<{ items: ProfessionalOption[] }>(
+    isAdmin ? "/api/professionals?status=Active&pageSize=100" : null,
+  );
+  const types = useApi<ActivityType[]>("/api/activity-types?active=true");
+
+  const [professionalId, setProfessionalId] = useState(entry?.professional.id ?? me?.id ?? "");
+  const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
+  const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
+  const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? today);
+  const [timeText, setTimeText] = useState(entry ? formatDuration(entry.minutes) : "");
+  const [timeTouched, setTimeTouched] = useState(false);
+  const [narrative, setNarrative] = useState(entry?.narrative ?? "");
+  const [note, setNote] = useState(entry?.note ?? "");
+  const [showNote, setShowNote] = useState(!!entry?.note);
+  const [billable, setBillable] = useState(entry?.billable ?? true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const matterRef = useRef<HTMLInputElement>(null);
+  const activityRef = useRef<HTMLSelectElement>(null);
+
+  useEffect(() => {
+    if (entry || !initialMatterId) {
+      if (autoFocus) matterRef.current?.focus();
+      return;
+    }
+    let current = true;
+    void loadMatter(api, initialMatterId).then((picked) => {
+      if (!current || !picked) return;
+      setMatter(picked);
+      if (autoFocus) activityRef.current?.focus();
+    });
+    return () => {
+      current = false;
+    };
+  }, [api, entry, initialMatterId, autoFocus]);
+
+  const maxMinutes = Math.min(settings.maxMinutesPerDay || MAX_MINUTES, MAX_MINUTES);
+  const parsed = parseDuration(timeText);
+  const rounded = parsed === null ? null : roundUp(parsed, settings.incrementMinutes);
+  const liveTimeError =
+    rounded !== null && rounded > maxMinutes
+      ? pm["invalid-duration"]
+      : timeTouched && timeText.trim() && parsed === null
+        ? m.timeInvalid
+        : undefined;
+  const timeHelp =
+    rounded !== null && rounded <= maxMinutes
+      ? rounded !== parsed
+        ? format(m.timeRoundedUp, { value: formatDuration(rounded), increment: settings.incrementMinutes })
+        : format(m.timeIs, { value: formatDuration(rounded) })
+      : m.timeHelp;
+  const closedLimit = matter?.closed && matter.closedOn && matter.closedOn < today ? matter.closedOn : null;
+  const dateMax = closedLimit ?? today;
+  const blocked = matter?.timeEntriesBlocked ?? false;
+
+  const typeOptions = types.status === "ok" ? [...types.data] : [];
+  if (entry && !typeOptions.some((t) => t.id === entry.activityType.id)) {
+    typeOptions.push({ ...entry.activityType, version: 0, active: false, legacyId: null });
+  }
+  const professionalOptions = professionals.status === "ok" ? [...professionals.data.items] : [];
+  if (entry && !professionalOptions.some((p) => p.id === entry.professional.id)) {
+    professionalOptions.push({ ...entry.professional, displayName: null });
+  }
+
+  const clear = (field: string) => setErrors((e) => (e[field] ? { ...e, [field]: "" } : e));
+  const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const focusFirstError = () =>
+    setTimeout(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(), 0);
+
+  function validate(): Record<string, string> {
+    const found: Record<string, string> = {};
+    if (!professionalId) found.professionalId = pm.required;
+    if (!matter) found.matterId = pm.required;
+    else if (blocked) found.matterId = pm["matter-time-entries-blocked"];
+    if (!activityTypeId) found.activityTypeId = pm.required;
+    if (!workedOn) found.workedOn = pm.required;
+    else if (workedOn > today) found.workedOn = pm["future-date"];
+    else if (closedLimit && workedOn > closedLimit) found.workedOn = pm["matter-closed"];
+    if (rounded === null) found.minutes = timeText.trim() ? m.timeInvalid : pm.required;
+    else if (rounded > maxMinutes) found.minutes = pm["invalid-duration"];
+    if (!narrative.trim()) found.narrative = pm.required;
+    else if (narrative.length > 4000) found.narrative = pm["too-long"];
+    if (note.length > 2000) found.note = pm["too-long"];
+    return found;
+  }
+
+  async function submit() {
+    setBanner(null);
+    const found = validate();
+    if (Object.keys(found).length) {
+      setErrors(found);
+      setTimeTouched(true);
+      setBanner({ kind: "error", text: pm.attention });
+      focusFirstError();
+      return;
+    }
+    setBusy(true);
+    const body = {
+      version: entry?.version,
+      professionalId,
+      matterId: matter!.id,
+      activityTypeId,
+      workedOn,
+      minutes: rounded,
+      narrative: narrative.trim(),
+      note: note.trim() || null,
+      billable,
+    };
+    const result = entry
+      ? await api.put<TimeEntry>(`/api/time-entries/${entry.id}`, body)
+      : await api.post<TimeEntry>("/api/time-entries", body);
+    setBusy(false);
+    if (!result.ok) {
+      const onFields = result.problems.filter((p) => FIELDS.includes(p.path));
+      const elsewhere = result.problems.filter((p) => !FIELDS.includes(p.path));
+      setErrors(Object.fromEntries(onFields.map((p) => [p.path, problemText(p)])));
+      setBanner({
+        kind: "error",
+        text:
+          result.status === 409
+            ? pm.conflict
+            : elsewhere.length
+              ? elsewhere.map(problemText).join(" ")
+              : onFields.length
+                ? pm.attention
+                : result.message,
+      });
+      focusFirstError();
+      return;
+    }
+    setErrors({});
+    onSaved(result.data);
+    if (entry) return;
+    const saved = result.data;
+    setBanner({
+      kind: "ok",
+      text: format(m.entrySaved, {
+        time: formatDuration(saved.minutes),
+        matter: `${saved.matter.clientCode}/${saved.matter.number}`,
+        activity: saved.activityType.name,
+      }),
+    });
+    // Ready for the next entry: same Professional and date (and the Matter it was opened for).
+    if (!initialMatterId) setMatter(null);
+    setActivityTypeId("");
+    setTimeText("");
+    setTimeTouched(false);
+    setNarrative("");
+    setNote("");
+    setShowNote(false);
+    setBillable(true);
+    setTimeout(() => (initialMatterId ? activityRef.current : matterRef.current)?.focus(), 0);
+  }
+
+  if (types.status === "ok" && typeOptions.length === 0) {
+    return (
+      <EmptyState
+        icon="work_history"
+        title={m.noActivityTypesTitle}
+        body={isAdmin ? m.noActivityTypesAdmin : m.noActivityTypesUser}
+        action={
+          isAdmin && (
+            <Button asChild>
+              <Link to="/time-entries/activity-types">
+                <Icon name="add" /> {m.newActivityType}
+              </Link>
+            </Button>
+          )
+        }
+      />
+    );
+  }
+
+  return (
+    <form
+      ref={formRef}
+      noValidate
+      data-tour="time-entry-form"
+      aria-label={entry ? m.editEntry : m.recordTime}
+      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-sm text-destructive" : "text-sm font-semibold text-success"}
+        >
+          {banner.kind === "ok" && <Icon name="check_circle" className="mr-1 align-[-2px]" />}
+          {banner.text}
+        </p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <Field
+          id="te-professional"
+          label={m.professional}
+          required
+          error={errors.professionalId}
+          className="lg:col-span-2"
+        >
+          {isAdmin ? (
+            <Select
+              value={professionalId}
+              onChange={(e) => {
+                setProfessionalId(e.target.value);
+                clear("professionalId");
+              }}
+            >
+              <option value="">{m.chooseProfessional}</option>
+              {professionalOptions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {professionalLabel(p)}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <Input readOnly value={me ? professionalLabel({ ...me, name: me.person.name }) : ""} />
+          )}
+        </Field>
+        <Field id="te-matter" label={m.matter} required error={errors.matterId} className="lg:col-span-4">
+          <MatterPicker
+            value={matter}
+            inputRef={matterRef}
+            onChange={(picked) => {
+              setMatter(picked);
+              clear("matterId");
+              if (!picked) setTimeout(() => matterRef.current?.focus(), 0);
+            }}
+          />
+        </Field>
+        {blocked && (
+          <p role="alert" className="text-sm text-destructive sm:col-span-2 lg:col-span-6">
+            <Icon name="block" className="mr-1 align-[-2px]" />
+            {pm["matter-time-entries-blocked"]}
+          </p>
+        )}
+        {closedLimit && (
+          <p className="text-sm text-[var(--ds-foreground-warning)] sm:col-span-2 lg:col-span-6">
+            <Icon name="info" className="mr-1 align-[-2px]" />
+            {format(m.matterClosedNotice, { date: date(closedLimit) })}
+          </p>
+        )}
+        <Field id="te-activity" label={m.activityType} required error={errors.activityTypeId} className="lg:col-span-2">
+          <Select
+            ref={activityRef}
+            value={activityTypeId}
+            onChange={(e) => {
+              setActivityTypeId(e.target.value);
+              clear("activityTypeId");
+            }}
+          >
+            <option value="">{types.status === "loading" ? m.loading : m.chooseActivityType}</option>
+            {typeOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field id="te-date" label={m.date} required error={errors.workedOn} className="lg:col-span-2">
+          <Input
+            type="date"
+            max={dateMax}
+            value={workedOn}
+            onChange={(e) => {
+              setWorkedOn(e.target.value);
+              clear("workedOn");
+            }}
+          />
+        </Field>
+        <Field
+          id="te-time"
+          label={m.time}
+          required
+          help={timeHelp}
+          error={errors.minutes || liveTimeError}
+          className="lg:col-span-2"
+        >
+          <Input
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="1:30"
+            value={timeText}
+            onChange={(e) => {
+              setTimeText(e.target.value);
+              clear("minutes");
+            }}
+            onBlur={() => setTimeTouched(true)}
+          />
+        </Field>
+        <Field
+          id="te-narrative"
+          label={m.narrative}
+          required
+          help={m.narrativeHelp}
+          error={errors.narrative}
+          className="sm:col-span-2 lg:col-span-6"
+        >
+          <Textarea
+            rows={3}
+            maxLength={4000}
+            value={narrative}
+            onChange={(e) => {
+              setNarrative(e.target.value);
+              clear("narrative");
+            }}
+          />
+        </Field>
+        {showNote ? (
+          <Field
+            id="te-note"
+            label={m.note}
+            help={m.noteHelp}
+            error={errors.note}
+            className="sm:col-span-2 lg:col-span-6"
+          >
+            <Textarea
+              rows={2}
+              maxLength={2000}
+              className="min-h-14"
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value);
+                clear("note");
+              }}
+            />
+          </Field>
+        ) : (
+          <div className="sm:col-span-2 lg:col-span-6">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setShowNote(true)}>
+              <Icon name="add" size="sm" /> {m.addNote}
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="mr-auto flex items-center gap-2 text-sm">
+          <Checkbox checked={billable} onChange={(e) => setBillable(e.target.checked)} />
+          {m.billable}
+        </label>
+        {onCancel && (
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            {m.cancel}
+          </Button>
+        )}
+        <Button type="submit" disabled={busy || blocked}>
+          <Icon name="save" /> {entry ? m.save : m.saveEntry}
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { addDays, formatDuration, MAX_MINUTES, parseDuration, roundUp, weekStart } from "./duration.ts";
+
+test("hours and minutes", () => {
+  assert.equal(parseDuration("1:30"), 90);
+  assert.equal(parseDuration("01:30"), 90);
+  assert.equal(parseDuration("0:45"), 45);
+  assert.equal(parseDuration("24:00"), MAX_MINUTES);
+  assert.equal(parseDuration("10:05"), 605);
+});
+
+test("minutes must be below 60 in h:mm", () => {
+  assert.equal(parseDuration("1:75"), null);
+  assert.equal(parseDuration("1:60"), null);
+  assert.equal(parseDuration("1:5"), null);
+  assert.equal(parseDuration("1:"), null);
+  assert.equal(parseDuration(":30"), null);
+});
+
+test("fractional hours with a comma or a point", () => {
+  assert.equal(parseDuration("1,5"), 90);
+  assert.equal(parseDuration("1.5"), 90);
+  assert.equal(parseDuration("1,25"), 75);
+  assert.equal(parseDuration("0,1"), 6);
+  assert.equal(parseDuration(",5"), 30);
+  assert.equal(parseDuration("1,5h"), 90);
+});
+
+test("hours with h, optionally followed by minutes", () => {
+  assert.equal(parseDuration("1h30"), 90);
+  assert.equal(parseDuration("1h"), 60);
+  assert.equal(parseDuration("1h30m"), 90);
+  assert.equal(parseDuration("2h05min"), 125);
+  assert.equal(parseDuration("1h75"), null);
+});
+
+test("minutes with m or min", () => {
+  assert.equal(parseDuration("90m"), 90);
+  assert.equal(parseDuration("90min"), 90);
+  assert.equal(parseDuration("45m"), 45);
+});
+
+test("a bare whole number means hours, as in LegalDesk 12", () => {
+  assert.equal(parseDuration("2"), 120);
+  assert.equal(parseDuration("08"), 480);
+});
+
+test("spaces and letter case are ignored", () => {
+  assert.equal(parseDuration("  1 : 30 "), 90);
+  assert.equal(parseDuration("1H 30M"), 90);
+  assert.equal(parseDuration("90 MIN"), 90);
+});
+
+test("empty, invalid, zero and negative values are refused", () => {
+  for (const text of ["", "   ", "abc", "-1", "-1:30", "0", "0:00", "0m", "1:30:00", "1,5,0", "h", "m", "1x"]) {
+    assert.equal(parseDuration(text), null, text);
+  }
+});
+
+test("values above a day are parsed; the caller checks the limit", () => {
+  assert.equal(parseDuration("25:00"), 1500);
+});
+
+test("rounds up to the increment", () => {
+  assert.equal(roundUp(61, 10), 70);
+  assert.equal(roundUp(60, 10), 60);
+  assert.equal(roundUp(1, 10), 10);
+  assert.equal(roundUp(7, 6), 12);
+  assert.equal(roundUp(7, 1), 7);
+  assert.equal(roundUp(7, 0), 7);
+});
+
+test("formats minutes as h:mm", () => {
+  assert.equal(formatDuration(90), "1:30");
+  assert.equal(formatDuration(5), "0:05");
+  assert.equal(formatDuration(600), "10:00");
+  assert.equal(formatDuration(0), "0:00");
+  assert.equal(formatDuration(1440), "24:00");
+});
+
+test("weeks start on Monday", () => {
+  assert.equal(weekStart("2026-11-29"), "2026-11-23"); // Sunday
+  assert.equal(weekStart("2026-11-23"), "2026-11-23"); // Monday
+  assert.equal(weekStart("2026-11-25"), "2026-11-23");
+  assert.equal(weekStart("2027-01-01"), "2026-12-28");
+});
+
+test("adds days across months and years", () => {
+  assert.equal(addDays("2026-11-30", 1), "2026-12-01");
+  assert.equal(addDays("2026-12-28", 6), "2027-01-03");
+  assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+});

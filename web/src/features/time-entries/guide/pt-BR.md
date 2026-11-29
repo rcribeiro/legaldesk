@@ -1,0 +1,60 @@
+# Lançamento de horas (Timesheet)
+
+Um **lançamento de horas** registra o tempo que um profissional trabalhou em um caso, num dia: o **caso**, o **tipo de atividade**, a **data**, o **tempo** e a **descrição** do que foi feito (o texto que o cliente verá na fatura). Os lançamentos formam o **Timesheet**, em **Tempo › Timesheet**, e mais tarde serão faturados.
+
+## Lançar horas rapidamente
+
+1. Em **Timesheet**, clique em **Lançar horas** (ou use **Novo › Lançamento de horas**, ou **Lançar horas** no menu **Ações** de um caso ou na tela do caso, que já traz o caso escolhido).
+2. Busque o **caso** por título, número ou cliente e escolha-o na lista.
+3. Escolha o **tipo de atividade**.
+4. Confira a **data** (hoje, por padrão) e informe o **tempo**.
+5. Escreva a **descrição**. Se quiser, clique em **Adicionar observação interna** para uma anotação que o cliente não vê.
+6. Desmarque **Cobrável** se o tempo não deve ser cobrado do cliente.
+7. Clique em **Salvar lançamento**.
+
+A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Consultoria") e limpa o formulário, mantendo o profissional e a data, para você lançar o próximo em seguida.
+
+## Como informar o tempo
+
+| Você digita       | Significa                                                   |
+| ----------------- | ----------------------------------------------------------- |
+| `1:30` ou `01:30` | 1 hora e 30 minutos                                         |
+| `1,5` ou `1.5`    | 1 hora e meia                                               |
+| `1h30`, `1h`      | horas, com ou sem minutos                                   |
+| `90m` ou `90min`  | 90 minutos                                                  |
+| `2`               | 2 horas (um número sozinho são horas, como no LegalDesk 12) |
+
+O tempo é **arredondado para cima** em frações de **10 minutos**: `1:01` vira `1:10`. O formulário mostra o valor arredondado ao lado do campo antes de salvar (por exemplo, "= 1:10").
+
+## Regras
+
+- **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores.
+- **Até 24 horas por dia** para cada profissional, somando todos os lançamentos do dia. Cada lançamento tem mais de zero e no máximo 24 horas.
+- **Casos com lançamentos bloqueados** não recebem horas: aparecem na busca, mas não podem ser escolhidos, e o motivo é mostrado. Peça a quem cuida do caso para desbloquear.
+- **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data.
+- A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
+- O **tipo de atividade** precisa estar ativo.
+
+## Quem lança para quem
+
+Cada usuário lança horas para o **seu próprio profissional** e vê somente os seus lançamentos. Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.
+
+Os **administradores do escritório** podem lançar e consultar horas de **qualquer profissional**: escolhem o profissional no formulário e filtram o Timesheet por profissional (por padrão, o próprio).
+
+## A semana
+
+O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana** e o total **cobrável**.
+
+## Editar, duplicar e excluir
+
+No menu **Ações** de cada lançamento:
+
+- **Editar** abre o lançamento no formulário.
+- **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem.
+- **Excluir** pede confirmação na própria linha.
+
+Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.
+
+## Tipos de atividade (administradores)
+
+Em **Administração › Tipos de atividade**, cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.

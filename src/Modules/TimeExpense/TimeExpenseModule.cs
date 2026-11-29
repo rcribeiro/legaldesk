@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Modules.TimeExpense;
 
-/// <summary>Registers the TimeExpense module with a host: Professionals and Categories (ADR-0033); later timesheet, expenses and advances.</summary>
+/// <summary>Registers the TimeExpense module with a host: Professionals and Categories (ADR-0033), Activity Types and Time Entries (ADR-0034); later expenses and advances.</summary>
 public static class TimeExpenseModule
 {
     /// <summary>Module name, used for its migrations history table in each Tenant schema.</summary>
@@ -27,16 +27,20 @@ public static class TimeExpenseModule
         services.AddSingleton<IConfigurableEntity, ProfessionalEntity>();
         services.AddScoped<ProfessionalService>();
         services.AddScoped<CategoryService>();
+        services.AddScoped<ActivityTypeService>();
+        services.AddScoped<TimeEntryService>();
         services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
+        services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapTimeExpenseEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ProfessionalEndpoints.Map(endpoints);
+        TimeEntryEndpoints.Map(endpoints);
         return endpoints;
     }
 }

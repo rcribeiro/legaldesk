@@ -179,3 +179,42 @@ internal sealed class PersonDirectory(LegalDbContext db) : IPersonDirectory
         return rows.ToDictionary(r => r.LegacyId, r => Survivor(r.Id), StringComparer.Ordinal);
     }
 }
+
+/// <summary>Legal's <see cref="IMatterDirectory"/>: Matters for other modules, read-only (ADR-0031 §4).</summary>
+internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
+{
+    public async Task<IReadOnlyDictionary<Guid, MatterSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, MatterSummary>();
+        foreach (var chunk in ids.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
+                .Select(m => new { m.Id, m.Number, m.Title, m.ClientId, ClientCode = m.Client.Code, ClientName = m.Client.Person.Name, m.Status, m.ClosedOn, m.TimeEntriesBlocked, m.Active })
+                .ToListAsync(ct))
+            {
+                result[m.Id] = new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Status == OpenStatus.Closed, m.ClosedOn,
+                    m.TimeEntriesBlocked, m.Active);
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<Guid>> IdsOfClientAsync(Guid clientId, CancellationToken ct) =>
+        await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId).Select(m => m.Id).ToListAsync(ct);
+
+    public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken ct)
+    {
+        var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var chunk in legacyIds.Distinct(StringComparer.Ordinal).Chunk(500))
+        {
+            foreach (var m in await db.Matters.AsNoTracking().Where(m => m.LegacySource == legacySource && chunk.Contains(m.LegacyId!))
+                .Select(m => new { m.LegacyId, m.Id }).ToListAsync(ct))
+            {
+                result[m.LegacyId!] = m.Id;
+            }
+        }
+
+        return result;
+    }
+}

@@ -22,6 +22,8 @@ import { MattersPage } from "@/features/matters/matters-page";
 import { CategoriesPage } from "@/features/professionals/categories-page";
 import { ProfessionalEditor } from "@/features/professionals/professional-editor";
 import { ProfessionalsPage } from "@/features/professionals/professionals-page";
+import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
+import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
@@ -66,6 +68,9 @@ export default function App() {
         <Route path="/matters" element={<MattersPage />} />
         <Route path="/matters/new" element={<MatterEditor />} />
         <Route path="/matters/:id" element={<MatterEditor />} />
+        <Route path="/time-entries" element={<TimeEntriesPage key="list" />} />
+        <Route path="/time-entries/new" element={<TimeEntriesPage key="new" quickAdd />} />
+        <Route path="/time-entries/activity-types" element={<ActivityTypesPage />} />
         <Route path="/professionals" element={<ProfessionalsPage />} />
         <Route path="/professionals/new" element={<ProfessionalEditor />} />
         <Route path="/professionals/categories" element={<CategoriesPage />} />
@@ -109,6 +114,9 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
             <Icon name="folder_open" /> {m.matters}
           </NavLink>
           <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.time}</p>
+          <NavLink to="/time-entries" end className={link} data-tour="nav-time-entries">
+            <Icon name="schedule" /> {m.timesheet}
+          </NavLink>
           <NavLink to="/professionals" end className={link} data-tour="nav-professionals">
             <Icon name="badge" /> {m.professionals}
           </NavLink>
@@ -117,6 +125,9 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
               <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.admin}</p>
               <NavLink to="/professionals/categories" className={link} data-tour="nav-categories">
                 <Icon name="category" /> {m.categories}
+              </NavLink>
+              <NavLink to="/time-entries/activity-types" className={link} data-tour="nav-activity-types">
+                <Icon name="work_history" /> {m.activityTypes}
               </NavLink>
               <NavLink to="/data-issues" className={link} data-tour="nav-data-issues">
                 <Icon name="report" /> {m.dataIssues}
@@ -153,6 +164,9 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => navigate("/matters/new")}>
                   <Icon name="create_new_folder" size="sm" /> {m.matter}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => navigate("/time-entries/new")}>
+                  <Icon name="more_time" size="sm" /> {m.timeEntry}
                 </DropdownMenuItem>
                 {user.roles.includes("tenant-admin") && (
                   <DropdownMenuItem onSelect={() => navigate("/professionals/new")}>

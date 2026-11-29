@@ -191,6 +191,13 @@ export function MattersPage() {
                           <DropdownMenuItem onSelect={() => navigate(`/matters/${x.id}`)}>
                             <Icon name="edit" size="sm" /> {m.open}
                           </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={x.timeEntriesBlocked}
+                            onSelect={() => navigate(`/time-entries/new?matterId=${x.id}`)}
+                          >
+                            <Icon name="more_time" size="sm" /> {m.recordTime}
+                            {x.timeEntriesBlocked && <span className="text-xs">— {m.recordTimeBlocked}</span>}
+                          </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${x.clientId}`)}>
                             <Icon name="folder_open" size="sm" /> {m.clientMatters}
                           </DropdownMenuItem>

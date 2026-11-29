@@ -1,0 +1,312 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+
+import { useApiClient, type ApiResult } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { useCurrentUser } from "@/auth/current-user";
+import { EmptyState, FilterBar, Pagination, type FilterDefinition } from "@/components/list/list-controls";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
+
+import { dataIssueMessages } from "@/features/data-issues/messages";
+
+import {
+  loadMatter,
+  matterLabel,
+  professionalLabel,
+  useMyProfessional,
+  type PickedMatter,
+  type ProfessionalOption,
+  type TimeEntry,
+  type TimeEntryPage,
+  type TimeEntrySettings,
+} from "./api";
+import { addDays, weekStart } from "./duration";
+import { timeEntryMessages } from "./messages";
+import { TimeEntriesTable } from "./time-entries-table";
+import { TimeEntryForm } from "./time-entry-form";
+import { WeekNavigator } from "./week-navigator";
+
+const DEFAULT_SETTINGS: TimeEntrySettings = { incrementMinutes: 10, display: "HM", maxMinutesPerDay: 1440 };
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The Timesheet: a week of the User's time entries, with the quick add "Lançar horas" on top
+ * (docs/ux/reference-patterns.md). `/time-entries/new` opens the quick add; `?matterId=` presets the Matter and filters
+ * the list; `?entry=<id>` opens an entry for editing. Tenant Admins may record and see time for any Professional.
+ */
+export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
+  const api = useApiClient();
+  const navigate = useNavigate();
+  const { user, today } = useCurrentUser();
+  const isAdmin = user.roles.includes("tenant-admin");
+  const { m } = useI18n(timeEntryMessages);
+  const { m: pm } = useI18n(problemMessages);
+  const { m: dm } = useI18n(dataIssueMessages);
+  const me = useMyProfessional();
+  const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
+  const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
+  const [params, setParams] = useSearchParams();
+  const [addOpen, setAddOpen] = useState(quickAdd);
+  const [refresh, setRefresh] = useState(0);
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [filterMatter, setFilterMatter] = useState<PickedMatter | null>(null);
+
+  const fromParam = params.get("from") ?? "";
+  const from = weekStart(ISO_DATE.test(fromParam) ? fromParam : today);
+  const to = addDays(from, 6);
+  const dayParam = params.get("day") ?? "";
+  const day = dayParam >= from && dayParam <= to ? dayParam : "";
+  const matterId = params.get("matterId") ?? "";
+  const entryId = params.get("entry") ?? "";
+  const withIssues = params.get("withIssues") ?? "";
+  const page = Number(params.get("page") ?? "1");
+  const pageSize = Number(params.get("pageSize") ?? "50");
+  const rawProfessional = params.get("professionalId");
+  const professionalId = isAdmin
+    ? rawProfessional === "all"
+      ? ""
+      : (rawProfessional ?? me?.id ?? "")
+    : (me?.id ?? "");
+  const canRecord = isAdmin || !!me;
+  const ready = me !== undefined && canRecord;
+
+  const go = (changes: Record<string, string>) => {
+    // Removing the Professional chip shows everyone's time, not the default (the admin's own).
+    if (changes.professionalId === "") changes = { ...changes, professionalId: "all" };
+    setParams(
+      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
+    );
+  };
+
+  const query = (range: { from: string; to: string }, size: number, at: number) =>
+    new URLSearchParams(
+      Object.entries({
+        ...range,
+        professionalId,
+        matterId,
+        withIssues,
+        page: String(at),
+        pageSize: String(size),
+        r: String(refresh),
+      }).filter(([, v]) => v),
+    ).toString();
+  const list = useApi<TimeEntryPage>(
+    ready ? `/api/time-entries?${query(day ? { from: day, to: day } : { from, to }, pageSize, page)}` : null,
+  );
+  // With a day chosen, the tiles and totals still show the whole week.
+  const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
+  const summary = day ? week : list;
+  const professionals = useApi<{ items: ProfessionalOption[] }>(
+    isAdmin ? "/api/professionals?status=Active&pageSize=100" : null,
+  );
+  const editing = useApi<TimeEntry>(entryId ? `/api/time-entries/${entryId}?r=${refresh}` : null);
+
+  useEffect(() => {
+    if (!matterId) return;
+    let current = true;
+    void loadMatter(api, matterId).then((loaded) => current && setFilterMatter(loaded));
+    return () => {
+      current = false;
+    };
+  }, [api, matterId]);
+
+  const problemText = (r: Extract<ApiResult<unknown>, { ok: false }>) =>
+    r.status === 409
+      ? pm.conflict
+      : r.problems.length
+        ? r.problems.map((p) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message)).join(" ")
+        : r.message;
+
+  async function duplicate(entry: TimeEntry) {
+    setBanner(null);
+    const r = await api.post<TimeEntry>(`/api/time-entries/${entry.id}/duplicate`, { workedOn: today });
+    if (!r.ok) return setBanner({ kind: "error", text: problemText(r) });
+    setBanner({ kind: "ok", text: m.entryDuplicated });
+    setRefresh((x) => x + 1);
+  }
+
+  async function remove(entry: TimeEntry) {
+    setBanner(null);
+    const r = await api.del(`/api/time-entries/${entry.id}?version=${entry.version}`);
+    if (!r.ok) return setBanner({ kind: "error", text: problemText(r) });
+    setBanner({ kind: "ok", text: m.entryDeleted });
+    setRefresh((x) => x + 1);
+  }
+
+  function closeQuickAdd() {
+    setAddOpen(false);
+    if (quickAdd) navigate({ pathname: "/time-entries", search: params.toString() }, { replace: true });
+  }
+
+  const filters: FilterDefinition[] = [];
+  if (isAdmin) {
+    const options = (professionals.status === "ok" ? professionals.data.items : []).map((p) => ({
+      value: p.id,
+      label: professionalLabel(p),
+    }));
+    if (me && !options.some((o) => o.value === me.id)) {
+      options.unshift({ value: me.id, label: professionalLabel({ ...me, name: me.person.name }) });
+    }
+    filters.push({ key: "professionalId", label: m.professional, options });
+    filters.push({ key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] });
+  }
+  if (matterId) {
+    const label = filterMatter?.id === matterId ? matterLabel(filterMatter) : "…";
+    filters.push({ key: "matterId", label: m.matter, options: [{ value: matterId, label }] });
+  }
+
+  const header = (
+    <div className="flex flex-wrap items-center gap-3">
+      <h1 id="time-entries-heading" className="mr-auto text-xl font-semibold">
+        {m.timesheet}
+      </h1>
+      {canRecord && me !== undefined && (
+        <Button
+          data-tour="quick-add"
+          aria-expanded={addOpen}
+          aria-controls="quick-add-panel"
+          onClick={() => (addOpen ? closeQuickAdd() : setAddOpen(true))}
+        >
+          <Icon name={addOpen ? "expand_less" : "more_time"} /> {m.recordTime}
+        </Button>
+      )}
+    </div>
+  );
+
+  if (me === null && !isAdmin) {
+    return (
+      <section className="flex flex-col gap-4" aria-labelledby="time-entries-heading">
+        {header}
+        <EmptyState icon="person_off" title={m.noProfessionalTitle} body={m.noProfessionalBody} />
+      </section>
+    );
+  }
+
+  const editEntry = editing.status === "ok" && editing.data.id === entryId ? editing.data : null;
+
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="time-entries-heading">
+      {header}
+
+      {entryId && (
+        <div className="flex flex-col gap-2">
+          <h2 className="text-base font-semibold">{m.editEntry}</h2>
+          {editing.status === "error" && <p role="alert">{pm["not-found"]}</p>}
+          {editEntry?.locked && (
+            <p role="alert" className="text-sm text-muted-foreground">
+              <Icon name="lock" className="mr-1 align-[-2px]" />
+              {pm["entry-locked"]}{" "}
+              <Button variant="ghost" size="sm" onClick={() => go({ entry: "" })}>
+                {m.close}
+              </Button>
+            </p>
+          )}
+          {editEntry && !editEntry.locked && me !== undefined && (
+            <TimeEntryForm
+              key={`${editEntry.id}-${editEntry.version}`}
+              entry={editEntry}
+              isAdmin={isAdmin}
+              me={me}
+              settings={settings}
+              today={today}
+              autoFocus
+              onSaved={() => {
+                setBanner({ kind: "ok", text: m.entryUpdated });
+                go({ entry: "" });
+                setRefresh((x) => x + 1);
+              }}
+              onCancel={() => go({ entry: "" })}
+            />
+          )}
+        </div>
+      )}
+
+      {addOpen && !entryId && me !== undefined && (
+        <div id="quick-add-panel">
+          <TimeEntryForm
+            key={`new-${matterId}`}
+            initialMatterId={matterId || undefined}
+            isAdmin={isAdmin}
+            me={me}
+            settings={settings}
+            today={today}
+            autoFocus
+            onSaved={() => setRefresh((x) => x + 1)}
+            onCancel={closeQuickAdd}
+          />
+        </div>
+      )}
+
+      <WeekNavigator
+        from={from}
+        today={today}
+        day={day}
+        days={summary.status === "ok" ? (summary.data.days ?? []) : null}
+        totals={summary.status === "ok" ? summary.data.totals : null}
+        onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", page: "1" })}
+        onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
+      />
+
+      {filters.length > 0 && (
+        <FilterBar
+          filters={filters}
+          values={{ professionalId, withIssues, matterId }}
+          onChange={(changes) => go(changes)}
+        />
+      )}
+
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-destructive" : "text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+
+      {list.status === "error" && <p role="alert">{list.message}</p>}
+      {list.status === "ok" && list.data.items.length === 0 ? (
+        <EmptyState
+          icon="schedule"
+          title={day ? m.emptyDay : m.emptyWeek}
+          body={m.emptyBody}
+          action={
+            !addOpen && (
+              <Button onClick={() => setAddOpen(true)}>
+                <Icon name="more_time" /> {m.recordTime}
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <TimeEntriesTable
+            entries={list.status === "ok" ? list.data.items : null}
+            showProfessional={isAdmin && !professionalId}
+            onEdit={(entry) => {
+              setBanner(null);
+              go({ entry: entry.id });
+              window.scrollTo({ top: 0 });
+            }}
+            onDuplicate={(entry) => void duplicate(entry)}
+            onDelete={(entry) => void remove(entry)}
+          />
+          {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
+            <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+          )}
+        </>
+      )}
+
+      {isAdmin && (
+        <p className="text-xs text-muted-foreground">
+          <Link to="/time-entries/activity-types" className="hover:underline">
+            {m.manageActivityTypes}
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}

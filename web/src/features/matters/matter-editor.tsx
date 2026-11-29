@@ -234,7 +234,23 @@ export function MatterEditor() {
           )}
         </div>
         {!isNew && (
-          <div className="flex flex-wrap gap-2" data-tour="matter-actions">
+          <div className="flex flex-wrap items-center gap-2" data-tour="matter-actions">
+            {loaded!.timeEntriesBlocked ? (
+              <span className="flex items-center gap-2">
+                <Button variant="outline" size="sm" disabled aria-describedby="record-time-blocked">
+                  <Icon name="more_time" size="sm" /> {m.recordTime}
+                </Button>
+                <span id="record-time-blocked" className="text-xs text-muted-foreground">
+                  {m.recordTimeBlocked}
+                </span>
+              </span>
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link to={`/time-entries/new?matterId=${loaded!.id}`}>
+                  <Icon name="more_time" size="sm" /> {m.recordTime}
+                </Link>
+              </Button>
+            )}
             {actionsFor(loaded!, m).map((a) => (
               <Button key={a.action} variant="outline" size="sm" onClick={() => setPending(a)}>
                 <Icon name={a.icon} size="sm" /> {a.label}

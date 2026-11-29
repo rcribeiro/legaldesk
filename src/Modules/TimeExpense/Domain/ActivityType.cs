@@ -1,0 +1,65 @@
+using LegalDesk.Platform.Tenancy.Contracts;
+
+namespace LegalDesk.Modules.TimeExpense.Domain;
+
+/// <summary>
+/// The kind of work a Time Entry records, such as a hearing, research or a meeting (glossary: Activity Type; LegalDesk 12
+/// <c>CAD_TIPOATIVIDADE</c>, SISJURI v11 <c>RCR.ATIVIDADE</c>). A Tenant Admin list. Its billable setting, default
+/// narrative, names per language and practice areas come with the slices that use them (docs/specs/time-entries.md).
+/// </summary>
+public sealed class ActivityType : IVersioned
+{
+    public const int NameMaxLength = 100;
+
+    private ActivityType()
+    {
+        Name = CreatedBy = UpdatedBy = "";
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>The name (LegalDesk 12 <c>DESCRICAO</c>).</summary>
+    public string Name { get; private set; }
+
+    /// <summary>An inactive Activity Type can't be used on a Time Entry, new or edited (LegalDesk 12 RN-191).</summary>
+    public bool Active { get; private set; }
+
+    /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_tipoatividade</c>; null for rows created here.</summary>
+    public string? LegacySource { get; private set; }
+
+    /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
+    public string? LegacyId { get; private set; }
+
+    public string CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string UpdatedBy { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
+
+    public static ActivityType Create(ActivityTypeData data, string user, DateTimeOffset now)
+    {
+        var type = new ActivityType { Id = Guid.CreateVersion7(now), CreatedBy = user, CreatedAt = now };
+        type.Update(data, user, now);
+        return type;
+    }
+
+    public void Update(ActivityTypeData data, string user, DateTimeOffset now)
+    {
+        Name = data.Name.Trim();
+        Active = data.Active;
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    internal void SetLegacyKey(string source, string id)
+    {
+        LegacySource = source;
+        LegacyId = id;
+    }
+}
+
+public sealed record ActivityTypeData(string Name, bool Active);

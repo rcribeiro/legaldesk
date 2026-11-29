@@ -316,4 +316,57 @@ COMMIT;
 -- A Matter closed in LegalDesk 12 without a close date: migrated with the date of its last change (ADR-0028).
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, data_alteracao)
   VALUES ('m-13', '0003', 'c-acme-02', '100', 'Parecer Encerrado Sem Data', 'pt', 'pg-acme2', 'E', TIMESTAMP '2022-01-10 00:00:00 -03:00', TIMESTAMP '2024-05-20 15:00:00 -03:00');
+
+-- Time entries (Time & Expense, docs/specs/time-entries.md). Table shapes copied from "Instalação LegalDesk 01 - Estrutura
+-- Dados.sql" (CAD_TIPOATIVIDADE, FAT_TIMESHEET), without tablespaces or foreign keys. Invented narratives.
+CREATE TABLE ldesk.cad_tipoatividade (
+  id_tipoatividade VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, descricao VARCHAR2(100) NOT NULL,
+  descricao_padrao VARCHAR2(2000), participacao_cli VARCHAR2(1) DEFAULT 'S' NOT NULL, cobravel VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  ativo VARCHAR2(1) DEFAULT 'S' NOT NULL, zera_tempo_revisado VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50));
+CREATE TABLE ldesk.fat_timesheet (
+  id_timesheet VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_caso VARCHAR2(50) NOT NULL,
+  data TIMESTAMP WITH TIME ZONE NOT NULL, id_profissional_trab VARCHAR2(50) NOT NULL, id_profissional_rev VARCHAR2(50) NOT NULL,
+  id_tipoatividade VARCHAR2(50) NOT NULL, hora_trabalhada NUMBER(15,7) DEFAULT 0 NOT NULL, hora_revisada NUMBER(15,7) DEFAULT 0 NOT NULL,
+  descricao VARCHAR2(4000) NOT NULL, cobravel VARCHAR2(1) DEFAULT 'S' NOT NULL, situacao VARCHAR2(1) DEFAULT 'P' NOT NULL,
+  id_tabelado VARCHAR2(50), id_ebillingfase VARCHAR2(50), id_ebillingtarefa VARCHAR2(50), id_ebillingatividade VARCHAR2(50),
+  observacao VARCHAR2(2000), data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE,
+  usuario_alteracao VARCHAR2(50), codigo VARCHAR2(50), origem_alteracao VARCHAR2(10), horario_especial VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  id_andamento VARCHAR2(50), hora_produtiva NUMBER(15,7) DEFAULT 0 NOT NULL, id_wo VARCHAR2(50), corte_gerencial VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  id_prefatura VARCHAR2(50), id_compromisso VARCHAR2(50), id_grupojuridico VARCHAR2(50) NOT NULL, data_sync TIMESTAMP WITH TIME ZONE,
+  usuario_alteracao_hora_prod VARCHAR2(50), fluxo_aprovacao VARCHAR2(1) DEFAULT 'P' NOT NULL, motivo_reprovacao VARCHAR2(4000),
+  id_profissional_reprovacao VARCHAR2(50), data_reprovacao TIMESTAMP WITH TIME ZONE, data_reenvio_revisao TIMESTAMP WITH TIME ZONE,
+  copiado VARCHAR2(1) DEFAULT 'N' NOT NULL, revisao_faturamento VARCHAR2(1) DEFAULT 'N' NOT NULL, id_revisao_fixo VARCHAR2(50),
+  id_saldo_horas VARCHAR2(50), codigo2 VARCHAR2(50), valor_hora NUMBER(17,4), id_moedatabh VARCHAR2(50));
+
+INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo) VALUES ('act-1', 'Pesquisa', 'S', 'S', 'PES');
+INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo) VALUES ('act-2', 'Audiência', 'N', 'N', 'AUD');
+
+-- ts-1: an ordinary pending entry, stored at noon (as LegalDesk 12 stores new entries). ts-2: worked by Bruno, billed as Ana,
+-- with a fraction of a minute, billed. ts-3: on a closed Matter, by the inactive Maria, written off. ts-4: on the Matter with
+-- time entries blocked, reviewed, zero minutes. ts-5: over 24 hours, on a pre-bill. ts-6: on the Matter Legal can't migrate
+-- (temporary code). ts-7: an unknown billing status, not billable, with an internal note, an inactive Activity Type. ts-8: stored
+-- at midnight during daylight saving time (-02:00), with a blank narrative.
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, hora_revisada, descricao, cobravel, situacao, id_grupojuridico)
+  VALUES ('ts-1', 'm-1', TIMESTAMP '2024-03-04 12:00:00 -03:00', 'prof-1', 'prof-1', 'act-1', 90, 90, 'Análise de contrato fictício', 'S', 'P', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, hora_revisada, descricao, cobravel, situacao, id_grupojuridico)
+  VALUES ('ts-2', 'm-1', TIMESTAMP '2024-03-04 12:00:00 -03:00', 'prof-2', 'prof-1', 'act-1', 37.5, 40, 'Pesquisa de jurisprudência fictícia', 'S', 'F', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, situacao, id_grupojuridico)
+  VALUES ('ts-3', 'm-7', TIMESTAMP '2023-06-01 12:00:00 -03:00', 'prof-3', 'prof-3', 'act-1', 60, 'Cross-border memo', 'W', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, situacao, revisao_faturamento, id_grupojuridico)
+  VALUES ('ts-4', 'm-2', TIMESTAMP '2022-05-02 12:00:00 -03:00', 'prof-2', 'prof-2', 'act-1', 0, 'Atividade zerada', 'P', 'S', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, situacao, id_prefatura, id_grupojuridico)
+  VALUES ('ts-5', 'm-3', TIMESTAMP '2025-01-10 12:00:00 -03:00', 'prof-2', 'prof-2', 'act-1', 1500, 'Plantão fictício', 'P', 'pf-1', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, situacao, id_grupojuridico)
+  VALUES ('ts-6', 'm-8', TIMESTAMP '2026-10-05 12:00:00 -03:00', 'prof-2', 'prof-2', 'act-1', 30, 'Caso provisório', 'P', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, cobravel, situacao, observacao, id_grupojuridico)
+  VALUES ('ts-7', 'm-5', TIMESTAMP '2021-08-02 12:00:00 -03:00', 'prof-6', 'prof-6', 'act-2', 120, 'Audiência fictícia', 'N', 'X', 'Nota interna fictícia', 'g-1');
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, situacao, id_grupojuridico)
+  VALUES ('ts-8', 'm-1', TIMESTAMP '2018-11-05 00:00:00 -02:00', 'prof-1', 'prof-1', 'act-1', 50, ' ', 'P', 'g-1');
+-- 1,005 ordinary entries, so the Pre-load crosses a batch boundary (1,000 rows per batch).
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, descricao, situacao, id_grupojuridico)
+  SELECT 'ts-bulk-' || LPAD(level, 4, '0'), 'm-12', FROM_TZ(CAST(DATE '2024-02-12' + MOD(level, 300) AS TIMESTAMP) + INTERVAL '12' HOUR, '-03:00'),
+         'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
+  FROM dual CONNECT BY level <= 1005;
 COMMIT;
