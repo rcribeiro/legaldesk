@@ -299,7 +299,7 @@ export const dataIssueMessages = defineMessages({
     issuesFilter: "Pendientes",
     person: "Persona",
     client: "Cliente",
-    matter: "Caso",
+    matter: "Asunto",
     "invalid-tax-id": "CPF/CNPJ inválido",
     "invalid-tax-id.help":
       "El CPF/CNPJ del sistema anterior no es válido y quedó en blanco. Ingresa el correcto y guarda.",
@@ -328,15 +328,16 @@ export const dataIssueMessages = defineMessages({
       "Otra persona tiene el mismo CPF/CNPJ. Si es la misma, unifica los registros; si no, corrige el CPF/CNPJ y guarda.",
     "close-date-inferred": "Fecha de cierre estimada",
     "close-date-inferred.help":
-      "El sistema anterior no tenía fecha de cierre; se estimó (por el último caso cerrado o la última modificación, nunca antes de la apertura). Para corregirla, reabre y cierra con la fecha correcta.",
+      "El sistema anterior no tenía fecha de cierre; se estimó (por el último asunto cerrado o la última modificación, nunca antes de la apertura). Para corregirla, reabre y cierra con la fecha correcta.",
     "open-date-inferred": "Fecha de apertura estimada",
     "open-date-inferred.help":
       "El sistema anterior no tenía fecha de apertura; se estimó. Ingresa la fecha correcta y guarda.",
     "duplicate-title": "Título repetido",
     "duplicate-title.help":
-      "Otro caso del cliente tenía el mismo título; se agregó el número del caso. Ajusta el título y guarda.",
-    "invalid-parent": "Caso principal no vinculado",
-    "invalid-parent.help": "No se pudo vincular el caso principal del sistema anterior. Elígelo, si existe, y guarda.",
+      "Otro asunto del cliente tenía el mismo título; se agregó el número del asunto. Ajusta el título y guarda.",
+    "invalid-parent": "Asunto principal no vinculado",
+    "invalid-parent.help":
+      "No se pudo vincular el asunto principal del sistema anterior. Elígelo, si existe, y guarda.",
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
     "payor-fallback-to-client.help":
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revísalo y guarda.",

@@ -5,7 +5,7 @@ El sistema anterior permitía varios registros de persona con el mismo CPF/CNPJ 
 ## Cómo unificar
 
 1. En **Pendientes de registro**, abre el menú **Acciones** de un posible duplicado y elige **Unificar registros** (o usa el botón del aviso del cliente).
-2. La pantalla muestra lado a lado los registros con el mismo CPF/CNPJ: su código en el sistema anterior, los clientes de cada uno y en cuántos casos es pagador.
+2. La pantalla muestra lado a lado los registros con el mismo CPF/CNPJ: su código en el sistema anterior, los clientes de cada uno y en cuántos asuntos es pagador.
 3. Marca **Conservar este** en el registro que queda. Desmarca **Incluir en la unificación** si alguno no es la misma persona.
 4. Para cada campo (nombre, nombre de fantasía, inscripciones, correo, teléfono), elige qué valor queda.
 5. Revisa el resumen, marca **Entiendo que la unificación no se puede deshacer** y haz clic en **Unificar**.
@@ -13,7 +13,7 @@ El sistema anterior permitía varios registros de persona con el mismo CPF/CNPJ 
 ## Qué sucede
 
 - Los **clientes** de los registros unificados pasan a ser clientes del registro conservado.
-- En los **casos** en que eran pagadores, el pagador pasa a ser el registro conservado; si ambos pagaban el mismo caso, los porcentajes se suman.
+- En los **asuntos** en que eran pagadores, el pagador pasa a ser el registro conservado; si ambos pagaban el mismo asunto, los porcentajes se suman.
 - Se conservan **todas las direcciones**.
 - Los pendientes de posible duplicado se resuelven. El historial guarda lo que vino de cada registro.
 - La unificación **no se puede deshacer**. Solo los administradores del estudio pueden unificar.

@@ -1,17 +1,17 @@
 # Pendientes de registro
 
-Cuando el estudio migra del sistema anterior, **se traen todos los registros**, incluso los que tienen datos con problemas: un CPF/CNPJ inválido, una persona sin CPF/CNPJ, dos registros con el mismo CPF/CNPJ, un caso cerrado sin fecha. Cada problema se convierte en un **pendiente de registro**. Queda en el registro, con el valor que tenía el sistema anterior, hasta que alguien lo resuelva — antes o después del cambio al nuevo LegalDesk.
+Cuando el estudio migra del sistema anterior, **se traen todos los registros**, incluso los que tienen datos con problemas: un CPF/CNPJ inválido, una persona sin CPF/CNPJ, dos registros con el mismo CPF/CNPJ, un asunto cerrado sin fecha. Cada problema se convierte en un **pendiente de registro**. Queda en el registro, con el valor que tenía el sistema anterior, hasta que alguien lo resuelva — antes o después del cambio al nuevo LegalDesk.
 
 ## Dónde verlos
 
 - **Administración › Pendientes de registro** (administradores del estudio): la lista completa, con la cantidad por tipo. Haz clic en un tipo para filtrar; usa las pestañas para ver los pendientes abiertos, resueltos o aceptados.
-- **En el propio registro**: el cliente o el caso muestra un aviso arriba, con lo que está mal y qué hacer.
-- **En las listas de clientes y casos**: el filtro **Con pendientes** (en **Más filtros**) muestra solo los registros con pendientes abiertos.
+- **En el propio registro**: el cliente o el asunto muestra un aviso arriba, con lo que está mal y qué hacer.
+- **En las listas de clientes y asuntos**: el filtro **Con pendientes** (en **Más filtros**) muestra solo los registros con pendientes abiertos.
 - **En Inicio**: los administradores ven cuántos pendientes están abiertos.
 
 ## Resolver
 
-1. Haz clic en **Abrir registro** (o abre el cliente o el caso desde su lista).
+1. Haz clic en **Abrir registro** (o abre el cliente o el asunto desde su lista).
 2. Corrige el dato que indica el aviso y haz clic en **Guardar**. El pendiente se resuelve solo.
 
 Casos especiales:
