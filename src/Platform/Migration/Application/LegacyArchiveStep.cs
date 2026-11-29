@@ -27,7 +27,7 @@ internal sealed class LegacyArchiveStep(MigrationDbContext db, IFileStore files,
 
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
-        new("table-not-in-this-database", "ADR-0030"), // a declared table this installation doesn't have: reported, never fatal
+        new("table-not-in-this-database", "adr-0030"), // a declared table this installation doesn't have: reported, never fatal
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)

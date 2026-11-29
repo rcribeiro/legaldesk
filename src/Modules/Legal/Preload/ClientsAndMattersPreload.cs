@@ -66,8 +66,8 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
     /// <summary>The Intentional Divergences of this mapping (docs/specs/migration-clients-matters.md), explained in the Migration Report.</summary>
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
-        new("branch-code", "Mapping Spec: Clients and Matters"), // a CODIGO with several LOJAs becomes CODIGO-LOJA: codes are unique
-        new("tariffed-block-dropped", "Mapping Spec: Clients and Matters"), // no block of tariffed (flat-fee) entries in this slice
+        new("branch-code", "spec:clients-matters"), // a CODIGO with several LOJAs becomes CODIGO-LOJA: codes are unique
+        new("tariffed-block-dropped", "spec:clients-matters"), // no block of tariffed (flat-fee) entries in this slice
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");

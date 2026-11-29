@@ -12,7 +12,7 @@ namespace LegalDesk.Host.Api.Tests;
 /// <summary>The Migration Report and its sign-off (ADR-0028), from synthetic runs written as the migration tool writes them.</summary>
 public sealed class MigrationReportApiTests(DatabaseFixture database)
 {
-    private static readonly IntentionalDivergence[] Catalogue = [new("branch-code", "Mapping Spec: Clients and Matters")];
+    private static readonly IntentionalDivergence[] Catalogue = [new("branch-code", "spec:clients-matters")];
 
     [Fact]
     public async Task Only_Tenant_Admins_see_the_report_and_it_is_empty_before_any_run()
@@ -50,6 +50,8 @@ public sealed class MigrationReportApiTests(DatabaseFixture database)
         var person = latest["reconciliation"]!.AsArray().Single(r => (string)r!["entity"]! == "person")!;
         Assert.Equal((2L, 1L, true), ((long)person["read"]!, (long)person["merged"]!, (bool)person["balanced"]!));
         Assert.DoesNotContain(latest["reconciliation"]!.AsArray(), r => (string)r!["entity"]! == "archive"); // reconciled per legacy table
+        var periods = latest["reconciliation"]!.AsArray().Single(r => (string)r!["entity"]! == "professional-period")!;
+        Assert.Null(periods["balanced"]); // rebuilt from the legacy rows, not one per row: no row-for-row check
 
         var table = latest["legacyTables"]!.AsArray().Single()!;
         Assert.Equal(("LDESK.CAD_CLIENTE", 4L, true), ((string)table["table"]!, (long)table["rows"]!, (bool)table["balanced"]!));
@@ -60,9 +62,16 @@ public sealed class MigrationReportApiTests(DatabaseFixture database)
         Assert.Equal(("temporary-code", 1L, "c-temp"), ((string)problem["code"]!, (long)problem["count"]!, (string)problem["legacyIds"]![0]!));
         Assert.Equal(("invalid-tax-id", 1L), ((string)latest["dataIssues"]![0]!["code"]!, (long)latest["dataIssues"]![0]!["count"]!));
         Assert.Equal(
-            ["branch-code:client:2:Mapping Spec: Clients and Matters", "uncatalogued-code:client:1:"],
+            ["branch-code:client:2:spec:clients-matters", "uncatalogued-code:client:1:"],
             latest["divergences"]!.AsArray().Select(d => $"{d!["code"]}:{d["entity"]}:{d["count"]}:{(string?)d["decidedIn"]}"));
         Assert.Equal("not-ready", (string)latest["acceptBlockedBy"]!);
+
+        // The full list of rows left behind, for Excel: codes and legacy IDs only.
+        var csv = await admin.GetAsync($"/api/migration/runs/{preload}/problems.csv", ct);
+        var bytes = await csv.Content.ReadAsByteArrayAsync(ct);
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
+        Assert.Equal("entity;problem;legacy_id\r\nclient;temporary-code;\"c-temp\"\r\n", System.Text.Encoding.UTF8.GetString(bytes[3..]));
+        Assert.DoesNotContain("Never stored", System.Text.Encoding.UTF8.GetString(bytes));
 
         // The Readiness Scan copies nothing, so its tables have no archive balance.
         var scanned = (await admin.GetFromJsonAsync<JsonObject>($"/api/migration/runs/{scan}", ct))!;
@@ -84,6 +93,18 @@ public sealed class MigrationReportApiTests(DatabaseFixture database)
         await AssertConflictAsync(admin, scan, "readiness-scan", ct);
         await AssertConflictAsync(admin, older, "newer-run", ct);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/api/migration/runs/{Guid.NewGuid()}/acceptance", new { name = "Ana" }, ct)).StatusCode);
+
+        // A newer Pre-load that is still running (or stopped part-way) blocks the one before it: it already rewrote data.
+        Guid running;
+        await using (var scope = factory.Services.CreateTenantScope("mr_accept"))
+        {
+            running = await scope.ServiceProvider.GetRequiredService<IMigrationRunLog>().StartAsync(MigrationRunKind.PreLoad, ct);
+        }
+
+        await AssertConflictAsync(admin, run, "run-in-progress", ct);
+        await AssertConflictAsync(admin, running, "unfinished", ct);
+        Assert.Equal(run.ToString(), (string)(await admin.GetFromJsonAsync<JsonObject>("/api/migration/report", ct))!["latest"]!["id"]!); // an unfinished run is never the latest
+        run = await RunAsync(factory, "mr_accept", MigrationRunKind.PreLoad, withProblem: false, ct);
 
         var accepted = await admin.PostAsJsonAsync($"/api/migration/runs/{run}/acceptance", new { name = " Ana Admin ", role = "Sócia", note = "Conferido." }, ct);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
@@ -127,6 +148,11 @@ public sealed class MigrationReportApiTests(DatabaseFixture database)
         {
             client.Problem("temporary-code", "c-temp", "Never stored: local detail");
         }
+
+        var periods = report.For("professional-period");
+        periods.RowForRow = false;
+        periods.AddRead(3);
+        periods.AddCreated(2);
 
         var archive = report.For("archive");
         archive.AddRead(4);

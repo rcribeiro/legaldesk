@@ -22,6 +22,7 @@ import {
   reconciled,
   reconciliationTotal,
   runStatus,
+  statusTone,
   type Report,
   type Run,
 } from "./report";
@@ -136,8 +137,12 @@ function RunHeader({ run }: { run: Run }) {
     <div className="flex flex-col gap-2 rounded-lg border p-4" data-tour="report-status">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-base font-semibold">{lookup(m, `kind:${run.kind}`, run.kind)}</span>
-        <Badge tone={status === "ready" ? "success" : status === "blocked" ? "danger" : "warning"}>
-          <Icon name={status === "ready" ? "check_circle" : "error"} size="sm" className="mr-1" />
+        <Badge tone={statusTone(status)}>
+          <Icon
+            name={status === "ready" ? "check_circle" : status === "archive-only" ? "info" : "error"}
+            size="sm"
+            className="mr-1"
+          />
           {lookup(m, `status:${status}`)}
         </Badge>
       </div>
@@ -215,7 +220,11 @@ function Reconciliation({ run }: { run: Run }) {
                 {n(r.notMigrated)}
               </Td>
               <Td>
-                <Balanced value={r.balanced} />
+                {r.balanced === null ? (
+                  <span className="text-xs text-muted-foreground">{m.rebuiltHelp}</span>
+                ) : (
+                  <Balanced value={r.balanced} />
+                )}
               </Td>
             </tr>
           ))}
@@ -340,8 +349,28 @@ function LegacyTables({ run }: { run: Run }) {
 
 function Problems({ run }: { run: Run }) {
   const { m, format, count } = useI18n(migrationReportMessages);
+  const api = useApiClient();
+  const [failed, setFailed] = useState(false);
   return (
     <Section title={m.problems} intro={m.problemsIntro}>
+      <div className="print:hidden">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            void api
+              .download(`/api/migration/runs/${run.id}/problems.csv`, "registros-para-tras.csv")
+              .then((ok) => setFailed(!ok))
+          }
+        >
+          <Icon name="download" size="sm" /> {m.downloadProblems}
+        </Button>
+        {failed && (
+          <p role="alert" className="text-sm text-destructive">
+            {m.downloadFailed}
+          </p>
+        )}
+      </div>
       <Table>
         <thead>
           <tr>
@@ -450,7 +479,9 @@ function Divergences({ run }: { run: Run }) {
               </div>
               <p className="mt-1">{lookup(m, `divergence:${d.code}.help`, m.notCatalogued)}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {d.decidedIn ? format(m.decidedIn, { reference: d.decidedIn }) : m.notCatalogued}
+                {d.decidedIn
+                  ? format(m.decidedIn, { reference: lookup(m, `decision:${d.decidedIn}`, d.decidedIn) })
+                  : m.notCatalogued}
               </p>
             </li>
           ))}
@@ -585,7 +616,7 @@ function History({
             <tr>
               <Th>{m.startedAt}</Th>
               <Th>{m.run}</Th>
-              <Th>{m.adds}</Th>
+              <Th>{m.status}</Th>
               <Th>{m.accepted}</Th>
               <Th>
                 <span className="sr-only">{m.view}</span>
@@ -600,9 +631,7 @@ function History({
                   <Td className="tabular-nums">{dateTime(r.startedAt)}</Td>
                   <Td>{lookup(m, `kind:${r.kind}`, r.kind)}</Td>
                   <Td>
-                    <Badge tone={status === "ready" ? "success" : status === "blocked" ? "danger" : "warning"}>
-                      {lookup(m, `status:${status}`)}
-                    </Badge>
+                    <Badge tone={statusTone(status)}>{lookup(m, `status:${status}`)}</Badge>
                   </Td>
                   <Td>
                     {r.acceptance ? `${r.acceptance.signerName} · ${dateTime(r.acceptance.acceptedAt)}` : m.notAccepted}

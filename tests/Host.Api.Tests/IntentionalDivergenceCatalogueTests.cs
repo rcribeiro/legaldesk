@@ -23,6 +23,8 @@ public sealed partial class IntentionalDivergenceCatalogueTests(DatabaseFixture 
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
         {
             var code = await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken);
+            var definesWarning = file.EndsWith(Path.Combine("Migration.Contracts", "Preload.cs"), StringComparison.Ordinal); // EntityReport.Warning itself
+            Assert.False(!definesWarning && WarningsAdd().IsMatch(code), $"{Path.GetRelativePath(root, file)}: report warnings with report.Warning(\"code\", …), so this test sees them.");
             foreach (Match call in WarningCall().Matches(code))
             {
                 // A literal code, so this test can see it; a computed one could slip past the catalogue.
@@ -38,10 +40,12 @@ public sealed partial class IntentionalDivergenceCatalogueTests(DatabaseFixture 
         Assert.All(catalogue, d => Assert.False(string.IsNullOrWhiteSpace(d.Value), $"{d.Key}: say where it was decided"));
 
         var messages = await File.ReadAllTextAsync(Path.Combine(root, WebMessages), TestContext.Current.CancellationToken);
-        foreach (var code in catalogue.Keys)
+        foreach (var key in catalogue.Keys.SelectMany(c => new[] { $"divergence:{c}", $"divergence:{c}.help" }).Concat(catalogue.Values.Distinct().Select(d => $"decision:{d}")))
         {
-            Assert.Equal(3, Regex.Count(messages, $"\"divergence:{Regex.Escape(code)}\":"));
-            Assert.Equal(3, Regex.Count(messages, $"\"divergence:{Regex.Escape(code)}.help\":"));
+            // Once per language, never empty (the text may continue on the next line after Prettier wraps it).
+            var translations = Regex.Matches(messages, $"\"{Regex.Escape(key)}\":\\s*\"(?<text>[^\"]*)\"");
+            Assert.True(translations.Count == 3, $"{key}: expected pt-BR, en and es in {WebMessages}, found {translations.Count}");
+            Assert.All(translations, t => Assert.False(string.IsNullOrWhiteSpace(t.Groups["text"].Value), $"{key} is empty"));
         }
     }
 
@@ -76,4 +80,8 @@ public sealed partial class IntentionalDivergenceCatalogueTests(DatabaseFixture 
     /// <summary><c>.Warning("code", …)</c> calls; the code group is missing when the first argument is not a literal.</summary>
     [GeneratedRegex("""\.Warning\(\s*(?:"(?<code>[^"]+)")?""")]
     private static partial Regex WarningCall();
+
+    /// <summary>Adding to <c>EntityReport.Warnings</c> directly, which would bypass the scan above.</summary>
+    [GeneratedRegex("""Warnings\.Add\(""")]
+    private static partial Regex WarningsAdd();
 }

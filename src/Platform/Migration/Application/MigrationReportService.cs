@@ -33,6 +33,32 @@ internal sealed class MigrationReportService(MigrationDbContext db, TimeProvider
             : null;
     }
 
+    /// <summary>
+    /// The legacy IDs of a run's rows left behind, as CSV for Excel (semicolons, BOM added by the endpoint): entity, problem
+    /// code, legacy ID. Codes and legacy IDs only (ADR-0025); up to the 1,000 per code the run keeps.
+    /// </summary>
+    public async Task<string?> ProblemsCsvAsync(Guid id, CancellationToken ct)
+    {
+        if (await db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is not { } run)
+        {
+            return null;
+        }
+
+        var csv = new System.Text.StringBuilder("entity;problem;legacy_id\r\n");
+        foreach (var (entity, summary) in Read(run.Summary).Entities)
+        {
+            foreach (var (code, ids) in summary.ProblemIds.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                foreach (var legacyId in ids)
+                {
+                    csv.Append(entity).Append(';').Append(code).Append(";\"").Append(legacyId.Replace("\"", "\"\"", StringComparison.Ordinal)).Append("\"\r\n");
+                }
+            }
+        }
+
+        return csv.ToString();
+    }
+
     public async Task<(AcceptOutcome Outcome, MigrationRunView? Run)> AcceptAsync(Guid id, AcceptReport request, string user, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
@@ -84,8 +110,9 @@ internal sealed class MigrationReportService(MigrationDbContext db, TimeProvider
     }
 
     /// <summary>
-    /// Why a run can't be signed, or null when it can. Only the latest finished Pre-load or Delta, with no row left behind,
-    /// and once: a Readiness Scan is a check before the Cutover, not the report of a migration.
+    /// Why a run can't be signed, or null when it can. Only the latest Pre-load or Delta, finished with no row left behind,
+    /// and once: a Readiness Scan is a check before the Cutover, not the report of a migration. A newer Pre-load or Delta
+    /// blocks it even while running or after it stopped part-way, because it has already rewritten data.
     /// </summary>
     internal static string? BlockedBy(MigrationRun run, IReadOnlyCollection<MigrationRun> runs, MigrationReportAcceptance? acceptance)
     {
@@ -110,7 +137,10 @@ internal sealed class MigrationReportService(MigrationDbContext db, TimeProvider
             return "not-ready";
         }
 
-        return runs.Any(r => Migrates(r) && r.FinishedAt is not null && r.StartedAt > run.StartedAt) ? "newer-run" : null;
+        var newer = runs.Where(r => Migrates(r) && r.Id != run.Id && r.StartedAt > run.StartedAt).ToList();
+        return newer.Any(r => r.FinishedAt is not null) ? "newer-run"
+            : newer.Count > 0 ? "run-in-progress"
+            : null;
     }
 
     private static MigrationRunView View(MigrationRun run, IReadOnlyCollection<MigrationRun> runs, MigrationReportAcceptance? acceptance)
@@ -121,7 +151,7 @@ internal sealed class MigrationReportService(MigrationDbContext db, TimeProvider
             run.Id, run.Kind, run.StartedAt, run.FinishedAt, run.Ready,
             summary.Entities.Where(e => e.Key != ArchiveEntity).Select(e => new EntityReconciliation(
                 e.Key, e.Value.Read, e.Value.Created, e.Value.Updated, e.Value.Merged, e.Value.Problems.Values.Sum(),
-                e.Value.Read == e.Value.Created + e.Value.Updated + e.Value.Merged + e.Value.Problems.Values.Sum(),
+                e.Value.RowForRow ? e.Value.Read == e.Value.Created + e.Value.Updated + e.Value.Merged + e.Value.Problems.Values.Sum() : null,
                 e.Value.Totals)).ToList(),
             summary.LegacyTables.Select(t => new TableReconciliation(
                 t.Key, t.Value.Rows, t.Value.Archived, t.Value.Updated, t.Value.Unchanged, t.Value.DeletedInSource,
@@ -168,7 +198,8 @@ public sealed record MigrationRunListItem(Guid Id, string Kind, DateTimeOffset S
 
 /// <summary>
 /// One run as the report shows it. <paramref name="AcceptBlockedBy"/> says why it can't be signed (<c>already-accepted</c>,
-/// <c>readiness-scan</c>, <c>not-a-migration</c>, <c>unfinished</c>, <c>not-ready</c>, <c>newer-run</c>), or is null.
+/// <c>readiness-scan</c>, <c>not-a-migration</c>, <c>unfinished</c>, <c>not-ready</c>, <c>newer-run</c>,
+/// <c>run-in-progress</c>), or is null.
 /// </summary>
 public sealed record MigrationRunView(
     Guid Id, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, bool? Ready,
@@ -180,9 +211,12 @@ public sealed record MigrationRunView(
     AcceptanceView? Acceptance,
     string? AcceptBlockedBy);
 
-/// <summary>Rows read = created + updated + merged + not migrated (rows with a problem); <paramref name="Balanced"/> when they add up.</summary>
+/// <summary>
+/// Rows read = created + updated + merged + not migrated (rows with a problem); <paramref name="Balanced"/> when they add up,
+/// null for records rebuilt from the legacy rows rather than one per row (see <c>EntityReport.RowForRow</c>).
+/// </summary>
 public sealed record EntityReconciliation(
-    string Entity, long Read, long Created, long Updated, long Merged, long NotMigrated, bool Balanced, IReadOnlyDictionary<string, long> Totals);
+    string Entity, long Read, long Created, long Updated, long Merged, long NotMigrated, bool? Balanced, IReadOnlyDictionary<string, long> Totals);
 
 /// <summary>Rows read = archived + updated + unchanged. <paramref name="Balanced"/> is null for a Readiness Scan, which copies nothing.</summary>
 public sealed record TableReconciliation(

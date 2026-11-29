@@ -68,6 +68,9 @@ public sealed record EntitySummary
     public long Updated { get; init; }
     public long Merged { get; init; }
 
+    /// <summary>False when the new records are rebuilt from the legacy rows, not one per row: no row-for-row check.</summary>
+    public bool RowForRow { get; init; } = true;
+
     /// <summary>Rows left behind, by problem code.</summary>
     public Dictionary<string, long> Problems { get; init; } = [];
 

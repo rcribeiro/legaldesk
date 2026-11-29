@@ -7,7 +7,7 @@ Quando o escritório migra do sistema anterior para o LegalDesk, a equipe de mig
 - **Situação:** se a execução terminou e se algum registro ficou para trás. Registros que ficaram para trás **bloqueiam a virada**.
 - **Conferência de registros:** para pessoas, clientes e casos, quantos registros foram lidos no sistema anterior e quantos foram criados, atualizados, unificados (cadastros que o escritório já uniu a outro) ou não migrados. A soma sempre tem de fechar; a coluna **Confere** mostra isso. Abaixo, os totais no novo sistema (em andamento, encerrados, confidenciais…).
 - **Tabelas do sistema anterior:** cada linha das tabelas que o LegalDesk assume é guardada no **arquivo do sistema anterior**, com todas as colunas. Clique em **Mostrar tabelas** para ver, por tabela, as linhas lidas e guardadas e quais colunas já são usadas pelo novo sistema.
-- **Registros que ficaram para trás:** o motivo e os códigos no sistema anterior, para corrigir lá antes da próxima execução.
+- **Registros que ficaram para trás:** o motivo e os códigos no sistema anterior, para corrigir lá antes da próxima execução. A tela mostra os 20 primeiros de cada motivo; **Baixar lista completa** traz todos numa planilha.
 - **Pendências de cadastro:** por tipo, quantas surgiram na execução e quantas continuam em aberto agora. **Ver pendências** abre a lista já filtrada. O escritório decide se corrige antes ou depois da virada.
 - **Divergências intencionais:** as diferenças aprovadas entre o sistema anterior e o LegalDesk que afetaram os seus dados, com a explicação e onde foi decidida.
 - **Execuções:** o histórico de todas as execuções. Clique em **Ver** para abrir uma anterior.

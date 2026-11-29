@@ -20,7 +20,8 @@ export type EntityReconciliation = {
   updated: number;
   merged: number;
   notMigrated: number;
-  balanced: boolean;
+  /** Null for records rebuilt from the legacy rows rather than one per row (a Professional's periods). */
+  balanced: boolean | null;
   totals: Record<string, number>;
 };
 
@@ -71,15 +72,27 @@ export function byEntity<T extends { entity: string }>(rows: readonly T[]): T[] 
   return [...rows].sort((a, b) => rank(a.entity) - rank(b.entity) || a.entity.localeCompare(b.entity));
 }
 
-/** What the header says: still running (or stopped), ready, or with rows left behind that block the Cutover. */
-export function runStatus(run: Pick<Run, "finishedAt" | "ready">): "unfinished" | "ready" | "blocked" {
+/**
+ * What the header says: still running (or stopped), ready, with rows left behind that block the Cutover, or, for runs
+ * recorded before this report (kind `archive`, ready unknown), archive counts only.
+ */
+export function runStatus(
+  run: Pick<Run, "kind" | "finishedAt" | "ready">,
+): "unfinished" | "ready" | "blocked" | "archive-only" {
   if (!run.finishedAt) return "unfinished";
+  if (run.kind === "archive" || run.ready === null) return "archive-only";
   return run.ready ? "ready" : "blocked";
+}
+
+/** The badge colour of a status: blocking problems are danger, archive-only runs neutral. */
+export function statusTone(status: ReturnType<typeof runStatus>): "success" | "danger" | "warning" | "neutral" {
+  return { ready: "success", blocked: "danger", unfinished: "warning", "archive-only": "neutral" }[status] as
+    "success" | "danger" | "warning" | "neutral";
 }
 
 /** Every entity's rows add up, and every legacy table's archive matches the rows read (when the run archives). */
 export function reconciled(run: Pick<Run, "reconciliation" | "legacyTables">): boolean {
-  return run.reconciliation.every((r) => r.balanced) && run.legacyTables.every((t) => t.balanced !== false);
+  return run.reconciliation.every((r) => r.balanced !== false) && run.legacyTables.every((t) => t.balanced !== false);
 }
 
 /** The sum of each column, for the reconciliation's total line. */

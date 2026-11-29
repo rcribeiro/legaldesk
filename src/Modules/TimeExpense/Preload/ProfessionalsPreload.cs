@@ -50,6 +50,12 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
         "RCR.ADVOGADO", "SSJR.CAD_ADVOGADO_HIST", "RCR.CATADVG", "RCR.ADVGCONTACORRENTE", "SSJR.CAD_IDIOMA_CATADVG",
     ];
 
+    /// <summary>The Intentional Divergences of this mapping (docs/specs/migration-professionals.md), explained in the Migration Report.</summary>
+    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
+    [
+        new("initials-taken", "spec:professionals"), // initials already taken get a ~2 suffix: initials are unique
+    ];
+
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -116,7 +122,9 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
             FROM {s}.cad_resumohistorico h
             ORDER BY h.id_profissional, h.ano_mes_inicial, h.ano_mes_final, h.id_resumohistorico
             """, ct)).GroupBy(h => h.Text("ID_PROFISSIONAL")!).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
-        context.Report.For("professional-period").AddRead(history.Values.Sum(h => h.Count));
+        var periodReport = context.Report.For("professional-period");
+        periodReport.RowForRow = false; // periods are rebuilt from the monthly history, not one per legacy row
+        periodReport.AddRead(history.Values.Sum(h => h.Count));
 
         var personIds = await persons.FindByLegacyIdsAsync(LegalLegacySources.Person, rows.Select(r => r.Text("ID_PESSOA")).OfType<string>().ToList(), ct);
         var existing = await db.Professionals.Where(p => p.LegacySource == ProfessionalSource).ToDictionaryAsync(p => p.LegacyId!, ct);

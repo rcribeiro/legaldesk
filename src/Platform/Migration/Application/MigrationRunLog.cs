@@ -44,6 +44,7 @@ internal sealed class MigrationRunLog(MigrationDbContext db, TimeProvider clock)
             Created = e.Value.Created,
             Updated = e.Value.Updated,
             Merged = e.Value.Merged,
+            RowForRow = e.Value.RowForRow,
             Problems = ByCode(e.Value.Problems),
             ProblemIds = e.Value.Problems.GroupBy(p => p.Code, StringComparer.Ordinal).ToDictionary(
                 g => g.Key,

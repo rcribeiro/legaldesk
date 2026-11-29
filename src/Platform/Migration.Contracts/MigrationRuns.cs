@@ -2,9 +2,9 @@ namespace LegalDesk.Platform.Migration.Contracts;
 
 /// <summary>
 /// An Intentional Divergence (glossary): a difference from the Legacy Solution's behaviour that a step reports as a warning
-/// <paramref name="Code"/>. <paramref name="DecidedIn"/> names the record of the decision (an ADR or the Mapping Spec), shown
-/// in the Migration Report. Its explanation, in pt-BR, en and es, lives with the report screen
-/// (<c>web/src/features/migration-report/messages.ts</c>).
+/// <paramref name="Code"/>. <paramref name="DecidedIn"/> is a code for the record of the decision, e.g. <c>adr-0030</c> or
+/// <c>spec:clients-matters</c> (the Mapping Spec). The explanation and the decision's name, in pt-BR, en and es, live with
+/// the report screen (<c>web/src/features/migration-report/messages.ts</c>, keys <c>divergence:*</c> and <c>decision:*</c>).
 /// </summary>
 public sealed record IntentionalDivergence(string Code, string DecidedIn);
 

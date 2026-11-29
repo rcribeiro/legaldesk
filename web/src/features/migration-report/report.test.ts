@@ -10,6 +10,7 @@ import {
   reconciled,
   reconciliationTotal,
   runStatus,
+  statusTone,
   type EntityReconciliation,
   type TableReconciliation,
 } from "./report.ts";
@@ -50,10 +51,15 @@ test("entities read as a firm does: Persons, Clients, Matters, then the rest by 
   );
 });
 
-test("a run is unfinished, ready or blocked", () => {
-  assert.equal(runStatus({ finishedAt: null, ready: null }), "unfinished");
-  assert.equal(runStatus({ finishedAt: "2026-11-29T03:00:00Z", ready: true }), "ready");
-  assert.equal(runStatus({ finishedAt: "2026-11-29T03:00:00Z", ready: false }), "blocked");
+test("a run is unfinished, ready, blocked or archive-only", () => {
+  const at = "2026-11-29T03:00:00Z";
+  assert.equal(runStatus({ kind: "pre-load", finishedAt: null, ready: null }), "unfinished");
+  assert.equal(runStatus({ kind: "pre-load", finishedAt: at, ready: true }), "ready");
+  assert.equal(runStatus({ kind: "pre-load", finishedAt: at, ready: false }), "blocked");
+  // Recorded before the report existed: nothing says rows were left behind, so not a red "blocked".
+  assert.equal(runStatus({ kind: "archive", finishedAt: at, ready: null }), "archive-only");
+  assert.equal(statusTone("archive-only"), "neutral");
+  assert.equal(statusTone("blocked"), "danger");
 });
 
 test("the reconciliation holds when every entity and every archived table adds up", () => {
@@ -62,6 +68,10 @@ test("the reconciliation holds when every entity and every archived table adds u
     true,
   );
   assert.equal(reconciled({ reconciliation: [row("client", 3, 1, 1)], legacyTables: [] }), false);
+  assert.equal(
+    reconciled({ reconciliation: [{ ...row("professional-period", 8, 5), balanced: null }], legacyTables: [] }),
+    true,
+  );
   assert.equal(reconciled({ reconciliation: [], legacyTables: [table(false)] }), false);
 });
 

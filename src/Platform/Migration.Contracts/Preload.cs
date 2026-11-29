@@ -153,6 +153,13 @@ public sealed class EntityReport
     /// </summary>
     public long Merged => _merged;
 
+    /// <summary>
+    /// False when the new records are rebuilt from the legacy rows rather than written one per row (e.g. a Professional's
+    /// periods, rebuilt from its monthly history): the Migration Report then shows the counts without the row-for-row check.
+    /// The legacy rows themselves are still accounted for in the Legacy Archive.
+    /// </summary>
+    public bool RowForRow { get; set; } = true;
+
     /// <summary>Rows not migrated, as (problem code, legacy ID). They block the Cutover: fix them in the source first.</summary>
     public ConcurrentBag<Finding> Problems { get; } = [];
 
