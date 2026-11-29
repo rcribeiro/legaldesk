@@ -5,6 +5,7 @@ using LegalDesk.Modules.ReceivablesPayables;
 using LegalDesk.Modules.TimeExpense;
 using LegalDesk.Platform.Audit;
 using LegalDesk.Platform.Automation;
+using LegalDesk.Platform.Calendar;
 using LegalDesk.Platform.Configuration;
 using LegalDesk.Platform.Dashboard;
 using LegalDesk.Platform.DataIssues;
@@ -37,6 +38,7 @@ public static class ModuleRegistration
             .AddMigrationModule()
             .AddDataIssuesModule()
             .AddLocalitiesModule()
+            .AddCalendarModule()
             .AddLegalModule()
             .AddTimeExpenseModule()
             .AddBillingModule()
@@ -53,6 +55,7 @@ public static class ModuleRegistration
             .MapMigrationReportEndpoints()
             .MapDataIssueEndpoints()
             .MapLocalityEndpoints()
+            .MapCalendarEndpoints()
             .MapLegalEndpoints()
             .MapTimeExpenseEndpoints()
             .MapBillingEndpoints()

@@ -138,6 +138,7 @@ None on the rules above: each comes from the LegalDesk 12 code cited in the rese
 ## Implementation plan (PR-sized, in order)
 
 1. **Business-day calendar**: Tenant holiday list (later the office holidays of the Court Holiday Calendar) and `IBusinessDays` with tests. *(feature)*
+   Built as the Calendar module (`src/Platform/Calendar`): Firm Holidays (dated or every year) kept on Administração › Feriados do escritório by `configuration.manage`, `IBusinessDays` (`Calendar.Contracts`) returning a pure `BusinessCalendar` (business days and the time zone), and `GET /api/business-days` for screens. One calendar per Tenant until offices exist.
 2. **Cut-off setting and enforcement**: setting API and admin screen, `CutoffRules` (pure, every example above as a unit test), checks in Time Entry save/delete, status endpoint and Timesheet banner, Feature Guide. *(feature)*
 3. **Time Approval**: fields, history, rejection reasons, approve/reject/undo/resubmit, Grace Window, review screen. Needs Work Groups (work-groups plan step 2) for who approves; until then `approve-any` only. *(feature)*
 4. **Unlocks and Reclassification Windows**: entities, screens, enforcement, audit of exemptions. *(feature)*

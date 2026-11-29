@@ -1,0 +1,47 @@
+import { expect, test } from "@playwright/test";
+
+import { signIn } from "./sign-in";
+
+// Firm Holidays (ADR-0042) on the shared demo Tenant: a one-time holiday in a far year, so no other spec's business days change.
+test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const year = 2090 + (Date.now() % 9);
+  const name = `Feriado E2E ${Date.now() % 100_000_000}`;
+
+  await page.getByRole("link", { name: "Feriados do escritório", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Feriados do escritório" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Novo feriado" }).first().click();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Preenchimento obrigatório.").first()).toBeVisible();
+
+  await page.getByLabel("Data", { exact: true }).fill(`${year}-03-15`);
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill(name);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("status")).toContainText("Feriado salvo.");
+  await expect(page.getByRole("heading", { name: `Ano ${year}` })).toBeVisible();
+  const row = page.getByRole("row", { name: new RegExp(name) });
+  await expect(row).toContainText(`15/03/${year}`);
+  await expect(row).toContainText("Só nesta data");
+
+  // The same day again is refused.
+  await page.getByRole("button", { name: "Novo feriado" }).first().click();
+  await page.getByLabel("Data", { exact: true }).fill(`${year}-03-15`);
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`${name} bis`);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Já existe um feriado neste dia.")).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Editar" }).click();
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`${name} alterado`);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("status")).toContainText("Feriado salvo.");
+
+  const edited = page.getByRole("row", { name: new RegExp(`${name} alterado`) });
+  await edited.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Excluir" }).click();
+  await page.getByRole("group", { name: "Excluir" }).getByRole("button", { name: "Excluir" }).click();
+  await expect(page.getByRole("status")).toContainText("Feriado excluído.");
+  await expect(edited).toHaveCount(0);
+});

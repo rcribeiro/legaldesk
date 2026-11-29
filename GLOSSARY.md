@@ -362,6 +362,14 @@ _Avoid_: Internal client (unqualified), CLIENTE_TEMPOCOMP, CLITSLANCFUT
 The **Matter** of the **Complementary Time Client** where vacation time is recorded, a **Tenant Setting** (LegalDesk 12 `CASO_FERIAS`).
 _Avoid_: CASO_FERIAS, holiday matter
 
+**Firm Holiday** (pt-BR: Feriado do escritório; es: Feriado del estudio):
+A day the **Tenant**'s firm doesn't work, on one date or on the same day and month every year, kept by its administrators (LegalDesk 12 `CAD_FERIADO`). Until offices exist, it is the whole Tenant's. Part of the **Court Holiday Calendar**.
+_Avoid_: Feriado (unqualified), holiday table, office closure
+
+**Business Day** (pt-BR: Dia útil; es: Día hábil):
+Monday to Friday, except **Firm Holidays**. The **Cut-off**'s tolerance and rolling close count business days; so will the **Hours Target** (ADR-0042).
+_Avoid_: Working day (in code), weekday (includes holidays), dia útil forense (counted on the Court Holiday Calendar)
+
 **Cut-off** (pt-BR: Corte de timesheet; es: Cierre de horas):
 The **Tenant Setting** that closes past days for recording: monthly, semi-monthly, from a day of the month, weekly or rolling business days, each with a tolerance. A **Time Entry** dated in a closed period can't be created, changed or deleted, except through a **Cut-off Unlock**, a **Reclassification Window**, the **Grace Window** or a **Permission** (ADR-0042).
 _Avoid_: Período de corte (in code), lock date, closing (unqualified: a Matter is closed), fechamento
