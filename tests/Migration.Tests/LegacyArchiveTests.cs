@@ -124,6 +124,7 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         Assert.Contains(older, t => t.FullName == "LDESK.CAD_CLIENTE");
         Assert.Contains(older, t => t.FullName == "SSJR.FAT_PARAMETRO");
         Assert.DoesNotContain(older, t => OracleLegacySource.OracleSchemas.Contains(t.Schema));
+        Assert.DoesNotContain(modern, t => OracleLegacySource.SampleSchemas.Contains(t.Schema));
         Assert.Subset(older.Select(t => t.FullName).ToHashSet(), modern.Select(t => t.FullName).ToHashSet()); // nothing the 12c+ path finds is missed
     }
 
