@@ -27,8 +27,10 @@ Abbreviations for citations:
 | name | Nome | Name | Nombre | text ≤ 100 | yes | |
 | description | Descrição | Description | Descripción | text ≤ 1,000 | no | e.g. "UTBMS Litigation (ABA 1997) + LOC Activity 2013, client subset" |
 | active | Ativo | Active | Activo | yes/no | default yes | An inactive set can't be chosen for a Profile; Profiles using it keep working |
+| source, version, notice | Origem, versão, aviso de direitos | Source, version, copyright notice | Origen, versión, aviso de derechos | text | for activated seed sets | Copied from the seed set, read-only, shown on the list, the set screen and every CSV export |
 
 **Operations:**
+- **activate an official set**: choose one of the shipped UTBMS seed sets (ADR-0037 §1), which is copied into the Tenant's Code Sets with its source, version and copyright notice. Activating it again, or a newer version, makes another set, so an activated copy never changes under the Tenant;
 - create;
 - edit;
 - deactivate and reactivate;
@@ -195,18 +197,19 @@ SISJURI's `EBILL_CATEG`/`EBILL_TPCATEG_RELAC` and `EBILL_CODESCRITORIO` are mapp
 ## Building the lines (from an issued Invoice)
 
 - **One line per billed Time Entry** (type `F`):
-  - units = hours (DE question 2);
+  - units = the entry's minutes as Decimal Hours (ADR-0044 §3: 2 decimals, halves away from zero);
   - unit cost = the undiscounted rate;
-  - adjustment = the line's discount or premium;
-  - total from the Invoice;
+  - base amount = units × rate, **derived** (ADR-0038 §8);
+  - adjustment = the line's discount or premium (default per line, ADR-0038 §9), plus any sub-cent remainder;
+  - total = base amount + adjustment, from the Invoice;
   - codes copied from the entry;
   - TIMEKEEPER_ID = the billed-as Professional's initials;
   - TIMEKEEPER_NAME = "Last, First" from the Person's name, split at the last space unless the Professional has e-billing name overrides;
   - classification = the mapping of the Category of the **Professional Period of the entry's month** (ADR-0033).
 - **One line per expense** (type `E`), with the expense code.
-- Invoice-level discounts become **either** line adjustments **or** `IF`/`IE` lines (DE question 1).
+- Discounts become line adjustments by default, or `IF`/`IE` lines when the vendor or Profile asks (ADR-0038 §9; worked example below).
 - LINE_ITEM_NUMBER is the line's position in the Invoice (1, 2, 3…): our ids are 36 characters, and LEDES allows 20.
-- Number format: invariant, `.` decimal separator, no thousands separator. Money has 2 decimals. Units have up to 4 decimals with no trailing zeros. Dates are `YYYYMMDD` (XML: as its schema says).
+- Number format: invariant, `.` decimal separator, no thousands separator. Money has 2 decimals (4 only for a sub-cent adjustment). Fee units have 2 decimals; expense units are a count. Dates are `YYYYMMDD` (XML: as its schema says).
 
 ## Pre-export checks (each with the line and a code)
 
@@ -232,8 +235,8 @@ Windows-1252, CRLF:
 ```
 LEDES1998B[]
 INVOICE_DATE|INVOICE_NUMBER|CLIENT_ID|LAW_FIRM_MATTER_ID|INVOICE_TOTAL|BILLING_START_DATE|BILLING_END_DATE|INVOICE_DESCRIPTION|LINE_ITEM_NUMBER|EXP/FEE/INV_ADJ_TYPE|LINE_ITEM_NUMBER_OF_UNITS|LINE_ITEM_ADJUSTMENT_AMOUNT|LINE_ITEM_TOTAL|LINE_ITEM_DATE|LINE_ITEM_TASK_CODE|LINE_ITEM_EXPENSE_CODE|LINE_ITEM_ACTIVITY_CODE|TIMEKEEPER_ID|LINE_ITEM_DESCRIPTION|LAW_FIRM_ID|LINE_ITEM_UNIT_COST|TIMEKEEPER_NAME|TIMEKEEPER_CLASSIFICATION|CLIENT_MATTER_ID[]
-20270205|2027-0001|C0042|0042-001|1135.50|20270101|20270131|Honorários de janeiro de 2027|1|F|1.5|0.00|600.00|20270112|T110||A102|BF|Pesquisa de jurisprudência|11222333000181|400.00|Fictício, Bruno|ASSOC|LIT-778[]
-20270205|2027-0001|C0042|0042-001|1135.50|20270101|20270131|Honorários de janeiro de 2027|2|F|0.5|0.00|450.00|20270113|T120||A106|CF|Reunião com o cliente / estratégia|11222333000181|900.00|Fictícia, Carla|PARTNR|LIT-778[]
+20270205|2027-0001|C0042|0042-001|1135.50|20270101|20270131|Honorários de janeiro de 2027|1|F|1.50|0.00|600.00|20270112|T110||A102|BF|Pesquisa de jurisprudência|11222333000181|400.00|Fictício, Bruno|ASSOC|LIT-778[]
+20270205|2027-0001|C0042|0042-001|1135.50|20270101|20270131|Honorários de janeiro de 2027|2|F|0.50|0.00|450.00|20270113|T120||A106|CF|Reunião com o cliente / estratégia|11222333000181|900.00|Fictícia, Carla|PARTNR|LIT-778[]
 20270205|2027-0001|C0042|0042-001|1135.50|20270101|20270131|Honorários de janeiro de 2027|3|E|1|0.00|85.50|20270114||E112|||Custas judiciais|11222333000181|85.50|||LIT-778[]
 ```
 
@@ -260,6 +263,109 @@ With vendor setting "former classification codes", ASSOC is written as `AS` and 
 
 The full golden XML file is written with the writer's PR.
 
+## Units when the Billing Increment doesn't divide an hour evenly (decided, ADR-0038 §8)
+
+Rate 400.00 per hour, Billing Increment 10 minutes. Units are Decimal Hours, and the amount is units × rate:
+
+| Minutes | Units (h) | units × rate (the line amount) | minutes ÷ 60 × rate (not used) |
+|---|---|---|---|
+| 10 | 0.17 | 68.00 | 66.67 |
+| 20 | 0.33 | 132.00 | 133.33 |
+| 30 | 0.50 | 200.00 | 200.00 |
+| 70 | 1.17 | 468.00 | 466.67 |
+
+The file always satisfies `UNIT_COST × UNITS + ADJUSTMENT = TOTAL` exactly. With a rate of 412.55, 10 minutes is 0.17 × 412.55 = 70.1335. The line amount is 70.13 and the adjustment −0.0035. With a 6-minute increment, the two columns always agree.
+
+## Discounts on e-billing lines (worked example)
+
+A "discount spread" answers one question: when a Matter or Billing Arrangement gives a discount, where does it appear in the LEDES file? There are two ways, both in the LEDES standard. The rates and units below are synthetic.
+
+**Case 1: three fee lines (R$1,000.00, R$600.00, R$400.00) and a 10% discount (R$200.00).**
+
+*Per line (default):* each line carries its share in `LINE_ITEM_ADJUSTMENT_AMOUNT`.
+
+| Line | Type | Units | Unit cost | Adjustment | Total |
+|---|---|---|---|---|---|
+| 1 | F | 2.50 | 400.00 | −100.00 | 900.00 |
+| 2 | F | 1.50 | 400.00 | −60.00 | 540.00 |
+| 3 | F | 1.00 | 400.00 | −40.00 | 360.00 |
+| | | | | **Invoice total** | **1,800.00** |
+
+*Invoice-level line:* fee lines stay at full value, and one `IF` line carries the discount.
+
+| Line | Type | Units | Unit cost | Adjustment | Total |
+|---|---|---|---|---|---|
+| 1 | F | 2.50 | 400.00 | 0.00 | 1,000.00 |
+| 2 | F | 1.50 | 400.00 | 0.00 | 600.00 |
+| 3 | F | 1.00 | 400.00 | 0.00 | 400.00 |
+| 4 | IF | 1 | | −200.00 | −200.00 |
+| | | | | **Invoice total** | **1,800.00** |
+
+**Case 2: a R$100.00 discount over three lines of R$333.33, R$333.33 and R$333.34 (R$1,000.00).**
+
+*Per line:* each share is 10% (33.333…), rounded to cents: 33.33 + 33.33 + 33.33 = 99.99. The remaining R$0.01 must go somewhere. SISJURI v11 gives it to the **largest line** (here line 3); a tie goes to the first line. So the shares are −33.33, −33.33 and −33.34, and every line totals 300.00 (invoice 900.00). SISJURI rounds each net line value and puts the residue on the largest line (`SJ-SQL:8863-8905`), which gives the same result here.
+
+*Invoice-level line:* lines of 333.33, 333.33 and 333.34, plus one `IF` line of −100.00. There is no rounding at all.
+
+**Vendor findings:**
+- **Per-line adjustments** are in every format's specification. Legal Tracker sends discounts there ("Discounts belong in LINE_ITEM_ADJUSTMENT_AMOUNT", posting error 022) and checks each line's arithmetic (error 006). No vendor found rejects them.
+- **`IF`/`IE` lines** are also standard:
+  - Legal Tracker's guidance recommends them for discounts, caps and credits, keeping fee lines "for the gross amount" (https://www.thomsonreuters.com/en-us/help/legal-tracker/law-firm/invoices/include-deductions-credits-in-invoices).
+  - Collaborati accepts several, negative, with units 1 (https://success.mitratech.com/Collaborati/User_Guides/Invoices/Upload_a_LEDES_File/20_Adjustment_or_Credit_in_a_LEDES_1998B_File%2F%2F_Invoice_Level_Discount).
+  - Mitratech eCounsel **rejects more than one** invoice-level fee discount line and requires units 1 and a negative total.
+  - Mitratech TeamConnect **rejects a positive** `IF`/`IE` line ("Net Invoice Total is greater than Original Invoice Total").
+  - Both Legal Tracker and Mitratech reject a credit entered as a positive number.
+
+**Recommendation:**
+- Per line by default: every vendor accepts it, and the client sees net values per timekeeper and task.
+- A vendor or Profile setting switches to a single negative `IF`/`IE` line per kind, for Legal Tracker clients who follow its guidance and for clients whose billing guidelines ask for it.
+- Still for the Domain Expert (question 1): how the residue is chosen when lines are in different currencies, and how carried balances appear.
+
+## Brazilian taxes in LEDES (research and recommendation, pending owner and Domain Expert)
+
+No public source was found on how Brazilian firms fill LEDES tax fields. The recommendation below follows from the standard's semantics and from the tax law already compiled in `docs/rules/brazilian-tax-legislation.md`.
+
+- **What LEDES tax fields are for.** They carry a tax **added** to the line, like VAT or GST: in 98BI, LINE_ITEM_TOTAL includes LINE_ITEM_TAX_TOTAL; XML 2.x has `tax` segments. XML 2.2 adds `withholding_tax` taxes that **decrease** the total ("Withholding Tax is always a negative number", 2.2.2 math statement).
+- **Brazilian taxes on legal fees, until 2026:**
+  - ISS (LC 116 item 17.14) and PIS/COFINS are levied on the service price and **included in it**, not added on top;
+  - IRRF 1.5% (RIR/2018 art. 714) and CSRF 4.65% (Lei 10.833 arts. 30–31; CSLL 1% only from 2027, LC 214 art. 509) are **withheld by a Brazilian PJ payer** from what it pays;
+  - ISS may be withheld where the municipality requires it (LC 116 art. 6).
+- **Foreign Client (export of services).** No ISS (LC 116 art. 2 I), no COFINS/PIS with foreign-currency inflow (Lei 10.833 art. 6 II; the PIS counterpart, Lei 10.637 art. 5 II, not re-verified), IBS/CBS immune (LC 214 art. 80), and no Brazilian withholding. The file carries **no Brazilian tax**, and INVOICE_TOTAL = INVOICE_NET_TOTAL = the fee amount. The exception is services whose result is verified in Brazil (LC 116 art. 2, sole paragraph).
+- **Brazilian Client (e.g. a multinational's Brazilian subsidiary on Legal Tracker).**
+  - **Recommended default:** the file shows the **gross** invoice amount, the same as the NFS-e's service value, with **no tax lines**. Embedded taxes are not add-on taxes, and the withholdings are the payer's to compute and are shown on the NFS-e.
+  - **Option for XML 2.2 clients that want net:** IRRF and CSRF as `tax` segments with `withholding_tax`, `increase_decrease = Decrease`, so `inv_total_net_due` = gross − withholdings.
+  - **Option for 98BI clients that want the withholding in the file:** Mitratech's workaround is a separate expense line (expense code E124) for the withholding (https://success.mitratech.com/Corridor/Corridor_Solutions/Corridor_-_Miscellaneous/Corridor_-_Submit_Multiple_Types_of_Taxes_on_LEDES_1998BI_(ex._VAT_and_Withholding)). Use it only if a client asks.
+- **From 2027, IBS and CBS** (LC 214) are charged on top of the price and are VAT-like. On a domestic invoice they would be LEDES add-on taxes: 98BI LINE_ITEM_TAX_TYPE `CBS`/`IBS` with rate and amount; XML `tax` segments. The test year 2026 only shows them on the document (LC 214 art. 348).
+- **Needs confirmation** (Domain Expert, against the Regulation Reference):
+  - the default above;
+  - whether INVOICE_REPORTED_TAX_TOTAL / INVOICE_TAX_CURRENCY should carry BRL figures for foreign-currency invoices;
+  - the IBS/CBS treatment.
+
+## Fixed fees and success fees in LEDES (research and recommendation)
+
+- **The standard** has no fee-arrangement field in 1998B/BI. Its own 1998B sample bills a "Monthly Retainer Fee" as a **positive `IF` line** (amount 1250, no timekeeper, no codes). XML has `charge_type = "F"` (fixed charge) on `fee`, `matter_billing_type`, and the classification `FLTFEE` ("only to be used if specified by the 3rd party ebilling vendor"). UTBMS has **no success-fee code**.
+- **Vendors:**
+  - **Brightflag:** a fixed-fee invoice is one `IF` line, units 1, unit cost = the fixed amount, described as a fixed fee (https://vendorhelp.brightflag.com/hc/en-us/articles/20540451339677-How-to-Submit-a-Fixed-Fee-LEDES-Invoice).
+  - **Legal Tracker:** fee lines at standard hourly value, then an `IF` adjustment down to the fixed or capped amount; "the LEDES specification does not provide detailed instructions".
+  - **Collaborati/Corridor:** three methods, chosen by the client:
+    - a flat-fee timekeeper ID (e.g. `FF`);
+    - itemised time plus an adjustment line down to the fee;
+    - one line of an existing timekeeper with an adjustment (e.g. 11 × 350.00 − 50.00 = 3,800.00).
+    - "Some clients will reject the invoice if no Timekeeper ID is included" (https://success.mitratech.com/Corridor/Corridor_Solutions/Corridor_-_Invoices_and_Invoice_Rejection/Corridor_-_How_to_Prepare_Fixed_Fee_Invoices%2F%2FFlat_Fees).
+  - **Mitratech TeamConnect** rejects positive `IF` lines, so the Brightflag shape fails there.
+  - **CounselLink:** flat-fee and staged matters are billed against the fee "stage" configured in CounselLink.
+  - No vendor documents success fees.
+- **Recommended default:**
+  - A **fixed fee** (or instalment) is one `F` line, as in Collaborati's methods:
+    - units 1.00, unit cost = the amount;
+    - timekeeper = the Arrangement's billing partner, with their Timekeeper Classification;
+    - task code = the Profile's "fixed-fee task code" if set, else empty, and activity empty;
+    - description "Honorários fixos – <period>" in the invoice language.
+  - XML writes `charge_type = "F"`. Hourly detail, when the Arrangement bills it alongside, is listed at its value with an `IF` adjustment to the fixed amount (Legal Tracker's method).
+  - A **success fee** is the same `F` shape, with the description naming the event and the Matter, and the Profile's "success-fee task code" if the client assigned one (clients often create a custom code).
+- **Options** (Profile or vendor setting): positive `IF` line (Brightflag, the LOC sample), a flat-fee timekeeper ID (`FF`, classification `FLTFEE`), or itemised time plus a negative `IF` adjustment.
+- **Needs confirmation** (Domain Expert question 4, now with these options).
+
 # Implementation plan (PR-sized)
 
 Each PR carries:
@@ -271,7 +377,7 @@ Each PR carries:
 | # | PR | Module | Depends on | Notes |
 |---|---|---|---|---|
 | 1 | This PR: research, ADR-0037/0038, glossary, this Spec | docs | — | `internal` |
-| 2 | Code Sets and Codes: tables, `/api/ebilling/code-sets` (CRUD, copy, CSV import with preview, export), Tenant Admin screen "E-billing › Conjuntos de códigos" | TimeExpense | 1 | No UTBMS content shipped |
+| 2 | Code Sets and Codes: tables, `/api/ebilling/code-sets` (CRUD, copy, CSV import with preview, export), **official UTBMS seed sets** (dated files with source, version and copyright notice; activate), Tenant Admin screen "E-billing › Conjuntos de códigos" | TimeExpense | 1 | Seed: ABA Litigation 1997, LOC Revised Activity 2013, LOC Revised Expense 2013 Rev 1, ABA Expense, ABA Counseling, ABA Project, ABA Bankruptcy, LOC Patent 2009, LOC Trademark 2009, LOC eDiscovery; more on demand |
 | 3 | E-billing Profiles: Client Profile + the Matter's client matter ID (cross-module FKs to `client`, `matter`, `ebilling_code_set`), effective-Profile resolver in `Billing.Contracts` (`IEbillingProfiles`), Client and Matter screen sections, Matters chip filter | Billing, web | 2 | Vendor and format fields as enums now; the catalogue arrives in PR 8 |
 | 3b | Billing Arrangement override of the invoice-level fields, and the Payor's PO number | Billing, web | 3; Billing Arrangements slice (ADR-0045) | Chain becomes arrangement → Client |
 | 4 | Mappings: Activity Type → codes; Category → Timekeeper Classification (2014 list as reference data); history | TimeExpense | 2 | |
@@ -287,7 +393,7 @@ Each PR carries:
 
 Each one was researched first.
 
-1. **How are invoice-level discounts and rounding spread over e-billing lines?**
+1. **How are invoice-level discounts and rounding spread over e-billing lines?** See the worked example in "Discounts on e-billing lines". The product owner leans to per-line as the default.
    - *Checked:* `SJ-SQL:8794-8968` (`SSJR.EBILL_PD_VALORES_MINUTA`, run when a draft is generated, `SJ-SQL:20100-20101`) and `SJ-SQL:8970-9135` (`EBILL_PD_VALORES_FATURA`, run on issue, `SJ-SQL:19215-19216`, "ajusta os lançamentos para a exportação do e-Billing"). Per Matter of the invoice, for **time**:
      - Target `saldo = valor_h − desconto + saldofatproxfat − fatsaldoant`, where `desconto` is "o limite do caso". The second discount `desconto2` is commented out (:8863, :9033).
      - Each billable time line is converted into the invoice currency with the invoice's stored index. It loses `desconto × (converted line / valor_h)` and is rounded to 2 decimals (:8872-8885). Only entries whose activity is billable are included (`atividade.cobravel='S'`, :8815).
@@ -306,13 +412,8 @@ Each one was researched first.
      - (a) Keep SISJURI's pro-rata discount and residue to the largest line, or send discounts and balances as `IF`/`IE` lines with each line at its own value?
      - (b) If kept, choose the largest line after conversion?
      - (c) How should carried balances (`saldofatproxfat`, `fatsaldoant`) appear on an e-bill?
-2. **Units from minutes.**
-   - *Checked:* ADR-0034 stores whole minutes rounded up to the Billing Increment (10 by default). LEDES units are hours: "Numeric 10.4" in 98B/BI, and "decimal 2.2" in XML 2.2 (`fee.units`). The XML spec warns that minutes cause rounding errors and that clients may require tenths. 1998B demands `TOTAL = UNIT_COST × UNITS + ADJUSTMENT`.
-   - *Why insufficient:* 70 minutes is 1.1667 hours. At 400.00 per hour that gives 466.68 from the rounded units, against 466.67 from minutes ÷ 60 × rate. Which is billed is a billing rule.
-   - *Question:*
-     - (a) Do e-billed Clients get billed in tenths of an hour (a 6-minute increment per Profile)?
-     - (b) Otherwise, which wins: the Invoice's amount, with the units rounded to 4 (or 2) decimals, or units × rate?
-3. **Brazilian taxes in LEDES files.**
+2. *(Decided by the product owner, 2026-11-29: units follow the Billing Increment and the Decimal Hours rule, and the amount is units × rate; ADR-0038 §8.)*
+3. **Brazilian taxes in LEDES files.** Research and a recommended default are in "Brazilian taxes in LEDES" above.
    - *Checked:*
      - SISJURI adds the withholdings to the fee total it reconciles against (`valor_fat_h + irrf + pis + cofins + csll`, :8849, :9020; that value is not used later in the procedure);
      - 98BI has line tax rate, type and total, and invoice tax and reported-tax totals;
@@ -320,7 +421,7 @@ Each one was researched first.
      - CounselLink wants taxes entered on its upload screen, not in the file.
    - *Why insufficient:* which Brazilian taxes are a client-facing tax line (ISS? IBS/CBS from 2026), which are withholdings (IRRF, PIS/COFINS/CSLL), and whether INVOICE_TOTAL is gross or net are tax rules. They need the Regulation Reference.
    - *Question:* For an Invoice to a foreign Client (export of services) and to a Brazilian Client, which taxes go into the file, as which LEDES tax type, and is the total gross or net of withholdings?
-4. **Fixed fees and other non-hourly fees.**
+4. **Fixed fees and other non-hourly fees.** Research and a recommended default are in "Fixed fees and success fees in LEDES" above.
    - *Checked:* SISJURI's procedures cover only time and expense lines (`cTimeSheet`, `cDespesa`). Fixed fees get no e-billing line. LEDES offers `IF` lines, XML `charge_type = "F"` and the classification `FLTFEE`.
    - *Question:* How must a fixed or success fee appear on an e-bill: one `IF` line, or `F` lines with `charge_type F`?
 5. **Expense conversion date.**
@@ -329,10 +430,7 @@ Each one was researched first.
 
 # Questions for the product owner (not business rules)
 
-1. **Redistribution of UTBMS and LOC content.** May the product ship the UTBMS code sets, the 2014 classification list, the LEDES XSDs and sample files? Each is © the LOC or ABA, "All rights reserved", and the ledes.org terms grant only downloading (`ledes-formats.md` §6). Until answered:
-   - Tenants import code sets themselves;
-   - the classification list is limited to codes and short names;
-   - tests use synthetic data.
+1. *(Decided, 2026-11-29: the UTBMS code lists ship as seed data with source, version and copyright notice; ADR-0037 §1. XSDs and sample files are not covered and stay out of the repository.)*
 2. **Timekeeper Classification values.** The PT/AS/OC/LA/OT set in the brief is the pre-2014 1998B list. The 2014 six-letter codes (`PARTNR`, `ASSOC`, …) are now required by every format. Built as: Category → 2014 code, with a per-vendor switch to the former codes.
 3. **Mappings as Tenant Admin lists** rather than inside the versioned configuration document (ADR-0037, considered options).
 4. **LEDES 2000** is no longer supported by the LOC but is still listed by Collaborati and CounselLink. Build it only when a Tenant needs it?

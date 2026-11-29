@@ -31,7 +31,15 @@ The product owner decided:
      - an active flag;
      - for a task, its **parent phase**.
    - Code Sets are Tenant Admin lists in **Time & Expense** (`ebilling_code_set`, `ebilling_code`), like Categories. Codes are deactivated, never deleted. A Client subset is made by copying a set and deactivating codes, or by adding the client's own codes (such as X900–X998).
-   - The platform ships **no** UTBMS or LOC content until its redistribution is cleared (`ledes-formats.md` §6). A Tenant imports a set from a CSV file, and the Pre-load brings each Tenant's legacy Documents.
+   - **The official UTBMS code sets ship with the product as seed data** (product owner, 2026-11-29). Each seed set records:
+     - its source (body and URL, e.g. https://utbms.com/aba-litigation-codes/);
+     - its version or date (e.g. "ABA UTBMS Litigation Codes 1997", "2013 LOC Revised Activity Codes", "2013 LOC Revised Expense Codes Rev 1");
+     - its **copyright notice, verbatim** (e.g. "This is the intellectual property of the American Bar Association. Reproduced by the LOC with the permission of the ABA."; "©2013 LEDES Oversight Committee. All rights reserved."). The notice is shown wherever the set is listed or exported.
+   - Seed sets are dated files in `src/Modules/TimeExpense/Data/Utbms/`, like the Localities CSVs (ADR-0032).
+   - A Tenant **activates** a seed set, which copies it into the Tenant's Code Sets with its source, version and notice. The copy can then be subset or extended.
+   - A new seed release is a new file and version. It never changes a Tenant's activated copy: the Tenant may activate the new version beside it.
+   - The 2014 LOC Timekeeper Classification list ships the same way.
+   - **Client-specific sets** are still imported from CSV, and the Pre-load brings each Tenant's legacy Documents.
 2. **E-billing Profiles: Client, then Billing Arrangement, then Matter.**
    - A **Client** holds the base E-billing Profile (`ebilling_profile`). Its fields:
      - enabled;

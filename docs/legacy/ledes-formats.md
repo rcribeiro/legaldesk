@@ -220,15 +220,15 @@ The "Mapping to Former Codes" column gives the old values per format:
 
 So "PT/AS/OC/LA/OT" (the old 1998B list) is **not** the current value set. The platform maps a Category to a 2014 code and lets an E-billing Vendor ask for the former code instead. `docs/terminology.md` still quotes the former codes, and this PR updates it.
 
-## 6. Usage rights (open)
+## 6. Usage rights (decided)
 
-- ledes.org's Terms of Use say only "You may download materials displayed on this website". The LOC holds IP rights to "materials published herein", and the materials are "only designed to serve as a guide" (https://ledes.org/terms-of-use/). Every spreadsheet says "© … The LEDES Oversight Committee. All rights reserved worldwide."
+- ledes.org's Terms of Use say only "You may download materials displayed on this website", and that the LOC holds IP rights to "materials published herein" (https://ledes.org/terms-of-use/). Every spreadsheet says "© … The LEDES Oversight Committee. All rights reserved worldwide."
 - The ABA code sets say "This is the intellectual property of the American Bar Association. Reproduced by the LOC with the permission of the ABA."
-- **Implementing** the file formats is the standards' whole purpose, and every billing product does it.
-- **Redistributing** the code lists, XSDs or sample files inside our product or repository is not clearly granted. Until the product owner clears it (ask the LOC, loc@ledes.org), the platform:
-  - imports code sets from a file the Tenant supplies, or from its own legacy data at the Pre-load;
-  - commits no LOC or ABA content.
-- Tests use synthetic codes and validate XML against XSDs downloaded at test time, or against our own hand-written structural checks.
+- **Product owner decision (2026-11-29):** the LEDES/UTBMS code lists ship with the product as seed data.
+  - Each set carries its source, its version and its copyright notice verbatim (ADR-0037 §1).
+  - Client-specific sets are still imported from CSV.
+- The decision covers the **code lists**: UTBMS sets and the timekeeper classifications.
+- The XSDs and sample files are not code lists. Tests download them at test time rather than committing them, until the owner extends the decision.
 
 ## 7. E-billing vendors: what each needs beyond the standard
 

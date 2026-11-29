@@ -55,6 +55,23 @@ The vendor research shows two things:
    - `total-mismatch`.
    - Errors block the file. Warnings (transliteration, truncation the vendor allows) are shown and logged.
 
+8. **Units and amounts of fee lines** (product owner, 2026-11-29). E-billing follows the Tenant's time unit, the Billing Increment (ADR-0044, PR #51):
+   - **units** (LEDES `LINE_ITEM_NUMBER_OF_UNITS`, XML `units`) = the entry's minutes as Decimal Hours, by the platform's one rule (ADR-0044 §3: two decimals, halves away from zero, from whole minutes);
+   - **unit cost** = the rate, undiscounted, as the client approved it;
+   - **the amount is the derived value**: base amount = units × rate. For an e-billed Matter, the Billing slice values the fee line this way, so the Invoice and the file agree.
+   - **Exactness.**
+     - With a rate in whole currency units (the usual case), units × rate has at most 2 decimals and is exact.
+     - With a rate in cents, units × rate can have 3 or 4 decimals. The line amount is then rounded to cents, halves away from zero, and the sub-cent remainder goes into `LINE_ITEM_ADJUSTMENT_AMOUNT` at 4 decimals (allowed by Currency 10.4). This keeps 1998B's `TOTAL = UNIT_COST × UNITS + ADJUSTMENT` exact, which Legal Tracker checks without a stated tolerance (error 006).
+   - **When the increment doesn't divide an hour into hundredths** (e.g. 10 minutes → 0.17 h), the amount follows the rounded hours, not the minutes:
+     - 10 min at 400.00/h is 0.17 × 400.00 = **68.00**, where minutes ÷ 60 × rate would give 66.67;
+     - 70 min is 1.17 h → 468.00 (466.67 from minutes).
+   - **Consequence.** For e-billed Matters this departs from ADR-0044 §3's "money is computed from minutes", so ADR-0044 must note the exception when the Billing slice is specified.
+   - A 6-minute increment makes both computations equal. Many client billing guidelines require tenths of an hour (Collaborati's 1998B notes: "your client's billing guidelines may require you bill fees in tenths of an hour").
+9. **Discounts** (worked example in `docs/specs/ebilling.md`, "Discounts on e-billing lines"):
+   - **Default:** a discount of the Matter or arrangement is written **per line** in `LINE_ITEM_ADJUSTMENT_AMOUNT` (XML: `fee_item_disc_cred` / `expense_item_disc_cred`). This is valid in every format, accepted by every vendor found, and keeps each line's net value for the client's analytics.
+   - **Vendor or Profile option:** **one invoice-level adjustment line** per kind, `IF` for fees and `IE` for expenses (XML: `matter_disc_cred`), with units 1 and a negative amount. Legal Tracker's guidance recommends this, and some clients require it.
+   - The allocation of a discount to lines is a billing rule (Domain Expert question 1). The writer writes what Billing allocated.
+
 ## Considered options
 
 - **Templates (Telerik Reporting or text templates) per format.** Rejected: LEDES is data with arithmetic and cross-field rules, and templates can't validate them or be unit-tested well.
