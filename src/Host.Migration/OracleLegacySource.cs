@@ -26,6 +26,12 @@ public sealed partial class OracleLegacySource(string connectionString, string s
         "SYSMAN", "SYSRAC", "SYSTEM", "TSMSYS", "WMSYS", "XDB", "XS$NULL",
     ];
 
+    /// <summary>
+    /// Oracle's sample schemas (demo data installed with the database, never a customer's), skipped unless listed in
+    /// LEGACY_ARCHIVE_SCHEMAS. ORACLE_MAINTAINED does not flag them, so they are named on every version.
+    /// </summary>
+    public static readonly string[] SampleSchemas = ["BI", "HR", "IX", "OE", "PM", "SCOTT", "SH"];
+
     public string Schema { get; } = schema.ToUpperInvariant();
 
     public async IAsyncEnumerable<IReadOnlyDictionary<string, object?>> QueryAsync(string sql, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -60,6 +66,11 @@ public sealed partial class OracleLegacySource(string connectionString, string s
         var oracleOwn = (oracleMaintained ?? await HasOracleMaintainedAsync(cancellationToken))
             ? "u.oracle_maintained = 'N'"
             : $@"u.username NOT IN ({string.Join(", ", OracleSchemas.Select(s => $"'{s}'"))}) AND u.username NOT LIKE 'APEX\_%' ESCAPE '\' AND u.username NOT LIKE 'FLOWS\_%' ESCAPE '\'";
+        if (only.Count == 0)
+        {
+            oracleOwn += $" AND u.username NOT IN ({string.Join(", ", SampleSchemas.Select(s => $"'{s}'"))})";
+        }
+
         var tables = new List<(string Owner, string Name, long? Rows, long? Bytes)>();
         await foreach (var r in QueryAsync($"""
             SELECT t.owner, t.table_name, t.num_rows, t.num_rows * t.avg_row_len AS est_bytes
