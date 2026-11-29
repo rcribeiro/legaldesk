@@ -20,8 +20,9 @@ import {
   type TimeEntry,
   type TimeEntrySettings,
 } from "./api";
-import { formatDuration, MAX_MINUTES, parseDuration, roundUp } from "./duration";
+import { decimalAsClock, formatDuration, MAX_MINUTES, parseDuration, roundUp } from "./duration";
 import { MatterPicker } from "./matter-picker";
+import { ProfessionalPicker } from "./professional-picker";
 import { timeEntryMessages } from "./messages";
 
 const FIELDS = ["professionalId", "matterId", "activityTypeId", "workedOn", "minutes", "narrative", "note"];
@@ -55,12 +56,16 @@ export function TimeEntryForm({
   const api = useApiClient();
   const { m, format, date } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
-  const professionals = useApi<{ items: ProfessionalOption[] }>(
-    isAdmin ? "/api/professionals?status=Active&pageSize=100" : null,
-  );
   const types = useApi<ActivityType[]>("/api/activity-types?active=true");
 
-  const [professionalId, setProfessionalId] = useState(entry?.professional.id ?? me?.id ?? "");
+  const [professional, setProfessional] = useState<ProfessionalOption | null>(
+    entry
+      ? { ...entry.professional, displayName: null }
+      : me
+        ? { id: me.id, initials: me.initials, name: me.person.name, displayName: me.displayName }
+        : null,
+  );
+  const professionalId = professional?.id ?? "";
   const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
   const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
   const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? today);
@@ -75,6 +80,7 @@ export function TimeEntryForm({
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const matterRef = useRef<HTMLInputElement>(null);
+  const professionalRef = useRef<HTMLInputElement>(null);
   const activityRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
@@ -108,6 +114,8 @@ export function TimeEntryForm({
         ? format(m.timeRoundedUp, { value: formatDuration(rounded), increment: settings.incrementMinutes })
         : format(m.timeIs, { value: formatDuration(rounded) })
       : m.timeHelp;
+  const decimalHint = rounded !== null && rounded <= maxMinutes ? decimalAsClock(timeText) : null;
+  // A closed Matter refuses only dates after its close date; with no close date it accepts any past date (as LD12).
   const closedLimit = matter?.closed && matter.closedOn && matter.closedOn < today ? matter.closedOn : null;
   const dateMax = closedLimit ?? today;
   const blocked = matter?.timeEntriesBlocked ?? false;
@@ -115,10 +123,6 @@ export function TimeEntryForm({
   const typeOptions = types.status === "ok" ? [...types.data] : [];
   if (entry && !typeOptions.some((t) => t.id === entry.activityType.id)) {
     typeOptions.push({ ...entry.activityType, version: 0, active: false, legacyId: null });
-  }
-  const professionalOptions = professionals.status === "ok" ? [...professionals.data.items] : [];
-  if (entry && !professionalOptions.some((p) => p.id === entry.professional.id)) {
-    professionalOptions.push({ ...entry.professional, displayName: null });
   }
 
   const clear = (field: string) => setErrors((e) => (e[field] ? { ...e, [field]: "" } : e));
@@ -260,20 +264,15 @@ export function TimeEntryForm({
           className="lg:col-span-2"
         >
           {isAdmin ? (
-            <Select
-              value={professionalId}
-              onChange={(e) => {
-                setProfessionalId(e.target.value);
+            <ProfessionalPicker
+              value={professional}
+              inputRef={professionalRef}
+              onChange={(picked) => {
+                setProfessional(picked);
                 clear("professionalId");
+                if (!picked) setTimeout(() => professionalRef.current?.focus(), 0);
               }}
-            >
-              <option value="">{m.chooseProfessional}</option>
-              {professionalOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {professionalLabel(p)}
-                </option>
-              ))}
-            </Select>
+            />
           ) : (
             <Input readOnly value={me ? professionalLabel({ ...me, name: me.person.name }) : ""} />
           )}
@@ -295,10 +294,10 @@ export function TimeEntryForm({
             {pm["matter-time-entries-blocked"]}
           </p>
         )}
-        {closedLimit && (
-          <p className="text-sm text-[var(--ds-foreground-warning)] sm:col-span-2 lg:col-span-6">
+        {matter?.closed && (
+          <p className="text-sm text-warning sm:col-span-2 lg:col-span-6">
             <Icon name="info" className="mr-1 align-[-2px]" />
-            {format(m.matterClosedNotice, { date: date(closedLimit) })}
+            {matter.closedOn ? format(m.matterClosedNotice, { date: date(matter.closedOn) }) : m.matterClosedNoDate}
           </p>
         )}
         <Field id="te-activity" label={m.activityType} required error={errors.activityTypeId} className="lg:col-span-2">
@@ -333,7 +332,7 @@ export function TimeEntryForm({
           id="te-time"
           label={m.time}
           required
-          help={timeHelp}
+          help={decimalHint ? `${timeHelp} ${format(m.timeDecimalHint, { clock: decimalHint })}` : timeHelp}
           error={errors.minutes || liveTimeError}
           className="lg:col-span-2"
         >

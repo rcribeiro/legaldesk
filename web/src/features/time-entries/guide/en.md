@@ -31,7 +31,7 @@ Time is **rounded up** to **10-minute increments**: `1:01` becomes `1:10`. The f
 - **No future dates:** you can record time for today or earlier days only.
 - **At most 24 hours per day** for each timekeeper, adding up all of that day's entries. Each entry is more than zero and at most 24 hours.
 - **Matters with time entries blocked** don't accept time: they show up in the search but can't be picked, and the reason is shown. Ask whoever handles the matter to unblock it.
-- **Closed matters** accept time only up to their close date; the form tells you and limits the date.
+- **Closed matters** accept time only up to their close date; the form tells you and limits the date. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
 - The **activity type** must be active.
 
@@ -39,7 +39,7 @@ Time is **rounded up** to **10-minute increments**: `1:01` becomes `1:10`. The f
 
 Each user records time for **their own timekeeper** and sees only their own entries. For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.
 
-Your firm's **administrators** can record and review time for **any timekeeper**: they choose the timekeeper on the form and filter the Timesheet by timekeeper (their own by default).
+Your firm's **administrators** can record and review time for **any timekeeper**: they search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (their own by default).
 
 ## The week
 

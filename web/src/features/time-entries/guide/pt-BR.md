@@ -31,7 +31,7 @@ O tempo é **arredondado para cima** em frações de **10 minutos**: `1:01` vira
 - **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores.
 - **Até 24 horas por dia** para cada profissional, somando todos os lançamentos do dia. Cada lançamento tem mais de zero e no máximo 24 horas.
 - **Casos com lançamentos bloqueados** não recebem horas: aparecem na busca, mas não podem ser escolhidos, e o motivo é mostrado. Peça a quem cuida do caso para desbloquear.
-- **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data.
+- **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
 - O **tipo de atividade** precisa estar ativo.
 
@@ -39,7 +39,7 @@ O tempo é **arredondado para cima** em frações de **10 minutos**: `1:01` vira
 
 Cada usuário lança horas para o **seu próprio profissional** e vê somente os seus lançamentos. Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.
 
-Os **administradores do escritório** podem lançar e consultar horas de **qualquer profissional**: escolhem o profissional no formulário e filtram o Timesheet por profissional (por padrão, o próprio).
+Os **administradores do escritório** podem lançar e consultar horas de **qualquer profissional**: buscam o profissional por nome ou sigla no formulário e filtram o Timesheet por profissional (por padrão, o próprio).
 
 ## A semana
 

@@ -96,6 +96,10 @@ internal sealed class TimeEntryService(
             return Forbidden();
         }
 
+        // The 24-hour check sums the day and then saves: the Professional's row is locked first, so two saves for the same
+        // Professional run one after the other and can't both pass it.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockProfessionalsAsync([input.ProfessionalId], ct);
         var (data, problems) = await ValidateAsync(input, existing: null, ct);
         if (problems.Count > 0)
         {
@@ -105,6 +109,7 @@ internal sealed class TimeEntryService(
         var entry = TimeEntry.Create(data!, actor.Login, clock.Now);
         db.TimeEntries.Add(entry);
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Outcome<TimeEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
     }
 
@@ -126,6 +131,8 @@ internal sealed class TimeEntryService(
             return Outcome<TimeEntryView>.Conflict();
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockProfessionalsAsync([entry.ProfessionalId, input.ProfessionalId], ct); // see CreateAsync
         var (data, problems) = await ValidateAsync(input, entry, ct);
         if (problems.Count > 0)
         {
@@ -136,6 +143,7 @@ internal sealed class TimeEntryService(
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -159,7 +167,12 @@ internal sealed class TimeEntryService(
             return Outcome<TimeEntryView>.Missing();
         }
 
-        if (version is { } v && v != entry.Version)
+        if (version is null)
+        {
+            return Outcome<TimeEntryView>.Invalid("version", "required", "Send the version read, so a changed entry isn't deleted unseen.");
+        }
+
+        if (version != entry.Version)
         {
             return Outcome<TimeEntryView>.Conflict();
         }
@@ -249,7 +262,7 @@ internal sealed class TimeEntryService(
         {
             problems.Add(new("matterId", "matter-time-entries-blocked", "Time entries are blocked on this Matter."));
         }
-        else if (matter.Closed && workedOn is { } day && (matter.ClosedOn is null || day > matter.ClosedOn))
+        else if (matter.Closed && workedOn is { } day && matter.ClosedOn is { } closedOn && day > closedOn) // no close date: accepted, as in the legacy
         {
             problems.Add(new("matterId", "matter-closed", "This Matter is closed: it accepts time only up to its close date."));
         }
@@ -269,7 +282,8 @@ internal sealed class TimeEntryService(
             problems.Add(new("activityTypeId", "activity-type-inactive", "This Activity Type is inactive and can't be used."));
         }
 
-        var minutes = TimeEntryRules.RoundUp(input.Minutes ?? 0);
+        // Unchanged time keeps its value: a migrated entry's legacy minutes are not re-rounded by an edit of another field (ADR-0034 §3).
+        var minutes = existing is not null && input.Minutes == existing.Minutes ? existing.Minutes : TimeEntryRules.RoundUp(input.Minutes ?? 0);
         if (input.Minutes is not > 0 || minutes > TimeEntryRules.MinutesPerDay)
         {
             problems.Add(new("minutes", "invalid-duration", "Enter a time worked of more than zero and at most 24 hours."));
@@ -304,6 +318,19 @@ internal sealed class TimeEntryService(
         return problems.Count > 0
             ? (null, problems)
             : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, input.Billable ?? true), problems);
+    }
+
+    /// <summary>
+    /// Locks the Professionals' rows until the transaction ends, in id order so two saves never wait on each other in a cycle.
+    /// A no-op UPDATE takes the row lock the same way on PostgreSQL and Oracle (SELECT … FOR UPDATE can't be run portably
+    /// through EF here). Unknown ids lock nothing; validation reports them.
+    /// </summary>
+    private async Task LockProfessionalsAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        foreach (var id in ids.OfType<Guid>().Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE professional SET open_data_issues = open_data_issues WHERE id = {id}", ct);
+        }
     }
 
     /// <summary>A Tenant Admin records for anyone; any other User only for the Professional linked to their sign-in (ADR-0033 §3).</summary>

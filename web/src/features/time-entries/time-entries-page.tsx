@@ -27,6 +27,7 @@ import { addDays, weekStart } from "./duration";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
+import { ProfessionalPicker } from "./professional-picker";
 import { WeekNavigator } from "./week-navigator";
 
 const DEFAULT_SETTINGS: TimeEntrySettings = { incrementMinutes: 10, display: "HM", maxMinutesPerDay: 1440 };
@@ -53,6 +54,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [refresh, setRefresh] = useState(0);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [filterMatter, setFilterMatter] = useState<PickedMatter | null>(null);
+  const [filterProfessional, setFilterProfessional] = useState<ProfessionalOption | null>(null);
 
   const fromParam = params.get("from") ?? "";
   const from = weekStart(ISO_DATE.test(fromParam) ? fromParam : today);
@@ -99,9 +101,6 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // With a day chosen, the tiles and totals still show the whole week.
   const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
   const summary = day ? week : list;
-  const professionals = useApi<{ items: ProfessionalOption[] }>(
-    isAdmin ? "/api/professionals?status=Active&pageSize=100" : null,
-  );
   const editing = useApi<TimeEntry>(entryId ? `/api/time-entries/${entryId}?r=${refresh}` : null);
 
   useEffect(() => {
@@ -112,6 +111,23 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       current = false;
     };
   }, [api, matterId]);
+
+  // Label for the Professional chip when it isn't the admin's own (e.g. a shared link); loaded once per Professional.
+  const otherProfessional = isAdmin && professionalId && professionalId !== me?.id ? professionalId : "";
+  useEffect(() => {
+    if (!otherProfessional) return;
+    let current = true;
+    void api
+      .get<{ id: string; initials: string; displayName: string | null; person: { name: string } | null }>(
+        `/api/professionals/${otherProfessional}`,
+      )
+      .then((r) => {
+        if (current && r.ok) setFilterProfessional({ ...r.data, name: r.data.person?.name ?? "" });
+      });
+    return () => {
+      current = false;
+    };
+  }, [api, otherProfessional]);
 
   const problemText = (r: Extract<ApiResult<unknown>, { ok: false }>) =>
     r.status === 409
@@ -142,20 +158,26 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   }
 
   const filters: FilterDefinition[] = [];
+  if (isAdmin && professionalId) {
+    const chosen =
+      me?.id === professionalId
+        ? professionalLabel({ ...me, name: me.person.name })
+        : filterProfessional?.id === professionalId
+          ? professionalLabel(filterProfessional)
+          : "…";
+    filters.push({
+      key: "professionalId",
+      label: m.professional,
+      chipOnly: true,
+      options: [{ value: professionalId, label: chosen }],
+    });
+  }
   if (isAdmin) {
-    const options = (professionals.status === "ok" ? professionals.data.items : []).map((p) => ({
-      value: p.id,
-      label: professionalLabel(p),
-    }));
-    if (me && !options.some((o) => o.value === me.id)) {
-      options.unshift({ value: me.id, label: professionalLabel({ ...me, name: me.person.name }) });
-    }
-    filters.push({ key: "professionalId", label: m.professional, options });
     filters.push({ key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] });
   }
   if (matterId) {
     const label = filterMatter?.id === matterId ? matterLabel(filterMatter) : "…";
-    filters.push({ key: "matterId", label: m.matter, options: [{ value: matterId, label }] });
+    filters.push({ key: "matterId", label: m.matter, chipOnly: true, options: [{ value: matterId, label }] });
   }
 
   const header = (
@@ -249,6 +271,28 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", page: "1" })}
         onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
       />
+
+      {isAdmin && (
+        <div className="flex flex-wrap items-center gap-2" data-tour="professional-filter">
+          <div className="w-full max-w-xs">
+            <ProfessionalPicker
+              value={null}
+              label={m.filterByProfessional}
+              placeholder={m.filterByProfessional}
+              onChange={(picked) => {
+                if (!picked) return;
+                setFilterProfessional(picked);
+                go({ professionalId: picked.id, day: "", page: "1" });
+              }}
+            />
+          </div>
+          {professionalId && (
+            <Button variant="ghost" size="sm" onClick={() => go({ professionalId: "", page: "1" })}>
+              <Icon name="groups" size="sm" /> {m.allProfessionals}
+            </Button>
+          )}
+        </div>
+      )}
 
       {filters.length > 0 && (
         <FilterBar

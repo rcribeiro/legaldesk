@@ -31,7 +31,7 @@ El tiempo se **redondea hacia arriba** en fracciones de **10 minutos**: `1:01` p
 - **Sin fechas futuras:** solo se registran horas de hoy o de días anteriores.
 - **Hasta 24 horas por día** para cada profesional, sumando todos los registros del día. Cada registro tiene más de cero y como máximo 24 horas.
 - **Los asuntos con registros bloqueados** no aceptan horas: aparecen en la búsqueda, pero no se pueden elegir, y se muestra el motivo. Pide a quien lleva el asunto que lo desbloquee.
-- **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha.
+- **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
 - La **descripción** es obligatoria (hasta 4.000 caracteres); la nota interna admite hasta 2.000.
 - El **tipo de actividad** debe estar activo.
 
@@ -39,7 +39,7 @@ El tiempo se **redondea hacia arriba** en fracciones de **10 minutos**: `1:01` p
 
 Cada usuario registra horas para **su propio profesional** y ve solo sus registros. Para eso, un administrador debe ingresar el usuario de acceso en la ficha del profesional; mientras tanto, la pantalla explica que todavía no puedes registrar horas.
 
-Los **administradores del estudio** pueden registrar y consultar horas de **cualquier profesional**: eligen el profesional en el formulario y filtran la Hoja de tiempo por profesional (por defecto, el propio).
+Los **administradores del estudio** pueden registrar y consultar horas de **cualquier profesional**: buscan el profesional por nombre o sigla en el formulario y filtran la Hoja de tiempo por profesional (por defecto, el propio).
 
 ## La semana
 

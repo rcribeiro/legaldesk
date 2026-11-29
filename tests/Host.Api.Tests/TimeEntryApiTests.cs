@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -173,7 +175,59 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var billed = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{id}", ct), ct);
         Assert.True((bool)billed["locked"]!);
         await AssertProblemAsync(s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "X") with { version = (int)billed["version"]! }, ct), "entry-locked", ct);
-        await AssertProblemAsync(s.Lawyer.DeleteAsync($"/api/time-entries/{id}", ct), "entry-locked", ct);
+        await AssertProblemAsync(s.Lawyer.DeleteAsync($"/api/time-entries/{id}?version={(int)billed["version"]!}", ct), "entry-locked", ct);
+
+        // Deleting needs the version read.
+        var other = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Sem versão"), ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(s.Lawyer.DeleteAsync($"/api/time-entries/{(string)other["id"]!}", ct), "required", ct);
+    }
+
+    [Fact]
+    public async Task Concurrent_saves_for_one_Professional_never_exceed_24_hours_a_day()
+    {
+        var s = await StartAsync("te_race");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Five saves of 10 hours at once on one day: the Professional's row is locked while each sums the day, so two pass.
+        var day = Today.AddDays(-1);
+        var responses = await Task.WhenAll(Enumerable.Range(1, 5).Select(i =>
+            s.Factory.CreateClient().As("bruno.lawyer", "te_race", "user").PostAsJsonAsync("/api/time-entries", Entry(s, day, 600, $"Paralelo {i}"), ct)));
+        Assert.Equal(2, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.Created), r => Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode));
+        var total = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={day:yyyy-MM-dd}&to={day:yyyy-MM-dd}", ct);
+        Assert.Equal(1200, (int)total!["totals"]!["minutes"]!);
+    }
+
+    [Fact]
+    public async Task Entries_can_not_leave_a_blocked_Matter_and_others_entries_are_not_found()
+    {
+        var s = await StartAsync("te_more");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Moving an entry off a Matter with time entries blocked is a change to that Matter's entries: refused (RN-137).
+        var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "No caso bloqueado"), ct), ct, HttpStatusCode.Created);
+        var second = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.ClientId, title = "Outro caso fictício", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/block-time-entries", new { reason = "Suspenso" }, ct), ct);
+        await AssertProblemAsync(s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)entry["id"]!}",
+            Entry(s, Today, 30, "Mudado") with { version = (int)entry["version"]!, matterId = (string)second["id"]! }, ct), "matter-time-entries-blocked", ct);
+
+        // A closed Matter without a close date accepts time, as LegalDesk 12 does (CasoEncerrado.cs:47-48).
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_more"))
+        {
+            await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Matters.Where(m => m.Id == Guid.Parse((string)second["id"]!))
+                .ExecuteUpdateAsync(u => u.SetProperty(m => m.Status, OpenStatus.Closed).SetProperty(m => m.ClosedOn, (DateOnly?)null), ct);
+        }
+
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Encerrado sem data") with { matterId = (string)second["id"]! }, ct), ct, HttpStatusCode.Created);
+
+        // Another Professional's entry is not found for a User: reading, editing, duplicating or deleting it.
+        var carlas = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Da Carla") with { professionalId = s.Carla, matterId = (string)second["id"]! }, ct), ct, HttpStatusCode.Created);
+        var id = (string)carlas["id"]!;
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "X") with { version = (int)carlas["version"]! }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{id}/duplicate", new { }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.DeleteAsync($"/api/time-entries/{id}?version={(int)carlas["version"]!}", ct)).StatusCode);
     }
 
     private sealed record Setup(

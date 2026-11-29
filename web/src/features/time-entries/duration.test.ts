@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addDays, formatDuration, MAX_MINUTES, parseDuration, roundUp, weekStart } from "./duration.ts";
+import { addDays, decimalAsClock, formatDuration, MAX_MINUTES, parseDuration, roundUp, weekStart } from "./duration.ts";
 
 test("hours and minutes", () => {
   assert.equal(parseDuration("1:30"), 90);
@@ -91,4 +91,12 @@ test("adds days across months and years", () => {
   assert.equal(addDays("2026-11-30", 1), "2026-12-01");
   assert.equal(addDays("2026-12-28", 6), "2027-01-03");
   assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+});
+
+test("two-digit fractions that look like minutes are pointed out", () => {
+  assert.equal(decimalAsClock("1,05"), "1:05");
+  assert.equal(decimalAsClock("02.30"), "2:30");
+  assert.equal(decimalAsClock("1,5"), null);
+  assert.equal(decimalAsClock("1,75"), null);
+  assert.equal(decimalAsClock("1:05"), null);
 });

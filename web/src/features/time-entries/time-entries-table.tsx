@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { useCurrentUser } from "@/auth/current-user";
 import { useI18n } from "@/i18n/i18n";
 
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
@@ -50,7 +51,8 @@ export function TimeEntriesTable({
   onDuplicate: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
 }) {
-  const { m, date } = useI18n(timeEntryMessages);
+  const { m, date, format } = useI18n(timeEntryMessages);
+  const { today } = useCurrentUser();
   const { m: lm } = useI18n(listMessages);
   const [confirming, setConfirming] = useState<string | null>(null);
   const columns = showProfessional ? 9 : 8;
@@ -80,6 +82,10 @@ export function TimeEntriesTable({
             entries.map((x) => {
               const blocked = x.matter.timeEntriesBlocked ? m.matterBlocked : null;
               const changeReason = x.locked ? m.lockedShort : blocked;
+              // Duplicating dates the copy today, which a Matter closed before today refuses.
+              const closedBeforeToday = x.matter.closed && x.matter.closedOn && x.matter.closedOn < today;
+              const duplicateReason =
+                blocked ?? (closedBeforeToday ? format(m.matterClosedOn, { date: date(x.matter.closedOn!) }) : null);
               return (
                 <Fragment key={x.id}>
                   <tr className="hover:bg-muted">
@@ -128,7 +134,7 @@ export function TimeEntriesTable({
                           <ActionItem
                             icon="content_copy"
                             label={m.duplicateToday}
-                            reason={blocked}
+                            reason={duplicateReason}
                             onSelect={() => onDuplicate(x)}
                           />
                           <ActionItem

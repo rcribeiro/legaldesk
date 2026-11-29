@@ -10,7 +10,7 @@ Abbreviations for citations: `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `DDL` = 
 
 | Field | pt-BR | en (UI) | es | Type | Required | Rules |
 |---|---|---|---|---|---|---|
-| name | Nome | Name | Nombre | text ≤ 100 | yes | Unique per Tenant ignoring case, for new or renamed types (LegalDesk 12 has no unique name, so migrated duplicates stay) |
+| name | Nome | Name | Nombre | text ≤ 100 | yes | Unique per Tenant ignoring case, for new or renamed types. Checked by the application only: LegalDesk 12 has no unique name, so migrated duplicates stay and there is no database index (two admins saving the same new name at the same instant could both succeed; harmless, and fixable by renaming) |
 | active | Ativo | Active | Activo | yes/no | default yes | Inactive: can't be used on a Time Entry, new or edited (RN-191, `TimesheetViewsController.cs:159`) |
 
 A Tenant Admin list (`/api/activity-types`), like Categories: create, edit, deactivate and reactivate; no delete. Any User reads it (the picker needs it).
@@ -37,9 +37,9 @@ A Tenant Admin list (`/api/activity-types`), like Categories: create, edit, deac
 ### Rules, decided from the legacy code
 
 - **Time entries blocked on the Matter** refuse create, edit and delete (`LD/Rule/Faturamento/CasoBloqueado.cs:12,26-72`): `matter-time-entries-blocked`. An edit that moves an entry off a blocked Matter is refused too. The legacy rule reads only the new Matter; "blocked" means no change to that Matter's entries (RN-137), so the stored Matter is checked as well.
-- **A closed Matter accepts time up to its close date.** The legacy refuses only when `closeDate + QTD_DIAS_ENCERRAMENTO_CASO < entry date`, with the tolerance defaulting to 0 (`CasoEncerrado.cs:41-48, 113-124`). So late entries for work done before closing are accepted: `matter-closed` otherwise. The tolerance becomes a Tenant Setting.
+- **A closed Matter accepts time up to its close date.** The legacy refuses only when `closeDate + QTD_DIAS_ENCERRAMENTO_CASO < entry date`, with the tolerance defaulting to 0 (`CasoEncerrado.cs:41-48, 113-124`). So late entries for work done before closing are accepted: `matter-closed` otherwise. A closed Matter without a close date (possible in migrated data) accepts any day, as the legacy does (`GetCaso` returns null, so `encerrado` is false). The tolerance becomes a Tenant Setting.
 - **No future day,** in the Tenant's time zone (`TimesheetFuturo.cs`): `future-date`. The legacy exception for one Client (`CLIENTE_TEMPOCOMP`) is an open question.
-- **At most 24 hours per Professional per calendar day** (RN-187, `Timesheet24Horas.cs:34-43`), counting every entry of that day, the edited one once: `day-over-24h`. The legacy compares exact instants; calendar days are what it means (ADR-0034 §5).
+- **At most 24 hours per Professional per calendar day** (RN-187, `Timesheet24Horas.cs:34-43`), counting every entry of that day, the edited one once: `day-over-24h`. The legacy compares exact instants; calendar days are what it means (ADR-0034 §5). A save locks the Professional's row before it sums the day (a no-op UPDATE in the save's transaction, the same on PostgreSQL and Oracle), so two concurrent saves can't both pass the check.
 - **Rounding up to the Billing Increment** (RN-200; MAN, "Timesheet": "o tempo é arredondado para cima em múltiplos da UT"), with the legacy default of 10 minutes until Tenant Settings exist (ADR-0034 §2).
 - **An inactive Professional** can't get new or changed entries (RN-155): `professional-inactive`.
 - **An inactive Activity Type** can't be used, also when editing an old entry (RN-191; `TimesheetViewsController.cs:159`, "Não é possível inserir/editar um timesheet com o 'Tipo de Atividade' inativo"): `activity-type-inactive`.
@@ -54,9 +54,9 @@ A Tenant Admin list (`/api/activity-types`), like Categories: create, edit, deac
 
 ### Edit, duplicate, delete
 
-- **Edit** with the `version` read (409 when stale), under every rule of a new entry. A valid save resolves the entry's migration Data Issues.
+- **Edit** with the `version` read (409 when stale), under every rule of a new entry. A valid save resolves the entry's migration Data Issues. A time sent unchanged keeps its stored minutes, so editing another field of a migrated entry doesn't re-round its legacy time (ADR-0034 §3); a changed time is rounded up like a new one.
 - **Duplicate** (LegalDesk 12 "Replicar"): a new entry with the same Professional, Matter, Activity Type, time, narrative, note and billable flag, on the given day (default today), under every rule of a new entry. The billed-as Professional is the worker, as legacy copies do (`TimesheetViewsController.cs:468`).
-- **Delete** is a physical removal, as in LegalDesk 12 (`terminology.md`: *Excluir* = physical removal). Allowed while the entry is not locked and its Matter doesn't have time entries blocked. There is no billing yet; once there is, an entry on a pre-bill is locked and can't be deleted.
+- **Delete** needs the `version` read (`?version=`; 422 without it, 409 when stale) and is a physical removal, as in LegalDesk 12 (`terminology.md`: *Excluir* = physical removal). Allowed while the entry is not locked and its Matter doesn't have time entries blocked. There is no billing yet; once there is, an entry on a pre-bill is locked and can't be deleted.
 
 ### List and totals (`GET /api/time-entries`)
 
@@ -118,6 +118,8 @@ Synthetic Tenant: Professionals BF (Bruno, linked to `bruno.lawyer`) and CF (Car
 **Rows that can't exist here are blocking problems**, not Data Issues on placeholders (ADR-0031 consequences): `matter-not-migrated`, `professional-not-migrated`, `billed-as-professional-not-migrated`, `activity-type-not-migrated`, `missing-date`. Every one of these references is NOT NULL with a foreign key in LegalDesk 12 (DDL:10463-10530), so a missing target is either a Matter or Professional that its own step refused (already blocking the Cutover; fixing it there fixes the entry on the next run) or a damaged copy. A placeholder Matter or Professional would put invented billing data on real hours. In a dry run nothing was written by the earlier steps, so only a reference missing in the legacy database itself counts.
 
 **Data Issues** (entity `time-entry`, ADR-0028): `fractional-minutes`, `zero-duration`, `duration-over-24h`, `narrative-missing`, `narrative-too-long`, `unknown-billing-status`, with the legacy value except for text. A valid edit resolves them. Migrated entries are not checked against the 24-hour day, blocked Matters or closed Matters: those rules apply to new and changed entries, and the legacy history is migrated as it is.
+
+**Reruns.** Until the Cutover the legacy system is authoritative (ADR-0017): a rerun overwrites the values of a migrated entry edited here, and a Data Issue resolved here is raised again (reopened) if the legacy row still has the problem; one fixed in the legacy system is resolved. Entries created here are never touched.
 
 **Volume.** Firms have hundreds of thousands to millions of entries. The step streams the legacy query (`ORDER BY ID_TIMESHEET`) and works in batches of 1,000 rows: it looks up that batch's Matters and existing entries by legacy key (IN lists of 500), saves, synchronises that batch's Data Issues and clears the change tracker, so memory stays flat. Professionals and Activity Types (thousands at most) are read once. A rerun matches by legacy key and writes only rows whose values changed. `IDataIssues.SyncMigrationIssuesAsync` now reads only the given records' issues, so calling it per batch is cheap. Reconciliation totals: rows per billing status, minutes per status and in all, and the legacy minutes read (`legacyMinutes`); `minutes` differs from it exactly by the repaired values.
 

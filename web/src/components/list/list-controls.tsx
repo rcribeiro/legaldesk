@@ -15,8 +15,16 @@ import { cn } from "@/lib/utils";
 
 import { listMessages } from "./messages";
 
-/** A filter behind "Mais filtros": a field and its values. Applied ones show as removable chips. */
-export type FilterDefinition = { key: string; label: string; options: { value: string; label: string }[] };
+/**
+ * A filter behind "Mais filtros": a field and its values. Applied ones show as removable chips. A `chipOnly` filter is
+ * set elsewhere (a link, a picker) and only shows its chip.
+ */
+export type FilterDefinition = {
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+  chipOnly?: boolean;
+};
 
 /**
  * One search box (with clear), "Mais filtros" and the applied filters as chips (docs/ux/reference-patterns.md).
@@ -41,6 +49,7 @@ export function FilterBar({
   const { m, format } = useI18n(listMessages);
   const [text, setText] = useState(search ?? "");
   const applied = filters.filter((f) => values[f.key]);
+  const menu = filters.filter((f) => !f.chipOnly);
   return (
     <div className="flex flex-col gap-2" data-tour={tour}>
       <form
@@ -83,7 +92,7 @@ export function FilterBar({
             </button>
           </div>
         )}
-        {filters.length > 0 && (
+        {menu.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="outline">
@@ -91,7 +100,7 @@ export function FilterBar({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              {filters.flatMap((f) =>
+              {menu.flatMap((f) =>
                 f.options.map((o) => (
                   <DropdownMenuItem
                     key={`${f.key}=${o.value}`}

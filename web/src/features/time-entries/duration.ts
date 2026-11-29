@@ -36,6 +36,15 @@ export function parseDuration(text: string): number | null {
   return minutes !== null && minutes > 0 ? minutes : null;
 }
 
+/**
+ * When fractional hours with two digits look like minutes ("1,05", "2.30"), the h:mm the User may have meant ("1:05"),
+ * so the form can point out that a comma means a fraction of an hour. Null otherwise.
+ */
+export function decimalAsClock(text: string): string | null {
+  const match = /^(\d+)[.,](\d{2})h?$/.exec(text.replace(/\s+/g, "").toLowerCase());
+  return match && Number(match[2]) < 60 ? `${Number(match[1])}:${match[2]}` : null;
+}
+
 /** Rounds minutes up to the next multiple of the increment (e.g. 61 → 70 with 10-minute increments). */
 export function roundUp(minutes: number, increment: number): number {
   if (increment <= 1) return Math.ceil(minutes);
