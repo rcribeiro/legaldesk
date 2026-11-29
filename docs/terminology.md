@@ -128,6 +128,11 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Functional Currency | Moeda nacional (GER "Moeda Nacional") | Moneda funcional | en: ASC 830 / IAS 21 term. pt-BR UI: LD12 users know *Moeda Nacional*. |
 | Billing Currency | Moeda (do cliente/caso) (CAD "Moeda"); GER "Moeda Original" | Moneda de facturación | |
 | Exchange Rate | Cotação (GER, RUL "cotação") | Tipo de cambio | es: *tipo de cambio* (LatAm). *Cotización* is also used in Argentina. Keep **PTAX** untranslated. |
+| Rate Table | Tabela de Honorários (CAD; SISJURI v11 «Tabela de Honorários») | Tarifario | LemonSuite: "tarifario". en: Elite 3E and Aderant say *rate table*. |
+| Matter Rate Terms | Honorários do caso (tabela, «Tarifa» Único / Limite) | Tarifas del asunto | en UI: "Rates" tab on the Matter; *flat hourly rate* (Único) and *maximum hourly rate* (Limite; pt-BR «Valor-hora máximo», es «Tarifa horaria máxima»). Not *cap*: the Billing Arrangement's overall and per-invoice caps limit billed amounts (ADR-0045). |
+| Rate Rule | Exceção de honorários (SISJURI v11 tab «Exceção Tab. Honor.») | Excepción de tarifa | **en UI: Rate exception**, as Elite 3E names them (rate exceptions, rate exception lists). Code and docs say *Rate Rule* (ADR-0039). pt-BR "Cumulativa?" becomes «Somar às exceções anteriores» / «Substituir». |
+| Valuation | Valorização (SISJURI v11 «Revalorizar») | Valorización | en UI: "Value" on the entry; the action is *Revalue*. |
+| Valuation Trace | Memória de cálculo | Detalle del cálculo | en UI: "How this rate was calculated" ("Explain rate"). |
 
 ---
 
@@ -229,6 +234,12 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Review status | Revisão (Pendente / Aprovado / Recusado) | Revisión (pendiente / aprobado / rechazado) | |
 | Billing status | Situação (Pendente / Faturada / Write-off) | Estado (pendiente / facturado / castigado) | en: Unbilled / Billed / Written off. |
 | After-hours | Horário Especial? | Fuera de horario | |
+| Cut-off | Período de corte (ADV; preferências PERIODO_CORTE_*) | Cierre de horas | en: *time entry cutoff* / "timesheet close". Kinds: mensal / quinzenal / no dia / semanal / por dias úteis → monthly / semi-monthly / on day / weekly / rolling; es: mensual / quincenal / el día / semanal / móvil. |
+| Cut-off Unlock | Desbloqueio (Monitor de timesheet) | Desbloqueo de período | en: "Reopen period". |
+| Reclassification Window | Exceção de corte (FAT_EXCECAO_CORTE_TIMESHEET) | Ventana de reclasificación | en: "Reclassification window". |
+| Grace Window | Prazo para correção (CORTE_FLUXO_REVISAO) | Plazo de corrección | en: "Days to fix rejected entries". |
+| Time Approval | Revisão (Pendente / Aprovado / Recusado) | Aprobación (pendiente / aprobado / rechazado) | en: *Approval* (Approve / Reject). Not "review", which North American billing uses for pre-bill review. |
+| Work Group | Grupo de Trabalho (CAD); Responsável / Integrante | Grupo de trabajo; responsable / integrante | en: Work group; *Leader* / *Member*. Not *Grupo Jurídico*, which is a practice group. |
 | Rejection reason | Motivo Reprovação | Motivo de rechazo | |
 | Professional's justification | Justificativa do Profissional; JUSTIFICAR | Justificación | |
 | Timer | Cronômetro | Cronómetro | en: Timer. |
