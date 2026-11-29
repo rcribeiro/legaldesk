@@ -27,8 +27,8 @@ public sealed partial class OracleLegacySource(string connectionString, string s
     ];
 
     /// <summary>
-    /// Oracle's sample schemas (demo data installed with the database, never a customer's), skipped unless listed in
-    /// LEGACY_ARCHIVE_SCHEMAS. ORACLE_MAINTAINED does not flag them, so they are named on every version.
+    /// Oracle's sample schemas (demo data installed with the database, never a customer's), skipped unless listed
+    /// explicitly. ORACLE_MAINTAINED does not flag them, so they are named on every version.
     /// </summary>
     public static readonly string[] SampleSchemas = ["BI", "HR", "IX", "OE", "PM", "SCOTT", "SH"];
 

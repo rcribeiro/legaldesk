@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using LegalDesk.Host.Migration;
+using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Migration.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
@@ -26,21 +27,23 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         {
             ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
             ["Database:Provider"] = database.Provider.ToString(),
-        }.Concat(storage.Settings)).Build());
-        string[] schemas = ["LDESK", "SSJR"];
+        }.Concat(storage.Settings)).Build(), s => s.AddScoped<IPreloadStep, EdgeCaseTables>());
 
         // Dry run: every table listed and counted, nothing archived.
-        var dry = await PreloadRunner.RunAsync(services, "archive_dry", "Archive dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct, schemas);
+        var dry = await PreloadRunner.RunAsync(services, "archive_dry", "Archive dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
         Assert.Equal(3, dry.LegacyTables["SSJR.LOG_SEM_CHAVE"].Rows);
         Assert.Equal(2, dry.LegacyTables["SSJR.FAT_PARAMETRO"].Rows);
         Assert.Empty(dry.For("archive").Problems);
+        Assert.Contains("LDESK.CAD_CLIENTEPART", dry.LegacyTables.Keys); // a Client child table the Legal step declares, not mapped yet
+        Assert.DoesNotContain("LDESK.SIS_LOG", dry.LegacyTables.Keys); // a log: not taken over, not archived
+        Assert.Contains(dry.For("archive").Warnings, w => w.Code == "table-not-in-this-database" && w.LegacyId == "RCR.CLIENTE");
         await using (var scope = services.CreateTenantScope("archive_dry"))
         {
             Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<MigrationDbContext>().ArchiveRows.CountAsync(ct));
         }
 
         // Load: every legacy row of every table is in the archive.
-        var first = await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct, schemas);
+        var first = await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Assert.Empty(first.For("archive").Problems);
         await using (var scope = services.CreateTenantScope("archive"))
         {
@@ -89,17 +92,17 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         Assert.Empty(first.LegacyTables["SSJR.FAT_PARAMETRO"].MappedColumns);
 
         // Run again: nothing changes.
-        var second = await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct, schemas);
+        var second = await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Assert.All(second.LegacyTables.Values, t => Assert.Equal((0L, 0L, t.Rows), (t.Archived, t.Updated, t.Unchanged)));
 
         // Delta: a changed row is rewritten; a deleted row stays, flagged.
         await Legacy("CREATE TABLE ldesk.arquivo_teste (id NUMBER PRIMARY KEY, valor VARCHAR2(20))", ct);
         await Legacy("INSERT INTO ldesk.arquivo_teste VALUES (1, 'antes')", ct);
         await Legacy("INSERT INTO ldesk.arquivo_teste VALUES (2, 'removido')", ct);
-        await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct, ["LDESK"]);
+        await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         await Legacy("UPDATE ldesk.arquivo_teste SET valor = 'depois' WHERE id = 1", ct);
         await Legacy("DELETE FROM ldesk.arquivo_teste WHERE id = 2", ct);
-        var delta = await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct, ["LDESK"]);
+        var delta = await PreloadRunner.RunAsync(services, "archive", "Archive", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         await Legacy("DROP TABLE ldesk.arquivo_teste PURGE", ct);
         var changed = delta.LegacyTables["LDESK.ARQUIVO_TESTE"];
         Assert.Equal((1L, 1L, 0L, 1L), (changed.Rows, changed.Updated, changed.Archived, changed.DeletedInSource));
@@ -126,6 +129,18 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         Assert.DoesNotContain(older, t => OracleLegacySource.OracleSchemas.Contains(t.Schema));
         Assert.DoesNotContain(modern, t => OracleLegacySource.SampleSchemas.Contains(t.Schema));
         Assert.Subset(older.Select(t => t.FullName).ToHashSet(), modern.Select(t => t.FullName).ToHashSet()); // nothing the 12c+ path finds is missed
+    }
+
+    /// <summary>A module that takes over the synthetic edge-case tables (ADR-0030: archived because a step declares them).</summary>
+    private sealed class EdgeCaseTables : IPreloadStep
+    {
+        public string Name => "test.edge-case-tables";
+
+        public int Order => 1_000;
+
+        public IReadOnlyCollection<string> ArchivedTables => ["SSJR.FAT_PARAMETRO", "SSJR.LOG_SEM_CHAVE", "ARQUIVO_TESTE"];
+
+        public Task RunAsync(PreloadContext context, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private static async Task<Dictionary<string, string?>> Row(MigrationDbContext db, string schema, string table, string key, CancellationToken ct)

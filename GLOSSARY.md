@@ -81,7 +81,7 @@ A flag on a record that was migrated with imperfect legacy data, such as an inva
 _Avoid_: Migration error (the row was migrated), warning, problem (a problem blocks the **Cutover**)
 
 **Legacy Archive** (pt-BR: Arquivo do sistema anterior; es: Archivo del sistema anterior):
-A read-only copy of every row and column of a **Tenant**'s **Legacy Solution** database, kept in the Tenant until each table is mapped or declared unused, so nothing is lost at the **Cutover** (ADR-0029).
+A read-only copy of every row and every column of the **Legacy Solution** tables the new platform takes over (its entities, their child tables and their SISJURI v11 counterparts, never logs or other products' tables), kept in the **Tenant** so no column is lost at the **Cutover**, even before it is mapped (ADR-0029, ADR-0030).
 _Avoid_: Backup, dump, staging tables
 
 **Migration Report** (pt-BR: Relatório de Migração; es: Informe de Migración):

@@ -11,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Platform.Migration.Application;
 
 /// <summary>
-/// Copies every legacy table, row and column into the Tenant's Legacy Archive (ADR-0029), before any module maps anything.
+/// Copies every row and column of the legacy tables the platform takes over (declared by the steps, ADR-0030) into the
+/// Tenant's Legacy Archive (ADR-0029), before any module maps anything.
 /// Re-runnable: rows are matched by legacy key, rewritten only when their hash changed, and flagged (never removed) when
 /// they disappear from the legacy database. A dry run lists the tables and counts their rows without reading them.
 /// </summary>
@@ -27,7 +28,16 @@ internal sealed class LegacyArchiveStep(MigrationDbContext db, IFileStore files,
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var report = context.Report.For("archive");
-        var tables = await context.Source.ListTablesAsync(context.ArchiveSchemas, ct);
+        var wanted = context.ArchiveTables.Select(t => t.ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
+        var schemas = wanted.Select(t => t[..t.IndexOf('.', StringComparison.Ordinal)]).Distinct(StringComparer.Ordinal).ToList();
+        var tables = wanted.Count == 0
+            ? []
+            : (await context.Source.ListTablesAsync(schemas, ct)).Where(t => wanted.Contains(t.FullName)).ToList();
+        foreach (var missing in wanted.Except(tables.Select(t => t.FullName), StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            report.Warning("table-not-in-this-database", missing); // e.g. back-office tables in a front-office-only install
+        }
+
         var run = new LegacyArchiveRun { Id = Guid.NewGuid(), StartedAt = clock.GetUtcNow() };
         var blobsSeen = new HashSet<string>(StringComparer.Ordinal);
 

@@ -22,6 +22,13 @@ public interface IPreloadStep
     /// is "archived only" in the coverage report (ADR-0029).
     /// </summary>
     IReadOnlyCollection<string> MappedColumns => [];
+
+    /// <summary>
+    /// The legacy tables this module takes over, archived with every column (ADR-0030): the ones it maps, its entities'
+    /// child tables (even not mapped yet) and their SISJURI v11 counterparts. <c>TABLE</c> means the LegalDesk 12 schema;
+    /// <c>SCHEMA.TABLE</c> any other (e.g. <c>RCR.CLIENTE</c>). Tables of <see cref="MappedColumns"/> are included anyway.
+    /// </summary>
+    IReadOnlyCollection<string> ArchivedTables => [];
 }
 
 /// <summary>Read access to the legacy database. Implementations never log row contents.</summary>
@@ -75,13 +82,13 @@ public enum LegacyColumnKind
 public sealed record LegacyRow(IReadOnlyDictionary<string, string?> Values, IReadOnlyDictionary<string, byte[]> Binaries);
 
 public sealed class PreloadContext(
-    ILegacySource source, bool dryRun, PreloadReport report, IReadOnlyCollection<string>? archiveSchemas = null, Action<string>? progress = null)
+    ILegacySource source, bool dryRun, PreloadReport report, IReadOnlyCollection<string>? archiveTables = null, Action<string>? progress = null)
 {
     /// <summary>Reports progress to the operator (table names and counts only, never values).</summary>
     public void Progress(string message) => progress?.Invoke(message);
 
-    /// <summary>The legacy schemas to archive (ADR-0029); empty means every schema the login can read.</summary>
-    public IReadOnlyCollection<string> ArchiveSchemas { get; } = archiveSchemas ?? [];
+    /// <summary>The legacy tables to archive, as <c>SCHEMA.TABLE</c> (ADR-0030): what every step declares.</summary>
+    public IReadOnlyCollection<string> ArchiveTables { get; } = archiveTables ?? [];
 
     public ILegacySource Source { get; } = source;
     public bool DryRun { get; } = dryRun;

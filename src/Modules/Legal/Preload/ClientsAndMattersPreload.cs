@@ -41,6 +41,23 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             "BLOQUEIA_TIMESHEET", "BLOQUEIA_DESPESA", "BLOQUEIA_TABELADO", "CONFIDENCIAL", "ID_CLIENTEPAGADOR", "DATA_ABERTURA", "DATA_ENCERRAMENTO"),
     ];
 
+    /// <summary>
+    /// The legacy tables of Persons, Clients and Matters, archived with every column (ADR-0030; docs/legacy/client-matter-mapping.md):
+    /// child tables not mapped yet, back-office-only tables (absent from front-office installs) and the SISJURI v11 counterparts.
+    /// Logs, backups and billing tables (FATPASTA, PRE_FATPASTA, WOPASTA: Billing) are not part of it.
+    /// </summary>
+    public IReadOnlyCollection<string> ArchivedTables { get; } =
+    [
+        "CAD_CLIENTEPART", "CAD_CLIENTE_CONTATO", "CAD_CLIENTE_OBSERVACAO", "CAD_CLIENTE_TIPOATIVIDADE", "CAD_CLIENTE_TIPODESP",
+        "CAD_REGRA_FATURAMENTO", "CAD_CASOPART", "CAD_CASOPART_HIST", "CAD_CASO_HIST", "CAD_CASO_OBSERVACAO", "CAD_CASO_CONDICAOEXITO",
+        "CAD_CASO_PARCELAS", "CAD_CASO_TIPOATIVIDADE", "CAD_CASO_TIPODESPESA", "CAD_CASO_REVISORES", "CAD_CASOJUNCAOALOCACAO",
+        "CAD_CASOJUNCAOALOCACAO_CASO", "CAD_CONTRATO", "CAD_CASO_CONTRATO", "CAD_CONTRATO_PARCELA", "CAD_CONTRATO_TIPOATIVIDADE",
+        "CAD_CONTRATO_TIPODESPESA",
+        "RCR.CLIENTE", "RCR.ENDERECO", "RCR.PASTA", "RCR.ORIGINACAOPASTA", "SSJR.CAD_MULTIPAYER_PASTA", "SSJR.CAD_SISCOSERV_PASTA_MULTIPAYER",
+        "SSJR.CAD_PASTA_HIST", "SSJR.CAD_PASTA_TIPODESP", "SSJR.CAD_PASTA_TIPOATIV", "SSJR.CAD_PASTA_PARCELAMENTO", "SSJR.CAD_CLIENTE_CONTATO",
+        "SSJR.CAD_CLIENTE_ENDERECO_CONTATO",
+    ];
+
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
