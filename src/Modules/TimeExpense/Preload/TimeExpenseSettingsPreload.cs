@@ -38,7 +38,6 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var report = context.Report.For("tenant-setting");
-        report.RowForRow = false; // three preferences become three settings, read and compared, never "created"
         var preferences = new Dictionary<string, string?>(StringComparer.Ordinal);
         // One licence per installation in practice; the lowest licence wins if a copy has more (as every other step reads all).
         await foreach (var row in context.Source.QueryAsync(
@@ -75,6 +74,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
         // In a dry run Legal's step wrote nothing yet, so the Client and Matter can't be looked up: nothing to check or write.
         if (context.DryRun)
         {
+            report.AddUpdated(preferences.Count); // each preference read sets its setting (or leaves the default, with a warning)
             return;
         }
 
@@ -119,9 +119,11 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
                 report.Problem(problem.Code, problem.Path);
             }
         }
-        else if (result.Changed)
+        else
         {
-            report.CountUpdated();
+            // Settings are updated in place, never created: each preference read set its setting (or left the default, with a
+            // warning), whether or not a new version was needed.
+            report.AddUpdated(preferences.Count);
         }
     }
 }

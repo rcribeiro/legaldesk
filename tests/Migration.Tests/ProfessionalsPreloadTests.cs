@@ -3,6 +3,7 @@ using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Configuration.Infrastructure;
 using LegalDesk.Platform.DataIssues.Infrastructure;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy;
@@ -62,8 +63,9 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal(6, settings.Integer("timeExpense.billingIncrementMinutes"));
         Assert.Equal((await legal.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-acme-01", ct)).Id, settings.Id("timeExpense.complementaryTimeClientId"));
         Assert.Equal((await legal.Matters.AsNoTracking().SingleAsync(m => m.LegacyId == "m-4", ct)).Id, settings.Id("timeExpense.vacationMatterId"));
-        Assert.Equal((3L, 1L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
-        Assert.Equal((3L, 0L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Equal((3L, 3L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
+        Assert.Equal((3L, 3L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Equal(1, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct)); // the rerun published nothing
         Assert.Empty(first.For("tenant-setting").Warnings);
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);
