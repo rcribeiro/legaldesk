@@ -230,6 +230,26 @@ _Avoid_: Regra (unqualified), restrição, CONDICAO, filter (a filter is one use
 A calculation a **Tenant** configures, written in CEL, that returns a value, such as a monetary correction of a **Claim**. A Formula that returns money ends with an explicit rounding function.
 _Avoid_: Fórmula de cálculo, expression (unqualified), script
 
+**Home Dashboard** (pt-BR: Área de trabalho; es: Panel de inicio):
+The home screen's arrangement of **Widgets** for one **User** and their **Active Profile**, starting from that Profile's default, which the Tenant's administrators set in **Tenant Admin** (ADR-0040).
+_Avoid_: Dashboard (unqualified: LegalDesk 12's "Gerencial › Dashboard" is managerial analytics), painel, home page, Página Inicial (the screen that holds it), DSH_COMPONENTE_USUARIO
+
+**Widget** (pt-BR: Widget; es: Widget):
+One tile of the **Home Dashboard** that shows a KPI, a chart or a short list read from a **Dataset**, links to the list behind it and says when its data was computed. It is built into a module or is a **Custom Widget**.
+_Avoid_: Componente, card, tile, gadget, report (a report is printed or exported)
+
+**Widget Catalogue** (pt-BR: Catálogo de widgets; es: Catálogo de widgets):
+The **Widgets** a **User** may add to their **Home Dashboard**: those whose **Permissions** their **Active Profile** holds, optionally narrowed to chosen **Profiles** in **Tenant Admin**.
+_Avoid_: Gallery, store, Área de Trabalho (the LegalDesk 12 admin screen with that name assigns widgets to profiles)
+
+**Dataset** (pt-BR: Conjunto de dados; es: Conjunto de datos):
+A read model a module publishes for **Widgets**: the fields that can filter, group and be measured, the **Permission** it needs, and the row scope that limits each **User** to the rows the module's own screens would show them (ADR-0040).
+_Avoid_: Source, fonte, query, view, SQL, data source (unqualified)
+
+**Custom Widget** (pt-BR: Widget personalizado; es: Widget personalizado):
+A **Widget** that a **User** with the `configuration.manage` **Permission** defines, in **Tenant Admin**, in the **Tenant**'s configuration from a **Dataset**: a **Condition** as its filter, groupings, one measure, a period, a chart type and a title in three languages. It never contains SQL or code.
+_Avoid_: Custom query, SQL widget, custom report
+
 **Automation**:
 A **Tenant**-configured rule that reacts to an event, checks a **Condition** and performs actions such as creating a **Deadline**, assigning someone, notifying, setting a field or calling a webhook.
 _Avoid_: Gatilho, trigger, workflow (one kind of Automation), script
@@ -305,6 +325,14 @@ _Avoid_: Description (in English UI and code), complemento, comment
 **Billing Increment** (pt-BR: Unidade de tempo, UT; es: Unidad de tiempo):
 The number of minutes a **Time Entry**'s time is rounded up to a multiple of, 10 by default (LegalDesk 12 `UT_QUANT_MINUTOS`; SISJURI v11 counts in UTs of 6 per hour).
 _Avoid_: UT (in English text and code), time unit, rounding (unqualified)
+
+**Hours Target** (pt-BR: Meta de horas; es: Meta de horas; English UI: Target hours):
+The time a **Professional** is expected to record in a period: for each working day, the expected daily hours of that day's **Professional Period**, from the start of their first period. It is compared with all their **Time Entries** in the period (LegalDesk 12 "Horas x Meta").
+_Avoid_: Goal, quota, budget (a budget limits a **Matter**'s fees), META_HORAS (a monthly figure used only by managerial allocation)
+
+**Missing Time** (pt-BR: Timesheet atrasado; es: Horas faltantes):
+A past working day on which a **Professional** recorded less than the expected daily hours of their **Professional Period**, and how much is missing.
+_Avoid_: Late time entry, pending hours, horas pendentes, timesheet atrasado (in code)
 
 ## Billing
 

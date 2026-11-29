@@ -82,7 +82,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 | | Takeaway | Where it lands |
 |---|---|---|
 | Adopt | Few concepts per screen in daily flows; resist dense legacy screens | Every screen; reviewed against this file |
-| Adopt | A home view of what needs attention (Deadlines, unbilled time, overdue Invoices) | Home, with those modules |
+| Adopt | A home view of what needs attention (Deadlines, unbilled time, overdue Invoices) | **Home Dashboard** (ADR-0040, `docs/specs/home-dashboard.md`): Widgets per User and Profile, each linking to its filtered list, with "Atualizado às" and a table view for every chart; Widgets over Deadlines and Invoices arrive with those modules |
 | Adopt | Quick add for the most frequent record (a time entry) with minimal required fields | **Done:** the Timesheet's "Lançar horas" form keeps the Professional and date for the next entry; also from "+ Novo" and the Matter |
 | Adopt | Immediate, visible confirmation after every action | A success message after save and status changes (done); optimistic updates where safe |
 | Adopt | Money made legible: gross, deductions and net side by side | Billing and Receivables |
