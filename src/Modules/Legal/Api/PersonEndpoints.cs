@@ -11,13 +11,13 @@ namespace LegalDesk.Modules.Legal.Api;
 /// <summary>
 /// A Person on its own (ADR-0033): created first when another module's role needs a new Person (a Professional), and its name,
 /// tax ID and e-mail edited from that role's screen. Tenant Admins only, as for Professionals: renaming a Person or changing
-/// its CPF changes every role it has. A Client's Person is edited on the Client screen.
+/// its CPF changes every role it has. Permission: <c>professionals.manage</c> (ADR-0036). A Client's Person is edited on the Client screen.
 /// </summary>
 internal static class PersonEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var persons = endpoints.MapGroup("/api/persons").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Persons");
+        var persons = endpoints.MapGroup("/api/persons").RequirePermission(Permissions.ProfessionalsManage).WithTags("Persons");
 
         persons.MapPost("/", async (PersonData request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(await service.CreateAsync(request, ClientEndpoints.ActorOf(http), ct), localities, ct, created: true));

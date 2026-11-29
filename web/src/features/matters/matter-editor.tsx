@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useCurrentUser } from "@/auth/current-user";
+import { useAccess } from "@/auth/access";
+import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
@@ -84,6 +86,8 @@ function actionsFor(x: MatterResponse, m: MatterMessages): { action: Action; lab
 
 /** Create or edit a Matter, its Payors and its status (docs/specs/clients-and-matters.md). */
 export function MatterEditor() {
+  const { can } = useAccess();
+  const { m: am } = useI18n(accessMessages);
   const { id } = useParams();
   const [params] = useSearchParams();
   const isNew = id === undefined;
@@ -235,7 +239,8 @@ export function MatterEditor() {
         </div>
         {!isNew && (
           <div className="flex flex-wrap items-center gap-2" data-tour="matter-actions">
-            {loaded!.timeEntriesBlocked ? (
+            {!(can("time-entries.record") || can("time-entries.record-for-others")) ? null : loaded!
+                .timeEntriesBlocked ? (
               <span className="flex items-center gap-2">
                 <Button variant="outline" size="sm" disabled aria-describedby="record-time-blocked">
                   <Icon name="more_time" size="sm" /> {m.recordTime}
@@ -251,11 +256,12 @@ export function MatterEditor() {
                 </Link>
               </Button>
             )}
-            {actionsFor(loaded!, m).map((a) => (
-              <Button key={a.action} variant="outline" size="sm" onClick={() => setPending(a)}>
-                <Icon name={a.icon} size="sm" /> {a.label}
-              </Button>
-            ))}
+            {can("matters.edit") &&
+              actionsFor(loaded!, m).map((a) => (
+                <Button key={a.action} variant="outline" size="sm" onClick={() => setPending(a)}>
+                  <Icon name={a.icon} size="sm" /> {a.label}
+                </Button>
+              ))}
           </div>
         )}
       </div>
@@ -349,13 +355,23 @@ export function MatterEditor() {
 
         <PayorsEditor rows={payors} onChange={setPayors} errors={errors} />
 
-        <div className="flex gap-2">
-          <Button type="submit" disabled={busy} data-tour="matter-save">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="submit"
+            disabled={busy || !can("matters.edit")}
+            aria-describedby={can("matters.edit") ? undefined : "matter-save-reason"}
+            data-tour="matter-save"
+          >
             <Icon name="save" /> {m.save}
           </Button>
           <Button type="button" variant="ghost" onClick={() => navigate(-1)}>
             {m.cancel}
           </Button>
+          {!can("matters.edit") && (
+            <p id="matter-save-reason" className="text-xs text-muted-foreground">
+              {am.notPermittedLong}
+            </p>
+          )}
         </div>
       </form>
     </section>

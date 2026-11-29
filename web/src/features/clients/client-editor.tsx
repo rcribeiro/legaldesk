@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useCurrentUser } from "@/auth/current-user";
+import { useAccess } from "@/auth/access";
+import { accessMessages } from "@/auth/access-messages";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -113,6 +115,8 @@ function fieldOf(path: string, mainSent: boolean): string | null {
 
 /** Create or edit a Client and its Person (docs/specs/clients-and-matters.md). */
 export function ClientEditor() {
+  const { can } = useAccess();
+  const { m: am } = useI18n(accessMessages);
   const { id } = useParams();
   const isNew = id === undefined;
   const navigate = useNavigate();
@@ -365,19 +369,23 @@ export function ClientEditor() {
                 <Icon name="folder_open" /> {m.matters}
               </Link>
             </Button>
-            <Button variant="outline" asChild>
-              <Link to={`/matters/new?clientId=${loaded!.id}`}>
-                <Icon name="create_new_folder" /> {m.newMatter}
-              </Link>
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setStatusAction(loaded!.status === "Closed" ? "reopen" : "close")}
-              data-tour="client-status"
-            >
-              <Icon name={loaded!.status === "Closed" ? "lock_open" : "lock"} />{" "}
-              {loaded!.status === "Closed" ? m.reopen : m.close}
-            </Button>
+            {can("matters.edit") && (
+              <Button variant="outline" asChild>
+                <Link to={`/matters/new?clientId=${loaded!.id}`}>
+                  <Icon name="create_new_folder" /> {m.newMatter}
+                </Link>
+              </Button>
+            )}
+            {can("clients.edit") && (
+              <Button
+                variant="outline"
+                onClick={() => setStatusAction(loaded!.status === "Closed" ? "reopen" : "close")}
+                data-tour="client-status"
+              >
+                <Icon name={loaded!.status === "Closed" ? "lock_open" : "lock"} />{" "}
+                {loaded!.status === "Closed" ? m.reopen : m.close}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -427,7 +435,12 @@ export function ClientEditor() {
           className="flex flex-wrap items-center gap-3 rounded-lg border border-warning bg-warning-surface p-3 text-sm"
         >
           <span className="flex-1">{m.duplicateHint}</span>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void createBranchOfExistingPerson()}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy || !can("clients.edit")}
+            onClick={() => void createBranchOfExistingPerson()}
+          >
             <Icon name="account_tree" /> {m.useExisting}
           </Button>
         </div>
@@ -470,13 +483,23 @@ export function ClientEditor() {
           />
         </fieldset>
 
-        <div className="flex gap-2">
-          <Button type="submit" disabled={busy} data-tour="client-save">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="submit"
+            disabled={busy || !can("clients.edit")}
+            aria-describedby={can("clients.edit") ? undefined : "client-save-reason"}
+            data-tour="client-save"
+          >
             <Icon name="save" /> {m.save}
           </Button>
           <Button type="button" variant="ghost" onClick={() => navigate("/clients")}>
             {m.cancel}
           </Button>
+          {!can("clients.edit") && (
+            <p id="client-save-reason" className="text-xs text-muted-foreground">
+              {am.notPermittedLong}
+            </p>
+          )}
         </div>
       </form>
     </section>

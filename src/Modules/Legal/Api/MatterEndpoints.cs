@@ -1,13 +1,14 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
 namespace LegalDesk.Modules.Legal.Api;
 
-/// <summary>Matters API (docs/specs/clients-and-matters.md). Any signed-in User of the Tenant.</summary>
+/// <summary>Matters API (docs/specs/clients-and-matters.md). Any signed-in User of the Tenant reads; changes need <c>matters.edit</c> (ADR-0036).</summary>
 internal static class MatterEndpoints
 {
     private static readonly HashSet<string> Actions =
@@ -26,15 +27,18 @@ internal static class MatterEndpoints
                 : Results.NotFound());
 
         matters.MapPost("/", async (CreateMatterRequest request, MatterService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct), created: true));
+            ToHttp(await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct), created: true))
+            .RequirePermission(Permissions.MattersEdit);
 
         matters.MapPut("/{id:guid}", async (Guid id, UpdateMatterRequest request, MatterService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, request.Version, request.ToData(), ClientEndpoints.ActorOf(http), ct)));
+            ToHttp(await service.UpdateAsync(id, request.Version, request.ToData(), ClientEndpoints.ActorOf(http), ct)))
+            .RequirePermission(Permissions.MattersEdit);
 
         matters.MapPost("/{id:guid}/{action}", async (Guid id, string action, StatusRequest request, MatterService service, HttpContext http, CancellationToken ct) =>
             Actions.Contains(action)
                 ? ToHttp(await service.ChangeStatusAsync(id, action, request.Reason, request.On, ClientEndpoints.ActorOf(http), ct))
-                : Results.NotFound());
+                : Results.NotFound())
+            .RequirePermission(Permissions.MattersEdit);
 
         matters.MapGet("/{id:guid}/history", async (Guid id, MatterService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));

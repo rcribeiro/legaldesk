@@ -8,6 +8,8 @@ import {
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
+import { useAccess } from "@/auth/access";
+import { accessMessages } from "@/auth/access-messages";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +47,8 @@ const FILTER_KEYS = ["search", "status", "stage", "kind", "withIssues"] as const
 
 /** Clients list, following docs/ux/reference-patterns.md (List pages). */
 export function ClientsPage() {
+  const { can } = useAccess();
+  const { m: am } = useI18n(accessMessages);
   const { m, date } = useI18n(clientMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: dm } = useI18n(dataIssueMessages);
@@ -72,11 +76,13 @@ export function ClientsPage() {
         <h1 id="clients-heading" className="mr-auto text-xl font-semibold">
           {m.clients}
         </h1>
-        <Button asChild data-tour="new-client">
-          <Link to="/clients/new">
-            <Icon name="add" /> {m.newClient}
-          </Link>
-        </Button>
+        {can("clients.edit") && (
+          <Button asChild data-tour="new-client">
+            <Link to="/clients/new">
+              <Icon name="add" /> {m.newClient}
+            </Link>
+          </Button>
+        )}
       </div>
 
       <FilterBar
@@ -130,11 +136,13 @@ export function ClientsPage() {
           title={m.firstTitle}
           body={m.firstBody}
           action={
-            <Button asChild>
-              <Link to="/clients/new">
-                <Icon name="add" /> {m.newClient}
-              </Link>
-            </Button>
+            can("clients.edit") && (
+              <Button asChild>
+                <Link to="/clients/new">
+                  <Icon name="add" /> {m.newClient}
+                </Link>
+              </Button>
+            )
           }
         />
       ) : result.status === "ok" && result.data.items.length === 0 ? (
@@ -191,11 +199,12 @@ export function ClientsPage() {
                             <Icon name="folder_open" size="sm" /> {m.matters}
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            disabled={c.status === "Closed"}
-                            reason={m.closedReason}
+                            disabled={c.status === "Closed" || !can("matters.edit")}
+                            reason={can("matters.edit") ? m.closedReason : am.notPermitted}
                             onSelect={() => navigate(`/matters/new?clientId=${c.id}`)}
                           >
                             <Icon name="create_new_folder" size="sm" /> {m.newMatter}
+                            {!can("matters.edit") && <span className="text-xs">— {am.notPermitted}</span>}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

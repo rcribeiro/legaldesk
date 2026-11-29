@@ -10,7 +10,10 @@ using Microsoft.AspNetCore.Routing;
 
 namespace LegalDesk.Modules.Legal.Api;
 
-/// <summary>Clients and Persons API (docs/specs/clients-and-matters.md). Any signed-in User of the Tenant.</summary>
+/// <summary>
+/// Clients and Persons API (docs/specs/clients-and-matters.md). Any signed-in User of the Tenant reads; changing a Client needs
+/// <c>clients.edit</c> and merging Persons <c>persons.merge</c> (ADR-0036).
+/// </summary>
 internal static class ClientEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
@@ -24,16 +27,20 @@ internal static class ClientEndpoints
             await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, localities, ct)) : Results.NotFound());
 
         clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), localities, ct, created: true));
+            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), localities, ct, created: true))
+            .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData()), ActorOf(http), ct), localities, ct));
+            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData()), ActorOf(http), ct), localities, ct))
+            .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/close", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), localities, ct));
+            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), localities, ct))
+            .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/reopen", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), localities, ct));
+            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), localities, ct))
+            .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapGet("/{id:guid}/history", async (Guid id, ClientService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
@@ -67,7 +74,7 @@ internal static class ClientEndpoints
             .RequireAuthorization().WithTags("Clients");
 
         // Person merge tool (ADR-0028), for Tenant Admins: the duplicates of a Person (or tax ID), then the merge.
-        var merge = endpoints.MapGroup("/api/persons").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Clients");
+        var merge = endpoints.MapGroup("/api/persons").RequirePermission(Permissions.PersonsMerge).WithTags("Clients");
         merge.MapGet("/merge-candidates", async (Guid? personId, string? taxId, PersonMergeService service, CancellationToken ct) =>
             Results.Ok(await service.CandidatesAsync(personId, taxId, ct)));
         merge.MapPost("/merge", async (MergeRequest request, PersonMergeService service, ILocalities localities, HttpContext http, CancellationToken ct) =>

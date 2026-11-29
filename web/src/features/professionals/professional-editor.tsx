@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,7 @@ export function ProfessionalEditor() {
   const navigate = useNavigate();
   const api = useApiClient();
   const { user, today } = useCurrentUser();
-  const canEdit = user.roles.includes("tenant-admin");
+  const canEdit = useAccess().can("professionals.manage");
   const { m, format, date, locale } = useI18n(professionalMessages);
   const { m: pm } = useI18n(problemMessages);
   const configuration = useApi<PublishedConfiguration>("/api/configuration");

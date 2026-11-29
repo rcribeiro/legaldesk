@@ -20,7 +20,7 @@ internal static class ConfigurationEndpoints
 
         api.MapGet("/", async (IConfigurationReader reader, CancellationToken ct) => TypedResults.Ok(await reader.GetPublishedAsync(ct)));
 
-        var admin = api.MapGroup("").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin));
+        var admin = api.MapGroup("").RequirePermission(Permissions.ConfigurationManage);
 
         admin.MapGet("/draft", async (ConfigurationService service, HttpContext http, CancellationToken ct) =>
             TypedResults.Ok(await service.GetDraftAsync(UserOf(http), ct)));

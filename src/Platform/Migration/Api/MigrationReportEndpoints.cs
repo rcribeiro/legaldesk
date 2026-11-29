@@ -14,7 +14,7 @@ internal static class MigrationReportEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var api = endpoints.MapGroup("/api/migration").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Migration Report");
+        var api = endpoints.MapGroup("/api/migration").RequirePermission(Permissions.MigrationReportManage).WithTags("Migration Report");
 
         api.MapGet("/report", async (MigrationReportService service, CancellationToken ct) => TypedResults.Ok(await service.ReportAsync(ct)));
 

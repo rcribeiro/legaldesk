@@ -128,6 +128,18 @@ _Avoid_: Wizard, implantação, onboarding (unqualified)
 The area of the app where a **Tenant**'s administrators manage its **Users**, **Tenant Settings**, **Custom Fields**, consents and subscription.
 _Avoid_: Settings page, backoffice, admin panel (unqualified)
 
+**Profile** (pt-BR: Perfil; es: Perfil; English UI: Role):
+A named set of **Permissions** that a **Tenant**'s administrators give to **Users**, such as Advogado, Faturista or Somente consulta. A User may hold several and acts with one at a time, the **Active Profile**. Every Tenant starts with built-in Profiles it may change, except the Administrator, which can do everything (ADR-0036; LegalDesk 12 `SIS_PERFIL`).
+_Avoid_: Role (in code and docs: a role is what a **Person** is to the Tenant; "Role" is only the English UI label), group, user type, Keycloak role (that only signs Users in)
+
+**Active Profile** (pt-BR: Perfil ativo; es: Perfil activo):
+The one **Profile** a **User** acts with right now, chosen in the profile switcher at the top right; only its **Permissions** count (ADR-0036).
+_Avoid_: Current role, selected role, session profile
+
+**Permission** (pt-BR: Permissão; es: Permiso):
+One thing a **Profile** allows, such as changing **Matters**, recording time for other **Professionals** or an exemption from a timesheet rule ("record time in a closed Matter"). The platform checks Permissions, never Profile names (ADR-0036).
+_Avoid_: Right, privilege, access (unqualified), rule switch (LegalDesk 12 `SIS_PERFIL_RULE`)
+
 **Operations Console**:
 The TOTVS-staff-only application that manages **Tenants**, plans, feature flags, **Release Rings**, health, **Cutovers** and support access across the whole platform.
 _Avoid_: Admin, control panel, backoffice
@@ -179,7 +191,7 @@ A **Person** the **Tenant** deals with at a **Client**, such as its general coun
 _Avoid_: Contact (unqualified, in code), Contact Point (a way to reach someone, not someone)
 
 **User**:
-A person who signs in to the platform on behalf of a **Tenant**, typically a lawyer or staff member.
+A person who signs in to the platform on behalf of a **Tenant**, typically a lawyer or staff member. What they may do comes from their **Active Profile**.
 _Avoid_: Account, login, profissional (a professional need not be a User)
 
 **Professional** (pt-BR: Profissional; es: Profesional; English UI: Timekeeper):
