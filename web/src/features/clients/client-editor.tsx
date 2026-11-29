@@ -222,16 +222,27 @@ export function ClientEditor() {
     );
   }
 
+  // "Buscar dados" reads the Receita Federal company registry, so it needs a CNPJ; a CPF (11 digits) has no public lookup.
+  const bareTaxId = String(values.taxId ?? "").replace(/[^0-9A-Za-z]/g, "");
+  const isCpf = /^\d{11}$/.test(bareTaxId);
   const lookupButton = (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={busy || !values.taxId}
-      onClick={() => void lookupCnpj()}
-      data-tour="client-cnpj-lookup"
-    >
-      <Icon name="travel_explore" /> {m.lookup}
-    </Button>
+    <span className="flex flex-col gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy || !values.taxId || isCpf}
+        aria-describedby={isCpf ? "client-lookup-reason" : undefined}
+        onClick={() => void lookupCnpj()}
+        data-tour="client-cnpj-lookup"
+      >
+        <Icon name="travel_explore" /> {m.lookup}
+      </Button>
+      {isCpf && (
+        <span id="client-lookup-reason" className="text-xs text-muted-foreground">
+          {m.lookupCnpjOnly}
+        </span>
+      )}
+    </span>
   );
   const fields = clientFields(m, values.kind as string | undefined, lookupButton);
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };

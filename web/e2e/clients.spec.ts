@@ -93,6 +93,11 @@ test("Buscar dados fills the company from the registry, and says so when the CNP
   );
 
   await page.goto("/clients/new");
+  // A CPF has no public lookup: the button is disabled and says why.
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill("529.982.247-25");
+  await expect(page.getByRole("button", { name: "Buscar dados" })).toBeDisabled();
+  await expect(page.getByText("A busca de dados só funciona com CNPJ: não existe consulta pública de CPF.")).toBeVisible();
+
   await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
   await page.getByRole("button", { name: "Buscar dados" }).click();
   await expect(page.getByText("CNPJ não encontrado na Receita Federal. Preencha os dados manualmente.")).toBeVisible();
