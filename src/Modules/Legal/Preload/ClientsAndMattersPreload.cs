@@ -526,16 +526,16 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         if (closed)
         {
             var at = new DateTimeOffset(closedOn!.Value.ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(-3)).ToUniversalTime(); // noon in Brasília, stored as UTC
-            db.StatusChanges.Add(StatusChange.New("matter", matter.Id, StatusChangeKind.Closed, reason ?? "Closed in the legacy system", Actor, at));
+            db.Add(StatusChange.ForMatter(matter.Id, StatusChangeKind.Closed, reason ?? "Closed in the legacy system", Actor, at));
         }
         if (timeBlocked)
         {
-            db.StatusChanges.Add(StatusChange.New("matter", matter.Id, StatusChangeKind.TimeEntriesBlocked, "Blocked in the legacy system", Actor, now));
+            db.Add(StatusChange.ForMatter(matter.Id, StatusChangeKind.TimeEntriesBlocked, "Blocked in the legacy system", Actor, now));
         }
 
         if (expensesBlocked)
         {
-            db.StatusChanges.Add(StatusChange.New("matter", matter.Id, StatusChangeKind.ExpensesBlocked, "Blocked in the legacy system", Actor, now));
+            db.Add(StatusChange.ForMatter(matter.Id, StatusChangeKind.ExpensesBlocked, "Blocked in the legacy system", Actor, now));
         }
     }
 

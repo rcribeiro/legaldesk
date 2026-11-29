@@ -91,7 +91,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal(1, (await db.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-dormant", ct)).OpenDataIssues);
 
         // History is written once, not on every run; counters continue after the legacy numbers.
-        Assert.Equal(3, await db.StatusChanges.CountAsync(ct));
+        Assert.Equal((0, 3), (await db.ClientStatusChanges.CountAsync(ct), await db.MatterStatusChanges.CountAsync(ct)));
         Assert.Equal(106, await db.NextAsync("client", ct));
     }
 

@@ -16,7 +16,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Matter> Matters => Set<Matter>();
-    public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
+    public DbSet<ClientStatusChange> ClientStatusChanges => Set<ClientStatusChange>();
+    public DbSet<MatterStatusChange> MatterStatusChanges => Set<MatterStatusChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -52,6 +53,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             address.Property(a => a.State).HasMaxLength(60);
             address.Property(a => a.Country).HasMaxLength(2);
             address.Property(a => a.LegacyId).HasMaxLength(100);
+            // Lets a Payor's (person_id, address_id) reference an address of that same Person (foreign key in the migration).
+            address.HasIndex("PersonId", nameof(Address.Id)).IsUnique();
         });
         person.Navigation(p => p.Addresses).HasField("_addresses");
 
@@ -110,13 +113,28 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         });
         matter.Navigation(m => m.Payors).HasField("_payors");
 
-        var change = modelBuilder.Entity<StatusChange>();
-        change.ToTable(this.PortableTable("status_change"), t => t.HasAllowedValues<StatusChangeKind>(this, "kind"));
-        change.Property(c => c.EntityType).HasMaxLength(20);
-        change.Property(c => c.Kind).HasConversion<string>().HasMaxLength(40);
-        change.Property(c => c.Reason).HasMaxLength(2000);
-        change.Property(c => c.ChangedBy).HasMaxLength(200);
-        change.HasIndex(c => new { c.EntityType, c.EntityId, c.ChangedAt });
+        // One history table per kind of record, each with its foreign key (no polymorphic entity_type + entity_id).
+        modelBuilder.Ignore<StatusChange>();
+        var clientChange = modelBuilder.Entity<ClientStatusChange>();
+        clientChange.ToTable(this.PortableTable("client_status_change"), t => t.HasAllowedValues<StatusChangeKind>(this, "kind"));
+        clientChange.Property(c => c.EntityId).HasPortableName(this, "client_id");
+        clientChange.HasOne<Client>().WithMany().HasForeignKey(c => c.EntityId).OnDelete(DeleteBehavior.Restrict);
+        clientChange.HasIndex(c => new { c.EntityId, c.ChangedAt });
+        var matterChange = modelBuilder.Entity<MatterStatusChange>();
+        matterChange.ToTable(this.PortableTable("matter_status_change"), t => t.HasAllowedValues<StatusChangeKind>(this, "kind"));
+        matterChange.Property(c => c.EntityId).HasPortableName(this, "matter_id");
+        matterChange.HasOne<Matter>().WithMany().HasForeignKey(c => c.EntityId).OnDelete(DeleteBehavior.Restrict);
+        matterChange.HasIndex(c => new { c.EntityId, c.ChangedAt });
+        foreach (var history in new[] { clientChange.Metadata, matterChange.Metadata })
+        {
+            modelBuilder.Entity(history.ClrType, h =>
+            {
+                h.HasKey(nameof(StatusChange.Id));
+                h.Property<StatusChangeKind>(nameof(StatusChange.Kind)).HasConversion<string>().HasMaxLength(40);
+                h.Property<string>(nameof(StatusChange.Reason)).HasMaxLength(2000);
+                h.Property<string>(nameof(StatusChange.ChangedBy)).HasMaxLength(200);
+            });
+        }
 
         modelBuilder.Entity<Counter>(counter =>
         {

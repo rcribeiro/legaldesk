@@ -130,6 +130,10 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         }
 
         problems.AddRange(ValidateDates(command.Data.OpenedOn, client.ClosedOn));
+        if (problems.Count == 0 && await AddressInUseAsync(client.Person, command.Person, ct) is { } inUse)
+        {
+            problems.Add(inUse);
+        }
         if (problems.Count == 0)
         {
             // Validate against the record as it will be, with the edited identity.
@@ -186,7 +190,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
     }
 
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
-        await db.StatusChanges.AsNoTracking().Where(s => s.EntityType == "client" && s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
+        await db.ClientStatusChanges.AsNoTracking().Where(s => s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
 
     public async Task<IReadOnlyList<Person>> FindPersonsAsync(string taxId, CancellationToken ct)
     {
@@ -198,7 +202,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
     {
         try
         {
-            db.StatusChanges.Add(change());
+            db.Add(change());
         }
         catch (DomainException e)
         {
@@ -208,6 +212,26 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         // Closing or reopening sets the status explicitly, so an inferred close date no longer stands.
         await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id, [LegalDataIssues.CloseDateInferred], user, ct);
         return Outcome<Client>.Ok(client);
+    }
+
+    /// <summary>An address a Payor bills to cannot be removed (the database refuses it too); say which Matter uses it.</summary>
+    private async Task<FieldProblem?> AddressInUseAsync(Person person, PersonData edited, CancellationToken ct)
+    {
+        var kept = (edited.Addresses ?? []).Select(a => a.Id).OfType<Guid>().ToHashSet();
+        var removed = person.Addresses.Where(a => !kept.Contains(a.Id)).Select(a => a.Id).ToList();
+        if (removed.Count == 0)
+        {
+            return null;
+        }
+
+        var matter = await db.Matters.AsNoTracking()
+            .Where(m => m.Payors.Any(p => p.PersonId == person.Id && p.AddressId != null && removed.Contains(p.AddressId.Value)))
+            .Select(m => new { m.Number, m.Title, m.Client.Code })
+            .FirstOrDefaultAsync(ct);
+        return matter is null
+            ? null
+            : new FieldProblem("person.addresses[0].street", "address-in-use",
+                $"This address is the billing address of Matter {matter.Code}/{matter.Number} ({matter.Title}). Change that Matter's Payor first.");
     }
 
     private static string? NormalizedOrNull(string? taxId) => string.IsNullOrWhiteSpace(taxId) ? null : TaxId.Normalize(taxId);
