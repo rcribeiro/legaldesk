@@ -22,6 +22,11 @@
 | paymentMethod | Forma de pagamento | Payment method | Forma de pago | list | no | Copied from the Client |
 | bankAccount | Conta corrente | Bank account | Cuenta bancaria | account | no | Copied from the Client |
 | invoiceTemplate | Tipo de relatório | Invoice template | Modelo de factura | template | no | Arrives with Invoices |
+| grossUp | Gross-up (tipo, %) | Gross-up | Gross-up | type + % | no | Copied from the Client (LegalDesk 12 `CAD_CLIENTE.GROSS_UP_HONORARIOS`) |
+| issSetting | ISS | ISS | ISS | N/D/R | no | LegalDesk 12 `ISS`; meaning per the Regulation Reference |
+| closingType | Tipo de fechamento | Closing type | Tipo de cierre | list | no | LegalDesk 12 `ID_TIPO_FECHAMENTO` |
+| serviceCode | Serviço | Service code | Código de servicio | service | no | For the NFS-e; arrives with it |
+| draftRequired | Minuta obrigatória (prazo de aprovação) | Draft invoice required (approval days) | Borrador obligatorio (días de aprobación) | yes/no + days | no | LegalDesk 12 `MINUTA_OBRIGATORIA`, `PRAZO_APROVACAO_MINUTA` |
 | presentation | Apresentação na fatura | Invoice presentation | Presentación en la factura | each Matter / as one Matter | yes | §5. Default: each Matter |
 | presentedAs | Apresentar como | Present as | Presentar como | lead Matter or title | with "as one" | A covered Matter, or a title ≤ 200 |
 | showLineMatter | Mostrar o caso de cada lançamento | Show each entry's matter | Mostrar el asunto de cada registro | yes/no | | Only with "as one Matter". Default no |
@@ -49,7 +54,7 @@
 | fromMonth | A partir de | From | Desde | month |
 | toMonth | Até | Until | Hasta | month, optional |
 | matterDiscount | Desconto do caso (%) | Matter discount (%) | Descuento del asunto (%) | Fees rows only; replaces the arrangement's standard discount for this Matter (§3) |
-| fixedFeeWeight | Peso no fixo | Fixed fee share | Peso en el honorario fijo | Fees rows only; question 2 |
+| fixedFeeWeight | Peso no fixo | Fixed fee share | Peso en el honorario fijo | Fees rows only; question 1 |
 | reason, by, at | | | | History |
 
 The screen shows coverage as a grid: one row per Matter, one column per Item Kind, each cell "from … until …" or empty. Adding a Matter ticks the kinds; the default is all kinds not already covered elsewhere for the current month.
@@ -63,6 +68,27 @@ The screen shows coverage as a grid: one row per Matter, one column per Item Kin
 | share | Percentual | Share (%) | Porcentaje | > 0, two decimals; the shares add up to exactly 100.00 |
 | poNumber | Número do pedido (PO) | PO number | Número de orden de compra | Optional, ≤ 50 |
 | invoiceContacts | Contatos de faturamento | Billing contacts | Contactos de facturación | ADR-0035 §7, moved here: one or more, exactly one primary. A contact's delivery address is blank unless the invoice is mailed elsewhere; blank means the Payor's billing address |
+| taxFields | Dados fiscais (IBS/CBS: regime, RAD, destinatário, exportação) | Tax details | Datos fiscales | Arrive with Billing, each with its Regulation Reference (SISJURI `CAD_MULTIPAYER_PASTA`) |
+
+**Per-Payor overrides** (decided 2026-11-29; LegalDesk 12 BackOffice `CAD_REGRA_FATURAMENTO_PAGADOR`, BO:5586-5871). Each is optional; blank means **the arrangement's value**. The Payor row shows the **effective value** of each, marked "da regra" (from the arrangement) or "deste pagador" (overridden), and the arrangement's General tab warns "2 pagadores têm valores próprios" with a link. Each Payor receives its own Invoice for its share, and its overrides apply to that Invoice.
+
+| Override | pt-BR | en | es | LegalDesk 12 column |
+|---|---|---|---|---|
+| discount | Desconto (%) | Discount (%) | Descuento (%) | `DESCONTO_PADRAO`. Replaces the arrangement's percentage discounts on this Payor's Invoice (§3) |
+| grossUp | Gross-up (tipo, %) | Gross-up | Gross-up | `ID_GROSSUP`, `PERCENTUAL_GROSS_UP` |
+| currency | Moeda | Billing currency | Moneda de facturación | `ID_MOEDA`. Conversion at the Exchange Rate is the Pre-bill Spec's |
+| invoiceLanguage, coverLetterLanguage | Idioma do relatório / da carta | Invoice / cover letter language | Idioma de la factura / de la carta | `ID_IDIOMARELATORIO`, `ID_IDIOMACARTA` |
+| invoiceTemplate | Tipo de relatório | Invoice template | Modelo de factura | `ID_TIPORELATORIO` |
+| paymentMethod | Forma de pagamento | Payment method | Forma de pago | `ID_FORMA_PAGAMENTO` |
+| billingOffice | Escritório faturador | Billing office | Oficina de facturación | `ID_ESCRITORIO` (SISJURI also: `CAD_MULTIPAYER_PASTA.orgncodig`) |
+| bankAccount | Conta corrente | Bank account | Cuenta bancaria | `ID_CONTACORRENTE` |
+| billingProfessional | Profissional de cobrança | Collections contact | Responsable de cobranza | `ID_PROFISSIONAL_COBRANCA` |
+| issSetting | ISS | ISS | ISS | `ISS` (N/D/R); meaning per the Regulation Reference |
+| closingType | Tipo de fechamento | Closing type | Tipo de cierre | `ID_TIPO_FECHAMENTO` |
+| serviceCode | Serviço | Service code | Código de servicio | `ID_SERVICO` |
+| instalmentsNeedApproval | Parcelas exigem aprovação | Installments need approval | Cuotas requieren aprobación | `REQUER_APROVACAO_PARCELAS` |
+| draftRequired | Minuta obrigatória | Draft invoice required | Borrador obligatorio | `MINUTA_OBRIGATORIA` |
+| sendByEmail | Enviar fatura por e-mail | Email the invoice | Enviar la factura por correo | `ENVIA_FATURA_EMAIL`, `EMAIL_ENVIO` (→ Invoice Contact) |
 
 ## 2. Rules
 
@@ -104,8 +130,9 @@ Every discount appears on the Pre-bill and the Invoice as a line with its label,
 2. **Cap excess** (overall and per-invoice cap) and **mixed excess %**, from the method's Spec, on fees before discounts.
 3. **Percentage discounts**, each on its base: fees before discounts, or the amount after the discounts above it.
 4. **Fixed-amount discounts**, spread over the invoice's Matters in proportion to their fees.
-5. **Invoice discount** typed by the reviewer (amount or % of fees, with a label): **replaces** the percentage discounts on this invoice by default, or **adds** to them when the reviewer chooses; spread like a fixed amount.
-6. Each discount is rounded to cents once per Matter; the remainder of a spread amount goes to the Matter with the largest base, ties by Matter number (Intentional Divergence from SISJURI, research Suspect 7).
+5. A **Payor discount** replaces step 3's percentage discounts on that Payor's Invoice (its share of the fees).
+6. **Invoice discount** typed by the reviewer (amount or % of fees, with a label): **replaces** the percentage discounts on this invoice by default, or **adds** to them when the reviewer chooses; spread like a fixed amount.
+7. Each discount is rounded to cents once per Matter; the remainder of a spread amount goes to the Matter with the largest base, ties by Matter number (Intentional Divergence from SISJURI, research Suspect 7).
 
 ## 4. Fee Types
 
@@ -157,6 +184,8 @@ Effective Profile for an item, field by field: Matter override (client matter ID
 | `RCR.COPIAFATURA` | Non-primary Invoice Contacts | Addressee per ADR-0035 §8 |
 | `SSJR.FAT_CONDVENCIMENTOS` | Instalments | Billed ones keep their invoice link |
 | LegalDesk 12 `CAD_REGRA_FATURAMENTO` + `_CASO`, `_PAGADOR`, `_PARCELA`, `_FIXO`, `_TIPOATIVIDADE`, `_TIPODESPESA` | One arrangement each, legacy key `ldesk.cad_regra_faturamento:<ID>` | Coverage from the Matter's opening month: fees and success fees; services if `COBRAR_TABELADO = 'S'`; expenses if `COBRAR_DESPESA = 'S'`. Payor `ID_CONTATO` / `EMAIL_ENVIO` → primary Invoice Contact. `_CASO.PERC_DESC_PADRAO` → Matter discount |
+| LegalDesk 12 rule payor columns (`DESCONTO_PADRAO`, `ID_GROSSUP`, `PERCENTUAL_GROSS_UP`, `ID_MOEDA`, `ID_IDIOMARELATORIO`, `ID_IDIOMACARTA`, `ID_TIPORELATORIO`, `ID_FORMA_PAGAMENTO`, `ID_ESCRITORIO`, `ID_CONTACORRENTE`, `ID_PROFISSIONAL_COBRANCA`, `ISS`, `ID_TIPO_FECHAMENTO`, `ID_SERVICO`, `REQUER_APROVACAO_PARCELAS`, `MINUTA_OBRIGATORIA`, `PO_NUMBER`) | Per-Payor overrides | Stored only when set and different from the rule's value; an empty column was LegalDesk 12's "inherit from the Client", and the arrangement already holds the Client's value |
+| SISJURI `CAD_MULTIPAYER_PASTA.orgncodig` | Payor billing office override | When it differs from the mother's `ORGNCODIG` |
 | Same kind of a Matter covered by two LegalDesk 12 rules | The kind goes to the rule whose Pre-bill last billed that Matter's items of that kind, else the most recently created rule | Data Issue `coverage-conflict` naming both rules. **Not a Problem: it doesn't block the Cutover** |
 | Matter in no rule (LegalDesk 12 BackOffice) | Own arrangement covering all kinds | Data Issue `arrangement-created` |
 | Today's migrated Matter Payors | Payors of the Matter's fees arrangement | |
@@ -175,37 +204,37 @@ Synthetic Tenant. Client **Empresa Fictícia Ltda** (CNPJ fictitious), Person **
 4. **Not covered.** With 0003's expenses covered by nothing, an expense of 0003 is saved, shown on 0003's Billing card as "not covered" and never put on a Pre-bill.
 5. **Other Client refused.** Covering a Matter of another Client returns 422 `arrangement-client-mismatch`.
 6. **Shares.** Payors 60/40 are accepted; 60/30 returns 422 `payor-shares-not-100`; the same Person twice returns 422 `payor-duplicate`.
-7. **Invoice Contact and delivery address.** Payor Empresa Fictícia 100%, primary billing contact Maria at `maria@contabil.example` with no delivery address: the invoice and the NFS-e are addressed to Empresa Fictícia's billing address and e-mailed to Maria.
-8. **Incomplete.** An arrangement with Fee Type MISTO and no fixed fee terms saves; it is listed under *Incomplete* with "Fixed fee: base value, currency, periodicity missing"; Pre-bill emission skips it with that reason.
-9. **Change with an open Pre-bill.** Pre-bill P1 of "Mensal Empresa Fictícia" is open with a 10% standard discount. Changing the discount to 15% succeeds; P1 still shows 10%; the next Pre-bill uses 15%; the arrangement shows "1 open Pre-bill uses the previous values".
-10. **SISJURI discounts.** Matters A (fees 10.000,00, Matter discount 10%) and B (fees 5.000,00, standard discount 5%) on one Pre-bill: lines "Desconto – A" 1.000,00 and "Desconto – B" 250,00. The reviewer types an invoice discount of 1.000,00, mode "replace": the percentage lines disappear; A gets 666,67, B 333,33 (remainder to A, the larger base); one line "Desconto concedido" 1.000,00 is printed.
-11. **More flexibility.** A fixed-amount discount "Desconto fidelidade" R$ 300,00 on expenses, valid 2026-11 to 2027-10, prints as its own line under expenses; it doesn't change the fees discount.
-12. **Presentation.** Arrangement "Consultoria Geral" covers the fees of Matters "Consultoria Tributária" and "Consultoria Trabalhista", presented as one under the title "Consultoria Geral". The invoice shows one heading "Consultoria Geral" with all Time Entries under it; the Pre-bill review still shows each entry's Matter; neither Matter's Parent Matter changes.
-13. **Copied, not inherited.** Changing the Client's default currency to USD leaves existing arrangements in BRL; a new arrangement starts in USD.
-14. **Merge.** Persons A (payor 30%) and B (payor 70%) of one arrangement merged into A leave one Payor A at 100% at A's address.
-15. **Pre-load, SISJURI group.** Casos 10, 11, 12 of client 500 with `pastamaefilho` 10 become one arrangement, legacy key `ssjr.pasta:500/10`, with the settings and payors of Caso 10, presented as one under Caso 10; Matters 11 and 12 keep Parent Matter 10. Caso 12 with currency USD while 10 is BRL gets Data Issue `arrangement-member-differs` with `USD`. Caso 11 with `PASTADESPESA` 20 has its expenses covered by Caso 20's arrangement.
-16. **Pre-load, LegalDesk 12 rules sharing a Matter.** Matter M in rule R1 (fees, expenses) and R2 (expenses), R2's last Pre-bill billed M's expenses: R1 covers M's fees and success fees, R2 covers M's expenses, Data Issue `coverage-conflict` names R1 and R2, and the Cutover is not blocked.
+7. **Per-Payor override.** Arrangement in BRL, no gross-up, account Itaú; Payors Empresa Fictícia 60% and "Fictícia Holding Inc." 40% with overrides currency USD, gross-up on, account "Conta USD". The holding's row shows USD, gross-up and "Conta USD" marked "deste pagador" and the language "Português (da regra)". Its Invoice for 40% is in USD with gross-up into "Conta USD"; Empresa Fictícia's Invoice for 60% is in BRL into Itaú. Clearing the holding's currency override makes it "BRL (da regra)".
+8. **Invoice Contact and delivery address.** Payor Empresa Fictícia 100%, primary billing contact Maria at `maria@contabil.example` with no delivery address: the invoice and the NFS-e are addressed to Empresa Fictícia's billing address and e-mailed to Maria.
+9. **Incomplete.** An arrangement with Fee Type MISTO and no fixed fee terms saves; it is listed under *Incomplete* with "Fixed fee: base value, currency, periodicity missing"; Pre-bill emission skips it with that reason.
+10. **Change with an open Pre-bill.** Pre-bill P1 of "Mensal Empresa Fictícia" is open with a 10% standard discount. Changing the discount to 15% succeeds; P1 still shows 10%; the next Pre-bill uses 15%; the arrangement shows "1 open Pre-bill uses the previous values".
+11. **SISJURI discounts.** Matters A (fees 10.000,00, Matter discount 10%) and B (fees 5.000,00, standard discount 5%) on one Pre-bill: lines "Desconto – A" 1.000,00 and "Desconto – B" 250,00. The reviewer types an invoice discount of 1.000,00, mode "replace": the percentage lines disappear; A gets 666,67, B 333,33 (remainder to A, the larger base); one line "Desconto concedido" 1.000,00 is printed.
+12. **More flexibility.** A fixed-amount discount "Desconto fidelidade" R$ 300,00 on expenses, valid 2026-11 to 2027-10, prints as its own line under expenses; it doesn't change the fees discount.
+13. **Presentation.** Arrangement "Consultoria Geral" covers the fees of Matters "Consultoria Tributária" and "Consultoria Trabalhista", presented as one under the title "Consultoria Geral". The invoice shows one heading "Consultoria Geral" with all Time Entries under it; the Pre-bill review still shows each entry's Matter; neither Matter's Parent Matter changes.
+14. **Copied, not inherited.** Changing the Client's default currency to USD leaves existing arrangements in BRL; a new arrangement starts in USD.
+15. **Merge.** Persons A (payor 30%) and B (payor 70%) of one arrangement merged into A leave one Payor A at 100% at A's address.
+16. **Pre-load, SISJURI group.** Casos 10, 11, 12 of client 500 with `pastamaefilho` 10 become one arrangement, legacy key `ssjr.pasta:500/10`, with the settings and payors of Caso 10, presented as one under Caso 10; Matters 11 and 12 keep Parent Matter 10. Caso 12 with currency USD while 10 is BRL gets Data Issue `arrangement-member-differs` with `USD`. Caso 11 with `PASTADESPESA` 20 has its expenses covered by Caso 20's arrangement.
+17. **Pre-load, LegalDesk 12 rules sharing a Matter.** Matter M in rule R1 (fees, expenses) and R2 (expenses), R2's last Pre-bill billed M's expenses: R1 covers M's fees and success fees, R2 covers M's expenses, Data Issue `coverage-conflict` names R1 and R2, and the Cutover is not blocked.
 
 ## 10. Domain Expert questions (researched first)
 
-1. **Different terms for each Payor.** *In plain words:* a Matter is paid 60% by a Brazilian company and 40% by its parent company abroad. Should the platform let the 40% Payor receive its invoice **in USD, with gross-up** (taxes added on top so it pays the net agreed amount) and paid into **a different bank account**, while the 60% Payor is invoiced in BRL as usual? Or are all Payors of an arrangement always invoiced the same way, and a different currency means a different arrangement? *Checked:* LegalDesk 12 BackOffice stores, per payor, currency, gross-up, bank account, discount, languages, payment method, office, billing professional, ISS and "draft required" (BO:5586-5871); SISJURI stores only the billing office and tax fields per payor (`CasoDM.dfm:5789-5819`). *Insufficient:* no screen use or engine code shows whether firms rely on them. *Built:* one set per arrangement; legacy per-payor values archived.
-2. **Splitting a shared fixed fee across Matters.** *In plain words:* a fixed R$ 20.000,00 per month covers three Matters. For profitability reports, should each Matter get a third, or a share the firm sets? *Checked:* SISJURI weighs it by `PESO_CONTRATO` per Caso (OBJ:11886-11888); LegalDesk 12 has none. *Built:* stored as an optional weight; equal shares when blank, pending confirmation.
-3. **Discounts larger than the fees.** *Checked:* SISJURI drops a Caso whose fees are wholly above the cap (OBJ:9624-9625) but has no rule for discounts above the fees; LegalDesk 12 BackOffice has none. *Question:* stop at zero, carry the rest to the next invoice, or let the reviewer decide each time? *Built:* a warning on the Pre-bill.
-4. **Range fee types and "Valor mínimo".** *Checked:* LegalDesk 12's range types 018-020 and 032-036 were not imported from Protheus (BO4:1742-1744); SISJURI's "Valor Mínimo" appears only as a label of the `tipocob` CASE (S05:35028-35087) and in the excess "Valor" option (RTF:2850-2858). *Question:* what does each compute, and does any Tenant use them? Each method gets its own Spec before it bills.
+1. **Splitting a shared fixed fee across Matters.** *In plain words:* a fixed R$ 20.000,00 per month covers three Matters. For profitability reports, should each Matter get a third, or a share the firm sets? *Checked:* SISJURI weighs it by `PESO_CONTRATO` per Caso (OBJ:11886-11888); LegalDesk 12 has none. *Built:* stored as an optional weight; equal shares when blank, pending confirmation.
+2. **Discounts larger than the fees.** *Checked:* SISJURI drops a Caso whose fees are wholly above the cap (OBJ:9624-9625) but has no rule for discounts above the fees; LegalDesk 12 BackOffice has none. *Question:* stop at zero, carry the rest to the next invoice, or let the reviewer decide each time? *Built:* a warning on the Pre-bill.
+3. **Range fee types and "Valor mínimo".** *Checked:* LegalDesk 12's range types 018-020 and 032-036 were not imported from Protheus (BO4:1742-1744); SISJURI's "Valor Mínimo" appears only as a label of the `tipocob` CASE (S05:35028-35087) and in the excess "Valor" option (RTF:2850-2858). *Question:* what does each compute, and does any Tenant use them? Each method gets its own Spec before it bills.
 
-Answered by the product owner on 2026-11-29: a Matter can be in several arrangements (routing by coverage); open Pre-bills keep their snapshot; SISJURI's discounts and more, all visible; mother/child as both legal parent and presentation; invoice and NFS-e to the Payor's billing address; SISJURI's expense and flat-fee groupings become coverage; `AGRUPAR` is a Pre-bill option.
+Answered by the product owner on 2026-11-29: a Matter can be in several arrangements (routing by coverage); open Pre-bills keep their snapshot; SISJURI's discounts and more, all visible; mother/child as both legal parent and presentation; invoice and NFS-e to the Payor's billing address; every LegalDesk 12 BackOffice per-Payor override, falling back to the arrangement; SISJURI's expense and flat-fee groupings become coverage; `AGRUPAR` is a Pre-bill option.
 
 ## 11. Implementation plan (PR-sized)
 
 1. **This PR** (`internal`): research, ADR-0045, this Spec, glossary and terminology; amendment notes in ADR-0024 and ADR-0035.
 2. **Billing module skeleton and Fee Types** (`feature`): module, `ModuleRegistration` after Legal and Time & Expense, `fee_type` with both migrations, Tenant Admin list, Feature Guide.
-3. **Arrangement core and coverage** (`feature`): header, coverage with overlap validation and the lock, routing service `IBillingCoverage.ArrangementFor(matter, kind, month)` in `Billing.Contracts`, Payors; API; list and form; Client tab and Matter Billing card; history; ready-to-bill; merge handler. Data migration: one arrangement per existing Matter covering all kinds, with its Payors; remove `MatterPayor` from Legal (PostgreSQL and Oracle migrations); Matter creation creates or joins arrangements. Examples 1-6, 13, 14.
-4. **Invoice Contacts on arrangement Payors** (`feature`): ADR-0035 slice 6 retargeted (`billing_arrangement_payor_contact`), delivery address defaulting to the billing address; example 7.
-5. **Discounts and presentation** (`feature`): discount list, Matter discount, the computation of §3 as a pure, tested function shared with the Pre-bill (decimal only, one rounding rule); presentation settings. Examples 10-12 at function level.
-6. **Fixed fee terms, instalments and caps** (`feature`): storage, generation, locks; amounts wait for the method Specs. Example 8.
-7. **Pre-load** (`feature`): SISJURI groups and groupings, LegalDesk 12 rules with coverage conflicts, Matter Payors, Data Issues, Readiness Scan counts; examples 15-16.
+3. **Arrangement core and coverage** (`feature`): header, coverage with overlap validation and the lock, routing service `IBillingCoverage.ArrangementFor(matter, kind, month)` in `Billing.Contracts`, Payors; API; list and form; Client tab and Matter Billing card; history; ready-to-bill; merge handler. Data migration: one arrangement per existing Matter covering all kinds, with its Payors; remove `MatterPayor` from Legal (PostgreSQL and Oracle migrations); Matter creation creates or joins arrangements. Examples 1-6, 14, 15.
+4. **Invoice Contacts and per-Payor overrides** (`feature`): ADR-0035 slice 6 retargeted (`billing_arrangement_payor_contact`), delivery address defaulting to the billing address; the override columns with effective-value display; examples 7 and 8.
+5. **Discounts and presentation** (`feature`): discount list, Matter discount, the computation of §3 as a pure, tested function shared with the Pre-bill (decimal only, one rounding rule); presentation settings. Examples 11-13 at function level.
+6. **Fixed fee terms, instalments and caps** (`feature`): storage, generation, locks; amounts wait for the method Specs. Example 9.
+7. **Pre-load** (`feature`): SISJURI groups and groupings, LegalDesk 12 rules with coverage conflicts, Matter Payors, Data Issues, Readiness Scan counts; examples 16-17.
 8. **E-billing override** (`feature`): after PR #48 lands, the arrangement level of §6.
-9. **Pre-bill emission per arrangement** (Billing slice, separate Spec): routing, snapshot (example 9), discount lines.
+9. **Pre-bill emission per arrangement** (Billing slice, separate Spec): routing, snapshot (example 10), discount lines.
 
 ## 12. Conflicts with what exists and with open designs
 
