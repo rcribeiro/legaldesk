@@ -163,7 +163,7 @@ export function ClientEditor() {
         municipalityCode: string | null;
         phone: string | null;
         email: string | null;
-      }>(`/api/persons/cnpj/${encodeURIComponent(String(values.taxId ?? ""))}`)
+      }>(`/api/persons/cnpj/${encodeURIComponent(String(values.taxId ?? "").replace(/[^0-9A-Za-z]/g, ""))}`)
       .finally(() => setBusy(false));
     if (!r.ok) {
       const text =
