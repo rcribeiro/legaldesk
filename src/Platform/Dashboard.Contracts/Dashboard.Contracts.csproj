@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Home Dashboard (ADR-0040): the Datasets modules publish and the built-in Widgets that read them. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Dashboard.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Dashboard.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
+  </ItemGroup>
+</Project>
