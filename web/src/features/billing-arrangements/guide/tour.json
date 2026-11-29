@@ -1,0 +1,66 @@
+{
+  "feature": "billing-arrangements",
+  "pages": ["/billing-arrangements/fee-types"],
+  "tours": [
+    {
+      "id": "fee-types",
+      "routes": ["/billing-arrangements/fee-types"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-fee-types']",
+          "title": {
+            "pt-BR": "Tipos de honorário",
+            "en": "Fee types",
+            "es": "Tipos de honorario"
+          },
+          "body": {
+            "pt-BR": "Os administradores de faturamento mantêm aqui os tipos de honorário que as regras de faturamento usam.",
+            "en": "Billing administrators keep the fee types that billing arrangements use here.",
+            "es": "Los administradores de facturación mantienen aquí los tipos de honorario que usan los acuerdos de facturación."
+          }
+        },
+        {
+          "target": "[data-tour='new-fee-type']",
+          "title": {
+            "pt-BR": "Novo tipo",
+            "en": "New fee type",
+            "es": "Nuevo tipo"
+          },
+          "body": {
+            "pt-BR": "Informe o código, o nome e o método de cobrança. O método não muda depois de salvo.",
+            "en": "Enter the code, the name and the billing method. The method can't change once saved.",
+            "es": "Ingresa el código, el nombre y el método de cobro. El método no cambia después de guardado."
+          }
+        },
+        {
+          "target": "[data-tour='fee-type-form']",
+          "title": {
+            "pt-BR": "Dados do tipo",
+            "en": "Fee type details",
+            "es": "Datos del tipo"
+          },
+          "body": {
+            "pt-BR": "Os nomes em inglês e espanhol são opcionais. Salve para incluir o tipo na lista.",
+            "en": "The English and Spanish names are optional. Save to add the fee type to the list.",
+            "es": "Los nombres en inglés y español son opcionales. Guarda para agregar el tipo a la lista."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='fee-types-list']",
+          "title": {
+            "pt-BR": "Os tipos do escritório",
+            "en": "Your firm's fee types",
+            "es": "Los tipos del estudio"
+          },
+          "body": {
+            "pt-BR": "Use Ações para editar ou inativar. Um tipo inativo continua nas regras que já o usam.",
+            "en": "Use Actions to edit or deactivate. An inactive fee type stays on the arrangements that already use it.",
+            "es": "Usa Acciones para editar o desactivar. Un tipo inactivo sigue en los acuerdos que ya lo usan."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

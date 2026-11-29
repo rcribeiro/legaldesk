@@ -16,6 +16,7 @@ export const PERMISSIONS = [
   "clients.export-tax-ids",
   "professionals.manage",
   "activity-types.manage",
+  "billing-arrangements.fee-types",
   "time-entries.record",
   "time-entries.view-all",
   "time-entries.record-for-others",

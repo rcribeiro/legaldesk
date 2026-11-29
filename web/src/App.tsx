@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { HomePage } from "@/features/home/home-page";
 import { type PagePath } from "@/routes";
 import { AppShell } from "@/shell/app-shell";
+import { FeeTypesPage } from "@/features/billing-arrangements/fee-types-page";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
@@ -46,6 +47,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,
   "/professionals/:id": <ProfessionalEditor />,
+  "/billing-arrangements/fee-types": <FeeTypesPage />,
   "/data-issues": <DataIssuesPage />,
   "/persons/merge": <PersonMergePage />,
   "/migration-report": <MigrationReportPage />,

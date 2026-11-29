@@ -64,6 +64,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "activity-types.manage",
       },
       {
+        to: "/billing-arrangements/fee-types",
+        label: "feeTypes",
+        icon: "request_quote",
+        tour: "nav-fee-types",
+        permission: "billing-arrangements.fee-types",
+      },
+      {
         to: "/data-issues",
         label: "dataIssues",
         icon: "report",

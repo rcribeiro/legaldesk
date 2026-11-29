@@ -18,6 +18,7 @@ export const PAGES = {
   "/professionals/new": "features/professionals/professional-editor",
   "/professionals/categories": "features/professionals/categories-page",
   "/professionals/:id": "features/professionals/professional-editor",
+  "/billing-arrangements/fee-types": "features/billing-arrangements/fee-types-page",
   "/data-issues": "features/data-issues/data-issues-page",
   "/persons/merge": "features/person-merge/person-merge-page",
   "/migration-report": "features/migration-report/migration-report-page",
