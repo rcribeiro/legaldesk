@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace LegalDesk.Platform.Configuration.Contracts;
@@ -5,8 +6,11 @@ namespace LegalDesk.Platform.Configuration.Contracts;
 /// <summary>
 /// A Tenant's whole runtime configuration (ADR-0019), versioned as one JSON document: exportable, testable in a
 /// sandbox and promoted to production as-is. Dossier Types and Custom Records join it with the golden module.
+/// <paramref name="Settings"/> holds the Tenant Settings that differ from their defaults, by key (ADR-0044; see
+/// <see cref="ITenantSettings"/>); null or missing in documents published before settings existed.
 /// </summary>
-public sealed record ConfigurationDocument(IReadOnlyList<CustomField> CustomFields, IReadOnlyList<Layout> Layouts)
+public sealed record ConfigurationDocument(
+    IReadOnlyList<CustomField> CustomFields, IReadOnlyList<Layout> Layouts, IReadOnlyDictionary<string, JsonElement>? Settings = null)
 {
     public static readonly ConfigurationDocument Empty = new([], []);
 }

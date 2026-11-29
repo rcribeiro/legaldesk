@@ -121,6 +121,15 @@ test("a Tenant Admin records time from a matter, sees it in the week, edits and 
   await expect(page.getByText("Lançamento de horas atualizado.")).toBeVisible();
   await expect.poll(async () => minutesOf(await weekTotal.innerText())).toBe(before + 120);
 
+  // Editing only the narrative keeps the stored time as it is (ADR-0034 §3): never re-rounded.
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Editar" }).click();
+  await expect(page.getByRole("textbox", { name: "Tempo" })).toHaveValue("2:00");
+  await page.getByRole("textbox", { name: "Descrição" }).fill(`${narrative} revisto`);
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Lançamento de horas atualizado.")).toBeVisible();
+  await expect.poll(async () => minutesOf(await weekTotal.innerText())).toBe(before + 120);
+
   // Delete, with the confirmation on the row.
   await row.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Excluir" }).click();

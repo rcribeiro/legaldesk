@@ -21,7 +21,7 @@ import {
   type TimeEntry,
   type TimeEntrySettings,
 } from "./api";
-import { decimalAsClock, formatDuration, MAX_MINUTES, parseDuration, roundUp } from "./duration";
+import { decimalAsClock, formatDuration, MAX_MINUTES, minutesToSave, parseDuration } from "./duration";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
 import { timeEntryMessages } from "./messages";
@@ -122,7 +122,8 @@ export function TimeEntryForm({
 
   const maxMinutes = Math.min(settings.maxMinutesPerDay || MAX_MINUTES, MAX_MINUTES);
   const parsed = parseDuration(timeText);
-  const rounded = parsed === null ? null : roundUp(parsed, settings.incrementMinutes);
+  // An edited entry keeps its stored minutes until its time is retyped: only newly typed time is rounded (ADR-0034 §3).
+  const rounded = minutesToSave(timeText, entry?.minutes ?? null, settings.incrementMinutes);
   const liveTimeError =
     rounded !== null && rounded > maxMinutes
       ? pm["invalid-duration"]
@@ -142,7 +143,10 @@ export function TimeEntryForm({
     matter?.closed && matter.closedOn && matter.closedOn < today && !can("time-entries.closed-matter")
       ? matter.closedOn
       : null;
-  const dateMax = closedLimit ?? today;
+  // Future days only on the Complementary Time Client's Matters (Tenant Setting, LegalDesk 12 CLIENTE_TEMPOCOMP).
+  const futureAllowed =
+    !!matter && !!settings.complementaryTimeClientId && matter.clientId === settings.complementaryTimeClientId;
+  const dateMax = closedLimit ?? (futureAllowed ? undefined : today);
   const blocked = matter?.timeEntriesBlocked ?? false;
 
   const typeOptions = types.status === "ok" ? [...types.data] : [];
@@ -162,7 +166,7 @@ export function TimeEntryForm({
     else if (blocked) found.matterId = pm["matter-time-entries-blocked"];
     if (!activityTypeId) found.activityTypeId = pm.required;
     if (!workedOn) found.workedOn = pm.required;
-    else if (workedOn > today) found.workedOn = pm["future-date"];
+    else if (workedOn > today && !futureAllowed) found.workedOn = pm["future-date"];
     else if (closedLimit && workedOn > closedLimit) found.workedOn = pm["matter-closed"];
     if (rounded === null) found.minutes = timeText.trim() ? m.timeInvalid : pm.required;
     else if (rounded > maxMinutes) found.minutes = pm["invalid-duration"];
@@ -368,7 +372,14 @@ export function TimeEntryForm({
             ))}
           </Select>
         </Field>
-        <Field id="te-date" label={m.date} required error={errors.workedOn} className="lg:col-span-2">
+        <Field
+          id="te-date"
+          label={m.date}
+          required
+          help={futureAllowed ? m.futureDaysAllowed : undefined}
+          error={errors.workedOn}
+          className="lg:col-span-2"
+        >
           <Input
             type="date"
             max={dateMax}

@@ -46,7 +46,17 @@ export type TimeEntryPage = {
   days?: { date: string; minutes: number }[];
 };
 
-export type TimeEntrySettings = { incrementMinutes: number; display: string; maxMinutesPerDay: number };
+/**
+ * From the Tenant Settings (ADR-0044): the Billing Increment, the display format, the daily maximum, and the Complementary
+ * Time Client (its Matters accept future days) with its Vacation Matter.
+ */
+export type TimeEntrySettings = {
+  incrementMinutes: number;
+  display: string;
+  maxMinutesPerDay: number;
+  complementaryTimeClientId?: string | null;
+  vacationMatterId?: string | null;
+};
 
 export type ActivityType = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
 
@@ -55,7 +65,7 @@ export type MyProfessional = { id: string; initials: string; displayName: string
 export type ProfessionalOption = { id: string; initials: string; name: string; displayName: string | null };
 
 /** A Matter as the picker and the form need it. */
-export type PickedMatter = Omit<TimeEntryMatter, "clientId">;
+export type PickedMatter = TimeEntryMatter;
 
 /** "clientCode/number · title", the way LegalDesk 12 users identify a Matter. */
 export const matterLabel = (m: Pick<PickedMatter, "clientCode" | "number" | "title">) =>
@@ -80,6 +90,7 @@ export async function loadMatter(api: ReturnType<typeof useApiClient>, id: strin
     id: m.id,
     number: m.number,
     title: m.title,
+    clientId: m.client.id,
     clientCode: m.client.code,
     clientName: m.client.name,
     closed: m.status === "Closed",

@@ -1,3 +1,4 @@
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 
@@ -188,19 +189,15 @@ public sealed record TimeEntryData(
     Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable,
     Guid? BilledAsProfessionalId = null);
 
-/// <summary>Durations (ADR-0034).</summary>
+/// <summary>Durations (ADR-0034, ADR-0044). The arithmetic itself is <see cref="Durations"/>, shared with other modules and the browser.</summary>
 public static class TimeEntryRules
 {
     /// <summary>A day has 24 hours: no Professional records more on one calendar day (LegalDesk 12 RN-187).</summary>
     public const int MinutesPerDay = 24 * 60;
 
     /// <summary>
-    /// The billing increment: entries recorded here are rounded up to a multiple of it (LegalDesk 12 RN-200, preference
-    /// <c>UT_QUANT_MINUTOS</c>, default 10). Fixed at the legacy default until Tenant Settings exist (ADR-0034).
+    /// Rounds up to the Tenant's Billing Increment (Tenant Setting <c>timeExpense.billingIncrementMinutes</c>,
+    /// LegalDesk 12 <c>UT_QUANT_MINUTOS</c>, default 10; RN-200): 61 minutes become 70 with 10, 66 with 6.
     /// </summary>
-    public const int IncrementMinutes = 10;
-
-    /// <summary>Rounds up to the billing increment: 61 minutes become 70, 60 stay 60.</summary>
-    public static int RoundUp(int minutes) =>
-        minutes <= 0 ? minutes : (minutes + IncrementMinutes - 1) / IncrementMinutes * IncrementMinutes;
+    public static int RoundUp(int minutes, int incrementMinutes) => Durations.RoundUp(minutes, incrementMinutes);
 }

@@ -32,7 +32,7 @@ internal sealed class CategoryService(TimeExpenseDbContext db, TimeExpenseClock 
         var today = clock.Today;
         var working = await db.Professionals.AsNoTracking().Where(p => p.Status == ProfessionalStatus.Active).ToListAsync(ct);
         var counts = working.GroupBy(p => p.PeriodFor(today).CategoryId).ToDictionary(g => g.Key, g => g.Count());
-        var items = categories.Select(c => new CategoryListItem(c.Id, c.Code, c.Name, c.Active, c.Version, counts.GetValueOrDefault(c.Id)));
+        var items = categories.Select(c => new CategoryListItem(c.Id, c.Code, c.Name, c.Active, c.DailyLimitMinutes, c.Version, counts.GetValueOrDefault(c.Id)));
         return criteria.Order(criteria.Filter(items), ListText.Comparer).ToList();
     }
 
@@ -116,8 +116,13 @@ internal sealed class CategoryService(TimeExpenseDbContext db, TimeExpenseClock 
             problems.Add(new("name", "too-long", $"At most {Category.NameMaxLength} characters."));
         }
 
+        if (data.DailyLimitMinutes is { } limit && (limit < 1 || limit > TimeEntryRules.MinutesPerDay))
+        {
+            problems.Add(new("dailyLimitMinutes", "invalid-daily-limit", "The daily hour limit must be more than zero and at most 24 hours."));
+        }
+
         return problems;
     }
 }
 
-public sealed record CategoryListItem(Guid Id, string Code, string Name, bool Active, int Version, int Professionals);
+public sealed record CategoryListItem(Guid Id, string Code, string Name, bool Active, int? DailyLimitMinutes, int Version, int Professionals);

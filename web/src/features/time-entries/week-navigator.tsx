@@ -6,7 +6,7 @@ import { useI18n } from "@/i18n/i18n";
 import { intlLocaleFor } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
 
-import { addDays, formatDuration, weekStart } from "./duration";
+import { addDays, formatDecimalHours, formatDuration, weekStart } from "./duration";
 import { timeEntryMessages } from "./messages";
 
 /**
@@ -62,8 +62,16 @@ export function WeekNavigator({
         <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
           {totals ? (
             <>
-              {m.weekTotal} <strong className="text-foreground tabular-nums">{formatDuration(totals.minutes)}</strong> ·{" "}
-              {m.billableTotal}{" "}
+              {m.weekTotal} <strong className="text-foreground tabular-nums">{formatDuration(totals.minutes)}</strong>{" "}
+              <span className="tabular-nums" data-testid="week-decimal-hours">
+                {format(m.decimalHours, {
+                  value: formatDecimalHours(
+                    totals.minutes,
+                    intlLocaleFor(locale, navigator.languages ?? [navigator.language]),
+                  ),
+                })}
+              </span>{" "}
+              · {m.billableTotal}{" "}
               <strong className="text-foreground tabular-nums">{formatDuration(totals.billableMinutes)}</strong>
             </>
           ) : (

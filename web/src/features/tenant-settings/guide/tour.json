@@ -1,0 +1,24 @@
+{
+  "feature": "tenant-settings",
+  "route": "/settings",
+  "steps": [
+    {
+      "target": "[data-tour='nav-settings']",
+      "title": { "pt-BR": "Configurações", "en": "Settings", "es": "Configuración" },
+      "body": {
+        "pt-BR": "Opções que valem para todo o escritório. Cada alteração salva é uma nova versão, que pode ser desfeita.",
+        "en": "Options for the whole firm. Each saved change is a new version, which can be rolled back.",
+        "es": "Opciones que valen para todo el estudio. Cada cambio guardado es una nueva versión, que se puede revertir."
+      }
+    },
+    {
+      "target": "[data-tour='settings-time-entries']",
+      "title": { "pt-BR": "Lançamento de horas", "en": "Time entries", "es": "Registro de horas" },
+      "body": {
+        "pt-BR": "A unidade de tempo para arredondar as horas, e o cliente de tempo complementar, cujos casos aceitam datas futuras (como férias).",
+        "en": "The billing increment time is rounded up to, and the complementary time client, whose matters accept future dates (such as vacation).",
+        "es": "La unidad de tiempo para redondear las horas, y el cliente de tiempo complementario, cuyos asuntos aceptan fechas futuras (como vacaciones)."
+      }
+    }
+  ]
+}

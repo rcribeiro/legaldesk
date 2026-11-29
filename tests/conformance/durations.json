@@ -1,0 +1,53 @@
+{
+  "$comment": "Conformance cases for time arithmetic (ADR-0044): rounding up to the Billing Increment (an increment below 1 is an error on both sides), Decimal Hours from minutes (two decimals, halves away from zero) and minutes from decimal hours (whole minutes, halves away from zero). Run by the .NET tests (tests/Host.Api.Tests/DurationConformanceTests.cs, against Durations in TimeExpense.Contracts) and the web tests (web/src/features/time-entries/duration.test.ts). Hours are canonical strings with a point and two decimals.",
+  "roundUp": [
+    { "minutes": 65, "increment": 10, "expected": 70 },
+    { "minutes": 60, "increment": 10, "expected": 60 },
+    { "minutes": 61, "increment": 10, "expected": 70 },
+    { "minutes": 1, "increment": 10, "expected": 10 },
+    { "minutes": 1, "increment": 6, "expected": 6 },
+    { "minutes": 7, "increment": 6, "expected": 12 },
+    { "minutes": 59, "increment": 6, "expected": 60 },
+    { "minutes": 11, "increment": 5, "expected": 15 },
+    { "minutes": 13, "increment": 1, "expected": 13 },
+    { "minutes": 61, "increment": 15, "expected": 75 },
+    { "minutes": 1435, "increment": 10, "expected": 1440 },
+    { "minutes": 1439, "increment": 7, "expected": 1442 },
+    { "minutes": 0, "increment": 10, "expected": 0 }
+  ],
+  "invalidIncrements": [0, -1],
+  "toDecimalHours": [
+    { "minutes": 0, "expected": "0.00" },
+    { "minutes": 1, "expected": "0.02" },
+    { "minutes": 3, "expected": "0.05" },
+    { "minutes": 6, "expected": "0.10" },
+    { "minutes": 10, "expected": "0.17" },
+    { "minutes": 15, "expected": "0.25" },
+    { "minutes": 20, "expected": "0.33" },
+    { "minutes": 40, "expected": "0.67" },
+    { "minutes": 50, "expected": "0.83" },
+    { "minutes": 60, "expected": "1.00" },
+    { "minutes": 70, "expected": "1.17" },
+    { "minutes": 90, "expected": "1.50" },
+    { "minutes": 99, "expected": "1.65" },
+    { "minutes": 100, "expected": "1.67" },
+    { "minutes": 1440, "expected": "24.00" },
+    { "minutes": 123457, "expected": "2057.62" },
+    { "minutes": 9000000007, "expected": "150000000.12" },
+    { "minutes": -10, "expected": "-0.17" },
+    { "minutes": -3, "expected": "-0.05" }
+  ],
+  "fromDecimalHours": [
+    { "hours": "1.5", "expected": 90 },
+    { "hours": "0.25", "expected": 15 },
+    { "hours": "0.333", "expected": 20 },
+    { "hours": "0.1", "expected": 6 },
+    { "hours": "0.0083", "expected": 0 },
+    { "hours": "0.00834", "expected": 1 },
+    { "hours": "0.0125", "expected": 1 },
+    { "hours": "1.05", "expected": 63 },
+    { "hours": "2.999", "expected": 180 },
+    { "hours": "24", "expected": 1440 },
+    { "hours": "-0.0125", "expected": -1 }
+  ]
+}

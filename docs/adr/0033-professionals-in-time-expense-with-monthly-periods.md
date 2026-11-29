@@ -1,5 +1,7 @@
 # Professionals: a Person's role in Time & Expense, with monthly Professional Periods
 
+> **§7 narrowed by ADR-0044:** the Category's Daily Hour Limit is decided there (read through the Professional Period of the entry's month).
+
 Time entries, pre-bills, origination shares and the responsible attorney of a Client or Matter all point at a **Professional** (LegalDesk 12 `CAD_PROFISSIONAL`, SISJURI v11 `RCR.ADVOGADO`). The legacy research (`docs/legacy/professionals-time-mapping.md`) found three facts the model must keep:
 
 - every Professional is a Person (`ID_PESSOA` NOT NULL), and not every Professional is a User, nor every User a Professional;

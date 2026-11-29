@@ -30,7 +30,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
     /// <summary>Every LegalDesk 12 column this step reads (docs/specs/migration-professionals.md); the rest is archived only.</summary>
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
-        .. Columns("CAD_CATEGORIA", "ID_CATEGORIA", "SIGLA", "NOME", "ATIVO"),
+        .. Columns("CAD_CATEGORIA", "ID_CATEGORIA", "SIGLA", "NOME", "ATIVO", "LIMITE_HORAS"),
         .. Columns("CAD_PROFISSIONAL", "ID_PROFISSIONAL", "ID_PESSOA", "SIGLA", "APELIDO", "OAB", "ID_CATEGORIA", "SOCIO", "REVISOR", "HORAS_DIA",
             "DATA_ENTRADA", "DATA_SAIDA", "VIRTUAL"),
         .. Columns("CAD_RESUMOHISTORICO", "ID_RESUMOHISTORICO", "ID_PROFISSIONAL", "ANO_MES_INICIAL", "ANO_MES_FINAL", "ID_CATEGORIA", "HORAS_DIA"),
@@ -54,6 +54,8 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
         new("initials-taken", "spec:professionals"), // initials already taken get a ~2 suffix: initials are unique
+        new("daily-hour-limit-not-positive", "adr-0044"), // LIMITE_HORAS ≤ 0 would refuse every entry: no limit instead
+        new("daily-hour-limit-over-24h", "adr-0044"), // LIMITE_HORAS above 24: 24 hours
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
@@ -79,13 +81,13 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
         var report = context.Report.For("category");
         var existing = await db.Categories.Where(c => c.LegacySource == CategorySource).ToDictionaryAsync(c => c.LegacyId!, ct);
         var result = new Dictionary<string, Category>(StringComparer.Ordinal);
-        foreach (var row in await ReadAsync(context, $"SELECT c.id_categoria, c.sigla, c.nome, c.ativo FROM {s}.cad_categoria c ORDER BY c.id_categoria", ct))
+        foreach (var row in await ReadAsync(context, $"SELECT c.id_categoria, c.sigla, c.nome, c.ativo, c.limite_horas FROM {s}.cad_categoria c ORDER BY c.id_categoria", ct))
         {
             report.CountRead();
             var legacyId = row.Text("ID_CATEGORIA")!;
             // SIGLA and NOME are NOT NULL in LegalDesk 12 with the same lengths as here; a blank one would be a damaged row.
             var data = new CategoryData(row.Text("SIGLA") ?? legacyId[..Math.Min(legacyId.Length, Category.CodeMaxLength)], row.Text("NOME") ?? row.Text("SIGLA") ?? legacyId,
-                row.Text("ATIVO") != "N");
+                row.Text("ATIVO") != "N", DailyLimit(row.Decimal("LIMITE_HORAS"), report, legacyId));
             if (existing.TryGetValue(legacyId, out var category))
             {
                 category.Update(data, Actor, clock.Now);
@@ -411,6 +413,32 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
         totals["withLogin"] = await db.Professionals.LongCountAsync(p => p.LegacySource == ProfessionalSource && p.Login != null, ct);
         var categoryTotals = context.Report.For("category").Totals;
         categoryTotals["active"] = await db.Categories.LongCountAsync(c => c.LegacySource == CategorySource && c.Active, ct);
+    }
+
+    /// <summary>
+    /// The Daily Hour Limit from <c>LIMITE_HORAS</c> (hours; null is no limit, as in <c>TimesheetEstagiario.cs:72</c>). Whole minutes
+    /// round down: entries are whole minutes, so "sum ≤ hours × 60" holds exactly when "sum ≤ ⌊hours × 60⌋". More than 24 hours
+    /// is 24 (the day's own limit). Zero or less would refuse every entry: it is dropped, with a warning.
+    /// </summary>
+    private static int? DailyLimit(decimal? hours, EntityReport report, string legacyId)
+    {
+        if (hours is not { } h)
+        {
+            return null;
+        }
+
+        if (h <= 0)
+        {
+            report.Warning("daily-hour-limit-not-positive", legacyId);
+            return null;
+        }
+
+        if (h > 24)
+        {
+            report.Warning("daily-hour-limit-over-24h", legacyId); // no day has more: the limit is 24 hours, which the day already has
+        }
+
+        return (int)Math.Min(Math.Floor(h * 60m), TimeEntryRules.MinutesPerDay) is var minutes && minutes >= 1 ? minutes : 1;
     }
 
     private static async Task<List<Row>> ReadAsync(PreloadContext context, string sql, CancellationToken ct)

@@ -369,4 +369,19 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
   SELECT 'ts-bulk-' || LPAD(level, 4, '0'), 'm-12', FROM_TZ(CAST(DATE '2024-02-12' + MOD(level, 300) AS TIMESTAMP) + INTERVAL '12' HOUR, '-03:00'),
          'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
   FROM dual CONNECT BY level <= 1005;
+-- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
+-- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
+-- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
+CREATE TABLE ldesk.sis_preferencia (
+  id_preferencia VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(50) NOT NULL, codigo VARCHAR2(50),
+  descricao VARCHAR2(400) NOT NULL, tipo VARCHAR2(2) NOT NULL, valor VARCHAR2(500), modulo VARCHAR2(50) NOT NULL, estrutura_tipo VARCHAR2(2000),
+  interna VARCHAR2(1) DEFAULT 'N' NOT NULL, estrutura_excecao VARCHAR2(200), origem_alteracao VARCHAR2(10),
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  extradata VARCHAR2(4000), expira_sessao VARCHAR2(1) DEFAULT 'N' NOT NULL, excecao_perfil VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  excecao_individual VARCHAR2(1) DEFAULT 'N' NOT NULL, excecao_tela VARCHAR2(1) DEFAULT 'N' NOT NULL, opcao_usuario VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  backoffice VARCHAR2(50) DEFAULT 'P,S,L' NOT NULL);
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempots', 'TEMPO_TS', 'Exibir o tempo dos time sheets em <HM> horas e minutos ou <UT> UTs.', 'O', 'HM', 'Timesheet');
 COMMIT;

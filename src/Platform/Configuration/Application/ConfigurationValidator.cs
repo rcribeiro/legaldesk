@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Contracts.Expressions;
@@ -6,11 +7,79 @@ namespace LegalDesk.Platform.Configuration.Application;
 
 /// <summary>
 /// Checks a configuration document before it is published: known entities and fields, keys, the three languages
-/// (ADR-0008), choice options, and every Condition (ADR-0023). A draft may be saved with problems; publishing may not.
+/// (ADR-0008), choice options, every Condition (ADR-0023) and every Tenant Setting (ADR-0044). A draft may be saved with
+/// problems; publishing may not.
 /// </summary>
-internal sealed partial class ConfigurationValidator(IEnumerable<IConfigurableEntity> entities, IExpressionEngine expressions)
+internal sealed partial class ConfigurationValidator(
+    IEnumerable<IConfigurableEntity> entities, IExpressionEngine expressions, IEnumerable<ITenantSettingsProvider> settingsProviders)
 {
     private readonly Dictionary<string, IConfigurableEntity> _entities = Unique(entities);
+    private readonly List<ITenantSettingsProvider> _providers = settingsProviders.ToList();
+    private Dictionary<string, TenantSettingDefinition>? _settings;
+
+    /// <summary>Every Tenant Setting any module defines, by key.</summary>
+    public IReadOnlyDictionary<string, TenantSettingDefinition> Settings => _settings ??= UniqueSettings(_providers);
+
+    private static Dictionary<string, TenantSettingDefinition> UniqueSettings(IEnumerable<ITenantSettingsProvider> providers)
+    {
+        var byKey = new Dictionary<string, TenantSettingDefinition>(StringComparer.Ordinal);
+        foreach (var definition in providers.SelectMany(p => p.Definitions))
+        {
+            if (!byKey.TryAdd(definition.Key, definition))
+            {
+                throw new InvalidOperationException($"Two modules define the Tenant Setting '{definition.Key}'; keys must be unique.");
+            }
+        }
+        return byKey;
+    }
+
+    /// <summary>The effective value of every setting in <paramref name="document"/>: its own value, or the default.</summary>
+    public TenantSettingValues SettingsOf(int version, ConfigurationDocument document) => new(version, Settings.ToDictionary(
+        d => d.Key,
+        d => document.Settings is { } set && set.TryGetValue(d.Key, out var value) && value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
+            ? value
+            : TenantSettingValues.ToJson(d.Value.Default),
+        StringComparer.Ordinal));
+
+    /// <summary>
+    /// <see cref="Validate"/>, plus the modules' own checks of the settings (records that must exist, settings that depend on
+    /// each other), which need the database. Run before anything is published.
+    /// </summary>
+    public async Task<IReadOnlyList<ConfigurationProblem>> ValidateForPublishAsync(
+        ConfigurationDocument document, IReadOnlyCollection<string> changedSettings, CancellationToken ct)
+    {
+        var problems = Validate(document).ToList();
+        if (changedSettings.Count == 0 || problems.Any(p => p.Path.StartsWith("settings", StringComparison.Ordinal)))
+        {
+            return problems; // nothing to check, or the modules' checks would get values of the wrong type
+        }
+
+        problems.AddRange(await ModuleProblemsAsync(SettingsOf(0, document), changedSettings, ct));
+        return problems;
+    }
+
+    /// <summary>The modules' checks of <paramref name="keys"/> (records that must exist, settings that depend on each other).</summary>
+    public async Task<IReadOnlyList<ConfigurationProblem>> ModuleProblemsAsync(TenantSettingValues values, IReadOnlyCollection<string> keys, CancellationToken ct)
+    {
+        var problems = new List<ConfigurationProblem>();
+        foreach (var provider in _providers)
+        {
+            problems.AddRange(await provider.ValidateAsync(values, keys, ct));
+        }
+        return problems;
+    }
+
+    /// <summary>The keys whose stored values differ between two documents (a missing key and null both mean the default).</summary>
+    public static IReadOnlyList<(string Key, string? Before, string? After)> SettingsDiff(ConfigurationDocument before, ConfigurationDocument after)
+    {
+        static string? Raw(ConfigurationDocument d, string key) =>
+            d.Settings is { } s && s.TryGetValue(key, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v.GetRawText() : null;
+
+        return (before.Settings?.Keys ?? []).Union(after.Settings?.Keys ?? [], StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(k => (k, Raw(before, k), Raw(after, k)))
+            .Where(d => d.Item2 != d.Item3)
+            .ToList();
+    }
 
     private static Dictionary<string, IConfigurableEntity> Unique(IEnumerable<IConfigurableEntity> entities)
     {
@@ -30,6 +99,7 @@ internal sealed partial class ConfigurationValidator(IEnumerable<IConfigurableEn
         var problems = new List<ConfigurationProblem>();
         ValidateCustomFields(document.CustomFields, problems);
         ValidateLayouts(document, problems);
+        ValidateSettings(document.Settings, problems);
         return problems;
     }
 
@@ -100,6 +170,38 @@ internal sealed partial class ConfigurationValidator(IEnumerable<IConfigurableEn
                 }
 
                 CheckText(options[j].Label, $"{path}.options[{j}].label", problems);
+            }
+        }
+    }
+
+    private void ValidateSettings(IReadOnlyDictionary<string, JsonElement>? settings, List<ConfigurationProblem> problems)
+    {
+        foreach (var (key, value) in settings ?? new Dictionary<string, JsonElement>())
+        {
+            var path = $"settings.{key}";
+            if (!Settings.TryGetValue(key, out var definition))
+            {
+                problems.Add(new(path, "unknown-setting", $"There is no Tenant Setting '{key}'."));
+                continue;
+            }
+
+            var valid = (definition.Type, value.ValueKind) switch
+            {
+                // A stored null would read as no value: a document stores only set values (the settings endpoint removes nulls).
+                (TenantSettingType.Integer, JsonValueKind.Number) => value.TryGetInt64(out _),
+                (TenantSettingType.Boolean, JsonValueKind.True or JsonValueKind.False) => true,
+                (TenantSettingType.Text, JsonValueKind.String) => true,
+                (TenantSettingType.Id, JsonValueKind.String) => Guid.TryParse(value.GetString(), out _),
+                _ => false,
+            };
+            if (!valid)
+            {
+                problems.Add(new(path, "invalid-setting", $"'{key}' needs a value of type {definition.Type}."));
+            }
+            else if (definition.Type == TenantSettingType.Integer && value.ValueKind == JsonValueKind.Number
+                && (value.GetInt64() < (definition.Min ?? long.MinValue) || value.GetInt64() > (definition.Max ?? long.MaxValue)))
+            {
+                problems.Add(new(path, "out-of-range", $"'{key}' must be from {definition.Min} to {definition.Max}."));
             }
         }
     }

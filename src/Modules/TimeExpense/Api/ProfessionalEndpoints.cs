@@ -120,12 +120,13 @@ internal sealed record UpdateProfessionalRequest(
 /// <summary>A status change: the reason, the end date (Deactivate) and the version read, which is checked when sent.</summary>
 internal sealed record StatusRequest(string? Reason, DateOnly? On, int? Version = null);
 
-internal sealed record CategoryRequest(int? Version, string? Code, string? Name, bool? Active)
+/// <summary>A Category as sent; <see cref="DailyLimitMinutes"/> null means no Daily Hour Limit.</summary>
+internal sealed record CategoryRequest(int? Version, string? Code, string? Name, bool? Active, int? DailyLimitMinutes)
 {
-    public CategoryData ToData() => new(Code ?? "", Name ?? "", Active ?? true);
+    public CategoryData ToData() => new(Code ?? "", Name ?? "", Active ?? true, DailyLimitMinutes);
 }
 
-internal sealed record CategoryResponse(Guid Id, int Version, string Code, string Name, bool Active, string? LegacyId)
+internal sealed record CategoryResponse(Guid Id, int Version, string Code, string Name, bool Active, int? DailyLimitMinutes, string? LegacyId)
 {
-    public static CategoryResponse From(Category c) => new(c.Id, c.Version, c.Code, c.Name, c.Active, c.LegacyId);
+    public static CategoryResponse From(Category c) => new(c.Id, c.Version, c.Code, c.Name, c.Active, c.DailyLimitMinutes, c.LegacyId);
 }

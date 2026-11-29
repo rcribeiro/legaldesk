@@ -26,6 +26,13 @@ public sealed class Category : IVersioned
     /// <summary>An inactive Category can't be chosen for a new Professional Period; existing periods keep it.</summary>
     public bool Active { get; private set; }
 
+    /// <summary>
+    /// Daily Hour Limit (glossary): the most minutes a Professional of this Category records on one calendar day, e.g. 360 for
+    /// trainees (LegalDesk 12 <c>LIMITE_HORAS</c>, in hours). Null means only the 24-hour day applies. Read through the
+    /// Professional Period of the entry's month (ADR-0044).
+    /// </summary>
+    public int? DailyLimitMinutes { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_categoria</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
 
@@ -54,6 +61,7 @@ public sealed class Category : IVersioned
         Code = data.Code.Trim();
         Name = data.Name.Trim();
         Active = data.Active;
+        DailyLimitMinutes = data.DailyLimitMinutes;
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -65,4 +73,4 @@ public sealed class Category : IVersioned
     }
 }
 
-public sealed record CategoryData(string Code, string Name, bool Active);
+public sealed record CategoryData(string Code, string Name, bool Active, int? DailyLimitMinutes = null);

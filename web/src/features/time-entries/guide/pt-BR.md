@@ -24,12 +24,13 @@ A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Co
 | `90m` ou `90min`  | 90 minutos                                                  |
 | `2`               | 2 horas (um número sozinho são horas, como no LegalDesk 12) |
 
-O tempo é **arredondado para cima** em frações de **10 minutos**: `1:01` vira `1:10`. O formulário mostra o valor arredondado ao lado do campo antes de salvar (por exemplo, "= 1:10").
+O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do escritório, **10 minutos** por padrão: `1:01` vira `1:10` (com 6 minutos, vira `1:06`). O administrador define a unidade em **Administração › Configurações**. O formulário mostra o valor arredondado ao lado do campo antes de salvar (por exemplo, "= 1:10").
 
 ## Regras
 
-- **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores.
+- **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores. A exceção são os casos do **cliente de tempo complementar** (o cliente interno do escritório, definido em **Administração › Configurações**), que aceitam datas futuras, por exemplo para férias programadas; o formulário avisa quando o caso escolhido é dele.
 - **Até 24 horas por dia** para cada profissional, somando todos os lançamentos do dia. Cada lançamento tem mais de zero e no máximo 24 horas.
+- **Limite de horas por dia da categoria:** se a categoria do profissional tem um limite (por exemplo, 6 horas para estagiários), a soma do dia não pode passar dele. Vale a categoria do profissional **no mês do lançamento**, não a de hoje. Perfis com a exceção **Pode exceder o limite diário da categoria** (Administrador e Faturista, de início) não estão sujeitos a ele; ao limite de 24 horas, ninguém escapa. Editar um lançamento sem aumentar o tempo do dia é sempre aceito.
 - **Casos com lançamentos bloqueados** não recebem horas: aparecem na busca, mas não podem ser escolhidos, e o motivo é mostrado. Peça a quem cuida do caso para desbloquear.
 - **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Perfis com a exceção **Pode lançar em caso encerrado** (Administrador e Faturista, de início) não estão sujeitos a isso. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
@@ -47,14 +48,14 @@ O que mais você pode fazer depende do seu **perfil ativo** (no canto superior d
 
 ## A semana
 
-O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana** e o total **cobrável**.
+O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana**, também em horas decimais (por exemplo, 1:30 = 1,50 h, sempre com duas casas, arredondadas a partir do total em minutos), e o total **cobrável**.
 
 ## Editar, duplicar e excluir
 
 No menu **Ações** de cada lançamento:
 
 - **Editar** abre o lançamento no formulário.
-- **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem.
+- **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem. A cópia é um lançamento novo: seu tempo é arredondado na unidade de tempo atual do escritório. Editar um lançamento sem redigitar o tempo nunca muda o tempo salvo.
 - **Excluir** pede confirmação na própria linha.
 
 Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.

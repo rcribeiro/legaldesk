@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
@@ -17,7 +18,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// read through <see cref="IMatterDirectory"/> (ADR-0031 §4); this module never reads Legal's tables.
 /// </summary>
 internal sealed class TimeEntryService(
-    TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues)
+    TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings)
 {
     /// <summary>Days returned with their totals: a range longer than this returns the totals only.</summary>
     private const int MaxDays = 62;
@@ -165,8 +166,8 @@ internal sealed class TimeEntryService(
             return Forbidden();
         }
 
-        // The 24-hour check sums the day and then saves: the Professional's row is locked first, so two saves for the same
-        // Professional run one after the other and can't both pass it.
+        // The daily checks (24 hours, Daily Hour Limit) sum the day and then save: the Professional's row is locked first, so
+        // two saves for the same Professional run one after the other and can't both pass them.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockProfessionalsAsync([input.ProfessionalId], ct);
         var (data, problems) = await ValidateAsync(input, existing: null, actor, ct);
@@ -357,6 +358,7 @@ internal sealed class TimeEntryService(
     private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(TimeEntryInput input, TimeEntry? existing, Actor actor, CancellationToken ct)
     {
         var problems = new List<FieldProblem>();
+        var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
         if (existing?.Locked == true)
         {
             problems.Add(new("id", "entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed."));
@@ -379,10 +381,6 @@ internal sealed class TimeEntryService(
         {
             problems.Add(new("workedOn", "required", "Enter the day worked."));
         }
-        else if (workedOn > clock.Today)
-        {
-            problems.Add(new("workedOn", "future-date", "Time can't be recorded for a future day.")); // TimesheetFuturo.cs:55-72
-        }
 
         // The Matter (ADR-0031 §4): blocked refuses (CasoBloqueado.cs:26-72); closed refuses days after its close date
         // (CasoEncerrado.cs:41-48, tolerance QTD_DIAS_ENCERRAMENTO_CASO default 0), unless the User's Active Profile grants the
@@ -404,6 +402,12 @@ internal sealed class TimeEntryService(
             problems.Add(new("matterId", "matter-closed", "This Matter is closed: it accepts time only up to its close date."));
         }
 
+        // No future day, except on the Complementary Time Client's Matters (TimesheetFuturo.cs:55-72, CLIENTE_TEMPOCOMP).
+        if (workedOn > clock.Today && !(matter is not null && policy.AcceptsFutureDays(matter.ClientId)))
+        {
+            problems.Add(new("workedOn", "future-date", "Time can't be recorded for a future day."));
+        }
+
         if (existing is not null && existing.MatterId != input.MatterId && found.GetValueOrDefault(existing.MatterId)?.TimeEntriesBlocked == true)
         {
             problems.Add(new("matterId", "matter-time-entries-blocked", "Time entries are blocked on the entry's current Matter: it can't be moved."));
@@ -420,20 +424,29 @@ internal sealed class TimeEntryService(
         }
 
         // Unchanged time keeps its value: a migrated entry's legacy minutes are not re-rounded by an edit of another field (ADR-0034 §3).
-        var minutes = existing is not null && input.Minutes == existing.Minutes ? existing.Minutes : TimeEntryRules.RoundUp(input.Minutes ?? 0);
+        var minutes = existing is not null && input.Minutes == existing.Minutes ? existing.Minutes : policy.RoundUp(input.Minutes ?? 0);
         if (input.Minutes is not > 0 || minutes > TimeEntryRules.MinutesPerDay)
         {
             problems.Add(new("minutes", "invalid-duration", "Enter a time worked of more than zero and at most 24 hours."));
         }
-        else if (professional is not null && workedOn is { } date)
+        else if (professional is not null && workedOn is { } date && AddsTimeToDay(existing, professional.Id, date, minutes))
         {
-            // At most 24 hours per Professional per calendar day (RN-187, Timesheet24Horas.cs:34-43; the legacy compares instants).
+            // Every other entry of the Professional's calendar day, the edited one excluded (ADR-0034 §5).
             var excluded = existing?.Id ?? Guid.Empty;
             var recorded = await db.TimeEntries.AsNoTracking()
                 .Where(e => e.ProfessionalId == professional.Id && e.WorkedOn == date && e.Id != excluded).SumAsync(e => e.Minutes, ct);
+
+            // At most 24 hours per Professional per calendar day (RN-187, Timesheet24Horas.cs:34-43; the legacy compares instants).
             if (recorded + minutes > TimeEntryRules.MinutesPerDay)
             {
                 problems.Add(new("minutes", "day-over-24h", $"This day would have more than 24 hours for this Professional ({recorded} minutes already recorded)."));
+            }
+            else if (await DailyLimitOfAsync(professional, date, ct) is { } limit && recorded + minutes > limit.Minutes && !IsExemptFromDailyHourLimit(actor))
+            {
+                // The Category's Daily Hour Limit, in the Category of the entry's month (ADR-0044; LegalDesk 12 TimesheetEstagiario
+                // reads the Professional's current Category instead, which misclassifies past months).
+                problems.Add(new("minutes", "over-daily-hour-limit",
+                    $"Professionals of the Category {limit.CategoryCode} record at most {limit.Minutes} minutes a day ({recorded} minutes already recorded on this day)."));
             }
         }
 
@@ -499,6 +512,28 @@ internal sealed class TimeEntryService(
 
         return asked;
     }
+
+    /// <summary>
+    /// Whether a save can make the day's total grow: a new entry, a moved one (another Professional or day) or a longer one. An
+    /// edit that adds no time (a narrative fixed on a migrated day already over a limit) isn't refused by the daily checks.
+    /// </summary>
+    private static bool AddsTimeToDay(TimeEntry? existing, Guid professionalId, DateOnly day, int minutes) =>
+        existing is null || existing.ProfessionalId != professionalId || existing.WorkedOn != day || minutes > existing.Minutes;
+
+    /// <summary>The Daily Hour Limit of the Category in the Professional Period of <paramref name="day"/>'s month, if it has one.</summary>
+    private async Task<(int Minutes, string CategoryCode)?> DailyLimitOfAsync(Professional professional, DateOnly day, CancellationToken ct)
+    {
+        var categoryId = professional.PeriodFor(day).CategoryId;
+        var category = await db.Categories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => new { c.Code, c.DailyLimitMinutes }).FirstOrDefaultAsync(ct);
+        return category?.DailyLimitMinutes is { } minutes ? (minutes, category.Code) : null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="actor"/> may record past the Daily Hour Limit: their Active Profile grants the exemption
+    /// <c>time-entries.over-daily-cap</c> (ADR-0036; LegalDesk 12 switched <c>TimesheetEstagiario</c> off per profile). The 24-hour
+    /// day has no exemption.
+    /// </summary>
+    private static bool IsExemptFromDailyHourLimit(Actor actor) => actor.Can(Permissions.TimeEntriesOverDailyCap);
 
     /// <summary>
     /// Locks the Professionals' rows until the transaction ends, in id order so two saves never wait on each other in a cycle.

@@ -27,6 +27,7 @@ import { MattersPage } from "@/features/matters/matters-page";
 import { CategoriesPage } from "@/features/professionals/categories-page";
 import { ProfessionalEditor } from "@/features/professionals/professional-editor";
 import { ProfessionalsPage } from "@/features/professionals/professionals-page";
+import { SettingsPage } from "@/features/tenant-settings/settings-page";
 import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
 import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
 import { useI18n } from "@/i18n/i18n";
@@ -97,6 +98,7 @@ function AppRoutes() {
         <Route path="/profiles" element={<ProfilesPage />} />
         <Route path="/profiles/new" element={<ProfileEditor />} />
         <Route path="/profiles/:id" element={<ProfileEditor />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Fragment>
@@ -119,6 +121,7 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
       "data-issues.manage",
       "migration-report.manage",
       "profiles.manage",
+      "configuration.manage",
     ] as const
   ).some(can);
   const link = ({ isActive }: { isActive: boolean }) =>
@@ -174,6 +177,11 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
           {can("migration-report.manage") && (
             <NavLink to="/migration-report" className={link} data-tour="nav-migration-report">
               <Icon name="fact_check" /> {m.migrationReport}
+            </NavLink>
+          )}
+          {can("configuration.manage") && (
+            <NavLink to="/settings" className={link} data-tour="nav-settings">
+              <Icon name="settings" /> {m.settings}
             </NavLink>
           )}
         </nav>

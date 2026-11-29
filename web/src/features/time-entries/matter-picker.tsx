@@ -13,6 +13,7 @@ type SearchItem = {
   id: string;
   number: string;
   title: string;
+  clientId: string;
   clientCode: string;
   clientName: string;
   status: "Open" | "Closed";
@@ -29,6 +30,7 @@ export function MatterPicker({
   value,
   onChange,
   inputRef,
+  clientId,
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
 }: {
@@ -36,6 +38,8 @@ export function MatterPicker({
   value: PickedMatter | null;
   onChange: (matter: PickedMatter | null) => void;
   inputRef?: Ref<HTMLInputElement>;
+  /** Only this Client's Matters (e.g. the Vacation Matter of the Complementary Time Client). */
+  clientId?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -53,13 +57,15 @@ export function MatterPicker({
       void api
         .get<{
           items: SearchItem[];
-        }>(`/api/matters?active=true&pageSize=8&search=${encodeURIComponent(query)}`)
+        }>(
+          `/api/matters?active=true&pageSize=8&search=${encodeURIComponent(query)}${clientId ? `&clientId=${clientId}` : ""}`,
+        )
         .then((r) => {
           if (r.ok) setResults({ query, items: r.data.items });
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [api, query, searching]);
+  }, [api, query, searching, clientId]);
 
   const shown = searching ? results.items : [];
   const noneFound = searching && results.query === query && shown.length === 0;
@@ -75,6 +81,7 @@ export function MatterPicker({
             id: item.id,
             number: item.number,
             title: item.title,
+            clientId: item.clientId,
             clientCode: item.clientCode,
             clientName: item.clientName,
             closed: false,

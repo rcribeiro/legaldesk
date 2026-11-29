@@ -114,6 +114,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("created_by");
 
+                    b.Property<int?>("DailyLimitMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("daily_limit_minutes");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -156,7 +160,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_category_legacy_source_legacy_id");
 
-                    b.ToTable("category", (string)null);
+                    b.ToTable("category", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CATEGORY_DAILY_LIMIT_MINUTES", "daily_limit_minutes BETWEEN 1 AND 1440");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>

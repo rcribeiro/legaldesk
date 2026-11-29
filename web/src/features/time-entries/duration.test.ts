@@ -1,7 +1,56 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { addDays, decimalAsClock, formatDuration, MAX_MINUTES, parseDuration, roundUp, weekStart } from "./duration.ts";
+import {
+  addDays,
+  decimalAsClock,
+  formatDecimalHours,
+  formatDuration,
+  fromDecimalHours,
+  MAX_MINUTES,
+  minutesToSave,
+  parseDuration,
+  roundUp,
+  toDecimalHours,
+  weekStart,
+} from "./duration.ts";
+
+// tests/conformance/durations.json: the same cases the .NET Durations run (ADR-0044).
+const conformance = JSON.parse(
+  readFileSync(new URL("../../../../tests/conformance/durations.json", import.meta.url), "utf8"),
+) as {
+  roundUp: { minutes: number; increment: number; expected: number }[];
+  invalidIncrements: number[];
+  toDecimalHours: { minutes: number; expected: string }[];
+  fromDecimalHours: { hours: string; expected: number }[];
+};
+
+for (const c of conformance.roundUp) {
+  test(`conformance: roundUp ${c.minutes} to ${c.increment}`, () =>
+    assert.equal(roundUp(c.minutes, c.increment), c.expected));
+}
+for (const increment of conformance.invalidIncrements) {
+  test(`conformance: increment ${increment} is refused`, () => assert.throws(() => roundUp(10, increment), RangeError));
+}
+for (const c of conformance.toDecimalHours) {
+  test(`conformance: ${c.minutes} minutes in decimal hours`, () => assert.equal(toDecimalHours(c.minutes), c.expected));
+}
+for (const c of conformance.fromDecimalHours) {
+  test(`conformance: ${c.hours} hours in minutes`, () => assert.equal(fromDecimalHours(c.hours), c.expected));
+}
+
+test("decimal hours in the User's language", () => {
+  assert.equal(formatDecimalHours(90, "pt-BR"), "1,50");
+  assert.equal(formatDecimalHours(90, "en-US"), "1.50");
+  assert.equal(formatDecimalHours(123457, "pt-BR"), "2.057,62");
+  assert.equal(formatDecimalHours(-10, "en-US"), "-0.17");
+});
+
+test("fractional hours typed are exact", () => {
+  assert.equal(parseDuration("0,333"), 20);
+  assert.equal(parseDuration("1,05"), 63);
+});
 
 test("hours and minutes", () => {
   assert.equal(parseDuration("1:30"), 90);
@@ -69,7 +118,7 @@ test("rounds up to the increment", () => {
   assert.equal(roundUp(1, 10), 10);
   assert.equal(roundUp(7, 6), 12);
   assert.equal(roundUp(7, 1), 7);
-  assert.equal(roundUp(7, 0), 7);
+  assert.throws(() => roundUp(7, 0), RangeError);
 });
 
 test("formats minutes as h:mm", () => {
@@ -99,4 +148,17 @@ test("two-digit fractions that look like minutes are pointed out", () => {
   assert.equal(decimalAsClock("1,5"), null);
   assert.equal(decimalAsClock("1,75"), null);
   assert.equal(decimalAsClock("1:05"), null);
+});
+
+test("an edited entry keeps its stored minutes while its time isn't retyped", () => {
+  assert.equal(minutesToSave("1:05", 65, 10), 65); // a migrated 65-minute entry, narrative edited
+  assert.equal(minutesToSave("1:10", 70, 15), 70); // saved under 10-minute increments, now 15
+  assert.equal(minutesToSave("1:06", 65, 10), 70); // retyped: rounded up
+  assert.equal(minutesToSave("1:05", null, 10), 70); // a new entry
+  assert.equal(minutesToSave("abc", 65, 10), null);
+});
+
+test("no negative zero in decimal hours", () => {
+  assert.equal(toDecimalHours(-0), "0.00");
+  assert.equal(toDecimalHours(-0.4), "0.00");
 });

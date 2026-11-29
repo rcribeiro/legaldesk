@@ -10,4 +10,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Shared with the web tests, so the browser and the server agree (durations.json). -->
+    <Content Include="../conformance/durations.json" LinkBase="conformance" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

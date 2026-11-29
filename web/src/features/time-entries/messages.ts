@@ -33,6 +33,9 @@ export const timeEntryMessages = defineMessages({
     timeHelp: "Ex.: 1:30, 1,5, 1h30 ou 90m. Um número sozinho são horas (2 = 2:00).",
     timeIs: "= {value}",
     timeRoundedUp: "= {value} (arredondado para cima, a cada {increment} min)",
+    decimalHours: "({value} h)",
+    futureDaysAllowed:
+      "Este cliente é o de tempo complementar: aceita datas futuras (por exemplo, férias programadas).",
     timeInvalid: "Formato não reconhecido. Use 1:30, 1,5, 1h30 ou 90m.",
     narrative: "Descrição",
     narrativeHelp: "O que foi feito, como o cliente verá na fatura.",
@@ -129,6 +132,9 @@ export const timeEntryMessages = defineMessages({
     timeHelp: "E.g. 1:30, 1.5, 1h30 or 90m. A whole number alone means hours (2 = 2:00).",
     timeIs: "= {value}",
     timeRoundedUp: "= {value} (rounded up to {increment}-minute increments)",
+    decimalHours: "({value} hrs)",
+    futureDaysAllowed:
+      "This is the firm's complementary time client: future dates are accepted (for example, scheduled vacation).",
     timeInvalid: "Format not recognized. Use 1:30, 1.5, 1h30 or 90m.",
     narrative: "Narrative",
     narrativeHelp: "What was done, as the client will see it on the invoice.",
@@ -224,6 +230,9 @@ export const timeEntryMessages = defineMessages({
     timeHelp: "Ej.: 1:30, 1,5, 1h30 o 90m. Un número solo son horas (2 = 2:00).",
     timeIs: "= {value}",
     timeRoundedUp: "= {value} (redondeado hacia arriba, cada {increment} min)",
+    decimalHours: "({value} h)",
+    futureDaysAllowed:
+      "Este es el cliente de tiempo complementario: acepta fechas futuras (por ejemplo, vacaciones programadas).",
     timeInvalid: "Formato no reconocido. Usa 1:30, 1,5, 1h30 o 90m.",
     narrative: "Descripción",
     narrativeHelp: "Lo que se hizo, tal como el cliente lo verá en la factura.",
