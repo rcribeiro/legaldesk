@@ -6,6 +6,7 @@
 > 3. **`CAD_RESUMOHISTORICO.VALOR_HORA` is the Category's rate in the firm's standard rate table**, converted to the official currency (`ssjr.gerenc_fn_valorhora`, `Sync com Sisjuri.sql:927-979`). It is not a cost rate.
 > 4. **The partner flag** is the Professional's, not the Category's. It is versioned in SISJURI (`SSJR.CAD_ADVOGADO_HIST`, behind the view `RCR.ADVOGADO_ANOMES`) and in the BackOffice history, but not in the install's `CAD_RESUMOHISTORICO`.
 > 5. **`LIMITE_HORAS` is hours per day for any Category** (rule `TimesheetEstagiario`, despite its name). **`META_HORAS` is monthly hours** for managerial allocation only. **`META_PADRAO` has no reader.**
+> 7. **Timesheet cut-offs are not per Office** (corrects 3.6). Preferences resolve per user, screen and profile, then general (`Model/Services/PreferenciaUtil.cs:102-148`); the Office only supplies holidays and working days. The install ships the monthly (`'S'`) and weekly (`'SEG'`) cut-offs switched on, and every active cut-off is enforced.
 > 6. **`VIRTUAL = 'S'` Professionals** are placeholders the Protheus integration creates for unallocated managerial amounts ("Não Alocados", SIGLA `ESC`). They are not people.
 
 Sources (no customer data present or used):

@@ -274,21 +274,26 @@ INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
   VALUES ('p-prof-bruno', 'Bruno Fictício Associado', 'F', '39053344705', 'P11');
 INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
   VALUES ('p-prof-virtual', 'Alocação Gerencial Fictícia', 'F', '24681357928', 'P12');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-prof-carla', 'Carla Fictícia Oliveira', 'F', '13579246828', 'P13');
 
 -- prof-1: a partner promoted in 2020 (two periods). prof-2: an associate whose history has a gap and whose current hours
 -- differ from the latest row (the rows of 2023 and 2025 differ only by office, so they become one period). prof-3: Maria,
--- inactive, without history. prof-4: a managerial placeholder (VIRTUAL). prof-5: an earlier record of Ana, inactive (two
--- Professionals for one Person).
+-- inactive, without history. prof-4: a managerial placeholder (VIRTUAL) with an end date in the future. prof-5: a second
+-- active record of Ana (two active Professionals for one Person). prof-6: a history row nested inside another (the outer
+-- row resumes after it).
 INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, apelido, oab, id_categoria, socio, revisor, data_entrada, horas_dia, codigo)
   VALUES ('prof-1', 'p-prof-ana', 'AFA', 'Ana', 'SP100001', 'cat-soc', 'S', 'S', TIMESTAMP '2015-02-02 00:00:00 -03:00', 8, 'AFA');
 INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, horas_dia, codigo)
   VALUES ('prof-2', 'p-prof-bruno', 'BFA', 'cat-adv', 'N', 'N', TIMESTAMP '2021-05-10 00:00:00 -03:00', 7.5, 'BFA');
 INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, data_saida, horas_dia, codigo)
   VALUES ('prof-3', 'p-maria', 'MFS', 'cat-adv', 'N', 'N', TIMESTAMP '2019-01-07 00:00:00 -02:00', TIMESTAMP '2023-06-30 00:00:00 -03:00', 8, 'MFS');
-INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, horas_dia, codigo, virtual)
-  VALUES ('prof-4', 'p-prof-virtual', 'VIRT', 'cat-adv', 'N', 'N', TIMESTAMP '2020-01-01 00:00:00 -03:00', 0, 'VIRT', 'S');
-INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, data_saida, horas_dia, codigo)
-  VALUES ('prof-5', 'p-prof-ana', 'AFA2', 'cat-est', 'N', 'N', TIMESTAMP '2010-03-01 00:00:00 -03:00', TIMESTAMP '2014-12-31 00:00:00 -02:00', 6, 'AFA2');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, data_saida, horas_dia, codigo, virtual)
+  VALUES ('prof-4', 'p-prof-virtual', 'VIRT', 'cat-adv', 'N', 'N', TIMESTAMP '2020-01-01 00:00:00 -03:00', TIMESTAMP '2099-12-31 00:00:00 -03:00', 0, 'VIRT', 'S');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, horas_dia, codigo)
+  VALUES ('prof-5', 'p-prof-ana', 'AFA2', 'cat-est', 'N', 'N', TIMESTAMP '2010-03-01 00:00:00 -03:00', 6, 'AFA2');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, horas_dia, codigo)
+  VALUES ('prof-6', 'p-prof-carla', 'CFO', 'cat-adv', 'N', 'N', TIMESTAMP '2020-01-06 00:00:00 -03:00', 6, 'CFO');
 
 INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
   VALUES ('rh-1a', '2015-02', '2019-12', 'prof-1', 8, 'cat-adv');
@@ -300,4 +305,10 @@ INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_
   VALUES ('rh-2b', '2022-09', '2024-12', 'prof-2', 8, 'cat-adv', 'esc-sp');
 INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria, id_escritorio)
   VALUES ('rh-2c', '2025-01', '9999-12', 'prof-2', 8, 'cat-adv', 'esc-rj');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
+  VALUES ('rh-6a', '2020-01', '2022-12', 'prof-6', 8, 'cat-soc');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
+  VALUES ('rh-6b', '2021-03', '2021-05', 'prof-6', 8, 'cat-adv');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
+  VALUES ('rh-6c', '2023-01', '9999-12', 'prof-6', 6, 'cat-adv');
 COMMIT;

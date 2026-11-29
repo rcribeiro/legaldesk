@@ -15,13 +15,15 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <see cref="IPersonDirectory"/>; this module never reads Legal's tables.
 /// </summary>
 internal sealed partial class ProfessionalService(
-    TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues)
+    TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues, MergedPersonRepair repair)
 {
     /// <summary>
     /// The list, with status counts and paging like Clients (docs/ux/reference-patterns.md). Filtered and sorted in memory:
     /// the name lives on the Person in another module (ADR-0007), and Tenants have at most a few thousand Professionals.
+    /// Searching by CPF is for Tenant Admins only (<paramref name="canSeeTaxId"/>): for anyone else it would reveal whose CPF
+    /// starts with what (LGPD).
     /// </summary>
-    public async Task<ProfessionalPage> ListAsync(ProfessionalQuery q, CancellationToken ct)
+    public async Task<ProfessionalPage> ListAsync(ProfessionalQuery q, bool canSeeTaxId, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
@@ -38,6 +40,11 @@ internal sealed partial class ProfessionalService(
 
         var all = await query.ToListAsync(ct);
         var people = await persons.GetAsync(all.Select(p => p.PersonId).ToList(), ct);
+        if (await repair.RepairAsync(people, ct))
+        {
+            return await ListAsync(q, canSeeTaxId, ct); // a Professional was still on a merged Person: read the repaired rows
+        }
+
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var today = clock.Today;
         var rows = all.Select(p =>
@@ -68,7 +75,7 @@ internal sealed partial class ProfessionalService(
             var taxIds = all.ToDictionary(p => p.Id, p => people.GetValueOrDefault(p.PersonId)?.TaxId);
             rows = rows.Where(r => Contains(r.Name, text) || Contains(r.Initials, text) || Contains(r.DisplayName, text)
                 || Contains(r.BarNumber, text) || Contains(r.Login, text)
-                || (digits.Length >= 3 && taxIds[r.Id]?.StartsWith(digits, StringComparison.Ordinal) == true));
+                || (canSeeTaxId && digits.Length >= 3 && taxIds[r.Id]?.StartsWith(digits, StringComparison.Ordinal) == true));
         }
 
         var filtered = rows.ToList();
@@ -85,15 +92,16 @@ internal sealed partial class ProfessionalService(
         return new ProfessionalPage(items, filtered.Count, page, pageSize, counts);
     }
 
-    public async Task<ProfessionalView?> GetAsync(Guid id, CancellationToken ct) =>
-        await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } professional ? await ViewAsync(professional, ct) : null;
+    /// <summary>The Professional; the Person's CPF only when <paramref name="canSeeTaxId"/> (Tenant Admins, LGPD).</summary>
+    public async Task<ProfessionalView?> GetAsync(Guid id, bool canSeeTaxId, CancellationToken ct) =>
+        await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } professional ? await ViewAsync(professional, ct, canSeeTaxId) : null;
 
     /// <summary>The signed-in User's Professional; a User without one can't record time (ADR-0033).</summary>
     public async Task<ProfessionalView?> ForLoginAsync(string login, CancellationToken ct)
     {
         var normalized = Professional.NormalizeLogin(login);
         return normalized is not null && await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Login == normalized, ct) is { } professional
-            ? await ViewAsync(professional, ct)
+            ? await ViewAsync(professional, ct, canSeeTaxId: true) // one's own record
             : null;
     }
 
@@ -143,7 +151,7 @@ internal sealed partial class ProfessionalService(
         var professional = Professional.Create(person!.Id, command.Data, period.Values, actor.Login, clock.Now);
         db.Professionals.Add(professional);
         await db.SaveChangesAsync(ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct));
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
     }
 
     public async Task<Outcome<ProfessionalView>> UpdateAsync(Guid id, UpdateProfessional command, Actor actor, CancellationToken ct)
@@ -159,9 +167,12 @@ internal sealed partial class ProfessionalService(
             return Outcome<ProfessionalView>.Conflict();
         }
 
-        var period = command.Period;
+        // No period sent: the periods stay as they are (ADR-0033). Sent: they apply from effectiveFrom onward if they differ from
+        // that month's values.
+        var current = professional.PeriodFor(clock.Today);
+        var period = command.Period ?? new PeriodInput(current.CategoryId, current.Partner, current.DailyHours);
         var effectiveFrom = Professional.Month(period.EffectiveFrom ?? clock.Today);
-        var problems = await ValidateAsync(professional, command.Data, period, effectiveFrom, professional.PeriodFor(effectiveFrom), ct);
+        var problems = await ValidateAsync(professional, command.Data, period, command.Period is null ? null : effectiveFrom, professional.PeriodFor(effectiveFrom), ct);
         if (professional.LeftOn is { } leftOn && command.Data.StartedOn > leftOn)
         {
             problems.Add(new("startedOn", "after-end-date", "The start date can't be after the end date."));
@@ -178,7 +189,15 @@ internal sealed partial class ProfessionalService(
             return Outcome<ProfessionalView>.Invalid(problems);
         }
 
-        professional.Update(command.Data, period.Values, effectiveFrom, actor.Login, clock.Now);
+        if (command.Period is null)
+        {
+            professional.UpdateFields(command.Data, actor.Login, clock.Now);
+        }
+        else
+        {
+            professional.Update(command.Data, period.Values, effectiveFrom, actor.Login, clock.Now);
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -189,15 +208,20 @@ internal sealed partial class ProfessionalService(
         }
 
         await TimeExpenseDataIssues.ResolveAfterSaveAsync(dataIssues, db, professional, person, actor.Login, ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct));
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
     }
 
-    public async Task<Outcome<ProfessionalView>> DeactivateAsync(Guid id, string? reason, DateOnly? leftOn, Actor actor, CancellationToken ct)
+    public async Task<Outcome<ProfessionalView>> DeactivateAsync(Guid id, string? reason, DateOnly? leftOn, int? version, Actor actor, CancellationToken ct)
     {
         var professional = await db.Professionals.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (professional is null)
         {
             return Outcome<ProfessionalView>.Missing();
+        }
+
+        if (version is { } v && v != professional.Version)
+        {
+            return Outcome<ProfessionalView>.Conflict();
         }
 
         var on = leftOn ?? clock.Today;
@@ -214,11 +238,16 @@ internal sealed partial class ProfessionalService(
         return await ChangeAsync(professional, () => professional.Deactivate(on, reason ?? "", actor.Login, clock.Now), actor, ct);
     }
 
-    public async Task<Outcome<ProfessionalView>> ReactivateAsync(Guid id, string? reason, Actor actor, CancellationToken ct)
+    public async Task<Outcome<ProfessionalView>> ReactivateAsync(Guid id, string? reason, int? version, Actor actor, CancellationToken ct)
     {
         var professional = await db.Professionals.FirstOrDefaultAsync(p => p.Id == id, ct);
-        return professional is null
-            ? Outcome<ProfessionalView>.Missing()
+        if (professional is null)
+        {
+            return Outcome<ProfessionalView>.Missing();
+        }
+
+        return version is { } v && v != professional.Version
+            ? Outcome<ProfessionalView>.Conflict()
             : await ChangeAsync(professional, () => professional.Reactivate(reason ?? "", actor.Login, clock.Now), actor, ct);
     }
 
@@ -236,14 +265,23 @@ internal sealed partial class ProfessionalService(
             return Outcome<ProfessionalView>.Invalid(e.Code == "reason-required" ? "reason" : "status", e.Code, e.Message);
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<ProfessionalView>.Conflict();
+        }
+
+        await TimeExpenseDataIssues.ResolveAfterStatusChangeAsync(dataIssues, professional.Id, actor.Login, ct);
         // A deactivated duplicate leaves one active Professional for the Person (ADR-0033).
         await TimeExpenseDataIssues.ResolveSharedPersonAsync(dataIssues, db, professional.PersonId, actor.Login, ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct));
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
     }
 
     private async Task<List<FieldProblem>> ValidateAsync(
-        Professional? existing, ProfessionalData data, PeriodInput period, DateOnly effectiveFrom, ProfessionalPeriod? current, CancellationToken ct)
+        Professional? existing, ProfessionalData data, PeriodInput period, DateOnly? effectiveFrom, ProfessionalPeriod? current, CancellationToken ct)
     {
         var problems = new List<FieldProblem>();
         var initials = data.Initials?.Trim() ?? "";
@@ -297,7 +335,7 @@ internal sealed partial class ProfessionalService(
             problems.Add(new("period.dailyHours", "invalid-daily-hours", "Enter between 0 and 24 hours, with up to two decimals."));
         }
 
-        if (effectiveFrom < Professional.Month(data.StartedOn))
+        if (effectiveFrom is { } from && from < Professional.Month(data.StartedOn))
         {
             problems.Add(new("period.effectiveFrom", "before-start-date", "The change can't take effect before the start date's month."));
         }
@@ -341,17 +379,26 @@ internal sealed partial class ProfessionalService(
         return problems.Select(p => new FieldProblem(p.Path, p.Code, p.Message));
     }
 
-    private async Task<ProfessionalView> ViewAsync(Professional professional, CancellationToken ct)
+    private async Task<ProfessionalView> ViewAsync(Professional professional, CancellationToken ct, bool canSeeTaxId)
     {
-        var person = (await persons.GetAsync([professional.PersonId], ct)).GetValueOrDefault(professional.PersonId);
+        var personId = professional.PersonId;
+        var person = (await persons.GetAsync([personId], ct)).GetValueOrDefault(personId);
+        if (person?.MergedIntoId is not null)
+        {
+            // Still on a merged Person (the merge handler failed): repair it now and show the surviving Person.
+            await repair.RepairAsync(new Dictionary<Guid, PersonSummary> { [person.Id] = person }, ct);
+            personId = await repair.SurvivorAsync(person, ct);
+            person = (await persons.GetAsync([personId], ct)).GetValueOrDefault(personId);
+        }
+
         var ids = professional.Periods.Select(p => p.CategoryId).Distinct().ToList();
         var categories = await db.Categories.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
         CategoryRef Ref(Guid id) => categories.TryGetValue(id, out var c) ? new(c.Id, c.Code, c.Name) : new(id, "", "");
         var today = clock.Today;
         var current = professional.PeriodFor(today);
         return new ProfessionalView(
-            professional.Id, professional.Version, professional.PersonId,
-            person is null ? null : new PersonRef(person.Id, person.Kind, person.Name, person.TaxId, person.Email),
+            professional.Id, professional.Version, personId,
+            person is null ? null : new PersonRef(person.Id, person.Kind, person.Name, canSeeTaxId ? person.TaxId : null, person.Email),
             professional.Initials, professional.DisplayName, professional.BarNumber, professional.Reviewer, professional.StartedOn, professional.LeftOn,
             professional.Status, professional.Login, professional.Notes, professional.CustomFields,
             new PeriodView(current.StartsOn, Ref(current.CategoryId), current.Partner, current.DailyHours),
@@ -374,7 +421,8 @@ public sealed record PeriodInput(Guid CategoryId, bool Partner, decimal DailyHou
 
 public sealed record CreateProfessional(Guid PersonId, ProfessionalData Data, PeriodInput Period);
 
-public sealed record UpdateProfessional(int Version, ProfessionalData Data, PeriodInput Period);
+/// <summary>An edit; <paramref name="Period"/> null leaves the Professional Periods untouched.</summary>
+public sealed record UpdateProfessional(int Version, ProfessionalData Data, PeriodInput? Period);
 
 public sealed record ProfessionalQuery(
     string? Search, ProfessionalStatus? Status, Guid? CategoryId, bool? Partner, bool? WithLogin, bool? WithIssues, int Page, int PageSize);

@@ -38,6 +38,15 @@ public sealed partial class ModuleOrderTests
     }
 
     [Fact]
+    public void Professionals_reference_Persons_so_Legal_comes_before_TimeExpense()
+    {
+        var modules = RegisteredModules().Select(m => Read(m.Module, m.Context)).ToList();
+        var timeExpense = modules.Single(m => m.Module == "time_expense");
+        Assert.Contains("person", timeExpense.References); // ADR-0033: professional.person_id, raw SQL on both providers
+        Assert.True(modules.FindIndex(m => m.Module == "legal") < modules.IndexOf(timeExpense));
+    }
+
+    [Fact]
     public void A_module_registered_before_the_module_it_references_is_reported()
     {
         var localities = new ModuleTables("localities", ["municipality"], []);

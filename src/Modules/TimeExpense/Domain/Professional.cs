@@ -140,6 +140,17 @@ public sealed class Professional : IVersioned
         Collapse();
     }
 
+    /// <summary>Saves the fields that are not versioned by month; the periods stay as they are (ADR-0033).</summary>
+    public void UpdateFields(ProfessionalData data, string user, DateTimeOffset now)
+    {
+        Apply(data, user, now);
+        Order();
+        if (_periods[0].StartsOn > Month(StartedOn))
+        {
+            _periods[0].MoveStart(Month(StartedOn)); // the first period starts no later than the start month
+        }
+    }
+
     /// <summary>The period in effect in <paramref name="date"/>'s month: the latest one starting on or before it.</summary>
     public ProfessionalPeriod PeriodFor(DateOnly date)
     {
@@ -182,6 +193,9 @@ public sealed class Professional : IVersioned
         PersonId = personId;
         Touch(user, now);
     }
+
+    /// <summary>Pre-load rerun: the fields only, leaving the periods to <see cref="ApplyLegacyState"/> so they keep their ids.</summary>
+    internal void ApplyLegacyData(ProfessionalData data, string user, DateTimeOffset now) => Apply(data, user, now);
 
     internal void SetLegacyKey(string source, string id)
     {

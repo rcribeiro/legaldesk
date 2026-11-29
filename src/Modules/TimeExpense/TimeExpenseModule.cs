@@ -27,6 +27,7 @@ public static class TimeExpenseModule
         services.AddSingleton<IConfigurableEntity, ProfessionalEntity>();
         services.AddScoped<ProfessionalService>();
         services.AddScoped<CategoryService>();
+        services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();

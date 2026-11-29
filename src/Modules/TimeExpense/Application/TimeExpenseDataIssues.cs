@@ -39,6 +39,9 @@ internal static class TimeExpenseDataIssues
     /// <summary>The legacy end date is before the start date: the start date was used.</summary>
     public const string EndDateBeforeStartDate = "end-date-before-start-date";
 
+    /// <summary>A legacy end date in the future: the Professional is Inactive, as LegalDesk 12 treats any end date.</summary>
+    public const string EndDateInFuture = "end-date-in-future";
+
     /// <summary>A legacy placeholder Professional (<c>VIRTUAL = 'S'</c>) used by managerial allocation.</summary>
     public const string VirtualProfessional = "virtual-professional";
 
@@ -51,7 +54,7 @@ internal static class TimeExpenseDataIssues
         IDataIssues issues, TimeExpenseDbContext db, Domain.Professional professional, PersonSummary? person, string user, CancellationToken ct)
     {
         await issues.ResolveAsync(Professional, professional.Id,
-            [HistoryGap, HistoryOverlap, HistoryCurrentMismatch, HistoryInvalidMonth, HistoryCategoryMissing, InvalidDailyHours, EndDateBeforeStartDate, VirtualProfessional], user, ct);
+            [HistoryGap, HistoryOverlap, HistoryCurrentMismatch, HistoryInvalidMonth, HistoryCategoryMissing, InvalidDailyHours, VirtualProfessional], user, ct);
         if (person?.Kind == PersonKinds.Individual)
         {
             await issues.ResolveAsync(Professional, professional.Id, [PersonNotIndividual], user, ct);
@@ -59,6 +62,10 @@ internal static class TimeExpenseDataIssues
 
         await ResolveSharedPersonAsync(issues, db, professional.PersonId, user, ct);
     }
+
+    /// <summary>A status change sets the end date explicitly, so the legacy end-date issues no longer stand.</summary>
+    public static Task ResolveAfterStatusChangeAsync(IDataIssues issues, Guid professionalId, string user, CancellationToken ct) =>
+        issues.ResolveAsync(Professional, professionalId, [EndDateBeforeStartDate, EndDateInFuture], user, ct);
 
     /// <summary>When at most one active Professional holds the Person, none of its Professionals is a duplicate any more.</summary>
     public static async Task ResolveSharedPersonAsync(IDataIssues issues, TimeExpenseDbContext db, Guid personId, string user, CancellationToken ct)

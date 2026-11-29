@@ -169,6 +169,12 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
                 found.Add((TimeExpenseDataIssues.EndDateBeforeStartDate, l.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
                 leftOn = startedOn;
             }
+            else if (leftOn is { } f && f > today)
+            {
+                // Any end date makes a Professional inactive at once in LegalDesk 12 (LancamentoProfissionalInativo ignores the
+                // date), so it stays Inactive; the date is kept and flagged, since the new platform refuses a future end date.
+                found.Add((TimeExpenseDataIssues.EndDateInFuture, f.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            }
 
             var initials = (row.Text("SIGLA") ?? legacyId).ToUpperInvariant();
             if (!takenInitials.Add(initials))
@@ -194,10 +200,18 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
 
             if (existing.TryGetValue(legacyId, out var professional))
             {
-                // Keep what only the new platform has: the sign-in, notes and Custom Field values.
-                professional.Update(data with { Login = professional.Login, Notes = professional.Notes, CustomFields = professional.CustomFields },
-                    current, startedOn, Actor, clock.Now);
+                // Keep what only the new platform has: the sign-in, notes and Custom Field values. The periods are set below,
+                // keeping their ids.
+                professional.ApplyLegacyData(data with { Login = professional.Login, Notes = professional.Notes, CustomFields = professional.CustomFields },
+                    Actor, clock.Now);
                 report.CountUpdated();
+                if (professional.Status != status)
+                {
+                    // Deactivated or reactivated in the legacy system since the last run: the history says so.
+                    db.StatusChanges.Add(status == ProfessionalStatus.Inactive
+                        ? StatusChange.For(professional.Id, StatusChangeKind.Deactivated, "Left the firm (legacy end date)", Actor, LeftAt(leftOn!.Value, today))
+                        : StatusChange.For(professional.Id, StatusChangeKind.Reactivated, "Active again in the legacy system", Actor, clock.Now));
+                }
             }
             else
             {
@@ -207,8 +221,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
                 report.CountCreated();
                 if (status == ProfessionalStatus.Inactive)
                 {
-                    var at = new DateTimeOffset(leftOn!.Value.ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(-3)).ToUniversalTime(); // noon in Brasília
-                    db.StatusChanges.Add(StatusChange.For(professional.Id, StatusChangeKind.Deactivated, "Left the firm (legacy end date)", Actor, at));
+                    db.StatusChanges.Add(StatusChange.For(professional.Id, StatusChangeKind.Deactivated, "Left the firm (legacy end date)", Actor, LeftAt(leftOn!.Value, today)));
                 }
             }
 
@@ -221,7 +234,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
         }
 
         // Two legacy rows for one person (or Persons the Tenant merged): both migrated, each with a Data Issue.
-        foreach (var group in migrated.GroupBy(m => m.Professional.PersonId).Where(g => g.Count() > 1))
+        foreach (var group in SharedPersons(migrated))
         {
             foreach (var (professional, legacyId) in group)
             {
@@ -235,34 +248,23 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
 
     /// <summary>
     /// The Professional Periods from <c>CAD_RESUMOHISTORICO</c> (one row per run of months with the same values, open row
-    /// ending <c>9999-12</c>), following docs/specs/migration-professionals.md: consecutive equal periods merge, gaps extend
-    /// the earlier period, overlaps let the later start win, the first period reaches back to the start month, and current
-    /// values that differ from the latest row start a new period. The partner flag is not in the install's history: the
-    /// current one applies to every period.
+    /// ending <c>9999-12</c>), following docs/specs/migration-professionals.md. Each month takes the values of the row covering
+    /// it that starts latest, so a row nested inside another interrupts it and the outer row resumes after it ends. Months no
+    /// row covers keep the previous values (<c>history-gap</c>); overlapping rows raise <c>history-overlap</c>. Equal neighbours
+    /// merge, the first period reaches back to the start month, and current values that differ from the latest row start a
+    /// new period. The partner flag is not in the install's history: the current one applies to every period.
     /// </summary>
     private static List<(DateOnly StartsOn, PeriodValues Values)> Periods(
         List<Row> history, Dictionary<string, Category> categories, PeriodValues current, DateOnly startedOn, DateOnly today, List<(string Code, string? Value)> found)
     {
-        var periods = new SortedDictionary<DateOnly, PeriodValues>();
-        DateOnly? lastEnd = null;
+        var open = new DateOnly(9999, 12, 1);
+        var rows = new List<(DateOnly Start, DateOnly End, PeriodValues Values)>();
         foreach (var row in history)
         {
             if (Month(row.Text("ANO_MES_INICIAL")) is not { } start)
             {
                 found.Add((TimeExpenseDataIssues.HistoryInvalidMonth, row.Text("ANO_MES_INICIAL")));
                 continue;
-            }
-
-            if (lastEnd is { } end)
-            {
-                if (start > end.AddMonths(1))
-                {
-                    found.Add((TimeExpenseDataIssues.HistoryGap, $"{end.AddMonths(1):yyyy-MM}..{start.AddMonths(-1):yyyy-MM}"));
-                }
-                else if (start <= end)
-                {
-                    found.Add((TimeExpenseDataIssues.HistoryOverlap, $"{start:yyyy-MM}..{end:yyyy-MM}"));
-                }
             }
 
             var categoryId = current.CategoryId;
@@ -275,18 +277,48 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
                 found.Add((TimeExpenseDataIssues.HistoryCategoryMissing, $"{start:yyyy-MM}"));
             }
 
-            periods[start] = new PeriodValues(categoryId, current.Partner, Hours(row.Decimal("HORAS_DIA"), found));
-            var rowEnd = Month(row.Text("ANO_MES_FINAL"));
-            lastEnd = rowEnd is { } e && e >= start ? e : start;
+            var end = Month(row.Text("ANO_MES_FINAL")) is { } e && e >= start ? e : start;
+            rows.Add((start, end, new PeriodValues(categoryId, current.Partner, Hours(row.Decimal("HORAS_DIA"), found))));
         }
 
         var startMonth = Professional.Month(startedOn);
-        if (periods.Count == 0)
+        if (rows.Count == 0)
         {
             return [(startMonth, current)];
         }
 
-        var list = periods.Select(p => (StartsOn: p.Key, Values: p.Value)).ToList();
+        rows = rows.OrderBy(r => r.Start).ThenBy(r => r.End).ToList();
+        for (int i = 1, j = 0; i < rows.Count; j = rows[i].End > rows[j].End ? i : j, i++)
+        {
+            if (rows[i].Start <= rows[j].End)
+            {
+                var overlapEnd = rows[i].End < rows[j].End ? rows[i].End : rows[j].End;
+                found.Add((TimeExpenseDataIssues.HistoryOverlap, $"{rows[i].Start:yyyy-MM}..{overlapEnd:yyyy-MM}"));
+            }
+        }
+
+        // The months where the answer can change: every start, and the month after every end.
+        var breaks = rows.Select(r => r.Start).Concat(rows.Where(r => r.End < open).Select(r => r.End.AddMonths(1))).Distinct().Order().ToList();
+        var lastEnd = rows.Max(r => r.End);
+        var list = new List<(DateOnly StartsOn, PeriodValues Values)>();
+        for (var b = 0; b < breaks.Count && breaks[b] <= lastEnd; b++)
+        {
+            var month = breaks[b];
+            var covering = rows.Where(r => r.Start <= month && month <= r.End).ToList();
+            if (covering.Count == 0)
+            {
+                var until = rows.Where(r => r.Start > month).Select(r => r.Start).DefaultIfEmpty(month.AddMonths(1)).Min().AddMonths(-1);
+                found.Add((TimeExpenseDataIssues.HistoryGap, $"{month:yyyy-MM}..{until:yyyy-MM}"));
+                continue; // the previous period carries on through the gap
+            }
+
+            var values = covering.OrderBy(r => r.Start).ThenBy(r => r.End).Last().Values;
+            if (list.Count == 0 || list[^1].Values != values)
+            {
+                list.Add((month, values));
+            }
+        }
+
         if (list[0].StartsOn > startMonth)
         {
             list[0] = (startMonth, list[0].Values);
@@ -297,7 +329,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
             var latest = list[^1];
             found.Add((TimeExpenseDataIssues.HistoryCurrentMismatch, $"{latest.StartsOn:yyyy-MM}"));
             var thisMonth = Professional.Month(today);
-            var from = lastEnd is { } end && end < thisMonth ? end.AddMonths(1) : thisMonth;
+            var from = lastEnd < thisMonth ? lastEnd.AddMonths(1) : thisMonth;
             if (from <= latest.StartsOn)
             {
                 list[^1] = (latest.StartsOn, current);
@@ -310,6 +342,17 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
 
         return list;
     }
+
+    /// <summary>When a legacy end date is recorded in the status history: noon in Brasília that day, or now if it is in the future.</summary>
+    private DateTimeOffset LeftAt(DateOnly leftOn, DateOnly today) =>
+        leftOn > today ? clock.Now : new DateTimeOffset(leftOn.ToDateTime(new TimeOnly(12, 0)), TimeSpan.FromHours(-3)).ToUniversalTime();
+
+    /// <summary>
+    /// Two or more <b>active</b> Professionals on one Person (two legacy rows, or Persons the Tenant merged): each gets a Data
+    /// Issue, which resolves when at most one stays active (<see cref="TimeExpenseDataIssues.ResolveSharedPersonAsync"/>).
+    /// </summary>
+    private static IEnumerable<IGrouping<Guid, (Professional Professional, string LegacyId)>> SharedPersons(List<(Professional Professional, string LegacyId)> migrated) =>
+        migrated.Where(m => m.Professional.Status == ProfessionalStatus.Active).GroupBy(m => m.Professional.PersonId).Where(g => g.Count() > 1);
 
     /// <summary>A legacy <c>YYYY-MM</c> month as its first day; <c>9999-12</c> (open) and anything unreadable as null or the far future.</summary>
     private static DateOnly? Month(string? yearMonth) =>

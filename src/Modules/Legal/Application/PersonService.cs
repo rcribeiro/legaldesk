@@ -8,20 +8,16 @@ namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>
 /// Persons on their own, for the roles other modules keep (a Professional in Time &amp; Expense, ADR-0033): create one, and
-/// edit its identity (name, tax ID, contacts). Addresses are edited with the Client.
+/// edit its name, tax ID and e-mail. Every other field (kind, trade name, registrations, phone, addresses) is left as it is:
+/// those are edited with the Client. A Client's Person is edited on the Client screen only, where the Client's Layout and
+/// Custom Field rules apply (ADR-0019).
 /// </summary>
 internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIssues dataIssues)
 {
-    /// <summary>Issue codes about the identity fields, which a valid identity save settles (address issues stay open).</summary>
-    private static readonly string[] IdentityIssues =
-    [
-        LegalDataIssues.InvalidTaxId, LegalDataIssues.MissingTaxId, LegalDataIssues.MissingName, LegalDataIssues.InvalidEmail,
-        "truncated-name", "truncated-trade-name", "truncated-state-registration", "truncated-municipal-registration", "truncated-phone",
-    ];
-
     public async Task<Person?> GetAsync(Guid id, CancellationToken ct) =>
         await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
 
+    /// <summary>A new Person with its identity only: addresses are added on the Client screen if the Person becomes one.</summary>
     public async Task<Outcome<Person>> CreateAsync(PersonData data, Actor actor, CancellationToken ct)
     {
         var identity = data with { Addresses = null };
@@ -42,7 +38,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         return Outcome<Person>.Ok(person);
     }
 
-    public async Task<Outcome<Person>> UpdateIdentityAsync(Guid id, int version, PersonData data, Actor actor, CancellationToken ct)
+    public async Task<Outcome<Person>> UpdateIdentityAsync(Guid id, IdentityEdit edit, Actor actor, CancellationToken ct)
     {
         var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (person is null || person.MergedIntoId is not null)
@@ -50,12 +46,19 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             return Outcome<Person>.Missing();
         }
 
-        if (person.Version != version)
+        if (person.Version != edit.Version)
         {
             return Outcome<Person>.Conflict();
         }
 
-        var identity = data with { Addresses = null };
+        if (await db.Clients.AnyAsync(c => c.PersonId == id, ct))
+        {
+            return Outcome<Person>.Invalid("person", "person-is-client", "This Person is a Client: edit it on the Client screen, where the Client's rules apply.");
+        }
+
+        // Only the edited fields change; the kind, trade name, registrations, phone and addresses stay as they are.
+        var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, edit.TaxId, person.StateRegistration, person.MunicipalRegistration,
+            edit.Email, person.Phone);
         var previousTaxId = person.TaxId;
         var problems = PersonValidator.Validate(identity);
         var newTaxId = identity.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(identity.TaxId) ? null : TaxId.Normalize(identity.TaxId);
@@ -79,16 +82,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             return Outcome<Person>.Conflict();
         }
 
-        await dataIssues.ResolveAsync(LegalDataIssues.Person, person.Id, IdentityIssues, actor.Login, ct);
-        foreach (var taxId in new[] { previousTaxId, person.TaxId }.OfType<string>().Distinct(StringComparer.Ordinal))
-        {
-            var holders = await db.Persons.AsNoTracking().Where(p => p.TaxId == taxId && p.MergedIntoId == null).Select(p => p.Id).Take(2).ToListAsync(ct);
-            if (holders.Count == 1)
-            {
-                await dataIssues.ResolveAsync(LegalDataIssues.Person, holders[0], [LegalDataIssues.PossibleDuplicate], actor.Login, ct);
-            }
-        }
-
+        await LegalDataIssues.ResolveAfterPersonSaveAsync(dataIssues, db, person, previousTaxId, actor.Login, ct);
         return Outcome<Person>.Ok(person);
     }
 
@@ -107,6 +101,9 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person.");
     }
 }
+
+/// <summary>The identity fields a role's screen edits, and the version they were read at; everything else stays unchanged.</summary>
+public sealed record IdentityEdit(int Version, string? Name, string? TaxId, string? Email);
 
 /// <summary>Legal's <see cref="IPersonDirectory"/>: Persons for other modules, read-only.</summary>
 internal sealed class PersonDirectory(LegalDbContext db) : IPersonDirectory

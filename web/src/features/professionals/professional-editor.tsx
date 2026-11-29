@@ -130,12 +130,17 @@ export function ProfessionalEditor() {
   const fields = professionalFields(m, categoryList, loaded?.current.category.code, canEdit);
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("professional", document, defaultProfessionalLayout);
-  const laterPeriods = loaded ? loaded.periods.filter((p) => monthOf(p.startsOn) > effectiveFrom).length : 0;
-  const periodChanged =
-    !!loaded &&
-    (values.category !== loaded.current.category.code ||
-      values.partner !== loaded.current.partner ||
-      Number(values.dailyHours) !== loaded.current.dailyHours);
+  // The same rule as the server (ADR-0033): the period is sent only when the screen's values differ from this month's, and
+  // the server applies them from "effective from" onward only if they differ from that month's values, replacing later periods.
+  const differs = (p: Period | undefined) =>
+    !!p &&
+    (values.category !== p.category.code || values.partner !== p.partner || Number(values.dailyHours) !== p.dailyHours);
+  const periodAt = (month: string) =>
+    loaded ? (loaded.periods.filter((p) => monthOf(p.startsOn) <= month).pop() ?? loaded.periods[0]) : undefined;
+  const periodChanged = differs(loaded?.current);
+  const rewrites = periodChanged && differs(periodAt(effectiveFrom));
+  const laterPeriods =
+    rewrites && loaded ? loaded.periods.filter((p) => monthOf(p.startsOn) > effectiveFrom).length : 0;
 
   const showProblems = (problems: ApiProblem[], fallback: string) => {
     setErrors(Object.fromEntries(problems.map((p) => [fieldOf(p.path), message(p)])));
@@ -159,12 +164,16 @@ export function ProfessionalEditor() {
       login: values.login || null,
       notes: values.notes || null,
       custom: values.custom,
-      period: {
-        categoryId: category?.id ?? "00000000-0000-0000-0000-000000000000",
-        partner: values.partner === true,
-        dailyHours: values.dailyHours ?? 0,
-        effectiveFrom: `${effectiveFrom}-01`,
-      },
+      // Unchanged period values are not sent, so editing other fields never touches the history.
+      period:
+        isNew || periodChanged
+          ? {
+              categoryId: category?.id ?? "00000000-0000-0000-0000-000000000000",
+              partner: values.partner === true,
+              dailyHours: values.dailyHours ?? 0,
+              effectiveFrom: `${effectiveFrom}-01`,
+            }
+          : null,
     };
     const result = isNew
       ? await api.post<ProfessionalResponse>("/api/professionals", { personId: person.id, ...body })
@@ -187,6 +196,7 @@ export function ProfessionalEditor() {
       .post<ProfessionalResponse>(`/api/professionals/${loaded.id}/${statusAction}`, {
         reason,
         on: statusAction === "deactivate" ? endDate : null,
+        version: loaded.version,
       })
       .finally(() => setBusy(false));
     if (!result.ok) {
@@ -295,7 +305,7 @@ export function ProfessionalEditor() {
           }}
         >
           {categories.status === "ok" && categoryList.length === 0 && (
-            <p role="alert" className="text-sm text-[var(--ds-foreground-warning)]">
+            <p role="alert" className="text-sm text-warning">
               {m.noCategories}
             </p>
           )}
@@ -328,8 +338,8 @@ export function ProfessionalEditor() {
                   onChange={(e) => setEffectiveFrom(e.target.value || monthOf(today))}
                 />
               </Field>
-              {periodChanged && laterPeriods > 0 && (
-                <p role="status" className="text-sm text-[var(--ds-foreground-warning)]">
+              {laterPeriods > 0 && (
+                <p role="status" className="text-sm text-warning">
                   {format(m.replacesLater, { count: String(laterPeriods) })}
                 </p>
               )}
@@ -445,6 +455,7 @@ function PersonSection({
   const [version, setVersion] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
@@ -469,15 +480,25 @@ function PersonSection({
   async function submit() {
     if (!form) return;
     setBusy(true);
+    setFailure(null);
     const identity = { kind: "Individual", name: form.name, taxId: form.taxId || null, email: form.email || null };
     const r =
       isNew || version === null
         ? await api.post<PersonRef>("/api/persons", identity)
-        : await api.put<PersonRef>(`/api/persons/${person!.id}/identity`, { version, person: identity });
+        : await api.put<PersonRef>(`/api/persons/${person!.id}/identity`, {
+            version,
+            name: form.name,
+            taxId: form.taxId || null,
+            email: form.email || null,
+          });
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path.replace("person.", ""), message(p)])));
-      if (r.problems.length === 0) setNotice(r.status === 409 ? pm.conflict : r.message);
+      // A problem not about one of these fields (e.g. a Client's Person, edited on the Client screen) shows above the form.
+      const general = r.problems.find((p) => !["person.name", "person.taxId", "person.email"].includes(p.path));
+      setFailure(
+        general ? message(general) : r.problems.length === 0 ? (r.status === 409 ? pm.conflict : r.message) : null,
+      );
       return;
     }
     onChange({ id: r.data.id, kind: r.data.kind, name: r.data.name, taxId: r.data.taxId, email: r.data.email });
@@ -518,6 +539,11 @@ function PersonSection({
   return (
     <fieldset className="flex flex-col gap-3 rounded-lg border p-4" data-tour="professional-person">
       <legend className="px-1 text-sm font-semibold">{m.person}</legend>
+      {failure && (
+        <p role="alert" className="text-sm text-destructive">
+          {failure}
+        </p>
+      )}
       {notice && (
         <p role="status" className="text-sm text-success">
           {notice}

@@ -20,15 +20,15 @@ internal static class ProfessionalEndpoints
         var admin = endpoints.MapGroup("/api/professionals").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Professionals");
 
         read.MapGet("/", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues, int? page, int? pageSize,
-            ProfessionalService service, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), ct)));
+            ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), IsAdmin(http), ct)));
 
         // The signed-in User's Professional (404 when the User is none: such a User can't record time).
         read.MapGet("/me", async (ProfessionalService service, HttpContext http, CancellationToken ct) =>
             await service.ForLoginAsync(ActorOf(http).Login, ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
 
-        read.MapGet("/{id:guid}", async (Guid id, ProfessionalService service, CancellationToken ct) =>
-            await service.GetAsync(id, ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
+        read.MapGet("/{id:guid}", async (Guid id, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, IsAdmin(http), ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
 
         read.MapGet("/{id:guid}/history", async (Guid id, ProfessionalService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
@@ -43,10 +43,10 @@ internal static class ProfessionalEndpoints
             ToHttp(await service.UpdateAsync(id, new UpdateProfessional(request.Version, request.ToData(), request.Period), ActorOf(http), ct)));
 
         admin.MapPost("/{id:guid}/deactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.DeactivateAsync(id, request.Reason, request.On, ActorOf(http), ct)));
+            ToHttp(await service.DeactivateAsync(id, request.Reason, request.On, request.Version, ActorOf(http), ct)));
 
         admin.MapPost("/{id:guid}/reactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.ReactivateAsync(id, request.Reason, ActorOf(http), ct)));
+            ToHttp(await service.ReactivateAsync(id, request.Reason, request.Version, ActorOf(http), ct)));
 
         var categories = endpoints.MapGroup("/api/professional-categories").RequireAuthorization().WithTags("Professionals");
         var categoriesAdmin = endpoints.MapGroup("/api/professional-categories").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Professionals");
@@ -62,6 +62,9 @@ internal static class ProfessionalEndpoints
         categoriesAdmin.MapPut("/{id:guid}", async (Guid id, CategoryRequest request, CategoryService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), ActorOf(http), ct)));
     }
+
+    /// <summary>Tenant Admins see and search by the Person's CPF; other Users don't (LGPD).</summary>
+    private static bool IsAdmin(HttpContext http) => http.User.IsInRole(LegalDeskRoles.TenantAdmin);
 
     private static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
@@ -95,12 +98,13 @@ internal sealed record CreateProfessionalRequest(
 
 internal sealed record UpdateProfessionalRequest(
     int Version, string? Initials, string? DisplayName, string? BarNumber, bool Reviewer, DateOnly StartedOn, string? Login, string? Notes,
-    JsonObject? Custom, PeriodInput Period)
+    JsonObject? Custom, PeriodInput? Period)
 {
     public ProfessionalData ToData() => new(Initials ?? "", DisplayName, BarNumber, Reviewer, StartedOn, Login, Notes, Custom);
 }
 
-internal sealed record StatusRequest(string? Reason, DateOnly? On);
+/// <summary>A status change: the reason, the end date (Deactivate) and the version read, which is checked when sent.</summary>
+internal sealed record StatusRequest(string? Reason, DateOnly? On, int? Version = null);
 
 internal sealed record CategoryRequest(int? Version, string? Code, string? Name, bool? Active)
 {

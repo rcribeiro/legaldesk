@@ -33,10 +33,17 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         // The dry run (Readiness Scan) finds no problem although Legal wrote no Person yet.
         var dryRun = await PreloadRunner.RunAsync(services, "prof_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
         Assert.Empty(dryRun.For("professional").Problems);
-        Assert.Equal(5, dryRun.For("professional").Created);
+        Assert.Equal(6, dryRun.For("professional").Created);
 
         var first = await PreloadRunner.RunAsync(services, "prof_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         AssertReport(first, created: true);
+        Dictionary<string, List<Guid>> periodIds;
+        await using (var before = services.CreateTenantScope("prof_preload"))
+        {
+            periodIds = (await before.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking().ToListAsync(ct))
+                .ToDictionary(p => p.LegacyId!, p => p.Periods.Select(x => x.Id).ToList());
+        }
+
         var second = await PreloadRunner.RunAsync(services, "prof_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         AssertReport(second, created: false);
 
@@ -47,6 +54,7 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.False(categories["cat-est"].Active);
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);
+        Assert.All(professionals, p => Assert.Equal(periodIds[p.Key], p.Value.Periods.Select(x => x.Id))); // a rerun keeps the periods' ids
         var persons = await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Persons.AsNoTracking()
             .Where(p => p.LegacyId != null).ToDictionaryAsync(p => p.LegacyId!, ct);
 
@@ -65,37 +73,59 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             [(new DateOnly(2021, 5, 1), categories["cat-est"].Id, 6m), (new DateOnly(2022, 9, 1), categories["cat-adv"].Id, 8m), (thisMonth, categories["cat-adv"].Id, 7.5m)],
             bruno.Periods.Select(p => (p.StartsOn, p.CategoryId, p.DailyHours)));
 
+        // A row nested inside another interrupts it; the outer row resumes the month after (no false gap).
+        Assert.Equal(
+            [(new DateOnly(2020, 1, 1), categories["cat-soc"].Id, 8m), (new DateOnly(2021, 3, 1), categories["cat-adv"].Id, 8m),
+             (new DateOnly(2021, 6, 1), categories["cat-soc"].Id, 8m), (new DateOnly(2023, 1, 1), categories["cat-adv"].Id, 6m)],
+            professionals["prof-6"].Periods.Select(p => (p.StartsOn, p.CategoryId, p.DailyHours)));
+
         // A Client's Person is also a Professional; a legacy end date means Inactive, with a history entry written once.
         var maria = professionals["prof-3"];
         Assert.Equal((persons["p-maria"].Id, ProfessionalStatus.Inactive, new DateOnly(2023, 6, 30)), (maria.PersonId, maria.Status, maria.LeftOn!.Value));
         Assert.Equal(new DateOnly(2019, 1, 1), Assert.Single(maria.Periods).StartsOn);
-        Assert.Equal(2, await db.StatusChanges.CountAsync(ct)); // prof-3 and prof-5, not again on the second run
+        Assert.Equal(2, await db.StatusChanges.CountAsync(ct)); // prof-3 and prof-4, not again on the second run
+        // Any legacy end date means Inactive (LancamentoProfissionalInativo), even a future one, which is flagged.
+        Assert.Equal((ProfessionalStatus.Inactive, new DateOnly(2099, 12, 31)), (professionals["prof-4"].Status, professionals["prof-4"].LeftOn!.Value));
 
         // Data Issues for the Tenant, raised once however often the Pre-load runs.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
             .Where(i => i.Entity == "professional").ToListAsync(ct);
         Assert.Equal(
-            ["history-current-mismatch:prof-2", "history-gap:prof-2", "shared-person:prof-1", "shared-person:prof-5", "virtual-professional:prof-4"],
+            Expected,
             issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("2022-07..2022-08", issues.Single(i => i.Code == "history-gap").LegacyValue);
         Assert.Equal("AFA2", issues.Single(i => i.Code == "shared-person" && i.LegacyId == "prof-1").LegacyValue);
-        Assert.Equal(1, professionals["prof-4"].OpenDataIssues);
+        Assert.Equal(2, professionals["prof-4"].OpenDataIssues);
+
+        // Reactivated here but still inactive in the legacy system: the next run sets it back, and the history says so.
+        await db.Professionals.Where(p => p.LegacyId == "prof-3").ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, ProfessionalStatus.Active).SetProperty(p => p.LeftOn, (DateOnly?)null), ct);
+        await PreloadRunner.RunAsync(services, "prof_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        await using var third = services.CreateTenantScope("prof_preload");
+        var tdb = third.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+        Assert.Equal(ProfessionalStatus.Inactive, (await tdb.Professionals.AsNoTracking().SingleAsync(p => p.LegacyId == "prof-3", ct)).Status);
+        Assert.Equal(3, await tdb.StatusChanges.CountAsync(ct));
     }
+
+    private static readonly string[] Expected =
+    [
+        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6", "shared-person:prof-1",
+        "shared-person:prof-5", "virtual-professional:prof-4",
+    ];
 
     private static void AssertReport(PreloadReport report, bool created)
     {
-        foreach (var (entity, rows) in new[] { ("category", 3L), ("professional", 5L) })
+        foreach (var (entity, rows) in new[] { ("category", 3L), ("professional", 6L) })
         {
             var r = report.For(entity);
             Assert.Equal((rows, created ? (rows, 0L) : (0L, rows)), (r.Read, (r.Created, r.Updated)));
             Assert.Empty(r.Problems);
         }
 
-        Assert.Equal(5, report.For("professional-period").Read);
+        Assert.Equal(8, report.For("professional-period").Read);
         Assert.Equal(
-            ["history-current-mismatch:prof-2", "history-gap:prof-2", "shared-person:prof-1", "shared-person:prof-5", "virtual-professional:prof-4"],
+            Expected,
             report.For("professional").Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
-        Assert.Equal(3, report.For("professional").Totals["status:Active"]);
+        Assert.Equal(4, report.For("professional").Totals["status:Active"]);
         Assert.Equal(2, report.For("professional").Totals["status:Inactive"]);
     }
 }

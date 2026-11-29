@@ -130,7 +130,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
     private static void AssertReport(PreloadReport report, bool created)
     {
         Assert.False(report.Ready); // the temporary codes block the Cutover
-        foreach (var (entity, rows) in new[] { ("person", 12L), ("client", 7L), ("matter", 11L) }) // Persons of Clients, Payors and Professionals
+        foreach (var (entity, rows) in new[] { ("person", 13L), ("client", 7L), ("matter", 11L) }) // Persons of Clients, Payors and Professionals
         {
             var r = report.For(entity);
             Assert.Equal(created ? (rows, 0L) : (0L, rows), (r.Created, r.Updated));

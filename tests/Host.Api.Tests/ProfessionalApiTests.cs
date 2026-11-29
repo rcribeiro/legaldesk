@@ -55,7 +55,17 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         var retired = await CategoryAsync(admin, "OLD", "Categoria antiga", ct, active: false);
 
         // The Person first (Legal's API: any User), then the Professional (Tenant Admin).
-        var person = await JsonAsync(await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Maria Fictícia Souza", taxId = "111.444.777-35", email = "maria@exemplo.invalid" }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "X", taxId = "11144477735" }, ct)).StatusCode);
+        var person = await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new
+        {
+            kind = "Individual",
+            name = "Maria Fictícia Souza",
+            taxId = "111.444.777-35",
+            email = "maria@exemplo.invalid",
+            phone = "+55 11 90000-0001",
+            stateRegistration = "IE-123",
+            municipalRegistration = "IM-456",
+        }, ct), ct, HttpStatusCode.Created);
         var personId = (string)person["id"]!;
         var request = new
         {
@@ -83,13 +93,13 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         // The rules: a Person holds one Professional; initials and sign-in are unique; a company is not a Professional;
         // an inactive Category can't be chosen; hours per day stay within 0–24.
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { initials = "XYZ", login = null }, ct), "already-professional", ct);
-        var other = (string)(await JsonAsync(await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "João Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var other = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "João Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "mfs", login = null }, ct), "duplicate-initials", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = "MARIA.FICTICIA" }, ct), "duplicate-login", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = "joão fictício" }, ct), "invalid-login", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = null, period = new { categoryId = retired, partner = false, dailyHours = 8m } }, ct), "category-inactive", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = null, period = new { categoryId = associate, partner = false, dailyHours = 25m } }, ct), "invalid-daily-hours", ct);
-        var company = (string)(await JsonAsync(await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var company = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181" }, ct), ct, HttpStatusCode.Created))["id"]!;
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = company, initials = "EF", login = null }, ct), "person-not-individual", ct);
 
         // A promotion scheduled from next month adds a period; this month's values are unchanged.
@@ -112,14 +122,27 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         Assert.Equal(nextMonthStart.ToString("yyyy-MM-dd"), (string)professional["periods"]![1]!["startsOn"]!);
         Assert.Equal(7.5m, (decimal)professional["periods"]![1]!["dailyHours"]!);
 
-        // Saving other fields with this month's values keeps the scheduled change.
-        professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", update with
+        // Saving other fields without a period leaves every period alone, whatever month the screen showed.
+        professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", new
         {
             version = (int)professional["version"]!,
+            initials = "MFS",
             displayName = "Maria S.",
-            period = new { categoryId = associate, partner = false, dailyHours = 8m, effectiveFrom = (string?)null },
+            barNumber = "SP123456",
+            reviewer = true,
+            startedOn = "2024-03-10",
+            login = "maria.ficticia",
         }, ct), ct);
-        Assert.Equal(2, professional["periods"]!.AsArray().Count);
+        Assert.Equal(("Maria S.", 2), ((string)professional["displayName"]!, professional["periods"]!.AsArray().Count));
+
+        // The scheduled month's own values, sent for that month, change nothing (the scheduled change isn't cancelled), and
+        // this month's values sent for this month change nothing either.
+        foreach (var (values, month) in new[] { (new { categoryId = senior, partner = false, dailyHours = 7.5m, effectiveFrom = (string?)nextMonthStart.ToString("yyyy-MM-dd") }, "next"),
+                                                (new { categoryId = associate, partner = false, dailyHours = 8m, effectiveFrom = (string?)null }, "this") })
+        {
+            professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", update with { version = (int)professional["version"]!, period = values }, ct), ct);
+            Assert.True(professional["periods"]!.AsArray().Count == 2, month);
+        }
 
         // A correction from the start month replaces every later period; equal neighbours merge into one.
         professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", update with
@@ -151,7 +174,12 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         Assert.Equal(1, (int)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals?categoryId={senior}", ct))!["total"]!);
         Assert.Equal(1, (int)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?partner=true", ct))!["total"]!);
         Assert.Equal("MFS", (string)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?search=ficticia%20souza", ct))!["items"]![0]!["initials"]!);
-        Assert.Equal("JF", (string)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?search=390533", ct))!["items"]![0]!["initials"]!);
+        Assert.Equal("JF", (string)(await admin.GetFromJsonAsync<JsonObject>("/api/professionals?search=390533", ct))!["items"]![0]!["initials"]!);
+        // The CPF is shown and searched by Tenant Admins only (LGPD): for other Users a CPF prefix finds nothing, and it is hidden.
+        Assert.Equal(0, (int)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?search=390533", ct))!["total"]!);
+        Assert.Null((string?)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);
+        Assert.Equal("11144477735", (string)(await admin.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]!);
+        Assert.Equal("11144477735", (string)(await me.GetFromJsonAsync<JsonObject>("/api/professionals/me", ct))!["person"]!["taxId"]!); // one's own
         Assert.Equal(1, (int)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?search=mfs", ct))!["total"]!);
 
         // Reactivating needs a reason, clears the end date, and both changes are in the history.
@@ -161,15 +189,25 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         Assert.Equal(["Reactivated", "Deactivated"], history.Select(h => (string)h!["kind"]!));
         Assert.Equal("ana.admin", (string)history[0]!["changedBy"]!);
 
-        // The Person's identity is edited through Legal; the Professional shows it.
-        person = (await lawyer.GetFromJsonAsync<JsonObject>($"/api/persons/{personId}", ct))!;
-        await JsonAsync(await lawyer.PutAsJsonAsync($"/api/persons/{personId}/identity", new
-        {
-            version = (int)person["version"]!,
-            person = new { kind = "Individual", name = "Maria Fictícia Souza Lima", taxId = "11144477735", email = "maria@exemplo.invalid" },
-        }, ct), ct);
+        // The Person's name, CPF and e-mail are edited through Legal by a Tenant Admin; every other field is kept.
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/persons/{personId}", ct)).StatusCode);
+        person = (await admin.GetFromJsonAsync<JsonObject>($"/api/persons/{personId}", ct))!;
+        var identity = new { version = (int)person["version"]!, name = "Maria Fictícia Souza Lima", taxId = "11144477735", email = "maria@exemplo.invalid" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PutAsJsonAsync($"/api/persons/{personId}/identity", identity, ct)).StatusCode);
+        person = await JsonAsync(await admin.PutAsJsonAsync($"/api/persons/{personId}/identity", identity, ct), ct);
+        Assert.Equal(("Individual", "+55 11 90000-0001", "IE-123", "IM-456"),
+            ((string)person["kind"]!, (string)person["phone"]!, (string)person["stateRegistration"]!, (string)person["municipalRegistration"]!));
         Assert.Equal("Maria Fictícia Souza Lima", (string)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["name"]!);
-        Assert.NotNull(second);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/persons/{personId}/identity", identity, ct)).StatusCode); // stale version
+
+        // A Client's Person is edited on the Client screen, where the Client's rules apply.
+        var client = await JsonAsync(await lawyer.PostAsJsonAsync("/api/clients", new { person = new { kind = "Company", name = "Cliente Fictício Ltda", taxId = "44555666000181" } }, ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(admin.PutAsJsonAsync($"/api/persons/{client["person"]!["id"]}/identity",
+            new { version = (int)client["person"]!["version"]!, name = "Outro Nome", taxId = "44555666000181", email = (string?)null }, ct), "person-is-client", ct);
+
+        // Status changes check the version when it is sent.
+        var stale = (int)(await admin.GetFromJsonAsync<JsonObject>($"/api/professionals/{second["id"]}", ct))!["version"]! - 1;
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/professionals/{second["id"]}/deactivate", new { reason = "Saiu", version = stale }, ct)).StatusCode);
     }
 
     [Fact]
@@ -180,7 +218,7 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
         const string cpf = "98765432100";
         var category = await CategoryAsync(admin, "EST", "Estagiário", ct);
-        var kept = (string)(await JsonAsync(await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Ana Fictícia", taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var kept = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Ana Fictícia", taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
 
         // A migrated duplicate Person with the same CPF, also a Professional (two legacy rows for one person).
         Guid duplicate;
@@ -218,6 +256,49 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         await JsonAsync(await admin.PostAsJsonAsync($"/api/professionals/{second["id"]}/deactivate", new { reason = "Cadastro duplicado" }, ct), ct);
         Assert.Equal(0, (int)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?withIssues=true", ct))!["total"]!);
         Assert.NotNull(first);
+
+        // Merging in a Person whose Professional is inactive moves it, but flags nothing: only one stays active.
+        var third = await PersonWithProfessionalAsync(factory, admin, "prof_merge", cpf, "AF3", category, ct);
+        await JsonAsync(await admin.PostAsJsonAsync($"/api/professionals/{third.ProfessionalId}/deactivate", new { reason = "Saiu" }, ct), ct);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/api/persons/merge",
+            new { keepId = kept, mergeIds = new[] { third.PersonId }, person = new { kind = "Individual", name = "Ana Fictícia", taxId = cpf } }, ct)).StatusCode);
+        Assert.Equal(kept, (string)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{third.ProfessionalId}", ct))!["personId"]!);
+        Assert.Equal(0, (int)(await lawyer.GetFromJsonAsync<JsonObject>("/api/professionals?withIssues=true", ct))!["total"]!);
+
+        // A Professional left on a merged Person (the merge handler failed after Legal committed) is repaired when read.
+        var stranded = await PersonWithProfessionalAsync(factory, admin, "prof_merge", cpf, "AF4", category, ct);
+        await using (var scope = factory.Services.CreateTenantScope("prof_merge"))
+        {
+            var keptId = Guid.Parse(kept);
+            await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Persons.Where(p => p.Id == stranded.PersonId)
+                .ExecuteUpdateAsync(u => u.SetProperty(p => p.MergedIntoId, keptId), ct);
+        }
+
+        Assert.Equal(kept, (string)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{stranded.ProfessionalId}", ct))!["personId"]!);
+        await using (var scope = factory.Services.CreateTenantScope("prof_merge"))
+        {
+            Assert.Equal(Guid.Parse(kept), (await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking()
+                .SingleAsync(p => p.Initials == "AF4", ct)).PersonId);
+        }
+    }
+
+    /// <summary>A migrated-style duplicate Person (same CPF, written directly) and a Professional for it.</summary>
+    private static async Task<(Guid PersonId, string ProfessionalId)> PersonWithProfessionalAsync(
+        ApiFactory factory, HttpClient admin, string tenant, string cpf, string initials, string category, CancellationToken ct)
+    {
+        Guid personId;
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var person = Person.Create(new PersonData(PersonKind.Individual, $"ANA FICTICIA {initials}", TaxId: cpf), "migration", DateTimeOffset.UtcNow);
+            db.Persons.Add(person);
+            await db.SaveChangesAsync(ct);
+            personId = person.Id;
+        }
+
+        var professional = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
+            new { personId, initials, startedOn = "2025-01-02", period = new { categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
+        return (personId, (string)professional["id"]!);
     }
 
     private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Lawyer)> StartAsync(string tenant)

@@ -33,14 +33,16 @@ Legal's step now migrates the Persons used by a Client, a Payor **or a Professio
 | barNumber | `OAB` | |
 | reviewer | `REVISOR` | `S` → yes |
 | startedOn | `DATA_ENTRADA` | Date (NOT NULL; a missing one would be a damaged copy → problem `missing-start-date`) |
-| status / leftOn | `DATA_SAIDA` | Null → Active. Any date → Inactive with that end date, as in LegalDesk 12 (`LancamentoProfissionalInativo`). On first migration, a "Deactivated" history entry by `migration`, at noon on the end date. An end date before the start date → the start date, with Data Issue `end-date-before-start-date` |
+| status / leftOn | `DATA_SAIDA` | Null → Active. Any date → Inactive with that end date, as in LegalDesk 12 (`LancamentoProfissionalInativo` ignores the date).<br>On first migration, a "Deactivated" history entry by `migration`, at noon on the end date (now, for a future date). A later run that finds the status changed in the legacy system adds a Deactivated or Reactivated entry by `migration`.<br>An end date before the start date → the start date, with Data Issue `end-date-before-start-date`.<br>A **future** end date → kept and Inactive, with Data Issue `end-date-in-future`, since the platform refuses future end dates on Deactivate. Both end-date issues resolve on the next status change |
 | periods | `ID_CATEGORIA`, `SOCIO`, `HORAS_DIA` + `CAD_RESUMOHISTORICO` | See below |
 | login | — | Not set. The Users slice maps `SIS_USUARIO` (`USUARIO_AD`, `USUARIO_IDP`, `ID_PROFISSIONAL`) |
 | *(kept on rerun)* | | The user name, notes and Custom Field values set in the new platform |
 | *(flag)* | `VIRTUAL` | `S` → Data Issue `virtual-professional` (open question 4) |
 | *(archived only)* | `ID_ESCRITORIO`, `ID_GRUPOJURIDICO`, `TECNICO`, `RECEBE_RATEIO_DESP`, `PERC_REMUNERACAO_VARIAVEL`, `COR`, `CODIGO`, `CODIGO_ASSOCIADO`, vacation columns, BO `ATIVO`, `NIF`, `CRIAR_CONTA` | Office and practice group join the periods when those entities exist (ADR-0033). BO `ATIVO` is unused by the legacy code |
 
-Two Professionals for one Person (two legacy rows, or Persons the Tenant merged) → both migrated, each with Data Issue `shared-person` (the other's initials as the legacy value).
+Two or more **active** Professionals for one Person (two legacy rows, or Persons the Tenant merged) → all migrated, each active one with Data Issue `shared-person` (the others' initials as the legacy value). An inactive duplicate raises nothing, since the issue resolves once at most one stays active.
+
+On a rerun, a Professional's fields are refreshed and its periods are set from the legacy history, keeping the ids of periods whose start month is unchanged.
 
 ## Professional Periods ← `LDESK.CAD_RESUMOHISTORICO`
 
@@ -52,12 +54,13 @@ Two Professionals for one Person (two legacy rows, or Persons the Tenant merged)
 | Hours per day | `HORAS_DIA`, two decimals; outside 0–24 → limited, with Data Issue `invalid-daily-hours` (also for `CAD_PROFISSIONAL.HORAS_DIA`) |
 | Partner | **The current `SOCIO`, for every period**: the install's history has no partner column (open question 3) |
 | Start | The row's `ANO_MES_INICIAL`; unreadable → row left out, with Data Issue `history-invalid-month` |
-| Gaps | A row starting after the month following the previous row's end: the earlier period covers the gap, with Data Issue `history-gap` (`YYYY-MM..YYYY-MM`) |
-| Overlaps | A row starting on or before the previous row's end: the later start wins, with Data Issue `history-overlap` |
+| Which row a month takes | Among the rows covering the month, the one starting latest. A row nested inside another interrupts it, and the outer row resumes the month after the nested one ends |
+| Gaps | Months no row covers: the earlier period continues over them, with Data Issue `history-gap` (`YYYY-MM..YYYY-MM`) |
+| Overlaps | A row starting on or before the latest end seen so far: Data Issue `history-overlap` (the overlapping months) |
 | Merge | Consecutive periods with equal values (Category, partner, hours) become one |
 | First period | Starts no later than the start month: an earlier start month extends the first period back |
 | No history | One period from the start month with the current values |
-| Current values | If the current `CAD_PROFISSIONAL` values differ from the latest period, they start a new period: the month after the last row's end, or the current month when the last row is open. Data Issue `history-current-mismatch` |
+| Current values | If the current `CAD_PROFISSIONAL` values differ from the latest period, they start a new period: the month after the latest end, or the current month when a row is still open. Data Issue `history-current-mismatch` |
 | *(archived only)* | `VALOR_HORA` (the Category's standard rate, derived from rate tables: Billing), `DATA_ENTRADA`, `DATA_SAIDA`, `ID_ESCRITORIO`, `ID_GRUPOJURIDICO`, `RECEBE_RATEIO_DESP`, `TECNICO`, `VIRTUAL` |
 
 ## Legacy Archive (ADR-0030)
@@ -73,11 +76,12 @@ Work Groups, practice groups, origination shares (Legal's `CAD_CLIENTEPART` / `C
 | Kind | Codes |
 |---|---|
 | **Problem** (row not migrated; blocks the Cutover) | `person-not-migrated`, `category-not-migrated`, `missing-start-date`. Each needs a damaged copy, since the legacy columns are NOT NULL with foreign keys |
-| **Issue** (Data Issue on the Professional) | `shared-person`, `person-not-individual`, `history-gap`, `history-overlap`, `history-current-mismatch`, `history-category-missing`, `history-invalid-month`, `invalid-daily-hours`, `end-date-before-start-date`, `virtual-professional` |
+| **Issue** (Data Issue on the Professional) | `shared-person`, `person-not-individual`, `history-gap`, `history-overlap`, `history-current-mismatch`, `history-category-missing`, `history-invalid-month`, `invalid-daily-hours`, `end-date-before-start-date`, `end-date-in-future`, `virtual-professional` |
 | **Warning** (Intentional Divergence) | `initials-taken` |
 
 **How a Data Issue is resolved:**
-- Saving the Professional validly resolves the history, hours, end-date and virtual issues: the Tenant Admin has seen the record.
+- Saving the Professional validly resolves the history, hours and virtual issues: the Tenant Admin has seen the record.
+- Deactivating or reactivating resolves the end-date issues.
 - `person-not-individual` resolves when the Person is an individual.
 - `shared-person` resolves when at most one *active* Professional keeps the Person, for example after deactivating the extra one.
 - A Tenant Admin can accept any issue with a reason.

@@ -106,6 +106,9 @@ export const dataIssueMessages = defineMessages({
     "end-date-before-start-date": "Saída anterior à entrada",
     "end-date-before-start-date.help":
       "A data de saída era anterior à de entrada; foi usada a data de entrada. Para corrigir, reative e inative com a data certa.",
+    "end-date-in-future": "Data de saída futura",
+    "end-date-in-future.help":
+      "O sistema anterior tinha uma data de saída futura; como lá, o profissional ficou inativo. Para corrigir, reative e, quando ele sair, inative com a data certa.",
     "virtual-professional": "Profissional virtual",
     "virtual-professional.help":
       "Cadastro técnico usado pelo rateio gerencial do sistema anterior. Inative-o se não for uma pessoa que lança horas.",
@@ -215,6 +218,9 @@ export const dataIssueMessages = defineMessages({
     "end-date-before-start-date": "End date before start date",
     "end-date-before-start-date.help":
       "The end date was before the start date, so the start date was used. To fix it, reactivate and deactivate with the right date.",
+    "end-date-in-future": "End date in the future",
+    "end-date-in-future.help":
+      "The legacy system had a future end date; as there, the timekeeper is inactive. To fix it, reactivate, and deactivate with the right date when they leave.",
     "virtual-professional": "Placeholder timekeeper",
     "virtual-professional.help":
       "A technical record the legacy system used for managerial allocation. Deactivate it if it isn't a person who records time.",
@@ -323,6 +329,9 @@ export const dataIssueMessages = defineMessages({
     "end-date-before-start-date": "Egreso anterior al ingreso",
     "end-date-before-start-date.help":
       "La fecha de egreso era anterior a la de ingreso; se usó la de ingreso. Para corregirla, reactive e inactive con la fecha correcta.",
+    "end-date-in-future": "Fecha de egreso futura",
+    "end-date-in-future.help":
+      "El sistema anterior tenía una fecha de egreso futura; como allí, el profesional quedó inactivo. Para corregirlo, reactívelo e inactívelo con la fecha correcta cuando egrese.",
     "virtual-professional": "Profesional virtual",
     "virtual-professional.help":
       "Registro técnico que el sistema anterior usaba para la distribución gerencial. Inactívelo si no es una persona que registra horas.",
