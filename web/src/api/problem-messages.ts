@@ -112,7 +112,7 @@ export const problemMessages = defineMessages({
   },
   es: {
     "address-in-use":
-      "Esta dirección es la dirección de cobro de un caso. Cambia antes el pagador (o su dirección) en ese caso.",
+      "Esta dirección es la dirección de cobro de un asunto. Cambia antes el pagador (o su dirección) en ese asunto.",
     required: "Este campo es obligatorio.",
     "invalid-cpf": "El CPF no es válido.",
     "invalid-cnpj": "El CNPJ no es válido.",
