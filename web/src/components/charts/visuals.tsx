@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
-import { cn } from "@/lib/utils";
 
 import { ChartContainer, ChartTooltipBox } from "./chart";
 import { useReducedMotion } from "./use-reduced-motion";
@@ -29,6 +28,8 @@ import {
   type ValueUnit,
 } from "./chart-data";
 import { chartMessages } from "./messages";
+
+export { WidgetSkeleton } from "./visuals-skeleton";
 
 export type ChartView = "chart" | "table";
 
@@ -297,27 +298,6 @@ export function ListWidget({
             {moreLabel ?? format(m.moreItems, { count: count(more) })}
           </span>
         ))}
-    </div>
-  );
-}
-
-/** The visual's shape, drawn at once from the layout while the data is on its way. */
-export function WidgetSkeleton({ visual }: { visual: string }) {
-  const { m } = useFormats();
-  const bar = "animate-pulse rounded-xs bg-muted motion-reduce:animate-none";
-  return (
-    <div role="status" aria-label={m.loading} className="flex flex-col gap-2" data-testid="widget-skeleton">
-      {visual === "kpi" || visual === "progress" ? (
-        <>
-          <span className={cn(bar, "h-8 w-28")} />
-          {visual === "progress" && <span className={cn(bar, "h-3 w-full rounded-full")} />}
-          <span className={cn(bar, "h-3 w-40")} />
-        </>
-      ) : visual === "list" ? (
-        [0, 1, 2].map((i) => <span key={i} className={cn(bar, "h-8 w-full")} />)
-      ) : (
-        [80, 60, 45, 30].map((w) => <span key={w} className={cn(bar, "h-5")} style={{ width: `${w}%` }} />)
-      )}
     </div>
   );
 }
