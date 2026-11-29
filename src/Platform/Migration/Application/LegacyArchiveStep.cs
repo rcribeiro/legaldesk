@@ -199,7 +199,8 @@ internal sealed class LegacyArchiveStep(MigrationDbContext db, IFileStore files,
     private async Task<string> SerializeAsync(LegacyTable table, LegacyRow row, HashSet<string> blobsSeen, CancellationToken ct)
     {
         var buffer = new ArrayBufferWriter<byte>();
-        await using (var json = new Utf8JsonWriter(buffer))
+        // Accented text as it is (not \u escapes): the stored JSON reads the same on PostgreSQL and Oracle.
+        await using (var json = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All) }))
         {
             json.WriteStartObject();
             foreach (var column in table.Columns)

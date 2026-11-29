@@ -1,0 +1,123 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>The Person merge tool (ADR-0028). Synthetic data only.</summary>
+public sealed class PersonMergeApiTests(DatabaseFixture database)
+{
+    private const string Cnpj = "11222333000181";
+
+    [Fact]
+    public async Task Merging_moves_Clients_Payors_and_addresses_to_the_kept_Person_and_leaves_a_tombstone()
+    {
+        var factory = new ApiFactory(database);
+        var ct = TestContext.Current.CancellationToken;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("merge", "Synthetic Firm merge", ct);
+        }
+        var admin = factory.CreateClient().As("ana.admin", "merge", "tenant-admin", "user");
+        var lawyer = factory.CreateClient().As("bruno.lawyer", "merge", "user");
+
+        // Client A: the kept Person, with a main and a billing address.
+        var clientA = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new
+            {
+                kind = "Company",
+                name = "Indústria Exemplo Ltda",
+                taxId = Cnpj,
+                addresses = new object[] { new { street = "Rua Principal", main = true }, new { street = "Rua da Cobrança", main = false } },
+            },
+        }, ct), ct);
+        var keptId = Guid.Parse((string)clientA["person"]!["id"]!);
+        var billing = (string)clientA["person"]!["addresses"]!.AsArray().Single(a => (string)a!["street"]! == "Rua da Cobrança")!["id"]!;
+
+        // Person B: a migrated duplicate with the same CNPJ and its own address, with its own Client.
+        Guid mergedId, mergedAddress;
+        await using (var scope = factory.Services.CreateTenantScope("merge"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var b = Person.Create(new PersonData(PersonKind.Company, "INDUSTRIA EXEMPLO (COBRANCA)", TaxId: Cnpj, Email: "cobranca@exemplo.invalid",
+                Addresses: [new AddressData("Avenida Secundária", Main: true)]), "migration", DateTimeOffset.UtcNow);
+            db.Persons.Add(b);
+            await db.SaveChangesAsync(ct);
+            (mergedId, mergedAddress) = (b.Id, b.Addresses.Single().Id);
+            var issues = scope.ServiceProvider.GetRequiredService<IDataIssues>();
+            await issues.SyncMigrationIssuesAsync("person", [keptId, mergedId],
+                [new("person", keptId, "possible-duplicate", "p-1", Cnpj), new("person", mergedId, "possible-duplicate", "p-2", Cnpj)], ct);
+        }
+        var clientB = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new { personId = mergedId }, ct), ct);
+
+        // One Matter paid by both: 60% A at its billing address, 40% B.
+        var matter = await JsonAsync(await admin.PostAsJsonAsync("/api/matters", new
+        {
+            clientId = (string)clientA["id"]!,
+            title = "Consultoria",
+            payors = new object[] { new { personId = keptId, addressId = billing, share = 60m }, new { personId = mergedId, addressId = mergedAddress, share = 40m } },
+        }, ct), ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/persons/merge-candidates?personId={keptId}", ct)).StatusCode);
+        var candidates = (await admin.GetFromJsonAsync<JsonArray>($"/api/persons/merge-candidates?personId={mergedId}", ct))!;
+        Assert.Equal(2, candidates.Count);
+        Assert.All(candidates, c => Assert.Equal(1, (int)c!["payorOf"]!));
+
+        // Keep A, with B's name and e-mail.
+        var merged = await admin.PostAsJsonAsync("/api/persons/merge", new
+        {
+            keepId = keptId,
+            mergeIds = new[] { mergedId },
+            person = new { kind = "Company", name = "INDUSTRIA EXEMPLO (COBRANCA)", taxId = Cnpj, email = "cobranca@exemplo.invalid" },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, merged.StatusCode);
+        var kept = await JsonAsync(merged, ct);
+        Assert.Equal("INDUSTRIA EXEMPLO (COBRANCA)", (string)kept["name"]!);
+        Assert.Equal(3, kept["addresses"]!.AsArray().Count); // every address kept
+        Assert.Single(kept["addresses"]!.AsArray(), a => (bool)a!["main"]!);
+
+        var b2 = await admin.GetFromJsonAsync<JsonObject>($"/api/clients/{clientB["id"]}", ct);
+        Assert.Equal(keptId.ToString(), (string)b2!["person"]!["id"]!); // B's Client is now a role of A
+        var m2 = await admin.GetFromJsonAsync<JsonObject>($"/api/matters/{matter["id"]}", ct);
+        var payor = Assert.Single(m2!["payors"]!.AsArray())!; // one Payor, shares added
+        Assert.Equal((keptId.ToString(), 100m, billing), ((string)payor["personId"]!, (decimal)payor["share"]!, (string)payor["addressId"]!));
+
+        await using (var scope = factory.Services.CreateTenantScope("merge"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            Assert.Equal(keptId, (await db.Persons.AsNoTracking().SingleAsync(p => p.Id == mergedId, ct)).MergedIntoId);
+            var record = await db.PersonMerges.AsNoTracking().SingleAsync(ct);
+            Assert.Equal((keptId, mergedId), (record.KeptPersonId, record.MergedPersonId));
+            Assert.Contains("Avenida Secundária", record.MergedIdentity); // what came from where
+            var issues = scope.ServiceProvider.GetRequiredService<IDataIssues>();
+            Assert.All((await issues.ForRecordAsync("person", keptId, ct)).Concat(await issues.ForRecordAsync("person", mergedId, ct)),
+                i => Assert.Equal(DataIssueStatus.Resolved, i.Status));
+        }
+
+        Assert.Single((await admin.GetFromJsonAsync<JsonArray>($"/api/persons/merge-candidates?taxId={Cnpj}", ct))!);
+        var again = await admin.PostAsJsonAsync("/api/persons/merge", new { keepId = keptId, mergeIds = new[] { mergedId }, person = new { kind = "Company", name = "X", taxId = Cnpj } }, ct);
+        Assert.Contains("already-merged", await again.Content.ReadAsStringAsync(ct));
+        var payTombstone = await admin.PostAsJsonAsync("/api/matters", new
+        {
+            clientId = (string)clientA["id"]!,
+            title = "Outro",
+            payors = new[] { new { personId = mergedId, share = 100m } },
+        }, ct);
+        Assert.Contains("merged-person", await payTombstone.Content.ReadAsStringAsync(ct));
+    }
+
+    private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+        return (await response.Content.ReadFromJsonAsync<JsonObject>(ct))!;
+    }
+}

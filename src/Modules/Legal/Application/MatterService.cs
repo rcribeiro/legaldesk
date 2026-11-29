@@ -279,6 +279,10 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             {
                 problems.Add(new($"payors[{i}].personId", "not-found", "This Person does not exist."));
             }
+            else if (person.MergedIntoId is not null)
+            {
+                problems.Add(new($"payors[{i}].personId", "merged-person", "This Person was merged into another; choose the kept Person."));
+            }
             else if (payor.AddressId is { } addressId && person.Addresses.All(a => a.Id != addressId))
             {
                 problems.Add(new($"payors[{i}].addressId", "not-found", "The address must be one of the Payor's addresses."));

@@ -29,6 +29,7 @@ public static class LegalModule
         services.AddSingleton<IConfigurableEntity, MatterEntity>();
         services.AddScoped<ClientService>();
         services.AddScoped<MatterService>();
+        services.AddScoped<PersonMergeService>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
         services.AddScoped<IDataIssueRecords, LegalDataIssueRecords>();
 

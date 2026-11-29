@@ -277,6 +277,15 @@ export function DataIssuesPage() {
                             >
                               <Icon name="open_in_new" size="sm" /> {m.openRecord}
                             </DropdownMenuItem>
+                            {issue.code === "possible-duplicate" && issue.entity === "person" && (
+                              <DropdownMenuItem
+                                disabled={issue.status !== "Open"}
+                                reason={m.acceptOnlyOpen}
+                                onSelect={() => navigate(`/persons/merge?personId=${issue.recordId}`)}
+                              >
+                                <Icon name="merge" size="sm" /> {m.mergeRecords}
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               disabled={issue.status !== "Open"}
                               reason={m.acceptOnlyOpen}

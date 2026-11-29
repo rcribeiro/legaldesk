@@ -61,7 +61,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         Person? person;
         if (command.PersonId is { } personId)
         {
-            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == personId, ct);
+            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == personId && p.MergedIntoId == null, ct);
             if (person is null)
             {
                 return Outcome<Client>.Invalid("personId", "not-found", "This Person does not exist.");
@@ -195,7 +195,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
     public async Task<IReadOnlyList<Person>> FindPersonsAsync(string taxId, CancellationToken ct)
     {
         var normalized = TaxId.Normalize(taxId);
-        return await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized).ToListAsync(ct);
+        return await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.MergedIntoId == null).ToListAsync(ct);
     }
 
     private async Task<Outcome<Client>> ChangeAsync(Client client, Func<StatusChange> change, string user, CancellationToken ct)
@@ -244,7 +244,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         }
 
         var normalized = TaxId.Normalize(data.TaxId);
-        var other = await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.Id != exceptPersonId).Select(p => new { p.Id, p.Name }).FirstOrDefaultAsync(ct);
+        var other = await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.Id != exceptPersonId && p.MergedIntoId == null).Select(p => new { p.Id, p.Name }).FirstOrDefaultAsync(ct);
         return other is null
             ? null
             : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.");

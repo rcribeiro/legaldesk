@@ -44,7 +44,7 @@ internal static class LegalDataIssues
         // A tax ID now held by a single Person is no longer a possible duplicate, whether it was this one's old or new tax ID.
         foreach (var taxId in new[] { previousTaxId, person.TaxId }.OfType<string>().Distinct(StringComparer.Ordinal))
         {
-            var holders = await db.Persons.AsNoTracking().Where(p => p.TaxId == taxId).Select(p => p.Id).Take(2).ToListAsync(ct);
+            var holders = await db.Persons.AsNoTracking().Where(p => p.TaxId == taxId && p.MergedIntoId == null).Select(p => p.Id).Take(2).ToListAsync(ct);
             if (holders.Count == 1)
             {
                 await issues.ResolveAsync(Person, holders[0], [PossibleDuplicate], user, ct);

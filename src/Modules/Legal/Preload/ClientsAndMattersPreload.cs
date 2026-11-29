@@ -132,6 +132,18 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         var existing = await db.Persons.Where(p => p.LegacySource == PersonSource).ToDictionaryAsync(p => p.LegacyId!, ct);
         var result = new Dictionary<string, Person>(StringComparer.Ordinal);
 
+        // Persons the Tenant merged (ADR-0028) stay as tombstones: their legacy rows resolve to the kept Person, which also
+        // keeps the addresses it received from them, so a rerun or the Delta never undoes a merge.
+        var survivorOf = await SurvivorsAsync(existing.Values, ct);
+        foreach (var (legacyId, tombstone) in existing.Where(e => e.Value.MergedIntoId is not null))
+        {
+            var survivor = survivorOf[tombstone.Id];
+            if (survivor.LegacySource == PersonSource && survivor.LegacyId is { } keptLegacyId && addressesByPerson.Remove(legacyId, out var moved))
+            {
+                addressesByPerson[keptLegacyId] = [.. addressesByPerson.GetValueOrDefault(keptLegacyId) ?? [], .. moved];
+            }
+        }
+
         foreach (var row in await ReadAsync(context, $"""
             SELECT p.id_pessoa, p.tipo, p.estrangeiro, p.nome, p.nome_fantasia, p.cnpjcpf, p.inscricao_estadual, p.inscricao_municipal,
                    p.email, p.telefone
@@ -142,6 +154,12 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         {
             report.CountRead();
             var legacyId = row.Text("ID_PESSOA")!;
+            if (existing.TryGetValue(legacyId, out var tombstone) && tombstone.MergedIntoId is not null)
+            {
+                result[legacyId] = survivorOf[tombstone.Id];
+                report.Count("merged");
+                continue;
+            }
             var issues = new List<(string Code, string LegacyId, string? Value)>();
             var email = row.Text("EMAIL");
             if (email is not null && !System.Net.Mail.MailAddress.TryCreate(email, out _))
@@ -183,16 +201,43 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         }
 
         // Rows sharing a CPF/CNPJ are all migrated, never merged (ADR-0028); the Tenant merges them with the merge tool.
-        foreach (var group in result.Where(r => r.Value.Kind != PersonKind.Foreign && r.Value.TaxId is not null)
-            .GroupBy(r => r.Value.TaxId!, StringComparer.Ordinal).Where(g => g.Count() > 1))
+        // Counted per Person, so rows the Tenant already merged are one Person, not duplicates.
+        var people = result.GroupBy(r => r.Value).Select(g => (Person: g.Key, LegacyId: g.Key.LegacyId ?? g.First().Key));
+        foreach (var group in people.Where(p => p.Person.Kind != PersonKind.Foreign && p.Person.TaxId is not null)
+            .GroupBy(p => p.Person.TaxId!, StringComparer.Ordinal).Where(g => g.Count() > 1))
         {
-            foreach (var (legacyId, person) in group)
+            foreach (var (person, legacyId) in group)
             {
-                var others = string.Join(", ", group.Select(o => o.Key).Where(o => o != legacyId).Order(StringComparer.Ordinal));
+                var others = string.Join(", ", group.Select(o => o.LegacyId).Where(o => o != legacyId).Order(StringComparer.Ordinal));
                 Raise(report, LegalDataIssues.Person, person.Id, LegalDataIssues.PossibleDuplicate, legacyId, $"{group.Key} (legacy: {others})");
             }
         }
         return result;
+    }
+
+    /// <summary>For each Person, the one it was (finally) merged into, or itself; follows chains of merges.</summary>
+    private async Task<Dictionary<Guid, Person>> SurvivorsAsync(IEnumerable<Person> persons, CancellationToken ct)
+    {
+        var byId = persons.ToDictionary(p => p.Id);
+        while (byId.Values.Select(p => p.MergedIntoId).OfType<Guid>().Where(id => !byId.ContainsKey(id)).Distinct().ToList() is { Count: > 0 } missing)
+        {
+            foreach (var kept in await db.Persons.Where(p => missing.Contains(p.Id)).ToListAsync(ct))
+            {
+                byId[kept.Id] = kept;
+            }
+        }
+
+        Person Final(Person p)
+        {
+            while (p.MergedIntoId is { } next && byId.TryGetValue(next, out var kept))
+            {
+                p = kept;
+            }
+
+            return p;
+        }
+
+        return byId.Values.ToDictionary(p => p.Id, Final);
     }
 
     /// <summary>Repairs what the validator would refuse, raising one Data Issue per repair.</summary>

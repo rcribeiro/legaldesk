@@ -1,4 +1,5 @@
 using LegalDesk.Host.Migration;
+using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
@@ -89,6 +90,26 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal(invalid.Id, issues.Single(i => i.Code == "invalid-tax-id").RecordId);
         Assert.Equal(1, (await db.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-invalido", ct)).OpenDataIssues); // for "Com pendências"
         Assert.Equal(1, (await db.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-dormant", ct)).OpenDataIssues);
+
+        // A merge done before the Cutover survives a rerun (and the Delta): the merged row resolves to the kept Person, which
+        // keeps the address it received; nothing is recreated.
+        var acme = await db.Persons.SingleAsync(p => p.LegacyId == "p-acme", ct);
+        var merge = tenant.ServiceProvider.GetRequiredService<PersonMergeService>();
+        var outcome = await merge.MergeAsync(new MergePersons(acme.Id, [acmeDup.Id], new PersonData(PersonKind.Company, acme.Name, acme.TradeName, acme.TaxId)),
+            new Actor("ana.admin", ["tenant-admin"]), ct);
+        Assert.True(outcome.Problems.Count == 0, string.Join("; ", outcome.Problems.Select(p => p.Code)));
+        var third = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        Assert.Equal(1, third.For("person").Totals["merged"]);
+        Assert.DoesNotContain(third.For("person").Issues, i => i.Code == "possible-duplicate");
+        await using (var after = services.CreateTenantScope("preload"))
+        {
+            var adb = after.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var keptAcme = await adb.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-acme", ct);
+            Assert.Equal(keptAcme.Id, (await adb.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-acme-dup", ct)).MergedIntoId);
+            var m10 = Assert.Single((await adb.Matters.AsNoTracking().SingleAsync(m => m.LegacyId == "m-10", ct)).Payors);
+            Assert.Equal((keptAcme.Id, keptAcme.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id), (m10.PersonId, m10.AddressId));
+            Assert.Equal(1, await adb.Persons.CountAsync(p => p.TaxId == "11222333000181" && p.MergedIntoId == null, ct));
+        }
 
         // History is written once, not on every run; counters continue after the legacy numbers.
         Assert.Equal((0, 3), (await db.ClientStatusChanges.CountAsync(ct), await db.MatterStatusChanges.CountAsync(ct)));
