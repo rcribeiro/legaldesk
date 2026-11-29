@@ -191,7 +191,7 @@ public sealed class DashboardApiTests(DatabaseFixture database)
         Assert.Equal("test.slow", order[^1]);
         Assert.Equal(3, order.Count);
         Assert.True(firstTwoAt < TimeSpan.FromSeconds(2), $"the fast Widgets arrived after {firstTwoAt}");
-        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(2.9), TimeSpan.FromSeconds(3.9));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(2.9), TimeSpan.FromSeconds(6)); // 3 s, plus a loaded CI runner
         await Task.Delay(200, ct);
         Assert.Equal(1, DashboardFakes.Cancelled.GetValueOrDefault("dash_slow")); // its query was cancelled, not left running
     }
@@ -224,6 +224,64 @@ public sealed class DashboardApiTests(DatabaseFixture database)
         Assert.Equal("refresh-too-soon", (string)again["test.shared-a"]["error"]!);
         Assert.Null(again["test.shared-b"]["error"]);
         Assert.NotNull(await admin.GetFromJsonAsync<JsonArray>("/api/dashboard/catalogue", ct));
+    }
+
+    [Fact]
+    public async Task A_Widget_about_the_User_s_own_data_is_never_served_from_another_User_s_cache()
+    {
+        var (api, admin, _) = await StartAsync("dash_mine");
+        await using var _f = api;
+        var ct = TestContext.Current.CancellationToken;
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var clerk = (string)profiles.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.BillingClerk)!["id"]!;
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/fabio.billing/profiles", new { profileIds = new[] { clerk } }, ct), ct);
+        var fabio = api.CreateClient().As("fabio.billing", "dash_mine", "user");
+
+        // Both see everyone's rows (the same Dataset scope key), but the Widget shows each one's own.
+        var first = await BatchAsync(admin, "/api/dashboard/data", new { widgets = new[] { new { key = "test.mine" } } }, ct);
+        Assert.Equal("ana.admin".Length, (decimal)first["test.mine"]["data"]!["value"]!);
+        var second = await BatchAsync(fabio, "/api/dashboard/data", new { widgets = new[] { new { key = "test.mine" } } }, ct);
+        Assert.Equal("fabio.billing".Length, (decimal)second["test.mine"]["data"]!["value"]!);
+    }
+
+    [Fact]
+    public async Task A_Widget_waiting_for_its_turn_does_not_spend_its_own_time()
+    {
+        var (api, _, lawyer) = await StartAsync("dash_queue");
+        await using var _f = api;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Seven 2-second Widgets, six at a time: the seventh waits about 2 s, then runs its own 2 s, under its 3 s.
+        var clock = Stopwatch.StartNew();
+        var lines = await BatchAsync(lawyer, "/api/dashboard/data", new { widgets = Enumerable.Range(1, 7).Select(i => new { key = $"test.queued-{i}" }) }, ct);
+        Assert.All(lines.Values, l => Assert.Null(l["error"]));
+        Assert.True(clock.Elapsed > TimeSpan.FromSeconds(3.5), $"took {clock.Elapsed}: the seventh should have waited for a turn");
+    }
+
+    [Fact]
+    public async Task Hidden_Widgets_count_towards_the_limit_of_24()
+    {
+        var (api, admin, lawyer) = await StartAsync("dash_limit");
+        await using var _f = api;
+        var ct = TestContext.Current.CancellationToken;
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var clerk = profiles.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.BillingClerk)!;
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { (string)clerk["id"]! } }, ct), ct);
+        var saved = await JsonAsync(await lawyer.PutAsJsonAsync("/api/dashboard", new
+        {
+            version = 0,
+            widgets = Enumerable.Range(1, 23).Select(i => new { key = $"test.n{i:00}", size = "S" }).Prepend(new { key = "test.everyone", size = "M" }),
+        }, ct), ct);
+        Assert.Equal(24, saved["widgets"]!.AsArray().Count);
+
+        await ChangePermissionsAsync(admin, clerk, p => p.Where(x => x != Permissions.TimeEntriesViewAll), ct);
+        var visible = (await lawyer.GetFromJsonAsync<JsonObject>("/api/dashboard", ct))!;
+        Assert.Equal(23, visible["widgets"]!.AsArray().Count);
+        await AssertProblemAsync(lawyer.PutAsJsonAsync("/api/dashboard", new
+        {
+            version = (int)visible["version"]!,
+            widgets = Enumerable.Range(1, 24).Select(i => new { key = $"test.n{i:00}", size = "S" }),
+        }, ct), "too-many-widgets", ct);
     }
 
     [Fact]

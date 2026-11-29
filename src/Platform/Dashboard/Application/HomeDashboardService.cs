@@ -24,7 +24,7 @@ internal sealed class HomeDashboardService(DashboardDbContext db, WidgetCatalogu
         }
 
         // Widgets the Profile no longer sees stay stored, hidden, and come back with the Permission.
-        return new LayoutView(ProfileOf(access), stored.Version, false, stored.Widgets.Where(w => offered.Contains(w.Key)).ToList());
+        return new LayoutView(ProfileOf(access), stored.Version, false, stored.Widgets.Where(w => offered.Contains(w.Key)).Take(MaxWidgets).ToList());
     }
 
     public async Task<LayoutOutcome> SaveAsync(AccessSnapshot access, int version, IReadOnlyList<LayoutWidget>? widgets, CancellationToken ct)
@@ -87,6 +87,14 @@ internal sealed class HomeDashboardService(DashboardDbContext db, WidgetCatalogu
             return LayoutOutcome.Stale;
         }
 
+        // Hidden Widgets stay stored, so they count towards the limit too.
+        var merged = stored is null ? valid : KeepHidden(stored.Widgets, valid, offered);
+        if (merged.Count > MaxWidgets)
+        {
+            return LayoutOutcome.Invalid(new LayoutProblem("widgets", "too-many-widgets",
+                $"A Home Dashboard holds at most {MaxWidgets} widgets, counting the ones your profile can't see now."));
+        }
+
         try
         {
             if (stored is null)
@@ -95,7 +103,7 @@ internal sealed class HomeDashboardService(DashboardDbContext db, WidgetCatalogu
             }
             else
             {
-                stored.Replace(KeepHidden(stored.Widgets, valid, offered), now);
+                stored.Replace(merged, now);
             }
 
             await db.SaveChangesAsync(ct);

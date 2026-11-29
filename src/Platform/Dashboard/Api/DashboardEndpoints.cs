@@ -59,7 +59,8 @@ internal static class DashboardEndpoints
 
             var access = await http.AccessAsync();
             http.Response.ContentType = "application/x-ndjson; charset=utf-8";
-            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers.CacheControl = "no-store, no-transform";
+            http.Response.Headers["X-Accel-Buffering"] = "no"; // proxies must pass each line on as it comes
             await http.Response.StartAsync(ct);
             await foreach (var line in batch.RunAsync(tenant.Slug!, access, widgets.Select(w => new BatchWidget(w.Key!, w.Settings)).ToList(), request.Refresh ?? false, ct))
             {

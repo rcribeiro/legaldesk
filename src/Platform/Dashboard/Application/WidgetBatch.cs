@@ -19,8 +19,10 @@ namespace LegalDesk.Platform.Dashboard.Application;
 /// </summary>
 internal sealed class WidgetBatch(
     ITenantScopeFactory scopes, WidgetCatalogue catalogue, IMemoryCache cache, TimeProvider time, ILogger<WidgetBatch> logger,
-    DashboardOptions options)
+    DashboardOptions options, IEnumerable<DatasetRegistration> registrations)
 {
+    private readonly Dictionary<string, Type> datasetTypes = registrations.ToDictionary(r => r.Key, r => r.Type, StringComparer.Ordinal);
+
     public const int MaxKeys = 24;
     public const int MaxParallelPerRequest = 6;
     public const int MaxParallelPerTenant = 12;
@@ -45,7 +47,7 @@ internal sealed class WidgetBatch(
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var offered = await catalogue.OfferedKeysAsync(access, ct);
-        var source = new BatchDatasetSource(scopes, tenant, access, options.WidgetTimeout);
+        var source = new BatchDatasetSource(scopes, datasetTypes, tenant, access, options.WidgetTimeout);
         var channel = Channel.CreateUnbounded<BatchLine>();
         using var batchGate = new SemaphoreSlim(MaxParallelPerRequest);
         var tenantGate = TenantGates.GetOrAdd(tenant, _ => new SemaphoreSlim(MaxParallelPerTenant));
@@ -66,6 +68,18 @@ internal sealed class WidgetBatch(
         }
         finally
         {
+            // On a client abort the Widgets are cancelled through ct: wait for them before the gates and the source go away.
+            try
+            {
+                await Task.WhenAll(tasks);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (ChannelClosedException)
+            {
+            }
+
             await source.DisposeAsync();
         }
     }
@@ -105,8 +119,9 @@ internal sealed class WidgetBatch(
             return BatchLine.Ok(request.Key, cached);
         }
 
+        // The 3 s are the Widget's own: they start once it has its turn. Waiting for a turn has its own, longer bound.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(options.WidgetTimeout);
+        timeout.CancelAfter(options.QueueTimeout);
         var started = Stopwatch.GetTimestamp();
         var gates = 0;
         try
@@ -115,8 +130,12 @@ internal sealed class WidgetBatch(
             gates++;
             await tenantGate.WaitAsync(timeout.Token);
             gates++;
+            timeout.CancelAfter(options.WidgetTimeout);
+            started = Stopwatch.GetTimestamp();
             await using var scope = scopes.CreateTenantScope(tenant);
-            var widget = scope.ServiceProvider.GetServices<IWidgetDefinition>().Single(w => w.Key == definition.Key);
+            // Only this Widget is built (registered by its type); one registered by a factory is looked up by key.
+            var widget = scope.ServiceProvider.GetService(definition.GetType()) as IWidgetDefinition
+                ?? scope.ServiceProvider.GetServices<IWidgetDefinition>().Single(w => w.Key == definition.Key);
             var result = await widget.RunAsync(new WidgetRun(access, settings, source), timeout.Token);
             cache.Set(cacheKey, result, CacheFor);
             return BatchLine.Ok(request.Key, result);
@@ -164,9 +183,12 @@ internal sealed class WidgetBatch(
     private string CacheKey(string tenant, AccessSnapshot access, IWidgetDefinition widget, IReadOnlyDictionary<string, string> settings)
     {
         var scope = string.Join('+', widget.Datasets.Select(d => catalogue.Dataset(d)?.ScopeKey(access) ?? "?"));
-        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
-        return $"dashboard|{tenant}|{widget.Key}|{WidgetSettings.Canonical(settings)}|{scope}|{today:yyyy-MM-dd}";
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), TenantZone).DateTime);
+        return $"dashboard|{tenant}|{widget.Key}|{WidgetSettings.Canonical(settings)}|{scope}|{widget.ScopeKey(access)}|{today:yyyy-MM-dd}";
     }
+
+    /// <summary>The Tenant's calendar (Brasília until the Tenant Setting exists, ADR-0034): a cached day ends at its midnight.</summary>
+    private static readonly TimeZoneInfo TenantZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 
     private static double Elapsed(long started) => Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 }
@@ -183,9 +205,10 @@ internal sealed record BatchLine(string Key, DateTimeOffset? AsOf, object? Data,
 }
 
 /// <summary>Settings of the Dashboard module (tests shorten the timeout).</summary>
-internal sealed record DashboardOptions(TimeSpan WidgetTimeout)
+/// <summary>Settings of the Dashboard module: each Widget's own time, and how long it may wait for its turn.</summary>
+internal sealed record DashboardOptions(TimeSpan WidgetTimeout, TimeSpan QueueTimeout)
 {
-    public static DashboardOptions Default { get; } = new(TimeSpan.FromSeconds(3));
+    public static DashboardOptions Default { get; } = new(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(15));
 }
 
 /// <summary>
@@ -193,7 +216,8 @@ internal sealed record DashboardOptions(TimeSpan WidgetTimeout)
 /// result (docs/specs/home-dashboard.md §7.3). Each query runs in its own scope with the Widget timeout, and only for a User
 /// whose Active Profile may use the Dataset.
 /// </summary>
-internal sealed class BatchDatasetSource(ITenantScopeFactory scopes, string tenant, AccessSnapshot access, TimeSpan timeout)
+internal sealed class BatchDatasetSource(
+    ITenantScopeFactory scopes, IReadOnlyDictionary<string, Type> types, string tenant, AccessSnapshot access, TimeSpan timeout)
     : IDatasetSource, IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, Lazy<Task<DatasetResult>>> _queries = new(StringComparer.Ordinal);
@@ -208,8 +232,7 @@ internal sealed class BatchDatasetSource(ITenantScopeFactory scopes, string tena
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(_disposed.Token);
         cts.CancelAfter(timeout);
         await using var scope = scopes.CreateTenantScope(tenant);
-        var dataset = scope.ServiceProvider.GetServices<IDataset>().SingleOrDefault(d => d.Key == key)
-            ?? throw new DatasetNotAvailableException(key);
+        var dataset = types.TryGetValue(key, out var type) ? (IDataset)scope.ServiceProvider.GetRequiredService(type) : throw new DatasetNotAvailableException(key);
         if (!WidgetCatalogue.MayUse(dataset, access))
         {
             throw new DatasetNotAvailableException(key);

@@ -36,6 +36,13 @@ public interface IWidgetDefinition
     /// <summary>Permissions it needs on top of its Datasets' (all of them).</summary>
     IReadOnlyList<string> ExtraPermissions { get; }
 
+    /// <summary>
+    /// What makes this Widget's result particular to the User beyond its Datasets' scope keys, for the cache (ADR-0040 §5).
+    /// A Widget about "my" data (a Dataset filter on the session's own Professional) returns the User's sign-in, so two
+    /// Users who both see everyone's rows never share it. Default: nothing more.
+    /// </summary>
+    string ScopeKey(AccessSnapshot access) => "";
+
     /// <summary>A last condition the module checks, e.g. "the User has a Professional". Default: offered.</summary>
     Task<bool> IsOfferedAsync(AccessSnapshot access, CancellationToken cancellationToken) => Task.FromResult(true);
 
@@ -112,12 +119,13 @@ public sealed record WidgetResult(object Data, DateTimeOffset AsOf, string? Link
 
 public static class DashboardRegistration
 {
-    /// <summary>Publishes a Dataset (scoped: it reads the Tenant's DbContext).</summary>
-    public static IServiceCollection AddDataset<T>(this IServiceCollection services, string key)
-        where T : class, IDataset
+    /// <summary>Publishes a Dataset (scoped: it reads the Tenant's DbContext), under its <see cref="IDatasetKey.DatasetKey"/>.</summary>
+    public static IServiceCollection AddDataset<T>(this IServiceCollection services)
+        where T : class, IDataset, IDatasetKey
     {
-        services.AddScoped<IDataset, T>();
-        services.AddSingleton(new DatasetRegistration(key, typeof(T)));
+        services.AddScoped<T>();
+        services.AddScoped<IDataset>(sp => sp.GetRequiredService<T>());
+        services.AddSingleton(new DatasetRegistration(T.DatasetKey, typeof(T)));
         return services;
     }
 
@@ -125,10 +133,17 @@ public static class DashboardRegistration
     public static IServiceCollection AddWidget<T>(this IServiceCollection services)
         where T : class, IWidgetDefinition
     {
-        services.AddScoped<IWidgetDefinition, T>();
+        services.AddScoped<T>();
+        services.AddScoped<IWidgetDefinition>(sp => sp.GetRequiredService<T>());
         return services;
     }
 }
 
-/// <summary>A Dataset's key and type, known without a Tenant (for the architecture tests).</summary>
+/// <summary>A Dataset's key, known from its type, so it is registered and found without building every Dataset.</summary>
+public interface IDatasetKey
+{
+    static abstract string DatasetKey { get; }
+}
+
+/// <summary>A Dataset's key and type, known without a Tenant (the batch resolves only the Datasets it needs).</summary>
 public sealed record DatasetRegistration(string Key, Type Type);
