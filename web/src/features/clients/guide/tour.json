@@ -1,51 +1,137 @@
 {
   "feature": "clients",
-  "route": "/clients",
-  "steps": [
+  "pages": ["/clients", "/clients/new", "/clients/:id"],
+  "tours": [
     {
-      "target": "[data-tour='nav-clients']",
-      "title": { "pt-BR": "Clientes", "en": "Clients", "es": "Clientes" },
-      "body": {
-        "pt-BR": "Aqui ficam as pessoas e empresas que o escritório representa e fatura.",
-        "en": "This is where the people and companies your firm represents and bills live.",
-        "es": "Aquí están las personas y empresas que el estudio representa y factura."
-      }
+      "id": "list",
+      "routes": ["/clients"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-clients']",
+          "title": {
+            "pt-BR": "Clientes",
+            "en": "Clients",
+            "es": "Clientes"
+          },
+          "body": {
+            "pt-BR": "Aqui ficam as pessoas e empresas que o escritório representa e fatura.",
+            "en": "This is where the people and companies your firm represents and bills live.",
+            "es": "Aquí están las personas y empresas que el estudio representa y factura."
+          }
+        },
+        {
+          "target": "[data-tour='client-search']",
+          "title": {
+            "pt-BR": "Buscar",
+            "en": "Search",
+            "es": "Buscar"
+          },
+          "body": {
+            "pt-BR": "Busque por nome, código ou CNPJ/CPF e filtre pela situação.",
+            "en": "Search by name, client number or CNPJ/CPF, and filter by status.",
+            "es": "Busca por nombre, código o CNPJ/CPF y filtra por estado."
+          }
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar",
+            "en": "Sort and filter",
+            "es": "Ordenar y filtrar"
+          },
+          "body": {
+            "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine condições como \"Data de abertura está entre\" e \"Etapa é\". Os filtros ficam no endereço da página, para salvar ou compartilhar.",
+            "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine conditions such as \"Open date is between\" and \"Stage is\". Filters stay in the page's address, so you can bookmark or share it.",
+            "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina condiciones como \"Fecha de apertura está entre\" y \"Etapa es\". Los filtros quedan en la dirección de la página, para guardarla o compartirla."
+          }
+        },
+        {
+          "target": "[data-tour='list-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Baixe a lista como está na tela, com filtros e ordenação, em CSV para o Excel.",
+            "en": "Download the list as it is on screen, with its filters and sort, as CSV for Excel.",
+            "es": "Descarga la lista tal como está en pantalla, con filtros y orden, en CSV para Excel."
+          }
+        },
+        {
+          "target": "[data-tour='new-client']",
+          "title": {
+            "pt-BR": "Novo cliente",
+            "en": "New client",
+            "es": "Nuevo cliente"
+          },
+          "body": {
+            "pt-BR": "Cadastre um cliente. O código é gerado automaticamente.",
+            "en": "Add a client. The client number is assigned automatically.",
+            "es": "Registra un cliente. El código se asigna automáticamente."
+          }
+        }
+      ]
     },
     {
-      "target": "[data-tour='client-search']",
-      "title": { "pt-BR": "Buscar", "en": "Search", "es": "Buscar" },
-      "body": {
-        "pt-BR": "Busque por nome, código ou CNPJ/CPF e filtre pela situação.",
-        "en": "Search by name, client number or CNPJ/CPF, and filter by status.",
-        "es": "Busca por nombre, código o CNPJ/CPF y filtra por estado."
-      }
-    },
-    {
-      "target": "[data-tour='advanced-filter']",
-      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
-      "body": {
-        "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine condições como \"Data de abertura está entre\" e \"Etapa é\". Os filtros ficam no endereço da página, para salvar ou compartilhar.",
-        "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine conditions such as \"Open date is between\" and \"Stage is\". Filters stay in the page's address, so you can bookmark or share it.",
-        "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina condiciones como \"Fecha de apertura está entre\" y \"Etapa es\". Los filtros quedan en la dirección de la página, para guardarla o compartirla."
-      }
-    },
-    {
-      "target": "[data-tour='list-export']",
-      "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
-      "body": {
-        "pt-BR": "Baixe a lista como está na tela, com filtros e ordenação, em CSV para o Excel.",
-        "en": "Download the list as it is on screen, with its filters and sort, as CSV for Excel.",
-        "es": "Descarga la lista tal como está en pantalla, con filtros y orden, en CSV para Excel."
-      }
-    },
-    {
-      "target": "[data-tour='new-client']",
-      "title": { "pt-BR": "Novo cliente", "en": "New client", "es": "Nuevo cliente" },
-      "body": {
-        "pt-BR": "Cadastre um cliente. O código é gerado automaticamente.",
-        "en": "Add a client. The client number is assigned automatically.",
-        "es": "Registra un cliente. El código se asigna automáticamente."
-      }
+      "id": "editor",
+      "routes": ["/clients/new", "/clients/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='client-form']",
+          "title": {
+            "pt-BR": "Dados do cliente",
+            "en": "Client details",
+            "es": "Datos del cliente"
+          },
+          "body": {
+            "pt-BR": "Escolha o tipo de pessoa, informe o CPF ou CNPJ e o nome. Os campos obrigatórios têm asterisco e a ajuda de cada campo fica logo abaixo dele.",
+            "en": "Choose the person type, then enter the CPF or CNPJ and the name. Required fields have an asterisk, and each field's help sits right below it.",
+            "es": "Elige el tipo de persona e ingresa el CPF o CNPJ y el nombre. Los campos obligatorios tienen asterisco y la ayuda de cada campo está justo debajo."
+          }
+        },
+        {
+          "target": "[data-tour='client-cnpj-lookup']",
+          "title": {
+            "pt-BR": "Buscar dados",
+            "en": "Look up company",
+            "es": "Buscar datos"
+          },
+          "body": {
+            "pt-BR": "Para empresas, preenche nome e endereço a partir do CNPJ.",
+            "en": "For companies, fills in the name and address from the CNPJ.",
+            "es": "Para empresas, completa nombre y dirección a partir del CNPJ."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='client-status']",
+          "title": {
+            "pt-BR": "Encerrar ou reabrir",
+            "en": "Close or reopen",
+            "es": "Cerrar o reabrir"
+          },
+          "body": {
+            "pt-BR": "Clientes não são excluídos: encerre com um motivo e reabra quando precisar.",
+            "en": "Clients are never deleted: close one with a reason, and reopen it when needed.",
+            "es": "Los clientes no se eliminan: ciérralo con un motivo y reábrelo cuando lo necesites."
+          },
+          "only": ["/clients/:id"]
+        },
+        {
+          "target": "[data-tour='client-save']",
+          "title": {
+            "pt-BR": "Salvar",
+            "en": "Save",
+            "es": "Guardar"
+          },
+          "body": {
+            "pt-BR": "Salve para registrar o cliente. Uma mensagem confirma o que aconteceu.",
+            "en": "Save to record the client. A message confirms what happened.",
+            "es": "Guarda para registrar el cliente. Un mensaje confirma lo que pasó."
+          }
+        }
+      ]
     }
   ]
 }

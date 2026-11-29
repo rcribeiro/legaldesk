@@ -18,6 +18,7 @@ internal sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> op
     public const string UserHeader = "X-Test-User";
     public const string TenantHeader = "X-Test-Tenant";
     public const string RolesHeader = "X-Test-Roles";
+    public const string NoUserName = "(no user name)";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -26,7 +27,13 @@ internal sealed class TestSignIn(IOptionsMonitor<AuthenticationSchemeOptions> op
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var claims = new List<Claim> { new(LegalDeskClaims.UserName, user.ToString()) };
+        // NoUserName signs in a token without preferred_username (e.g. a service account).
+        var claims = new List<Claim>();
+        if (user.ToString() != NoUserName)
+        {
+            claims.Add(new(LegalDeskClaims.UserName, user.ToString()));
+        }
+
         if (Request.Headers.TryGetValue(TenantHeader, out var tenant))
         {
             claims.Add(new(LegalDeskClaims.Tenant, tenant.ToString()));

@@ -155,6 +155,34 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations.Oracle
 
                     b.ToTable("TENANT_SETTING_CHANGE", (string)null);
                 });
+
+            modelBuilder.Entity("LegalDesk.Platform.Configuration.Domain.UserPreference", b =>
+                {
+                    b.Property<string>("UserName")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("USER_NAME");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("PREFERENCE_NAME");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("PREFERENCE_VALUE");
+
+                    b.HasKey("UserName", "Name")
+                        .HasName("PK_USER_PREFERENCE");
+
+                    b.ToTable("USER_PREFERENCE", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

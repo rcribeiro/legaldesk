@@ -4,7 +4,7 @@ Cadastre as pessoas do escritório cujas horas são lançadas: sócios, advogado
 
 ## Antes de começar: categorias
 
-Em **Administração › Categorias**, cadastre as categorias do escritório (por exemplo, Sócio, Associado sênior, Estagiário), com uma sigla e um nome. As tabelas de honorários darão um valor por hora a cada categoria. Uma categoria **inativa** não pode mais ser escolhida, mas os profissionais que já a têm a mantêm no histórico. Não há exclusão.
+Em [Administração › Categorias](/professionals/categories), cadastre as categorias do escritório (por exemplo, Sócio, Associado sênior, Estagiário), com uma sigla e um nome. As tabelas de honorários darão um valor por hora a cada categoria. Uma categoria **inativa** não pode mais ser escolhida, mas os profissionais que já a têm a mantêm no histórico. Não há exclusão.
 
 O **Limite de horas por dia** é opcional: o máximo que um profissional da categoria lança em um mesmo dia (por exemplo, 6:00 para estagiários; em branco, só vale o limite de 24 horas). Ele é conferido com a categoria do **mês do lançamento**: se um estagiário foi promovido, os meses anteriores à promoção continuam com o limite de estagiário, e os seguintes, com o da nova categoria.
 
@@ -43,3 +43,7 @@ O administrador pode acrescentar campos e organizar a tela em **Configuração**
 - **Exportar** baixa a lista com os filtros e a ordenação atuais em CSV, que abre no Excel (até 50.000 linhas).
 
 Por exemplo, os sócios de uma categoria: _Sócio é igual a Sim_ e _Categoria é …_. As listas de categorias também ordenam e filtram assim.
+
+## Ajuda na tela
+
+Cada página de profissionais (lista, cadastro e categorias) mostra um tour guiado na primeira visita. Para revê-lo, ou para ler a ajuda de cada campo, clique em **Ajuda** (?) no alto da tela.

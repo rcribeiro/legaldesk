@@ -1,0 +1,149 @@
+import type { Permission } from "../auth/access";
+
+/**
+ * The navigation menu's model (DS "menu-global-legaldesk"): items grouped by business area. Pure, so `node --test` runs it.
+ * Labels are message keys of `appMessages`; each item carries the `data-tour` anchor Guided Tours point at.
+ */
+export type NavItem = {
+  to: string;
+  label: string;
+  icon: string;
+  tour: string;
+  /** Only Users whose Active Profile has this Permission see it (ADR-0036). */
+  permission?: Permission;
+};
+
+export type NavGroup = { id: string; label: string; icon: string; items: NavItem[] };
+
+export const HOME: NavItem = { to: "/", label: "home", icon: "home", tour: "nav-home" };
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "legal",
+    label: "legal",
+    icon: "gavel",
+    items: [
+      { to: "/clients", label: "clients", icon: "groups", tour: "nav-clients" },
+      { to: "/matters", label: "matters", icon: "folder_open", tour: "nav-matters" },
+    ],
+  },
+  {
+    id: "time",
+    label: "time",
+    icon: "schedule",
+    items: [
+      { to: "/time-entries", label: "timesheet", icon: "more_time", tour: "nav-time-entries" },
+      { to: "/professionals", label: "professionals", icon: "badge", tour: "nav-professionals" },
+    ],
+  },
+  {
+    id: "admin",
+    label: "admin",
+    icon: "settings",
+    items: [
+      {
+        to: "/profiles",
+        label: "profiles",
+        icon: "manage_accounts",
+        tour: "nav-profiles",
+        permission: "profiles.manage",
+      },
+      { to: "/settings", label: "settings", icon: "tune", tour: "nav-settings", permission: "configuration.manage" },
+      {
+        to: "/professionals/categories",
+        label: "categories",
+        icon: "category",
+        tour: "nav-categories",
+        permission: "professionals.manage",
+      },
+      {
+        to: "/time-entries/activity-types",
+        label: "activityTypes",
+        icon: "work_history",
+        tour: "nav-activity-types",
+        permission: "activity-types.manage",
+      },
+      {
+        to: "/data-issues",
+        label: "dataIssues",
+        icon: "report",
+        tour: "nav-data-issues",
+        permission: "data-issues.manage",
+      },
+      {
+        to: "/migration-report",
+        label: "migrationReport",
+        icon: "fact_check",
+        tour: "nav-migration-report",
+        permission: "migration-report.manage",
+      },
+    ],
+  },
+];
+
+/** Lower case, without accents or extra spaces: "Relatório" and "relatorio" match. */
+export function normalize(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The groups and items this User sees (by their Active Profile's Permissions) for a search. An item matches when every word typed appears in its label or in
+ * its group's label (translated, accent-insensitive); groups with no match disappear. An empty search keeps everything.
+ */
+export function filterNav(
+  groups: NavGroup[],
+  query: string,
+  labelOf: (key: string) => string,
+  can: (permission: Permission) => boolean,
+): NavGroup[] {
+  const words = normalize(query).split(" ").filter(Boolean);
+  return groups
+    .map((group) => {
+      const visible = group.items.filter((item) => !item.permission || can(item.permission));
+      const items = words.length
+        ? visible.filter((item) => {
+            const text = normalize(`${labelOf(item.label)} ${labelOf(group.label)}`);
+            return words.every((w) => text.includes(w));
+          })
+        : visible;
+      return { ...group, items };
+    })
+    .filter((group) => group.items.length > 0);
+}
+
+/** Whether a key press should open the menu search: Ctrl+K / Cmd+K anywhere, or "/" outside a text field. */
+export function isSearchShortcut(e: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  target: unknown;
+}): boolean {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") return true;
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;
+  const tag = t?.tagName?.toLowerCase();
+  return !(tag === "input" || tag === "textarea" || tag === "select" || t?.isContentEditable);
+}
+
+/**
+ * The menu item for a page: the one whose path is the longest prefix of it, so "/time-entries/new" highlights
+ * Timesheet and "/professionals/categories" highlights Categories (not Professionals as well).
+ */
+export function activeItem(pathname: string, items: NavItem[]): NavItem | undefined {
+  return items
+    .filter((i) => (i.to === "/" ? pathname === "/" : pathname === i.to || pathname.startsWith(`${i.to}/`)))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+/** The shortcut that opens the menu search, as this platform writes it. */
+export function searchShortcut(platform: string): { label: string; aria: string } {
+  return /mac|iphone|ipad/i.test(platform)
+    ? { label: "⌘K", aria: "Meta+K /" }
+    : { label: "Ctrl+K", aria: "Control+K /" };
+}

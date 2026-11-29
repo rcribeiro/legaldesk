@@ -398,7 +398,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
               setAddOpen(false);
               go({ entry: entry.id });
-              window.scrollTo({ top: 0 });
+              // The page scrolls inside the shell's <main>, not the window.
+              document.getElementById("main")?.scrollTo({ top: 0 });
             }}
             onDuplicate={(entry) => void duplicate(entry)}
             onDelete={(entry) => void remove(entry)}

@@ -1,15 +1,39 @@
 {
   "feature": "person-merge",
-  "route": "/persons/merge",
-  "steps": [
+  "pages": ["/persons/merge"],
+  "tours": [
     {
-      "target": "[data-tour='merge-confirm']",
-      "title": { "pt-BR": "Unificar", "en": "Merge", "es": "Unificar" },
-      "body": {
-        "pt-BR": "Escolha o cadastro que fica e o valor de cada campo. Clientes, pagadores e endereços passam para ele. Não pode ser desfeito.",
-        "en": "Choose the record that stays and each field's value. Clients, payors and addresses move to it. This can't be undone.",
-        "es": "Elige el registro que queda y el valor de cada campo. Clientes, pagadores y direcciones pasan a él. No se puede deshacer."
-      }
+      "id": "main",
+      "routes": ["/persons/merge"],
+      "steps": [
+        {
+          "target": "[data-tour='merge-intro']",
+          "title": {
+            "pt-BR": "Unificar cadastros",
+            "en": "Merge records",
+            "es": "Unificar registros"
+          },
+          "body": {
+            "pt-BR": "Quando a migração encontrou a mesma pessoa cadastrada mais de uma vez, você escolhe aqui qual cadastro fica.",
+            "en": "When the migration found the same person on file more than once, you choose here which record stays.",
+            "es": "Cuando la migración encontró a la misma persona registrada más de una vez, aquí eliges qué registro queda."
+          }
+        },
+        {
+          "target": "[data-tour='merge-confirm']",
+          "title": {
+            "pt-BR": "Unificar",
+            "en": "Merge",
+            "es": "Unificar"
+          },
+          "body": {
+            "pt-BR": "Escolha o cadastro que fica e o valor de cada campo. Clientes, pagadores e endereços passam para ele. Não pode ser desfeito.",
+            "en": "Choose the record that stays and each field's value. Clients, payors and addresses move to it. This can't be undone.",
+            "es": "Elige el registro que queda y el valor de cada campo. Clientes, pagadores y direcciones pasan a él. No se puede deshacer."
+          },
+          "optional": true
+        }
+      ]
     }
   ]
 }

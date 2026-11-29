@@ -1,0 +1,30 @@
+/**
+ * Every page of the signed-in app, in one table: its route (as React Router matches it) and the module that renders it.
+ * App.tsx builds its <Routes> from this table, each Feature Guide's tour.json lists the routes it owns, and
+ * scripts/check-feature-guides.mjs reads it (with `node`, so keep this file free of imports) to tie help to code.
+ */
+export const PAGES = {
+  "/": "features/home/home-page",
+  "/clients": "features/clients/clients-page",
+  "/clients/new": "features/clients/client-editor",
+  "/clients/:id": "features/clients/client-editor",
+  "/matters": "features/matters/matters-page",
+  "/matters/new": "features/matters/matter-editor",
+  "/matters/:id": "features/matters/matter-editor",
+  "/time-entries": "features/time-entries/time-entries-page",
+  "/time-entries/new": "features/time-entries/time-entries-page",
+  "/time-entries/activity-types": "features/time-entries/activity-types-page",
+  "/professionals": "features/professionals/professionals-page",
+  "/professionals/new": "features/professionals/professional-editor",
+  "/professionals/categories": "features/professionals/categories-page",
+  "/professionals/:id": "features/professionals/professional-editor",
+  "/data-issues": "features/data-issues/data-issues-page",
+  "/persons/merge": "features/person-merge/person-merge-page",
+  "/migration-report": "features/migration-report/migration-report-page",
+  "/profiles": "features/profiles/profiles-page",
+  "/profiles/new": "features/profiles/profile-editor",
+  "/profiles/:id": "features/profiles/profile-editor",
+  "/settings": "features/tenant-settings/settings-page",
+} as const;
+
+export type PagePath = keyof typeof PAGES;

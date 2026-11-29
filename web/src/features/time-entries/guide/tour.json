@@ -1,78 +1,165 @@
 {
   "feature": "time-entries",
-  "route": "/time-entries",
-  "steps": [
+  "pages": ["/time-entries", "/time-entries/new", "/time-entries/activity-types"],
+  "tours": [
     {
-      "target": "[data-tour='nav-time-entries']",
-      "title": { "pt-BR": "Timesheet", "en": "Timesheet", "es": "Hoja de tiempo" },
-      "body": {
-        "pt-BR": "Aqui você lança e consulta suas horas trabalhadas, semana a semana.",
-        "en": "This is where you record and review the time you worked, week by week.",
-        "es": "Aquí registras y consultas tus horas trabajadas, semana a semana."
-      }
+      "id": "list",
+      "routes": ["/time-entries", "/time-entries/new"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-time-entries']",
+          "title": {
+            "pt-BR": "Timesheet",
+            "en": "Timesheet",
+            "es": "Hoja de tiempo"
+          },
+          "body": {
+            "pt-BR": "Aqui você lança e consulta suas horas trabalhadas, semana a semana.",
+            "en": "This is where you record and review the time you worked, week by week.",
+            "es": "Aquí registras y consultas tus horas trabajadas, semana a semana."
+          }
+        },
+        {
+          "target": "[data-tour='quick-add']",
+          "title": {
+            "pt-BR": "Lançar horas",
+            "en": "Record time",
+            "es": "Registrar horas"
+          },
+          "body": {
+            "pt-BR": "Abre o formulário rápido. Também está em Novo › Lançamento de horas e no menu Ações de cada caso.",
+            "en": "Opens the quick form. It's also under New › Time entry and in each matter's Actions menu.",
+            "es": "Abre el formulario rápido. También está en Nuevo › Registro de horas y en el menú Acciones de cada asunto."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='time-entry-form']",
+          "title": {
+            "pt-BR": "Caso, atividade, tempo",
+            "en": "Matter, activity, time",
+            "es": "Asunto, actividad, tiempo"
+          },
+          "body": {
+            "pt-BR": "Digite o tempo como 1:30, 1,5, 1h30 ou 90m; ele é arredondado para cima na unidade de tempo do escritório (10 minutos por padrão). Depois de salvar, o formulário fica pronto para o próximo.",
+            "en": "Type the time as 1:30, 1.5, 1h30 or 90m; it's rounded up to the firm's billing increment (10 minutes by default). After you save, the form is ready for the next entry.",
+            "es": "Escribe el tiempo como 1:30, 1,5, 1h30 o 90m; se redondea hacia arriba en la unidad de tiempo del estudio (10 minutos por defecto). Al guardar, el formulario queda listo para el siguiente."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='week-navigator']",
+          "title": {
+            "pt-BR": "A semana",
+            "en": "The week",
+            "es": "La semana"
+          },
+          "body": {
+            "pt-BR": "Navegue entre as semanas e veja o total de cada dia. Clique em um dia para filtrar a lista.",
+            "en": "Move between weeks and see each day's total. Click a day to filter the list.",
+            "es": "Navega entre semanas y ve el total de cada día. Haz clic en un día para filtrar la lista."
+          }
+        },
+        {
+          "target": "[data-tour='time-entries-list']",
+          "title": {
+            "pt-BR": "Seus lançamentos",
+            "en": "Your time entries",
+            "es": "Tus registros"
+          },
+          "body": {
+            "pt-BR": "Use Ações para editar, duplicar para hoje ou excluir. Lançamentos faturados ou revisados ficam bloqueados.",
+            "en": "Use Actions to edit, duplicate to today or delete. Billed or reviewed entries are locked.",
+            "es": "Usa Acciones para editar, duplicar para hoy o eliminar. Los registros facturados o revisados quedan bloqueados."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar",
+            "en": "Sort and filter",
+            "es": "Ordenar y filtrar"
+          },
+          "body": {
+            "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
+            "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
+            "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
+          }
+        },
+        {
+          "target": "[data-tour='list-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Baixe a lista como está na tela, com filtros e ordenação, em CSV para o Excel.",
+            "en": "Download the list as it is on screen, with its filters and sort, as CSV for Excel.",
+            "es": "Descarga la lista tal como está en pantalla, con filtros y orden, en CSV para Excel."
+          }
+        },
+        {
+          "target": "[data-tour='nav-activity-types']",
+          "title": {
+            "pt-BR": "Tipos de atividade",
+            "en": "Activity types",
+            "es": "Tipos de actividad"
+          },
+          "body": {
+            "pt-BR": "Os administradores mantêm os tipos de atividade em Administração. Cadastre-os antes do primeiro lançamento.",
+            "en": "Administrators keep activity types under Administration. Add them before the first time entry.",
+            "es": "Los administradores mantienen los tipos de actividad en Administración. Agrégalos antes del primer registro."
+          }
+        }
+      ]
     },
     {
-      "target": "[data-tour='quick-add']",
-      "title": { "pt-BR": "Lançar horas", "en": "Record time", "es": "Registrar horas" },
-      "body": {
-        "pt-BR": "Abre o formulário rápido. Também está em Novo › Lançamento de horas e no menu Ações de cada caso.",
-        "en": "Opens the quick form. It's also under New › Time entry and in each matter's Actions menu.",
-        "es": "Abre el formulario rápido. También está en Nuevo › Registro de horas y en el menú Acciones de cada asunto."
-      }
-    },
-    {
-      "target": "[data-tour='time-entry-form']",
-      "title": { "pt-BR": "Caso, atividade, tempo", "en": "Matter, activity, time", "es": "Asunto, actividad, tiempo" },
-      "body": {
-        "pt-BR": "Digite o tempo como 1:30, 1,5, 1h30 ou 90m; ele é arredondado para cima na unidade de tempo do escritório (10 minutos por padrão). Depois de salvar, o formulário fica pronto para o próximo.",
-        "en": "Type the time as 1:30, 1.5, 1h30 or 90m; it's rounded up to the firm's billing increment (10 minutes by default). After you save, the form is ready for the next entry.",
-        "es": "Escribe el tiempo como 1:30, 1,5, 1h30 o 90m; se redondea hacia arriba en la unidad de tiempo del estudio (10 minutos por defecto). Al guardar, el formulario queda listo para el siguiente."
-      }
-    },
-    {
-      "target": "[data-tour='week-navigator']",
-      "title": { "pt-BR": "A semana", "en": "The week", "es": "La semana" },
-      "body": {
-        "pt-BR": "Navegue entre as semanas e veja o total de cada dia. Clique em um dia para filtrar a lista.",
-        "en": "Move between weeks and see each day's total. Click a day to filter the list.",
-        "es": "Navega entre semanas y ve el total de cada día. Haz clic en un día para filtrar la lista."
-      }
-    },
-    {
-      "target": "[data-tour='time-entries-list']",
-      "title": { "pt-BR": "Seus lançamentos", "en": "Your time entries", "es": "Tus registros" },
-      "body": {
-        "pt-BR": "Use Ações para editar, duplicar para hoje ou excluir. Lançamentos faturados ou revisados ficam bloqueados.",
-        "en": "Use Actions to edit, duplicate to today or delete. Billed or reviewed entries are locked.",
-        "es": "Usa Acciones para editar, duplicar para hoy o eliminar. Los registros facturados o revisados quedan bloqueados."
-      }
-    },
-    {
-      "target": "[data-tour='advanced-filter']",
-      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
-      "body": {
-        "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
-        "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
-        "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
-      }
-    },
-    {
-      "target": "[data-tour='list-export']",
-      "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
-      "body": {
-        "pt-BR": "Baixe a lista como está na tela, com filtros e ordenação, em CSV para o Excel.",
-        "en": "Download the list as it is on screen, with its filters and sort, as CSV for Excel.",
-        "es": "Descarga la lista tal como está en pantalla, con filtros y orden, en CSV para Excel."
-      }
-    },
-    {
-      "target": "[data-tour='nav-activity-types']",
-      "title": { "pt-BR": "Tipos de atividade", "en": "Activity types", "es": "Tipos de actividad" },
-      "body": {
-        "pt-BR": "Os administradores mantêm os tipos de atividade em Administração. Cadastre-os antes do primeiro lançamento.",
-        "en": "Administrators keep activity types under Administration. Add them before the first time entry.",
-        "es": "Los administradores mantienen los tipos de actividad en Administración. Agrégalos antes del primer registro."
-      }
+      "id": "activity-types",
+      "routes": ["/time-entries/activity-types"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-activity-types']",
+          "title": {
+            "pt-BR": "Tipos de atividade",
+            "en": "Activity types",
+            "es": "Tipos de actividad"
+          },
+          "body": {
+            "pt-BR": "Os administradores mantêm os tipos de atividade em Administração. Cadastre-os antes do primeiro lançamento.",
+            "en": "Administrators keep activity types under Administration. Add them before the first time entry.",
+            "es": "Los administradores mantienen los tipos de actividad en Administración. Agrégalos antes del primer registro."
+          }
+        },
+        {
+          "target": "[data-tour='new-activity-type']",
+          "title": {
+            "pt-BR": "Novo tipo",
+            "en": "New activity type",
+            "es": "Nuevo tipo"
+          },
+          "body": {
+            "pt-BR": "Informe o nome. Tipos inativos não podem mais ser escolhidos, mas ficam nos lançamentos antigos.",
+            "en": "Enter a name. Inactive types can no longer be chosen, but stay on older entries.",
+            "es": "Ingresa el nombre. Los tipos inactivos ya no se pueden elegir, pero quedan en los registros antiguos."
+          }
+        },
+        {
+          "target": "[data-tour='activity-type-form']",
+          "title": {
+            "pt-BR": "Dados do tipo",
+            "en": "Activity type details",
+            "es": "Datos del tipo"
+          },
+          "body": {
+            "pt-BR": "Salve para incluir o tipo na lista.",
+            "en": "Save to add the type to the list.",
+            "es": "Guarda para agregar el tipo a la lista."
+          },
+          "optional": true
+        }
+      ]
     }
   ]
 }

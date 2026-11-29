@@ -71,6 +71,11 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
 
+      # The check runs web/scripts/check-feature-guides.mjs, which imports the app's TypeScript route table.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+
       - run: bash scripts/check-feature-guides.sh
 
   build-test:

@@ -25,6 +25,7 @@ public static class ConfigurationModule
         services.AddSingleton<IExpressionEngine, CelExpressionEngine>();
         services.AddScoped<ConfigurationValidator>();
         services.AddScoped<ConfigurationService>();
+        services.AddScoped<UserPreferenceService>();
         services.AddSingleton<ILayoutRules, LayoutRules>();
         services.AddScoped<IRecordValidator, RecordValidator>();
         services.AddScoped<IConfigurationReader>(sp => sp.GetRequiredService<ConfigurationService>());
@@ -35,6 +36,7 @@ public static class ConfigurationModule
     public static IEndpointRouteBuilder MapConfigurationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ConfigurationEndpoints.Map(endpoints);
+        UserPreferenceEndpoints.Map(endpoints);
         return endpoints;
     }
 }

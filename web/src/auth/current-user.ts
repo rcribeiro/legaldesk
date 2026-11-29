@@ -15,8 +15,8 @@ function claims(token: string | undefined): Record<string, unknown> {
   }
 }
 
-/** The signed-in User as Conditions see it (`user.login`, `user.roles`), and today in the Tenant's time zone. */
-export function useCurrentUser(): { user: LayoutUser; today: string } {
+/** The signed-in User as Conditions see it (`user.login`, `user.roles`), their Tenant, and today in its time zone. */
+export function useCurrentUser(): { user: LayoutUser; today: string; tenant: string } {
   const token = useAuth().user?.access_token;
   return useMemo(() => {
     const c = claims(token);
@@ -24,6 +24,7 @@ export function useCurrentUser(): { user: LayoutUser; today: string } {
     const roles = Array.isArray(c.roles) ? (c.roles as string[]) : [];
     // Brasília until the Tenant's time zone becomes a Tenant Setting (same as the server's LegalClock).
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-    return { user: { id: login, login, roles }, today };
+    const tenant = typeof c.tenant === "string" ? c.tenant : "";
+    return { user: { id: login, login, roles }, today, tenant };
   }, [token]);
 }

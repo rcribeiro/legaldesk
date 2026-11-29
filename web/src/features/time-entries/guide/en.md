@@ -62,7 +62,7 @@ Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** 
 
 ## Activity types (administrators)
 
-In **Administration › Activity types**, add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.
+In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.
 
 ## Sort, filter and export
 

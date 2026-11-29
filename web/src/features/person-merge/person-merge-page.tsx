@@ -69,7 +69,7 @@ function MergeShell({ children }: { children: ReactNode }) {
   const { m } = useI18n(mergeMessages);
   return (
     <section className="flex flex-col gap-4" aria-labelledby="merge-heading">
-      <div>
+      <div data-tour="merge-intro">
         <Link to="/data-issues" className="text-xs text-muted-foreground hover:underline">
           ← {m.title}
         </Link>

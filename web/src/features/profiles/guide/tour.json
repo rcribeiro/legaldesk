@@ -1,37 +1,83 @@
 {
   "feature": "profiles",
-  "route": "/profiles",
-  "steps": [
+  "pages": ["/profiles", "/profiles/new", "/profiles/:id"],
+  "tours": [
     {
-      "target": "[data-tour='profile-switcher']",
-      "title": { "pt-BR": "Perfil ativo", "en": "Active role", "es": "Perfil activo" },
-      "body": {
-        "pt-BR": "Aqui você vê com qual perfil está atuando e troca para outro que tenha. Só valem as permissões do perfil ativo.",
-        "en": "See which role you're acting as and switch to another one you hold. Only the active role's permissions count.",
-        "es": "Aquí ves con qué perfil actúas y cambias a otro que tengas. Solo valen los permisos del perfil activo."
-      }
+      "id": "list",
+      "routes": ["/profiles"],
+      "steps": [
+        {
+          "target": "[data-tour='profile-switcher']",
+          "title": {
+            "pt-BR": "Perfil ativo",
+            "en": "Active role",
+            "es": "Perfil activo"
+          },
+          "body": {
+            "pt-BR": "Aqui você vê com qual perfil está atuando e troca para outro que tenha. Só valem as permissões do perfil ativo.",
+            "en": "See which role you're acting as and switch to another one you hold. Only the active role's permissions count.",
+            "es": "Aquí ves con qué perfil actúas y cambias a otro que tengas. Solo valen los permisos del perfil activo."
+          }
+        },
+        {
+          "target": "[data-tour='profiles-tabs']",
+          "title": {
+            "pt-BR": "Perfis, usuários e histórico",
+            "en": "Roles, users and history",
+            "es": "Perfiles, usuarios e historial"
+          },
+          "body": {
+            "pt-BR": "Mantenha os perfis e suas permissões, dê perfis aos usuários e veja tudo o que mudou.",
+            "en": "Keep roles and their permissions, give users roles and see everything that changed.",
+            "es": "Mantén los perfiles y sus permisos, da perfiles a los usuarios y ve todo lo que cambió."
+          }
+        },
+        {
+          "target": "[data-tour='new-profile']",
+          "title": {
+            "pt-BR": "Novo perfil",
+            "en": "New role",
+            "es": "Nuevo perfil"
+          },
+          "body": {
+            "pt-BR": "Crie um perfil ou duplique um pronto. As exceções às regras de lançamento de horas também são permissões.",
+            "en": "Create a role or duplicate a built-in one. Exceptions to the time entry rules are permissions too.",
+            "es": "Crea un perfil o duplica uno listo. Las excepciones a las reglas de registro de horas también son permisos."
+          }
+        }
+      ]
     },
     {
-      "target": "[data-tour='profiles-tabs']",
-      "title": {
-        "pt-BR": "Perfis, usuários e histórico",
-        "en": "Roles, users and history",
-        "es": "Perfiles, usuarios e historial"
-      },
-      "body": {
-        "pt-BR": "Mantenha os perfis e suas permissões, dê perfis aos usuários e veja tudo o que mudou.",
-        "en": "Keep roles and their permissions, give users roles and see everything that changed.",
-        "es": "Mantén los perfiles y sus permisos, da perfiles a los usuarios y ve todo lo que cambió."
-      }
-    },
-    {
-      "target": "[data-tour='new-profile']",
-      "title": { "pt-BR": "Novo perfil", "en": "New role", "es": "Nuevo perfil" },
-      "body": {
-        "pt-BR": "Crie um perfil ou duplique um pronto. As exceções às regras de lançamento de horas também são permissões.",
-        "en": "Create a role or duplicate a built-in one. Exceptions to the time entry rules are permissions too.",
-        "es": "Crea un perfil o duplica uno listo. Las excepciones a las reglas de registro de horas también son permisos."
-      }
+      "id": "editor",
+      "routes": ["/profiles/new", "/profiles/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='profile-form']",
+          "title": {
+            "pt-BR": "Nome e descrição",
+            "en": "Name and description",
+            "es": "Nombre y descripción"
+          },
+          "body": {
+            "pt-BR": "Dê ao perfil um nome que diga para quem ele é, como Advogado ou Financeiro.",
+            "en": "Give the role a name that says who it's for, such as Lawyer or Finance.",
+            "es": "Dale al perfil un nombre que diga para quién es, como Abogado o Finanzas."
+          }
+        },
+        {
+          "target": "[data-tour='profile-permissions']",
+          "title": {
+            "pt-BR": "Permissões",
+            "en": "Permissions",
+            "es": "Permisos"
+          },
+          "body": {
+            "pt-BR": "Marque o que quem tem este perfil pode fazer, por área. As exceções às regras de lançamento de horas também ficam aqui.",
+            "en": "Check what holders of this role may do, by area. Exceptions to the time entry rules are here too.",
+            "es": "Marca lo que puede hacer quien tiene este perfil, por área. Las excepciones a las reglas de registro de horas también están aquí."
+          }
+        }
+      ]
     }
   ]
 }
