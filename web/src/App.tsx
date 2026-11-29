@@ -25,6 +25,7 @@ import { MattersPage } from "@/features/matters/matters-page";
 import { CategoriesPage } from "@/features/professionals/categories-page";
 import { ProfessionalEditor } from "@/features/professionals/professional-editor";
 import { ProfessionalsPage } from "@/features/professionals/professionals-page";
+import { CutoffExceptionsPage } from "@/features/time-entries/cutoff-exceptions-page";
 import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
 import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
 import { useI18n } from "@/i18n/i18n";
@@ -43,6 +44,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries": <TimeEntriesPage key="list" />,
   "/time-entries/new": <TimeEntriesPage key="new" quickAdd />,
   "/time-entries/activity-types": <ActivityTypesPage />,
+  "/time-entries/cutoff-exceptions": <CutoffExceptionsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,

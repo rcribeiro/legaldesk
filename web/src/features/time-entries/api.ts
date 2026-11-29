@@ -73,7 +73,21 @@ export type CutoffStatus = {
   closedThrough: string | null;
   lastClosed: CutoffPeriod | null;
   next: CutoffPeriod | null;
+  /** Cut-off Unlocks in force (the User's own, or everyone's when they see everyone's time). */
+  unlocks: { professionalId: string; from: string; to: string; until: string }[];
+  /** A Reclassification Window lets this User reclassify some closed entries (the server checks which). */
+  reclassification: boolean;
 };
+
+/** Whether `day` is closed for `professionalId`: on or before the last closed day, and not reopened by an unlock. */
+export function isDayClosed(
+  status: CutoffStatus | null,
+  professionalId: string | null | undefined,
+  day: string,
+): boolean {
+  if (!status || status.exempt || !status.closedThrough || day > status.closedThrough) return false;
+  return !status.unlocks.some((u) => u.professionalId === professionalId && u.from <= day && day <= u.to);
+}
 
 export type ActivityType = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
 

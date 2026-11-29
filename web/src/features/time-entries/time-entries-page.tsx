@@ -32,6 +32,7 @@ import {
   useMyProfessional,
   type PickedMatter,
   type ProfessionalOption,
+  isDayClosed,
   type CutoffStatus,
   type TimeEntry,
   type TimeEntryPage,
@@ -72,6 +73,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
   // The days the User can no longer record or change; none for exempt Profiles (time-entries.closed-period).
   const closedThrough = cutoff && !cutoff.exempt ? cutoff.closedThrough : null;
+  const isClosed = (professionalId: string | null | undefined, day: string) => isDayClosed(cutoff, professionalId, day);
   const {
     params,
     sort,
@@ -306,6 +308,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               settings={settings}
               today={today}
               closedThrough={closedThrough}
+              isClosed={isClosed}
               autoFocus
               onSaved={() => {
                 setBanner({ kind: "ok", text: m.entryUpdated });
@@ -328,6 +331,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             settings={settings}
             today={today}
             closedThrough={closedThrough}
+            isClosed={isClosed}
             autoFocus
             onSaved={() => setRefresh((x) => x + 1)}
             onCancel={closeQuickAdd}
@@ -407,7 +411,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
             showProfessional={seesAll && !professionalId}
-            closedThrough={closedThrough}
+            isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
+            reclassification={!!cutoff?.reclassification}
             sort={sort}
             onSort={setSort}
             isDefaultSort={isDefaultSort}

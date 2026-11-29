@@ -31,6 +31,7 @@ public static class TimeExpenseModule
         services.AddScoped<CategoryService>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
+        services.AddScoped<CutoffExceptionService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
@@ -58,6 +59,7 @@ public static class TimeExpenseModule
     {
         ProfessionalEndpoints.Map(endpoints);
         TimeEntryEndpoints.Map(endpoints);
+        CutoffExceptionEndpoints.Map(endpoints);
         return endpoints;
     }
 }

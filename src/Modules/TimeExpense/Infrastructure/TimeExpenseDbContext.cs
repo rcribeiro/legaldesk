@@ -17,6 +17,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
     public DbSet<ActivityType> ActivityTypes => Set<ActivityType>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
+    public DbSet<CutoffUnlock> CutoffUnlocks => Set<CutoffUnlock>();
+    public DbSet<ReclassificationWindow> ReclassificationWindows => Set<ReclassificationWindow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -116,6 +118,43 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.LegacyId).HasMaxLength(100);
         entry.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         entry.Property(e => e.Version).IsConcurrencyToken();
+
+        // Ways through a closed period (ADR-0042 §4).
+        var unlock = modelBuilder.Entity<CutoffUnlock>();
+        unlock.ToTable(this.PortableTable("cutoff_unlock"));
+        unlock.Property(u => u.Id).ValueGeneratedNever();
+        unlock.HasOne<Professional>().WithMany().HasForeignKey(u => u.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        unlock.HasIndex(u => new { u.ProfessionalId, u.Until });
+        unlock.Property(u => u.From).HasPortableName(this, "from_day");
+        unlock.Property(u => u.To).HasPortableName(this, "to_day");
+        unlock.Property(u => u.Until).HasPortableName(this, "valid_until");
+        unlock.Property(u => u.Reason).HasMaxLength(CutoffUnlock.ReasonMaxLength);
+        unlock.Property(u => u.CreatedBy).HasMaxLength(200);
+        unlock.Property(u => u.EndedBy).HasMaxLength(200);
+        unlock.Property(u => u.LegacySource).HasMaxLength(60);
+        unlock.Property(u => u.LegacyId).HasMaxLength(100);
+        unlock.HasIndex(u => new { u.LegacySource, u.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        unlock.Property(u => u.Version).IsConcurrencyToken();
+
+        var window = modelBuilder.Entity<ReclassificationWindow>();
+        window.ToTable(this.PortableTable("reclassification_window"));
+        window.Property(w => w.Id).ValueGeneratedNever();
+        window.Ignore(w => w.Users);
+        window.Property(w => w.UserLogins).HasMaxLength(ReclassificationWindow.UsersMaxLength);
+        // client_id and matter_id are filters on Legal's records, checked when the window is created; no foreign key, so a
+        // window never blocks Legal (a merged Client keeps its id, ADR-0028).
+        window.HasOne<Professional>().WithMany().HasForeignKey(w => w.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        window.HasIndex(w => w.Until);
+        window.Property(w => w.From).HasPortableName(this, "from_day");
+        window.Property(w => w.To).HasPortableName(this, "to_day");
+        window.Property(w => w.Until).HasPortableName(this, "valid_until");
+        window.Property(w => w.Reason).HasMaxLength(ReclassificationWindow.ReasonMaxLength);
+        window.Property(w => w.CreatedBy).HasMaxLength(200);
+        window.Property(w => w.EndedBy).HasMaxLength(200);
+        window.Property(w => w.LegacySource).HasMaxLength(60);
+        window.Property(w => w.LegacyId).HasMaxLength(100);
+        window.HasIndex(w => new { w.LegacySource, w.LegacyId }).IsUnique();
+        window.Property(w => w.Version).IsConcurrencyToken();
     }
 }
 

@@ -1,6 +1,6 @@
 {
   "feature": "time-entries",
-  "pages": ["/time-entries", "/time-entries/new", "/time-entries/activity-types"],
+  "pages": ["/time-entries", "/time-entries/new", "/time-entries/activity-types", "/time-entries/cutoff-exceptions"],
   "tours": [
     {
       "id": "list",
@@ -170,6 +170,53 @@
             "pt-BR": "Salve para incluir o tipo na lista.",
             "en": "Save to add the type to the list.",
             "es": "Guarda para agregar el tipo a la lista."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "cutoff-exceptions",
+      "routes": ["/time-entries/cutoff-exceptions"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-cutoff-exceptions']",
+          "title": {
+            "pt-BR": "Desbloqueios e reclassificações",
+            "en": "Unlocks and reclassification",
+            "es": "Desbloqueos y reclasificaciones"
+          },
+          "body": {
+            "pt-BR": "Exceções ao corte de timesheet, sempre com prazo e motivo.",
+            "en": "Exceptions to the timesheet cut-off, always with a deadline and a reason.",
+            "es": "Excepciones al cierre de horas, siempre con plazo y motivo."
+          }
+        },
+        {
+          "target": "[data-tour='cutoff-unlocks']",
+          "title": {
+            "pt-BR": "Desbloqueios de período",
+            "en": "Period unlocks",
+            "es": "Desbloqueos de período"
+          },
+          "body": {
+            "pt-BR": "Reabra dias fechados de um profissional até o prazo, por no máximo 30 dias.",
+            "en": "Reopen a timekeeper's closed days until the deadline, for at most 30 days.",
+            "es": "Reabre días cerrados de un profesional hasta el plazo, por como máximo 30 días."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='reclassification-windows']",
+          "title": {
+            "pt-BR": "Janelas de reclassificação",
+            "en": "Reclassification windows",
+            "es": "Ventanas de reclasificación"
+          },
+          "body": {
+            "pt-BR": "Permita mover lançamentos fechados para outro caso ou atividade, sem mudar a data nem o tempo.",
+            "en": "Let closed entries move to another matter or activity, without changing their date or time.",
+            "es": "Permite mover registros cerrados a otro asunto o actividad, sin cambiar su fecha ni su tiempo."
           },
           "optional": true
         }
