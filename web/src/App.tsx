@@ -165,7 +165,7 @@ function Home() {
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <div>
               <CardDescription>{m.dataIssues}</CardDescription>
-              <CardTitle className="text-[var(--ds-foreground-warning)]">
+              <CardTitle className="text-warning">
                 {issues.data.total.toLocaleString()} {m.openDataIssues}
               </CardTitle>
             </div>

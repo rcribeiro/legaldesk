@@ -33,10 +33,10 @@ export function DataIssuesNotice({
     <section
       role="status"
       aria-labelledby="data-issues-notice"
-      className="rounded-lg border border-[var(--ds-border-warning-base)] bg-[var(--ds-background-warning-emphasis)] p-4 text-sm"
+      className="rounded-lg border border-warning bg-warning-surface p-4 text-sm"
       data-testid="data-issues-notice"
     >
-      <h2 id="data-issues-notice" className="flex items-center gap-2 font-semibold text-[var(--ds-foreground-warning)]">
+      <h2 id="data-issues-notice" className="flex items-center gap-2 font-semibold text-warning">
         <Icon name="report" /> {format(m.noticeTitle, { count: String(open.length) })}
       </h2>
       <p className="mt-1">{m.noticeIntro}</p>

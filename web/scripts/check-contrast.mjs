@@ -49,6 +49,8 @@ const PAIRS = [
   ["--accent-foreground", "--accent", TEXT],
   ["--success", "--card", TEXT],
   ["--warning", "--card", TEXT],
+  ["--warning", "--warning-surface", TEXT],
+  ["--foreground", "--warning-surface", TEXT],
   ["--ds-foreground-danger", "--card", TEXT],
   ["--ds-foreground-brand", "--card", TEXT],
   ["--ds-foreground-light", "--destructive", TEXT],

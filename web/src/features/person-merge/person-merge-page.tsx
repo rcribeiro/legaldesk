@@ -165,7 +165,7 @@ function MergeForm({ candidates }: { candidates: Candidate[] }) {
 
   return (
     <MergeShell>
-      <p role="note" className="flex items-center gap-2 text-sm text-[var(--ds-foreground-warning)]">
+      <p role="note" className="flex items-center gap-2 text-sm text-warning">
         <Icon name="warning" /> {m.notUndoable}
       </p>
 
