@@ -10,6 +10,8 @@ The vendor research shows two things:
 
 1. **A neutral e-billing invoice.**
    - Billing builds an `EbillingInvoice` from an issued Invoice and the effective E-billing Profile of each of its Matters (ADR-0037).
+   - The Profile's invoice-level fields come from the Invoice's Billing Arrangement (ADR-0037, ADR-0045 §5), so all its Matters agree on them. Each Matter brings its client matter ID.
+   - The PO number comes from the Payor whose invoice it is.
    - It holds:
      - firm, client, invoice and matter headers;
      - lines (fee, expense, invoice-level adjustment) with their copied codes, the Timekeeper Classification of the line's month, units, the undiscounted rate, adjustment, tax and total;

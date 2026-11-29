@@ -181,7 +181,7 @@ Rules vary by vendor, for example:
 ## 5. Implications for the LegalDesk 2027 data model (suggestions, not decisions)
 
 1. **Code Set** (standard name and version, e.g. "UTBMS Litigation 2007", or client-custom) with **Codes** typed as phase, task, activity or expense (extensible), `parent` (task → phase), active and validity dates. This generalises LD12's Document/Phase/Task/Activity and SISJURI's TPDESP/CATEG.
-2. **E-billing Profile** per Client, overridable per Matter or Billing Agreement:
+2. **E-billing Profile** per Client, overridable per Matter or Billing Arrangement (decided in ADR-0037 with ADR-0045: invoice-level fields on the Billing Arrangement, the client matter ID on the Matter, the PO number on the Payor):
    - vendor/portal, format (1998B, 1998BI V2, XML 2.x), code set(s);
    - client ID, client matter ID, PO;
    - law-firm ID (per office, as SISJURI's `EBILL_CODESCRITORIO` does);

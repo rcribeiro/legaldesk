@@ -1,4 +1,4 @@
-# E-billing: Code Sets, E-billing Profiles per Client and Matter, and codes copied onto entries
+# E-billing: Code Sets, E-billing Profiles (Client, Billing Arrangement, Matter), and codes copied onto entries
 
 Corporate Clients, mostly multinationals, require their outside counsel to bill through an E-billing Vendor:
 - in a LEDES Format;
@@ -16,6 +16,7 @@ The verified standards are in `docs/legacy/ledes-formats.md`.
 
 The product owner decided:
 - e-billing is enabled per Client and can be overridden per Matter;
+  - ADR-0045 (Billing Arrangements, Proposed) refines this. An Invoice bills the Matters of one Billing Arrangement, and every new Matter gets an arrangement of its own unless the User joins it to an existing one. Overriding "per Matter" therefore means overriding on the Matter's arrangement for anything that applies to a whole invoice;
 - once it is on, Timekeepers pick predefined codes;
 - every current LEDES Format must be produced (ADR-0038).
 
@@ -31,21 +32,25 @@ The product owner decided:
      - for a task, its **parent phase**.
    - Code Sets are Tenant Admin lists in **Time & Expense** (`ebilling_code_set`, `ebilling_code`), like Categories. Codes are deactivated, never deleted. A Client subset is made by copying a set and deactivating codes, or by adding the client's own codes (such as X900–X998).
    - The platform ships **no** UTBMS or LOC content until its redistribution is cleared (`ledes-formats.md` §6). A Tenant imports a set from a CSV file, and the Pre-load brings each Tenant's legacy Documents.
-2. **E-billing Profiles.**
-   - An **E-billing Profile** belongs to a Client (`ebilling_profile`, cross-module foreign key, ADR-0031). It holds:
+2. **E-billing Profiles: Client, then Billing Arrangement, then Matter.**
+   - A **Client** holds the base E-billing Profile (`ebilling_profile`). Its fields:
      - enabled;
      - the Code Set;
      - the required code types;
      - the LEDES Format;
-     - the E-billing Vendor;
+     - the E-billing Vendor and its settings;
      - the law-firm ID;
      - the client ID the vendor knows (by default, the Client's code);
      - the client and law-firm tax IDs;
-     - the account type;
-     - defaults for PO number and currency checks.
-   - A **Matter override** is a second row for that Matter. Every field is nullable and means "inherit from the Client". It always carries the **client matter ID** and PO number that are Matter-specific.
-   - The effective Profile of a Matter is computed field by field: the Matter row first, then the Client row. A Matter can switch e-billing on for a Client that has it off, but then the override must carry the Code Set and the Format.
-   - Profiles live in Time & Expense next to the codes, because a time entry needs them on save. Billing reads them through `TimeExpense.Contracts`.
+     - the account type.
+   - A **Billing Arrangement** (ADR-0045) may override any of these fields. They apply to a whole invoice: an Invoice goes to one E-billing Vendor in one LEDES Format, so every Matter on it must agree on them (ADR-0045 §5). Each field is nullable and means "inherit from the Client".
+   - A **Matter** holds only its **client matter ID** (LEDES `CLIENT_MATTER_ID`), the one line-level value. A Matter can't switch e-billing on or off, or change the format, vendor or Code Set, by itself. A Matter that needs different terms sits in its own Billing Arrangement, which is the default for a new Matter.
+   - The **effective Profile** of a Matter is computed field by field: its Billing Arrangement's override first, then the Client's Profile; the client matter ID comes from the Matter. An arrangement may switch e-billing on for a Client that has it off, but then it must carry the Code Set and the Format.
+   - The **PO number** belongs to the arrangement's **Payor** (ADR-0045 §4), since each Payor receives its own invoice file.
+   - The **currency** is the Invoice's Billing Currency, which comes from the arrangement (ADR-0045 §3). The Profile holds no currency of its own.
+   - **Where Profiles live:** in **Billing**, beside the Billing Arrangement. This covers the Client row, the arrangement override and the Matter's client matter ID, with cross-module foreign keys to `client`, `matter` and Time & Expense's `ebilling_code_set` (ADR-0031). Billing registers after Legal and Time & Expense.
+   - Time & Expense asks for the effective Profile on save through `Billing.Contracts` (`IEbillingProfiles.EffectiveForMatter`).
+   - **Until Billing Arrangements are built**, the chain is Client → Matter (client matter ID only). The arrangement override arrives with the Billing Arrangements slice, and no data needs moving, since nothing was stored per Matter except the client matter ID.
 3. **Mappings.** These are Tenant Admin settings per Code Set, kept with their change history:
    - **Activity Type → activity code**, with an optional default phase and task. This is LegalDesk 12's `CAD_TPATV_ATVEBILLING` and SISJURI's `EBILL_TPATV_RELAC`. At most one mapping per Code Set and Activity Type.
    - **Expense type → expense code**, built with the Expenses slice.
@@ -73,13 +78,17 @@ The product owner decided:
   - mappings point at records (Activity Types, Categories, Codes) whose ids differ between a sandbox and production, so exported configuration would not promote cleanly;
   - they are reference data, not screen shape.
   - They stay "Tenant configuration" in the product sense: set by Tenant Admins, no code, with history. If promotion of e-billing setup becomes a need, keys by code (not id) make the move possible.
-- **A Profile per Billing Agreement or Payor.** Deferred: Billing Agreements don't exist yet. The Matter override covers the client-matter ID, the known need.
+- **A Matter override of every field** (this ADR's first draft). Rejected with ADR-0045: two Matters on one Invoice could resolve to different formats, vendors or Code Sets, and LEDES has one invoice-level value for each.
+- **A Profile per Payor.** Rejected: only the PO number differs per Payor, and the Payor holds it (ADR-0045 §4).
+- **Profiles in Time & Expense** (this ADR's first draft). Rejected: the arrangement override needs a foreign key to Billing's `billing_arrangement`, and Billing registers after Time & Expense (ADR-0031 §3).
 - **A separate E-billing module.** Rejected: one more module with a single consumer today. Exporters live in Billing (ADR-0038).
 - **Fill codes from Document-level defaults on the server** (LegalDesk 12 `ValidaEbilling`). Rejected: the same phase, task and activity on every entry that lacks them makes plausible-looking but wrong bills. Only the Activity Type's explicit mapping fills codes.
 
 ## Consequences
 
-- Time & Expense grows by four tables and an override row. Time entries grow by five nullable columns, migrated for PostgreSQL and Oracle.
+- Time & Expense grows by the Code Set, Code and mapping tables, and time entries grow by five nullable columns. Billing gets the Profile, the arrangement override and the Matter's client matter ID. Both are migrated for PostgreSQL and Oracle.
+- Time & Expense depends on `Billing.Contracts` for the effective Profile, a code dependency only.
+- An invoice-level field can't differ between Matters billed together. Moving a Matter to another Billing Arrangement can change its effective Code Set. Its unbilled entries keep their codes and are flagged on the Pre-bill when they don't belong to the new set.
 - An entry recorded before e-billing was switched on has no codes. The pre-bill lists it as "missing e-billing codes" (Billing slice). Editing it requires the codes.
 - Changing a Profile's Code Set leaves existing entries with codes from the old set. They export as recorded, and an edit must pick codes from the new set.
 - The Pre-load maps:

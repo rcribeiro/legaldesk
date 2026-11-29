@@ -1,9 +1,11 @@
 # Spec: E-billing (Code Sets, E-billing Profiles, codes on Time Entries, LEDES export)
 
-ADR-0037 decides the model and ADR-0038 the exporters. The verified standards and vendor findings are in `docs/legacy/ledes-formats.md`, and the legacy behaviour in `docs/legacy/ebilling-research.md`. Wording follows `GLOSSARY.md` (E-billing section) and `docs/terminology.md`.
+ADR-0037 decides the model and ADR-0038 the exporters. ADR-0045 (Billing Arrangements, Proposed) decides where invoice-level settings and Payors live. The verified standards and vendor findings are in `docs/legacy/ledes-formats.md`, and the legacy behaviour in `docs/legacy/ebilling-research.md`. Wording follows `GLOSSARY.md` (E-billing section) and `docs/terminology.md`.
 
 This Spec has two parts:
-- **Part A** can be built now, in Time & Expense: Code Sets, E-billing Profiles, mappings, and codes on Time Entries.
+- **Part A** can be built now:
+  - in Time & Expense: Code Sets, mappings, and codes on Time Entries;
+  - in Billing: E-billing Profiles. The Billing Arrangement override joins them when arrangements exist.
 - **Part B** is LEDES export. Its format writers can be built and unit-tested now. The export itself waits for Billing Invoices.
 
 Abbreviations for citations:
@@ -52,11 +54,11 @@ There is no delete.
 - A code missing from the file is **not** deactivated. A summary is shown first, with counts of new, changed, unchanged and invalid rows, and the file is applied only after confirmation.
 - Invalid rows are listed with line numbers: unknown type, a task naming a missing phase, a code longer than 10.
 
-## E-billing Profile (Client, with a Matter override)
+## E-billing Profile (Client → Billing Arrangement; client matter ID on the Matter)
 
-The **effective Profile** of a Matter is each field of its Matter override when that field is set, otherwise the Client's.
+ADR-0037 §2, with ADR-0045 §5 (Billing Arrangements, Proposed). The **effective Profile** of a Matter is each invoice-level field of its **Billing Arrangement**'s override when that field is set, otherwise the Client's. The client matter ID comes from the Matter, and the PO number from the Payor whose invoice it is.
 
-| Field | pt-BR | en (UI) | es | Type | Client | Matter override | Rules |
+| Field | pt-BR | en (UI) | es | Type | Client | Billing Arrangement override | Rules |
 |---|---|---|---|---|---|---|---|
 | enabled | Utiliza e-billing | Uses e-billing | ¿Usa facturación electrónica LEDES? | yes/no | yes (default no) | inherit / yes / no | |
 | codeSet | Conjunto de códigos | Code set | Conjunto de códigos | Code Set | required when enabled | inherit or another | Active |
@@ -66,16 +68,26 @@ The **effective Profile** of a Matter is each field of its Matter override when 
 | clientId | Código do cliente no e-billing | Client ID (e-billing) | ID del cliente (e-billing) | text ≤ 20 | default the Client's code | inherit or another | LEDES CLIENT_ID / XML `cl_id` |
 | lawFirmId | Identificação do escritório | Law firm ID | ID del estudio | text ≤ 50 | default the Tenant's CNPJ digits | inherit or another | LEDES LAW_FIRM_ID / XML `lf_vendor_id`; ≤ 20 for 1998B |
 | clientTaxId | Identificação fiscal do cliente | Client tax ID | ID fiscal del cliente | text ≤ 20 | no (98BI: required) | inherit or another | |
-| clientMatterId | Código do caso no cliente | Client matter ID | ID del asunto en el cliente | text ≤ 20 | — | Matter only | LEDES CLIENT_MATTER_ID; checked by the export when the format or vendor requires it |
-| poNumber | Pedido de compra (PO) | PO number | Orden de compra (PO) | text ≤ 100 | default | Matter value wins | |
 | accountType | Tipo de conta | Account type | Tipo de cuenta | Own account / Third party | default Own | inherit or another | 98BI ACCOUNT_TYPE `O`/`T` |
 | vendorSettings | Ajustes da plataforma | Vendor settings | Ajustes de la plataforma | overrides of the catalogue entry | no | inherit or another | ADR-0038 §4 |
 
-- A Matter may enable e-billing for a Client that has it off. The override must then set `codeSet` and `format` (`ebilling-profile-incomplete`).
+Held elsewhere:
+
+| Field | pt-BR | en (UI) | es | Where | Rules |
+|---|---|---|---|---|---|
+| clientMatterId | Código do caso no cliente | Client matter ID | ID del asunto en el cliente | **Matter** (text ≤ 20) | LEDES CLIENT_MATTER_ID; checked by the export when the format or vendor requires it. The only e-billing field on the Matter |
+| poNumber | Pedido de compra (PO) | PO number | Orden de compra (PO) | the Billing Arrangement's **Payor** (text ≤ 100, ADR-0045 §4) | Written on that Payor's invoice file |
+| currency | Moeda | Currency | Moneda | the Invoice's Billing Currency, from the Billing Arrangement (ADR-0045 §3) | Not an e-billing field |
+
+- An arrangement may enable e-billing for a Client that has it off. The override must then set `codeSet` and `format` (`ebilling-profile-incomplete`).
+- A request that tries to set an invoice-level field on a Matter is refused (`ebilling-field-not-on-matter`). A Matter that needs different terms is moved to, or created in, its own Billing Arrangement (ADR-0045 §2).
+- **Until Billing Arrangements exist**, the chain is Client → Matter (client matter ID only). The arrangement override and the Payor's PO number arrive with the Billing Arrangements slice.
 - Changing a Profile never rewrites entries (ADR-0037, consequences).
+- Profiles live in **Billing**. Time & Expense reads the effective Profile through `Billing.Contracts` (`IEbillingProfiles.EffectiveForMatter`).
 - Screens:
   - the Client screen has an "E-billing" section;
-  - the Matter screen shows the **effective** values, each marked "from the Client" or "this Matter", with "Override" and "Use the Client's" actions;
+  - the Billing Arrangement screen shows the **effective** values, each marked "from the Client" or "this arrangement", with "Override" and "Use the Client's" actions;
+  - the Matter screen shows the effective values read-only, with a link to its arrangement, and edits only the client matter ID;
   - the Matters list gets a chip filter, "Uses e-billing".
 
 ## Mappings (Administração › E-billing)
@@ -151,8 +163,12 @@ Synthetic Tenant, extending the time-entries examples:
 2. **Required code missing.** "Reunião" without a task is refused with `ebilling-code-required` at `ebilling.task`. Sending T120 saves `P100 / T120 / A106`.
 3. **Task in another phase.** Phase P100 with task T210 gives `ebilling-task-not-in-phase`. Task T210 alone saves with phase P200.
 4. **Unknown or inactive code.** Activity A199 (inactive) or A999 (not in the set) gives `ebilling-code-unknown`. Activity A102 without a task, with Task not required, gives `ebilling-activity-without-task`.
-5. **Matter override off.** Contencioso Fictício's override sets enabled = no. An entry there with codes is saved with no codes, and the context endpoint says disabled.
-6. **Matter override on.** Client Profile disabled. Contencioso Fictício's override enables `TESTE-LIT` and 1998BI V2 with client matter ID `LIT-778`. Codes are required on Contencioso Fictício only. An override that enables without a Code Set is refused (`ebilling-profile-incomplete`).
+5. **Arrangement override off.** Contencioso Fictício is in its own Billing Arrangement, whose override sets enabled = no. An entry there with codes is saved with no codes, and the context endpoint says disabled. Consultoria Fictícia, in the Client's other arrangement, still requires codes.
+6. **Arrangement override on.** The Client Profile is disabled. Contencioso Fictício's Billing Arrangement enables `TESTE-LIT` with 1998BI V2, and the Matter's client matter ID is `LIT-778`.
+   - Codes are required on Contencioso Fictício only.
+   - An arrangement override that enables e-billing without a Code Set is refused (`ebilling-profile-incomplete`).
+   - Setting `format` on the Matter is refused (`ebilling-field-not-on-matter`).
+   - Before Billing Arrangements exist, this example runs with the Client Profile enabled. Only the client matter ID part applies.
 7. **Codes are copies.** After T110 is renamed and then deactivated, the entry of example 1 still reads `T110`. Editing only its narrative is refused (`ebilling-code-unknown`) until a new task is chosen.
 8. **Moving an entry.** Moving the entry of example 1 to a Matter whose Profile uses another Code Set is refused (`ebilling-code-unknown`) unless codes of that set are sent.
 9. **Permissions and import.**
@@ -226,7 +242,7 @@ The export also returns one `text-changed` warning, for line 2's `|`.
 Same invoice as **1998BI V2**:
 - line 1 is `LEDES98BI V2[]`;
 - the header line adds fields 25–52;
-- line 1's fields 25 onward are:
+- line 1's fields 25 onward are below. PO-55 is the PO number of the Payor this invoice is for (ADR-0045 §4).
 
 ```
 |PO-55|12-3456789|Consultoria Fictícia|0.00|1135.50|USD|Fictício|Bruno|O|Escritório Fictício Advogados|Rua Fictícia, 100||São Paulo|SP|01000-000|BRA|Empresa Fictícia Inc.|1 Example Street||Wilmington|DE|19801|USA||0.00|||[]
@@ -256,7 +272,8 @@ Each PR carries:
 |---|---|---|---|---|
 | 1 | This PR: research, ADR-0037/0038, glossary, this Spec | docs | — | `internal` |
 | 2 | Code Sets and Codes: tables, `/api/ebilling/code-sets` (CRUD, copy, CSV import with preview, export), Tenant Admin screen "E-billing › Conjuntos de códigos" | TimeExpense | 1 | No UTBMS content shipped |
-| 3 | E-billing Profiles: Client Profile + Matter override (cross-module FKs to `client`, `matter`), effective-Profile resolver in `TimeExpense.Contracts` (`IEbillingProfiles`), Client and Matter screen sections, Matters chip filter | TimeExpense, web | 2 | Vendor and format fields as enums now; the catalogue arrives in PR 8 |
+| 3 | E-billing Profiles: Client Profile + the Matter's client matter ID (cross-module FKs to `client`, `matter`, `ebilling_code_set`), effective-Profile resolver in `Billing.Contracts` (`IEbillingProfiles`), Client and Matter screen sections, Matters chip filter | Billing, web | 2 | Vendor and format fields as enums now; the catalogue arrives in PR 8 |
+| 3b | Billing Arrangement override of the invoice-level fields, and the Payor's PO number | Billing, web | 3; Billing Arrangements slice (ADR-0045) | Chain becomes arrangement → Client |
 | 4 | Mappings: Activity Type → codes; Category → Timekeeper Classification (2014 list as reference data); history | TimeExpense | 2 | |
 | 5 | Codes on Time Entries: columns, validation, `ebilling-context` endpoint, quick-add cascade, Timesheet column and filter | TimeExpense, web | 3, 4 | Acceptance Examples 1–9 |
 | 6 | Pre-load of LegalDesk 12 e-billing data + archive tables + Data Issues | TimeExpense, Migration | 5 | After the time-entries step's columns exist |

@@ -350,6 +350,8 @@ _Avoid_: Nota fiscal (unqualified), invoice
 
 ## E-billing
 
+_Billing Arrangement_, used below, is defined in the Billing section with ADR-0045.
+
 **E-billing** (pt-BR: E-billing; es: Facturación electrónica LEDES):
 Sending a **Client**'s **Invoices** as structured files in a **LEDES Format**, with **E-billing Codes** on every line, usually through the Client's **E-billing Vendor** (ADR-0037, ADR-0038).
 _Avoid_: Electronic invoice, nota fiscal eletrônica, e-invoicing (these are the **Service Tax Invoice**), faturamento eletrônico, facturación electrónica (unqualified: in Spanish it means tax e-invoicing)
@@ -371,7 +373,7 @@ One entry of a **Code Set**, typed as phase, task (under a phase), activity or e
 _Avoid_: Activity Type (the Tenant's own kind of work), UTBMS code (when the set is not UTBMS), task (unqualified)
 
 **E-billing Profile** (pt-BR: Perfil de e-billing; es: Perfil de facturación LEDES):
-A **Client**'s e-billing settings: whether e-billing is on, its **Code Set**, required code types, **LEDES Format**, **E-billing Vendor**, IDs and tax IDs. A **Matter** may override any of them, and always holds its own client matter ID (ADR-0037).
+A **Client**'s e-billing settings: whether e-billing is on, its **Code Set**, required code types, **LEDES Format**, **E-billing Vendor**, IDs and tax IDs. Its **Billing Arrangement** may override any of them, because they apply to a whole **Invoice** (ADR-0045). A **Matter** holds only its client matter ID, and the PO number is the **Payor**'s (ADR-0037).
 _Avoid_: E-billing Company, Empresa de e-billing, e-billing configuration (unqualified)
 
 **Timekeeper Classification** (pt-BR: Classificação LEDES; es: Clasificación LEDES):
