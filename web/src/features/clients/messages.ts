@@ -70,6 +70,7 @@ export const clientMessages = defineMessages({
     lookupNotFound: "CNPJ não encontrado na Receita Federal. Preencha os dados manualmente.",
     lookupUnavailable: "Não foi possível consultar o CNPJ agora. Tente de novo em instantes ou continue preenchendo.",
     lookupStatus: "Atenção: situação cadastral na Receita Federal: {status}.",
+    lookupCnpjOnly: "A busca de dados só funciona com CNPJ: não existe consulta pública de CPF.",
     duplicateHint:
       "Este CNPJ/CPF já pertence a uma pessoa cadastrada. Você pode cadastrar este cliente como filial dela.",
   },
@@ -141,6 +142,7 @@ export const clientMessages = defineMessages({
     lookupNotFound: "This CNPJ isn't in the Receita Federal registry. Fill in the details by hand.",
     lookupUnavailable: "The CNPJ lookup isn't available right now. Try again shortly or keep typing.",
     lookupStatus: "Note: registration status at the Receita Federal: {status}.",
+    lookupCnpjOnly: "Look up works with a CNPJ only: there's no public CPF lookup.",
     duplicateHint:
       "This CNPJ/CPF already belongs to a registered person. You can add this client as one of its branches.",
   },
@@ -215,6 +217,7 @@ export const clientMessages = defineMessages({
     lookupNotFound: "El CNPJ no figura en la Receita Federal. Completa los datos manualmente.",
     lookupUnavailable: "No se pudo consultar el CNPJ ahora. Intenta de nuevo en unos instantes o sigue completando.",
     lookupStatus: "Atención: situación en la Receita Federal: {status}.",
+    lookupCnpjOnly: "La búsqueda solo funciona con CNPJ: no existe una consulta pública de CPF.",
     duplicateHint:
       "Este CNPJ/CPF ya pertenece a una persona registrada. Puedes registrar este cliente como una de sus sucursales.",
   },

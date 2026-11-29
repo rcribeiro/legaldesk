@@ -5,7 +5,7 @@ Registra las personas y empresas que el estudio representa y factura. Cada clien
 ## Registrar un cliente
 
 1. En **Clientes**, haz clic en **Nuevo cliente**.
-2. Elige el **tipo de persona** e ingresa el **CNPJ/CPF** (identificadores fiscales de Brasil), solo números. Desde julio de 2026 el CNPJ también puede tener letras.
+2. Elige el **tipo de persona** e ingresa el **CNPJ/CPF** (identificadores fiscales de Brasil), solo números. Desde julio de 2026 el CNPJ también puede tener letras. Con un CNPJ, **Buscar datos** completa la empresa con el registro de la Receita Federal; para un CPF no hay consulta pública, así que completa los datos tú mismo.
 3. Completa la **razón social** (o el nombre, para persona física) y los demás datos.
 4. Ingresa la **dirección principal** y haz clic en **Guardar**. El código se asigna automáticamente.
 
