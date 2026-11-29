@@ -72,6 +72,7 @@ ADR-0037 §2, with ADR-0045 §5 (Billing Arrangements, Proposed). The **effectiv
 | clientTaxId | Identificação fiscal do cliente | Client tax ID | ID fiscal del cliente | text ≤ 20 | no (98BI: required) | inherit or another | |
 | accountType | Tipo de conta | Account type | Tipo de cuenta | Own account / Third party | default Own | inherit or another | 98BI ACCOUNT_TYPE `O`/`T` |
 | vendorSettings | Ajustes da plataforma | Vendor settings | Ajustes de la plataforma | overrides of the catalogue entry | no | inherit or another | ADR-0038 §4 |
+| discountShape | Desconto no arquivo | Discounts in the file | Descuentos en el archivo | Per line / Once (`IF`/`IE` line) | default: the vendor's (per line when none) | inherit or another | ADR-0038 §9 |
 
 Held elsewhere:
 
@@ -199,17 +200,16 @@ SISJURI's `EBILL_CATEG`/`EBILL_TPCATEG_RELAC` and `EBILL_CODESCRITORIO` are mapp
 - **One line per billed Time Entry** (type `F`):
   - units = the entry's minutes as Decimal Hours (ADR-0044 §3: 2 decimals, halves away from zero);
   - unit cost = the undiscounted rate;
-  - base amount = units × rate, **derived** (ADR-0038 §8);
-  - adjustment = the line's discount or premium (default per line, ADR-0038 §9), plus any sub-cent remainder;
-  - total = base amount + adjustment, from the Invoice;
+  - total = the Invoice's minutes-based value for the line (ADR-0044 §3);
+  - adjustment = total − units × rate, **derived** (ADR-0038 §8), which includes the line's discount share when discounts are per line;
   - codes copied from the entry;
   - TIMEKEEPER_ID = the billed-as Professional's initials;
   - TIMEKEEPER_NAME = "Last, First" from the Person's name, split at the last space unless the Professional has e-billing name overrides;
   - classification = the mapping of the Category of the **Professional Period of the entry's month** (ADR-0033).
 - **One line per expense** (type `E`), with the expense code.
-- Discounts become line adjustments by default, or `IF`/`IE` lines when the vendor or Profile asks (ADR-0038 §9; worked example below).
+- Discounts are written per line (default) or once as an `IF`/`IE` line: the vendor gives the default, and the Client's or Billing Arrangement's Profile can override it (ADR-0038 §9; worked example below).
 - LINE_ITEM_NUMBER is the line's position in the Invoice (1, 2, 3…): our ids are 36 characters, and LEDES allows 20.
-- Number format: invariant, `.` decimal separator, no thousands separator. Money has 2 decimals (4 only for a sub-cent adjustment). Fee units have 2 decimals; expense units are a count. Dates are `YYYYMMDD` (XML: as its schema says).
+- Number format: invariant, `.` decimal separator, no thousands separator. Money has 2 decimals (an adjustment may have up to 4). Fee units have 2 decimals; expense units are a count. Dates are `YYYYMMDD` (XML: as its schema says).
 
 ## Pre-export checks (each with the line and a code)
 
@@ -265,16 +265,21 @@ The full golden XML file is written with the writer's PR.
 
 ## Units when the Billing Increment doesn't divide an hour evenly (decided, ADR-0038 §8)
 
-Rate 400.00 per hour, Billing Increment 10 minutes. Units are Decimal Hours, and the amount is units × rate:
+Rate 400.00 per hour, Billing Increment 10 minutes. Units are Decimal Hours. The line total is the platform's minutes-based value, and the adjustment carries the difference:
 
-| Minutes | Units (h) | units × rate (the line amount) | minutes ÷ 60 × rate (not used) |
-|---|---|---|---|
-| 10 | 0.17 | 68.00 | 66.67 |
-| 20 | 0.33 | 132.00 | 133.33 |
-| 30 | 0.50 | 200.00 | 200.00 |
-| 70 | 1.17 | 468.00 | 466.67 |
+| Minutes | Units (h) | units × rate | Line total (platform value) | Adjustment |
+|---|---|---|---|---|
+| 10 | 0.17 | 68.00 | 66.67 | −1.33 |
+| 20 | 0.33 | 132.00 | 133.33 | +1.33 |
+| 30 | 0.50 | 200.00 | 200.00 | 0.00 |
+| 70 | 1.17 | 468.00 | 466.67 | −1.33 |
 
-The file always satisfies `UNIT_COST × UNITS + ADJUSTMENT = TOTAL` exactly. With a rate of 412.55, 10 minutes is 0.17 × 412.55 = 70.1335. The line amount is 70.13 and the adjustment −0.0035. With a 6-minute increment, the two columns always agree.
+- The file always satisfies `UNIT_COST × UNITS + ADJUSTMENT = TOTAL` exactly, and never totals more than the Invoice.
+- When discounts are per line, the adjustment is this difference plus the line's discount share.
+- **Advice shown to the Tenant.** The E-billing setup screens (Code Sets, Client and Billing Arrangement Profiles) and the Feature Guide recommend a **6-minute Billing Increment** (0.1 h) whenever the Tenant's increment is not a divisor of 6 minutes. With 6 minutes, units × rate equals the minutes-based value and no rounding adjustments appear.
+  - pt-BR: "Clientes com e-billing costumam exigir horas em décimos (0,1 h). Use unidade de tempo de 6 minutos para que as horas do arquivo LEDES fechem exatamente com o valor da fatura."
+  - en: "E-billing clients usually expect time in tenths of an hour (0.1 h). Use a 6-minute billing increment so the hours in the LEDES file match the invoice amounts exactly."
+  - es: "Los clientes con facturación electrónica LEDES suelen exigir horas en décimos (0,1 h). Usa una unidad de tiempo de 6 minutos para que las horas del archivo LEDES coincidan exactamente con el monto de la factura."
 
 ## Discounts on e-billing lines (worked example)
 
@@ -316,12 +321,13 @@ A "discount spread" answers one question: when a Matter or Billing Arrangement g
   - Mitratech TeamConnect **rejects a positive** `IF`/`IE` line ("Net Invoice Total is greater than Original Invoice Total").
   - Both Legal Tracker and Mitratech reject a credit entered as a positive number.
 
-**Recommendation:**
-- Per line by default: every vendor accepts it, and the client sees net values per timekeeper and task.
-- A vendor or Profile setting switches to a single negative `IF`/`IE` line per kind, for Legal Tracker clients who follow its guidance and for clients whose billing guidelines ask for it.
+**Decided (product owner, 2026-11-29):**
+- Both shapes are supported: **per line** or **once**.
+- Each E-billing Vendor sets the default, and **per line** is the default when nothing else applies.
+- The Client's E-billing Profile or the Billing Arrangement's override can change it.
 - Still for the Domain Expert (question 1): how the residue is chosen when lines are in different currencies, and how carried balances appear.
 
-## Brazilian taxes in LEDES (research and recommendation, pending owner and Domain Expert)
+## Brazilian taxes in LEDES (default and options accepted by the product owner on 2026-11-29; tax side pending Domain Expert confirmation)
 
 No public source was found on how Brazilian firms fill LEDES tax fields. The recommendation below follows from the standard's semantics and from the tax law already compiled in `docs/rules/brazilian-tax-legislation.md`.
 
@@ -341,7 +347,7 @@ No public source was found on how Brazilian firms fill LEDES tax fields. The rec
   - whether INVOICE_REPORTED_TAX_TOTAL / INVOICE_TAX_CURRENCY should carry BRL figures for foreign-currency invoices;
   - the IBS/CBS treatment.
 
-## Fixed fees and success fees in LEDES (research and recommendation)
+## Fixed fees and success fees in LEDES (default and options accepted by the product owner on 2026-11-29)
 
 - **The standard** has no fee-arrangement field in 1998B/BI. Its own 1998B sample bills a "Monthly Retainer Fee" as a **positive `IF` line** (amount 1250, no timekeeper, no codes). XML has `charge_type = "F"` (fixed charge) on `fee`, `matter_billing_type`, and the classification `FLTFEE` ("only to be used if specified by the 3rd party ebilling vendor"). UTBMS has **no success-fee code**.
 - **Vendors:**
@@ -364,7 +370,7 @@ No public source was found on how Brazilian firms fill LEDES tax fields. The rec
   - XML writes `charge_type = "F"`. Hourly detail, when the Arrangement bills it alongside, is listed at its value with an `IF` adjustment to the fixed amount (Legal Tracker's method).
   - A **success fee** is the same `F` shape, with the description naming the event and the Matter, and the Profile's "success-fee task code" if the client assigned one (clients often create a custom code).
 - **Options** (Profile or vendor setting): positive `IF` line (Brightflag, the LOC sample), a flat-fee timekeeper ID (`FF`, classification `FLTFEE`), or itemised time plus a negative `IF` adjustment.
-- **Needs confirmation** (Domain Expert question 4, now with these options).
+- The default and options are implemented as E-billing Vendor and Profile settings with the export slice.
 
 # Implementation plan (PR-sized)
 
@@ -393,7 +399,7 @@ Each PR carries:
 
 Each one was researched first.
 
-1. **How are invoice-level discounts and rounding spread over e-billing lines?** See the worked example in "Discounts on e-billing lines". The product owner leans to per-line as the default.
+1. **How are invoice-level discounts and rounding spread over e-billing lines?** The shape is decided: per line or once, by vendor default or Profile (see "Discounts on e-billing lines"). Still open for the per-line shape:
    - *Checked:* `SJ-SQL:8794-8968` (`SSJR.EBILL_PD_VALORES_MINUTA`, run when a draft is generated, `SJ-SQL:20100-20101`) and `SJ-SQL:8970-9135` (`EBILL_PD_VALORES_FATURA`, run on issue, `SJ-SQL:19215-19216`, "ajusta os lançamentos para a exportação do e-Billing"). Per Matter of the invoice, for **time**:
      - Target `saldo = valor_h − desconto + saldofatproxfat − fatsaldoant`, where `desconto` is "o limite do caso". The second discount `desconto2` is commented out (:8863, :9033).
      - Each billable time line is converted into the invoice currency with the invoice's stored index. It loses `desconto × (converted line / valor_h)` and is rounded to 2 decimals (:8872-8885). Only entries whose activity is billable are included (`atividade.cobravel='S'`, :8815).
@@ -409,11 +415,11 @@ Each one was researched first.
      - the "largest" line is chosen before conversion;
      - LEDES offers a transparent alternative: an `IF`/`IE` invoice-level adjustment line, or XML's `matter_disc_cred`.
    - *Question:*
-     - (a) Keep SISJURI's pro-rata discount and residue to the largest line, or send discounts and balances as `IF`/`IE` lines with each line at its own value?
-     - (b) If kept, choose the largest line after conversion?
+     - (a) For the per-line shape: is SISJURI's pro-rata share with the residue on the largest line the rule (a tie goes to the first line)?
+     - (b) Should the largest line be chosen after conversion to the invoice currency?
      - (c) How should carried balances (`saldofatproxfat`, `fatsaldoant`) appear on an e-bill?
-2. *(Decided by the product owner, 2026-11-29: units follow the Billing Increment and the Decimal Hours rule, and the amount is units × rate; ADR-0038 §8.)*
-3. **Brazilian taxes in LEDES files.** Research and a recommended default are in "Brazilian taxes in LEDES" above.
+2. *(Decided by the product owner, 2026-11-29: units are Decimal Hours, the line total stays the minutes-based value, and the adjustment carries the difference; a 6-minute increment is recommended; ADR-0038 §8.)*
+3. **Brazilian taxes in LEDES files.** The product owner accepted the default and options in "Brazilian taxes in LEDES". The Domain Expert must still confirm the tax treatment against the Regulation Reference.
    - *Checked:*
      - SISJURI adds the withholdings to the fee total it reconciles against (`valor_fat_h + irrf + pis + cofins + csll`, :8849, :9020; that value is not used later in the procedure);
      - 98BI has line tax rate, type and total, and invoice tax and reported-tax totals;
@@ -421,7 +427,7 @@ Each one was researched first.
      - CounselLink wants taxes entered on its upload screen, not in the file.
    - *Why insufficient:* which Brazilian taxes are a client-facing tax line (ISS? IBS/CBS from 2026), which are withholdings (IRRF, PIS/COFINS/CSLL), and whether INVOICE_TOTAL is gross or net are tax rules. They need the Regulation Reference.
    - *Question:* For an Invoice to a foreign Client (export of services) and to a Brazilian Client, which taxes go into the file, as which LEDES tax type, and is the total gross or net of withholdings?
-4. **Fixed fees and other non-hourly fees.** Research and a recommended default are in "Fixed fees and success fees in LEDES" above.
+4. *(Decided by the product owner, 2026-11-29: the default and options in "Fixed fees and success fees in LEDES".)*
    - *Checked:* SISJURI's procedures cover only time and expense lines (`cTimeSheet`, `cDespesa`). Fixed fees get no e-billing line. LEDES offers `IF` lines, XML `charge_type = "F"` and the classification `FLTFEE`.
    - *Question:* How must a fixed or success fee appear on an e-bill: one `IF` line, or `F` lines with `charge_type F`?
 5. **Expense conversion date.**
