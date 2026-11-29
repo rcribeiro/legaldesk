@@ -68,8 +68,6 @@ pg_password=$(grep -E '^POSTGRES_PASSWORD=' .env.local | cut -d= -f2-)
 s3_bucket=$(grep -E '^S3_BUCKET=' .env.local | cut -d= -f2-)
 s3_access_key=$(grep -E '^S3_ACCESS_KEY=' .env.local | cut -d= -f2-)
 s3_secret_key=$(grep -E '^S3_SECRET_KEY=' .env.local | cut -d= -f2-)
-# The Legacy Archive copies every schema the login can read, unless LEGACY_ARCHIVE_SCHEMAS lists them (ADR-0029).
-[[ -n "${LEGACY_ARCHIVE_SCHEMAS:-}" ]] && flags+=(--archive-schemas "$LEGACY_ARCHIVE_SCHEMAS")
 
 echo "Reading the legacy database ($( [[ $mode == check ]] && echo 'dry run: nothing is migrated' || echo 'Pre-load' ))…"
 # The tool builds into its own folder: the API's `dotnet watch` rebuilds the same projects in bin/obj, and sharing them

@@ -1,5 +1,7 @@
 # Legacy Archive: every legacy table, every row, every column
 
+> **Scope superseded by ADR-0030:** the archive holds only the legacy tables the platform takes over, with all their columns. The rest of this ADR still applies.
+
 Mapping Specs (ADR-0016) carry over only the columns a module understands today. Everything else (unmapped columns, whole tables no module has reached, SISJURI v11-only tables) would be lost at the Cutover, and the legacy installation is not used after it. We don't yet know what all of that data is for. So we keep all of it, decide as the product grows, and clean up leftovers once the product is complete. Amends ADR-0016 ("Not carried over" now means "not mapped", never "lost") and ADR-0017.
 
 ## Decision

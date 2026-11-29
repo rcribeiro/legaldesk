@@ -9,18 +9,18 @@ namespace LegalDesk.Host.Migration;
 public static class PreloadRunner
 {
     /// <summary>The services the Pre-load needs: every module, configured from <paramref name="configuration"/>.</summary>
-    public static ServiceProvider BuildServices(IConfiguration configuration)
+    public static ServiceProvider BuildServices(IConfiguration configuration, Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(configuration);
         services.AddLogging(logging => logging.AddConsole().AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning).AddFilter("LegalDesk", LogLevel.Warning));
         services.AddLegalDeskModules(configuration);
+        configure?.Invoke(services);
         return services.BuildServiceProvider();
     }
 
     public static async Task<PreloadReport> RunAsync(
-        IServiceProvider services, string tenant, string tenantName, string legacyConnection, string legacySchema, bool dryRun, CancellationToken cancellationToken,
-        IReadOnlyCollection<string>? archiveSchemas = null)
+        IServiceProvider services, string tenant, string tenantName, string legacyConnection, string legacySchema, bool dryRun, CancellationToken cancellationToken)
     {
         await using (var scope = services.CreateAsyncScope())
         {
@@ -32,10 +32,16 @@ public static class PreloadRunner
         await using (var scope = services.CreateTenantScope(tenant))
         {
             var steps = scope.ServiceProvider.GetServices<IPreloadStep>().OrderBy(s => s.Order).ToList();
+
+            // The legacy tables the platform takes over (ADR-0030): what each step declares, plus every table it maps from.
+            string Full(string table) => (table.Contains('.', StringComparison.Ordinal) ? table : $"{source.Schema}.{table}").ToUpperInvariant();
+            var archiveTables = steps.SelectMany(s => s.ArchivedTables.Select(Full)
+                    .Concat(s.MappedColumns.Select(c => Full(c[..c.LastIndexOf('.')]))))
+                .Distinct(StringComparer.Ordinal).ToList();
             foreach (var step in steps)
             {
                 Console.WriteLine($"{(dryRun ? "Checking" : "Loading")} {step.Name}…");
-                await step.RunAsync(new PreloadContext(source, dryRun, report, archiveSchemas, Console.WriteLine), cancellationToken);
+                await step.RunAsync(new PreloadContext(source, dryRun, report, archiveTables, Console.WriteLine), cancellationToken);
             }
 
             // Coverage (ADR-0029): which legacy columns some step maps; every other column is archived only.

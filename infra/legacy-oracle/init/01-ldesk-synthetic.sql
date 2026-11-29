@@ -214,3 +214,15 @@ INSERT INTO ssjr.log_sem_chave VALUES ('carga', NULL);
 GRANT SELECT ON ssjr.fat_parametro TO ldesk;
 GRANT SELECT ON ssjr.log_sem_chave TO ldesk;
 COMMIT;
+
+-- A log table, which the platform does not take over: the Legacy Archive must leave it out (ADR-0030).
+CREATE TABLE ldesk.sis_log (id NUMBER PRIMARY KEY, mensagem VARCHAR2(200));
+INSERT INTO ldesk.sis_log VALUES (1, 'login');
+COMMIT;
+
+-- A Client child table the platform takes over but does not map yet (origination shares): archived with every column.
+CREATE TABLE ldesk.cad_clientepart (id_clientepart VARCHAR2(50) NOT NULL PRIMARY KEY, id_cliente VARCHAR2(50) NOT NULL,
+  id_profissional VARCHAR2(50) NOT NULL, percentual NUMBER(5,2) NOT NULL);
+INSERT INTO ldesk.cad_clientepart VALUES ('cp-1', 'c-acme-01', 'prof-1', 60);
+INSERT INTO ldesk.cad_clientepart VALUES ('cp-2', 'c-acme-01', 'prof-2', 40);
+COMMIT;

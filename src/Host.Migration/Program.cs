@@ -11,7 +11,7 @@ using LegalDesk.Host.Migration;
 var options = PreloadOptions.Parse(args);
 if (options is null)
 {
-    Console.Error.WriteLine("Usage: preload --tenant <slug> [--name <Tenant name>] [--legacy-schema LDESK] [--dry-run] [--report <file.json>] [--details <file.csv>] [--archive-schemas LDESK,SSJR,...]");
+    Console.Error.WriteLine("Usage: preload --tenant <slug> [--name <Tenant name>] [--legacy-schema LDESK] [--dry-run] [--report <file.json>] [--details <file.csv>]");
     return 64;
 }
 var legacy = Environment.GetEnvironmentVariable("LEGACY_CONNECTION");
@@ -27,8 +27,7 @@ var configuration = new ConfigurationBuilder()
     .Build();
 await using var services = PreloadRunner.BuildServices(configuration);
 var report = await PreloadRunner.RunAsync(
-    services, options.Tenant, options.Name ?? options.Tenant, legacy, options.LegacySchema, options.DryRun, CancellationToken.None,
-    options.ArchiveSchemas);
+    services, options.Tenant, options.Name ?? options.Tenant, legacy, options.LegacySchema, options.DryRun, CancellationToken.None);
 
 PreloadSummary.Print(report, options.DryRun);
 if (options.ReportPath is { } path)
@@ -44,7 +43,7 @@ if (options.DetailsPath is { } details)
 return report.Ready ? 0 : 2;
 
 internal sealed record PreloadOptions(
-    string Tenant, string? Name, string LegacySchema, bool DryRun, string? ReportPath, string? DetailsPath, IReadOnlyCollection<string> ArchiveSchemas)
+    string Tenant, string? Name, string LegacySchema, bool DryRun, string? ReportPath, string? DetailsPath)
 {
     public static PreloadOptions? Parse(string[] args)
     {
@@ -55,8 +54,7 @@ internal sealed record PreloadOptions(
 
         string? Value(string flag) => Array.IndexOf(args, flag) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         return Value("--tenant") is { } tenant
-            ? new PreloadOptions(tenant, Value("--name"), Value("--legacy-schema") ?? "LDESK", args.Contains("--dry-run"), Value("--report"), Value("--details"),
-                (Value("--archive-schemas") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            ? new PreloadOptions(tenant, Value("--name"), Value("--legacy-schema") ?? "LDESK", args.Contains("--dry-run"), Value("--report"), Value("--details"))
             : null;
     }
 }
