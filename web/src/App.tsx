@@ -18,6 +18,9 @@ import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
 import { MatterEditor } from "@/features/matters/matter-editor";
 import { MattersPage } from "@/features/matters/matters-page";
+import { CategoriesPage } from "@/features/professionals/categories-page";
+import { ProfessionalEditor } from "@/features/professionals/professional-editor";
+import { ProfessionalsPage } from "@/features/professionals/professionals-page";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
@@ -62,6 +65,10 @@ export default function App() {
         <Route path="/matters" element={<MattersPage />} />
         <Route path="/matters/new" element={<MatterEditor />} />
         <Route path="/matters/:id" element={<MatterEditor />} />
+        <Route path="/professionals" element={<ProfessionalsPage />} />
+        <Route path="/professionals/new" element={<ProfessionalEditor />} />
+        <Route path="/professionals/categories" element={<CategoriesPage />} />
+        <Route path="/professionals/:id" element={<ProfessionalEditor />} />
         <Route path="/data-issues" element={<DataIssuesPage />} />
         <Route path="/persons/merge" element={<PersonMergePage />} />
         <Route path="*" element={<Home />} />
@@ -99,9 +106,16 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
           <NavLink to="/matters" className={link} data-tour="nav-matters">
             <Icon name="folder_open" /> {m.matters}
           </NavLink>
+          <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.time}</p>
+          <NavLink to="/professionals" end className={link} data-tour="nav-professionals">
+            <Icon name="badge" /> {m.professionals}
+          </NavLink>
           {user.roles.includes("tenant-admin") && (
             <>
               <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.admin}</p>
+              <NavLink to="/professionals/categories" className={link} data-tour="nav-categories">
+                <Icon name="category" /> {m.categories}
+              </NavLink>
               <NavLink to="/data-issues" className={link} data-tour="nav-data-issues">
                 <Icon name="report" /> {m.dataIssues}
               </NavLink>
@@ -135,6 +149,11 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
                 <DropdownMenuItem onSelect={() => navigate("/matters/new")}>
                   <Icon name="create_new_folder" size="sm" /> {m.matter}
                 </DropdownMenuItem>
+                {user.roles.includes("tenant-admin") && (
+                  <DropdownMenuItem onSelect={() => navigate("/professionals/new")}>
+                    <Icon name="badge" size="sm" /> {m.professional}
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <LanguageSelect />

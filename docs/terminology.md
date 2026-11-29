@@ -1,6 +1,6 @@
 # LegalDesk terminology: pt-BR / en (North America) / es (South America)
 
-The wording for UI text, docs and Feature Guides in the three languages (ADR-0008). `GLOSSARY.md` defines the concepts; this file says how each language names them. Researched 2026-11-28; the Domain Expert reviews the pt-BR column. Input: `GLOSSARY.md` (55 defined terms; the 56th bold line is part of the Legacy Solution definition). Decisions on English canonical terms are in §5.
+The wording for UI text, docs and Feature Guides in the three languages (ADR-0008). `GLOSSARY.md` defines the concepts; this file says how each language names them. Researched 2026-11-28; the Domain Expert reviews the pt-BR column. Input: `GLOSSARY.md` (58 defined terms; the 56th bold line is part of the Legacy Solution definition). Decisions on English canonical terms are in §5.
 
 **Legacy source keys** (all under `/mnt/e/Projetos/_trunk/LegalDesk/.ia/`):
 CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa, Timesheet, Tabelado), FIN = `manual-financeiro/index.html` (this is the Caixinha manual), GER = `manual-gerencial/index.html`, REG = `manual-regras/index.html`, RUL = `rules.md`, BKO = `BackOffice/*.md` (new pré-fatura), CFG = `configurador-tela/README.md`.
@@ -65,6 +65,9 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Tenant | Escritório (LD12 internally calls it «Licença», CAD) | Estudio jurídico | User-facing text: **escritório** / **estudio**. es alternatives: *firma* (Colombia, Chile), *despacho* (Mexico and Spain; avoid), *bufete* (Spain; avoid). Inside the platform *Escritório* is also a field (a branch office), so use *escritório* for Tenant only in prose. |
 | Client | Cliente (CAD) | Cliente | |
 | User | Usuário (CAD «Usuário», "Configurações do Usuário") | Usuario | LD12 also has **Profissional**, a person on staff who need not be a User. Keep the distinction. |
+| Professional | Profissional (CAD «Profissional»; SISJURI v11 «Advogado») | Profesional | **en UI: Timekeeper.** North American billing systems and the LEDES e-billing standard call everyone whose time is recorded a *timekeeper* (LEDES `TIMEKEEPER_ID`, `TIMEKEEPER_CLASSIFICATION`; Elite 3E sets up timekeepers before clients and matters). The glossary term stays *Professional* in code and docs. Not *lawyer*: paralegals and interns are Professionals too. |
+| Category | Categoria (CAD «Categoria»; SISJURI v11 «Categoria do advogado») | Categoría | **en UI: Classification**, after LEDES's timekeeper classification (PT partner, AS associate, PL paralegal…). Tenants name their own Categories; nothing maps them to LEDES codes yet. |
+| Professional Period | — Período do profissional (LD12 keeps it as «Histórico» by month) | Período del profesional | en UI: "Effective from" (month) on the editor, "History" for the list of periods. |
 | Tenant Setting | Preferência (CAD "Preferência do sistema") | Preferencia / configuración | pt-BR UI can keep **Preferência**, which LD12 users know. The glossary avoids the word only in code. |
 | Custom Field | Campo customizado (seen once in the repo) / Campo adicional | Campo personalizado | es: *personalizado* is the standard. Avoid *customizado* in es. |
 | Custom Record | Tabela customizada (RUL, REG) | Registro personalizado / tabla personalizada | |
@@ -209,6 +212,23 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Flat-fee service entry | Tabelado; Serviço; Quantidade; Concluído?; Data de Conclusão | Servicio tarifado; servicio; cantidad; ¿concluido?; fecha de conclusión | en: flat-fee activity (Clio "flat rate"). |
 | Calendar appointment | Compromisso (agenda) | Evento de agenda | en: Calendar event. A Deadline is a kind of Compromisso in LD12. |
 
+### Professional (Profissional) form, CAD and BCS
+
+| English | pt-BR (LD12 label) | es | Notes |
+|---|---|---|---|
+| Timekeepers (list) | Profissionais | Profesionales | See §1. |
+| Initials | Sigla | Sigla / iniciales | en: Elite 3E and Aderant show timekeeper *initials* or a timekeeper number. |
+| Display name | Apelido | Nombre para mostrar | LD12 shows the *apelido* in lists when there is one, otherwise the full name. |
+| Bar number (OAB) | OAB | Matrícula (OAB) | Brazilian bar registration; es: *matrícula* is the usual word for a bar licence number in South America. |
+| Classification | Categoria | Categoría | See §1. |
+| Partner | Sócio | Socio | |
+| Reviewer | Revisor | Revisor | A non-partner who may review pre-bills or be responsible for a matter. |
+| Expected hours per day | Horas/dia | Horas diarias esperadas | en: Aderant and Elite call the yearly figure a *billable hours target*; ours is daily. |
+| Start date / End date | Data de entrada / Data de saída | Fecha de ingreso / Fecha de egreso | |
+| Sign-in (user name) | Usuário | Usuario de acceso | The User's login (Keycloak user name). |
+| Active / Inactive | Ativo / Inativo | Activo / Inactivo | Deactivate = *Inativar*, Reactivate = *Reativar*. |
+| Effective from | Vigência a partir de | Vigente desde | A month, for Category, partner and hours per day. |
+
 ### Billing, finance and Caixinha (ADV, BKO, GER, FIN)
 
 | English | pt-BR | es | Notes |
@@ -318,6 +338,7 @@ Most South American countries use a decimal comma, but CLDR's `es-419` uses a de
 - Trust and IOLTA (Rule 1.15 "Safekeeping Property"): https://www.calbar.ca.gov/index%2Ephp/legal-professionals/maintaining-compliance/client-trust-accounting-iolta/client-trust-account-guidelines-attorneys ; https://iardc.org/Files/ClientTrustAccountHandbook.pdf
 - Deadline rolling for weekends and court holidays: https://lawtoolbox.freshdesk.com/support/solutions/articles/16000132316-faq-rolling-rules-for-weekends-and-holidays ; https://www.typelaw.com/?p=3403
 - ASC 450 (probable / reasonably possible / remote): https://dart.deloitte.com/USDART/home/codification/liabilities/asc450-10/deloitte-s-roadmap-contingencies-loss-recoveries/chapter-2-loss-contingencies-commitments/2-1-overview
+- Timekeeper and timekeeper classification (LEDES 1998B: `TIMEKEEPER_ID`, `TIMEKEEPER_CLASSIFICATION` with PT/AS/PL/OC/LA codes): https://success.mitratech.com/Suite/eCounsel_User_Guides/eCounsel_User_Guide/05_Invoices/50_Smart_Invoice/LEDES_1998B_Format_Schema ; https://ledes.org/ledes-98b-format/ ; Elite 3E timekeepers (set up before clients and matters): https://developerportal.elite.com/doc/3e/odataapi-timekeeper ; CosmoLex "Manage Timekeepers": https://support.cosmolex.com/?p=1435
 
 **Spanish**
 - LemonSuite help center (Chile): "asuntos", "formas de cobro", "tarifario", "Socio", tú form: https://intercom.help/ls-enterprise/es/articles/12953888-formas-de-cobro-en-lemonsuite-enterprise ; billing stages *Borrador*, *Pendiente de facturar*, "registro de horas", "trabajos": https://intercom.help/lemonsuite/es/articles/11486266-como-es-el-proceso-de-liquidacion-en-lemonsuite

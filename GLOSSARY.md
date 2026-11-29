@@ -162,6 +162,18 @@ _Avoid_: Payer (in UI text; North American legal billing says payor), cliente pa
 A person who signs in to the platform on behalf of a **Tenant**, typically a lawyer or staff member.
 _Avoid_: Account, login, profissional (a professional need not be a User)
 
+**Professional** (pt-BR: Profissional; es: Profesional; English UI: Timekeeper):
+A **Person** who works for the **Tenant** and whose work is recorded and classified: a partner, associate, paralegal or intern. It carries the initials, **Category**, partner flag and expected daily hours the time entries of a month are classified by, and optionally the sign-in of the **User** it is. A role of a Person (ADR-0024, ADR-0033).
+_Avoid_: Timekeeper (in code and docs: it is only the English UI label), lawyer, attorney, advogado (not every Professional is a lawyer), employee, staff, resource, User (a Professional need not sign in, and a User without a Professional can't record time)
+
+**Category** (pt-BR: Categoria; es: Categoría; English UI: Classification):
+The seniority class of a **Professional**, such as Partner, Senior Associate, Paralegal or Intern, that a **Tenant** defines. Rate tables give an hourly value per Category, so it must be known for every month a Professional worked.
+_Avoid_: Title, rank, cargo, role (a role is what a Person is to the Tenant), level, CATADVG
+
+**Professional Period** (pt-BR: Período do profissional; es: Período del profesional):
+The months from which a **Professional**'s **Category**, partner flag and expected daily hours apply, until the next period starts. A month belongs to exactly one period, and time entries are classified by the period of their month (ADR-0033).
+_Avoid_: History row, resumo histórico, snapshot, version (a version is the record's concurrency counter)
+
 **Tenant Setting**:
 A typed option that changes how the platform behaves for one **Tenant**.
 _Avoid_: Preferência, parameter, flag (a feature flag is a release tool, not a setting)

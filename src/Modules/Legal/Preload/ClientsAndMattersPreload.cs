@@ -74,7 +74,8 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         municipalities = new MunicipalityMatcher(await localities.AllMunicipalitiesAsync(ct));
         countries = (await localities.CountriesAsync(ct)).Select(c => c.IsoCode).ToHashSet(StringComparer.Ordinal);
         var s = context.Source.Schema;
-        var used = $"(SELECT id_pessoa FROM {s}.cad_cliente UNION SELECT id_pessoa_pagador FROM {s}.cad_clientepagador)";
+        // Persons behind a Client, a Payor or a Professional (the Time & Expense step maps the Professional itself, ADR-0033).
+        var used = $"(SELECT id_pessoa FROM {s}.cad_cliente UNION SELECT id_pessoa_pagador FROM {s}.cad_clientepagador UNION SELECT id_pessoa FROM {s}.cad_profissional)";
 
         // CAD_CIDADE.CODIGO_IBGE came with a later LegalDesk 12 update: older installs don't have it, so it is read when present.
         // The city's own state is preferred to the address's for matching by name (ADR-0032).

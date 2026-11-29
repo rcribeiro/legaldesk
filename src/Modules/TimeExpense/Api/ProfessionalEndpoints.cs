@@ -1,0 +1,117 @@
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Identity.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace LegalDesk.Modules.TimeExpense.Api;
+
+/// <summary>
+/// Professionals and Categories API (docs/specs/professionals.md). Any signed-in User reads them (pickers need them);
+/// only Tenant Admins change them, since a Professional's sign-in decides whose time a User records.
+/// </summary>
+internal static class ProfessionalEndpoints
+{
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var read = endpoints.MapGroup("/api/professionals").RequireAuthorization().WithTags("Professionals");
+        var admin = endpoints.MapGroup("/api/professionals").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Professionals");
+
+        read.MapGet("/", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues, int? page, int? pageSize,
+            ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), IsAdmin(http), ct)));
+
+        // The signed-in User's Professional (404 when the User is none: such a User can't record time).
+        read.MapGet("/me", async (ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            await service.ForLoginAsync(ActorOf(http).Login, ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
+
+        read.MapGet("/{id:guid}", async (Guid id, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, IsAdmin(http), ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
+
+        read.MapGet("/{id:guid}/history", async (Guid id, ProfessionalService service, CancellationToken ct) =>
+            Results.Ok(await service.HistoryAsync(id, ct)));
+
+        admin.MapGet("/person-candidates", async (string? search, ProfessionalService service, CancellationToken ct) =>
+            Results.Ok(await service.PersonCandidatesAsync(search ?? "", ct)));
+
+        admin.MapPost("/", async (CreateProfessionalRequest request, ProfessionalService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.CreateAsync(new CreateProfessional(request.PersonId, request.ToData(clock.Today), request.Period), ActorOf(http), ct), created: true));
+
+        admin.MapPut("/{id:guid}", async (Guid id, UpdateProfessionalRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.UpdateAsync(id, new UpdateProfessional(request.Version, request.ToData(), request.Period), ActorOf(http), ct)));
+
+        admin.MapPost("/{id:guid}/deactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.DeactivateAsync(id, request.Reason, request.On, request.Version, ActorOf(http), ct)));
+
+        admin.MapPost("/{id:guid}/reactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.ReactivateAsync(id, request.Reason, request.Version, ActorOf(http), ct)));
+
+        var categories = endpoints.MapGroup("/api/professional-categories").RequireAuthorization().WithTags("Professionals");
+        var categoriesAdmin = endpoints.MapGroup("/api/professional-categories").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Professionals");
+
+        categories.MapGet("/", async (bool? active, CategoryService service, CancellationToken ct) => Results.Ok(await service.ListAsync(active, ct)));
+
+        categories.MapGet("/{id:guid}", async (Guid id, CategoryService service, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } category ? Results.Ok(CategoryResponse.From(category)) : Results.NotFound());
+
+        categoriesAdmin.MapPost("/", async (CategoryRequest request, CategoryService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.CreateAsync(request.ToData(), ActorOf(http), ct), created: true));
+
+        categoriesAdmin.MapPut("/{id:guid}", async (Guid id, CategoryRequest request, CategoryService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), ActorOf(http), ct)));
+    }
+
+    /// <summary>Tenant Admins see and search by the Person's CPF; other Users don't (LGPD).</summary>
+    private static bool IsAdmin(HttpContext http) => http.User.IsInRole(LegalDeskRoles.TenantAdmin);
+
+    private static Actor ActorOf(HttpContext http) =>
+        new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
+
+    private static IResult ToHttp(Outcome<ProfessionalView> outcome, bool created = false) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true } => Results.Conflict(new { message = "This Professional changed since you loaded it. Reload it and try again." }),
+        { Value: { } professional } => created ? Results.Created($"/api/professionals/{professional.Id}", professional) : Results.Ok(professional),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+
+    private static IResult ToHttp(Outcome<Category> outcome, bool created = false) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true } => Results.Conflict(new { message = "This Category changed since you loaded it. Reload it and try again." }),
+        { Value: { } category } => created
+            ? Results.Created($"/api/professional-categories/{category.Id}", CategoryResponse.From(category))
+            : Results.Ok(CategoryResponse.From(category)),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+}
+
+internal sealed record CreateProfessionalRequest(
+    Guid PersonId, string? Initials, string? DisplayName, string? BarNumber, bool? Reviewer, DateOnly? StartedOn, string? Login, string? Notes,
+    JsonObject? Custom, PeriodInput Period)
+{
+    public ProfessionalData ToData(DateOnly today) =>
+        new(Initials ?? "", DisplayName, BarNumber, Reviewer ?? false, StartedOn ?? today, Login, Notes, Custom);
+}
+
+internal sealed record UpdateProfessionalRequest(
+    int Version, string? Initials, string? DisplayName, string? BarNumber, bool Reviewer, DateOnly StartedOn, string? Login, string? Notes,
+    JsonObject? Custom, PeriodInput? Period)
+{
+    public ProfessionalData ToData() => new(Initials ?? "", DisplayName, BarNumber, Reviewer, StartedOn, Login, Notes, Custom);
+}
+
+/// <summary>A status change: the reason, the end date (Deactivate) and the version read, which is checked when sent.</summary>
+internal sealed record StatusRequest(string? Reason, DateOnly? On, int? Version = null);
+
+internal sealed record CategoryRequest(int? Version, string? Code, string? Name, bool? Active)
+{
+    public CategoryData ToData() => new(Code ?? "", Name ?? "", Active ?? true);
+}
+
+internal sealed record CategoryResponse(Guid Id, int Version, string Code, string Name, bool Active, string? LegacyId)
+{
+    public static CategoryResponse From(Category c) => new(c.Id, c.Version, c.Code, c.Name, c.Active, c.LegacyId);
+}

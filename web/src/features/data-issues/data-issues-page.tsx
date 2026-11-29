@@ -63,7 +63,8 @@ export function DataIssuesPage() {
     setParams(
       Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
     );
-  const entityLabel = (e: string) => ({ person: m.person, client: m.client, matter: m.matter })[e] ?? e;
+  const entityLabel = (e: string) =>
+    ({ person: m.person, client: m.client, matter: m.matter, professional: m.professional })[e] ?? e;
   const statusLabel = (s: string) => ({ Open: m.open, Resolved: m.resolved, Accepted: m.accepted })[s] ?? s;
   // One chip per wording (the "truncated-*" codes share one), so the counts read as types of problem.
   const types =
@@ -159,7 +160,7 @@ export function DataIssuesPage() {
           {
             key: "entity",
             label: m.entity,
-            options: ["person", "client", "matter"].map((e) => ({ value: e, label: entityLabel(e) })),
+            options: ["person", "client", "matter", "professional"].map((e) => ({ value: e, label: entityLabel(e) })),
           },
         ]}
       />

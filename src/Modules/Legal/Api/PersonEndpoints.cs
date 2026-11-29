@@ -1,0 +1,49 @@
+using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace LegalDesk.Modules.Legal.Api;
+
+/// <summary>
+/// A Person on its own (ADR-0033): created first when another module's role needs a new Person (a Professional), and its name,
+/// tax ID and e-mail edited from that role's screen. Tenant Admins only, as for Professionals: renaming a Person or changing
+/// its CPF changes every role it has. A Client's Person is edited on the Client screen.
+/// </summary>
+internal static class PersonEndpoints
+{
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var persons = endpoints.MapGroup("/api/persons").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Persons");
+
+        persons.MapPost("/", async (PersonData request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(await service.CreateAsync(request, ClientEndpoints.ActorOf(http), ct), localities, ct, created: true));
+
+        persons.MapGet("/{id:guid}", async (Guid id, PersonService service, ILocalities localities, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } person
+                ? Results.Ok(PersonResponse.From(person, await AddressRules.MunicipalitiesOfAsync(localities, person.Addresses, ct)))
+                : Results.NotFound());
+
+        persons.MapPut("/{id:guid}/identity", async (Guid id, IdentityEdit request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(await service.UpdateIdentityAsync(id, request, ClientEndpoints.ActorOf(http), ct), localities, ct));
+    }
+
+    private static async Task<IResult> ToHttpAsync(Outcome<Person> outcome, ILocalities localities, CancellationToken ct, bool created = false)
+    {
+        if (outcome is { Value: { } person })
+        {
+            var response = PersonResponse.From(person, await AddressRules.MunicipalitiesOfAsync(localities, person.Addresses, ct));
+            return created ? Results.Created($"/api/persons/{person.Id}", response) : Results.Ok(response);
+        }
+
+        return outcome switch
+        {
+            { NotFound: true } => Results.NotFound(),
+            { Stale: true } => Results.Conflict(new { message = "This Person changed since you loaded it. Reload it and try again." }),
+            _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+        };
+    }
+}

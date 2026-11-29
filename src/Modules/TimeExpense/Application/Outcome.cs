@@ -1,0 +1,57 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Platform.Configuration.Contracts;
+
+namespace LegalDesk.Modules.TimeExpense.Application;
+
+/// <summary>A problem with what the User sent, located by field path (<c>initials</c>, <c>period.categoryId</c>).</summary>
+public sealed record FieldProblem(string Path, string Code, string Message);
+
+/// <summary>The result of a command: a value, problems (422), not found (404) or a stale version (409).</summary>
+public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, bool NotFound = false, bool Stale = false)
+{
+    public static Outcome<T> Ok(T value) => new(value, []);
+    public static Outcome<T> Invalid(IReadOnlyList<FieldProblem> problems) => new(default, problems);
+    public static Outcome<T> Invalid(string path, string code, string message) => new(default, [new(path, code, message)]);
+    public static Outcome<T> Missing() => new(default, [], NotFound: true);
+    public static Outcome<T> Conflict() => new(default, [], Stale: true);
+}
+
+/// <summary>Who is acting: the signed-in User.</summary>
+public sealed record Actor(string Login, IReadOnlyList<string> Roles)
+{
+    public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
+}
+
+/// <summary>Now and today in the Tenant's time zone (Brasília until it becomes a Tenant Setting).</summary>
+public sealed class TimeExpenseClock(TimeProvider time)
+{
+    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    public DateTimeOffset Now => time.GetUtcNow();
+
+    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone).DateTime);
+}
+
+/// <summary>JSON values (Custom Fields) as the plain values Conditions and validators expect.</summary>
+internal static class JsonPlain
+{
+    public static Dictionary<string, object?> ToDictionary(JsonObject? json) =>
+        json is null ? [] : json.ToDictionary(p => p.Key, p => ToPlain(p.Value));
+
+    private static object? ToPlain(JsonNode? node) => node switch
+    {
+        null => null,
+        JsonObject o => ToDictionary(o),
+        JsonArray a => a.Select(ToPlain).ToList(),
+        JsonValue v => v.GetValueKind() switch
+        {
+            JsonValueKind.String => v.GetValue<string>(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Number => v.GetValue<double>(),
+            _ => null,
+        },
+        _ => null,
+    };
+}

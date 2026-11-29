@@ -1,0 +1,42 @@
+{
+  "feature": "professionals",
+  "route": "/professionals",
+  "steps": [
+    {
+      "target": "[data-tour='nav-professionals']",
+      "title": { "pt-BR": "Profissionais", "en": "Timekeepers", "es": "Profesionales" },
+      "body": {
+        "pt-BR": "Aqui ficam as pessoas do escritório cujas horas são lançadas.",
+        "en": "This is where the people in your firm whose time is recorded live.",
+        "es": "Aquí están las personas del estudio cuyas horas se registran."
+      }
+    },
+    {
+      "target": "[data-tour='professional-search']",
+      "title": { "pt-BR": "Buscar", "en": "Search", "es": "Buscar" },
+      "body": {
+        "pt-BR": "Busque por nome, sigla, OAB, usuário ou CPF e filtre por categoria ou sócio.",
+        "en": "Search by name, initials, bar number, user name or CPF, and filter by classification or partner.",
+        "es": "Busque por nombre, sigla, matrícula, usuario o CPF y filtre por categoría o socio."
+      }
+    },
+    {
+      "target": "[data-tour='new-professional']",
+      "title": { "pt-BR": "Novo profissional", "en": "New timekeeper", "es": "Nuevo profesional" },
+      "body": {
+        "pt-BR": "Escolha a pessoa, informe a sigla e a categoria. Somente administradores cadastram profissionais.",
+        "en": "Choose the person, then enter initials and classification. Only administrators add timekeepers.",
+        "es": "Elija la persona e ingrese sigla y categoría. Solo los administradores registran profesionales."
+      }
+    },
+    {
+      "target": "[data-tour='nav-categories']",
+      "title": { "pt-BR": "Categorias", "en": "Classifications", "es": "Categorías" },
+      "body": {
+        "pt-BR": "Os administradores mantêm as categorias em Administração. Cadastre-as antes dos profissionais.",
+        "en": "Administrators keep classifications under Administration. Add them before timekeepers.",
+        "es": "Los administradores mantienen las categorías en Administración. Regístrelas antes de los profesionales."
+      }
+    }
+  ]
+}
