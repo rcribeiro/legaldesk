@@ -509,3 +509,4 @@ Canonical terms are defined in `GLOSSARY.md`, with terms to avoid:
 - 0022 MCP server in the MVP
 
 **Internal sources:** surveys of `C:\ProjetosTotvsDGF` and `C:\ProjetosLegaldesk` (2026-11-27), including the Legal-module study, and the juriTIs DS Core design system in Figma.
+
