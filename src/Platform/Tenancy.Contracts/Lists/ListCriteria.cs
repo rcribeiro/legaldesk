@@ -146,7 +146,7 @@ public sealed class ListCriteria<T>
             matches = op == "eq"
                 ? Expression.Equal(upper, Parameter(typed))
                 : Expression.Call(Like, Expression.Property(null, typeof(EF), nameof(EF.Functions)), upper,
-                    Parameter(op == "startsWith" ? $"{Escape(typed)}%" : $"%{Escape(typed)}%"), Expression.Constant("\\"));
+                    Parameter(op == "startsWith" ? $"{Escape(typed)}%" : $"%{Escape(typed)}%"), Expression.Constant(EscapeCharacter));
             matches = Expression.AndAlso(Expression.Not(isNull), matches);
         }
 
@@ -202,7 +202,10 @@ public sealed class ListCriteria<T>
     private static Expression Coalesce(Expression text) =>
         Expression.Coalesce(text, Expression.Constant(""));
 
-    private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+    // "!" rather than a backslash: Oracle rejects the backslash literal the provider sends as ESCAPE (ORA-01425).
+    private const string EscapeCharacter = "!";
+
+    private static string Escape(string text) => text.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
 
     /// <summary>Text with the given comparer, everything else by its natural order; nulls first.</summary>
     private sealed class ValueComparer(IComparer<string> text) : IComparer<object?>
