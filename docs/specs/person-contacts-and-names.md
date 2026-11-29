@@ -1,0 +1,166 @@
+# Spec: Contact Points, Other Names and Invoice Contacts
+
+ADR-0035 decides the model, building on ADR-0024 (Persons and roles), ADR-0028 (merging) and ADR-0031 (foreign keys). The legacy research is `docs/legacy/person-roles-research.md`. The Person, Client and Matter fields this changes are in `docs/specs/clients-and-matters.md`; the migration is in `docs/specs/migration-clients-matters.md`. Wording is in `docs/terminology.md`.
+
+Field names are the API and Condition names (`person.emails[0].address`).
+
+## Contact Points (owned by the Person)
+
+Every kind is a list. When a list is not empty, exactly one entry is **main**. Each entry has an id (kept for life), an optional **label** (text ≤ 60, e.g. "Financeiro") and an **archived** flag. An archived entry is hidden from screens and pickers and is never deleted (ADR-0035 §3).
+
+| List | pt-BR | en | es | Fields | Rules |
+|---|---|---|---|---|---|
+| addresses | Endereços | Addresses | Direcciones | As today (`clients-and-matters.md`) + label | Removing one archives it |
+| emails | E-mails | Emails | Correos electrónicos | address (≤ 200) | Valid format; stored trimmed, compared ignoring case; unique within the Person among non-archived ones |
+| phones | Telefones | Phones | Teléfonos | number (≤ 30, as typed), kind (Mobile / Landline / Fax / Other), whatsApp (yes/no) | At least 8 digits; the digits are kept separately (`digits`) for search, duplicate checks and future integrations; unique within the Person by `digits` |
+| socialProfiles | Redes sociais | Social profiles | Redes sociales | network (LinkedIn / Instagram / Facebook / X / YouTube / TikTok / Website / Other), handle or URL (≤ 300), externalId (read-only, filled by integrations) | A URL of a known network sets its network automatically; unique within the Person by network and normalised handle |
+
+pt-BR labels follow LegalDesk 12: *Telefone*, *Celular* (Mobile), *Fax*, *E-mail*, *Rede social*.
+
+**Removing and archiving.** When a User removes a contact point that a role uses, the screen names the roles ("used by Client 1234 as its preferred e-mail") and asks for a replacement or confirms the fallback to the main one. Archived entries can be shown ("Mostrar arquivados") and restored.
+
+## Role choices
+
+A role stores references to its Person's contact points. A blank choice means "the Person's main one". The server refuses a contact point of another Person or an archived one (`contact-point-not-of-person`, `contact-point-archived`).
+
+| Role | Choices | Legacy |
+|---|---|---|
+| Client | mainAddress, preferredEmail, preferredPhone | `CAD_CLIENTE.ID_PESSOAENDERECO_PRINCIPAL` (and the phone and e-mail of that address) |
+| Professional | workEmail, workPhone | none in LegalDesk 12 (Person-level) |
+| Invoice Contact | email (required when the Person has one), deliveryAddress, phone | `CAD_CLIENTEPAGADOR.ID_PESSOAEND_CONTATO` |
+| Client Contact (later) | email, phone, address | `CAD_CONTATO` + its `CAD_PESSOAENDERECO` |
+| Party (later) | addressForService (endereço para citação), email, phone | none (Person-level, `DefaultEnvolvidoView.cs:216-220`) |
+| Vendor (later) | address, email, phone | `CAD_FORNECEDOR_ENDERECO` |
+
+`IPersonDirectory` (`Legal.Contracts`) gains a way to read a Person's contact points by id, so other modules show and validate their choices without reading Legal's tables. A cross-module foreign key to `person_email` / `person_phone` / `person_address` is allowed (ADR-0031, since they are never deleted).
+
+## Other Names
+
+| Field | pt-BR | en | es | Type | Rules |
+|---|---|---|---|---|---|
+| name | Nome | Name | Nombre | text ≤ 255 | Required; differs from the current name and from the Person's other Other Names, ignoring case and accents |
+| kind | Tipo | Type | Tipo | Former name / Also known as | pt-BR *Nome anterior* / *Também conhecido como*; es *Nombre anterior* / *También conocido como* |
+| until | Usado até | Used until | Usado hasta | date | Optional |
+| source | Origem | Source | Origen | Rename / Merge / Migration / Typed | Set by the platform |
+
+- Shown on the Person as "Outros nomes" under the name.
+- The Person search and the duplicate check on create also match Other Names, and the result says which one matched.
+- Editing and removing an Other Name is allowed. It is recorded in the Person's history, as everything else.
+
+## Renaming a Person (ADR-0035 §4)
+
+Changing `name` (or `tradeName`) asks: **"Correção do nome"** or **"Mudança de nome"**.
+
+- **Correction:** the name is replaced. Parties whose Name as Filed equals the old name, ignoring case and spaces, get the new one. No Other Name is added; the history keeps the old value.
+- **Change of name:** the old name becomes an Other Name (kind Former name, until = today, source Rename). The Parties keep their Names as Filed. The dialog lists them (Dossier, Name as Filed) with checkboxes, none ticked by default.
+
+Until the Parties slice exists, the dialog asks only the first half (correction or change), which decides whether an Other Name is added.
+
+## Name as Filed (Parties slice)
+
+- `party.nameAsFiled`: text ≤ 255, required. It is the Person's current name when the Party is added; the User may change it on the Party.
+- The Dossier shows it. The Person's page lists its Parties with their Names as Filed.
+- Search by party name matches the Names as Filed and the Persons' current and Other Names. This replaces LegalDesk 12's `JUR_ENVOLVIDO.NOMES`, which was rebuilt from the current name only.
+
+## Invoice Contacts (ADR-0035 §7)
+
+Decided (product owner, 2026-11-29): each Payor of a Matter has one or more Invoice Contacts, each a Person, using the e-mail and address chosen for that role.
+
+On each Payor of a Matter:
+
+| Field | pt-BR | en | es | Type | Required | Rules |
+|---|---|---|---|---|---|---|
+| person | Contato | Contact | Contacto | Person | yes | Any active Person, including the Payor itself; a Person appears once per Payor |
+| email | E-mail | Email | Correo electrónico | one of that Person's e-mails | when the Person has an e-mail | Blank means its main e-mail |
+| deliveryAddress | Endereço de entrega | Mailing address | Dirección de envío | one of that Person's addresses | no | Blank means invoices are not mailed |
+| phone | Telefone | Phone | Teléfono | one of that Person's phones | no | |
+| primary | Principal | Primary | Principal | yes/no | exactly one per Payor | The addressee (A/C) on the invoice; the others are copied |
+
+- The Payor's **billing address** stays an address of the Payor itself: it is what the tax documents use.
+- **Defaults.** A new Payor gets the Payor Person as its primary Invoice Contact. "Copiar pagadores de outro caso" on the Matter form copies Payors, shares and Invoice Contacts from another Matter of the same Client.
+- **Creating a contact on the spot.** The picker can create a Person with just a name and an e-mail. A Person that is only an Invoice Contact or a Client Contact needs no CPF.
+- **Changing jobs.** Replacing Maria with João on every Payor where she is the Invoice Contact is a bulk action on Maria's Person page ("Substituir como contato de faturamento"), listing the Matters first.
+
+## Merge (ADR-0028 §5, ADR-0035 §6)
+
+The merge screen shows, before confirming:
+
+- the identity values chosen field by field (as today);
+- **"Nomes que serão mantidos como outros nomes"**: every distinct name and trade name of the merged Persons, with an option to mark each as Former name instead of Also known as;
+- every contact point, flagged when it duplicates one of the kept Person;
+- every role that moves, per module (Clients, Payors, Invoice Contacts, Professionals, Parties…), with the Names as Filed of the Parties.
+
+On confirm, in one transaction:
+
+1. contact points and Other Names move to the kept Person with their ids;
+2. names become Other Names (source Merge);
+3. every `IPersonsMergedHandler` moves its role;
+4. duplicated contact points are listed afterwards as a notice on the kept Person, with "Arquivar duplicados". Roles that used an archived duplicate are re-pointed to the identical survivor in that action.
+
+### Definition of done for any new role of a Person
+
+A PR that adds an entity with a foreign key to `person` (directly or through an Invoice Contact-like child) must:
+
+1. implement `IPersonsMergedHandler`, moving the role and keeping any name it stores;
+2. test a merge where the role is on the merged Person;
+3. store contact-point choices as references (never copies) and handle archived ones;
+4. list the role on the merge screen (`MergeCandidate` roles);
+5. map the legacy role's Person and contact choice in its Pre-load step.
+
+`tests/Architecture.Tests` checks item 1.
+
+## Acceptance Examples
+
+1. **Two e-mails, two roles.** Ana has `ana@empresa.com.br` (main) and `ana.pessoal@email.com`. As a Client she uses the main one; as a Professional (former associate) she uses the personal one. Correcting the personal address on the Person changes the Professional's work e-mail, and the Client is unchanged.
+2. **Fallback.** A Client with no preferred e-mail shows and uses the Person's main e-mail. When a User archives the e-mail a Client prefers, the screen first names the Client and offers another; if the User confirms, the Client falls back to the main one with a notice.
+3. **Duplicate in the Person.** Adding `ANA@empresa.com.br` again to the same Person is refused (same address, ignoring case). Adding the phone "(11) 98765-4321" twice, typed differently, is refused (same digits).
+4. **Social Profile.** Pasting `https://www.linkedin.com/in/ana-exemplo` sets the network to LinkedIn. `@ana.exemplo` with network Instagram is accepted. The external ID is empty and can't be typed.
+5. **Change of name.** Maria Souza, a Party in Dossier A as "Maria Souza", is renamed "Maria Souza Lima" as a change of name. "Maria Souza" becomes a Former Name. Dossier A still shows "Maria Souza". Searching "Maria Souza" finds her and says it matched a Former Name.
+6. **Correction.** Renaming "Jose Silva" to "José Silva" as a correction updates every Party filed as "Jose Silva", and adds no Other Name.
+7. **Merge keeps names.** Persons P1 "Maria Souza" and P2 "Maria Souza Lima" (same CPF, a LegalDesk 12 fork) are merged, keeping P2. P2 gets Other Name "Maria Souza" (Also known as, source Merge). P1's Parties move to P2 and still read "Maria Souza". P1's e-mail moves to P2 with the same id, so the role that used it is unchanged.
+8. **Invoice Contact of another company.** The Payor is ACME Ltda. The primary Invoice Contact is Maria (a Person with no CPF) at `maria@contabil.com.br`, and ACME itself is copied at its main e-mail. The Payor's billing address is still ACME's own. Choosing an e-mail of ACME as Maria's e-mail is refused (`contact-point-not-of-person`).
+9. **Exactly one primary.** A Payor with two Invoice Contacts, both primary or neither, is refused.
+10. **Contact changes jobs.** Replacing Maria with João from Maria's page updates the 12 Payors listed, and the history of each Matter shows who did it and when.
+
+## Implementation plan (PR-sized slices)
+
+Each slice ships its PostgreSQL and Oracle migrations, tests on both providers, its UI text in three languages and its Feature Guide update. Slices 1 to 7 are in Legal (and Time & Expense for slice 3); slices 8 to 10 come with their modules.
+
+1. **Contact points on the Person.**
+   - Tables `person_email`, `person_phone`, `person_social_profile`, with id, person_id, main, label, archived_at and legacy_id; `person_address` gains label and archived_at.
+   - A data migration copies `person.email` / `person.phone` into main entries.
+   - `Person.Update` archives instead of deleting.
+   - API: `PersonData` gains the lists, while `email` / `phone` stay as the main values for compatibility. `PersonSummary.Email` = main e-mail.
+   - Person form: the lists and the archive/restore flow.
+   - Tests: Acceptance Examples 1 (Person half), 3 and 4.
+2. **Pre-load of contact points.** Map `CAD_PESSOA.EMAIL`, `TELEFONE`, `REDE_SOCIAL` and `CAD_PESSOAENDERECO.TELEFONE`, `CELULAR`, `FAX`, `EMAIL` (`migration-clients-matters.md`), with de-duplication and Data Issues `invalid-email` / `invalid-phone`; update `MappedColumns` and the synthetic legacy data.
+3. **Role choices.**
+   - Client: main address, preferred e-mail and phone, with pickers and fallback. The Pre-load fills them from `ID_PESSOAENDERECO_PRINCIPAL`.
+   - Professional: work e-mail and phone. Cross-module foreign keys, raw SQL in Time & Expense.
+   - The `IPersonDirectory` contact read; refusing other Persons' and archived contact points.
+   - Tests: Acceptance Examples 1 and 2.
+4. **Other Names and renaming.** Table `person_other_name`; the correction / change-of-name dialog (its first half); search and duplicate check by Other Names. Acceptance Example 5, without the Party part.
+5. **Merge keeps names and contact points.**
+   - Merged names become Other Names; contact points move with their ids (SQL, like addresses today).
+   - The merge screen sections; the duplicates notice and "Arquivar duplicados".
+   - The Architecture test for `IPersonsMergedHandler`.
+   - Acceptance Example 7, without the Party part.
+6. **Invoice Contacts.**
+   - Table `matter_payor_contact`, with the payor, contact `person_id`, email / address / phone ids and primary.
+   - The tax ID becomes optional for Persons that are only contacts.
+   - Payor UI, "Copiar pagadores de outro caso", "Substituir como contato de faturamento"; merge handling.
+   - Tests: Acceptance Examples 8 to 10.
+7. **Pre-load of Invoice Contacts.**
+   - SISJURI v11 stand-in contact Persons become an Invoice Contact Person, or the Payor itself.
+   - LegalDesk 12 payor contacts at another real Person: that Person is migrated as an Invoice Contact.
+   - The `payor-contact-address-of-other-person` Data Issue is retired.
+   - `migration-clients-matters.md`, "Invoice Contacts".
+8. **Client Contacts** (`CAD_CONTATO`, `CAD_CLIENTE_CONTATO`, `SSJR.CAD_CLIENTE_CONTATO`): their own Spec and Mapping Spec first, then the role with its contact choices and merge handler.
+9. **Parties with Name as Filed** (legal-work module):
+   - the Party role with `nameAsFiled` and the second half of the rename dialog;
+   - the Pre-load from `JUR_ENVOLVIDO`, where the name as filed is the `CAD_PESSOA.NOME` of the linked Person and fork Persons arrive as `possible-duplicate`;
+   - the merge handler;
+   - Acceptance Examples 5 to 7 in full.
+10. **Every later role** (Vendor, Judge, Preposto, Correspondent, Company, opportunity contacts, origination shares) follows the definition of done above.
+
+Slices 1, 4 and 6 can start in parallel. Slice 2 needs 1, slice 3 needs 1, slice 5 needs 1 and 4, and slice 7 needs 2 and 6.

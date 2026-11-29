@@ -1,5 +1,7 @@
 # Persons, Clients, Matters and Payors
 
+> **Amended by ADR-0035:** a Person's contacts are Contact Points that each role chooses from, a Person keeps Other Names, and a Payor's invoices go to Invoice Contacts.
+
 The golden module (Clients and Matters) uses this model. It keeps the legacy facts that the work depends on, documented in `docs/legacy/client-matter-mapping.md`, and drops what existed only to keep SISJURI v11 and LegalDesk 12 in sync.
 
 - **Person** is one real individual, company or foreign entity per Tenant. It holds the identity: name, trade name, kind, CPF/CNPJ (validated; unique per Tenant when present, enforced by the application on create and on change; migrated duplicates are allowed and merged by the customer, ADR-0028), state and municipal registration, contacts and addresses.

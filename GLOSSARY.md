@@ -147,7 +147,7 @@ A person or company that a **Tenant** represents and bills (Cliente).
 _Avoid_: Customer
 
 **Person** (pt-BR: Pessoa):
-One real individual, company or foreign entity known to a **Tenant**, holding its identity (name, CPF/CNPJ, registrations, contacts, addresses). **Clients** and **Payors** are roles of a Person (ADR-0024).
+One real individual, company or foreign entity known to a **Tenant**, holding its identity (current name, CPF/CNPJ, registrations), its **Other Names** and its **Contact Points**. **Clients**, **Payors**, **Professionals**, **Invoice Contacts**, **Client Contacts** and **Parties** are roles of a Person; each role chooses which Contact Points it uses (ADR-0024, ADR-0035).
 _Avoid_: Party (that is a role in a **Dossier**), contact (also a role), entity, CAD_PESSOA
 
 **Municipality** (pt-BR: Município; es: Municipio):
@@ -155,8 +155,28 @@ A Brazilian municipality as IBGE identifies it, by its 7-digit IBGE code, used b
 _Avoid_: City (free text, used only for foreign addresses), cidade
 
 **Payor** (pt-BR: Pagador):
-A **Person** who pays a share of a **Matter**'s invoices, at a billing address; a Matter's Payors' shares add up to 100% (ADR-0024).
+A **Person** who pays a share of a **Matter**'s invoices, at a billing address of its own; a Matter's Payors' shares add up to 100%. Its invoices go to its **Invoice Contacts** (ADR-0024, ADR-0035).
 _Avoid_: Payer (in UI text; North American legal billing says payor), cliente pagador, somente pagador
+
+**Contact Point** (pt-BR: Meio de contato; es: Medio de contacto):
+A way to reach a **Person**: a postal address, an e-mail address, a phone number or a **Social Profile**. The Person owns it; each role of the Person chooses which ones it uses, and uses the Person's main one of each kind when it has not chosen. Removing one archives it, never deletes it (ADR-0035).
+_Avoid_: Contato (that is a **Client Contact** or **Invoice Contact**, a Person), contact info, endereço (only one kind of Contact Point), CAD_PESSOAENDERECO
+
+**Social Profile** (pt-BR: Rede social; es: Red social):
+A **Contact Point** that is a **Person**'s profile on a social network or website, such as LinkedIn or Instagram, kept as typed with an external ID that future integrations fill (ADR-0035).
+_Avoid_: Social media (the networks, not one profile), rede social (in code), REDE_SOCIAL
+
+**Other Name** (pt-BR: Outro nome; es: Otro nombre):
+A name a **Person** had or is also known by, kept beside its current name: a *former name* (before a marriage or a corporate rename) or an *also known as* (from a merge or typed by a **User**). **Persons** are found by their Other Names too (ADR-0035).
+_Avoid_: Alias (in UI text), apelido (that is a **Professional**'s short name), nome social (a distinct legal concept, not modelled), name history
+
+**Invoice Contact** (pt-BR: Contato de faturamento; es: Contacto de facturación; English UI: Billing contact):
+A **Person** who receives a **Payor**'s invoices for a **Matter**, at the e-mail and optional delivery address of their own that are chosen for it. The Payor itself or someone else, such as an employee of the Payor's accounting firm; exactly one is primary, the addressee (A/C) of the invoice (ADR-0035).
+_Avoid_: Payor (the Payor owes; the Invoice Contact receives), A/C (only its printed form), contato do pagador, billing address (the Payor's own address)
+
+**Client Contact** (pt-BR: Contato; es: Contacto):
+A **Person** the **Tenant** deals with at a **Client**, such as its general counsel, as a role with its own chosen **Contact Points** (LegalDesk 12 `CAD_CONTATO`; ADR-0035).
+_Avoid_: Contact (unqualified, in code), Contact Point (a way to reach someone, not someone)
 
 **User**:
 A person who signs in to the platform on behalf of a **Tenant**, typically a lawyer or staff member.
@@ -219,6 +239,14 @@ _Avoid_: Área, natureza (these are attributes of a Dossier), template
 **Lawsuit** (pt-BR: Processo):
 A **Dossier** whose type is a judicial or administrative proceeding.
 _Avoid_: Case, action, ação (an ação is one attribute of a Lawsuit)
+
+**Party** (pt-BR: Envolvido; es: Parte):
+A **Person**'s role in a **Dossier**, such as plaintiff, defendant or third party, with its own **Name as Filed** (ADR-0035).
+_Avoid_: Envolvido (in code and English text), litigant, Person (the Party is a role of one), JUR_ENVOLVIDO
+
+**Name as Filed** (pt-BR: Nome no processo; es: Nombre en el expediente):
+The name under which a **Party** appears in that **Dossier**, such as a maiden name in an older **Lawsuit**. It is the **Person**'s current name when the Party is added, and later renames of the Person don't change it unless a **User** says so (ADR-0035).
+_Avoid_: Alias, nome social, party name (unqualified), NOMES (LegalDesk 12's search column, rebuilt from the current name)
 
 **Instance** (pt-BR: Desdobramento):
 An appeal, incident or higher-court stage that belongs to a **Lawsuit** and has its own court, parties and decision.

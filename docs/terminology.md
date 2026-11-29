@@ -69,6 +69,11 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Professional | Profissional (CAD «Profissional»; SISJURI v11 «Advogado») | Profesional | **en UI: Timekeeper.** North American billing systems and the LEDES e-billing standard call everyone whose time is recorded a *timekeeper* (LEDES `TIMEKEEPER_ID`, `TIMEKEEPER_CLASSIFICATION`; Elite 3E sets up timekeepers before clients and matters). The glossary term stays *Professional* in code and docs. Not *lawyer*: paralegals and interns are Professionals too. |
 | Category | Categoria (CAD «Categoria»; SISJURI v11 «Categoria do advogado») | Categoría | **en UI: Classification**, after LEDES's timekeeper classification (PT partner, AS associate, PL paralegal…). Tenants name their own Categories; nothing maps them to LEDES codes yet. |
 | Professional Period | — Período do profissional (LD12 keeps it as «Histórico» by month) | Período del profesional | en UI: "Effective from" (month) on the editor, "History" for the list of periods. |
+| Contact Point | — Meio de contato | Medio de contacto | ADR-0035. Users rarely see the umbrella word: screens say *Endereços*, *E-mails*, *Telefones*, *Redes sociais*. LD12 kept them on the address row (*Telefone*, *Celular*, *Fax*, *E-mail*). |
+| Social Profile | Rede social (LD12 party screen and CAD_PESSOA.REDE_SOCIAL) | Red social | en UI: "Social profile"; networks keep their brand names (LinkedIn, Instagram, X). |
+| Other Name | — Outro nome (kinds *Nome anterior* / *Também conhecido como*) | Otro nombre (*Nombre anterior* / *También conocido como*) | en UI: "Other names" (*Former name* / *Also known as*, a.k.a.). Never *nome social*, a distinct legal concept in Brazil. |
+| Invoice Contact | Contato (LD12 Pagador wizard, "Contato existente", `DefaultClientePagadorView.cs:63`) → **Contato de faturamento** | Contacto de facturación | **en UI: Billing contact**, the usual North American term. The printed form is *A/C* (pt-BR), *Attn:* (en), *At.:* (es). |
+| Client Contact | Contato (CAD «Contatos» on the Client) | Contacto | en UI: "Contact" on the Client screen. |
 | Tenant Setting | Preferência (CAD "Preferência do sistema") | Preferencia / configuración | pt-BR UI can keep **Preferência**, which LD12 users know. The glossary avoids the word only in code. |
 | Custom Field | Campo customizado (seen once in the repo) / Campo adicional | Campo personalizado | es: *personalizado* is the standard. Avoid *customizado* in es. |
 | Custom Record | Tabela customizada (RUL, REG) | Registro personalizado / tabla personalizada | |
@@ -263,6 +268,7 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Party | Envolvido | Parte / interviniente | |
 | Plaintiff / defendant side | Polo ativo / Polo passivo | Parte actora / demandada | |
 | Opposing party | Parte contrária | Contraparte | |
+| Name as filed | — Nome no processo | Nombre en el expediente | ADR-0035. en: "Name as filed" ("as named in the complaint"). The name a Party has in that Dossier, e.g. a maiden name. |
 | Docket entry | Andamento | Movimiento procesal / actuación | Argentina "movimientos" (SHAP); Colombia "actuación". |
 | Court number | Número do processo (CNJ) | Número de proceso / de expediente | en: "Docket number" (avoids *case*). |
 | Court / judicial district | Vara / Comarca / Foro | Juzgado / circunscripción o distrito judicial | |

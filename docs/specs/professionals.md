@@ -6,6 +6,8 @@ Field names are the API and Condition names (`professional.partner`). Custom Fie
 
 **Who may do what:** any signed-in User reads Professionals and Categories, since pickers need them. Only a **Tenant Admin** creates or changes them, because a Professional's sign-in decides whose time a User records. The same goes for the Person endpoints the Professional screen uses (`POST /api/persons`, `GET /api/persons/{id}`, `PUT /api/persons/{id}/identity`).
 
+**Contacts (ADR-0035):** the work e-mail and phone are the Professional's choice among its Person's contact points (`docs/specs/person-contacts-and-names.md`, slice 3); blank means the Person's main ones. A former associate who is now a Client contact keeps a personal e-mail for one role and a corporate one for the other.
+
 **Privacy (LGPD):** a Person's **CPF** is returned, and searchable by its first digits, only for Tenant Admins, and on `/me` for one's own record. Other Users see the name and the work e-mail. A CPF prefix search open to everyone would reveal whose CPF starts with what.
 
 ## Category
