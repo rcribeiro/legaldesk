@@ -28,6 +28,7 @@ public static class ConfigurationModule
         services.AddSingleton<ILayoutRules, LayoutRules>();
         services.AddScoped<IRecordValidator, RecordValidator>();
         services.AddScoped<IConfigurationReader>(sp => sp.GetRequiredService<ConfigurationService>());
+        services.AddScoped<ITenantSettings>(sp => sp.GetRequiredService<ConfigurationService>());
         return services;
     }
 

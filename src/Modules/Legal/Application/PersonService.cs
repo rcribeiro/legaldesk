@@ -218,3 +218,36 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         return result;
     }
 }
+
+/// <summary>Legal's <see cref="IClientDirectory"/>: Clients for other modules, read-only (ADR-0031 §4).</summary>
+internal sealed class ClientDirectory(LegalDbContext db) : IClientDirectory
+{
+    public async Task<IReadOnlyDictionary<Guid, ClientSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, ClientSummary>();
+        foreach (var chunk in ids.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            foreach (var c in await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.Id)).Select(c => new { c.Id, c.Code, c.Person.Name }).ToListAsync(ct))
+            {
+                result[c.Id] = new ClientSummary(c.Id, c.Code, c.Name);
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken ct)
+    {
+        var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var chunk in legacyIds.Distinct(StringComparer.Ordinal).Chunk(500))
+        {
+            foreach (var c in await db.Clients.AsNoTracking().Where(c => c.LegacySource == legacySource && chunk.Contains(c.LegacyId!))
+                .Select(c => new { c.LegacyId, c.Id }).ToListAsync(ct))
+            {
+                result[c.LegacyId!] = c.Id;
+            }
+        }
+
+        return result;
+    }
+}

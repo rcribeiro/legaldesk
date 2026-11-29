@@ -21,7 +21,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var category = modelBuilder.Entity<Category>();
-        category.ToTable(this.PortableTable("category"));
+        category.ToTable(this.PortableTable("category"), t => t.HasRange(this, "daily_limit_minutes", 1m, TimeEntryRules.MinutesPerDay));
         category.Property(c => c.Id).ValueGeneratedNever();
         category.Property(c => c.Code).HasMaxLength(Category.CodeMaxLength);
         category.HasIndex(c => c.Code).IsUnique();

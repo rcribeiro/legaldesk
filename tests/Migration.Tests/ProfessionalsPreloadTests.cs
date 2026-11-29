@@ -2,6 +2,7 @@ using LegalDesk.Host.Migration;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Infrastructure;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy;
@@ -52,6 +53,18 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.LegacyId!, ct);
         Assert.Equal(["ADV", "EST", "SOC"], categories.Values.Select(c => c.Code).Order(StringComparer.Ordinal));
         Assert.False(categories["cat-est"].Active);
+        // LIMITE_HORAS 6 is a Daily Hour Limit of 360 minutes; null is no limit (ADR-0035).
+        Assert.Equal([null, 360, null], categories.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Value.DailyLimitMinutes));
+
+        // Tenant Settings from the LegalDesk 12 preferences (ADR-0035), published once however often the Pre-load runs.
+        var legal = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
+        var settings = await tenant.ServiceProvider.GetRequiredService<ITenantSettings>().GetAsync(ct);
+        Assert.Equal(6, settings.Integer("timeExpense.billingIncrementMinutes"));
+        Assert.Equal((await legal.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-acme-01", ct)).Id, settings.Id("timeExpense.complementaryTimeClientId"));
+        Assert.Equal((await legal.Matters.AsNoTracking().SingleAsync(m => m.LegacyId == "m-4", ct)).Id, settings.Id("timeExpense.vacationMatterId"));
+        Assert.Equal((3L, 1L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
+        Assert.Equal((3L, 0L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Empty(first.For("tenant-setting").Warnings);
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);
         Assert.All(professionals, p => Assert.Equal(periodIds[p.Key], p.Value.Periods.Select(x => x.Id))); // a rerun keeps the periods' ids

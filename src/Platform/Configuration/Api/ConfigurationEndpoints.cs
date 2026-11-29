@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LegalDesk.Platform.Configuration.Application;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
@@ -39,6 +40,27 @@ internal static class ConfigurationEndpoints
         admin.MapPost("/draft/publish", async (PublishRequest request, ConfigurationService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.PublishAsync(request.Revision, request.Comment, UserOf(http), ct)));
 
+        // Tenant Settings (ADR-0035): each change publishes a new version with only the settings changed.
+        admin.MapGet("/settings", async (ITenantSettings settings, ConfigurationValidator validator, CancellationToken ct) =>
+            TypedResults.Ok(SettingsResponse.From(await settings.GetAsync(ct), validator)));
+
+        admin.MapPut("/settings", async (ChangeSettingsRequest request, ITenantSettings settings, ConfigurationValidator validator, HttpContext http, CancellationToken ct) =>
+        {
+            if (request.BasedOn is not { } basedOn)
+            {
+                return Results.UnprocessableEntity(new InvalidConfigurationResponse("Send the version read, so a newer change isn't overwritten unseen.",
+                    [new ConfigurationProblem("basedOn", "required", "The version read is required.")]));
+            }
+
+            var result = await settings.ChangeAsync(basedOn, request.Values ?? new Dictionary<string, JsonElement>(), UserOf(http), request.Comment, ct);
+            return result switch
+            {
+                { ConflictMessage: { } conflict } => Results.Conflict(new ProblemMessage(conflict)),
+                { Version: null } => Results.UnprocessableEntity(new InvalidConfigurationResponse("Some settings need attention.", result.Problems)),
+                _ => Results.Ok(SettingsResponse.From(await settings.GetAsync(ct), validator)),
+            };
+        });
+
         admin.MapGet("/versions", async (ConfigurationService service, CancellationToken ct) => TypedResults.Ok(await service.HistoryAsync(ct)));
 
         admin.MapGet("/versions/{number:int}", async Task<Results<Ok<ConfigurationDocument>, NotFound>> (int number, ConfigurationService service, CancellationToken ct) =>
@@ -67,5 +89,17 @@ internal sealed record RollbackRequest(string? Comment);
 internal sealed record PublishedResponse(int Version);
 
 internal sealed record ProblemMessage(string Message);
+
+/// <summary>A change of Tenant Settings: <see cref="BasedOn"/> is the version read; a null value sets a setting back to its default.</summary>
+internal sealed record ChangeSettingsRequest(int? BasedOn, Dictionary<string, JsonElement>? Values, string? Comment);
+
+internal sealed record SettingsResponse(int Version, IReadOnlyDictionary<string, JsonElement> Values, IReadOnlyList<SettingDefinitionResponse> Definitions)
+{
+    public static SettingsResponse From(TenantSettingValues values, ConfigurationValidator validator) => new(values.Version, values.All,
+        validator.Settings.Values.OrderBy(d => d.Key, StringComparer.Ordinal)
+            .Select(d => new SettingDefinitionResponse(d.Key, d.Type, TenantSettingValues.ToJson(d.Default), d.Min, d.Max)).ToList());
+}
+
+internal sealed record SettingDefinitionResponse(string Key, TenantSettingType Type, JsonElement Default, long? Min, long? Max);
 
 internal sealed record InvalidConfigurationResponse(string Message, IReadOnlyList<ConfigurationProblem> Problems);

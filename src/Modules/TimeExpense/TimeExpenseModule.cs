@@ -29,11 +29,13 @@ public static class TimeExpenseModule
         services.AddScoped<CategoryService>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
+        services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
+        services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         return services;
     }
 

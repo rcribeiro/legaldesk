@@ -115,6 +115,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("CREATED_BY");
 
+                    b.Property<int?>("DailyLimitMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("DAILY_LIMIT_MINUTES");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("NVARCHAR2(100)")
@@ -158,7 +162,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_CATEGORY_LEGACY_SOURCE_LEGACY_ID")
                         .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
-                    b.ToTable("CATEGORY", (string)null);
+                    b.ToTable("CATEGORY", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CATEGORY_DAILY_LIMIT_MINUTES", "DAILY_LIMIT_MINUTES BETWEEN 1 AND 1440");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>

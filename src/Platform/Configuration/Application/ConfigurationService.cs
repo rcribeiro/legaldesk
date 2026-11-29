@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Domain;
 using LegalDesk.Platform.Configuration.Infrastructure;
@@ -7,13 +8,13 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace LegalDesk.Platform.Configuration.Application;
 
-/// <summary>Draft, publish, history and rollback of the current Tenant's configuration (ADR-0019).</summary>
+/// <summary>Draft, publish, history and rollback of the current Tenant's configuration (ADR-0019), and its Tenant Settings (ADR-0035).</summary>
 internal sealed class ConfigurationService(
     ConfigurationDbContext db,
     ConfigurationValidator validator,
     ITenantContext tenant,
     IMemoryCache cache,
-    TimeProvider clock) : IConfigurationReader
+    TimeProvider clock) : IConfigurationReader, ITenantSettings
 {
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
 
@@ -81,7 +82,7 @@ internal sealed class ConfigurationService(
             return PublishResult.Conflict($"Version {current?.Number} was published after this draft was started from version {draft.BasedOn}. Discard the draft or copy your changes into a new one.");
         }
 
-        var problems = validator.Validate(draft.Document);
+        var problems = await validator.ValidateForPublishAsync(draft.Document, cancellationToken);
         if (problems.Count > 0)
         {
             return PublishResult.Invalid(problems);
@@ -104,7 +105,7 @@ internal sealed class ConfigurationService(
         }
 
         // Entities and their fields may have changed since: the old version must still be valid.
-        var problems = validator.Validate(target.Document);
+        var problems = await validator.ValidateForPublishAsync(target.Document, cancellationToken);
         if (problems.Count > 0)
         {
             return PublishResult.Invalid(problems);
@@ -119,6 +120,67 @@ internal sealed class ConfigurationService(
         db.Versions.Add(copy); // inserted already published, so it never collides with an existing draft
         await SaveAndForgetCacheAsync(cancellationToken);
         return PublishResult.Published(next);
+    }
+
+    public async Task<TenantSettingValues> GetAsync(CancellationToken cancellationToken)
+    {
+        var published = await GetPublishedAsync(cancellationToken);
+        return validator.SettingsOf(published.Version, published.Document);
+    }
+
+    public async Task<TenantSettingsChange> ChangeAsync(
+        int? basedOn, IReadOnlyDictionary<string, JsonElement> values, string user, string? comment, CancellationToken cancellationToken)
+    {
+        var current = await Published().FirstOrDefaultAsync(cancellationToken);
+        var number = current?.Number ?? 0;
+        if (basedOn is { } b && b != number)
+        {
+            return TenantSettingsChange.Conflict($"Version {number} was published after you loaded the settings (version {b}). Reload them and try again.");
+        }
+
+        var document = current?.Document ?? ConfigurationDocument.Empty;
+        var settings = new Dictionary<string, JsonElement>(document.Settings ?? new Dictionary<string, JsonElement>(), StringComparer.Ordinal);
+        foreach (var (key, value) in values)
+        {
+            if (value.ValueKind == JsonValueKind.Null)
+            {
+                settings.Remove(key); // back to the default
+            }
+            else
+            {
+                settings[key] = value.Clone();
+            }
+        }
+
+        var changed = document with { Settings = settings };
+        if (JsonSerializer.Serialize(changed.Settings, ConfigurationDbContext.Json) == JsonSerializer.Serialize(document.Settings ?? new Dictionary<string, JsonElement>(), ConfigurationDbContext.Json))
+        {
+            return TenantSettingsChange.Published(number, changed: false);
+        }
+
+        // Only the settings are new; the rest was valid when it was published, but entities may have changed since.
+        var problems = await validator.ValidateForPublishAsync(changed, cancellationToken);
+        if (problems.Count > 0)
+        {
+            return TenantSettingsChange.Invalid(problems);
+        }
+
+        var next = await NextNumberAsync(cancellationToken);
+        var now = clock.GetUtcNow();
+        var version = ConfigurationVersion.NewDraft(changed, number, user, now);
+        current?.Supersede();
+        version.Publish(next, user, now, comment ?? "Tenant Settings changed");
+        db.Versions.Add(version); // inserted already published, like a rollback: any draft is left as it is
+        try
+        {
+            await SaveAndForgetCacheAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            return TenantSettingsChange.Conflict("Another version was published at the same time. Reload the settings and try again.");
+        }
+
+        return TenantSettingsChange.Published(next, changed: true);
     }
 
     public async Task<IReadOnlyList<VersionSummary>> HistoryAsync(CancellationToken cancellationToken) =>

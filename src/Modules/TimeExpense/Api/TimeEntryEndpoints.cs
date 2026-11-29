@@ -1,5 +1,6 @@
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
@@ -32,8 +33,12 @@ internal static class TimeEntryEndpoints
                     ListCsv.FileName("lancamentos", clock.Today), ct)
                 : ListResults.Problems(problems));
 
-        // How durations are entered and stored (ADR-0034): the billing increment and the display format, until Tenant Settings exist.
-        entries.MapGet("/settings", () => Results.Ok(new TimeEntrySettings(TimeEntryRules.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay)));
+        // What the screen needs to enter durations and days (ADR-0034, ADR-0035), from the Tenant Settings; any User reads it.
+        entries.MapGet("/settings", async (ITenantSettings settings, CancellationToken ct) =>
+        {
+            var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
+            return Results.Ok(new TimeEntrySettings(policy.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay, policy.ComplementaryTimeClientId, policy.VacationMatterId));
+        });
 
         entries.MapGet("/{id:guid}", async (Guid id, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorOfAsync(http), ct) is { } entry ? Results.Ok(entry) : Results.NotFound());
@@ -103,8 +108,11 @@ internal sealed record TimeEntryRequest(
 
 internal sealed record DuplicateRequest(DateOnly? WorkedOn);
 
-/// <summary>Duration entry settings: the billing increment in minutes, the display format (HM, UT or HF) and the daily maximum.</summary>
-internal sealed record TimeEntrySettings(int IncrementMinutes, string Display, int MaxMinutesPerDay);
+/// <summary>
+/// Duration entry settings: the Billing Increment in minutes, the display format (HM), the daily maximum, and the Complementary
+/// Time Client (whose Matters accept future days) and its Vacation Matter.
+/// </summary>
+internal sealed record TimeEntrySettings(int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId);
 
 internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active)
 {
