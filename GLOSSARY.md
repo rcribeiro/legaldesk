@@ -119,8 +119,16 @@ A choice a **User** makes about their own screens, such as which **Guided Tours*
 _Avoid_: Setting (that is **Tenant** configuration), profile (that is a **Profile**)
 
 **Help Assistant**:
-The in-app AI assistant that answers a **User**'s questions with links to **Features** and their **Guided Tours**, and hands off to human support when it cannot.
+The in-app AI assistant that answers a **User**'s questions with links to **Features** and their **Guided Tours**, and hands off to human support when it cannot. At level 1 it answers only from **Feature Guides** and the **Help Reference**, never from Tenant data or developer documents (ADR-0046).
 _Avoid_: Chatbot, copilot, bot
+
+**Help Reference**:
+The user documentation that belongs to no single **Feature**, in pt-BR, en and es: the glossary in user words and **Rule Notes**. Shipped with each release and checked by CI like a **Feature Guide** (ADR-0046).
+_Avoid_: Knowledge base, FAQ, Regulation Reference (that is the **Domain Expert**'s developer source)
+
+**Rule Note**:
+A short **Help Reference** topic explaining, in user words, a legal or tax rule the platform applies, citing the law and stating the date its rules are as of. The **Domain Expert** approves it.
+_Avoid_: Legislation page, tax table, legal advice
 
 **Setup Checklist**:
 The list of steps a new **Tenant** completes to start operating, such as company data, NFS-e certificate, bank accounts, data import and inviting **Users**.

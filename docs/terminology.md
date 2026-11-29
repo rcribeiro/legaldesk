@@ -50,6 +50,8 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Guided Tour | — Tour guiado | Recorrido guiado | es: *tour guiado* is also common in SaaS. |
 | Help Assistant | — Assistente de ajuda | Asistente de ayuda | In LD12, *Assistente* means the step-by-step form wizard (CAD, Terminologia). Always write the full *Assistente de ajuda*. |
 | Setup Checklist | — Lista de configuração inicial | Lista de configuración inicial | |
+| Help Reference | — Referência | Referencia | UI tab name in the help panel. In docs, write *Referência da ajuda* / *Referencia de la ayuda* when it could be confused with the developer-only Regulation Reference. |
+| Rule Note | — Nota de regra | Nota normativa | Always shown with its sources and "Regras vigentes em {data}" / "Rules as of {date}" / "Normas vigentes al {fecha}". |
 
 ### Operations
 
