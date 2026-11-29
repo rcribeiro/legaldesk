@@ -114,6 +114,10 @@ _Avoid_: Manual, help file, wiki page
 A short, skippable walkthrough shown to a **User** the first time they open a **Feature**, and replayable on demand.
 _Avoid_: Onboarding (that is the **Setup Checklist**), tutorial, walkthrough
 
+**User Preference**:
+A choice a **User** makes about their own screens, such as which **Guided Tours** they have seen or whether the menu is collapsed, kept on the server so it follows them across browsers. Never business data.
+_Avoid_: Setting (that is **Tenant** configuration), profile (that is the Perfil)
+
 **Help Assistant**:
 The in-app AI assistant that answers a **User**'s questions with links to **Features** and their **Guided Tours**, and hands off to human support when it cannot.
 _Avoid_: Chatbot, copilot, bot

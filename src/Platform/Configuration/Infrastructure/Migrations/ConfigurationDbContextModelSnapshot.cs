@@ -150,6 +150,34 @@ namespace LegalDesk.Platform.Configuration.Infrastructure.Migrations
 
                     b.ToTable("tenant_setting_change", (string)null);
                 });
+
+            modelBuilder.Entity("LegalDesk.Platform.Configuration.Domain.UserPreference", b =>
+                {
+                    b.Property<string>("UserName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("user_name");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("preference_name");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("preference_value");
+
+                    b.HasKey("UserName", "Name")
+                        .HasName("pk_user_preference");
+
+                    b.ToTable("user_preference", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LegalDesk.Platform.Configuration.Application;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Domain;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -19,6 +20,8 @@ public class ConfigurationDbContext(DbContextOptions options) : DbContext(option
 
     /// <summary>The audit of Tenant Settings: one row per setting a published version changed (ADR-0044).</summary>
     public DbSet<TenantSettingChange> SettingChanges => Set<TenantSettingChange>();
+
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,6 +60,13 @@ public class ConfigurationDbContext(DbContextOptions options) : DbContext(option
         change.Property(c => c.NewValue).HasMaxLength(2000);
         change.Property(c => c.ChangedBy).HasMaxLength(200);
         change.HasIndex(c => c.VersionNumber);
+
+        var preference = modelBuilder.Entity<UserPreference>();
+        preference.ToTable(this.PortableTable("user_preference"));
+        preference.HasKey(p => new { p.UserName, p.Name });
+        preference.Property(p => p.UserName).HasMaxLength(200);
+        preference.Property(p => p.Name).HasPortableName(this, "preference_name").HasMaxLength(UserPreferenceService.MaxNameLength);
+        preference.Property(p => p.Value).HasPortableName(this, "preference_value").HasMaxLength(UserPreferenceService.MaxValueLength);
     }
 }
 
