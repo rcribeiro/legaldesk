@@ -408,6 +408,10 @@ _Avoid_: Revalorização (that is one recomputation), price, amount (unqualified
 The steps that produced a **Valuation**: the table rate, the Matter's tariff, each **Rate Rule** with its effect, the maximum hourly rate and the floor (ADR-0041).
 _Avoid_: Log, audit (the audit trail records who changed inputs), explanation (in code)
 
+**Billing Issue** (pt-BR: Pendência de faturamento; es: Pendiente de facturación):
+A condition that stopped one **Billing Arrangement**'s **Pre-bill** from being generated, such as a **Category** with no rate in the **Rate Table** for the month, a missing **Exchange Rate** or discounts above the amount they apply to. It names the cause and links to where to fix it; the rest of the run proceeds, and it is resolved when re-processing generates the Pre-bill (ADR-0045).
+_Avoid_: Data Issue (a flag on a migrated record that blocks nothing), problema de emissão (LegalDesk 12 BackOffice), error, exception, crítica, warning
+
 **Pre-bill** (pt-BR: Pré-fatura):
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma

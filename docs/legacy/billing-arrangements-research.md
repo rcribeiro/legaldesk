@@ -170,12 +170,32 @@ Engine `SSJR.FAT_FATURAMENTO`, procedures `pdCalculaValor` and `pdCalculaValorDe
 | **Standard discount** (`DESCPADRAO`, "desconto incondicional") | On **each Caso**, also inside a contract or mother/child group: the engine reads each Caso's own `descpadrao` row by row, while fixed-fee terms and caps come from the group's mother | `descontoincond = descpadrao / 100 × valorh_faturado` (the Caso's billed fee value, after any split of a shared fee) | OBJ:8737-8812 (per-Caso `descpadrao` from `rcr.vw_pastas_prefat_fat d` joined on the Caso), OBJ:12982, 13066 |
 | **Invoice discount** typed at emission (`RCR.FILA_IMPRESSAO.DESCONTOH`, an amount, or `PORCDESCONTOH`, a % of the invoice's fees; screens `EmissaoFaturaDM.dfm:98, 311`, `EmissaoMinutaDM.dfm:258, 306`) | On the invoice being emitted (and on the draft invoice, "minuta") | **Replaces** the Casos' standard discounts on that invoice: it is spread over the Casos in proportion to each one's fee value (`valorh_faturado / total`). If the typed amount equals the pre-bill's own discount (`RCR.PRE_FATURA.DESCONTO`), it is treated as not typed, and the standard discounts apply | OBJ:13192-13216, 13128-13137 |
 | **Cap excess** (`descontoexcedido`) | From the overall cap (`VALORLIMITEHORA`) and the per-invoice cap (`VALORLIMITEFAT`) | The part of the fees above what is left of the cap becomes a discount; a Caso whose fees are entirely above the cap is dropped from the pre-bill. The per-invoice excess is carried forward (`SSJR.FAT_SALDOLIMITE`) | OBJ:9624-9625, 9828, 11848, 13025; RTF:2783-2791 |
-| **Mixed excess discount** (`TIPOCOBEXCE = 'V'` + `LIMHORADESC` as "% Desc.") | Fixed-fee terms of a mixed Caso | A % discount on the hours billed beyond the fixed amount; with `TIPOCOBEXCE = 'H'`, `LIMHORADESC` is instead the hours included in the fixed fee | RTF:2850-2858; sync S05:35028-35087 (`perc_desconto_misto`) |
+| **Discount on the minimum** (`TIPOCOBEXCE = 'V'` + `LIMHORADESC` as "% Desc.") | Fixed-fee terms of a "Valor Mínimo" Caso (hours and fixed billed together, `EXCEDENTEFIXO = 'S'`) | The % reduces the **fixed minimum** added to the excess, not the excess: `excedido + indice × (VALORBASE − VALORBASE × LIMHORADESC / 100)`. With `TIPOCOBEXCE = 'H'`, `LIMHORADESC` is instead the hours included in the fixed fee (§4.7) | OBJ:12776-12782; RTF:2850-2858; sync S05:35028-35087 (`perc_desconto_misto`) |
 
 - **On the invoice:** the discount is a separate amount (`RCR.FATURA.DESCONTO`), printed in the cover letter through the `{DESCONTO}` placeholder (OBJ:2457-2531), and the fees are shown before it.
 - **On the NFS-e:** the service value sent is fees minus the discount, and the "desconto incondicionado" field is sent as zero (OBJ:1284-1287, 1669-1670). Tax bases (ISS, PIS, COFINS, IBS/CBS) are computed on fees minus discount (OBJ:1337-1338, 1755-1760, 1809). How the platform reports it is a tax rule for the Regulation Reference, not settled here.
 - **Rate exceptions** (`FAT_EXCHON*`, ADR-0039 in PR #49) change the hourly rate itself; they are not discounts and are not shown as such.
 - **Suspect:** the rounding remainder of a spread invoice discount should go to the Caso with the largest fees (`order by p.valorh_faturado`, OBJ:13161, and `:13246-13252`), but the running total `vliTotDescRateado` is never initialised (declared at OBJ:13124, summed at :13238), so it stays NULL and the correction never runs. The spread discounts can therefore add up to a cent more or less than the typed amount.
+
+### 4.7 Misto and Valor Mínimo: how SISJURI v11 computes them
+
+**Names.** The LegalDesk 12 sync names the SISJURI combinations (S05:35062-35073): **Misto** = hours and fixed (`TPCOBHORA = TPCOBFIXO = 'S'`) with an excess type (`TIPOCOBEXCE`) and `EXCEDENTEFIXO = 'N'`, or any Caso in a contract; **Valor Mínimo** = the same with `EXCEDENTEFIXO = 'S'`; **Hora e Fixo** = hours and fixed with no excess type.
+
+**Misto** (`EXCEDENTEFIXO = 'N'`): the fixed fee is billed by its own instalments, generated every `PERCOBFIXO` months (OBJ:11756-11778, which requires `PERCOBEXCEDENTE` and `TIPOCOBEXCE` to be filled for a Misto Caso). The excess is computed when hours are emitted, in `SSJR.FAT_FATURAMENTO` (OBJ:12716-12784), over **all the hours of the pre-bill's hours period**, which the operator picks at emission (`vpdDataIniH`/`vpdDataFimH`, OBJ:4208):
+
+- `TIPOCOBEXCE = 'V'` (value): `excess = hours value − indice × VALORBASE`, never below zero (OBJ:12759, 12763-12765).
+- `TIPOCOBEXCE = 'H'` (hours): `excess = (hours − LIMHORADESC) × average hourly value of those hours`, the average computed in UTs of 6 per hour (OBJ:12743-12756).
+- In both, **one** fixed amount (or one allowance of hours) is subtracted, whatever the length of the hours period. `PERCOBEXCEDENTE` (the excess frequency) is checked as filled but never enters the arithmetic (OBJ:11778, 12341).
+
+**Valor Mínimo** (`EXCEDENTEFIXO = 'S'`): the same excess is computed, and the fixed amount is then added back on the same invoice (OBJ:12776-12782). With `TIPOCOBEXCE = 'V'` and no % the bill is `max(hours value, fixed)`; with a % in `LIMHORADESC` it is `max(hours value − fixed, 0) + fixed × (1 − %)`.
+
+**Fixed fee shared by several Casos** (`PESO_CONTRATO`): the fixed part of a Misto contract is split among the Casos by their weight (`CPesoContratoMisto`, OBJ:12786-12793), and Casos with weight 0 are dropped from the print queue unless they are the contract Caso (OBJ:12795-12805). It also splits instalments (OBJ:11886-11888).
+
+### 4.8 What stops a pre-bill
+
+- **SISJURI v11 stops the whole run.** Blocking conditions raise an Oracle error that aborts the emission: two currencies in the rate tables of a Caso's hours ("Verificar as moedas da tabela de honorarios do Caso", OBJ:8255); a draft or invoice whose discount is negative or above the fees, or whose net value is zero or negative (trigger `SSJR.TBI_MINUTA_VALIDA_VALORES`, ATU:11189-11250: "O desconto na fatura não pode ser menor que zero ou maior do que o valor de honorários"). Casos wholly above their cap are silently left out (OBJ:9624-9625). No list of what failed is kept.
+- **LegalDesk 12 BackOffice keeps a list: "problemas de emissão".** Table `FAT_EMIS_PROBLEMA_BKO` (BO:10621-10672, comments BO:10814-10833): "uma Regra que não emitiu sob um conjunto de parâmetros. Uma linha por (licença, parâmetros, Regra), reaberta, nunca duplicada" (unique BO:10658). It records the batch, the user who emitted, the attempt number, the type (`TARIFA_AUSENTE`, `COTACAO_AUSENTE`, `ADMISSAO_RECUSADA`, `FALHA_TECNICA`, `NAO_INICIADA`, BO:10662), a coded reason, the step, the number of records to adjust (`QTD_AJUSTES`, with detail in `FAT_EMIS_PROBLEMA_AJUSTE_BKO`) and its state (`ABERTO`, `EM_RETENTATIVA`, `INCERTO`, `RESOLVIDO`, `SEM_ITENS`, `DESCARTADO`; resolved only with the Pre-bill that resolved it, dismissed only with who and when, BO:10664-10665). A rule that will not emit (missing rate table or exchange rate) goes straight to the list; **"Retentar"** re-emits the rules with open problems in a successor batch with the stored parameters, and the user may dismiss a row (IA `BackOffice/10-estados-e-regras.md:72`; `BackOffice/12-decisoes.md:30`). The rest of the batch proceeds (status `PARCIAL`, IA `BackOffice/receitas/01-emitir-pre.md:76`).
+- LegalDesk 12 also lets the user **confirm a missing rate** so the entries enter the Pre-bill at zero, flagged pending, and are revalued later (IA `BackOffice/12-decisoes.md:28`; `10-estados-e-regras.md:74`).
 
 ## 5. "Junção" is not a billing grouping
 
@@ -220,6 +240,7 @@ Only `CAD_CONTRATO` is synced; the sync never touches `CAD_REGRA_*` (no hit for 
 5. Sync swaps instalment reference dates (S05:6328-6333).
 6. SISJURI accepts a Caso with no payor rows (total empty) and checks the total only when the tab is left (`CasoMultipayerFA.pas:117-141`; `CasoF.pas:461-471`).
 7. SISJURI never applies the rounding remainder of a spread invoice discount (uninitialised `vliTotDescRateado`, OBJ:13124, 13238, 13246; §4.6).
+8. SISJURI's Misto excess subtracts one fixed amount (or one allowance of hours) whatever the length of the hours period emitted, and never uses the excess frequency `PERCOBEXCEDENTE` (OBJ:12759, 12751, 11778; §4.7). Billing three months of hours at once subtracts one month's fixed fee.
 
 ## 9. Implications (decided in ADR-0045)
 
