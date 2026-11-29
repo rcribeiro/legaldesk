@@ -50,6 +50,7 @@ export function TimeEntryForm({
   me,
   settings,
   today,
+  closedThrough = null,
   autoFocus,
   onSaved,
   onCancel,
@@ -63,6 +64,8 @@ export function TimeEntryForm({
   me: MyProfessional | null;
   settings: TimeEntrySettings;
   today: string;
+  /** The last day closed by the Cut-off for this User (null when none is, or the User is exempt; ADR-0042). */
+  closedThrough?: string | null;
   autoFocus?: boolean;
   onSaved: (entry: TimeEntry) => void;
   onCancel?: () => void;
@@ -168,6 +171,7 @@ export function TimeEntryForm({
     if (!workedOn) found.workedOn = pm.required;
     else if (workedOn > today && !futureAllowed) found.workedOn = pm["future-date"];
     else if (closedLimit && workedOn > closedLimit) found.workedOn = pm["matter-closed"];
+    else if (closedThrough && workedOn <= closedThrough) found.workedOn = pm["period-closed"];
     if (rounded === null) found.minutes = timeText.trim() ? m.timeInvalid : pm.required;
     else if (rounded > maxMinutes) found.minutes = pm["invalid-duration"];
     if (!narrative.trim()) found.narrative = pm.required;
@@ -376,13 +380,21 @@ export function TimeEntryForm({
           id="te-date"
           label={m.date}
           required
-          help={futureAllowed ? m.futureDaysAllowed : undefined}
+          help={
+            [
+              futureAllowed ? m.futureDaysAllowed : null,
+              closedThrough ? format(m.periodClosedThrough, { date: date(closedThrough) }) : null,
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           error={errors.workedOn}
           className="lg:col-span-2"
         >
           <Input
             type="date"
             max={dateMax}
+            min={closedThrough ? nextDay(closedThrough) : undefined}
             value={workedOn}
             onChange={(e) => {
               setWorkedOn(e.target.value);
@@ -471,4 +483,11 @@ export function TimeEntryForm({
       </div>
     </form>
   );
+}
+
+/** The ISO day after `iso` (yyyy-MM-dd). */
+function nextDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }

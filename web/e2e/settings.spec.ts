@@ -32,3 +32,32 @@ test("a Tenant Admin saves the time entry settings, and a category gets a daily 
   await expect(page.getByText("Categoria salva.")).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(`Estagiário E2E ${run}`) })).toContainText("6:00");
 });
+
+// The timesheet Cut-off (ADR-0042) on the shared demo Tenant: a rolling close of 60 business days (closing only days other
+// specs never record), shown on the Timesheet, then turned off again.
+test("a Tenant Admin sets the timesheet cut-off and the Timesheet shows it", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.getByRole("link", { name: "Configurações", exact: true }).click();
+  const section = page.locator("[data-tour='settings-cutoff']");
+  await expect(section.getByRole("heading", { name: "Corte de timesheet" })).toBeVisible();
+
+  const rolling = section.getByRole("textbox", { name: "Corte por dias úteis" });
+  await rolling.fill("0");
+  await section.getByRole("button", { name: "Salvar corte" }).click();
+  await expect(section.getByText("Informe um número inteiro de 1 a 60, ou deixe em branco.")).toBeVisible();
+
+  await rolling.fill("60");
+  await section.getByRole("button", { name: "Salvar corte" }).click();
+  await expect(section.getByRole("status")).toContainText("Corte de timesheet salvo");
+
+  // The Administrator is exempt: the Timesheet says what is closed and that the role may still record there.
+  await page.getByRole("link", { name: "Timesheet", exact: true }).click();
+  const banner = page.locator("[data-tour='cutoff-banner']");
+  await expect(banner).toContainText("estão fechados");
+  await expect(banner).toContainText("Seu perfil pode lançar e alterar em períodos fechados.");
+
+  await page.getByRole("link", { name: "Configurações", exact: true }).click();
+  await section.getByRole("textbox", { name: "Corte por dias úteis" }).fill("");
+  await section.getByRole("button", { name: "Salvar corte" }).click();
+  await expect(section.getByRole("status")).toContainText("Corte de timesheet salvo");
+});

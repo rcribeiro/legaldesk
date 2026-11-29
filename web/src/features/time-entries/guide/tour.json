@@ -48,6 +48,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='cutoff-banner']",
+          "title": {
+            "pt-BR": "Corte de timesheet",
+            "en": "Timesheet cut-off",
+            "es": "Cierre de horas"
+          },
+          "body": {
+            "pt-BR": "Mostra até que dia os lançamentos estão fechados e quando fecha o próximo período. Lance suas horas antes disso.",
+            "en": "Shows the last closed day and when the next period closes. Record your time before then.",
+            "es": "Muestra hasta qué día están cerrados los registros y cuándo cierra el próximo período. Registra tus horas antes."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='week-navigator']",
           "title": {
             "pt-BR": "A semana",

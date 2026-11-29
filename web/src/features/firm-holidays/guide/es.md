@@ -1,6 +1,8 @@
 # Feriados del estudio
 
-En **Administración › Feriados del estudio**, los administradores registran los días en que el estudio no trabaja. Junto con los sábados y domingos, los feriados definen los **días hábiles** del estudio: de lunes a viernes, menos los feriados. Por ejemplo, si el 1 de enero es feriado un viernes, el primer día hábil después del 31 de diciembre es el lunes siguiente.
+En **Administración › Feriados del estudio**, los administradores registran los días en que el estudio no trabaja. Junto con los sábados y domingos, los feriados definen los **días hábiles** del estudio: de lunes a viernes, menos los feriados. El **cierre de horas** cuenta días hábiles en la tolerancia y en el cierre móvil. Por ejemplo, si el 1 de enero es feriado un viernes y el cierre mensual tiene una tolerancia de 1 día hábil, diciembre cierra recién el lunes siguiente.
+
+Cambiar los feriados cambia los días hábiles de ahí en adelante: un período del cierre que todavía no cerró puede cerrar un día antes o después. Los períodos que ya cerraron siguen cerrados.
 
 ## Registrar un feriado
 

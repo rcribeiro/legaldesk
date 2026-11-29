@@ -58,6 +58,23 @@ export type TimeEntrySettings = {
   vacationMatterId?: string | null;
 };
 
+/** A Cut-off period (GET /api/time-entries/cutoff/status): its kind, days, and when it closes or closed (ISO instant). */
+export type CutoffPeriod = {
+  kind: "Monthly" | "SemiMonthly" | "DayOfMonth" | "Weekly" | "RollingBusinessDays";
+  from: string;
+  to: string;
+  closesAt: string;
+};
+
+/** The Cut-off for the Timesheet (ADR-0042): the last closed day, the next close, and whether the User is exempt. */
+export type CutoffStatus = {
+  enabled: boolean;
+  exempt: boolean;
+  closedThrough: string | null;
+  lastClosed: CutoffPeriod | null;
+  next: CutoffPeriod | null;
+};
+
 export type ActivityType = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };

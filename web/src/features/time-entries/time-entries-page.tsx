@@ -31,6 +31,7 @@ import {
   useMyProfessional,
   type PickedMatter,
   type ProfessionalOption,
+  type CutoffStatus,
   type TimeEntry,
   type TimeEntryPage,
   type TimeEntrySettings,
@@ -66,6 +67,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
+  const cutoffResult = useApi<CutoffStatus>("/api/time-entries/cutoff/status");
+  const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
+  // The days the User can no longer record or change; none for exempt Profiles (time-entries.closed-period).
+  const closedThrough = cutoff && !cutoff.exempt ? cutoff.closedThrough : null;
   const {
     params,
     sort,
@@ -299,6 +304,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               me={me}
               settings={settings}
               today={today}
+              closedThrough={closedThrough}
               autoFocus
               onSaved={() => {
                 setBanner({ kind: "ok", text: m.entryUpdated });
@@ -320,12 +326,15 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             me={me}
             settings={settings}
             today={today}
+            closedThrough={closedThrough}
             autoFocus
             onSaved={() => setRefresh((x) => x + 1)}
             onCancel={closeQuickAdd}
           />
         </div>
       )}
+
+      {cutoff && <CutoffBanner status={cutoff} />}
 
       <WeekNavigator
         from={from}
@@ -397,6 +406,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
             showProfessional={seesAll && !professionalId}
+            closedThrough={closedThrough}
             sort={sort}
             onSort={setSort}
             isDefaultSort={isDefaultSort}
@@ -428,5 +438,36 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * The Cut-off banner (docs/specs/timesheet-policies.md, "Checks"): what is closed and when the next period closes, e.g.
+ * "O período de 16/11 a 30/11 fecha em 02/12 às 12:00". Exempt Profiles are told they may still record in closed periods.
+ */
+function CutoffBanner({ status }: { status: CutoffStatus }) {
+  const { m, format, date } = useI18n(timeEntryMessages);
+  // Closing instants come in the firm's time zone (e.g. 2026-12-02T12:00:00-03:00): show that wall-clock date and time.
+  const time = (iso: string) => iso.slice(11, 16);
+  const day = (iso: string) => date(iso.slice(0, 10));
+  const parts: string[] = [];
+  if (status.closedThrough) parts.push(format(m.cutoffClosedThrough, { date: date(status.closedThrough) }));
+  if (status.next) {
+    const next = status.next;
+    parts.push(
+      format(next.from === next.to ? m.cutoffNextDay : m.cutoffNextPeriod, {
+        from: date(next.from),
+        to: date(next.to),
+        date: day(next.closesAt),
+        time: time(next.closesAt),
+      }),
+    );
+  }
+  if (status.exempt) parts.push(m.cutoffExempt);
+  return (
+    <p role="note" data-tour="cutoff-banner" className="flex items-start gap-2 rounded-lg border bg-muted p-3 text-sm">
+      <Icon name="lock_clock" className="mt-0.5 shrink-0" />
+      <span>{parts.join(" ")}</span>
+    </p>
   );
 }

@@ -10,13 +10,8 @@ import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
 import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
 
+import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
-
-/**
- * GET/PUT /api/configuration/settings (ADR-0044): the published version, every setting's value (defaults applied) and the
- * stored values that no longer pass their checks (a Client or Matter that is gone), as warnings.
- */
-type SettingsResponse = { version: number; values: Record<string, unknown>; warnings?: ApiProblem[] };
 
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
@@ -208,6 +203,7 @@ export function SettingsPage() {
           </Button>
         </div>
       </form>
+      <CutoffSettings settings={loaded} onSaved={apply} />
     </section>
   );
 }

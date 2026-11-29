@@ -16,6 +16,23 @@ En la migración desde LegalDesk 12, estos campos vienen de las preferencias _UT
 
 Cambiar la unidad de tiempo no altera los registros ya guardados: el tiempo de un registro solo cambia cuando alguien escribe otro tiempo. Publicar otros cambios de la configuración o revertir una versión tampoco cambia esta configuración, salvo que se pida explícitamente; cada cambio queda registrado con el valor anterior y el nuevo. Si un cliente o asunto elegido aquí deja de ser válido, la pantalla muestra un aviso y la configuración no tiene efecto hasta que se revise.
 
+## Cierre de horas
+
+Define cuándo los días pasados **cierran para registrar horas** (ve la guía de la Hoja de tiempo). Activa uno o más tipos; un día queda cerrado cuando cualquiera de ellos lo cerró:
+
+| Campo                                         | Qué hace                                                                                                                                                                                                                                                                      |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cierre mensual**                            | Cada mes cierra después de su último día, más la tolerancia.                                                                                                                                                                                                                  |
+| **Cierre quincenal**                          | Los días 1 al 15 y 16 a fin de mes cierran por separado.                                                                                                                                                                                                                      |
+| **Cierre el día**                             | Los períodos terminan este día de cada mes (el último día, si el mes es más corto). **Desactivado** no usa este cierre.                                                                                                                                                       |
+| **Cierre semanal**                            | La semana empieza el día elegido y termina la víspera del siguiente: con lunes, de lunes a domingo.                                                                                                                                                                           |
+| **Cierre móvil (días hábiles)**               | Un día cierra cuando queda esta cantidad de días hábiles en el pasado (1 a 60). Vacío: desactivado.                                                                                                                                                                           |
+| **Tolerancia (días hábiles)** y **Hasta las** | Para cada cierre activo, salvo el móvil: cuántos días hábiles el período sigue abierto después de su último día (0 a 30) y hasta qué hora del último de ellos. Sin hora, hasta el final del día. Con 0 días, el período cierra al final de su último día y la hora no cuenta. |
+
+Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (Administración › Feriados del estudio). Haz clic en **Guardar cierre**: la pantalla lo confirma con el número de la nueva versión. El cierre vale desde ese momento para todos los usuarios, salvo los perfiles con la excepción **Puede registrar en un período cerrado**.
+
+En la migración desde LegalDesk 12, el cierre viene de las preferencias generales _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ y de sus tolerancias (_días/hh:mm_). En el cierre semanal, la tolerancia ahora se cuenta desde el fin de la semana: _0/12:00_ pasa a ser **1 día hábil a las 12:00**, el mismo resultado salvo cuando el día del cierre es feriado. El cierre quincenal es nuevo.
+
 ## Horas decimales
 
 Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana de la Hoja de tiempo), siempre se calculan a partir del **total en minutos**, con **dos decimales**, redondeando la mitad hacia arriba: 10 minutos = 0,17 h; 1:30 = 1,50 h. Por eso, la suma de valores ya redondeados puede diferir del total en centésimos.

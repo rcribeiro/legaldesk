@@ -63,10 +63,17 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal(6, settings.Integer("timeExpense.billingIncrementMinutes"));
         Assert.Equal((await legal.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-acme-01", ct)).Id, settings.Id("timeExpense.complementaryTimeClientId"));
         Assert.Equal((await legal.Matters.AsNoTracking().SingleAsync(m => m.LegacyId == "m-4", ct)).Id, settings.Id("timeExpense.vacationMatterId"));
-        Assert.Equal((3L, 3L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
-        Assert.Equal((3L, 3L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
-        Assert.Equal(1, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct)); // the rerun published nothing
-        Assert.Empty(first.For("tenant-setting").Warnings);
+        // The Cut-off from PERIODO_CORTE_* (ADR-0042): monthly with 1 business day at 12:00, weekly closing on Monday (T = 0 + 1).
+        Assert.True(settings.Boolean("timeExpense.cutoff.monthly"));
+        Assert.Equal((1L, "12:00"), (settings.Integer("timeExpense.cutoff.monthlyToleranceDays"), settings.Text("timeExpense.cutoff.monthlyToleranceTime")));
+        Assert.Equal("monday", settings.Text("timeExpense.cutoff.weekly"));
+        Assert.Equal((1L, "12:00"), (settings.Integer("timeExpense.cutoff.weeklyToleranceDays"), settings.Text("timeExpense.cutoff.weeklyToleranceTime")));
+        Assert.Equal(0L, settings.Integer("timeExpense.cutoff.dayOfMonth")); // unset: off
+        // 3 preferences for the time entry settings and 5 for the Cut-off; each step publishes once, a rerun nothing.
+        Assert.Equal((8L, 8L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
+        Assert.Equal((8L, 8L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Equal(2, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct));
+        Assert.Equal(["cutoff-weekly-holiday"], first.For("tenant-setting").Warnings.Select(w => w.Code));
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);
         Assert.All(professionals, p => Assert.Equal(periodIds[p.Key], p.Value.Periods.Select(x => x.Id))); // a rerun keeps the periods' ids

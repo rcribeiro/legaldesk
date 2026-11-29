@@ -40,6 +40,10 @@ internal static class TimeEntryEndpoints
             return Results.Ok(new TimeEntrySettings(policy.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay, policy.ComplementaryTimeClientId, policy.VacationMatterId));
         });
 
+        // The Cut-off for the Timesheet's banner and date checks (ADR-0042): any User reads it.
+        entries.MapGet("/cutoff/status", async (TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), ct)));
+
         entries.MapGet("/{id:guid}", async (Guid id, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorOfAsync(http), ct) is { } entry ? Results.Ok(entry) : Results.NotFound());
 

@@ -21,11 +21,51 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
 
     public const int DefaultBillingIncrementMinutes = 10;
 
+    /// <summary>The Cut-off (ADR-0042): monthly close on or off (LegalDesk 12 <c>PERIODO_CORTE_MENSAL</c>).</summary>
+    public const string CutoffMonthly = "timeExpense.cutoff.monthly";
+
+    /// <summary>Semi-monthly close (1st to 15th, 16th to the end) on or off.</summary>
+    public const string CutoffSemiMonthly = "timeExpense.cutoff.semiMonthly";
+
+    /// <summary>Close on day D of each month, 1 to 31; unset is off (<c>PERIODO_CORTE_DATA</c>).</summary>
+    public const string CutoffDayOfMonth = "timeExpense.cutoff.dayOfMonth";
+
+    /// <summary>Weekly close: the weekday the next week starts on (<c>monday</c> … <c>sunday</c>); unset is off (<c>PERIODO_CORTE_SEMANAL</c>).</summary>
+    public const string CutoffWeekly = "timeExpense.cutoff.weekly";
+
+    /// <summary>Rolling close: a day closes N business days later, 1 to 60; unset is off (<c>PERIODO_CORTE_N_DIAS</c>).</summary>
+    public const string CutoffRollingBusinessDays = "timeExpense.cutoff.rollingBusinessDays";
+
+    /// <summary>The tolerance keys of a period kind: business days (0 to 30) and an optional time of day, <c>HH:mm</c>.</summary>
+    public static string ToleranceDays(string kindKey) => kindKey + "ToleranceDays";
+
+    public static string ToleranceTime(string kindKey) => kindKey + "ToleranceTime";
+
+    /// <summary>The period kinds that take a tolerance (the rolling close has none).</summary>
+    public static readonly string[] CutoffKindsWithTolerance = [CutoffMonthly, CutoffSemiMonthly, CutoffDayOfMonth, CutoffWeekly];
+
+    /// <summary>The weekdays <see cref="CutoffWeekly"/> accepts, as stored.</summary>
+    public static readonly IReadOnlyDictionary<string, DayOfWeek> Weekdays = Enum.GetValues<DayOfWeek>()
+        .ToDictionary(d => d.ToString().ToLowerInvariant(), d => d, StringComparer.Ordinal);
+
+    public const int MaxToleranceDays = 30;
+    public const int MaxRollingBusinessDays = 60;
+
     public IReadOnlyList<TenantSettingDefinition> Definitions { get; } =
     [
         new(BillingIncrementMinutes, TenantSettingType.Integer, (long)DefaultBillingIncrementMinutes, Min: 1, Max: 60),
         new(ComplementaryTimeClientId, TenantSettingType.Id),
         new(VacationMatterId, TenantSettingType.Id),
+        new(CutoffMonthly, TenantSettingType.Boolean, false),
+        new(CutoffSemiMonthly, TenantSettingType.Boolean, false),
+        new(CutoffDayOfMonth, TenantSettingType.Integer, Min: 1, Max: 31),
+        new(CutoffWeekly, TenantSettingType.Text),
+        new(CutoffRollingBusinessDays, TenantSettingType.Integer, Min: 1, Max: MaxRollingBusinessDays),
+        .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]
+        {
+            new(ToleranceDays(k), TenantSettingType.Integer, 0L, Min: 0, Max: MaxToleranceDays),
+            new(ToleranceTime(k), TenantSettingType.Text),
+        }),
     ];
 
     /// <summary>
@@ -56,8 +96,72 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
             }
         }
 
+        if (keys.Contains(CutoffWeekly) && values.Text(CutoffWeekly) is { } weekday && !Weekdays.ContainsKey(weekday))
+        {
+            problems.Add(new($"settings.{CutoffWeekly}", "invalid-weekday", "Choose a weekday: monday to sunday."));
+        }
+
+        foreach (var key in CutoffKindsWithTolerance.Select(ToleranceTime).Where(keys.Contains))
+        {
+            if (values.Text(key) is { } time && CutoffPolicy.ParseTime(time) is null)
+            {
+                problems.Add(new($"settings.{key}", "invalid-time", "Enter a time of day as HH:mm, from 00:00 to 23:59."));
+            }
+        }
+
         return problems;
     }
+}
+
+/// <summary>The Cut-off in force (ADR-0042), read from the Tenant Settings; values a damaged document holds are ignored.</summary>
+internal static class CutoffPolicy
+{
+    public static async Task<IReadOnlyList<CutoffRule>> ReadAsync(ITenantSettings settings, CancellationToken ct) => From(await settings.GetAsync(ct));
+
+    public static IReadOnlyList<CutoffRule> From(TenantSettingValues values)
+    {
+        CutoffTolerance Tolerance(string kind)
+        {
+            var days = values.Integer(TimeExpenseSettings.ToleranceDays(kind));
+            return new(days is >= 0 and <= TimeExpenseSettings.MaxToleranceDays ? (int)days : 0,
+                values.Text(TimeExpenseSettings.ToleranceTime(kind)) is { } t ? ParseTime(t) : null);
+        }
+
+        var rules = new List<CutoffRule>();
+        if (values.Boolean(TimeExpenseSettings.CutoffMonthly))
+        {
+            rules.Add(CutoffRule.Monthly(Tolerance(TimeExpenseSettings.CutoffMonthly)));
+        }
+
+        if (values.Boolean(TimeExpenseSettings.CutoffSemiMonthly))
+        {
+            rules.Add(CutoffRule.SemiMonthly(Tolerance(TimeExpenseSettings.CutoffSemiMonthly)));
+        }
+
+        if (values.Integer(TimeExpenseSettings.CutoffDayOfMonth) is >= 1 and <= 31 and var day)
+        {
+            rules.Add(CutoffRule.DayOfMonth((int)day, Tolerance(TimeExpenseSettings.CutoffDayOfMonth)));
+        }
+
+        if (values.Text(TimeExpenseSettings.CutoffWeekly) is { } w && TimeExpenseSettings.Weekdays.TryGetValue(w, out var weekday))
+        {
+            rules.Add(CutoffRule.Weekly(weekday, Tolerance(TimeExpenseSettings.CutoffWeekly)));
+        }
+
+        if (values.Integer(TimeExpenseSettings.CutoffRollingBusinessDays) is >= 1 and <= TimeExpenseSettings.MaxRollingBusinessDays and var n)
+        {
+            rules.Add(CutoffRule.Rolling((int)n));
+        }
+
+        return rules;
+    }
+
+    /// <summary>A time of day typed as <c>HH:mm</c> (00:00 to 23:59); null when it isn't one.</summary>
+    public static TimeOnly? ParseTime(string text) =>
+        text.Length == 5 && text[2] == ':' && int.TryParse(text.AsSpan(0, 2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var h)
+        && int.TryParse(text.AsSpan(3, 2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var m) && h < 24 && m < 60
+            ? new TimeOnly(h, m)
+            : null;
 }
 
 /// <summary>The Time &amp; Expense settings a save needs, read once per request.</summary>

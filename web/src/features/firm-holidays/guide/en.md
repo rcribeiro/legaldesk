@@ -1,6 +1,8 @@
 # Firm holidays
 
-Under **Administration › Firm holidays**, administrators list the days the firm doesn't work. Together with Saturdays and Sundays, holidays decide the firm's **business days**: Monday to Friday, except holidays. For example, if January 1 is a holiday on a Friday, the first business day after December 31 is the following Monday.
+Under **Administration › Firm holidays**, administrators list the days the firm doesn't work. Together with Saturdays and Sundays, holidays decide the firm's **business days**: Monday to Friday, except holidays. The **timesheet cut-off** counts business days in its grace period and in the rolling close. For example, if January 1 is a holiday on a Friday and the monthly close has a grace period of 1 business day, December closes only on the following Monday.
+
+Changing holidays changes business days from then on: a cut-off period that hasn't closed yet may close a day earlier or later. Periods that already closed stay closed.
 
 ## Add a holiday
 
