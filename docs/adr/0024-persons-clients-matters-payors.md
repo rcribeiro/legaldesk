@@ -1,5 +1,7 @@
 # Persons, Clients, Matters and Payors
 
+> **Amended by ADR-0045 (proposed):** Payors belong to the Billing Arrangement that groups a Client's Matters, not to the Matter; the billing settings of "Next slices" live on the Billing Arrangement.
+>
 > **Amended by ADR-0035:** a Person's contacts are Contact Points that each role chooses from, a Person keeps Other Names, and a Payor's invoices go to Invoice Contacts.
 
 The golden module (Clients and Matters) uses this model. It keeps the legacy facts that the work depends on, documented in `docs/legacy/client-matter-mapping.md`, and drops what existed only to keep SISJURI v11 and LegalDesk 12 in sync.

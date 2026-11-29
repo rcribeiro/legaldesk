@@ -1,5 +1,7 @@
 # Contact points chosen per role, names that are never lost, and invoice contacts
 
+> **Amended by ADR-0045 (proposed):** Payors and their Invoice Contacts belong to a Billing Arrangement, not to a Matter. §7 applies unchanged to the arrangement's Payors.
+
 Amends ADR-0024 (what a Person holds, Payor contacts), ADR-0028 §5 (what a merge keeps) and ADR-0031 §1 (records that are never deleted). The legacy research is `docs/legacy/person-roles-research.md`; the detailed behaviour and the implementation plan are in `docs/specs/person-contacts-and-names.md`.
 
 A Person plays many roles for a Tenant. The same individual can be a Client, the Payor of someone else's Matters, a Vendor, a party to a lawsuit and, years earlier, a Professional of the firm who now works at a client company. Today the platform gives a Person one e-mail and one phone, and addresses without any contact detail. Three things go wrong with that:

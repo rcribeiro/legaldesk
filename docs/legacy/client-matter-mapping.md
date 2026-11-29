@@ -132,7 +132,7 @@ Client children: CAD_CLIENTEPART (`ID_TIPOORIGINACAO` NN, `TIPO` I/E, `ID_PESSOA
 | COD_CASO, COD_CLIENTE (S50), CODIGO_SIMPLIFICADO, CODIGO_SEGMENTO, CODIGO2 | pasta | | Duplicates of keys | DROP |
 | ID_CASO_MAE | pastamaefilho | S50 | Parent Matter | CORE |
 | ID_SEGMENTO | - | S50 | Segment-template Matter; passes office, area, responsible, reviewer, fee table, discount, currency, copies origination; fields then locked | CF/CONF (see Q9) |
-| CONTRATO S1 NN, TIPO_CONTRATO (C/A/P), ID_CONTRATO (self FK) | contrato, pastamaefilho | | Matter marks itself as a contract umbrella; grouping type | DROP as flags (model Contract explicitly) |
+| CONTRATO S1 NN, TIPO_CONTRATO (C/A/P), ID_CONTRATO (self FK) | contrato, pastamaefilho | | Matter marks itself as a contract umbrella; grouping type | DROP as flags: becomes Billing Arrangement membership (ADR-0045) |
 | OBSERVACAO_CADASTRO S4000, CAD_CASO_OBSERVACAO (BO list, type A/C/F) | obscad | | Notes | CORE |
 | **Classification** | | | | |
 | ID_AREAJURIDICA, ID_SUBAREAJURIDICA | id_area, id_subarea | S50 | Practice area/subarea (subarea filtered by area) | CONF |
@@ -216,7 +216,7 @@ Status in RULES: active unless noted. "Std" = standard product rule; "Cond" = Co
 | EnvolvidoAtualizaCasoAssunto | Dossier parties C/U/D | Rebuilds Matter title from a profile JSON of fields | Automation / Formula |
 | CasoFaturamentoSituacao / CasoFaturaSituacao | postings | No postings dated before last issued pre-bill/invoice cut-off, parent Matter included | Std (billing module) |
 | TabeladoServicoCaso | tariffed entry | Matter needs a service table | Std |
-| ValidaCasoEmJuncao (self-collides on update) | C/U | One allocation junction per Matter | Billing module |
+| ValidaCasoEmJuncao (self-collides on update) | C/U | One allocation junction per Matter | Management reporting (Junção de Alocação is not a billing grouping, `billing-arrangements-research.md` §5) |
 | Assign defaults at save: payer = Client main payer; report language from Client else error (BO) | C | | Std |
 | Matter number rules: negative numbers rejected (CasoCadastroFA :367); regenerated if duplicate | C | | Std (numbering) |
 | SISJURI: gross-up type PC needs percentage; expense-close confirm if expenses exist; hour-limit fields all-or-none; Matter blocked while a pre-bill exists (delete it first); `EXIGE_TEMA` | U | CasoCadastroFA :376-540 | Cond (hour cap and theme), Std (pre-bill lock) |
