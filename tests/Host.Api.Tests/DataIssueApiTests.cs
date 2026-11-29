@@ -80,8 +80,27 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]); // BOM: Excel in pt-BR opens it directly
         var csv = System.Text.Encoding.UTF8.GetString(bytes[3..]);
         Assert.StartsWith("entity;code;status;record;", csv);
-        Assert.Contains("person;invalid-tax-id;Accepted;", csv);
+        Assert.Contains("\"person\";\"invalid-tax-id\";\"Accepted\";", csv);
         Assert.Contains("CNPJ antigo, empresa baixada", csv);
+    }
+
+    [Fact]
+    public async Task The_export_holds_every_issue_and_neutralises_values_that_look_like_formulas()
+    {
+        var (factory, admin, _) = await ApiAsync("di_export");
+        var ct = TestContext.Current.CancellationToken;
+        var client = await CreateClientAsync(admin, ct);
+        var personId = Guid.Parse((string)client["person"]!["id"]!);
+        string[] hostile = ["=1+1", "+SUM(A1)", "-2+3", "@cmd", "\tTAB", "\rCR"];
+        await RaiseAsync(factory, "di_export", ct, [.. hostile.Select((v, i) => new DataIssueInput("person", personId, $"code-{i}", $"p-{i}", v))]);
+
+        var csv = System.Text.Encoding.UTF8.GetString((await admin.GetByteArrayAsync("/api/data-issues/export", ct))[3..]);
+        foreach (var value in hostile)
+        {
+            Assert.Contains($"\"'{value}\"", csv, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(hostile.Length, csv.Split('\n').Count(l => l.Contains("\"person\";", StringComparison.Ordinal)));
     }
 
     private static object CompanyPerson(string name = "Empresa Exemplo Ltda") => new

@@ -28,3 +28,15 @@ Abre el cliente y haz clic en **Cerrar** (o **Reabrir**). El motivo es obligator
 ## Campos del estudio
 
 El administrador del estudio define los campos personalizados y el diseño de la pantalla en **Configuración**. Los campos pueden mostrarse, volverse obligatorios o de solo lectura según reglas (por ejemplo, solo para personas jurídicas).
+
+## Ordenar, filtrar y exportar
+
+- **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).
+- **Filtro avanzado:** haz clic en **Filtro avanzado** y elige el campo, el operador (por ejemplo _contiene_, _es desde el_, _está entre_, _es_) y el valor. Con **Agregar condición** combinas varias: la lista muestra solo los registros que cumplen todas. En un campo con opciones, marca más de una para aceptar cualquiera. Luego haz clic en **Aplicar filtro**.
+- Cada condición aparece como una etiqueta sobre la lista: haz clic en la × para quitarla, o en **Borrar filtros** para quitarlas todas.
+- El orden y los filtros quedan en la dirección de la página. Guárdala en favoritos o envíala a un colega para abrir la misma lista.
+- **Exportar** descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas).
+
+Por ejemplo, los clientes abiertos en 2024 en la etapa Prospecto: _Fecha de apertura está entre 01/01/2024 y 31/12/2024_ y _Etapa es Prospecto_.
+
+En la exportación, el CPF aparece enmascarado (`***.456.789-**`) para quien no tiene el permiso "Exportar CPF completos de la lista de clientes" (el Administrador y el Faturista lo tienen). En pantalla, la lista sigue mostrando el CNPJ/CPF a quien puede verla. El CNPJ nunca se enmascara. Una exportación de más de 50.000 filas se rechaza: filtra más y vuelve a exportar.

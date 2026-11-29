@@ -1,15 +1,20 @@
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { useAccess } from "@/auth/access";
 import {
   EmptyState,
   FilterBar,
+  ListError,
+  ResultCount,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
+import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
+import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -54,22 +59,35 @@ export function ProfessionalsPage() {
   const { m: dm } = useI18n(dataIssueMessages);
   const isAdmin = useAccess().can("professionals.manage");
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name");
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
-  const query = new URLSearchParams({
-    page: String(page),
-    pageSize: String(pageSize),
-    ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
-  });
-  const result = useApi<ProfessionalPage>(`/api/professionals?${query}`);
+  const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
+  const result = useApi<ProfessionalPage>(`/api/professionals?page=${page}&pageSize=${pageSize}&${filters}${api}`);
   const categories = useApi<CategoryOption[]>("/api/professional-categories");
-  const go = (changes: Record<string, string>) =>
-    setParams(
-      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
-    );
-  const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]);
+  const categoryOptions = (categories.status === "ok" ? categories.data : []).map((c) => ({
+    value: c.id,
+    label: `${c.name} (${c.code})`,
+  }));
+  const advanced: FilterField[] = [
+    { key: "initials", label: m.initials, type: "text" },
+    { key: "name", label: m.name, type: "text" },
+    { key: "displayName", label: m.displayName, type: "text" },
+    { key: "barNumber", label: m.barNumber, type: "text" },
+    { key: "login", label: m.login, type: "text" },
+    { key: "categoryId", label: m.category, type: "reference", options: categoryOptions },
+    { key: "partner", label: m.partner, type: "boolean" },
+    { key: "reviewer", label: m.reviewer, type: "boolean" },
+    { key: "dailyHours", label: m.dailyHours, type: "number" },
+    { key: "startedOn", label: m.startedOn, type: "date" },
+    { key: "leftOn", label: m.leftOn, type: "date", nullable: true },
+    { key: "openIssues", label: dm.issuesFilter, type: "number" },
+  ];
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
+  const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]) || conditions.length > 0;
   const newButton = (
     <Button asChild data-tour="new-professional">
       <Link to="/professionals/new">
@@ -84,6 +102,7 @@ export function ProfessionalsPage() {
         <h1 id="professionals-heading" className="mr-auto text-xl font-semibold">
           {m.professionals}
         </h1>
+        <ExportButton path={`/api/professionals/export?${filters}${api}`} fileName="profissionais.csv" />
         {isAdmin ? (
           newButton
         ) : (
@@ -99,15 +118,9 @@ export function ProfessionalsPage() {
         placeholder={m.search}
         values={values}
         onChange={go}
+        advanced={{ fields: advanced, conditions }}
         filters={[
-          {
-            key: "categoryId",
-            label: m.category,
-            options: (categories.status === "ok" ? categories.data : []).map((c) => ({
-              value: c.id,
-              label: `${c.name} (${c.code})`,
-            })),
-          },
+          { key: "categoryId", label: m.category, options: categoryOptions },
           {
             key: "partner",
             label: m.partner,
@@ -147,7 +160,8 @@ export function ProfessionalsPage() {
         ]}
       />
 
-      {result.status === "error" && <p role="alert">{result.message}</p>}
+      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState icon="badge" title={m.firstTitle} body={m.firstBody} action={isAdmin ? newButton : undefined} />
       ) : result.status === "ok" && result.data.items.length === 0 ? (
@@ -157,13 +171,13 @@ export function ProfessionalsPage() {
           <Table>
             <thead>
               <tr>
-                <Th>{m.initials}</Th>
-                <Th>{m.name}</Th>
-                <Th>{m.category}</Th>
-                <Th>{m.barNumber}</Th>
-                <Th>{m.login}</Th>
-                <Th>{m.status}</Th>
-                <Th>{m.startedOn}</Th>
+                {th("initials", m.initials)}
+                {th("name", m.name)}
+                {th("category", m.category)}
+                {th("barNumber", m.barNumber)}
+                {th("login", m.login)}
+                {th("status", m.status)}
+                {th("startedOn", m.startedOn)}
                 <Th>
                   <span className="sr-only">{lm.actions}</span>
                 </Th>

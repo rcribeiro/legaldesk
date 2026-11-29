@@ -28,3 +28,15 @@ Abra o cliente e clique em **Encerrar** (ou **Reabrir**). O motivo é obrigatór
 ## Campos do escritório
 
 Os campos personalizados e o layout da tela são definidos pelo administrador do escritório em **Configuração**. Campos podem aparecer, ficar obrigatórios ou somente leitura conforme regras (por exemplo, só para pessoa jurídica).
+
+## Ordenar, filtrar e exportar
+
+- **Ordenar:** clique no título de uma coluna para ordenar em ordem crescente; clique de novo para decrescente e mais uma vez para voltar à ordem padrão. Com **Shift+clique**, a coluna entra como critério seguinte (até três), e um número ao lado da seta mostra a ordem. Pelo teclado: Tab até o título e Enter (Shift+Enter para somar).
+- **Filtro avançado:** clique em **Filtro avançado** e escolha o campo, o operador (por exemplo _contém_, _é a partir de_, _está entre_, _é_) e o valor. Com **Adicionar condição** você combina várias: a lista mostra só os registros que atendem a todas. Num campo com opções, marque mais de uma para aceitar qualquer uma delas. Depois clique em **Aplicar filtro**.
+- Cada condição aparece como uma etiqueta acima da lista: clique no × para tirá-la, ou em **Limpar filtros** para tirar todas.
+- A ordenação e os filtros ficam no endereço da página. Salve-o nos favoritos ou envie a um colega para abrir a mesma lista.
+- **Exportar** baixa a lista com os filtros e a ordenação atuais em CSV, que abre no Excel (até 50.000 linhas).
+
+Por exemplo, os clientes abertos em 2024 na etapa Prospect: _Data de abertura está entre 01/01/2024 e 31/12/2024_ e _Etapa é Prospect_.
+
+Na exportação, o CPF aparece mascarado (`***.456.789-**`) para quem não tem a permissão "Exportar CPFs completos na lista de clientes" (o Administrador e o Faturista têm). Na tela, a lista continua mostrando o CNPJ/CPF a quem pode vê-la. O CNPJ nunca é mascarado. Uma exportação com mais de 50.000 linhas é recusada: filtre mais e exporte de novo.

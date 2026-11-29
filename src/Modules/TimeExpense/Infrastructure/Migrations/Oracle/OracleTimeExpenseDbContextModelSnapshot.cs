@@ -58,6 +58,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(100)")
                         .HasColumnName("NAME");
 
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("NAME_SEARCH");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");
@@ -384,6 +389,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NCLOB")
                         .HasColumnName("NARRATIVE");
 
+                    b.Property<string>("NarrativeSearch")
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("NARRATIVE_SEARCH");
+
                     b.Property<string>("Note")
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
@@ -444,6 +454,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("ProfessionalId", "WorkedOn")
                         .HasDatabaseName("IX_TIME_ENTRY_PROFESSIONAL_ID_WORKED_ON");
+
+                    b.HasIndex("WorkedOn", "CreatedAt")
+                        .HasDatabaseName("IX_TIME_ENTRY_WORKED_ON_CREATED_AT");
 
                     b.ToTable("TIME_ENTRY", null, t =>
                         {

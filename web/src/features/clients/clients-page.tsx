@@ -1,8 +1,10 @@
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import {
   EmptyState,
   FilterBar,
+  ListError,
+  ResultCount,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
@@ -10,7 +12,10 @@ import {
 } from "@/components/list/list-controls";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
+import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
+import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -53,22 +58,37 @@ export function ClientsPage() {
   const { m: lm } = useI18n(listMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name,code");
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
-  const query = new URLSearchParams({
-    page: String(page),
-    pageSize: String(pageSize),
-    ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
-  });
-  const result = useApi<ClientPage>(`/api/clients?${query}`);
-  const go = (changes: Record<string, string>) =>
-    setParams(
-      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
-    );
-  const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]);
+  const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
+  const result = useApi<ClientPage>(`/api/clients?page=${page}&pageSize=${pageSize}&${filters}${api}`);
+  const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]) || conditions.length > 0;
   const stageLabel = (s: string) => ({ Lead: m.stageLead, Prospect: m.stageProspect, Active: m.stageActive })[s] ?? s;
+  const kinds = [
+    { value: "Company", label: m.kindCompany },
+    { value: "Individual", label: m.kindIndividual },
+    { value: "Foreign", label: m.kindForeign },
+  ];
+  const stages = ["Lead", "Prospect", "Active"].map((v) => ({ value: v, label: stageLabel(v) }));
+  const advanced: FilterField[] = [
+    { key: "code", label: m.code, type: "code" },
+    { key: "name", label: m.legalName, type: "text" },
+    { key: "tradeName", label: m.tradeName, type: "text" },
+    { key: "taxId", label: m.taxId, type: "text" },
+    { key: "email", label: m.email, type: "text" },
+    { key: "kind", label: m.kind, type: "enum", options: kinds },
+    { key: "stage", label: m.stage, type: "enum", options: stages },
+    { key: "openedOn", label: m.openedOn, type: "date" },
+    { key: "closedOn", label: m.closedOn, type: "date", nullable: true },
+    { key: "confidential", label: m.confidential, type: "boolean" },
+    { key: "acceptsNewMatters", label: m.acceptsNewMatters, type: "boolean" },
+    { key: "openIssues", label: dm.issuesFilter, type: "number" },
+  ];
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="clients-heading">
@@ -76,6 +96,7 @@ export function ClientsPage() {
         <h1 id="clients-heading" className="mr-auto text-xl font-semibold">
           {m.clients}
         </h1>
+        <ExportButton path={`/api/clients/export?${filters}${api}`} fileName="clientes.csv" />
         {can("clients.edit") && (
           <Button asChild data-tour="new-client">
             <Link to="/clients/new">
@@ -91,21 +112,10 @@ export function ClientsPage() {
         placeholder={m.search}
         values={values}
         onChange={go}
+        advanced={{ fields: advanced, conditions }}
         filters={[
-          {
-            key: "stage",
-            label: m.stage,
-            options: ["Lead", "Prospect", "Active"].map((v) => ({ value: v, label: stageLabel(v) })),
-          },
-          {
-            key: "kind",
-            label: m.kind,
-            options: [
-              { value: "Company", label: m.kindCompany },
-              { value: "Individual", label: m.kindIndividual },
-              { value: "Foreign", label: m.kindForeign },
-            ],
-          },
+          { key: "stage", label: m.stage, options: stages },
+          { key: "kind", label: m.kind, options: kinds },
           { key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] },
         ]}
       />
@@ -129,7 +139,8 @@ export function ClientsPage() {
         ]}
       />
 
-      {result.status === "error" && <p role="alert">{result.message}</p>}
+      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
           icon="group_add"
@@ -152,12 +163,12 @@ export function ClientsPage() {
           <Table>
             <thead>
               <tr>
-                <Th>{m.code}</Th>
-                <Th>{m.legalName}</Th>
-                <Th>{m.taxId}</Th>
-                <Th>{m.stage}</Th>
-                <Th>{m.status}</Th>
-                <Th>{m.openedOn}</Th>
+                {th("code", m.code)}
+                {th("name", m.legalName)}
+                {th("taxId", m.taxId)}
+                {th("stage", m.stage)}
+                {th("status", m.status)}
+                {th("openedOn", m.openedOn)}
                 <Th>
                   <span className="sr-only">{lm.actions}</span>
                 </Th>

@@ -62,3 +62,13 @@ Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** 
 ## Activity types (administrators)
 
 In **Administration › Activity types**, add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.
+
+## Sort, filter and export
+
+- **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).
+- **Advanced filter:** click **Advanced filter** and choose the field, the operator (for example _contains_, _is on or after_, _is between_, _is_) and the value. **Add condition** combines several: the list shows only the records that meet every one. For a field with options, check more than one to accept any of them. Then click **Apply filter**.
+- Each condition shows as a chip above the list: click its × to remove it, or **Clear filters** to remove them all.
+- The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
+- **Export** downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).
+
+For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.

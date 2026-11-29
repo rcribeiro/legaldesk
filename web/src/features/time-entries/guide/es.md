@@ -62,3 +62,13 @@ Los registros **facturados**, **castigados**, **revisados** o **en una prefactur
 ## Tipos de actividad (administradores)
 
 En **Administración › Tipos de actividad**, agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.
+
+## Ordenar, filtrar y exportar
+
+- **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).
+- **Filtro avanzado:** haz clic en **Filtro avanzado** y elige el campo, el operador (por ejemplo _contiene_, _es desde el_, _está entre_, _es_) y el valor. Con **Agregar condición** combinas varias: la lista muestra solo los registros que cumplen todas. En un campo con opciones, marca más de una para aceptar cualquiera. Luego haz clic en **Aplicar filtro**.
+- Cada condición aparece como una etiqueta sobre la lista: haz clic en la × para quitarla, o en **Borrar filtros** para quitarlas todas.
+- El orden y los filtros quedan en la dirección de la página. Guárdala en favoritos o envíala a un colega para abrir la misma lista.
+- **Exportar** descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas).
+
+Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.

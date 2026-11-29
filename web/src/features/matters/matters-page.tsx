@@ -1,8 +1,10 @@
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import {
   EmptyState,
   FilterBar,
+  ListError,
+  ResultCount,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
@@ -10,7 +12,10 @@ import {
 } from "@/components/list/list-controls";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
+import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
+import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -55,26 +60,35 @@ export function MattersPage() {
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } =
+    useListUrl("clientName,clientCode,number");
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
-  const query = new URLSearchParams({
-    page: String(page),
-    pageSize: String(pageSize),
-    ...Object.fromEntries(Object.entries(values).filter(([, v]) => v)),
-  });
-  const result = useApi<MatterPage>(`/api/matters?${query}`);
-  const go = (changes: Record<string, string>) =>
-    setParams(
-      Object.fromEntries(Object.entries({ ...Object.fromEntries(params), ...changes }).filter(([, v]) => v !== "")),
-    );
+  const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
+  const result = useApi<MatterPage>(`/api/matters?page=${page}&pageSize=${pageSize}&${filters}${api}`);
   const clientId = values.clientId ?? "";
-  const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]);
+  const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]) || conditions.length > 0;
   const yesNo = [
     { value: "true", label: m.yes },
     { value: "false", label: m.no },
   ];
+  const advanced: FilterField[] = [
+    { key: "number", label: m.number, type: "code" },
+    { key: "title", label: m.title, type: "text" },
+    { key: "clientCode", label: `${m.client} (${lm.code})`, type: "code" },
+    { key: "clientName", label: m.client, type: "text" },
+    { key: "openedOn", label: m.openedOn, type: "date" },
+    { key: "closedOn", label: m.closedOn, type: "date", nullable: true },
+    { key: "active", label: m.active, type: "boolean" },
+    { key: "timeEntriesBlocked", label: m.timeEntriesBlocked, type: "boolean" },
+    { key: "expensesBlocked", label: m.expensesBlocked, type: "boolean" },
+    { key: "confidential", label: m.confidential, type: "boolean" },
+    { key: "openIssues", label: dm.issuesFilter, type: "number" },
+  ];
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="matters-heading">
@@ -82,6 +96,7 @@ export function MattersPage() {
         <h1 id="matters-heading" className="mr-auto text-xl font-semibold">
           {clientId ? m.clientMatters : m.matters}
         </h1>
+        <ExportButton path={`/api/matters/export?${filters}${api}`} fileName="casos.csv" />
         {can("matters.edit") && (
           <Button asChild data-tour="new-matter">
             <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>
@@ -96,6 +111,7 @@ export function MattersPage() {
         placeholder={m.search}
         values={values}
         onChange={go}
+        advanced={{ fields: advanced, conditions }}
         filters={[
           {
             key: "blocked",
@@ -130,7 +146,8 @@ export function MattersPage() {
         ]}
       />
 
-      {result.status === "error" && <p role="alert">{result.message}</p>}
+      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
           icon="create_new_folder"
@@ -153,11 +170,11 @@ export function MattersPage() {
           <Table>
             <thead>
               <tr>
-                <Th>{m.client}</Th>
-                <Th>{m.number}</Th>
-                <Th>{m.title}</Th>
-                <Th>{m.status}</Th>
-                <Th>{m.openedOn}</Th>
+                {th("clientName", m.client)}
+                {th("number", m.number)}
+                {th("title", m.title)}
+                {th("status", m.status)}
+                {th("openedOn", m.openedOn)}
                 <Th>
                   <span className="sr-only">{lm.actions}</span>
                 </Th>

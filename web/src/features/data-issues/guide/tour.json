@@ -21,6 +21,15 @@
       }
     },
     {
+      "target": "[data-tour='advanced-filter']",
+      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
+      "body": {
+        "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
+        "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
+        "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
+      }
+    },
+    {
       "target": "[data-tour='data-issues-export']",
       "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
       "body": {

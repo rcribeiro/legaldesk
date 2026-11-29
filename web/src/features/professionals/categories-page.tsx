@@ -2,8 +2,18 @@ import { useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
-import { EmptyState, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import {
+  EmptyState,
+  FilterBar,
+  ListError,
+  ResultCount,
+  RowActionsTrigger,
+  SkeletonRows,
+} from "@/components/list/list-controls";
+import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
+import { SortableTh } from "@/components/list/sort-filter";
+import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -27,7 +37,17 @@ export function CategoriesPage() {
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
   const [refresh, setRefresh] = useState(0);
-  const list = useApi<Category[]>(`/api/professional-categories?r=${refresh}`);
+  const { sort, conditions, go, setSort, isDefaultSort, clearAll, api: listParams } = useListUrl("name,code");
+  const advanced: FilterField[] = [
+    { key: "code", label: m.code, type: "code" },
+    { key: "name", label: m.categoryName, type: "text" },
+    { key: "active", label: m.active, type: "boolean" },
+    { key: "professionals", label: m.activeProfessionals, type: "number" },
+  ];
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
+  const list = useApi<Category[]>(`/api/professional-categories?r=${refresh}${listParams}`);
   const [editing, setEditing] = useState<{ id?: string; version?: number; code: string; name: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -115,8 +135,11 @@ export function CategoriesPage() {
       )}
       {form}
 
-      {list.status === "error" && <p role="alert">{list.message}</p>}
-      {list.status === "ok" && list.data.length === 0 && !editing ? (
+      <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
+
+      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      <ResultCount count={list.status === "ok" ? list.data.length : null} />
+      {list.status === "ok" && list.data.length === 0 && !editing && conditions.length === 0 ? (
         <EmptyState
           icon="category"
           title={m.categoriesEmptyTitle}
@@ -127,14 +150,16 @@ export function CategoriesPage() {
             </Button>
           }
         />
+      ) : list.status === "ok" && list.data.length === 0 && conditions.length > 0 ? (
+        <EmptyState icon="search_off" title={lm.noResults} />
       ) : (
         <Table>
           <thead>
             <tr>
-              <Th>{m.code}</Th>
-              <Th>{m.categoryName}</Th>
-              <Th>{m.status}</Th>
-              <Th>{m.activeProfessionals}</Th>
+              {th("code", m.code)}
+              {th("name", m.categoryName)}
+              {th("active", m.status)}
+              {th("professionals", m.activeProfessionals)}
               <Th>
                 <span className="sr-only">{lm.actions}</span>
               </Th>

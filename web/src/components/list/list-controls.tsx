@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +13,10 @@ import { Td } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 
+import type { Condition, FilterField } from "./list-query";
 import { listMessages } from "./messages";
+import { AdvancedFilterPanel } from "./sort-filter";
+import { useConditionText } from "./use-list-url";
 
 /**
  * A filter behind "Mais filtros": a field and its values. Applied ones show as removable chips. A `chipOnly` filter is
@@ -27,8 +30,9 @@ export type FilterDefinition = {
 };
 
 /**
- * One search box (with clear), "Mais filtros" and the applied filters as chips (docs/ux/reference-patterns.md).
- * `values` are the current URL parameters; `onChange` writes them back.
+ * One search box (with clear), "Mais filtros", "Filtro avançado" and the applied filters as chips
+ * (docs/ux/reference-patterns.md, docs/ux/list-parity.md). `values` are the current URL parameters; `onChange` writes them
+ * back and, when given, the advanced filter's new conditions.
  */
 export function FilterBar({
   search,
@@ -37,17 +41,29 @@ export function FilterBar({
   values,
   onChange,
   tour,
+  advanced,
 }: {
   /** Omit (with `placeholder`) on lists without a text search. */
   search?: string;
   placeholder?: string;
   filters: FilterDefinition[];
   values: Record<string, string>;
-  onChange: (changes: Record<string, string>) => void;
+  onChange: (changes: Record<string, string>, conditions?: Condition[]) => void;
   tour?: string;
+  /** The fields "Filtro avançado" offers and the conditions in the URL (useListUrl). */
+  advanced?: { fields: FilterField[]; conditions: Condition[] };
 }) {
   const { m, format } = useI18n(listMessages);
   const [text, setText] = useState(search ?? "");
+  const [open, setOpen] = useState(false);
+  const advancedButton = useRef<HTMLButtonElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  // After the panel closes or a chip goes away, focus returns to "Filtro avançado" (or the search box), never to the page top.
+  const refocus = () =>
+    requestAnimationFrame(() => (advancedButton.current ?? searchBox.current)?.focus({ preventScroll: true }));
+  const conditionText = useConditionText(advanced?.fields ?? []);
+  const panelId = useId();
+  const conditions = advanced?.conditions ?? [];
   const applied = filters.filter((f) => values[f.key]);
   const menu = filters.filter((f) => !f.chipOnly);
   return (
@@ -63,6 +79,7 @@ export function FilterBar({
         {search !== undefined && (
           <div className="relative w-full max-w-md">
             <Input
+              ref={searchBox}
               type="search"
               aria-label={placeholder}
               placeholder={placeholder}
@@ -113,8 +130,38 @@ export function FilterBar({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        {advanced && advanced.fields.length > 0 && (
+          <Button
+            ref={advancedButton}
+            type="button"
+            variant="outline"
+            aria-expanded={open}
+            aria-controls={panelId}
+            data-tour="advanced-filter"
+            onClick={() => setOpen((o) => !o)}
+          >
+            <Icon name="tune" />{" "}
+            {conditions.length ? format(m.advancedFilterCount, { count: conditions.length }) : m.advancedFilter}
+          </Button>
+        )}
       </form>
-      {(applied.length > 0 || search) && (
+      {open && advanced && (
+        <AdvancedFilterPanel
+          id={panelId}
+          fields={advanced.fields}
+          conditions={conditions}
+          onCancel={() => {
+            setOpen(false);
+            refocus();
+          }}
+          onApply={(next) => {
+            setOpen(false);
+            onChange({ page: "1" }, next);
+            refocus();
+          }}
+        />
+      )}
+      {(applied.length > 0 || search || conditions.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {applied.map((f) => (
             <span
@@ -125,18 +172,49 @@ export function FilterBar({
               <button
                 type="button"
                 aria-label={format(m.removeFilter, { name: f.label })}
-                onClick={() => onChange({ [f.key]: "", page: "1" })}
+                onClick={() => {
+                  onChange({ [f.key]: "", page: "1" });
+                  refocus();
+                }}
               >
                 <Icon name="close" size="sm" />
               </button>
             </span>
           ))}
+          {conditions.map((c, i) => {
+            const label = conditionText.text(c);
+            return (
+              <span
+                key={`${i}-${c.field}-${c.op}-${c.value}`}
+                data-condition-chip={c.field}
+                className="inline-flex items-center gap-1 rounded-[var(--ds-radius-pill)] border border-primary px-2 py-0.5"
+              >
+                {label}
+                <button
+                  type="button"
+                  aria-label={format(m.removeFilter, { name: label })}
+                  onClick={() =>
+                    onChange(
+                      { page: "1" },
+                      conditions.filter((_, j) => j !== i),
+                    )
+                  }
+                >
+                  <Icon name="close" size="sm" />
+                </button>
+              </span>
+            );
+          })}
           <button
             type="button"
             className="inline-flex items-center gap-1 text-[var(--ds-foreground-brand)] hover:underline"
             onClick={() => {
               setText("");
-              onChange({ search: "", page: "1", ...Object.fromEntries(filters.map((f) => [f.key, ""])) });
+              setOpen(false);
+              onChange(
+                { search: "", page: "1", ...Object.fromEntries(filters.map((f) => [f.key, ""])) },
+                advanced ? [] : undefined,
+              );
             }}
           >
             <Icon name="delete_sweep" size="sm" /> {m.clearFilters}
@@ -284,5 +362,31 @@ export function RowActionsTrigger() {
         {m.actions} <Icon name="expand_more" size="sm" />
       </Button>
     </DropdownMenuTrigger>
+  );
+}
+
+/**
+ * A list that failed to load. A link with a filter or sort the API refuses (400) says so in words and offers "Limpar filtros",
+ * which leaves only the page itself.
+ */
+export function ListError({ message, onClear }: { message: string; onClear: () => void }) {
+  const { m } = useI18n(listMessages);
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2">
+      <p>{message.includes("HTTP 400") ? m.badList : message}</p>
+      <Button type="button" variant="outline" size="sm" onClick={onClear}>
+        <Icon name="delete_sweep" size="sm" /> {m.clearFilters}
+      </Button>
+    </div>
+  );
+}
+
+/** How many records the list holds with these filters, announced to screen readers when sorting or filtering changes it. */
+export function ResultCount({ count }: { count: number | null }) {
+  const { m, format, count: formatCount } = useI18n(listMessages);
+  return (
+    <p role="status" className="text-xs text-muted-foreground" data-testid="result-count">
+      {count === null ? "" : count === 1 ? m.oneResult : format(m.results, { count: formatCount(count) })}
+    </p>
   );
 }

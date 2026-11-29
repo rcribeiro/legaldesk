@@ -4,6 +4,7 @@ using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -21,10 +22,83 @@ internal sealed class TimeEntryService(
     /// <summary>Days returned with their totals: a range longer than this returns the totals only.</summary>
     private const int MaxDays = 62;
 
-    public async Task<TimeEntryPage> ListAsync(TimeEntryQuery q, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// The fields the time entries list may be sorted and filtered by (docs/ux/list-parity.md). The Professional and the Matter
+    /// live in other modules' tables (ADR-0007), so they filter by id only and can't be sort keys.
+    /// </summary>
+    public static readonly ListFields<TimeEntry> Fields = new ListFields<TimeEntry>()
+        .Date("workedOn", e => e.WorkedOn)
+        .Number("minutes", e => e.Minutes)
+        .LongText("narrative", e => e.Narrative, key: e => e.NarrativeSearch)
+        .Boolean("billable", e => e.Billable)
+        .Enum("billingStatus", e => e.BillingStatus)
+        .Boolean("reviewed", e => e.Reviewed)
+        .Reference("activityTypeId", e => e.ActivityTypeId)
+        .Reference("professionalId", e => e.ProfessionalId)
+        .Reference("matterId", e => e.MatterId)
+        .Number("openIssues", e => e.OpenDataIssues)
+        .Instant("createdAt", e => e.CreatedAt)
+        .ThenBy(e => e.Id)
+        .SortByDefault("-workedOn,-createdAt");
+
+    public async Task<TimeEntryPage> ListAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
+        if (await FilteredAsync(q, criteria, actor, ct) is not { } query)
+        {
+            return new TimeEntryPage([], 0, page, pageSize, new TimeEntryTotals(0, 0), []);
+        }
+
+        var total = await query.CountAsync(ct);
+        var sums = await query.GroupBy(e => 1)
+            .Select(g => new { Minutes = g.Sum(e => e.Minutes), Billable = g.Sum(e => e.Billable ? e.Minutes : 0) })
+            .FirstOrDefaultAsync(ct);
+        IReadOnlyList<TimeEntryDay> days = [];
+        if (q.From is { } first && q.To is { } last && last.DayNumber - first.DayNumber < MaxDays)
+        {
+            days = (await query.GroupBy(e => e.WorkedOn).Select(g => new { g.Key, Minutes = g.Sum(e => e.Minutes) }).ToListAsync(ct))
+                .OrderBy(d => d.Key).Select(d => new TimeEntryDay(d.Key, d.Minutes)).ToList();
+        }
+
+        var entries = await criteria.Order(query, db.Database)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new TimeEntryPage(await ViewsAsync(entries, ct), total, page, pageSize, new TimeEntryTotals(sums?.Minutes ?? 0, sums?.Billable ?? 0), days);
+    }
+
+    /// <summary>Every time entry the list shows the actor with these filters, in its order, as a CSV export.</summary>
+    public async Task<ListExport> ExportAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
+    {
+        var query = await FilteredAsync(q, criteria, actor, ct);
+        return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(criteria.Order(query, db.Database), ct), [
+            ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
+            ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_number", r => r.Matter.Number),
+            ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
+            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)]);
+    }
+
+    /// <summary>The entries a page at a time (the order is unique, so pages never overlap), each with its Matter and Professionals.</summary>
+    private async IAsyncEnumerable<TimeEntryView> StreamAsync(IOrderedQueryable<TimeEntry> ordered, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int Batch = 1000;
+        for (var skip = 0; ; skip += Batch)
+        {
+            var entries = await ordered.Skip(skip).Take(Batch).ToListAsync(ct);
+            foreach (var view in await ViewsAsync(entries, ct))
+            {
+                yield return view;
+            }
+
+            if (entries.Count < Batch)
+            {
+                yield break;
+            }
+        }
+    }
+
+    /// <summary>The list's filters; null when the actor may see none of the entries asked for.</summary>
+    private async Task<IQueryable<TimeEntry>?> FilteredAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
+    {
         var query = db.TimeEntries.AsNoTracking();
         var professionalId = q.ProfessionalId;
         if (!SeesAll(actor))
@@ -33,7 +107,7 @@ internal sealed class TimeEntryService(
             var own = await OwnProfessionalIdAsync(actor, ct);
             if (own is null || (professionalId is { } asked && asked != own))
             {
-                return new TimeEntryPage([], 0, page, pageSize, new TimeEntryTotals(0, 0), []);
+                return null;
             }
 
             professionalId = own;
@@ -69,20 +143,8 @@ internal sealed class TimeEntryService(
             query = query.Where(e => (e.OpenDataIssues > 0) == withIssues);
         }
 
-        var total = await query.CountAsync(ct);
-        var sums = await query.GroupBy(e => 1)
-            .Select(g => new { Minutes = g.Sum(e => e.Minutes), Billable = g.Sum(e => e.Billable ? e.Minutes : 0) })
-            .FirstOrDefaultAsync(ct);
-        IReadOnlyList<TimeEntryDay> days = [];
-        if (q.From is { } first && q.To is { } last && last.DayNumber - first.DayNumber < MaxDays)
-        {
-            days = (await query.GroupBy(e => e.WorkedOn).Select(g => new { g.Key, Minutes = g.Sum(e => e.Minutes) }).ToListAsync(ct))
-                .OrderBy(d => d.Key).Select(d => new TimeEntryDay(d.Key, d.Minutes)).ToList();
-        }
-
-        var entries = await query.OrderByDescending(e => e.WorkedOn).ThenByDescending(e => e.CreatedAt).ThenBy(e => e.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new TimeEntryPage(await ViewsAsync(entries, ct), total, page, pageSize, new TimeEntryTotals(sums?.Minutes ?? 0, sums?.Billable ?? 0), days);
+        query = criteria.Filter(query);
+        return query;
     }
 
     public async Task<TimeEntryView?> GetAsync(Guid id, Actor actor, CancellationToken ct)

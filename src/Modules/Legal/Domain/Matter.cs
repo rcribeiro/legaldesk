@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 
 namespace LegalDesk.Modules.Legal.Domain;
 
@@ -28,6 +29,9 @@ public sealed class Matter : IVersioned
 
     /// <summary>Title in lower case with single spaces: unique per Client.</summary>
     public string NormalizedTitle { get; private set; }
+
+    /// <summary>The title's search key (ListText.SearchKey): lists find and sort by it ignoring case and accents.</summary>
+    public string? TitleSearch { get; private set; }
 
     public string? Description { get; private set; }
     public Guid? ParentMatterId { get; private set; }
@@ -91,6 +95,7 @@ public sealed class Matter : IVersioned
     {
         Title = string.Join(' ', data.Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         NormalizedTitle = Normalize(data.Title);
+        TitleSearch = ListText.SearchKey(Title);
         Description = string.IsNullOrWhiteSpace(data.Description) ? null : data.Description.Trim();
         ParentMatterId = data.ParentMatterId;
         OpenedOn = data.OpenedOn;

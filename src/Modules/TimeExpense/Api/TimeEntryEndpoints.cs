@@ -1,6 +1,7 @@
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -17,9 +18,19 @@ internal static class TimeEntryEndpoints
     {
         var entries = endpoints.MapGroup("/api/time-entries").RequireAuthorization().WithTags("Time entries");
 
+        // sort and f as in /api/clients (docs/ux/list-parity.md).
         entries.MapGet("/", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues, int? page, int? pageSize,
-            TimeEntryService service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50), await ActorOfAsync(http), ct)));
+            string? sort, string[]? f, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50), criteria, await ActorOfAsync(http), ct))
+                : ListResults.Problems(problems));
+
+        entries.MapGet("/export", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues,
+            string? sort, string[]? f, TimeEntryService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
+            TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? ListResults.Export(await service.ExportAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, 1, 1), criteria, await ActorOfAsync(http), ct),
+                    ListCsv.FileName("lancamentos", clock.Today), ct)
+                : ListResults.Problems(problems));
 
         // How durations are entered and stored (ADR-0034): the billing increment and the display format, until Tenant Settings exist.
         entries.MapGet("/settings", () => Results.Ok(new TimeEntrySettings(TimeEntryRules.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay)));
@@ -45,8 +56,10 @@ internal static class TimeEntryEndpoints
         var types = endpoints.MapGroup("/api/activity-types").RequireAuthorization().WithTags("Time entries");
         var typesAdmin = endpoints.MapGroup("/api/activity-types").RequirePermission(Permissions.ActivityTypesManage).WithTags("Time entries");
 
-        types.MapGet("/", async (bool? active, ActivityTypeService service, CancellationToken ct) =>
-            Results.Ok((await service.ListAsync(active, ct)).Select(ActivityTypeResponse.From)));
+        types.MapGet("/", async (bool? active, string? sort, string[]? f, ActivityTypeService service, CancellationToken ct) =>
+            ActivityTypeService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok((await service.ListAsync(active, criteria, ct)).Select(ActivityTypeResponse.From))
+                : ListResults.Problems(problems));
 
         types.MapGet("/{id:guid}", async (Guid id, ActivityTypeService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } type ? Results.Ok(ActivityTypeResponse.From(type)) : Results.NotFound());

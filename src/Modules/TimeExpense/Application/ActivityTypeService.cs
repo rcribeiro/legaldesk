@@ -1,5 +1,6 @@
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -7,7 +8,14 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <summary>Activity Types (glossary: Activity Type; docs/specs/time-entries.md). Changed by Tenant Admins only.</summary>
 internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseClock clock)
 {
-    public async Task<IReadOnlyList<ActivityType>> ListAsync(bool? active, CancellationToken ct)
+    /// <summary>The fields the Activity Types list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
+    public static readonly ListFields<ActivityType> Fields = new ListFields<ActivityType>()
+        .Text("name", t => t.Name, key: t => t.NameSearch)
+        .Boolean("active", t => t.Active)
+        .ThenBy(t => t.Id)
+        .SortByDefault("name");
+
+    public async Task<IReadOnlyList<ActivityType>> ListAsync(bool? active, ListCriteria<ActivityType> criteria, CancellationToken ct)
     {
         var query = db.ActivityTypes.AsNoTracking();
         if (active is { } a)
@@ -15,7 +23,7 @@ internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseCl
             query = query.Where(t => t.Active == a);
         }
 
-        return await query.OrderBy(t => t.Name).ThenBy(t => t.Id).ToListAsync(ct);
+        return await criteria.Order(criteria.Filter(query), db.Database).ToListAsync(ct);
     }
 
     public async Task<ActivityType?> GetAsync(Guid id, CancellationToken ct) =>

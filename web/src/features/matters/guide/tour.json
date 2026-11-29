@@ -12,6 +12,26 @@
       }
     },
     {
+      "target": "[data-tour='advanced-filter']",
+      "route": "/matters",
+      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
+      "body": {
+        "pt-BR": "Na lista de casos, clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine condições como \"Lançamento de horas bloqueado é igual a Sim\" e \"Data de abertura é a partir de\". Os filtros ficam no endereço da página.",
+        "en": "In the matters list, click a column heading to sort (Shift+click adds columns). In Advanced filter, combine conditions such as \"Time entries blocked equals Yes\" and \"Open date is on or after\". Filters stay in the page's address.",
+        "es": "En la lista de asuntos, haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina condiciones como \"Registro de horas bloqueado es igual a Sí\" y \"Fecha de apertura es desde el\". Los filtros quedan en la dirección de la página."
+      }
+    },
+    {
+      "target": "[data-tour='list-export']",
+      "route": "/matters",
+      "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
+      "body": {
+        "pt-BR": "Baixe a lista de casos como está na tela, com filtros e ordenação, em CSV para o Excel.",
+        "en": "Download the matters list as it is on screen, with its filters and sort, as CSV for Excel.",
+        "es": "Descarga la lista de asuntos tal como está en pantalla, con filtros y orden, en CSV para Excel."
+      }
+    },
+    {
       "target": "[data-tour='matter-form']",
       "title": { "pt-BR": "Dados do caso", "en": "Matter details", "es": "Datos del asunto" },
       "body": {

@@ -1,4 +1,5 @@
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 
 namespace LegalDesk.Modules.TimeExpense.Domain;
 
@@ -54,6 +55,9 @@ public sealed class TimeEntry : IVersioned
     /// that had none, which carries a Data Issue (Oracle stores an empty text as NULL, so empty is never kept).
     /// </summary>
     public string? Narrative { get; private set; }
+
+    /// <summary>The narrative's search key (ListText.SearchKey): the list finds text in it ignoring case and accents.</summary>
+    public string? NarrativeSearch { get; private set; }
 
     /// <summary>An internal note the Client never sees (LegalDesk 12 <c>OBSERVACAO</c>).</summary>
     public string? Note { get; private set; }
@@ -168,6 +172,7 @@ public sealed class TimeEntry : IVersioned
         WorkedOn = data.WorkedOn;
         Minutes = data.Minutes;
         Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
+        NarrativeSearch = ListText.SearchKey(Narrative);
         Note = string.IsNullOrWhiteSpace(data.Note) ? null : data.Note.Trim();
         Billable = data.Billable;
         UpdatedBy = user;

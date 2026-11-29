@@ -27,6 +27,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);
         person.Property(p => p.Name).HasMaxLength(255);
         person.Property(p => p.TradeName).HasMaxLength(200);
+        person.Property(p => p.NameSearch).HasMaxLength(255); // search keys (ListText.SearchKey), written by the application
+        person.Property(p => p.TradeNameSearch).HasMaxLength(200);
         person.Property(p => p.TaxId).HasMaxLength(14);
         person.Property(p => p.StateRegistration).HasMaxLength(30);
         person.Property(p => p.MunicipalRegistration).HasMaxLength(30);
@@ -39,6 +41,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.Property(p => p.UpdatedBy).HasMaxLength(200);
         person.Property(p => p.Version).IsConcurrencyToken();
         person.HasOne<Person>().WithMany().HasForeignKey(p => p.MergedIntoId).OnDelete(DeleteBehavior.Restrict); // tombstone → kept
+        person.HasIndex(p => p.NameSearch); // the Clients and Matters lists' default sort and name filter (docs/ux/list-parity.md)
         person.HasIndex(p => p.TaxId); // not unique: migrated duplicates are allowed until merged; the application refuses new ones (ADR-0028)
         person.OwnsMany(p => p.Addresses, address =>
         {
@@ -76,6 +79,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         });
         client.Property(c => c.Code).HasMaxLength(50);
         client.HasIndex(c => c.Code).IsUnique();
+        client.HasIndex(c => c.OpenedOn); // a list sort key and date filter (docs/ux/list-parity.md)
         client.HasOne(c => c.Person).WithMany().HasForeignKey(c => c.PersonId).OnDelete(DeleteBehavior.Restrict);
         client.Property(c => c.Stage).HasConversion<string>().HasMaxLength(20);
         client.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
@@ -98,6 +102,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Property(m => m.Number).HasMaxLength(50).HasPortableName(this, "matter_number");
         matter.Property(m => m.Title).HasMaxLength(200);
         matter.Property(m => m.NormalizedTitle).HasMaxLength(200);
+        matter.Property(m => m.TitleSearch).HasMaxLength(200); // search key (ListText.SearchKey), written by the application
+        matter.HasIndex(m => m.TitleSearch); // a list sort key (docs/ux/list-parity.md)
         matter.Property(m => m.Description).HasMaxLength(10_000);
         matter.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
         matter.Property(m => m.CreatedBy).HasMaxLength(200);
@@ -108,6 +114,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Property(m => m.Version).IsConcurrencyToken();
         matter.HasIndex(m => new { m.ClientId, m.Number }).IsUnique();
         matter.HasIndex(m => new { m.ClientId, m.NormalizedTitle }).IsUnique();
+        matter.HasIndex(m => m.OpenedOn); // a list sort key and date filter (docs/ux/list-parity.md)
         matter.JsonColumn(m => m.CustomFields, this, "custom_fields").HasConversion(
             v => v.ToJsonString(null),
             s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),

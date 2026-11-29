@@ -31,3 +31,13 @@ Busque por nome, sigla, OAB, usuário ou CPF. Use as abas **Ativo**, **Inativo**
 ## Campos do escritório
 
 O administrador pode acrescentar campos e organizar a tela em **Configuração**, como nos clientes.
+
+## Ordenar, filtrar e exportar
+
+- **Ordenar:** clique no título de uma coluna para ordenar em ordem crescente; clique de novo para decrescente e mais uma vez para voltar à ordem padrão. Com **Shift+clique**, a coluna entra como critério seguinte (até três), e um número ao lado da seta mostra a ordem. Pelo teclado: Tab até o título e Enter (Shift+Enter para somar).
+- **Filtro avançado:** clique em **Filtro avançado** e escolha o campo, o operador (por exemplo _contém_, _é a partir de_, _está entre_, _é_) e o valor. Com **Adicionar condição** você combina várias: a lista mostra só os registros que atendem a todas. Num campo com opções, marque mais de uma para aceitar qualquer uma delas. Depois clique em **Aplicar filtro**.
+- Cada condição aparece como uma etiqueta acima da lista: clique no × para tirá-la, ou em **Limpar filtros** para tirar todas.
+- A ordenação e os filtros ficam no endereço da página. Salve-o nos favoritos ou envie a um colega para abrir a mesma lista.
+- **Exportar** baixa a lista com os filtros e a ordenação atuais em CSV, que abre no Excel (até 50.000 linhas).
+
+Por exemplo, os sócios de uma categoria: _Sócio é igual a Sim_ e _Categoria é …_. As listas de categorias também ordenam e filtram assim.
