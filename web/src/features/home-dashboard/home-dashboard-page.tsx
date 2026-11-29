@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { NavLink } from "react-router";
 import { useAuth } from "react-oidc-context";
 
-import { useApiClient } from "@/api/http";
+import { type ApiResult, useApiClient } from "@/api/http";
 import { appMessages } from "@/app-messages";
 import { useAccess } from "@/auth/access";
 import { WidgetSkeleton } from "@/components/charts/visuals-skeleton";
@@ -28,8 +28,29 @@ type Me = { user: string; tenant: string; roles: string[] };
  */
 export function HomePage() {
   const { access } = useAccess();
-  // A new Active Profile is a new Home Dashboard: remount so nothing of the previous one stays.
-  return <HomeDashboard key={access?.activeProfile?.id ?? "none"} />;
+  // Wait for the Active Profile, then mount once per Profile: a new Active Profile is a new Home Dashboard.
+  if (!access) return <LayoutSkeleton />;
+  return <HomeDashboard key={access.activeProfile?.id ?? "none"} />;
+}
+
+type Loaded = [ApiResult<Layout>, ApiResult<CatalogueItem[]>];
+
+/**
+ * The first load of a Profile's layout and catalogue, shared by every mount in the same moment (React's development
+ * double effects, a quick remount), so a screen load sends one layout request (spec §7.1, Example 21).
+ */
+let firstLoad: { profile: string; promise: Promise<Loaded> } | null = null;
+
+function loadOnce(profile: string, fetchAll: () => Promise<Loaded>): Promise<Loaded> {
+  if (firstLoad?.profile === profile) return firstLoad.promise;
+  const promise = fetchAll();
+  firstLoad = { profile, promise };
+  void promise.finally(() =>
+    window.setTimeout(() => {
+      if (firstLoad?.promise === promise) firstLoad = null;
+    }, 2000),
+  );
+  return promise;
 }
 
 function HomeDashboard() {
@@ -62,15 +83,16 @@ function HomeDashboard() {
   }, []);
   const reload = useCallback(() => fetchAll().then(apply), [fetchAll, apply]);
 
+  const profileId = access?.activeProfile?.id ?? "none";
   useEffect(() => {
     let alive = true;
-    void fetchAll().then((result) => {
+    void loadOnce(profileId, fetchAll).then((result) => {
       if (alive) apply(result);
     });
     return () => {
       alive = false;
     };
-  }, [fetchAll, apply]);
+  }, [fetchAll, apply, profileId]);
 
   const firstName = (auth.user?.profile.given_name ?? auth.user?.profile.name ?? "").split(" ")[0];
 
