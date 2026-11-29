@@ -6,9 +6,26 @@ using Oracle.ManagedDataAccess.Client;
 
 namespace LegalDesk.Host.Migration;
 
-/// <summary>Reads the legacy database on Oracle. Read-only by intent: run it with a user that only has SELECT.</summary>
-public sealed partial class OracleLegacySource(string connectionString, string schema) : ILegacySource
+/// <summary>
+/// Reads the legacy database on Oracle (any version the customer still runs, including 11g). Read-only by intent: run it
+/// with a user that only has SELECT. <paramref name="oracleMaintained"/>: whether ALL_USERS has ORACLE_MAINTAINED (12c+);
+/// null detects it. Tests force the older path.
+/// </summary>
+public sealed partial class OracleLegacySource(string connectionString, string schema, bool? oracleMaintained = null) : ILegacySource
 {
+    /// <summary>
+    /// Oracle's own schemas, for databases older than 12c, which do not flag them (ALL_USERS.ORACLE_MAINTAINED). From the
+    /// accounts Oracle 11g and 12c create with their default options; the archive skips them.
+    /// </summary>
+    public static readonly string[] OracleSchemas =
+    [
+        "ANONYMOUS", "APPQOSSYS", "AUDSYS", "CTXSYS", "DBSFWUSER", "DBSNMP", "DIP", "DVF", "DVSYS", "EXFSYS", "FLOWS_FILES",
+        "GGSYS", "GSMADMIN_INTERNAL", "GSMCATUSER", "GSMUSER", "LBACSYS", "MDDATA", "MDSYS", "MGMT_VIEW", "OJVMSYS", "OLAPSYS",
+        "ORACLE_OCM", "ORDDATA", "ORDPLUGINS", "ORDSYS", "OUTLN", "OWBSYS", "OWBSYS_AUDIT", "REMOTE_SCHEDULER_AGENT",
+        "SI_INFORMTN_SCHEMA", "SPATIAL_CSW_ADMIN_USR", "SPATIAL_WFS_ADMIN_USR", "SYS", "SYS$UMF", "SYSBACKUP", "SYSDG", "SYSKM",
+        "SYSMAN", "SYSRAC", "SYSTEM", "TSMSYS", "WMSYS", "XDB", "XS$NULL",
+    ];
+
     public string Schema { get; } = schema.ToUpperInvariant();
 
     public async IAsyncEnumerable<IReadOnlyDictionary<string, object?>> QueryAsync(string sql, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -40,12 +57,15 @@ public sealed partial class OracleLegacySource(string connectionString, string s
         // Every table the login can read, outside Oracle's own schemas: no temporary, nested, recycle-bin, external,
         // secondary (index) or materialized-view container tables, which hold no data of their own.
         var filter = only.Count == 0 ? "" : $"AND t.owner IN ({string.Join(", ", only.Select(s => $"'{s}'"))})";
+        var oracleOwn = (oracleMaintained ?? await HasOracleMaintainedAsync(cancellationToken))
+            ? "u.oracle_maintained = 'N'"
+            : $@"u.username NOT IN ({string.Join(", ", OracleSchemas.Select(s => $"'{s}'"))}) AND u.username NOT LIKE 'APEX\_%' ESCAPE '\' AND u.username NOT LIKE 'FLOWS\_%' ESCAPE '\'";
         var tables = new List<(string Owner, string Name, long? Rows, long? Bytes)>();
         await foreach (var r in QueryAsync($"""
             SELECT t.owner, t.table_name, t.num_rows, t.num_rows * t.avg_row_len AS est_bytes
             FROM all_tables t
             JOIN all_users u ON u.username = t.owner
-            WHERE u.oracle_maintained = 'N' AND t.temporary = 'N' AND t.nested = 'NO' AND t.secondary = 'N' AND t.dropped = 'NO'
+            WHERE {oracleOwn} AND t.temporary = 'N' AND t.nested = 'NO' AND t.secondary = 'N' AND t.dropped = 'NO'
               AND (t.iot_type IS NULL OR t.iot_type = 'IOT')
               AND NOT EXISTS (SELECT 1 FROM all_external_tables x WHERE x.owner = t.owner AND x.table_name = t.table_name)
               AND NOT EXISTS (SELECT 1 FROM all_mviews m WHERE m.owner = t.owner AND m.mview_name = t.table_name)
@@ -88,6 +108,15 @@ public sealed partial class OracleLegacySource(string connectionString, string s
         return tables
             .Select(t => new LegacyTable(t.Owner, t.Name, columns.GetValueOrDefault((t.Owner, t.Name)) ?? [], keys.GetValueOrDefault((t.Owner, t.Name)) ?? [], t.Rows, t.Bytes))
             .ToList();
+    }
+
+    /// <summary>ALL_USERS.ORACLE_MAINTAINED exists from Oracle 12c on.</summary>
+    private async Task<bool> HasOracleMaintainedAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = Command(connection,
+            "SELECT COUNT(*) FROM all_tab_columns WHERE owner = 'SYS' AND table_name = 'ALL_USERS' AND column_name = 'ORACLE_MAINTAINED'");
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture) > 0;
     }
 
     public async Task<long> CountAsync(LegacyTable table, CancellationToken cancellationToken)

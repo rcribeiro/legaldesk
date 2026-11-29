@@ -113,6 +113,20 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         }
     }
 
+    [Fact]
+    public async Task Lists_the_same_tables_on_databases_older_than_12c()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var modern = await new OracleLegacySource(legacy.ConnectionString, "LDESK").ListTablesAsync([], ct);
+        var older = await new OracleLegacySource(legacy.ConnectionString, "LDESK", oracleMaintained: false).ListTablesAsync([], ct);
+
+        Assert.Contains(older, t => t.FullName == "LDESK.CAD_CLIENTE");
+        Assert.Contains(older, t => t.FullName == "SSJR.FAT_PARAMETRO");
+        Assert.DoesNotContain(older, t => OracleLegacySource.OracleSchemas.Contains(t.Schema));
+        Assert.Subset(older.Select(t => t.FullName).ToHashSet(), modern.Select(t => t.FullName).ToHashSet()); // nothing the 12c+ path finds is missed
+    }
+
     private static async Task<Dictionary<string, string?>> Row(MigrationDbContext db, string schema, string table, string key, CancellationToken ct)
     {
         var row = await db.ArchiveRows.SingleAsync(r => r.SourceSchema == schema && r.SourceTable == table && r.LegacyKey == key, ct);
