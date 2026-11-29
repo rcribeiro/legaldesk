@@ -26,7 +26,9 @@ public sealed class DatabaseFixture : IAsyncLifetime
         }
         else
         {
-            postgres = new PostgreSqlBuilder("postgres:18.7-bookworm").Build();
+            // Each Tenant schema has its own connection pool (the search path is in the connection string), tests create a
+            // Tenant each, and Home Dashboard Widgets run in parallel: the default 100 connections are not enough.
+            postgres = new PostgreSqlBuilder("postgres:18.7-bookworm").WithCommand("-c", "max_connections=400").Build();
         }
     }
 
