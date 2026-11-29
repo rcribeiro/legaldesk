@@ -1,6 +1,6 @@
 import { defineMessages } from "@/i18n/locale";
 
-/** Wording per docs/terminology.md: pt-BR as LegalDesk 12 users know it, North American English, South American Spanish. */
+/** Wording per docs/terminology.md: pt-BR as LegalDesk 12 users know it, North American English, South American Spanish (demo). */
 export const clientMessages = defineMessages({
   "pt-BR": {
     clients: "Clientes",
