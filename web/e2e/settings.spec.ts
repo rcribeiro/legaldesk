@@ -14,11 +14,11 @@ test("a Tenant Admin saves the time entry settings, and a category gets a daily 
   await expect(increment).not.toBeDisabled();
 
   await increment.fill("0");
-  await page.getByRole("button", { name: "Salvar" }).click();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Informe um número inteiro de 1 a 60.")).toBeVisible();
 
   await increment.fill("10");
-  await page.getByRole("button", { name: "Salvar" }).click();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Configurações salvas");
   await expect(page.getByRole("textbox", { name: "Caso de férias" })).toBeVisible();
 
@@ -28,7 +28,7 @@ test("a Tenant Admin saves the time entry settings, and a category gets a daily 
   await page.getByRole("textbox", { name: "Sigla", exact: true }).fill(`L${run}`.slice(0, 10));
   await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`Estagiário E2E ${run}`);
   await page.getByRole("textbox", { name: "Limite de horas por dia" }).fill("6");
-  await page.getByRole("button", { name: "Salvar" }).click();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Categoria salva.")).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(`Estagiário E2E ${run}`) })).toContainText("6:00");
 });
