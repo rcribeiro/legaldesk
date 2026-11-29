@@ -1,0 +1,38 @@
+# Timesheet Cut-off, Time Approval and what stays editable
+
+Firms close their timesheets so that hours are final for billing, payroll and management. LegalDesk 12 has four cut-off rules (monthly, from a day of the month, rolling N business days, weekly), each with its own preference and tolerance, a reclassification exception, a monitor unlock, a grace window for rejected entries (missing from the monthly rule), and a review flow that freezes approved entries (`docs/legacy/timesheet-policies-research.md` §2-§3). Exemptions for administrators and billing clerks are configured per profile (`SIS_PERFIL_RULE`, profile preferences), not built in. The product owner asked to keep these rules unless a better, more flexible way exists, and to add semi-monthly periods, which many firms use.
+
+## Decision
+
+1. **A Cut-off** (glossary) is a Tenant Setting made of one or more **period kinds**, each with a tolerance; a day is closed when **any** enabled kind has closed it, as in LegalDesk 12 where monthly and weekly can both be on:
+   - **monthly:** each calendar month;
+   - **semi-monthly:** the 1st to the 15th, and the 16th to the end of the month (new);
+   - **from a day of the month D:** periods end on day D (the month's last day when shorter);
+   - **weekly:** seven days ending the day before a chosen weekday;
+   - **rolling N business days:** a day is closed once it is N business days before today; optionally also while any earlier business day of the month is below the Professional's expected hours (LegalDesk 12 "lacunas").
+2. **Tolerance** is T business days and an optional time: a period closes at that time on the T-th business day after its last day (end of that day without a time); T = 0 closes it at the end of its last day. Business days and "now" are the **office calendar and time zone of the entry's Professional** in the entry's month (ADR-0033); until offices exist, the Tenant's.
+3. **What is checked.** Creating, editing or deleting a Time Entry is refused when its day is closed, and an edit also when its **stored** day is closed: an entry can't be moved out of, or into, a closed period (`period-closed`). Approval actions (approve, reject, undo) change only approval fields and are never subject to the Cut-off.
+4. **Ways through a closed period**, each recorded with who, when and why:
+   - a **Cut-off Unlock**: a reviewer reopens one closed period for one Professional until a deadline (LegalDesk 12 `SIS_TSMONITOR_DESBLOQUEIO`, which opened the whole month);
+   - a **Reclassification Window**: lets named Users (or anyone) move closed-period entries of a Client or Matter and day range to another Matter or Activity Type, or fix the Narrative and billable flag, until a deadline; never the day or the minutes (LegalDesk 12 `FAT_EXCECAO_CORTE_TIMESHEET` blocked only the day);
+   - a **Grace Window** for rejected entries: the worker can edit a rejected entry for G business days after the rejection, in every period kind (LegalDesk 12 had no grace in the monthly rule);
+   - the Permission `time-entries.closed-period` on the User's Active Profile (below).
+5. **Time Approval** (glossary): an entry is Pending, Approved or Rejected (with reasons). Approving and rejecting is done by the leaders of the worker's Work Groups (ADR-0043) or by Users with `time-entries.approve-any`; never one's own entries without that permission.
+   - **Approved:** frozen for everyone except the approval fields, which a reviewer can undo from the review screen (back to Pending).
+   - **Rejected:** editable or deletable by the worker (or whoever may record for them) within the Grace Window, even in a closed period; saving it **resubmits** it (Pending, `resubmittedAt`).
+   - **Billed, Written Off, on a Pre-bill, or marked reviewed by billing:** frozen, as today (`entry-locked`).
+6. **Exemptions are Permissions on Profiles** (ADR-0036), not per-user settings or rule switches; only the Active Profile's count. ADR-0036 already names `time-entries.closed-period`, `time-entries.closed-matter`, `time-entries.over-daily-cap`, `time-entries.record-for-others` and `time-entries.view-all`; this ADR adds `time-entries.blocked-matter`, `time-entries.unlock-periods`, `time-entries.manage-reclassification` and `time-entries.approve-any`. Every save that used an exemption records which one in the entry's audit trail. Never exemptable: 24 hours a day, inactive Professional or Activity Type, future days outside the Complementary Time Client (ADR-0044 §5), frozen entries.
+7. **Migration.** LegalDesk 12's general cut-off preferences become the Tenant's Cut-off; profile-level overrides and `SIS_PERFIL_RULE` rows that switch the cut-off rules off become the matching exemption Permission on the Profile created from that LegalDesk 12 profile; user-level overrides are reported in the Readiness Scan for a decision; exceptions, unlocks, approval states and reasons are migrated, and every table is archived.
+
+## Considered options
+
+- **One period kind per Tenant.** Simpler, but LegalDesk 12's default configuration has monthly and weekly on together; migrating it would change behaviour.
+- **Per-profile and per-user cut-off preferences, as LegalDesk 12.** Rejected: five override levels nobody can audit. Profiles with Permissions answer "who may record in a closed period" in one place.
+- **Let reclassification change minutes too, as LegalDesk 12.** Rejected: the Cut-off exists so recorded hours stop moving; billing adjusts billable time in Pre-bill review, not by editing the timekeeper's record.
+- **Cut-off also for review edits, with a reviewer grace window** (LegalDesk 12 `DataReenvioRevisao`). Rejected: approving and rejecting do not change the recorded facts, so they need no window.
+
+## Consequences
+
+- Business days need an office calendar: the Court Holiday Calendar's office holidays (ADR-0020 consequences). A minimal Tenant holiday list comes first if that slice is later.
+- Weekly tolerance maps from LegalDesk 12's `d/hh:mm` to T = d + 1 (LegalDesk 12 counts from the closing weekday). LegalDesk 12's monthly tolerance with 0 days ignores the time; so does T = 0 here. Other edge cases are listed as Intentional Divergences in the Spec.
+- Self-approval without permission is refused, which LegalDesk 12 allowed: an Intentional Divergence.

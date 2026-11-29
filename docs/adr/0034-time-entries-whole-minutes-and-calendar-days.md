@@ -28,4 +28,4 @@ Every later slice (valuation, pre-bills, reports, managerial allocation) sums an
 
 - One constant stands in for a Tenant Setting until Tenant Settings exist; the Pre-load does not depend on it.
 - Totals are exact integer sums on both databases.
-- Changing a Professional Period changes the classification of past entries. Once entries are pre-billed, the Billing slice must refuse period changes that cover pre-billed months (ADR-0033 §4 already says so).
+- Changing a Professional Period changes the classification of past entries. Once entries are pre-billed, the Billing slice must refuse period changes that cover pre-billed months (ADR-0033 §4 already says so). *Amended by ADR-0041 §9: such changes are allowed; billed entries keep their frozen Valuation.*

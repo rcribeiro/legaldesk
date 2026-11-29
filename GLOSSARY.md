@@ -350,6 +350,30 @@ _Avoid_: Internal client (unqualified), CLIENTE_TEMPOCOMP, CLITSLANCFUT
 The **Matter** of the **Complementary Time Client** where vacation time is recorded, a **Tenant Setting** (LegalDesk 12 `CASO_FERIAS`).
 _Avoid_: CASO_FERIAS, holiday matter
 
+**Cut-off** (pt-BR: Corte de timesheet; es: Cierre de horas):
+The **Tenant Setting** that closes past days for recording: monthly, semi-monthly, from a day of the month, weekly or rolling business days, each with a tolerance. A **Time Entry** dated in a closed period can't be created, changed or deleted, except through a **Cut-off Unlock**, a **Reclassification Window**, the **Grace Window** or a **Permission** (ADR-0042).
+_Avoid_: Período de corte (in code), lock date, closing (unqualified: a Matter is closed), fechamento
+
+**Cut-off Unlock** (pt-BR: Desbloqueio de período; es: Desbloqueo de período):
+The reopening of one closed period for one **Professional** until a deadline, with a reason, by a reviewer (ADR-0042).
+_Avoid_: Exception (unqualified), monitor desbloqueio, override
+
+**Reclassification Window** (pt-BR: Janela de reclassificação; es: Ventana de reclasificación):
+A time-limited permission to move closed-period **Time Entries** of a Client, Matter or day range to another **Matter** or **Activity Type**, or fix their **Narrative**, without changing their day or minutes (ADR-0042).
+_Avoid_: Exceção de corte, transfer (a transfer moves an entry's day)
+
+**Grace Window** (pt-BR: Prazo para correção; es: Plazo de corrección):
+The business days after a rejection during which the worker may fix and resubmit a rejected **Time Entry**, even in a closed period (ADR-0042).
+_Avoid_: Tolerance (that belongs to the **Cut-off**), fluxo de revisão
+
+**Time Approval** (pt-BR UI: Revisão — Pendente / Aprovado / Recusado; es: Aprobación de horas):
+A reviewer's approval or rejection, with reasons, of a **Time Entry**. Approved entries are frozen; rejected ones go back to the worker (ADR-0042).
+_Avoid_: Review (unqualified: billing's "reviewed" flag is part of **Pre-bill** review), fluxo de aprovação, sign-off
+
+**Work Group** (pt-BR: Grupo de trabalho; es: Grupo de trabajo):
+A set of **Professionals**, each a Leader or a Member, with purposes (time entries, expenses, agenda, deadlines, vacation, HR, legal team) that decide what its Leaders may see and do for its Members and for each other (ADR-0043).
+_Avoid_: Team (unqualified), grupo jurídico (a practice group), department, GRUPOTS
+
 ## Billing
 
 **Billing Arrangement** (pt-BR: Regra de faturamento; es: Acuerdo de facturación):
@@ -363,6 +387,26 @@ _Avoid_: Membership (a Matter is covered per kind, not as a whole), vínculo, ro
 **Fee Type** (pt-BR: Tipo de honorário; es: Tipo de honorario):
 A **Tenant**'s named kind of fee, such as hourly, hourly with a cap, fixed by instalments or mixed, each tied to one billing method the platform defines and computes. A **Billing Arrangement** has one (ADR-0045).
 _Avoid_: Tipo de cobrança, billing method (the platform's computation behind a Fee Type), fee arrangement, TIPOHONORARIO
+
+**Rate Table** (pt-BR: Tabela de honorários; es: Tarifario):
+A **Tenant**'s list of hourly rates per **Category**, in one **Billing Currency**, by month. A **Client** has a default one; each **Matter** uses one through its **Matter Rate Terms**.
+_Avoid_: Price list (a list of flat fees is a service table), fee schedule, TABHONOR
+
+**Matter Rate Terms** (pt-BR: Honorários do caso; es: Tarifas del asunto):
+A **Matter**'s **Rate Table** and optional flat hourly rate or maximum hourly rate (legacy tariff `F` Único / `L` Limite), by month, and whether a child Matter inherits its parent's **Rate Rules** (ADR-0039). They stay on the Matter, whichever **Billing Arrangements** cover it (ADR-0045).
+_Avoid_: Tarifa (unqualified), billing arrangement (that groups Matters for billing, ADR-0045), rate cap or limit for the maximum hourly rate (a cap limits an arrangement's billed amounts, ADR-0045)
+
+**Rate Rule** (pt-BR: Exceção de honorários; es: Excepción de tarifa; English UI: Rate exception):
+A dated adjustment of the hourly rate for a **Category** or a **Professional**, set on a **Rate Table**, **Client** or **Matter** and inherited by the Matters below it: a fixed rate, an amount, a percentage or "use the Category rate", stacked on or replacing earlier adjustments (ADR-0039).
+_Avoid_: Exception (unqualified), override, discount (a discount is an itemised line of a **Billing Arrangement**'s Pre-bill and Invoice, ADR-0045), EXCHON
+
+**Valuation** (pt-BR: Valorização; es: Valorización):
+The hourly rate, currency and value of a **Time Entry**, computed from its inputs by the platform, recomputed when any input changes while the entry is unbilled, and frozen once it is billed (ADR-0041).
+_Avoid_: Revalorização (that is one recomputation), price, amount (unqualified)
+
+**Valuation Trace** (pt-BR: Memória de cálculo; es: Detalle del cálculo):
+The steps that produced a **Valuation**: the table rate, the Matter's tariff, each **Rate Rule** with its effect, the maximum hourly rate and the floor (ADR-0041).
+_Avoid_: Log, audit (the audit trail records who changed inputs), explanation (in code)
 
 **Pre-bill** (pt-BR: Pré-fatura):
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.

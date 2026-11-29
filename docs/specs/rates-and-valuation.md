@@ -1,0 +1,204 @@
+# Spec: Rate Tables, Rate Rules and Valuation (Billing, slice 1)
+
+ADR-0039 decides the Rate Rule model and ADR-0041 how values are computed and kept correct. Wording follows `GLOSSARY.md` and `docs/terminology.md`. Legacy research: `docs/legacy/rate-exceptions-research.md` (SISJURI v11 exceptions; §5 settles rule `C` and "Cumulativa"), `docs/legacy/professionals-time-mapping.md` §2.6 and §4 (rate tables and valuation in both legacy systems).
+
+**In this slice:** Rate Tables, Matter Rate Terms, Rate Rules, the valuation engine, valuations of Time Entries, revaluation in the worker, "explain this rate", impact preview, Rules to review, bulk tools, the Valuation check, and the Pre-load of all of these.
+**Out:** Pre-bills and Invoices (they consume valuations), Billing Arrangements, their Billing Coverage, discounts and caps (ADR-0045; applied by the Pre-bill calculation; Rate Rules are not discounts), hour bands (`CAD_TABELAHORA`, LegalDesk 12 table bands), currency conversion, reviewed and productive time (until they exist, billable minutes are the entry's minutes when it is billable), fixed-fee and flat-fee services, expenses.
+
+Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`, `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`, `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `BKO` = `LD/.ia/BackOffice`.
+
+## Rate Table
+
+| Field | pt-BR | en (UI) | es | Type | Required | Rules |
+|---|---|---|---|---|---|---|
+| code | Sigla | Code | Sigla | text ≤ 10 | yes | Unique per Tenant, ignoring case (LegalDesk 12 `CAD_TABHONOR.SIGLA`) |
+| name | Nome | Name | Nombre | text ≤ 100 | yes | |
+| currency | Moeda | Currency | Moneda | Billing Currency | yes | Fixed once a version exists |
+| active | Ativa | Active | Activa | yes/no | default yes | Inactive: can't be chosen for new Matter Rate Terms |
+| **Version:** effectiveFrom | Vigência a partir de | Effective from | Vigente desde | month | yes | A version lasts until the next one starts, like Professional Periods (ADR-0033) |
+| **Version:** rates | Valores por categoria | Rates by classification | Tarifas por categoría | Category → decimal ≥ 0 | | A Category without a rate has no value in that table: its entries value at 0 and the Valuation check lists them (`no-rate-for-category`) |
+
+Editing a version asks "effective from"; a change to a month with billed entries is allowed (they are frozen, ADR-0041 §5) after the impact preview.
+
+## Matter Rate Terms
+
+By month, like Professional Periods (LegalDesk 12 `CAD_CASO_HIST`, SISJURI `PASTA_ANOMES`). The Client has a default Rate Table, copied to new Matters (as both legacy systems do, `CasoCadastroFA.pas:747`).
+
+| Field | pt-BR | en (UI) | es | Type | Rules |
+|---|---|---|---|---|---|
+| rateTable | Tabela de honorários | Rate table | Tarifario | Rate Table | Required for hourly Matters |
+| hourlyTariff | Tarifa por hora | Hourly rate override | Tarifa horaria | none / flat / maximum | flat = LegalDesk 12/SISJURI `F` "Único" (Valor-hora único / Flat hourly rate / Tarifa horaria única); maximum = `L` "Limite" (Valor-hora máximo / Maximum hourly rate / Tarifa horaria máxima). Not the Billing Arrangement's overall or per-invoice caps, which limit billed amounts (ADR-0045) |
+| tariffAmount | Valor da tarifa | Amount | Monto | decimal ≥ 0 | Required with flat or maximum (LegalDesk 12 refuses `F` without a value, BKO 11 §3) |
+| inheritParentRules | Herdar exceções do caso principal | Inherit parent matter's rate exceptions | Heredar excepciones del asunto principal | yes/no | Only with a parent Matter. Default yes; migrated child Matters no |
+| effectiveFrom | Vigência a partir de | Effective from | Vigente desde | month | |
+
+A child Matter uses its parent's tariff when it has none (SISJURI, `CasoExcessaoProfFA.pas:186-216`). Inheritance follows the **legal Parent Matter** only, never a Billing Arrangement's invoice presentation (ADR-0045 §6). SISJURI's mother/child (`pastamaefilho`) is migrated both as the legal Parent Matter and as an arrangement presented as one Matter (`docs/specs/billing-arrangements.md`, Pre-load); migrated child Matters keep `inheritParentRules` = no, so their values match SISJURI. Rates, Rate Rules and these terms stay on the Matter, whatever arrangements cover it.
+
+## Rate Rule
+
+| Field | pt-BR | en (UI) | es | Type | Required | Rules |
+|---|---|---|---|---|---|---|
+| scope | Aplica-se a | Applies to | Se aplica a | Rate Table / Client / Matter | yes | A Rate Table scope targets a Professional only |
+| target | Categoria ou profissional | Classification or timekeeper | Categoría o profesional | Category / Professional | yes | |
+| adjustment | Ajuste | Adjustment | Ajuste | fixed / add amount / add percent / use Category rate | yes | "Use Category rate" only for a Professional |
+| amount | Valor | Amount | Monto | decimal | for fixed and add | Fixed ≥ 0; add may be negative |
+| percent | Percentual | Percentage | Porcentaje | decimal, 4 places | for percent | ≥ −100 |
+| currency | Moeda | Currency | Moneda | Billing Currency | for fixed and add | Default: the scope's table currency |
+| combine | Combinação | Combine | Combinación | stack / replace | for add and percent | Default stack. pt-BR UI: "Somar às exceções anteriores" / "Substituir"; legacy "Cumulativa?" S/N |
+| invoiceCategory | Categoria na fatura | Classification on bill | Categoría en la factura | Category | no | Professional rules only. Changes only what Pre-bills and Invoices print (SISJURI "Categoria Nova") |
+| startMonth | Início | Start | Inicio | month | yes | |
+| endMonth | Fim | End | Fin | month | no | ≥ start |
+| note | Observação | Note | Nota | text ≤ 500 | no | |
+
+**Rules:** no overlap for the same scope and target (`rule-overlap`); the scope must exist and be active; a Professional target must have been a Professional in the start month. Edit with `version` (409 when stale). Delete only a rule that never applied to a billed entry; otherwise end it. Every change goes to `rate_rule_history`.
+
+### Evaluation (ADR-0039 §6)
+
+For a Time Entry's billed-as Professional P, Matter M and month m:
+
+1. `cat` = P's Category in m (Professional Period). `T` = M's Rate Table in m; `base` = T's version for m, rate of `cat`. If a Rate Table rule for P is in force, apply it to `base` (it is the table's personal rate).
+2. If M (or its parent, when M has no tariff) has a flat tariff in m: `v2` = its amount; else `v2 = base`.
+3. `v3 = v2`; for each **Category rule** for `cat` in force in m, Client scope first, then each ancestor Matter from the top when inheritance holds, then M: fixed → amount; add → (stack ? `v3` : `v2`) + amount; percent → (stack ? `v3` : `v2`) × (1 + p/100).
+4. `v4 = v3`; for each **Professional rule** for P in the same scope order: fixed → amount; add/percent as in 3 with (stack ? `v4` : `v2`); use Category rate → `v4` = `v3` recomputed with step 1 not applying P's Rate Table rule.
+5. If M has a maximum hourly rate `max` in m and `v4` > `max`: `v4` = `max`. If `v4` < 0: `v4` = 0.
+6. value = `v4` × billable minutes / 60; rounded to 2 decimals per entry unless the Tenant's rounding mode is raw (LegalDesk 12 `MODO_ARREDONDAMENTO_VALOR_TIMESHEET`), with `Money.Round` (midpoint away from zero).
+
+A rule whose currency differs from `T`'s is skipped and shown as skipped in the trace. Non-billable entries value at 0 with the rate still traced.
+
+### Rules to review (`GET /api/rate-rules/review`)
+
+| Code | When | Suggested action |
+|---|---|---|
+| `fixed-rate-older-than-table` | An open fixed rule started before the latest version of a table its Matters use | Convert to a percentage (the screen offers the equivalent %) or end it |
+| `professional-left` | The target Professional is inactive and the rule is open | End it at the leaving month |
+| `professional-category-changed` | The target Professional's Category changed after the rule started | Confirm or end it |
+| `currency-mismatch` | The rule's currency differs from the table of a Matter in scope | Fix the currency or the amount |
+| `scope-inactive` | Client closed, Matter closed or table inactive, rule open | End it |
+
+Each row links to the rule and can be dismissed with a reason (kept in history).
+
+### Bulk tools
+
+- **Apply to Matters:** one rule definition, a Client and a selection of its Matters (default all open): creates one Matter rule each, all or nothing, reporting overlaps per Matter. (A Client-scope rule is usually better; the screen says so.)
+- **Copy rules:** from one Matter to others, choosing which rules and a start month.
+- **End in bulk:** a filtered list (scope, target, adjustment, open) → end month.
+- **CSV:** export the filtered list; import with a dry run that reports problems per row, then all or nothing. Columns: scope kind and code, target kind and code, adjustment, amount, percent, currency, combine, invoice Category, start, end, note.
+
+Bulk operations publish one revaluation message per affected scope.
+
+### Explain and preview
+
+- `GET /api/rates/explain?matter=&professional=&month=` returns each step (base, table personal rate, tariff, each rule with id, scope and before → after, maximum hourly rate, floor) and the result. The Matter screen, the Time Entry details and the Rate Rule editor show it.
+- `POST /api/rate-rules/preview` with a draft rule (or a bulk operation, a table version, Matter Rate Terms) returns, for Unbilled entries in scope: count, minutes, value before and after, by Matter and Professional; and the open Pre-bills affected, with their difference. Billed entries are counted as "not affected".
+
+## Valuation
+
+| Field | Meaning |
+|---|---|
+| timeEntry | The valued Time Entry (one current valuation each) |
+| rate, currency, minutes, value | The result |
+| category | The Category used (from the Professional Period) |
+| invoiceCategory | The Category to print, when a rule names one |
+| trace | The steps above, with ids and versions (JSON) |
+| fingerprint | Hash of every input value and version |
+| engineVersion | The valuation code version |
+| state | Current / Frozen (Billed, Written Off, on an approved Pre-bill) / Updating (a message for its scope is pending) |
+| valuedAt, cause | When, and which change (message id and kind) |
+
+History: every superseded valuation, with its cause, in `time_entry_valuation_history`.
+
+### What triggers revaluation (outbox messages)
+
+| Change | Scope of affected Unbilled entries |
+|---|---|
+| Time Entry created, edited (minutes, day, Matter, billed-as, billable), deleted | That entry |
+| Professional Period of P changed from month m | Entries billed as P from m |
+| Rate Table version or rate changed for month range | Entries of Matters whose terms use the table in those months (and of the Category, when one rate changed) |
+| Rate Rule created, edited, ended, deleted | Its scope's Matters (with inheriting children), its target, its months (old and new) |
+| Matter Rate Terms changed from month m | That Matter and inheriting children, from m |
+| Parent Matter or inheritance changed | That Matter and its children |
+| Billing Arrangement or Billing Coverage changed (ADR-0045) | None: discounts, overall and per-invoice caps, Billing Currency, non-billable Activity Types and Fee Type are Pre-bill calculation inputs, not valuation inputs; coverage only routes an entry to an arrangement. Open Pre-bills keep their snapshot |
+| Engine version deployed | Every Unbilled entry |
+
+### Valuation check (nightly and on demand)
+
+Checks and codes: `missing-valuation`, `stale-valuation` (fingerprint differs from a fresh computation), `frozen-valuation-changed`, `no-rate-for-category`, `outbox-backlog` (a message older than one hour), `outbox-failed`. Unbilled findings are repaired by enqueuing revaluation and reported; frozen findings are reported only and alert Operations. Tenant Admins see the report (Administração › Verificação de valorização).
+
+## API
+
+`GET/POST /api/rate-tables`, `GET/PUT /api/rate-tables/{id}`, `PUT /api/rate-tables/{id}/versions/{month}`; `GET/PUT /api/matters/{id}/rate-terms`; `GET/POST /api/rate-rules` (filters: scope, target, active in month, review code), `GET/PUT/DELETE /api/rate-rules/{id}`, `POST /api/rate-rules/preview`, `POST /api/rate-rules/bulk/{apply|copy|end}`, `GET /api/rate-rules/export.csv`, `POST /api/rate-rules/import?dryRun=`, `GET /api/rate-rules/review`; `GET /api/rates/explain`; `GET /api/time-entries/{id}/valuation` (current, trace, history); `GET /api/valuation/check`. Changes need the Permission `rates.manage` and reading values `billing-values.view` (new keys in ADR-0036's catalogue; Administrador, Faturista and Sócio revisor get them).
+
+## Screens
+
+Following `docs/ux/reference-patterns.md`:
+- **Tabelas de honorários** (Administração): list, versions by month, a rates grid by Category.
+- **Matter › Honorários** tab: rate terms by month, the rules in force (own and inherited, with where each comes from), "Explicar valor" per Professional and month, and actions to add, copy and end.
+- **Client › Exceções de honorários** tab: Client-scope rules and the "apply to Matters" tool.
+- **Exceções de honorários** (Faturamento): all rules, filter chips (scope, target, adjustment, open/ended, to review), status tabs with counts (In force, Scheduled, Ended, To review), row "Ações" (edit, end, copy, explain), bulk end, CSV.
+- The rule editor shows the impact preview before saving and confirms the result ("Regra salva; 1.240 lançamentos serão revalorizados").
+
+## Acceptance Examples
+
+Synthetic Tenant. Rate Table **PAD** (BRL): from 2026-01 SR 600, ADV 400, EST 150; from 2027-01 SR 650, ADV 450, EST 160. Professionals **BF** (Category ADV) and **CF** (SR); a Rate Table rule gives CF a fixed 650 from 2026-01 (his personal rate). Client "Empresa Fictícia Ltda" with Matters **M1** "Consultoria Fictícia" and **M2** "Contencioso Fictício", and **M3** "Recurso Fictício", child of M1. All use PAD. Month 2026-11 unless said; entries of 60 minutes.
+
+1. **Base.** BF on M1 values at 400.00; CF at 650.00 (personal rate); the trace shows `base 400` and `table personal rate 600 → 650`.
+2. **Client rule.** Client rule ADV −10% stack from 2026-11: BF on M1 and M2 values at 360.00; October entries stay 400.00.
+3. **Replace vs stack.** Adding a Matter M1 rule ADV +50: with replace, BF on M1 is 450.00 (the Client rule is ignored); with stack, 410.00. M2 stays 360.00.
+4. **Child Matter.** M3 (inherits) values BF like M1 (450.00 with replace). With `inheritParentRules` off, M3 values BF at 360.00 (Client rule only).
+5. **Cumulativa over a Category fixed rate** (research §5.2). Matter M1 rule SR fixed 700 and a CF rule +10%: stack → 770.00; replace → 715.00 (650 × 1.1); a CF fixed 680 → 680.00; CF "use Category rate" → 700.00 (600 without the personal rate, then the SR rule).
+6. **Legacy rule `C` with another invoice Category** (research §5.1). A migrated CF rule `C` with Categoria Nova EST and no Category rule: CF on M1 values at 600.00 (SR's rate, not EST's 150) and the valuation's invoice Category is EST.
+7. **Tariffs.** M1 flat 500: BF 500.00; with the Client rule −10%, 450.00. M1 maximum hourly rate 380 and no rules: BF 380.00. Maximum 450: BF 400.00.
+8. **Floor.** A Matter M2 rule ADV add −500: BF on M2 is 0.00.
+9. **Rounding.** BF on M1 at 415 for 70 minutes: 484.17 in the 2-decimal mode; 484.1666666667 in raw mode (rounded only at the Pre-bill).
+10. **Overlap.** With an M1 ADV rule from 2026-11 and no end, a second M1 ADV rule from 2027-03 is refused (`rule-overlap`); after ending the first in 2027-02, it is accepted. An M2 ADV rule from 2027-03 is accepted.
+11. **Fixed rate older than the table.** An M1 rule ADV fixed 420 from 2026-06, open: in 2027-01 it appears in Rules to review as `fixed-rate-older-than-table`, suggesting −6.67% (420 against 450).
+12. **Stale Professional rule.** A BF rule on M2: BF's Period changes to SR from 2027-02 → `professional-category-changed`; deactivating BF → `professional-left`.
+13. **Currency mismatch.** An M1 rule ADV fixed USD 100: not applied (BF stays per the other rules), the trace shows it skipped, Rules to review lists `currency-mismatch`.
+14. **Bulk.** "Apply to Matters" of ADV −5% to M1 and M2 where M1 already has an overlapping ADV rule: nothing is created and the problem names M1. "End in bulk" of every open ADV rule of the Client at 2026-12 ends them and revalues.
+15. **CSV.** Exporting then importing the same file in dry run reports 0 changes; a row with an unknown Category code is reported with its line number and nothing is saved.
+16. **Preview.** Before saving the Client rule of example 2, with three Unbilled BF entries of 60 minutes in 2026-11 on M1 and one billed: the preview shows 3 entries, 180 minutes, 1,200.00 → 1,080.00, and the billed one as not affected.
+
+### Valuation (ADR-0041)
+
+17. **Save is immediate, value follows.** Saving the Client rule returns at once; the three entries show "updating" until the worker processes the message, then 360.00 each; each has a history row with cause `rate-rule:{id}`.
+18. **Billed is frozen.** The billed BF entry of example 16 stays 400.00, state Frozen, and gets no history row.
+19. **Pre-bill in review.** An entry on a Pre-bill still in review is revalued and the Pre-bill shows "values changed since generated: −40.00".
+20. **Period change over billed months** (amends ADR-0033 §4). Changing BF to SR from 2026-10 with a billed October entry is accepted after the preview; the billed entry keeps 400.00 and Category ADV; unbilled October and later entries are revalued as SR.
+21. **Drain before a Pre-bill.** With a pending message for M1, generating a Pre-bill for M1 processes it first; the Pre-bill uses 360.00.
+22. **Idempotent.** Processing the same message twice adds no history row; a change that doesn't alter any input (re-saving a rule unchanged) adds none either.
+23. **Valuation check.** A test that alters an Unbilled valuation's value directly finds `stale-valuation` and repairs it; altering a Frozen one finds `frozen-valuation-changed`, which is reported, not repaired.
+24. **Edit during revaluation.** An entry edited while its batch runs is revalued from its new version (the batch skips a stale version and the edit's own message revalues it).
+
+## Pre-load (Billing, after Time & Expense)
+
+| New | LegalDesk 12 | SISJURI v11 (when the Tenant has it) | Rule |
+|---|---|---|---|
+| rate_table | `CAD_TABHONOR` (SIGLA, ID_MOEDA) | `RCR.TABHONOR` | by legacy key |
+| rate_table_version, rates | `CAD_TABHONOR_HIST` (ANO_MES_INICIAL/FINAL), `CAD_TABHONOR_CAT_HIST` | `HONORARIO_ANOMES` | consecutive months with equal rates merge; gaps and overlaps are Data Issues |
+| Rate Table rules (Professional, fixed) | — | `DETHONOR_ANOMES` / `DETALHETABHONOR` | only where the value differs from the Category's; also a Data Issue when its Category differs from the Professional Period's (SISJURI values by the table row's Category: a Parity Run item) |
+| matter_rate_terms | `CAD_CASO_HIST` (ID_TABELAHONORARIO, TIPO_TARIFA_HORA, VALOR_TARIFA_HORA) | `PASTA_ANOMES` (TABELA, TPVALORHORA, VALOR_HORA) | by month, merged; `F` without value → none with a Data Issue |
+| Matter rules (Category) | — | `SSJR.CAD_EXCHONCATEG_HIST` | REGRA F/V/P → fixed/add/percent; replace semantics as legacy (Category rules apply to the value after the tariff) |
+| Matter rules (Professional) | — | `SSJR.CAD_EXCHONPROF_HIST` | REGRA F/V/P/C → fixed/add/percent/use Category; CUMULATIVO S stack, N replace; CATEGORIA → invoiceCategory when it differs from the Professional's Category |
+| valuation of billed entries | `FAT_TIMESHEET.VALOR_HORA`, `ID_MOEDATABH` | `TIME_SHEET.VALOR`, `MOEDA_TABH` | Frozen, cause `legacy`, trace `legacy` |
+| valuation of unbilled entries | | | computed by the engine; the difference from the legacy value per entry goes to the Migration Report reconciliation (`valuation-differs`), for the Parity Run |
+
+Overlapping legacy exceptions: months covered by two rows take `MAX` of each column, as `fat_fn_calculavalorhora` does (`ATU:10477, 10510`), with the Data Issue `overlapping-legacy-rules`. Open-ended legacy rows (`ANOMES_FIM` null) stay open. Archived tables: `FAT_EXCHONCATEG`, `FAT_EXCHONPROF`, `CAD_EXCHON*_HIST`, `DETALHETABHONOR`, `DETHONOR_ANOMES`, `HONORARIO_ANOMES`, `TABHONOR`, `CAD_TABHONOR*`, `CAD_CASO_HIST` (rate columns), `PASTA_ANOMES`.
+
+## Open questions for the Domain Expert
+
+1. **Rule `C` with a different Category.** *Checked:* `ATU:10455-10537` and `:10994-11060` (the rate uses the Professional's own table Category, `b.dthccategoria`, `ATU:21685`), `CasoExcessaoProfFA.pas:110-113, 236-237`, the views `RCR.VW_TOTADVTFAT` (`02 - Objetos…:3-30`) and `SSJR.FAT_VW_FATURAMENTO_TS` (`ATU:57-72`) that print `CATEGORIA`; no Crystal report or Protheus code reads the exception table. *Built:* the legacy meaning (own Category rate, other Category printed). *Question:* for rows the Readiness Scan finds with `REGRA='C'` and a different `CATEGORIA`, did the firm expect the rate to follow the new Category? If yes, it is an Intentional Divergence to decide per Tenant; the screen preview (`CasoExcessaoProfFA.pas:134`) showed yet another value.
+2. **Which Category values an entry when the rate table's Professional row says another one.** *Checked:* SISJURI passes `DETHONOR_ANOMES.DTHCCATEGORIA` (`ATU:21685`); LegalDesk 12 uses the Professional's Category of the month (BKO 11 §3); no code that keeps the table row in step was found (`TabHonorAdvgFA.pas:132-160` copies it once). *Built:* the Professional Period's Category (ADR-0033). *Question:* confirm, once the Parity Run shows how often they differ.
+3. **Rounding mode default.** *Checked:* LegalDesk 12 `MODO_ARREDONDAMENTO_VALOR_TIMESHEET` (`professionals-time-mapping.md` §4 item 4), SISJURI `ARREDONDARESUMO` (`ATU:30-45`). *Built:* the Tenant's migrated setting; 2 decimals for new Tenants. *Question:* is 2 decimals per entry the right default for new Tenants?
+
+## Implementation plan (PR-sized, in order)
+
+1. **Outbox and dispatcher** (`Platform/Messaging`): `outbox_message`, `IOutbox.Publish` in the caller's transaction, worker loop per Tenant with ordering, coalescing, retries, idempotency keys; tests on both databases. *(internal)*
+2. **Rate Tables and Matter Rate Terms** (Billing): entities, versions by month, Client default table, API, admin screens with Feature Guides. *(feature)*
+3. **Valuation engine** (pure, Billing.Domain) with the examples above as unit tests, the 120 LegalDesk 12 vectors (`vetores-valor-hora-v1.json`) and vectors generated from SISJURI's `_CAD` function cases; `explain` endpoint. *(feature)*
+4. **Valuations of Time Entries**: `time_entry_valuation` and history, Time & Expense publishing entry and Period changes, handlers, "updating" state, value on the Timesheet and Matter for Users who may see values; amend the Professional Period refusal. *(feature)*
+5. **Rate Rules**: CRUD, overlap lock, history, scopes and inheritance, publishing scope messages, Matter/Client/list screens with Feature Guides. *(feature)*
+6. **Impact preview and Rules to review.** *(feature)*
+7. **Bulk tools and CSV.** *(feature)*
+8. **Valuation check**: nightly job, report screen, Operations alert. *(feature)*
+9. **Pre-load**: tables, terms, legacy rules, frozen valuations, engine valuation of unbilled entries and the `valuation-differs` reconciliation. *(feature)*
+10. **Pre-bill integration** (Billing slice 2): drain before generate/approve, frozen valuation per line, "values changed" flag.
