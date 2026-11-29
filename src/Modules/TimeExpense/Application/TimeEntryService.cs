@@ -524,7 +524,8 @@ internal sealed class TimeEntryService(
     /// <summary>
     /// Whether <paramref name="actor"/> may record past the Daily Hour Limit for <paramref name="professional"/>. The single place
     /// where the exemption by permission (LegalDesk 12 switches the rule off per profile, research §1) plugs in once profiles and
-    /// permissions exist (branch identity/roles-profiles). Until then nobody is exempt, Tenant Admins included.
+    /// permissions exist (branch identity/roles-profiles, PR #53): once it merges, return <c>actor.Can("time-entries.over-daily-cap")</c>.
+    /// Until then nobody is exempt, Tenant Admins included.
     /// </summary>
     private static bool IsExemptFromDailyHourLimit(Actor actor, Professional professional)
     {
