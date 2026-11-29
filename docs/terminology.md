@@ -70,7 +70,7 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Client | Cliente (CAD) | Cliente | |
 | User | Usuário (CAD «Usuário», "Configurações do Usuário") | Usuario | LD12 also has **Profissional**, a person on staff who need not be a User. Keep the distinction. |
 | Professional | Profissional (CAD «Profissional»; SISJURI v11 «Advogado») | Profesional | **en UI: Timekeeper.** North American billing systems and the LEDES e-billing standard call everyone whose time is recorded a *timekeeper* (LEDES `TIMEKEEPER_ID`, `TIMEKEEPER_CLASSIFICATION`; Elite 3E sets up timekeepers before clients and matters). The glossary term stays *Professional* in code and docs. Not *lawyer*: paralegals and interns are Professionals too. |
-| Category | Categoria (CAD «Categoria»; SISJURI v11 «Categoria do advogado») | Categoría | **en UI: Classification**, after LEDES's timekeeper classification (PT partner, AS associate, PL paralegal…). Tenants name their own Categories; nothing maps them to LEDES codes yet. |
+| Category | Categoria (CAD «Categoria»; SISJURI v11 «Categoria do advogado») | Categoría | **en UI: Classification**, after LEDES's timekeeper classification. Tenants name their own Categories; an E-billing Mapping turns each into a LOC 2014 Timekeeper Classification (`PARTNR`, `ASSOC`, `OFCOUN`, `PARALG`…). The former 1998B codes PT/AS/OC/LA/OT are written only for vendors that ask (`docs/legacy/ledes-formats.md` §5.2). |
 | Professional Period | — Período do profissional (LD12 keeps it as «Histórico» by month) | Período del profesional | en UI: "Effective from" (month) on the editor, "History" for the list of periods. |
 | Contact Point | — Meio de contato | Medio de contacto | ADR-0035. Users rarely see the umbrella word: screens say *Endereços*, *E-mails*, *Telefones*, *Redes sociais*. LD12 kept them on the address row (*Telefone*, *Celular*, *Fax*, *E-mail*). |
 | Social Profile | Rede social (LD12 party screen and CAD_PESSOA.REDE_SOCIAL) | Red social | en UI: "Social profile"; networks keep their brand names (LinkedIn, Instagram, X). |
@@ -226,6 +226,11 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Timer | Cronômetro | Cronómetro | en: Timer. |
 | Copy / replicate entry | Replicar; Copiado? | Replicar / duplicar | en: Duplicate. |
 | Phase / Task / Activity (e-billing) | Fase / Tarefa / Atividade (E-billing) | Fase / tarea / actividad (LEDES) | UTBMS codes. |
+| Code set (e-billing) | Documento (LD12 `CAD_EBILLINGDOCUMENTO`) → Conjunto de códigos | Conjunto de códigos | en: code set (UTBMS litigation, counseling…). |
+| E-billing profile | Empresa de e-billing (LD12) → Perfil de e-billing | Perfil de facturación LEDES | |
+| E-billing vendor | — | Plataforma de e-billing | en: e-billing vendor (Legal Tracker, TyMetrix 360°, CounselLink, Collaborati, Brightflag). |
+| Client matter ID | — | ID del asunto en el cliente | LEDES `CLIENT_MATTER_ID`: the Client's own key for the Matter. |
+| Law firm ID | Código do escritório (SISJURI `EBILL_CODESCRITORIO`) | ID del estudio | LEDES `LAW_FIRM_ID`: the firm's tax ID by default. |
 | Expense | Despesa (Cliente / Escritório) | Gasto (de cliente / del estudio) | en: Client cost (disbursement) / Firm expense. |
 | Expense type | Tipo de Despesa | Tipo de gasto | |
 | Mileage / route | Quilometragem / Localidade / Ida e Volta | Kilometraje / trayecto / ida y vuelta | en: mileage (miles in the US). |
