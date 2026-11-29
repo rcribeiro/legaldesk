@@ -7,6 +7,7 @@ using LegalDesk.Platform.Audit;
 using LegalDesk.Platform.Automation;
 using LegalDesk.Platform.Configuration;
 using LegalDesk.Platform.DataIssues;
+using LegalDesk.Platform.Identity;
 using LegalDesk.Platform.Localities;
 using LegalDesk.Platform.Migration;
 using LegalDesk.Platform.Storage;
@@ -27,6 +28,7 @@ public static class ModuleRegistration
     public static IServiceCollection AddLegalDeskModules(this IServiceCollection services, IConfiguration configuration) =>
         services
             .AddTenancy(configuration)
+            .AddIdentityModule()
             .AddConfigurationModule()
             .AddAutomationModule()
             .AddAuditModule()
@@ -42,6 +44,7 @@ public static class ModuleRegistration
 
     public static IEndpointRouteBuilder MapLegalDeskModules(this IEndpointRouteBuilder endpoints) =>
         endpoints
+            .MapIdentityEndpoints()
             .MapConfigurationEndpoints()
             .MapAutomationEndpoints()
             .MapAuditEndpoints()

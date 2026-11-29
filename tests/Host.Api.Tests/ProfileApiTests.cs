@@ -1,0 +1,185 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Profiles, Permissions, Users' Profiles and the Active Profile (ADR-0036). Synthetic Users only.</summary>
+public sealed class ProfileApiTests(DatabaseFixture database)
+{
+    [Fact]
+    public async Task Every_Tenant_starts_with_the_built_in_Profiles_and_Users_without_one_get_the_default()
+    {
+        var (factory, admin, lawyer) = await StartAsync("acc_builtin");
+        await using var _ = factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        Assert.Equal(
+            ["administrator", "billing-clerk", "lawyer", "paralegal", "partner", "read-only", "secretary", "trainee"],
+            profiles.Select(p => (string)p!["builtInKey"]!).Order(StringComparer.Ordinal));
+        var administrator = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.Administrator)!;
+        Assert.True((bool)administrator["locked"]!);
+        Assert.Equal(Permissions.All.Count, administrator["permissions"]!.AsArray().Count);
+        Assert.Equal("lawyer", (string)profiles.Single(p => (bool)p!["isDefault"]!)!["builtInKey"]!);
+        var billing = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingClerk)!;
+        Assert.Contains(Permissions.TimeEntriesClosedMatter, billing["permissions"]!.AsArray().Select(p => (string)p!));
+
+        // The Keycloak tenant-admin realm role always holds the Administrator Profile (the bootstrap), active by default.
+        var mine = (await admin.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
+        Assert.Equal("administrator", (string)mine["activeProfile"]!["builtInKey"]!);
+        Assert.Contains(Permissions.ProfilesManage, mine["permissions"]!.AsArray().Select(p => (string)p!));
+
+        // A User nobody gave a Profile gets the default one: what every User could do before Profiles existed.
+        var theirs = (await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
+        Assert.True((bool)theirs["defaultOnly"]!);
+        Assert.Equal("lawyer", (string)theirs["activeProfile"]!["builtInKey"]!);
+        Assert.Equal(
+            [Permissions.ClientsEdit, Permissions.MattersEdit, Permissions.TimeEntriesRecord],
+            theirs["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/access/profiles", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/data-issues", ct)).StatusCode);
+
+        // Signing in made them known: the Tenant Admin finds them in the Users list.
+        var users = (await admin.GetFromJsonAsync<JsonObject>("/api/access/users?search=bruno", ct))!;
+        Assert.Equal("bruno.lawyer", (string)users["items"]![0]!["login"]!);
+    }
+
+    [Fact]
+    public async Task A_Tenant_Admin_creates_changes_and_deletes_Profiles_but_never_the_Administrator_and_every_change_is_recorded()
+    {
+        var (factory, admin, _) = await StartAsync("acc_crud");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/access/profiles", new { name = "Revisor", permissions = new[] { "no.such-permission" } }, ct), "unknown-permission", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/access/profiles", new { name = "advogado" }, ct), "duplicate-name", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/access/profiles", new { name = " " }, ct), "required", ct);
+
+        var created = await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles",
+            new { name = "Revisor externo", description = "Só consulta horas", permissions = new[] { Permissions.TimeEntriesViewAll } }, ct), ct, HttpStatusCode.Created);
+        var id = (string)created["id"]!;
+        var changed = await JsonAsync(await admin.PutAsJsonAsync($"/api/access/profiles/{id}", new
+        {
+            version = (int)created["version"]!,
+            name = "Revisor externo",
+            isDefault = true,
+            permissions = new[] { Permissions.TimeEntriesViewAll, Permissions.TimeEntriesClosedMatter },
+        }, ct), ct);
+        Assert.True((bool)changed["isDefault"]!);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/access/profiles/{id}", new { version = (int)created["version"]!, name = "X" }, ct)).StatusCode);
+
+        // One default per Tenant: the Lawyer Profile no longer is.
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        Assert.Equal([id], profiles.Where(p => (bool)p!["isDefault"]!).Select(p => (string)p!["id"]!));
+
+        // The Administrator can't be changed or deleted.
+        var administrator = profiles.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.Administrator)!;
+        await AssertProblemAsync(admin.PutAsJsonAsync($"/api/access/profiles/{(string)administrator["id"]!}", new { version = (int)administrator["version"]!, name = "Chefe" }, ct), "profile-locked", ct);
+        await AssertProblemAsync(admin.DeleteAsync($"/api/access/profiles/{(string)administrator["id"]!}?version={(int)administrator["version"]!}", ct), "profile-locked", ct);
+
+        // A held Profile can't be deleted until nobody holds it.
+        var held = await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/carla.revisora/profiles", new { profileIds = new[] { id } }, ct), ct);
+        Assert.Equal("Revisor externo", (string)held["profiles"]![0]!["name"]!);
+        await AssertProblemAsync(admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)changed["version"]!}", ct), "profile-in-use", ct);
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/carla.revisora/profiles", new { version = (int)held["version"]!, profileIds = Array.Empty<string>() }, ct), ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/access/profiles/{id}?version={(int)changed["version"]!}", ct)).StatusCode);
+
+        var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes", ct))!["items"]!.AsArray();
+        Assert.Equal(
+            ["ProfileDeleted", "UserProfilesChanged", "UserProfilesChanged", "ProfileChanged", "ProfileChanged", "ProfileCreated"],
+            history.Select(h => (string)h!["kind"]!).Take(6));
+        Assert.Contains(history, h => (string?)h!["detail"] == "+time-entries.closed-matter (default)");
+        Assert.Contains(history, h => (string?)h!["login"] == "carla.revisora" && (string?)h!["detail"] == "+Revisor externo");
+        Assert.All(history, h => Assert.Equal("ana.admin", (string)h!["changedBy"]!));
+    }
+
+    [Fact]
+    public async Task A_User_with_several_Profiles_switches_and_only_the_Active_Profile_counts()
+    {
+        var (factory, admin, lawyer) = await StartAsync("acc_switch");
+        await using var _ = factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles",
+            new { profileIds = new[] { ProfileId(BuiltInProfiles.ReadOnly), ProfileId(BuiltInProfiles.BillingClerk) } }, ct), ct);
+
+        // First by name until they choose: "Faturista" before "Somente consulta".
+        var access = (await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
+        Assert.Equal("billing-clerk", (string)access["activeProfile"]!["builtInKey"]!);
+        Assert.Equal(2, access["profiles"]!.AsArray().Count);
+
+        var switched = await JsonAsync(await lawyer.PutAsJsonAsync("/api/me/active-profile", new { profileId = ProfileId(BuiltInProfiles.ReadOnly) }, ct), ct);
+        Assert.Equal("read-only", (string)switched["activeProfile"]!["builtInKey"]!);
+        Assert.Empty(switched["permissions"]!.AsArray());
+        // Read-only: no changes to Clients (the Billing clerk Profile he also holds doesn't count while inactive).
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/clients", new { }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/matters", new { }, ct)).StatusCode);
+        Assert.Equal("read-only", (string)(await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!["activeProfile"]!["builtInKey"]!);
+
+        await AssertProblemAsync(lawyer.PutAsJsonAsync("/api/me/active-profile", new { profileId = ProfileId(BuiltInProfiles.Administrator) }, ct), "profile-not-held", ct);
+
+        // Taking the active Profile away falls back to the first one held.
+        var user = (await admin.GetFromJsonAsync<JsonObject>("/api/access/users?search=bruno.lawyer", ct))!["items"]![0]!;
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles",
+            new { version = (int)user["version"]!, profileIds = new[] { ProfileId(BuiltInProfiles.BillingClerk) } }, ct), ct);
+        Assert.Equal("billing-clerk", (string)(await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!["activeProfile"]!["builtInKey"]!);
+
+        var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes", ct))!["items"]!.AsArray();
+        Assert.Contains(history, h => (string)h!["kind"]! == "ActiveProfileSwitched" && (string?)h["login"] == "bruno.lawyer" && (string?)h["detail"] == "Faturista → Somente consulta");
+    }
+
+    [Fact]
+    public async Task The_demo_seed_gives_the_demo_Users_their_built_in_Profiles()
+    {
+        var (factory, admin, _) = await StartAsync("acc_seed");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+        await using (var scope = factory.Services.CreateTenantScope("acc_seed"))
+        {
+            var assignments = scope.ServiceProvider.GetRequiredService<IProfileAssignments>();
+            await assignments.AssignBuiltInAsync("ana.admin", BuiltInProfiles.Administrator, "seed", ct);
+            await assignments.AssignBuiltInAsync("bruno.lawyer", BuiltInProfiles.Lawyer, "seed", ct);
+            await assignments.AssignBuiltInAsync("bruno.lawyer", BuiltInProfiles.Lawyer, "seed", ct); // idempotent
+        }
+
+        var users = (await admin.GetFromJsonAsync<JsonObject>("/api/access/users", ct))!["items"]!.AsArray();
+        Assert.Equal(
+            [("ana.admin", "Administrador"), ("bruno.lawyer", "Advogado")],
+            users.Select(u => ((string)u!["login"]!, (string)u["profiles"]![0]!["name"]!)));
+    }
+
+    private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Lawyer)> StartAsync(string tenant)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, $"Synthetic Firm {tenant}", ct);
+        }
+
+        return (factory, factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), factory.CreateClient().As("bruno.lawyer", tenant, "user"));
+    }
+
+    private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)
+    {
+        var response = await call;
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{response.StatusCode}: {body}");
+        Assert.Contains($"\"{code}\"", body, StringComparison.Ordinal);
+    }
+
+    private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == expected, $"{response.StatusCode}: {body}");
+        return JsonNode.Parse(body)!.AsObject();
+    }
+}

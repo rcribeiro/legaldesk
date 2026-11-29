@@ -136,6 +136,8 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var closedOn = Today.AddDays(-10);
         await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/close", new { reason = "Concluído", on = closedOn.ToString("yyyy-MM-dd") }, ct), ct);
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, closedOn.AddDays(1), 30, "Depois"), ct), "matter-closed", ct);
+        // A profile with the exemption "record in a closed Matter" may (ADR-0036): the Administrator here.
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, closedOn.AddDays(1), 30, "Lançamento tardio autorizado"), ct), ct, HttpStatusCode.Created);
         await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, closedOn, 30, "No dia do encerramento"), ct), ct, HttpStatusCode.Created);
 
         // An inactive Professional can't record time (LancamentoProfissionalInativo).
@@ -230,11 +232,45 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.DeleteAsync($"/api/time-entries/{id}?version={(int)carlas["version"]!}", ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task Only_a_profile_with_the_permission_changes_who_time_is_billed_as_and_never_on_its_own_time()
+    {
+        var s = await StartAsync("te_billed_as");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Pesquisa"), ct), ct, HttpStatusCode.Created);
+        var id = (string)entry["id"]!;
+
+        // A lawyer can't change it (ADR-0036 §7); sending the current value is not a change.
+        var refused = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa") with { version = (int)entry["version"]!, billedAsProfessionalId = s.Carla }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains("billed-as-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        entry = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa revista") with { version = (int)entry["version"]!, billedAsProfessionalId = s.Bruno }, ct), ct);
+
+        // The billing clerk can, on someone else's time.
+        var profiles = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/fatima.billing/profiles", new { profileIds = new[] { ProfileId("billing-clerk") } }, ct), ct);
+        var billing = s.Factory.CreateClient().As("fatima.billing", "te_billed_as", "user");
+        var changed = await JsonAsync(await billing.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa revista") with { version = (int)entry["version"]!, billedAsProfessionalId = s.Carla }, ct), ct);
+        Assert.Equal((s.Bruno, s.Carla), ((string)changed["professional"]!["id"]!, (string)changed["billedAs"]!["id"]!));
+
+        // A reviewing partner can too, but never on their own time: Bruno holds Partner and switches to it.
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { ProfileId("lawyer"), ProfileId("partner") } }, ct), ct);
+        await JsonAsync(await s.Lawyer.PutAsJsonAsync("/api/me/active-profile", new { profileId = ProfileId("partner") }, ct), ct);
+        var own = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 20, "Própria"), ct), ct, HttpStatusCode.Created);
+        var ownRefused = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)own["id"]!}", Entry(s, Today, 20, "Própria") with { version = (int)own["version"]!, billedAsProfessionalId = s.Carla }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, ownRefused.StatusCode);
+        Assert.Contains("billed-as-own-time", await ownRefused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+    }
+
     private sealed record Setup(
         ApiFactory Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
 
     private sealed record EntryRequest(
-        int? version, string professionalId, string matterId, string activityTypeId, string workedOn, int minutes, string narrative, string? note, bool billable);
+        int? version, string professionalId, string matterId, string activityTypeId, string workedOn, int minutes, string narrative, string? note, bool billable,
+        string? billedAsProfessionalId = null);
 
     private static EntryRequest Entry(Setup s, DateOnly day, int minutes, string narrative, bool billable = true) =>
         new(null, s.Bruno, s.MatterId, s.ActivityTypeId, day.ToString("yyyy-MM-dd"), minutes, narrative, null, billable);

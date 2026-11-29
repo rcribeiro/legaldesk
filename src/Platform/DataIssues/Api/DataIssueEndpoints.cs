@@ -21,7 +21,7 @@ internal static class DataIssueEndpoints
         api.MapGet("/record/{entity}/{recordId:guid}", async (string entity, Guid recordId, IDataIssues issues, CancellationToken ct) =>
             TypedResults.Ok(await issues.ForRecordAsync(entity, recordId, ct)));
 
-        var admin = api.MapGroup("").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin));
+        var admin = api.MapGroup("").RequirePermission(Permissions.DataIssuesManage);
 
         // status: Open (default), Resolved, Accepted or All.
         admin.MapGet("/", async (string? entity, string? code, string? status, int? page, int? pageSize, DataIssueService service, CancellationToken ct) =>

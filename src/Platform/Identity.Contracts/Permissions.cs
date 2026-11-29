@@ -1,0 +1,69 @@
+namespace LegalDesk.Platform.Identity.Contracts;
+
+/// <summary>
+/// The Permissions the platform checks (glossary: Permission; ADR-0036). A Profile grants a set of them; the User's Active
+/// Profile decides what the User may do. Keys are stable: they are stored in each Tenant's profiles, so a key is never
+/// renamed or reused. A new Permission is added here, to <see cref="All"/>, to the screen's labels
+/// (<c>web/src/features/profiles/messages.ts</c>) and, when built-in Profiles should get it, to a migration that grants it.
+/// </summary>
+public static class Permissions
+{
+    // Administration
+    public const string ProfilesManage = "profiles.manage";
+    public const string ConfigurationManage = "configuration.manage";
+    public const string DataIssuesManage = "data-issues.manage";
+    public const string MigrationReportManage = "migration-report.manage";
+    public const string PersonsMerge = "persons.merge";
+
+    // Registers
+    public const string ClientsEdit = "clients.edit";
+    public const string MattersEdit = "matters.edit";
+    public const string ProfessionalsManage = "professionals.manage";
+    public const string ActivityTypesManage = "activity-types.manage";
+
+    // Time
+    public const string TimeEntriesRecord = "time-entries.record";
+    public const string TimeEntriesViewAll = "time-entries.view-all";
+    public const string TimeEntriesRecordForOthers = "time-entries.record-for-others";
+    public const string TimeEntriesChangeBilledAs = "time-entries.change-billed-as";
+
+    // Time: exemptions from timesheet rules (LegalDesk 12 switched these rules off per profile, SIS_PERFIL_RULE)
+    public const string TimeEntriesClosedMatter = "time-entries.closed-matter";
+    public const string TimeEntriesClosedPeriod = "time-entries.closed-period";
+    public const string TimeEntriesOverDailyCap = "time-entries.over-daily-cap";
+
+    /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
+    public static IReadOnlyList<PermissionDefinition> All { get; } =
+    [
+        new(ProfilesManage, PermissionArea.Administration),
+        new(ConfigurationManage, PermissionArea.Administration),
+        new(DataIssuesManage, PermissionArea.Administration),
+        new(MigrationReportManage, PermissionArea.Administration),
+        new(PersonsMerge, PermissionArea.Administration),
+        new(ClientsEdit, PermissionArea.Registers),
+        new(MattersEdit, PermissionArea.Registers),
+        new(ProfessionalsManage, PermissionArea.Registers),
+        new(ActivityTypesManage, PermissionArea.Registers),
+        new(TimeEntriesRecord, PermissionArea.Time),
+        new(TimeEntriesViewAll, PermissionArea.Time),
+        new(TimeEntriesRecordForOthers, PermissionArea.Time),
+        new(TimeEntriesChangeBilledAs, PermissionArea.Time),
+        new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
+        new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
+        new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),
+    ];
+
+    public static bool IsKnown(string permission) => All.Any(p => p.Key == permission);
+}
+
+/// <summary>Where a Permission shows on the Profiles screen.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PermissionArea>))]
+public enum PermissionArea
+{
+    Administration,
+    Registers,
+    Time,
+    TimeExemptions,
+}
+
+public sealed record PermissionDefinition(string Key, PermissionArea Area);

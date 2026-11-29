@@ -10,25 +10,25 @@ namespace LegalDesk.Modules.TimeExpense.Api;
 
 /// <summary>
 /// Professionals and Categories API (docs/specs/professionals.md). Any signed-in User reads them (pickers need them);
-/// only Tenant Admins change them, since a Professional's sign-in decides whose time a User records.
+/// only Users whose Active Profile grants <c>professionals.manage</c> change them (ADR-0036), since a Professional's sign-in decides whose time a User records.
 /// </summary>
 internal static class ProfessionalEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         var read = endpoints.MapGroup("/api/professionals").RequireAuthorization().WithTags("Professionals");
-        var admin = endpoints.MapGroup("/api/professionals").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Professionals");
+        var admin = endpoints.MapGroup("/api/professionals").RequirePermission(Permissions.ProfessionalsManage).WithTags("Professionals");
 
         read.MapGet("/", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues, int? page, int? pageSize,
             ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), IsAdmin(http), ct)));
+            Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), await SeesTaxIdsAsync(http), ct)));
 
         // The signed-in User's Professional (404 when the User is none: such a User can't record time).
         read.MapGet("/me", async (ProfessionalService service, HttpContext http, CancellationToken ct) =>
             await service.ForLoginAsync(ActorOf(http).Login, ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
 
         read.MapGet("/{id:guid}", async (Guid id, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            await service.GetAsync(id, IsAdmin(http), ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
+            await service.GetAsync(id, await SeesTaxIdsAsync(http), ct) is { } professional ? Results.Ok(professional) : Results.NotFound());
 
         read.MapGet("/{id:guid}/history", async (Guid id, ProfessionalService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
@@ -49,7 +49,7 @@ internal static class ProfessionalEndpoints
             ToHttp(await service.ReactivateAsync(id, request.Reason, request.Version, ActorOf(http), ct)));
 
         var categories = endpoints.MapGroup("/api/professional-categories").RequireAuthorization().WithTags("Professionals");
-        var categoriesAdmin = endpoints.MapGroup("/api/professional-categories").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Professionals");
+        var categoriesAdmin = endpoints.MapGroup("/api/professional-categories").RequirePermission(Permissions.ProfessionalsManage).WithTags("Professionals");
 
         categories.MapGet("/", async (bool? active, CategoryService service, CancellationToken ct) => Results.Ok(await service.ListAsync(active, ct)));
 
@@ -63,8 +63,8 @@ internal static class ProfessionalEndpoints
             ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), ActorOf(http), ct)));
     }
 
-    /// <summary>Tenant Admins see and search by the Person's CPF; other Users don't (LGPD).</summary>
-    private static bool IsAdmin(HttpContext http) => http.User.IsInRole(LegalDeskRoles.TenantAdmin);
+    /// <summary>Users who manage Professionals see and search by the Person's CPF; other Users don't (LGPD).</summary>
+    private static Task<bool> SeesTaxIdsAsync(HttpContext http) => http.HasPermissionAsync(Permissions.ProfessionalsManage);
 
     private static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());

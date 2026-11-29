@@ -9,9 +9,11 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>
-/// Time Entries (docs/specs/time-entries.md, ADR-0034). A User records and sees the time of the Professional linked to their
-/// sign-in; a Tenant Admin records and sees anyone's. The Matter's state is read through <see cref="IMatterDirectory"/>
-/// (ADR-0031 §4); this module never reads Legal's tables.
+/// Time Entries (docs/specs/time-entries.md, ADR-0034). Who may do what comes from the User's Active Profile (ADR-0036):
+/// <c>time-entries.record</c> records the time of the Professional linked to the User's sign-in;
+/// <c>time-entries.record-for-others</c> anyone's; <c>time-entries.view-all</c> sees anyone's. Exemptions from the rules are
+/// Permissions too (<c>time-entries.closed-matter</c>), and so is changing the billed-as Professional. The Matter's state is
+/// read through <see cref="IMatterDirectory"/> (ADR-0031 §4); this module never reads Legal's tables.
 /// </summary>
 internal sealed class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues)
@@ -25,7 +27,7 @@ internal sealed class TimeEntryService(
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
         var query = db.TimeEntries.AsNoTracking();
         var professionalId = q.ProfessionalId;
-        if (!IsAdmin(actor))
+        if (!SeesAll(actor))
         {
             // Users see their own time only; who else may see whose (LegalDesk 12 Work Groups) is an open question.
             var own = await OwnProfessionalIdAsync(actor, ct);
@@ -86,11 +88,16 @@ internal sealed class TimeEntryService(
     public async Task<TimeEntryView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        return entry is not null && await MayRecordForAsync(actor, entry.ProfessionalId, ct) ? (await ViewsAsync([entry], ct))[0] : null;
+        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, ct) ? (await ViewsAsync([entry], ct))[0] : null;
     }
 
     public async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, CancellationToken ct)
     {
+        if (!actor.Can(Permissions.TimeEntriesRecord) && !actor.Can(Permissions.TimeEntriesRecordForOthers))
+        {
+            return NotPermitted();
+        }
+
         if (input.ProfessionalId is { } p && !await MayRecordForAsync(actor, p, ct))
         {
             return Forbidden();
@@ -100,7 +107,12 @@ internal sealed class TimeEntryService(
         // Professional run one after the other and can't both pass it.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockProfessionalsAsync([input.ProfessionalId], ct);
-        var (data, problems) = await ValidateAsync(input, existing: null, ct);
+        var (data, problems) = await ValidateAsync(input, existing: null, actor, ct);
+        if (problems.Any(p => p.Code is BilledAsNotPermitted or BilledAsOwnTime))
+        {
+            return new(default, problems, Forbidden: true);
+        }
+
         if (problems.Count > 0)
         {
             return Outcome<TimeEntryView>.Invalid(problems);
@@ -116,9 +128,14 @@ internal sealed class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MayRecordForAsync(actor, entry.ProfessionalId, ct))
+        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, ct))
         {
             return Outcome<TimeEntryView>.Missing();
+        }
+
+        if (!await MayRecordForAsync(actor, entry.ProfessionalId, ct))
+        {
+            return NotPermitted();
         }
 
         if (input.ProfessionalId is { } p && !await MayRecordForAsync(actor, p, ct))
@@ -133,7 +150,12 @@ internal sealed class TimeEntryService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockProfessionalsAsync([entry.ProfessionalId, input.ProfessionalId], ct); // see CreateAsync
-        var (data, problems) = await ValidateAsync(input, entry, ct);
+        var (data, problems) = await ValidateAsync(input, entry, actor, ct);
+        if (problems.Any(p => p.Code is BilledAsNotPermitted or BilledAsOwnTime))
+        {
+            return new(default, problems, Forbidden: true);
+        }
+
         if (problems.Count > 0)
         {
             return Outcome<TimeEntryView>.Invalid(problems);
@@ -162,9 +184,14 @@ internal sealed class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> DeleteAsync(Guid id, int? version, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MayRecordForAsync(actor, entry.ProfessionalId, ct))
+        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, ct))
         {
             return Outcome<TimeEntryView>.Missing();
+        }
+
+        if (!await MayRecordForAsync(actor, entry.ProfessionalId, ct))
+        {
+            return NotPermitted();
         }
 
         if (version is null)
@@ -210,16 +237,16 @@ internal sealed class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> DuplicateAsync(Guid id, DateOnly? workedOn, Actor actor, CancellationToken ct)
     {
         var source = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (source is null || !await MayRecordForAsync(actor, source.ProfessionalId, ct))
+        if (source is null || !await MaySeeAsync(actor, source.ProfessionalId, ct))
         {
             return Outcome<TimeEntryView>.Missing();
         }
 
         return await CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn ?? clock.Today,
-            source.Minutes, source.Narrative, source.Note, source.Billable), actor, ct);
+            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null), actor, ct);
     }
 
-    private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(TimeEntryInput input, TimeEntry? existing, CancellationToken ct)
+    private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(TimeEntryInput input, TimeEntry? existing, Actor actor, CancellationToken ct)
     {
         var problems = new List<FieldProblem>();
         if (existing?.Locked == true)
@@ -250,7 +277,8 @@ internal sealed class TimeEntryService(
         }
 
         // The Matter (ADR-0031 §4): blocked refuses (CasoBloqueado.cs:26-72); closed refuses days after its close date
-        // (CasoEncerrado.cs:41-48, tolerance QTD_DIAS_ENCERRAMENTO_CASO default 0).
+        // (CasoEncerrado.cs:41-48, tolerance QTD_DIAS_ENCERRAMENTO_CASO default 0), unless the User's Active Profile grants the
+        // exemption time-entries.closed-matter (LegalDesk 12 switched CasoEncerrado off per profile, SIS_PERFIL_RULE; ADR-0036).
         var matterIds = new[] { input.MatterId, existing?.MatterId }.OfType<Guid>().Distinct().ToList();
         var found = await matters.GetAsync(matterIds, ct);
         var matter = input.MatterId is { } mid ? found.GetValueOrDefault(mid) : null;
@@ -262,7 +290,8 @@ internal sealed class TimeEntryService(
         {
             problems.Add(new("matterId", "matter-time-entries-blocked", "Time entries are blocked on this Matter."));
         }
-        else if (matter.Closed && workedOn is { } day && matter.ClosedOn is { } closedOn && day > closedOn) // no close date: accepted, as in the legacy
+        else if (matter.Closed && workedOn is { } day && matter.ClosedOn is { } closedOn && day > closedOn // no close date: accepted, as in the legacy
+            && !actor.Can(Permissions.TimeEntriesClosedMatter))
         {
             problems.Add(new("matterId", "matter-closed", "This Matter is closed: it accepts time only up to its close date."));
         }
@@ -315,9 +344,45 @@ internal sealed class TimeEntryService(
             problems.Add(new("note", "too-long", $"At most {TimeEntry.NoteMaxLength} characters."));
         }
 
+        var billedAs = professional is null ? null : await BilledAsAsync(input, existing, professional.Id, actor, problems, ct);
+
         return problems.Count > 0
             ? (null, problems)
-            : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, input.Billable ?? true), problems);
+            : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, input.Billable ?? true, billedAs), problems);
+    }
+
+    /// <summary>
+    /// The billed-as Professional asked for, when it differs from what the entry would get anyway (the worker, or the current
+    /// one); null to keep the default. Changing it needs <c>time-entries.change-billed-as</c>, and never on the User's own
+    /// time: a Timekeeper doesn't choose who their own time is billed as (ADR-0036 §7).
+    /// </summary>
+    private async Task<Guid?> BilledAsAsync(TimeEntryInput input, TimeEntry? existing, Guid workerId, Actor actor, List<FieldProblem> problems, CancellationToken ct)
+    {
+        var current = existing is null ? workerId : existing.BilledAsProfessionalId == existing.ProfessionalId ? workerId : existing.BilledAsProfessionalId;
+        if (input.BilledAsProfessionalId is not { } asked || asked == current)
+        {
+            return null;
+        }
+
+        if (!actor.Can(Permissions.TimeEntriesChangeBilledAs))
+        {
+            problems.Add(new("billedAsProfessionalId", BilledAsNotPermitted, "Your profile doesn't allow changing who time is billed as."));
+            return null;
+        }
+
+        if (await OwnProfessionalIdAsync(actor, ct) == workerId)
+        {
+            problems.Add(new("billedAsProfessionalId", BilledAsOwnTime, "You can't change who your own time is billed as. Ask a reviewer or the billing team."));
+            return null;
+        }
+
+        if (!await db.Professionals.AnyAsync(p => p.Id == asked, ct))
+        {
+            problems.Add(new("billedAsProfessionalId", "required", "Choose the Professional the time is billed as."));
+            return null;
+        }
+
+        return asked;
     }
 
     /// <summary>
@@ -333,9 +398,23 @@ internal sealed class TimeEntryService(
         }
     }
 
-    /// <summary>A Tenant Admin records for anyone; any other User only for the Professional linked to their sign-in (ADR-0033 §3).</summary>
+    private const string BilledAsNotPermitted = "billed-as-not-permitted";
+    private const string BilledAsOwnTime = "billed-as-own-time";
+
+    /// <summary>
+    /// <c>time-entries.record-for-others</c> records for anyone; <c>time-entries.record</c> only for the Professional linked to
+    /// the User's sign-in (ADR-0033 §3, ADR-0036). Work Groups will narrow "anyone" (docs/specs/time-entries.md, question 1).
+    /// </summary>
     private async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
-        IsAdmin(actor) || await OwnProfessionalIdAsync(actor, ct) == professionalId;
+        actor.Can(Permissions.TimeEntriesRecordForOthers)
+        || (actor.Can(Permissions.TimeEntriesRecord) && await OwnProfessionalIdAsync(actor, ct) == professionalId);
+
+    /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.record-for-others</c>.</summary>
+    private static bool SeesAll(Actor actor) =>
+        actor.Can(Permissions.TimeEntriesViewAll) || actor.Can(Permissions.TimeEntriesRecordForOthers);
+
+    private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
+        SeesAll(actor) || await OwnProfessionalIdAsync(actor, ct) == professionalId;
 
     private async Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct)
     {
@@ -343,7 +422,8 @@ internal sealed class TimeEntryService(
         return login is null ? null : await db.Professionals.AsNoTracking().Where(p => p.Login == login).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
     }
 
-    private static bool IsAdmin(Actor actor) => actor.Roles.Contains(LegalDeskRoles.TenantAdmin);
+    private static Outcome<TimeEntryView> NotPermitted() =>
+        new(default, [new("professionalId", "time-entries-not-permitted", "Your profile doesn't allow recording or changing this time.")], Forbidden: true);
 
     private static Outcome<TimeEntryView> Forbidden() =>
         new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in.")], Forbidden: true);
@@ -407,7 +487,8 @@ internal static class TimeEntryQueries
 
 /// <summary>What the User sends; null fields are reported as required.</summary>
 public sealed record TimeEntryInput(
-    Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable);
+    Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
+    Guid? BilledAsProfessionalId = null);
 
 public sealed record TimeEntryQuery(
     Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize);

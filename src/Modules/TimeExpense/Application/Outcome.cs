@@ -17,10 +17,13 @@ public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, 
     public static Outcome<T> Conflict() => new(default, [], Stale: true);
 }
 
-/// <summary>Who is acting: the signed-in User.</summary>
-public sealed record Actor(string Login, IReadOnlyList<string> Roles)
+/// <summary>Who is acting: the signed-in User, with the Permissions of their Active Profile (ADR-0036).</summary>
+public sealed record Actor(string Login, IReadOnlyList<string> Roles, IReadOnlySet<string>? Permissions = null)
 {
     public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
+
+    /// <summary>True when the User's Active Profile grants <paramref name="permission"/>.</summary>
+    public bool Can(string permission) => Permissions?.Contains(permission) == true;
 }
 
 /// <summary>Now and today in the Tenant's time zone (Brasília until it becomes a Tenant Setting).</summary>

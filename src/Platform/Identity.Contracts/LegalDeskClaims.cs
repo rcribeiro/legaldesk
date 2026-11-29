@@ -6,12 +6,20 @@ public static class LegalDeskClaims
     public const string Tenant = "tenant";
     public const string Roles = "roles";
     public const string UserName = "preferred_username";
+    public const string Name = "name";
+    public const string Email = "email";
 }
 
-/// <summary>Realm roles (see infra/keycloak/realm-dev.json).</summary>
+/// <summary>
+/// Realm roles (see infra/keycloak/realm-dev.json). They only bootstrap a Tenant (ADR-0036): what a User may do comes from
+/// their Active Profile's Permissions (<see cref="Permissions"/>), never from these roles. Check Permissions, not roles.
+/// </summary>
 public static class LegalDeskRoles
 {
-    /// <summary>Administers one Tenant: configuration, Users, profiles (Tenant Admin in the glossary).</summary>
+    /// <summary>
+    /// A User with this realm role always holds the Tenant's Administrator Profile, so a Tenant can never lock itself out of
+    /// Tenant Admin.
+    /// </summary>
     public const string TenantAdmin = "tenant-admin";
 
     public const string User = "user";

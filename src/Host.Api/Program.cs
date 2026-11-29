@@ -29,6 +29,7 @@ if (args.Length > 0 && args[0] is "migrate" or "seed")
     else
     {
         await provisioner.ProvisionAsync(DemoTenant.Slug, DemoTenant.Name, CancellationToken.None);
+        await DemoTenant.AssignProfilesAsync(app.Services, CancellationToken.None);
     }
 
     return;
@@ -70,6 +71,15 @@ namespace LegalDesk.Host.Api
     {
         public const string Slug = "demo";
         public const string Name = "Escritório Demonstração (dados sintéticos)";
+
+        /// <summary>The demo Users of infra/keycloak/realm-dev.json and their built-in Profiles (ADR-0036). Synthetic Users only.</summary>
+        public static async Task AssignProfilesAsync(IServiceProvider services, CancellationToken ct)
+        {
+            await using var scope = services.CreateTenantScope(Slug);
+            var assignments = scope.ServiceProvider.GetRequiredService<IProfileAssignments>();
+            await assignments.AssignBuiltInAsync("ana.admin", BuiltInProfiles.Administrator, "seed", ct);
+            await assignments.AssignBuiltInAsync("bruno.lawyer", BuiltInProfiles.Lawyer, "seed", ct);
+        }
     }
 
     internal static class HealthResponse

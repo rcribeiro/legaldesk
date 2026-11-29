@@ -33,7 +33,8 @@ public sealed class TimeEntry : IVersioned
 
     /// <summary>
     /// The Professional the time is billed under (LegalDesk 12 <c>ID_PROFISSIONAL_REV</c>, SISJURI v11 <c>cod_advg</c>). The
-    /// worker unless the legacy system said otherwise; changing it is a pre-bill review step (Billing slice).
+    /// worker unless the legacy system said otherwise or a User whose Active Profile grants
+    /// <c>time-entries.change-billed-as</c> set another one (ADR-0036 §7).
     /// </summary>
     public Guid BilledAsProfessionalId { get; private set; }
 
@@ -95,7 +96,7 @@ public sealed class TimeEntry : IVersioned
         {
             Id = Guid.CreateVersion7(now),
             BillingStatus = BillingStatus.Unbilled,
-            BilledAsProfessionalId = data.ProfessionalId,
+            BilledAsProfessionalId = data.BilledAsProfessionalId ?? data.ProfessionalId,
             CreatedBy = user,
             CreatedAt = now,
         };
@@ -104,8 +105,9 @@ public sealed class TimeEntry : IVersioned
     }
 
     /// <summary>
-    /// Applies validated data. When the worker changes, the billed-as Professional follows if it was the worker (the legacy
-    /// timesheet screen always sets it to the worker; only pre-bill review sets another one).
+    /// Applies validated data. A billed-as Professional in the data replaces the current one; otherwise, when the worker
+    /// changes, the billed-as Professional follows if it was the worker (the legacy timesheet screen always sets it to the
+    /// worker; only pre-bill review sets another one).
     /// </summary>
     public void Update(TimeEntryData data, string user, DateTimeOffset now)
     {
@@ -114,7 +116,11 @@ public sealed class TimeEntry : IVersioned
             throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
         }
 
-        if (BilledAsProfessionalId == ProfessionalId)
+        if (data.BilledAsProfessionalId is { } billedAs)
+        {
+            BilledAsProfessionalId = billedAs;
+        }
+        else if (BilledAsProfessionalId == ProfessionalId)
         {
             BilledAsProfessionalId = data.ProfessionalId;
         }
@@ -156,9 +162,13 @@ public sealed class TimeEntry : IVersioned
     }
 }
 
-/// <summary>A Time Entry's fields as the User sends them; <see cref="Minutes"/> is already rounded (<see cref="TimeEntryRules"/>).</summary>
+/// <summary>
+/// A Time Entry's fields as the User sends them; <see cref="Minutes"/> is already rounded (<see cref="TimeEntryRules"/>).
+/// <see cref="BilledAsProfessionalId"/> is null unless a permitted User changes who the time is billed as.
+/// </summary>
 public sealed record TimeEntryData(
-    Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable);
+    Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable,
+    Guid? BilledAsProfessionalId = null);
 
 /// <summary>Durations (ADR-0034).</summary>
 public static class TimeEntryRules

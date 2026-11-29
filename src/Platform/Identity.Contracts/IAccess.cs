@@ -1,0 +1,48 @@
+using System.Security.Claims;
+
+namespace LegalDesk.Platform.Identity.Contracts;
+
+/// <summary>
+/// What a signed-in User may do in the current Tenant (ADR-0036): their Profiles, the Active Profile and its Permissions.
+/// Resolved once per request. Keycloak only says who the User is (and, with the <c>tenant-admin</c> realm role, that they
+/// always hold the Administrator Profile); everything else is the Tenant's own data.
+/// </summary>
+public interface IAccess
+{
+    Task<AccessSnapshot> OfAsync(ClaimsPrincipal user, CancellationToken cancellationToken);
+}
+
+/// <summary>A Profile as a User holds it.</summary>
+public sealed record ProfileRef(Guid Id, string Name, string? BuiltInKey);
+
+/// <summary>
+/// The User's access in the Tenant. <see cref="Profiles"/> may be the Tenant's default Profile alone when nobody assigned
+/// one (<see cref="DefaultOnly"/>); <see cref="ActiveProfile"/> is null only when the User holds none.
+/// </summary>
+public sealed record AccessSnapshot(
+    string Login, ProfileRef? ActiveProfile, IReadOnlyList<ProfileRef> Profiles, IReadOnlySet<string> Permissions, bool DefaultOnly)
+{
+    public static AccessSnapshot None(string login) => new(login, null, [], new HashSet<string>(), false);
+
+    public bool Has(string permission) => Permissions.Contains(permission);
+}
+
+/// <summary>Assigns built-in Profiles to Users outside a request (the demo Tenant's seed). Idempotent.</summary>
+public interface IProfileAssignments
+{
+    /// <summary>Gives <paramref name="login"/> the built-in Profile <paramref name="builtInKey"/> if they don't hold it.</summary>
+    Task AssignBuiltInAsync(string login, string builtInKey, string by, CancellationToken cancellationToken);
+}
+
+/// <summary>The keys of the Profiles every Tenant starts with (ADR-0036). The Tenant may rename or change any but the Administrator.</summary>
+public static class BuiltInProfiles
+{
+    public const string Administrator = "administrator";
+    public const string Partner = "partner";
+    public const string Lawyer = "lawyer";
+    public const string Paralegal = "paralegal";
+    public const string Trainee = "trainee";
+    public const string Secretary = "secretary";
+    public const string BillingClerk = "billing-clerk";
+    public const string ReadOnly = "read-only";
+}
