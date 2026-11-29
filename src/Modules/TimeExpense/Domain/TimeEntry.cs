@@ -1,0 +1,178 @@
+using LegalDesk.Platform.Tenancy.Contracts;
+
+namespace LegalDesk.Modules.TimeExpense.Domain;
+
+/// <summary>Where a Time Entry stands in billing (LegalDesk 12 <c>SITUACAO</c> P / F / W). Nothing in this slice changes it.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BillingStatus>))]
+public enum BillingStatus
+{
+    Unbilled,
+    Billed,
+    WrittenOff,
+}
+
+/// <summary>
+/// A record that a Professional worked a number of minutes on a Matter on one day (glossary: Time Entry; ADR-0034). The
+/// Professional's Category for it is read from the Professional Period of its month, never stored here (ADR-0033). Valuing
+/// it, reviewing it and billing it belong to later slices.
+/// </summary>
+public sealed class TimeEntry : IVersioned
+{
+    public const int NarrativeMaxLength = 4000;
+    public const int NoteMaxLength = 2000;
+
+    private TimeEntry()
+    {
+        CreatedBy = UpdatedBy = "";
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>The Professional who did the work (LegalDesk 12 <c>ID_PROFISSIONAL_TRAB</c>).</summary>
+    public Guid ProfessionalId { get; private set; }
+
+    /// <summary>
+    /// The Professional the time is billed under (LegalDesk 12 <c>ID_PROFISSIONAL_REV</c>, SISJURI v11 <c>cod_advg</c>). The
+    /// worker unless the legacy system said otherwise; changing it is a pre-bill review step (Billing slice).
+    /// </summary>
+    public Guid BilledAsProfessionalId { get; private set; }
+
+    /// <summary>The Matter worked on (Legal's <c>matter</c>; cross-module foreign key, ADR-0031).</summary>
+    public Guid MatterId { get; private set; }
+
+    public Guid ActivityTypeId { get; private set; }
+
+    /// <summary>The calendar day worked, without a time or time zone (ADR-0034).</summary>
+    public DateOnly WorkedOn { get; private set; }
+
+    /// <summary>Time worked in whole minutes, a multiple of the billing increment for entries recorded here (ADR-0034).</summary>
+    public int Minutes { get; private set; }
+
+    /// <summary>
+    /// What was done, as the Client will read it (LegalDesk 12 <c>DESCRICAO</c>). Required here; null only on a migrated entry
+    /// that had none, which carries a Data Issue (Oracle stores an empty text as NULL, so empty is never kept).
+    /// </summary>
+    public string? Narrative { get; private set; }
+
+    /// <summary>An internal note the Client never sees (LegalDesk 12 <c>OBSERVACAO</c>).</summary>
+    public string? Note { get; private set; }
+
+    public bool Billable { get; private set; }
+
+    public BillingStatus BillingStatus { get; private set; }
+
+    /// <summary>Marked reviewed in the legacy billing review (<c>REVISAO_FATURAMENTO</c>): locked (LegalDesk 12 RN-157).</summary>
+    public bool Reviewed { get; private set; }
+
+    /// <summary>On a legacy pre-bill or fixed-fee review (<c>ID_PREFATURA</c>, <c>ID_REVISAO_FIXO</c>): locked (RN-159, RN-195).</summary>
+    public bool OnPreBill { get; private set; }
+
+    /// <summary>A billed, written-off, reviewed or pre-billed entry can't be changed or deleted here.</summary>
+    public bool Locked => BillingStatus != BillingStatus.Unbilled || Reviewed || OnPreBill;
+
+    /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.fat_timesheet</c>; null for rows created here.</summary>
+    public string? LegacySource { get; private set; }
+
+    /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
+    public string? LegacyId { get; private set; }
+
+    public string CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string UpdatedBy { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// <summary>Open Data Issues of this record (ADR-0028), kept up to date by the Data Issues module, for list filters.</summary>
+    public int OpenDataIssues { get; private set; }
+
+    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
+
+    public static TimeEntry Create(TimeEntryData data, string user, DateTimeOffset now)
+    {
+        var entry = new TimeEntry
+        {
+            Id = Guid.CreateVersion7(now),
+            BillingStatus = BillingStatus.Unbilled,
+            BilledAsProfessionalId = data.ProfessionalId,
+            CreatedBy = user,
+            CreatedAt = now,
+        };
+        entry.Apply(data, user, now);
+        return entry;
+    }
+
+    /// <summary>
+    /// Applies validated data. When the worker changes, the billed-as Professional follows if it was the worker (the legacy
+    /// timesheet screen always sets it to the worker; only pre-bill review sets another one).
+    /// </summary>
+    public void Update(TimeEntryData data, string user, DateTimeOffset now)
+    {
+        if (Locked)
+        {
+            throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
+        }
+
+        if (BilledAsProfessionalId == ProfessionalId)
+        {
+            BilledAsProfessionalId = data.ProfessionalId;
+        }
+
+        Apply(data, user, now);
+    }
+
+    /// <summary>Pre-load only: every field as the legacy system has it, including the billing state (ADR-0017).</summary>
+    internal static TimeEntry FromLegacy(string source, string legacyId, DateTimeOffset now)
+    {
+        var entry = new TimeEntry { Id = Guid.CreateVersion7(now), CreatedBy = "migration", CreatedAt = now };
+        entry.LegacySource = source;
+        entry.LegacyId = legacyId;
+        return entry;
+    }
+
+    /// <summary>Pre-load only: the legacy values, unvalidated and unrounded (ADR-0017).</summary>
+    internal void ApplyLegacy(TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now)
+    {
+        Apply(data, "migration", now);
+        BilledAsProfessionalId = billedAsProfessionalId;
+        BillingStatus = status;
+        Reviewed = reviewed;
+        OnPreBill = onPreBill;
+    }
+
+    private void Apply(TimeEntryData data, string user, DateTimeOffset now)
+    {
+        ProfessionalId = data.ProfessionalId;
+        MatterId = data.MatterId;
+        ActivityTypeId = data.ActivityTypeId;
+        WorkedOn = data.WorkedOn;
+        Minutes = data.Minutes;
+        Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
+        Note = string.IsNullOrWhiteSpace(data.Note) ? null : data.Note.Trim();
+        Billable = data.Billable;
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+}
+
+/// <summary>A Time Entry's fields as the User sends them; <see cref="Minutes"/> is already rounded (<see cref="TimeEntryRules"/>).</summary>
+public sealed record TimeEntryData(
+    Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable);
+
+/// <summary>Durations (ADR-0034).</summary>
+public static class TimeEntryRules
+{
+    /// <summary>A day has 24 hours: no Professional records more on one calendar day (LegalDesk 12 RN-187).</summary>
+    public const int MinutesPerDay = 24 * 60;
+
+    /// <summary>
+    /// The billing increment: entries recorded here are rounded up to a multiple of it (LegalDesk 12 RN-200, preference
+    /// <c>UT_QUANT_MINUTOS</c>, default 10). Fixed at the legacy default until Tenant Settings exist (ADR-0034).
+    /// </summary>
+    public const int IncrementMinutes = 10;
+
+    /// <summary>Rounds up to the billing increment: 61 minutes become 70, 60 stay 60.</summary>
+    public static int RoundUp(int minutes) =>
+        minutes <= 0 ? minutes : (minutes + IncrementMinutes - 1) / IncrementMinutes * IncrementMinutes;
+}

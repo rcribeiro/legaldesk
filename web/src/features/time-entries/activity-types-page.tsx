@@ -1,0 +1,191 @@
+import { useState } from "react";
+import { Link } from "react-router";
+
+import { useApiClient, type ApiProblem } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { EmptyState, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Field, Input } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { Table, Td, Th } from "@/components/ui/table";
+import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
+
+import type { ActivityType } from "./api";
+import { timeEntryMessages } from "./messages";
+
+/**
+ * Activity types (Tenant Admin): a short list edited in place, like Categories. No delete, only deactivate: entries
+ * that use a type keep it, and an inactive type can no longer be chosen for new time.
+ */
+export function ActivityTypesPage() {
+  const api = useApiClient();
+  const { m } = useI18n(timeEntryMessages);
+  const { m: lm } = useI18n(listMessages);
+  const { m: pm } = useI18n(problemMessages);
+  const [refresh, setRefresh] = useState(0);
+  const list = useApi<ActivityType[]>(`/api/activity-types?r=${refresh}`);
+  const [editing, setEditing] = useState<{ id?: string; version?: number; name: string } | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+
+  async function save(type: { id?: string; version?: number; name: string; active: boolean }, done: string) {
+    setBusy(true);
+    setBanner(null);
+    const body = { version: type.version, name: type.name.trim(), active: type.active };
+    const result = type.id
+      ? await api.put<ActivityType>(`/api/activity-types/${type.id}`, body)
+      : await api.post<ActivityType>("/api/activity-types", body);
+    setBusy(false);
+    if (!result.ok) {
+      setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
+      setBanner({
+        kind: "error",
+        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+      });
+      return;
+    }
+    setErrors({});
+    setEditing(null);
+    setBanner({ kind: "ok", text: done });
+    setRefresh((r) => r + 1);
+  }
+
+  const form = editing && (
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+      noValidate
+      data-tour="activity-type-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!editing.name.trim()) return setErrors({ name: pm.required });
+        const current = list.status === "ok" ? list.data.find((t) => t.id === editing.id) : undefined;
+        void save({ ...editing, active: current?.active ?? true }, m.activityTypeSaved);
+      }}
+    >
+      <Field
+        id="activity-type-name"
+        label={m.activityTypeName}
+        required
+        error={errors.name}
+        className="min-w-64 flex-1"
+      >
+        <Input
+          value={editing.name}
+          maxLength={100}
+          autoFocus
+          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+        />
+      </Field>
+      <Button type="submit" disabled={busy}>
+        <Icon name="save" /> {m.save}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => {
+          setEditing(null);
+          setErrors({});
+        }}
+      >
+        {m.cancel}
+      </Button>
+    </form>
+  );
+
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="activity-types-heading">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="mr-auto">
+          <Link to="/time-entries" className="text-xs text-muted-foreground hover:underline">
+            ← {m.backToTimesheet}
+          </Link>
+          <h1 id="activity-types-heading" className="text-xl font-semibold">
+            {m.activityTypes}
+          </h1>
+        </div>
+        <Button onClick={() => setEditing({ name: "" })} data-tour="new-activity-type">
+          <Icon name="add" /> {m.newActivityType}
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">{m.activityTypesIntro}</p>
+
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-destructive" : "text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+      {form}
+
+      {list.status === "error" && <p role="alert">{list.message}</p>}
+      {list.status === "ok" && list.data.length === 0 && !editing ? (
+        <EmptyState
+          icon="work_history"
+          title={m.activityTypesEmptyTitle}
+          body={m.activityTypesEmptyBody}
+          action={
+            <Button onClick={() => setEditing({ name: "" })}>
+              <Icon name="add" /> {m.newActivityType}
+            </Button>
+          }
+        />
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>{m.activityTypeName}</Th>
+              <Th>{m.status}</Th>
+              <Th>
+                <span className="sr-only">{lm.actions}</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.status !== "ok" ? (
+              <SkeletonRows columns={3} />
+            ) : (
+              list.data.map((t) => (
+                <tr key={t.id} className={t.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
+                  <Td className="font-semibold">{t.name}</Td>
+                  <Td>
+                    <Badge tone={t.active ? "success" : "neutral"}>{t.active ? m.active : m.inactive}</Badge>
+                  </Td>
+                  <Td className="text-right">
+                    <DropdownMenu>
+                      <RowActionsTrigger />
+                      <DropdownMenuContent>
+                        <DropdownMenuItem onSelect={() => setEditing({ id: t.id, version: t.version, name: t.name })}>
+                          <Icon name="edit" size="sm" /> {m.edit}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            void save(
+                              { ...t, active: !t.active },
+                              t.active ? m.activityTypeDeactivated : m.activityTypeActivated,
+                            )
+                          }
+                        >
+                          <Icon name={t.active ? "block" : "check_circle"} size="sm" />{" "}
+                          {t.active ? m.deactivate : m.activate}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </Td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </Table>
+      )}
+    </section>
+  );
+}

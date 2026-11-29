@@ -16,11 +16,17 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var scope = recordIds.ToHashSet();
         // Matched whatever raised them (one issue per record and code), but only the Pre-load's own are resolved when gone.
-        var existing = (await db.Issues.Where(i => i.Entity == entity).ToListAsync(ct))
-            .Where(i => scope.Contains(i.RecordId))
-            .ToDictionary(i => (i.RecordId, i.Code));
+        // Read for the given records only, in IN lists of 500 (Oracle allows 1,000): a step with millions of rows (time entries)
+        // calls this once per batch, so it must never read the entity's whole issue table.
+        var existing = new Dictionary<(Guid RecordId, string Code), DataIssue>();
+        foreach (var chunk in recordIds.Distinct().Chunk(500))
+        {
+            foreach (var issue in await db.Issues.Where(i => i.Entity == entity && chunk.Contains(i.RecordId)).ToListAsync(ct))
+            {
+                existing[(issue.RecordId, issue.Code)] = issue;
+            }
+        }
 
         // One issue per record and code: several findings of the same kind (e.g. two addresses without a street) are joined.
         var raised = issues.Where(i => i.Entity == entity)
@@ -49,6 +55,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         }
 
         await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear(); // a long Pre-load calls this per batch: keep the tracker from growing
         await NotifyAsync(entity, recordIds, ct);
     }
 
@@ -155,13 +162,13 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         }
 
         var counts = recordIds.Distinct().ToDictionary(id => id, _ => 0);
-        foreach (var (recordId, open) in await db.Issues.AsNoTracking()
-            .Where(i => i.Entity == entity && i.Status == DataIssueStatus.Open)
-            .GroupBy(i => i.RecordId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct))
+        foreach (var chunk in counts.Keys.Chunk(500)) // the given records only (Oracle IN lists hold at most 1,000 values)
         {
-            if (counts.ContainsKey(recordId))
+            foreach (var g in await db.Issues.AsNoTracking()
+                .Where(i => i.Entity == entity && i.Status == DataIssueStatus.Open && chunk.Contains(i.RecordId))
+                .GroupBy(i => i.RecordId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
             {
-                counts[recordId] = open;
+                counts[g.Key] = g.Count;
             }
         }
 

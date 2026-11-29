@@ -22,6 +22,68 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
             OracleModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ActivityType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ACTIVE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("NAME");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_ACTIVITY_TYPE");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ACTIVITY_TYPE_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.ToTable("ACTIVITY_TYPE", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -265,6 +327,132 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid>("ActivityTypeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ACTIVITY_TYPE_ID");
+
+                    b.Property<bool>("Billable")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("BILLABLE");
+
+                    b.Property<Guid>("BilledAsProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLED_AS_PROFESSIONAL_ID");
+
+                    b.Property<string>("BillingStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("BILLING_STATUS");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("DURATION_MINUTES");
+
+                    b.Property<string>("Narrative")
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("NARRATIVE");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("NOTE");
+
+                    b.Property<bool>("OnPreBill")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ON_PRE_BILL");
+
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OPEN_DATA_ISSUES");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<bool>("Reviewed")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("REVIEWED");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.Property<string>("WorkedOn")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("WORKED_ON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TIME_ENTRY");
+
+                    b.HasIndex("ActivityTypeId")
+                        .HasDatabaseName("IX_TIME_ENTRY_ACTIVITY_TYPE_ID");
+
+                    b.HasIndex("BilledAsProfessionalId")
+                        .HasDatabaseName("IX_TIME_ENTRY_BILLED_AS_PROFESSIONAL_ID");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TIME_ENTRY_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.HasIndex("MatterId", "WorkedOn")
+                        .HasDatabaseName("IX_TIME_ENTRY_MATTER_ID_WORKED_ON");
+
+                    b.HasIndex("ProfessionalId", "WorkedOn")
+                        .HasDatabaseName("IX_TIME_ENTRY_PROFESSIONAL_ID_WORKED_ON");
+
+                    b.ToTable("TIME_ENTRY", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "BILLING_STATUS IN ('Unbilled', 'Billed', 'WrittenOff')");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_DURATION_MINUTES", "DURATION_MINUTES BETWEEN 0 AND 1440");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.ProfessionalPeriod", "Periods", b1 =>
@@ -333,6 +521,30 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_PROFESSIONAL_STATUS_CHANGE_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntry", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.ActivityType", null)
+                        .WithMany()
+                        .HasForeignKey("ActivityTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TIME_ENTRY_ACTIVITY_TYPE_ACTIVITY_TYPE_ID");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("BilledAsProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TIME_ENTRY_PROFESSIONAL_BILLED_AS_PROFESSIONAL_ID");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TIME_ENTRY_PROFESSIONAL_PROFESSIONAL_ID");
                 });
 #pragma warning restore 612, 618
         }

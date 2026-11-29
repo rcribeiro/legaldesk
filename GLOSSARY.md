@@ -244,6 +244,28 @@ _Avoid_: Intimação (one kind of Publication), clipping, andamento
 A date by which the **Tenant** must act in a **Lawsuit** or **Matter**, usually created from a **Publication**.
 _Avoid_: Due date (used for **Invoices**), task, compromisso (an agenda appointment is not a Deadline)
 
+## Time
+
+**Time Entry** (pt-BR: Lançamento de horas; es: Registro de horas):
+A record that a **Professional** worked a number of minutes on a **Matter** on one calendar day, with an **Activity Type**, a **Narrative** and a billable flag. It may be billed as another Professional (LegalDesk 12 "profissional revisado"). Its **Category** comes from the **Professional Period** of its month (ADR-0033, ADR-0034).
+_Avoid_: Timesheet (that is the list of a Professional's entries), lançamento de timesheet, apontamento, timecard, hours (unqualified), FAT_TIMESHEET
+
+**Timesheet** (pt-BR: Timesheet; es: Hoja de tiempo):
+The screen and list of a **Professional**'s **Time Entries**, by week and day, with their totals. pt-BR users say *timesheet*.
+_Avoid_: Time Entry (one record), folha de horas
+
+**Activity Type** (pt-BR: Tipo de atividade; es: Tipo de actividad):
+The kind of work a **Time Entry** records, such as research, a hearing or a meeting, from a list the **Tenant** defines.
+_Avoid_: Task (a task is something to do), atividade (unqualified), UTBMS code (an e-billing classification), CAD_TIPOATIVIDADE
+
+**Narrative** (pt-BR: Descrição; es: Descripción):
+The text of a **Time Entry** that the **Client** reads on the **Pre-bill** and **Invoice**. An internal note is separate and never shown to the Client.
+_Avoid_: Description (in English UI and code), complemento, comment
+
+**Billing Increment** (pt-BR: Unidade de tempo, UT; es: Unidad de tiempo):
+The number of minutes a **Time Entry**'s time is rounded up to a multiple of, 10 by default (LegalDesk 12 `UT_QUANT_MINUTOS`; SISJURI v11 counts in UTs of 6 per hour).
+_Avoid_: UT (in English text and code), time unit, rounding (unqualified)
+
 ## Billing
 
 **Pre-bill** (pt-BR: Pré-fatura):

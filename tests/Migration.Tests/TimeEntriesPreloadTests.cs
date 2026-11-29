@@ -1,0 +1,113 @@
+using LegalDesk.Host.Migration;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.DataIssues.Infrastructure;
+using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Migration.Tests;
+
+/// <summary>
+/// The Pre-load of Activity Types and Time Entries from the synthetic LegalDesk 12 database (docs/specs/time-entries.md,
+/// "Pre-load"). Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
+/// </summary>
+public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
+{
+    private const int Bulk = 1005;
+
+    [Fact]
+    public async Task Pre_load_streams_Time_Entries_in_batches_and_can_run_again()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
+            ["Database:Provider"] = database.Provider.ToString(),
+        }.Concat(storage.Settings)).Build();
+        await using var services = PreloadRunner.BuildServices(configuration);
+
+        // The dry run (Readiness Scan) finds no problem although no Matter or Professional was written yet: the Matter Legal
+        // will refuse (temporary code) is Legal's own problem there.
+        var dryRun = await PreloadRunner.RunAsync(services, "te_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
+        Assert.Empty(dryRun.For("time-entry").Problems);
+        Assert.Equal(8 + Bulk, dryRun.For("time-entry").Created);
+
+        var first = await PreloadRunner.RunAsync(services, "te_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        AssertReport(first, created: true);
+        Dictionary<string, (Guid Id, int Version)> before;
+        await using (var scope = services.CreateTenantScope("te_preload"))
+        {
+            before = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking()
+                .ToDictionaryAsync(e => e.LegacyId!, e => (e.Id, e.Version), ct);
+        }
+
+        var second = await PreloadRunner.RunAsync(services, "te_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        AssertReport(second, created: false);
+
+        await using var tenant = services.CreateTenantScope("te_preload");
+        var db = tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+        var entries = await db.TimeEntries.AsNoTracking().ToDictionaryAsync(e => e.LegacyId!, ct);
+        Assert.Equal(7 + Bulk, entries.Count);
+        // A rerun matches by legacy key and leaves unchanged rows untouched (same id, same version).
+        Assert.All(entries, e => Assert.Equal(before[e.Key], (e.Value.Id, e.Value.Version)));
+
+        var types = await db.ActivityTypes.AsNoTracking().ToDictionaryAsync(t => t.LegacyId!, ct);
+        Assert.Equal(("Pesquisa", true), (types["act-1"].Name, types["act-1"].Active));
+        Assert.False(types["act-2"].Active);
+        var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, p => p.Id, ct);
+        var matters = await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Matters.AsNoTracking()
+            .Where(m => m.LegacyId != null).ToDictionaryAsync(m => m.LegacyId!, m => m.Id, ct);
+
+        var ts1 = entries["ts-1"];
+        Assert.Equal(
+            (professionals["prof-1"], professionals["prof-1"], matters["m-1"], types["act-1"].Id, new DateOnly(2024, 3, 4), 90, "Análise de contrato fictício", true, BillingStatus.Unbilled, false),
+            (ts1.ProfessionalId, ts1.BilledAsProfessionalId, ts1.MatterId, ts1.ActivityTypeId, ts1.WorkedOn, ts1.Minutes, ts1.Narrative, ts1.Billable, ts1.BillingStatus, ts1.Locked));
+
+        // Worked by Bruno, billed as Ana; a fraction of a minute rounds up; billed, so locked.
+        var ts2 = entries["ts-2"];
+        Assert.Equal((professionals["prof-2"], professionals["prof-1"], 38, BillingStatus.Billed, true), (ts2.ProfessionalId, ts2.BilledAsProfessionalId, ts2.Minutes, ts2.BillingStatus, ts2.Locked));
+        Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
+        Assert.Equal((0, true, true), (entries["ts-4"].Minutes, entries["ts-4"].Reviewed, entries["ts-4"].Locked));
+        Assert.Equal((1440, true), (entries["ts-5"].Minutes, entries["ts-5"].OnPreBill));
+        Assert.False(entries.ContainsKey("ts-6")); // its Matter is a blocking problem in Legal's step
+        var ts7 = entries["ts-7"];
+        Assert.Equal((false, "Nota interna fictícia", BillingStatus.Billed, types["act-2"].Id), (ts7.Billable, ts7.Note, ts7.BillingStatus, ts7.ActivityTypeId));
+        // Stored at midnight -02:00 (daylight saving time): the day as stored, not shifted.
+        Assert.Equal((new DateOnly(2018, 11, 5), null), (entries["ts-8"].WorkedOn, entries["ts-8"].Narrative));
+        Assert.Equal(Bulk, entries.Values.Count(e => e.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && e.Minutes == 30));
+
+        // Data Issues for the Tenant, raised once however often the Pre-load runs.
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+            .Where(i => i.Entity == "time-entry").ToListAsync(ct);
+        Assert.Equal(Expected, issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal("37.5", issues.Single(i => i.Code == "fractional-minutes").LegacyValue);
+        Assert.Equal(1, entries["ts-5"].OpenDataIssues);
+    }
+
+    private static readonly string[] Expected =
+    [
+        "duration-over-24h:ts-5", "fractional-minutes:ts-2", "narrative-missing:ts-8", "unknown-billing-status:ts-7", "zero-duration:ts-4",
+    ];
+
+    private static void AssertReport(PreloadReport report, bool created)
+    {
+        var types = report.For("activity-type");
+        Assert.Equal((2L, created ? (2L, 0L) : (0L, 2L)), (types.Read, (types.Created, types.Updated)));
+
+        var r = report.For("time-entry");
+        const long migrated = 7 + Bulk;
+        Assert.Equal((8L + Bulk, created ? (migrated, 0L) : (0L, migrated)), (r.Read, (r.Created, r.Updated)));
+        Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
+        Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal(1L, r.Totals["status:WrittenOff"]);
+        Assert.Equal(2L, r.Totals["status:Billed"]); // ts-2, and ts-7 whose status is unknown
+        Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);
+        Assert.Equal(90 + 38 + 60 + 0 + 1500 + 30 + 120 + 50 + 30L * Bulk, r.Totals["legacyMinutes"]);
+    }
+}

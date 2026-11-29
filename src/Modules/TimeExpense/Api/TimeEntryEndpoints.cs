@@ -1,0 +1,102 @@
+using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Identity.Contracts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace LegalDesk.Modules.TimeExpense.Api;
+
+/// <summary>
+/// Time Entries and Activity Types API (docs/specs/time-entries.md). Any signed-in User records and reads their own time;
+/// Tenant Admins anyone's. Only Tenant Admins change Activity Types.
+/// </summary>
+internal static class TimeEntryEndpoints
+{
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var entries = endpoints.MapGroup("/api/time-entries").RequireAuthorization().WithTags("Time entries");
+
+        entries.MapGet("/", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues, int? page, int? pageSize,
+            TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50), ActorOf(http), ct)));
+
+        // How durations are entered and stored (ADR-0034): the billing increment and the display format, until Tenant Settings exist.
+        entries.MapGet("/settings", () => Results.Ok(new TimeEntrySettings(TimeEntryRules.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay)));
+
+        entries.MapGet("/{id:guid}", async (Guid id, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, ActorOf(http), ct) is { } entry ? Results.Ok(entry) : Results.NotFound());
+
+        entries.MapPost("/", async (TimeEntryRequest request, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.CreateAsync(request.ToInput(), ActorOf(http), ct), created: true));
+
+        entries.MapPut("/{id:guid}", async (Guid id, TimeEntryRequest request, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToInput(), ActorOf(http), ct)));
+
+        entries.MapDelete("/{id:guid}", async (Guid id, int? version, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+        {
+            var outcome = await service.DeleteAsync(id, version, ActorOf(http), ct);
+            return outcome.Value is not null ? Results.NoContent() : ToHttp(outcome);
+        });
+
+        entries.MapPost("/{id:guid}/duplicate", async (Guid id, DuplicateRequest? request, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.DuplicateAsync(id, request?.WorkedOn, ActorOf(http), ct), created: true));
+
+        var types = endpoints.MapGroup("/api/activity-types").RequireAuthorization().WithTags("Time entries");
+        var typesAdmin = endpoints.MapGroup("/api/activity-types").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Time entries");
+
+        types.MapGet("/", async (bool? active, ActivityTypeService service, CancellationToken ct) =>
+            Results.Ok((await service.ListAsync(active, ct)).Select(ActivityTypeResponse.From)));
+
+        types.MapGet("/{id:guid}", async (Guid id, ActivityTypeService service, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } type ? Results.Ok(ActivityTypeResponse.From(type)) : Results.NotFound());
+
+        typesAdmin.MapPost("/", async (ActivityTypeRequest request, ActivityTypeService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.CreateAsync(request.ToData(), ActorOf(http), ct), created: true));
+
+        typesAdmin.MapPut("/{id:guid}", async (Guid id, ActivityTypeRequest request, ActivityTypeService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), ActorOf(http), ct)));
+    }
+
+    private static Actor ActorOf(HttpContext http) =>
+        new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
+
+    private static IResult ToHttp(Outcome<TimeEntryView> outcome, bool created = false) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true } => Results.Conflict(new { message = "This time entry changed since you loaded it. Reload it and try again." }),
+        { Forbidden: true } => Results.Json(new { message = "You can't record time for this Professional.", problems = outcome.Problems }, statusCode: StatusCodes.Status403Forbidden),
+        { Value: { } entry } => created ? Results.Created($"/api/time-entries/{entry.Id}", entry) : Results.Ok(entry),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+
+    private static IResult ToHttp(Outcome<ActivityType> outcome, bool created = false) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true } => Results.Conflict(new { message = "This Activity Type changed since you loaded it. Reload it and try again." }),
+        { Value: { } type } => created ? Results.Created($"/api/activity-types/{type.Id}", ActivityTypeResponse.From(type)) : Results.Ok(ActivityTypeResponse.From(type)),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+}
+
+/// <summary>A Time Entry as sent: <see cref="Minutes"/> is the time worked in minutes, rounded up to the billing increment on save.</summary>
+internal sealed record TimeEntryRequest(
+    int? Version, Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable)
+{
+    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable);
+}
+
+internal sealed record DuplicateRequest(DateOnly? WorkedOn);
+
+/// <summary>Duration entry settings: the billing increment in minutes, the display format (HM, UT or HF) and the daily maximum.</summary>
+internal sealed record TimeEntrySettings(int IncrementMinutes, string Display, int MaxMinutesPerDay);
+
+internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active)
+{
+    public ActivityTypeData ToData() => new(Name ?? "", Active ?? true);
+}
+
+internal sealed record ActivityTypeResponse(Guid Id, int Version, string Name, bool Active, string? LegacyId)
+{
+    public static ActivityTypeResponse From(ActivityType t) => new(t.Id, t.Version, t.Name, t.Active, t.LegacyId);
+}

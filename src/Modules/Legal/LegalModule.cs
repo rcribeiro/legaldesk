@@ -33,6 +33,7 @@ public static class LegalModule
         services.AddScoped<PersonMergeService>();
         services.AddScoped<PersonService>();
         services.AddScoped<IPersonDirectory, PersonDirectory>();
+        services.AddScoped<IMatterDirectory, MatterDirectory>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
         services.AddScoped<IDataIssueRecords, LegalDataIssueRecords>();
 

@@ -16,8 +16,8 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 ### Shell and navigation
 | Conta Azul | Source | We do |
 |---|---|---|
-| Left sidebar grouped by business area, with starred favourites | HC/7659658873613 (screenshot), HC/21512814617357 | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; Tempo: Profissionais; Administração: Categorias, Pendências; later Faturamento, Financeiro…). Favourites: P2 |
-| Global **"+ Novo ▾"** in the top bar listing everything creatable, with shortcuts (Alt+L new client) | HC/45443744932109, HC/115007916448 | **"+ Novo" menu** in the top bar (Cliente, Caso). Shortcuts: P2 |
+| Left sidebar grouped by business area, with starred favourites | HC/7659658873613 (screenshot), HC/21512814617357 | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; Tempo: Timesheet, Profissionais; Administração: Categorias, Tipos de atividade, Pendências; later Faturamento, Financeiro…). Favourites: P2 |
+| Global **"+ Novo ▾"** in the top bar listing everything creatable, with shortcuts (Alt+L new client) | HC/45443744932109, HC/115007916448 | **"+ Novo" menu** in the top bar (Cliente, Caso, Profissional, Lançamento de horas). Shortcuts: P2 |
 | "Ajuda" link in the top bar | HC/7659658873613 (screenshot) | Help comes from our Feature Guides and Guided Tours (ADR-0013); a top-bar entry arrives with the tour runner |
 
 ### List pages
@@ -28,7 +28,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 | **Applied filters as removable chips** ("Recorrência: Sim ×") | HC/45769438451469 (screenshot) | **Filter chips** for each active filter |
 | **Status tabs with counts** (Ativo 35332 / Inativo 250 / Todos 35582); in finance, tabs with totals that act as filters | HC/7659658873613, HC/45769438451469 (screenshots) | **Status tabs with counts** for Clients and Matters; totals tabs for money lists (Billing, Receivables) |
 | Status as a coloured pill ("Ativo") | HC/7659658873613 (screenshot) | **Status badge**, using DS success, neutral and warning colours |
-| Per-row **"Ações ▾"** menu, including next steps ("Vender", "Orçar") | HC/7659658873613 (screenshot), HC/115007916448 | **Row actions menu** with next steps: Client → "Novo caso"; Matter → "Lançar horas" (when time entries exist) |
+| Per-row **"Ações ▾"** menu, including next steps ("Vender", "Orçar") | HC/7659658873613 (screenshot), HC/115007916448 | **Row actions menu** with next steps: Client → "Novo caso"; Matter → "Lançar horas" (disabled with the reason when time entries are blocked) |
 | Checkbox column and a selection bar ("0 registro(s) selecionado(s)" Excluir / Inativar) | HC/7659658873613 (screenshot) | Bulk actions: **P2** (useful for post-migration clean-up) |
 | Sortable column headers | HC/7659658873613 (screenshot) | P2 |
 | Skeleton rows while loading | HC/7659658873613 (screenshot) | **Skeleton rows** |
@@ -83,7 +83,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 |---|---|---|
 | Adopt | Few concepts per screen in daily flows; resist dense legacy screens | Every screen; reviewed against this file |
 | Adopt | A home view of what needs attention (Deadlines, unbilled time, overdue Invoices) | Home, with those modules |
-| Adopt | Quick add for the most frequent record (a time entry) with minimal required fields | Time entries; the global "+ Novo" |
+| Adopt | Quick add for the most frequent record (a time entry) with minimal required fields | **Done:** the Timesheet's "Lançar horas" form keeps the Professional and date for the next entry; also from "+ Novo" and the Matter |
 | Adopt | Immediate, visible confirmation after every action | A success message after save and status changes (done); optimistic updates where safe |
 | Adopt | Money made legible: gross, deductions and net side by side | Billing and Receivables |
 | Avoid | Simple but closed: users hit a wall on reports and fields | Custom Fields and Layouts exist already (ADR-0019); saved filters and a report builder come early |

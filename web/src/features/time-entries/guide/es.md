@@ -1,0 +1,60 @@
+# Registro de horas (Hoja de tiempo)
+
+Un **registro de horas** anota el tiempo que un profesional trabajó en un asunto, en un día: el **asunto**, el **tipo de actividad**, la **fecha**, el **tiempo** y la **descripción** de lo que se hizo (el texto que el cliente verá en la factura). Los registros forman la **Hoja de tiempo**, en **Tiempo › Hoja de tiempo**, y más adelante se facturarán.
+
+## Registrar horas rápidamente
+
+1. En **Hoja de tiempo**, haz clic en **Registrar horas** (o usa **Nuevo › Registro de horas**, o **Registrar horas** en el menú **Acciones** de un asunto o en la pantalla del asunto, que ya trae el asunto elegido).
+2. Busca el **asunto** por título, número o cliente y elígelo en la lista.
+3. Elige el **tipo de actividad**.
+4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo**.
+5. Escribe la **descripción**. Si quieres, haz clic en **Agregar nota interna** para una anotación que el cliente no ve.
+6. Desmarca **Facturable** si el tiempo no debe cobrarse al cliente.
+7. Haz clic en **Guardar registro**.
+
+La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 100/0001 · Consultoría") y limpia el formulario, conservando el profesional y la fecha, para que registres el siguiente enseguida.
+
+## Cómo ingresar el tiempo
+
+| Escribes         | Significa                                                |
+| ---------------- | -------------------------------------------------------- |
+| `1:30` o `01:30` | 1 hora y 30 minutos                                      |
+| `1,5` o `1.5`    | una hora y media                                         |
+| `1h30`, `1h`     | horas, con o sin minutos                                 |
+| `90m` o `90min`  | 90 minutos                                               |
+| `2`              | 2 horas (un número solo son horas, como en LegalDesk 12) |
+
+El tiempo se **redondea hacia arriba** en fracciones de **10 minutos**: `1:01` pasa a `1:10`. El formulario muestra el valor redondeado junto al campo antes de guardar (por ejemplo, "= 1:10").
+
+## Reglas
+
+- **Sin fechas futuras:** solo se registran horas de hoy o de días anteriores.
+- **Hasta 24 horas por día** para cada profesional, sumando todos los registros del día. Cada registro tiene más de cero y como máximo 24 horas.
+- **Los asuntos con registros bloqueados** no aceptan horas: aparecen en la búsqueda, pero no se pueden elegir, y se muestra el motivo. Pide a quien lleva el asunto que lo desbloquee.
+- **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
+- La **descripción** es obligatoria (hasta 4.000 caracteres); la nota interna admite hasta 2.000.
+- El **tipo de actividad** debe estar activo.
+
+## Quién registra para quién
+
+Cada usuario registra horas para **su propio profesional** y ve solo sus registros. Para eso, un administrador debe ingresar el usuario de acceso en la ficha del profesional; mientras tanto, la pantalla explica que todavía no puedes registrar horas.
+
+Los **administradores del estudio** pueden registrar y consultar horas de **cualquier profesional**: buscan el profesional por nombre o sigla en el formulario y filtran la Hoja de tiempo por profesional (por defecto, el propio).
+
+## La semana
+
+La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana** y el total **facturable**.
+
+## Editar, duplicar y eliminar
+
+En el menú **Acciones** de cada registro:
+
+- **Editar** abre el registro en el formulario.
+- **Duplicar para hoy** crea una copia con la fecha de hoy, útil para trabajos que se repiten.
+- **Eliminar** pide confirmación en la misma fila.
+
+Los registros **facturados**, **castigados**, **revisados** o **en una prefactura** muestran la etiqueta **Bloqueado** y no se pueden editar ni eliminar (el menú indica el motivo). Esto vale también para los registros traídos del sistema anterior en esas situaciones. Los registros migrados sin descripción necesitan una antes de volver a guardarse.
+
+## Tipos de actividad (administradores)
+
+En **Administración › Tipos de actividad**, agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.

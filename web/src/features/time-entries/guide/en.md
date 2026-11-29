@@ -1,0 +1,60 @@
+# Time entries (Timesheet)
+
+A **time entry** records the time a timekeeper worked on a matter on one day: the **matter**, the **activity type**, the **date**, the **time** and the **narrative** (the description of the work the client will see on the invoice). Time entries make up the **Timesheet**, under **Time › Timesheet**, and will be billed later.
+
+## Record time quickly
+
+1. In **Timesheet**, click **Record time** (or use **New › Time entry**, or **Record time** in a matter's **Actions** menu or on the matter's page, which fills in the matter for you).
+2. Search for the **matter** by title, number or client and pick it from the list.
+3. Choose the **activity type**.
+4. Check the **date** (today by default) and enter the **time**.
+5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
+6. Clear **Billable** if the time shouldn't be charged to the client.
+7. Click **Save time entry**.
+
+The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
+
+## How to enter time
+
+| You type          | It means                                                       |
+| ----------------- | -------------------------------------------------------------- |
+| `1:30` or `01:30` | 1 hour 30 minutes                                              |
+| `1.5` or `1,5`    | an hour and a half                                             |
+| `1h30`, `1h`      | hours, with or without minutes                                 |
+| `90m` or `90min`  | 90 minutes                                                     |
+| `2`               | 2 hours (a whole number alone means hours, as in LegalDesk 12) |
+
+Time is **rounded up** to **10-minute increments**: `1:01` becomes `1:10`. The form shows the rounded value next to the field before you save (for example, "= 1:10").
+
+## Rules
+
+- **No future dates:** you can record time for today or earlier days only.
+- **At most 24 hours per day** for each timekeeper, adding up all of that day's entries. Each entry is more than zero and at most 24 hours.
+- **Matters with time entries blocked** don't accept time: they show up in the search but can't be picked, and the reason is shown. Ask whoever handles the matter to unblock it.
+- **Closed matters** accept time only up to their close date; the form tells you and limits the date. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
+- The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
+- The **activity type** must be active.
+
+## Who records time for whom
+
+Each user records time for **their own timekeeper** and sees only their own entries. For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.
+
+Your firm's **administrators** can record and review time for **any timekeeper**: they search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (their own by default).
+
+## The week
+
+The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total** and the **billable** total appear above the list.
+
+## Edit, duplicate and delete
+
+In each entry's **Actions** menu:
+
+- **Edit** opens the entry in the form.
+- **Duplicate to today** creates a copy dated today, handy for recurring work.
+- **Delete** asks you to confirm on the row itself.
+
+Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** show a **Locked** badge and can't be edited or deleted (the menu says why). This also applies to entries brought over from the previous system in those states. Migrated entries without a narrative need one before they can be saved again.
+
+## Activity types (administrators)
+
+In **Administration › Activity types**, add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.

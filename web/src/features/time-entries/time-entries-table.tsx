@@ -1,0 +1,183 @@
+import { Fragment, useState } from "react";
+import { Link } from "react-router";
+
+import { RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Icon } from "@/components/ui/icon";
+import { Table, Td, Th } from "@/components/ui/table";
+import { useCurrentUser } from "@/auth/current-user";
+import { useI18n } from "@/i18n/i18n";
+
+import { IssuesBadge } from "@/features/data-issues/issues-badge";
+
+import type { TimeEntry } from "./api";
+import { formatDuration } from "./duration";
+import { timeEntryMessages } from "./messages";
+
+/** A menu item that, when disabled, shows its reason next to the label (docs/ux/reference-patterns.md). */
+function ActionItem({
+  icon,
+  label,
+  reason,
+  onSelect,
+}: {
+  icon: string;
+  label: string;
+  reason: string | null;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem disabled={!!reason} onSelect={onSelect}>
+      <Icon name={icon} size="sm" /> {label}
+      {reason && <span className="text-xs">— {reason}</span>}
+    </DropdownMenuItem>
+  );
+}
+
+/** The week's (or day's) time entries, with the row "Ações" menu. `entries` is null while loading. */
+export function TimeEntriesTable({
+  entries,
+  showProfessional,
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: {
+  entries: TimeEntry[] | null;
+  showProfessional: boolean;
+  onEdit: (entry: TimeEntry) => void;
+  onDuplicate: (entry: TimeEntry) => void;
+  onDelete: (entry: TimeEntry) => void;
+}) {
+  const { m, date, format } = useI18n(timeEntryMessages);
+  const { today } = useCurrentUser();
+  const { m: lm } = useI18n(listMessages);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const columns = showProfessional ? 9 : 8;
+
+  return (
+    <div data-tour="time-entries-list">
+      <Table>
+        <thead>
+          <tr>
+            <Th>{m.date}</Th>
+            {showProfessional && <Th>{m.professional}</Th>}
+            <Th>{m.matter}</Th>
+            <Th>{m.activityType}</Th>
+            <Th className="text-right">{m.time}</Th>
+            <Th>{m.narrative}</Th>
+            <Th>{m.billable}</Th>
+            <Th>{m.status}</Th>
+            <Th>
+              <span className="sr-only">{lm.actions}</span>
+            </Th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries === null ? (
+            <SkeletonRows columns={columns} />
+          ) : (
+            entries.map((x) => {
+              const blocked = x.matter.timeEntriesBlocked ? m.matterBlocked : null;
+              const changeReason = x.locked ? m.lockedShort : blocked;
+              // Duplicating dates the copy today, which a Matter closed before today refuses.
+              const closedBeforeToday = x.matter.closed && x.matter.closedOn && x.matter.closedOn < today;
+              const duplicateReason =
+                blocked ?? (closedBeforeToday ? format(m.matterClosedOn, { date: date(x.matter.closedOn!) }) : null);
+              return (
+                <Fragment key={x.id}>
+                  <tr className="hover:bg-muted">
+                    <Td className="whitespace-nowrap tabular-nums">{date(x.workedOn)}</Td>
+                    {showProfessional && (
+                      <Td title={x.professional.name} className="font-semibold">
+                        {x.professional.initials}
+                      </Td>
+                    )}
+                    <Td className="max-w-56">
+                      <Link
+                        to={`/matters/${x.matter.id}`}
+                        className="font-semibold text-[var(--ds-foreground-brand)] tabular-nums hover:underline"
+                      >
+                        {x.matter.clientCode}/{x.matter.number}
+                      </Link>
+                      <span className="block truncate text-xs text-muted-foreground" title={x.matter.title}>
+                        {x.matter.title}
+                      </span>
+                    </Td>
+                    <Td>{x.activityType.name}</Td>
+                    <Td className="text-right font-semibold tabular-nums">{formatDuration(x.minutes)}</Td>
+                    <Td className="max-w-xs">
+                      <span className="block truncate" title={x.narrative ?? ""}>
+                        {x.narrative ?? ""}
+                      </span>
+                    </Td>
+                    <Td>{x.billable ? m.yes : m.no}</Td>
+                    <Td>
+                      <span className="flex flex-wrap gap-1">
+                        {x.locked && (
+                          <Badge title={m.lockedReason}>
+                            <Icon name="lock" size="sm" /> {m.locked}
+                          </Badge>
+                        )}
+                        {x.billingStatus === "Billed" && <Badge tone="success">{m.billed}</Badge>}
+                        {x.billingStatus === "WrittenOff" && <Badge>{m.writtenOff}</Badge>}
+                        <IssuesBadge count={x.openIssues} />
+                      </span>
+                    </Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <ActionItem icon="edit" label={m.edit} reason={changeReason} onSelect={() => onEdit(x)} />
+                          <ActionItem
+                            icon="content_copy"
+                            label={m.duplicateToday}
+                            reason={duplicateReason}
+                            onSelect={() => onDuplicate(x)}
+                          />
+                          <ActionItem
+                            icon="delete"
+                            label={m.delete}
+                            reason={changeReason}
+                            onSelect={() => setConfirming(x.id)}
+                          />
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                  {confirming === x.id && (
+                    <tr className="bg-muted">
+                      <Td colSpan={columns}>
+                        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={m.delete}>
+                          <span className="mr-auto text-sm">
+                            {m.confirmDelete} ({date(x.workedOn)} · {formatDuration(x.minutes)} · {x.matter.clientCode}/
+                            {x.matter.number})
+                          </span>
+                          <Button
+                            size="sm"
+                            autoFocus
+                            onClick={() => {
+                              setConfirming(null);
+                              onDelete(x);
+                            }}
+                          >
+                            <Icon name="delete" size="sm" /> {m.delete}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+                            {m.cancel}
+                          </Button>
+                        </div>
+                      </Td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })
+          )}
+        </tbody>
+      </Table>
+    </div>
+  );
+}

@@ -15,6 +15,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Professional> Professionals => Set<Professional>();
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
+    public DbSet<ActivityType> ActivityTypes => Set<ActivityType>();
+    public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -75,6 +77,42 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         change.Property(c => c.Kind).HasConversion<string>().HasMaxLength(40);
         change.Property(c => c.Reason).HasMaxLength(2000);
         change.Property(c => c.ChangedBy).HasMaxLength(200);
+
+        var activityType = modelBuilder.Entity<ActivityType>();
+        activityType.ToTable(this.PortableTable("activity_type"));
+        activityType.Property(a => a.Id).ValueGeneratedNever();
+        activityType.Property(a => a.Name).HasMaxLength(ActivityType.NameMaxLength); // unique in the app only: legacy duplicates are kept
+        activityType.Property(a => a.CreatedBy).HasMaxLength(200);
+        activityType.Property(a => a.UpdatedBy).HasMaxLength(200);
+        activityType.Property(a => a.LegacySource).HasMaxLength(60);
+        activityType.Property(a => a.LegacyId).HasMaxLength(100);
+        activityType.HasIndex(a => new { a.LegacySource, a.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        activityType.Property(a => a.Version).IsConcurrencyToken();
+
+        var entry = modelBuilder.Entity<TimeEntry>();
+        entry.ToTable(this.PortableTable("time_entry"), t =>
+        {
+            t.HasAllowedValues<BillingStatus>(this, "billing_status");
+            t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
+        });
+        entry.Property(e => e.Id).ValueGeneratedNever();
+        entry.HasOne<Professional>().WithMany().HasForeignKey(e => e.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        entry.HasOne<Professional>().WithMany().HasForeignKey(e => e.BilledAsProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        entry.HasOne<ActivityType>().WithMany().HasForeignKey(e => e.ActivityTypeId).OnDelete(DeleteBehavior.Restrict);
+        // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
+        entry.HasIndex(e => new { e.ProfessionalId, e.WorkedOn }); // the timesheet and the 24-hour check
+        entry.HasIndex(e => new { e.MatterId, e.WorkedOn });
+        entry.Property(e => e.Minutes).HasPortableName(this, "duration_minutes");
+        entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
+        entry.Property(e => e.Note).HasMaxLength(TimeEntry.NoteMaxLength);
+        entry.Property(e => e.BillingStatus).HasConversion<string>().HasMaxLength(20);
+        entry.Ignore(e => e.Locked);
+        entry.Property(e => e.CreatedBy).HasMaxLength(200);
+        entry.Property(e => e.UpdatedBy).HasMaxLength(200);
+        entry.Property(e => e.LegacySource).HasMaxLength(60);
+        entry.Property(e => e.LegacyId).HasMaxLength(100);
+        entry.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        entry.Property(e => e.Version).IsConcurrencyToken();
     }
 }
 

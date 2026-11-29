@@ -93,7 +93,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
-        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional").ToListAsync(ct);
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry").ToListAsync(ct);
         Assert.Equal(
             ["client:close-date-inferred", "matter:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
@@ -203,8 +203,9 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Contains("ID_PROFISSIONAL_RESP", tables["LDESK.CAD_CLIENTE"].ArchivedOnlyColumns);
 
         // Problems with their legacy IDs, Data Issues and Intentional Divergences by code: no names, no values (ADR-0025).
+        // Legal's own problems; m-8's time entry is refused by the Time Entries step for the same reason (time-entry:matter-not-migrated).
         Assert.Equal(["client:temporary-code:c-temp", "matter:temporary-code:m-8"],
-            latest.Problems.SelectMany(p => p.LegacyIds.Select(id => $"{p.Entity}:{p.Code}:{id}")).Order(StringComparer.Ordinal));
+            latest.Problems.Where(p => p.Entity is "client" or "matter").SelectMany(p => p.LegacyIds.Select(id => $"{p.Entity}:{p.Code}:{id}")).Order(StringComparer.Ordinal));
         Assert.Equal(2, latest.DataIssues.Single(i => i.Entity == "person" && i.Code == "possible-duplicate").Count);
         Assert.Subset(
             latest.Divergences.Select(d => $"{d.Entity}:{d.Code}:{d.DecidedIn}").ToHashSet(),

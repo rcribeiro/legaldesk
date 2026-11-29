@@ -45,6 +45,8 @@ export function useApiClient() {
       get: <T>(path: string) => send<T>(token, "GET", path),
       post: <T>(path: string, body: unknown = {}) => send<T>(token, "POST", path, body),
       put: <T>(path: string, body: unknown) => send<T>(token, "PUT", path, body),
+      /** DELETE; a 204 (no content) is a success with no data. */
+      del: (path: string) => send<void>(token, "DELETE", path),
       /** Downloads a file the API returns (e.g. a CSV export) under the name the API gives it. */
       download: async (path: string, fallbackName: string): Promise<boolean> => {
         try {

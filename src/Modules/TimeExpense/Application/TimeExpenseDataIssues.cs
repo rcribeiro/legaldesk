@@ -12,6 +12,27 @@ internal static class TimeExpenseDataIssues
 {
     public const string Professional = "professional";
 
+    /// <summary>Time Entries migrated with imperfect legacy values (docs/specs/time-entries.md, "Pre-load").</summary>
+    public const string TimeEntry = "time-entry";
+
+    /// <summary>A legacy time worked with a fraction of a minute: rounded up to the whole minute.</summary>
+    public const string FractionalMinutes = "fractional-minutes";
+
+    /// <summary>A legacy time worked of zero (or negative, kept as zero): the entry stays, and must get a time to be edited.</summary>
+    public const string ZeroDuration = "zero-duration";
+
+    /// <summary>A legacy time worked over 24 hours in one entry: limited to 24 hours.</summary>
+    public const string DurationOver24h = "duration-over-24h";
+
+    /// <summary>A legacy narrative longer than 4,000 characters: cut to 4,000.</summary>
+    public const string NarrativeTooLong = "narrative-too-long";
+
+    /// <summary>A legacy entry without a narrative (required here): an empty narrative is kept until it is edited.</summary>
+    public const string NarrativeMissing = "narrative-missing";
+
+    /// <summary>A legacy billing status this platform does not know (not P, F or W): treated as billed, so the entry is locked.</summary>
+    public const string UnknownBillingStatus = "unknown-billing-status";
+
     /// <summary>Another Professional has the same Person (two legacy rows for one person, or a Person merge).</summary>
     public const string SharedPerson = "shared-person";
 
@@ -85,11 +106,28 @@ internal static class TimeExpenseDataIssues
 /// <summary>Labels and screen links of Professionals in the Data Issues list (glossary: Data Issue).</summary>
 internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPersonDirectory persons) : IDataIssueRecords
 {
-    public IReadOnlyCollection<string> Entities { get; } = [TimeExpenseDataIssues.Professional];
+    public IReadOnlyCollection<string> Entities { get; } = [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, DataIssueRecord>();
+        if (entity == TimeExpenseDataIssues.TimeEntry)
+        {
+            foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+            {
+                var entries = await db.TimeEntries.AsNoTracking().Where(e => chunk.Contains(e.Id))
+                    .Select(e => new { e.Id, e.WorkedOn, e.ProfessionalId }).ToListAsync(ct);
+                var professionalIds = entries.Select(e => e.ProfessionalId).Distinct().ToList();
+                var initials = await db.Professionals.AsNoTracking().Where(p => professionalIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Initials, ct);
+                foreach (var e in entries)
+                {
+                    result[e.Id] = new($"{e.WorkedOn:yyyy-MM-dd} · {initials.GetValueOrDefault(e.ProfessionalId)}", $"/time-entries?entry={e.Id}");
+                }
+            }
+
+            return result;
+        }
+
         if (entity != TimeExpenseDataIssues.Professional)
         {
             return result;
@@ -112,6 +150,20 @@ internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPers
 
     public async Task OpenIssuesChangedAsync(string entity, IReadOnlyDictionary<Guid, int> openIssues, CancellationToken ct)
     {
+        if (entity == TimeExpenseDataIssues.TimeEntry)
+        {
+            foreach (var group in openIssues.GroupBy(r => r.Value))
+            {
+                foreach (var chunk in group.Select(r => r.Key).Chunk(500))
+                {
+                    var count = group.Key;
+                    await db.TimeEntries.Where(e => chunk.Contains(e.Id)).ExecuteUpdateAsync(s => s.SetProperty(e => e.OpenDataIssues, count), ct);
+                }
+            }
+
+            return;
+        }
+
         if (entity != TimeExpenseDataIssues.Professional)
         {
             return;
