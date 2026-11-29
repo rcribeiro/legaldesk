@@ -312,3 +312,8 @@ INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_
 INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
   VALUES ('rh-6c', '2023-01', '9999-12', 'prof-6', 6, 'cat-adv');
 COMMIT;
+
+-- A Matter closed in LegalDesk 12 without a close date: migrated with the date of its last change (ADR-0028).
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, data_alteracao)
+  VALUES ('m-13', '0003', 'c-acme-02', '100', 'Parecer Encerrado Sem Data', 'pt', 'pg-acme2', 'E', TIMESTAMP '2022-01-10 00:00:00 -03:00', TIMESTAMP '2024-05-20 15:00:00 -03:00');
+COMMIT;

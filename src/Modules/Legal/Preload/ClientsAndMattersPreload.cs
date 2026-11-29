@@ -123,6 +123,8 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                    TO_CHAR(c.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em,
                    (SELECT TO_CHAR(MAX(m.data_encerramento) AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')
                     FROM {s}.cad_caso m WHERE m.id_cliente = c.id_cliente) AS ultimo_encerramento_caso,
+                   (SELECT TO_CHAR(MIN(m.data_abertura) AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')
+                    FROM {s}.cad_caso m WHERE m.id_cliente = c.id_cliente) AS primeira_abertura_caso,
                    (SELECT COUNT(DISTINCT x.loja) FROM {s}.cad_cliente x WHERE x.codigo = c.codigo) AS lojas
             FROM {s}.cad_cliente c
             ORDER BY c.id_cliente
@@ -456,11 +458,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                 code = $"{code}-{loja}";
                 report.Warning("branch-code", legacyId);
             }
-            if (row.Date("ABERTO_EM") is not { } openedOn)
-            {
-                report.Problem("missing-open-date", legacyId, $"{code}; {person.Name}");
-                continue;
-            }
+            // DATA_ABERTURA is NOT NULL in LegalDesk 12; if a copy still lacks it, the row is migrated anyway (ADR-0028):
+            // the earliest open date of its Matters, otherwise today, with a Data Issue.
+            var openDateInferred = row.Date("ABERTO_EM") is null;
+            var openedOn = row.Date("ABERTO_EM") ?? row.Date("PRIMEIRA_ABERTURA_CASO") ?? clock.Today;
             var closed = row.Text("SITUACAO") == "E";
             var closedOn = row.Date("ENCERRADO_EM");
             var closeDateInferred = closed && closedOn is null;
@@ -487,6 +488,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             client.ApplyLegacyState(code, closed ? OpenStatus.Closed : OpenStatus.Open, closedOn);
             result[legacyId] = client;
             Track(LegalDataIssues.Client, client.Id);
+            if (openDateInferred)
+            {
+                Raise(report, LegalDataIssues.Client, client.Id, LegalDataIssues.OpenDateInferred, legacyId, openedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
             if (closeDateInferred)
             {
                 Raise(report, LegalDataIssues.Client, client.Id, LegalDataIssues.CloseDateInferred, legacyId, closedOn!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -515,7 +520,8 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
                    m.bloqueia_timesheet, m.bloqueia_despesa, m.bloqueia_tabelado, m.confidencial, m.id_clientepagador,
                    TO_CHAR(m.data_abertura AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS aberto_em,
-                   TO_CHAR(m.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em
+                   TO_CHAR(m.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em,
+                   TO_CHAR(m.data_alteracao AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS alterado_em
             FROM {s}.cad_caso m
             ORDER BY m.id_cliente, m.codigo, m.id_caso
             """, ct))
@@ -533,21 +539,25 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                 report.Problem("client-not-migrated", legacyId);
                 continue;
             }
+            // Every Matter is migrated (ADR-0028); dates the legacy lacks are inferred and flagged as Data Issues:
+            // an open date from its Client's (DATA_ABERTURA is NOT NULL in LegalDesk 12, so this is defensive), and a close
+            // date from the Matter's last change (DATA_ALTERACAO, normally the closing itself), never before the open date.
+            var dateIssues = new List<(string Code, string LegacyId, string? Value)>();
+            var openedOn = row.Date("ABERTO_EM") ?? client.OpenedOn;
+            if (row.Date("ABERTO_EM") is null)
+            {
+                dateIssues.Add((LegalDataIssues.OpenDateInferred, legacyId, openedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            }
             var closed = row.Text("SITUACAO_JURIDICA") == "E";
             var closedOn = row.Date("ENCERRADO_EM");
             if (closed && closedOn is null)
             {
-                report.Problem("missing-close-date", legacyId);
-                continue;
-            }
-            if (row.Date("ABERTO_EM") is not { } openedOn)
-            {
-                report.Problem("missing-open-date", legacyId);
-                continue;
+                closedOn = row.Date("ALTERADO_EM") is { } changed && changed >= openedOn ? changed : openedOn;
+                dateIssues.Add((LegalDataIssues.CloseDateInferred, legacyId, closedOn.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             }
 
             var title = (row.Text("ASSUNTO") ?? "").Trim();
-            var found = new List<(string Code, string LegacyId, string? Value)>();
+            var found = new List<(string Code, string LegacyId, string? Value)>(dateIssues);
             var seen = takenTitles.TryGetValue(client.Id, out var set) ? set : takenTitles[client.Id] = new HashSet<string>(StringComparer.Ordinal);
             if (!seen.Add(Matter.Normalize(title)))
             {
