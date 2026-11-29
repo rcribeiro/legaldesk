@@ -83,7 +83,12 @@ These are installed per customer from `Cfg/widgets/*.sql` (`LDD/.claude/skills/c
   - The period starts no earlier than the Professional's entry date and covers at most one year.
   - Worked hours = the sum of every entry's minutes in the period, **billable or not** (`WA:666-668`).
   - The period choices are week, month and year to date (`dsh_controle` `data-options`, `LDD/.claude/skills/create-widget/reference/resource-config.md:56-64`).
-- **Late timesheets** (`WA:384-460`): each working day in the current timesheet cut-off period, from the first of the month or the entry date, where the recorded minutes are below `HorasDia × 60`. A day with nothing recorded counts as the full `HorasDia` late.
+- **Late timesheets** (`WA:384-460`): each working day from the **first of yesterday's month** (or the Professional's entry date, if later) **up to yesterday**, where the recorded minutes are below `HorasDia × 60`. A day with nothing recorded counts as the full `HorasDia` late. Re-checked 2026-11-29:
+  - `PeriodoCorteHelper.GetDate` (`LD/Rule/Helpers/PeriodoCorteHelper.cs:330-375`) returns `[first open day, today 23:59:59]`. The first open day is the earliest day after the enabled cut-offs (`:341-362`), moved to a business day (`:365-366`).
+  - The widget uses **only the end**: `endDate = today − 1 day` (yesterday 23:59:59, `WA:416-417`) and `startDate = day 1 of endDate's month` (`WA:418-419`). It never uses the cut-off start, `datePeriods[0]`.
+  - So **future days and today are never listed**. On the 1st of a month, the window is the whole previous month.
+  - The cut-off settings don't move the window at all. Days already closed by the cut-off still show as late, though the Professional can no longer fix them.
+  - `ManageLateTimesheets` (team) does the same per Professional (`WA:542-553`).
   - **Suspect:** paging (`Skip`/`Take`, default 8) is applied to the list of *worked* days *before* the loop over all days (`WA:436-439`). Every worked day outside the first page is then reported as fully late.
 - **The Category's billable target** (`billable-hour-goal`) reads a per-Category target that the professionals research found has no reader in the product (`docs/legacy/professionals-time-mapping.md:8`, `META_HORAS`/`META_PADRAO`).
 
@@ -203,15 +208,15 @@ From `GER` ("Tarefas", "Campos e filtros", "Comportamentos condicionais"):
 - Legacy widget selections are not migrated: the widget ids have no counterpart. Users start from their Profile's default, which a Readiness Scan can derive from `DSH_COMPONENTE_PERFIL` counts.
 - The `DSH_*` tables are configuration, not business data, and they are not among the tables the platform takes over (ADR-0030), so they are not archived.
 
-## 9. Open points (Domain Expert)
+## 9. Open points (Domain Expert; 1 and 3 decided by the owner on 2026-11-29)
 
-1. **Holidays in the Hours Target.** LegalDesk 12 excludes the office's holidays (`WA:661, 671-673`, `DiaUtilHelper`). The platform has no office holiday calendar yet; the Court Holiday Calendar in the glossary is for Deadlines.
+1. **Holidays in the Hours Target. Decided (owner, 2026-11-29):** Monday to Friday until the holiday calendar exists, which ADR-0042's cut-off rules also need. LegalDesk 12 excludes the office's holidays (`WA:661, 671-673`, `DiaUtilHelper`). The platform has no office holiday calendar yet; the Court Holiday Calendar in the glossary is for Deadlines.
    - Proposal: until it exists, count Monday to Friday. The widget says "sem feriados" in its help, and this goes on record as a temporary Intentional Divergence.
    - Checked: `WA:637-685`; `docs/specs/professionals.md:134`; `docs/specs/time-entries.md` (no calendar).
 2. **Billable only or all time?** The legacy target counts all recorded time (`WA:666-668`). Its separate Category-based billable target has no product seed or reader (§2). Proposal: count all time, as the legacy does, and offer billable-only as a Dataset filter.
-3. **The late-timesheet window.** The legacy ends at the day before the next cut-off date (`WA:414-421`), which can include days that haven't happened yet.
-   - Proposal: working days from the first of the month (or the start of the Professional's first period) up to **yesterday**.
-   - The cut-off settings are in flight in `time/settings-caps`, so the window should follow them once they exist.
+3. **The late-timesheet window. Decided (owner, 2026-11-29).**
+   - The legacy window is the month of yesterday, up to yesterday, and ignores the cut-off (§2). The earlier reading in this file, "ends at the day before the next cut-off and can include future days", was wrong.
+   - The decision is the Professional's open cut-off period (ADR-0042) up to yesterday, never future days. Until cut-offs exist, it is the month of yesterday up to yesterday, as in the legacy. See `docs/specs/home-dashboard.md` §4.
 4. **Realization and WIP for partners.**
    - The home widgets of LegalDesk 12 have neither. The managerial APEX application computes margins and results by billing and by receipt from the PL/SQL processing (`f111.sql` pages 9 and 96-99, items `P9_METAMARGEM`, `P96_TOTRESULTFAT`).
    - Which realization (worked to billed, billed to collected, or both), and whether WIP is valued at standard rates, must come from the Billing spec. Not guessed here.
