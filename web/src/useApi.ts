@@ -3,13 +3,14 @@ import { useAuth } from "react-oidc-context";
 
 type State<T> = { status: "loading" } | { status: "ok"; data: T } | { status: "error"; message: string };
 
-/** GET a JSON endpoint of the LegalDesk API, with the signed-in User's token. */
-export function useApi<T>(path: string): State<T> {
+/** GET a JSON endpoint of the LegalDesk API, with the signed-in User's token. `null` skips the call (stays loading). */
+export function useApi<T>(path: string | null): State<T> {
   const auth = useAuth();
   const token = auth.user?.access_token;
   const [state, setState] = useState<State<T>>({ status: "loading" });
 
   useEffect(() => {
+    if (path === null) return;
     const controller = new AbortController();
     fetch(path, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},

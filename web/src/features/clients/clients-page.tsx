@@ -17,6 +17,9 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { dataIssueMessages } from "@/features/data-issues/messages";
+import { IssuesBadge } from "@/features/data-issues/issues-badge";
+
 import { formatTaxId } from "./fields";
 import { clientMessages } from "./messages";
 
@@ -30,6 +33,7 @@ type ClientPage = {
     stage: string;
     status: string;
     openedOn: string;
+    openIssues: number;
   }[];
   total: number;
   page: number;
@@ -37,12 +41,13 @@ type ClientPage = {
   counts: { open: number; closed: number; all: number };
 };
 
-const FILTER_KEYS = ["search", "status", "stage", "kind"] as const;
+const FILTER_KEYS = ["search", "status", "stage", "kind", "withIssues"] as const;
 
 /** Clients list, following docs/ux/reference-patterns.md (List pages). */
 export function ClientsPage() {
   const { m, date } = useI18n(clientMessages);
   const { m: lm } = useI18n(listMessages);
+  const { m: dm } = useI18n(dataIssueMessages);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get("page") ?? "1");
@@ -95,6 +100,7 @@ export function ClientsPage() {
               { value: "Foreign", label: m.kindForeign },
             ],
           },
+          { key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] },
         ]}
       />
 
@@ -164,6 +170,7 @@ export function ClientsPage() {
                         {c.name}
                       </Link>
                       {c.tradeName && <span className="block text-xs text-muted-foreground">{c.tradeName}</span>}
+                      <IssuesBadge count={c.openIssues} />
                     </Td>
                     <Td className="tabular-nums">{formatTaxId(c.taxId)}</Td>
                     <Td>{stageLabel(c.stage)}</Td>

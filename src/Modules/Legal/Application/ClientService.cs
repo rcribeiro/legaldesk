@@ -24,6 +24,10 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         {
             query = query.Where(c => c.Person.Kind == kind);
         }
+        if (q.WithIssues is { } withIssues)
+        {
+            query = query.Where(c => (c.OpenDataIssues + c.Person.OpenDataIssues > 0) == withIssues); // Data Issues, ADR-0028
+        }
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var pattern = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
@@ -42,7 +46,8 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(c => c.Person.Name).ThenBy(c => c.Code)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(c => new ClientListItem(c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn))
+            .Select(c => new ClientListItem(c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn,
+                c.OpenDataIssues + c.Person.OpenDataIssues))
             .ToListAsync(ct);
         return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
@@ -275,11 +280,12 @@ public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData
 
 public sealed record UpdateClient(int Version, int PersonVersion, PersonData Person, ClientData Data);
 
-public sealed record ClientListItem(Guid Id, string Code, Guid PersonId, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn);
+public sealed record ClientListItem(
+    Guid Id, string Code, Guid PersonId, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, int OpenIssues);
 
 public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
 
-public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize);
+public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize, bool? WithIssues = null);
 
 /// <summary>How many rows each status tab holds, given the other filters.</summary>
 public sealed record StatusCounts(int Open, int Closed, int All)

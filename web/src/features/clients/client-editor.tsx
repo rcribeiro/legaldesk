@@ -13,6 +13,8 @@ import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
+
 import { clientFields, defaultClientLayout } from "./fields";
 import { clientMessages } from "./messages";
 
@@ -342,6 +344,16 @@ export function ClientEditor() {
           </div>
         )}
       </div>
+
+      {!isNew && loaded && (
+        <DataIssuesNotice
+          records={[
+            { entity: "person", id: loaded.person.id },
+            { entity: "client", id: loaded.id },
+          ]}
+          refresh={loaded.version + loaded.person.version}
+        />
+      )}
 
       {banner && (
         <p

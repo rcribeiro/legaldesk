@@ -87,6 +87,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
         Assert.Equal("11222333000199", issues.Single(i => i.Code == "invalid-tax-id").LegacyValue);
         Assert.Equal(invalid.Id, issues.Single(i => i.Code == "invalid-tax-id").RecordId);
+        Assert.Equal(1, (await db.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-invalido", ct)).OpenDataIssues); // for "Com pendências"
+        Assert.Equal(1, (await db.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-dormant", ct)).OpenDataIssues);
 
         // History is written once, not on every run; counters continue after the legacy numbers.
         Assert.Equal(3, await db.StatusChanges.CountAsync(ct));

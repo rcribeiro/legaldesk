@@ -31,6 +31,8 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
 
         var before = await lawyer.GetFromJsonAsync<JsonArray>($"/api/data-issues/record/person/{personId}", ct);
         Assert.Equal(2, before!.Count(i => (string)i!["status"]! == "Open"));
+        var flagged = (await lawyer.GetFromJsonAsync<JsonObject>("/api/clients?withIssues=true", ct))!["items"]!.AsArray();
+        Assert.Equal(2, (int)Assert.Single(flagged)!["openIssues"]!); // the Client's Person has two open issues
 
         // Saving the Client without touching the shared CNPJ is allowed, and settles the field issues it confirms.
         var saved = await admin.PutAsJsonAsync($"/api/clients/{client["id"]}", UpdateOf(client), ct);
@@ -39,6 +41,7 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
             .ToDictionary(i => (string)i!["code"]!, i => (string)i!["status"]!);
         Assert.Equal("Resolved", after["invalid-email"]);
         Assert.Equal("Open", after["possible-duplicate"]); // the other Person still has the CNPJ
+        Assert.Equal(1, (int)(await lawyer.GetFromJsonAsync<JsonObject>("/api/clients?withIssues=true", ct))!["items"]![0]!["openIssues"]!);
 
         // A new Person with a CNPJ that is already taken is still refused.
         var again = await admin.PostAsJsonAsync("/api/clients", new { person = CompanyPerson() }, ct);
@@ -69,6 +72,8 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"/api/data-issues/{id}/accept", new { reason = "CNPJ antigo, empresa baixada" }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/data-issues/{id}/accept", new { reason = "again" }, ct)).StatusCode);
         Assert.Equal(0, (int)(await admin.GetFromJsonAsync<JsonObject>("/api/data-issues", ct))!["total"]!);
+        Assert.Equal(1, (int)(await admin.GetFromJsonAsync<JsonObject>("/api/data-issues?status=All", ct))!["total"]!);
+        Assert.Empty((await admin.GetFromJsonAsync<JsonObject>("/api/clients?withIssues=true", ct))!["items"]!.AsArray());
 
         var export = await admin.GetAsync("/api/data-issues/export", ct);
         var bytes = await export.Content.ReadAsByteArrayAsync(ct);

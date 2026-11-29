@@ -14,12 +14,14 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
+import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MatterEditor } from "@/features/matters/matter-editor";
 import { MattersPage } from "@/features/matters/matters-page";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
 import { useApi } from "@/useApi";
+import { useCurrentUser } from "@/auth/current-user";
 
 type Health = { status: string };
 type Me = { user: string; tenant: string; roles: string[] };
@@ -59,6 +61,7 @@ export default function App() {
         <Route path="/matters" element={<MattersPage />} />
         <Route path="/matters/new" element={<MatterEditor />} />
         <Route path="/matters/:id" element={<MatterEditor />} />
+        <Route path="/data-issues" element={<DataIssuesPage />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Shell>
@@ -73,6 +76,7 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
   const { m } = useI18n(appMessages);
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user } = useCurrentUser();
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 rounded-sm px-3 py-1.5 text-sm ${isActive ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`;
   return (
@@ -93,6 +97,14 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
           <NavLink to="/matters" className={link} data-tour="nav-matters">
             <Icon name="folder_open" /> {m.matters}
           </NavLink>
+          {user.roles.includes("tenant-admin") && (
+            <>
+              <p className="mt-3 px-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{m.admin}</p>
+              <NavLink to="/data-issues" className={link} data-tour="nav-data-issues">
+                <Icon name="report" /> {m.dataIssues}
+              </NavLink>
+            </>
+          )}
         </nav>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -140,9 +152,29 @@ function Home() {
   const health = useApi<Health>("/health");
   const me = useApi<Me>("/api/me");
   const { m } = useI18n(appMessages);
+  const { user } = useCurrentUser();
+  // What needs attention (docs/ux/reference-patterns.md): open Data Issues, for the Tenant Admins who own them.
+  const issues = useApi<{ total: number }>(user.roles.includes("tenant-admin") ? "/api/data-issues?pageSize=1" : null);
 
   return (
     <div className="flex flex-col gap-6">
+      {issues.status === "ok" && issues.data.total > 0 && (
+        <Card data-testid="home-data-issues">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardDescription>{m.dataIssues}</CardDescription>
+              <CardTitle className="text-[var(--ds-foreground-warning)]">
+                {issues.data.total.toLocaleString()} {m.openDataIssues}
+              </CardTitle>
+            </div>
+            <Button asChild variant="outline">
+              <NavLink to="/data-issues">
+                <Icon name="report" /> {m.reviewDataIssues}
+              </NavLink>
+            </Button>
+          </CardHeader>
+        </Card>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader>

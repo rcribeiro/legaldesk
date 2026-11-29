@@ -77,6 +77,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(10000)")
                         .HasColumnName("notes");
 
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_data_issues");
+
                     b.Property<DateOnly>("OpenedOn")
                         .HasColumnType("date")
                         .HasColumnName("opened_on");
@@ -203,6 +207,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("matter_number");
 
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_data_issues");
+
                     b.Property<DateOnly>("OpenedOn")
                         .HasColumnType("date")
                         .HasColumnName("opened_on");
@@ -314,6 +322,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
+
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_data_issues");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(60)

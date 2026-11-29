@@ -53,6 +53,9 @@ public sealed class Person : IVersioned
     public DateTimeOffset UpdatedAt { get; private set; }
 
     /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
+    /// <summary>Open Data Issues of this record (ADR-0028), kept up to date by the Data Issues module, for list filters.</summary>
+    public int OpenDataIssues { get; private set; }
+
     public int Version { get; private set; }
 
     void IVersioned.IncrementVersion() => Version++;
