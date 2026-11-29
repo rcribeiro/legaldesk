@@ -27,6 +27,7 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 
 - One task per git worktree and branch. Small PRs that link their Linear issue and carry a label (`feature`, `fix`, `breaking`, `internal`).
 - Run the same commands CI runs before opening a PR: `make lint test` (and `make up seed e2e` when you touch the UI or sign-in).
+- CI minutes are paid: push when a change is ready, not every edit (a newer push cancels the running one). Docs-only PRs (`docs/**`, `*.md` outside `web/`) run only the Feature Guide check; `web/**` adds `make lint test e2e`; backend and data code adds Oracle; main always runs everything (rules at the top of `.github/workflows/ci.yml`).
 - Follow the golden module (Clients and Matters) as the template for new modules, once it exists.
 - When unsure about a business rule, stop and ask the Domain Expert; never guess billing, tax or deadline behaviour.
 
