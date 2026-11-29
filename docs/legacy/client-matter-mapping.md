@@ -56,10 +56,10 @@ Types: `S50` = VARCHAR2(50) etc. All LD12 rows also carry `ID_LICENCA` (always 1
 | CNPJCPF | cgc_cpf | S14 | Digits only in LD12; formatted in SISJURI. Required for F/J, not E | CORE |
 | INSCRICAO_ESTADUAL / _MUNICIPAL | insc_estadual / - | S30 | State / municipal registration (municipal not synced) | CORE (municipal needed for NFS-e) |
 | DBM, MANUTENCAO_DBM | set 'S' by sync | S1 NN | "DBM" = SISJURI contact module flag | DROP |
-| EMAIL, TELEFONE, REDE_SOCIAL | - | S200/60/100 | Person-level contacts | CORE (REDE_SOCIAL CF) |
+| EMAIL, TELEFONE, REDE_SOCIAL | - | S200/60/100 | Person-level contacts | CORE: contact points, REDE_SOCIAL a Social Profile (ADR-0035) |
 | VIRTUAL | - | S1 NN | Placeholder person | DROP |
 | Address: LOGRADOURO S300, NUMERO S10, COMPLEMENTO S60, BAIRRO S60, CEP S10, ID_PAIS/ESTADO/CIDADE, ID_TIPOLOGRADOURO, ID_CLASSIFICACAOBAIRRO | endereco, logradouro, numero, complemento, cep, bairro, paincodigo, estncodigo, cidncodigo | | Street required unless international address (MAN Pagador) | CORE (tipologradouro/classificacao CONF) |
-| ENDERECO_INTERNACIONAL S4000, TELEFONE, CELULAR, FAX, EMAIL, OBSERVACAO | telefone, fax, email | | Free-form foreign address | CORE (FAX DROP) |
+| ENDERECO_INTERNACIONAL S4000, TELEFONE, CELULAR, FAX, EMAIL, OBSERVACAO | telefone, fax, email | | Free-form foreign address; the phone/mobile/fax/e-mail of this address | CORE: phone and e-mail contact points, FAX a phone of kind Fax (ADR-0035) |
 
 ### 2.2 Client (CAD_CLIENTE; RCR.CLIENTE)
 

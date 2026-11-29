@@ -1,5 +1,7 @@
 # Foreign keys across modules, for records that are never deleted
 
+> **Amended by ADR-0035:** Contact Points (addresses, e-mails, phones, Social Profiles) are archived, never deleted, so other modules may reference them with a foreign key.
+
 Amends ADR-0007. Modules talk only through Contracts and own their tables, but all of a Tenant's tables live in one schema (ADR-0002). A time entry pointing at a Matter, or an address pointing at a Municipality, would otherwise rely on application checks alone: a bug, a migration or a manual SQL fix could leave it pointing at nothing. Billing data must not.
 
 ## Decision

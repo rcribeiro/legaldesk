@@ -1,6 +1,6 @@
 # Spec: Clients and Matters (golden module, slice 1)
 
-The model is decided in ADR-0024 and the wording in `docs/terminology.md`; the legacy reference is `docs/legacy/client-matter-mapping.md`. This slice covers Person, Client, Matter and Payors. Billing settings come in a later slice (ADR-0024, "Next slices"); Professionals are in `docs/specs/professionals.md` (ADR-0033).
+The model is decided in ADR-0024 and the wording in `docs/terminology.md`; the legacy reference is `docs/legacy/client-matter-mapping.md`. This slice covers Person, Client, Matter and Payors. Billing settings come in a later slice (ADR-0024, "Next slices"); Professionals are in `docs/specs/professionals.md` (ADR-0033). Contact points, Other Names and Invoice Contacts (ADR-0035) are specified in `docs/specs/person-contacts-and-names.md`; the rows below marked ADR-0035 arrive with its slices.
 
 Field names are the API and Condition names (`matter.title`). Every Custom Field a Tenant adds lives under `custom` (`matter.custom.courtRegion`).
 
@@ -11,12 +11,14 @@ Field names are the API and Condition names (`matter.title`). Every Custom Field
 | kind | Tipo de pessoa | Type | Tipo de persona | Individual / Company / Foreign | yes | Decides which tax ID applies |
 | name | Nome / Razão social | Name / Legal name | Nombre / Razón social | text ≤ 255 | yes | Label depends on the kind |
 | tradeName | Nome fantasia | Trade name | Nombre comercial | text ≤ 200 | no | |
-| taxId | CPF / CNPJ | CPF / CNPJ | CPF / CNPJ | digits | Individual and Company | Check digits valid; unique per Tenant; stored without punctuation; none for Foreign |
+| taxId | CPF / CNPJ | CPF / CNPJ | CPF / CNPJ | digits | Individual and Company that are a Client or Payor (ADR-0035: not for a Person that is only a contact) | Check digits valid; unique per Tenant on create and change (ADR-0028); stored without punctuation; none for Foreign |
 | stateRegistration | Inscrição estadual | State registration (IE) | Inscripción estadual (IE) | text ≤ 30 | no | |
 | municipalRegistration | Inscrição municipal | Municipal registration (IM) | Inscripción municipal (IM) | text ≤ 30 | no | Needed for NFS-e |
-| email | E-mail | Email | Correo electrónico | email ≤ 200 | no | Valid format |
-| phone | Telefone | Phone | Teléfono | text ≤ 60 | no | |
-| addresses | Endereços | Addresses | Direcciones | list | no | Each address: street, number, complement, district, postal code, country (ISO code, default BR), main (exactly one main when there are any). **Brazilian address:** its IBGE Municipality (`municipalityCode`, 7 digits), required when the address is new or changed; city and state are the Municipality's, not stored (ADR-0032). **Foreign address:** free-text city and state/region |
+| email | E-mail | Email | Correo electrónico | email ≤ 200 | no | Valid format. ADR-0035: becomes the main entry of `emails` |
+| phone | Telefone | Phone | Teléfono | text ≤ 60 | no | ADR-0035: becomes the main entry of `phones` |
+| emails, phones, socialProfiles | E-mails, Telefones, Redes sociais | Emails, Phones, Social profiles | Correos electrónicos, Teléfonos, Redes sociales | lists | no | ADR-0035 contact points: one main per kind, label, archived instead of deleted |
+| otherNames | Outros nomes | Other names | Otros nombres | list | no | ADR-0035: Former name / Also known as; added by renames (change of name) and merges; searchable |
+| addresses | Endereços | Addresses | Direcciones | list | no | ADR-0035: removing one archives it, and each may carry a label. Each address: street, number, complement, district, postal code, country (ISO code, default BR), main (exactly one main when there are any). **Brazilian address:** its IBGE Municipality (`municipalityCode`, 7 digits), required when the address is new or changed; city and state are the Municipality's, not stored (ADR-0032). **Foreign address:** free-text city and state/region |
 
 ## Client
 
@@ -31,6 +33,7 @@ Field names are the API and Condition names (`matter.title`). Every Custom Field
 | acceptsNewMatters | Aceita novos casos | Accepts new matters | Acepta nuevos asuntos | yes/no | yes, default yes | |
 | confidential | Confidencial | Confidential | Confidencial | yes/no | yes, default no | |
 | notes | Observações | Notes | Observaciones | long text | no | |
+| mainAddress, preferredEmail, preferredPhone | Endereço principal, E-mail preferencial, Telefone preferencial | Main address, Preferred email, Preferred phone | Dirección principal, Correo preferido, Teléfono preferido | contact points of the Client's Person | no | ADR-0035: blank means the Person's main one; another Person's or an archived one is refused |
 
 Operations:
 - **Create** and **edit**.
@@ -55,7 +58,7 @@ Every operation is recorded in the status history.
 | expensesBlocked | Bloquear despesas | Block expenses | Bloquear gastos | yes/no | default no | Needs a reason when turned on |
 | active | Ativo | Active | Activo | yes/no | default yes | Inactive is hidden from pickers only |
 | confidential | Confidencial | Confidential | Confidencial | yes/no | default no | |
-| payors | Pagadores | Payors | Pagadores | list | at least one | Each: Person, billing address (of that Person), share % with two decimals > 0; shares add up to exactly 100.00; a Person appears once. Default: the Client's Person, 100% |
+| payors | Pagadores | Payors | Pagadores | list | at least one | Each: Person, billing address (of that Person), share % with two decimals > 0; shares add up to exactly 100.00; a Person appears once. Default: the Client's Person, 100%. ADR-0035: each Payor has one or more **Invoice Contacts** (a Person, the Payor itself or another, with the e-mail, delivery address and phone used), exactly one primary |
 
 Operations:
 - **Create** and **edit**.

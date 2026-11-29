@@ -1,5 +1,7 @@
 # Migrate every row: Data Issues, the Migration Report and merging Persons
 
+> **Amended by ADR-0035:** a merge never loses a name (merged names become Other Names, Parties keep their Name as Filed), Contact Points move with their ids, and every new role ships its merge handler.
+
 The first Readiness Scan of a real copy (Juritis, 2026-11-28) would have left 20 Clients and 1,597 Matters behind because 54 Persons had a missing or invalid CPF/CNPJ, and 176 Persons shared a CPF/CNPJ with another. Customers do not clean up legacy data before a **Cutover**, and they should not have to: it is their data and their decision, before or after the Cutover. Supersedes the "unique per Tenant" tax ID rule of ADR-0024 and amends how ADR-0017's Pre-load and Delta treat imperfect rows.
 
 ## Decision
