@@ -72,7 +72,7 @@ On each Payor of a Matter:
 |---|---|---|---|---|---|---|
 | person | Contato | Contact | Contacto | Person | yes | Any active Person, including the Payor itself; a Person appears once per Payor |
 | email | E-mail | Email | Correo electrónico | one of that Person's e-mails | when the Person has an e-mail | Blank means its main e-mail |
-| deliveryAddress | Endereço de entrega | Mailing address | Dirección de envío | one of that Person's addresses | no | Blank means invoices are not mailed |
+| deliveryAddress | Endereço de entrega | Mailing address | Dirección de envío | one of that Person's addresses | no | Blank means the Payor's billing address, where the invoice and the NFS-e go by default (ADR-0045 §4) |
 | phone | Telefone | Phone | Teléfono | one of that Person's phones | no | |
 | primary | Principal | Primary | Principal | yes/no | exactly one per Payor | The addressee (A/C) on the invoice; the others are copied |
 

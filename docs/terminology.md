@@ -119,6 +119,9 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 
 | English | pt-BR | es | Notes |
 |---|---|---|---|
+| Billing Arrangement | Regra de faturamento (BKO menu "Regras de Faturamento", `SIS_MENU (Provisório).sql:276`); users also say *contrato de faturamento* | Acuerdo de facturación | ADR-0045. en: *billing arrangement*, the neutral North American phrase for how a matter is billed (hourly, flat fee, contingency, AFA). Web searches (2026-11-29) found no single product term: Elite 3E documents *payors* and multipayor/split billing on the matter, Legal Tracker *fee arrangements* per matter and *consolidated billing matters*, Clio a per-matter billing method. *Contract*, *fee agreement* and *engagement* name the signed document, not the system setting; *billing group* names only the grouping. es: *acuerdo* rather than *regla* (a *regla* is a Condition); *contrato* is avoided as in pt-BR. |
+| Billing Coverage | — Abrangência (new; LD12 lists "Casos" of a Regra) | Cobertura | ADR-0045. Screens say *Casos e lançamentos cobertos* / *Covered matters and items* / *Asuntos y registros cubiertos*; item kinds: *Honorários, Tabelado, Despesas, Êxito* / *Fees, Flat-fee services, Expenses, Success fees* / *Honorarios, Servicios tarifados, Gastos, Honorarios de éxito*. |
+| Fee Type | Tipo de honorário (BKO; SISJURI "Tipo de Honorário") | Tipo de honorario | ADR-0045. en: *fee type* ("hourly", "flat fee", "mixed"). Not *billing type* (Clio's *billing method* is the platform's computation behind a Fee Type). |
 | Pre-bill | Pré-fatura (ADV; screen "Revisão de Pré-Faturas") | Prefactura | Chile's LemonSuite uses *borrador* / *liquidación* ("Pre-liquidación"). *Prefactura* is generic and understood everywhere. North America says **pre-bill** (Aderant, BigHand) or **proforma** (Elite 3E). See §5. |
 | Invoice | Fatura (ADV, GER) | Factura | Clio says *bill*. MyCase, PracticePanther and most firms say *invoice*. Keep. |
 | Service Tax Invoice | NFS-e | NFS-e (factura electrónica de servicios brasileña) | Keep the code in every language. Never translate as *factura electrónica* alone, which in LatAm means each country's own scheme (AFIP/ARCA, SII, DIAN). |
@@ -201,7 +204,7 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Active record | Cadastro Ativo | Activo | |
 | Confidential | Confidencial | Confidencial | |
 | Bill expenses / flat fees | Cobrar Despesas / Cobrar Tabelado | Facturar gastos / servicios | |
-| Umbrella matter | O caso é um contrato? | ¿Es un asunto contrato marco? | en: "Master matter". es: *contrato marco* (LatAm). |
+| Umbrella matter | O caso é um contrato? | ¿Es un asunto contrato marco? | en: "Master matter". es: *contrato marco* (LatAm). ADR-0045: the legacy flag becomes membership of a Billing Arrangement (its lead matter), not a Matter field. |
 | Favorite matters | Casos Favoritos | Asuntos favoritos | |
 
 ### Time, expenses and flat-fee services, ADV

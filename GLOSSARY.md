@@ -167,7 +167,7 @@ A Brazilian municipality as IBGE identifies it, by its 7-digit IBGE code, used b
 _Avoid_: City (free text, used only for foreign addresses), cidade
 
 **Payor** (pt-BR: Pagador):
-A **Person** who pays a share of a **Matter**'s invoices, at a billing address of its own; a Matter's Payors' shares add up to 100%. Its invoices go to its **Invoice Contacts** (ADR-0024, ADR-0035).
+A **Person** who pays a share of the **Invoices** of a **Billing Arrangement**, at a billing address of its own; an arrangement's Payors' shares add up to 100%. Its invoices go to its **Invoice Contacts** (ADR-0024, ADR-0035, ADR-0045).
 _Avoid_: Payer (in UI text; North American legal billing says payor), cliente pagador, somente pagador
 
 **Contact Point** (pt-BR: Meio de contato; es: Medio de contacto):
@@ -183,7 +183,7 @@ A name a **Person** had or is also known by, kept beside its current name: a *fo
 _Avoid_: Alias (in UI text), apelido (that is a **Professional**'s short name), nome social (a distinct legal concept, not modelled), name history
 
 **Invoice Contact** (pt-BR: Contato de faturamento; es: Contacto de facturación; English UI: Billing contact):
-A **Person** who receives a **Payor**'s invoices for a **Matter**, at the e-mail and optional delivery address of their own that are chosen for it. The Payor itself or someone else, such as an employee of the Payor's accounting firm; exactly one is primary, the addressee (A/C) of the invoice (ADR-0035).
+A **Person** who receives a **Payor**'s invoices for a **Billing Arrangement**, at the e-mail and optional delivery address of their own that are chosen for it. The Payor itself or someone else, such as an employee of the Payor's accounting firm; exactly one is primary, the addressee (A/C) of the invoice (ADR-0035, ADR-0045).
 _Avoid_: Payor (the Payor owes; the Invoice Contact receives), A/C (only its printed form), contato do pagador, billing address (the Payor's own address)
 
 **Client Contact** (pt-BR: Contato; es: Contacto):
@@ -336,8 +336,20 @@ _Avoid_: Late time entry, pending hours, horas pendentes, timesheet atrasado (in
 
 ## Billing
 
+**Billing Arrangement** (pt-BR: Regra de faturamento; es: Acuerdo de facturación):
+How some of one **Client**'s work is billed: its **Fee Type**, Billing Currency, invoice language, billing office, discounts, caps, fixed-fee terms, invoice presentation, and its **Payors** with their **Invoice Contacts**. Its **Billing Coverage** says which kinds of items of which **Matters** it bills. A Matter may be in several (fees in one, expenses in another); most have one of their own. **Pre-bills** are emitted per arrangement (ADR-0045).
+_Avoid_: Contract, contrato (a contract is also a **Dossier Type**), billing rule (a rule is a **Condition** or a Rate Rule), Billing Agreement, fee arrangement (only its **Fee Type**), billing group, engagement, plano de faturamento, CAD_REGRA_FATURAMENTO, Junção (an allocation grouping for management reports)
+
+**Billing Coverage** (pt-BR: Abrangência; es: Cobertura):
+Which **Billing Arrangement** bills which kind of item (fees, flat-fee services, expenses, success fees) of a **Matter**, from which month and until when. For one Matter, kind and month, at most one arrangement covers it; an item with no coverage is not billed (ADR-0045).
+_Avoid_: Membership (a Matter is covered per kind, not as a whole), vínculo, routing (the effect, not the setting)
+
+**Fee Type** (pt-BR: Tipo de honorário; es: Tipo de honorario):
+A **Tenant**'s named kind of fee, such as hourly, hourly with a cap, fixed by instalments or mixed, each tied to one billing method the platform defines and computes. A **Billing Arrangement** has one (ADR-0045).
+_Avoid_: Tipo de cobrança, billing method (the platform's computation behind a Fee Type), fee arrangement, TIPOHONORARIO
+
 **Pre-bill** (pt-BR: Pré-fatura):
-The set of billable time, expenses and fees of one or more **Matters** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
+The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
 
 **Invoice** (pt-BR: Fatura):
