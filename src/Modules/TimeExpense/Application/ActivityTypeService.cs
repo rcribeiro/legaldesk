@@ -10,7 +10,7 @@ internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseCl
 {
     /// <summary>The fields the Activity Types list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<ActivityType> Fields = new ListFields<ActivityType>()
-        .Text("name", t => t.Name)
+        .Text("name", t => t.Name, key: t => t.NameSearch)
         .Boolean("active", t => t.Active)
         .ThenBy(t => t.Id)
         .SortByDefault("name");
@@ -23,7 +23,7 @@ internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseCl
             query = query.Where(t => t.Active == a);
         }
 
-        return await criteria.Order(criteria.Filter(query)).ToListAsync(ct);
+        return await criteria.Order(criteria.Filter(query), db.Database).ToListAsync(ct);
     }
 
     public async Task<ActivityType?> GetAsync(Guid id, CancellationToken ct) =>

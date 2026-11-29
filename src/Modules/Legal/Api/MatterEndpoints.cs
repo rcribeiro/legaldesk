@@ -29,8 +29,8 @@ internal static class MatterEndpoints
         matters.MapGet("/export", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues,
             string? sort, string[]? f, MatterService service, LegalClock clock, CancellationToken ct) =>
             MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.File(await service.ExportCsvAsync(new MatterQuery(clientId, search, status, active, 1, 1, blocked, confidential, withIssues), criteria, ct),
-                    ListCsv.ContentType, ListCsv.FileName("casos", clock.Today))
+                ? ListResults.Export(await service.ExportAsync(new MatterQuery(clientId, search, status, active, 1, 1, blocked, confidential, withIssues), criteria, ct),
+                    ListCsv.FileName("casos", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>

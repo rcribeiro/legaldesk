@@ -29,7 +29,7 @@ internal sealed class TimeEntryService(
     public static readonly ListFields<TimeEntry> Fields = new ListFields<TimeEntry>()
         .Date("workedOn", e => e.WorkedOn)
         .Number("minutes", e => e.Minutes)
-        .LongText("narrative", e => e.Narrative)
+        .LongText("narrative", e => e.Narrative, key: e => e.NarrativeSearch)
         .Boolean("billable", e => e.Billable)
         .Enum("billingStatus", e => e.BillingStatus)
         .Boolean("reviewed", e => e.Reviewed)
@@ -61,28 +61,39 @@ internal sealed class TimeEntryService(
                 .OrderBy(d => d.Key).Select(d => new TimeEntryDay(d.Key, d.Minutes)).ToList();
         }
 
-        var entries = await criteria.Order(query)
+        var entries = await criteria.Order(query, db.Database)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new TimeEntryPage(await ViewsAsync(entries, ct), total, page, pageSize, new TimeEntryTotals(sums?.Minutes ?? 0, sums?.Billable ?? 0), days);
     }
 
-    /// <summary>Every time entry the list shows the actor with these filters, in its order (up to <see cref="ListCsv.MaxRows"/>), as CSV.</summary>
-    public async Task<byte[]> ExportCsvAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
+    /// <summary>Every time entry the list shows the actor with these filters, in its order, as a CSV export.</summary>
+    public async Task<ListExport> ExportAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
     {
-        var rows = new List<TimeEntryView>();
-        if (await FilteredAsync(q, criteria, actor, ct) is { } query)
-        {
-            foreach (var chunk in (await criteria.Order(query).Take(ListCsv.MaxRows).ToListAsync(ct)).Chunk(500))
-            {
-                rows.AddRange(await ViewsAsync(chunk, ct));
-            }
-        }
-
-        return ListCsv.Write(rows, [
+        var query = await FilteredAsync(q, criteria, actor, ct);
+        return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(criteria.Order(query, db.Database), ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
             ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)]);
+    }
+
+    /// <summary>The entries a page at a time (the order is unique, so pages never overlap), each with its Matter and Professionals.</summary>
+    private async IAsyncEnumerable<TimeEntryView> StreamAsync(IOrderedQueryable<TimeEntry> ordered, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int Batch = 1000;
+        for (var skip = 0; ; skip += Batch)
+        {
+            var entries = await ordered.Skip(skip).Take(Batch).ToListAsync(ct);
+            foreach (var view in await ViewsAsync(entries, ct))
+            {
+                yield return view;
+            }
+
+            if (entries.Count < Batch)
+            {
+                yield break;
+            }
+        }
     }
 
     /// <summary>The list's filters; null when the actor may see none of the entries asked for.</summary>

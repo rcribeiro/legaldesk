@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Domain;
 using LegalDesk.Platform.DataIssues.Infrastructure;
@@ -113,22 +111,35 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
             Enum.GetValues<DataIssueStatus>().ToDictionary(s => s, s => statusCounts.GetValueOrDefault(s)));
     }
 
-    /// <summary>Every issue matching the filter, as CSV (semicolons and a BOM, so Excel in pt-BR opens it directly).</summary>
-    public async Task<string> ExportCsvAsync(DataIssueQuery q, CancellationToken ct)
+    /// <summary>
+    /// Every issue matching the filter, as CSV, with no row limit (a Cutover's clean-up needs all of them), streamed a page at a
+    /// time through ListCsv, which neutralises formula-like cells.
+    /// </summary>
+    public async Task<ListExport> ExportAsync(DataIssueQuery q, CancellationToken ct)
     {
-        var csv = new StringBuilder("entity;code;status;record;link;legacy_id;legacy_value;raised_at;closed_at;closed_by;note\r\n");
-        foreach (var chunk in (await Ordered(q, Filtered(q)).Take(ListCsv.MaxRows).ToListAsync(ct)).Chunk(500))
+        var query = Ordered(q, Filtered(q));
+        return ListExport.Of(await query.CountAsync(ct), () => StreamAsync(query, ct), [
+            ("entity", i => i.Issue.Entity), ("code", i => i.Issue.Code), ("status", i => i.Issue.Status.ToString()), ("record", i => i.Record?.Label),
+            ("link", i => i.Record?.Link), ("legacy_id", i => i.Issue.LegacyId), ("legacy_value", i => i.Issue.LegacyValue), ("raised_at", i => i.Issue.RaisedAt),
+            ("closed_at", i => i.Issue.ClosedAt), ("closed_by", i => i.Issue.ClosedBy), ("note", i => i.Issue.Note)], limit: null);
+    }
+
+    private async IAsyncEnumerable<DataIssueItem> StreamAsync(IOrderedQueryable<DataIssue> ordered, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        const int Batch = 500;
+        for (var skip = 0; ; skip += Batch)
         {
-            foreach (var i in await DescribeAsync(chunk, ct))
+            var issues = await ordered.Skip(skip).Take(Batch).ToListAsync(ct);
+            foreach (var item in await DescribeAsync(issues, ct))
             {
-                csv.AppendJoin(';', [
-                    i.Issue.Entity, i.Issue.Code, i.Issue.Status.ToString(), Cell(i.Record?.Label), Cell(i.Record?.Link), Cell(i.Issue.LegacyId), Cell(i.Issue.LegacyValue),
-                    i.Issue.RaisedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), i.Issue.ClosedAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "",
-                    Cell(i.Issue.ClosedBy), Cell(i.Issue.Note)]).Append("\r\n");
+                yield return item;
+            }
+
+            if (issues.Count < Batch)
+            {
+                yield break;
             }
         }
-
-        return csv.ToString();
     }
 
     public async Task<AcceptResult> AcceptAsync(Guid id, string? reason, string user, CancellationToken ct)
@@ -188,8 +199,8 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         .ThenBy(i => i.Id)
         .SortByDefault("entity,code,raisedAt");
 
-    private static IOrderedQueryable<DataIssue> Ordered(DataIssueQuery q, IQueryable<DataIssue> query) =>
-        (q.Criteria ?? Fields.Default).Order(query);
+    private IOrderedQueryable<DataIssue> Ordered(DataIssueQuery q, IQueryable<DataIssue> query) =>
+        (q.Criteria ?? Fields.Default).Order(query, db.Database);
 
     private IQueryable<DataIssue> Filtered(DataIssueQuery q)
     {
@@ -229,7 +240,6 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     private static string? Join(IEnumerable<string?> values) =>
         string.Join("; ", values.OfType<string>().Distinct(StringComparer.Ordinal)) is { Length: > 0 } joined ? joined[..Math.Min(joined.Length, 2000)] : null;
 
-    private static string Cell(string? value) => value is null ? "" : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 }
 
 public sealed record DataIssueQuery(string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null);

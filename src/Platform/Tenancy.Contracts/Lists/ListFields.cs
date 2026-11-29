@@ -15,7 +15,10 @@ public enum ListFieldKind
     /// </summary>
     LongText,
 
-    /// <summary>A code or number kept as text ("2", "10", "000123"): text operators, sorted shorter first, so "2" comes before "10".</summary>
+    /// <summary>
+    /// A code or number kept as text ("2", "10", "007"): text operators; sorted by value, ignoring leading zeros, so "2" comes
+    /// before "007" and "007" before "10" (then by the text itself, so "0010" comes before "10").
+    /// </summary>
     Code,
 
     /// <summary>A number: eq, ne, gt, gte, lt, lte, between.</summary>
@@ -24,7 +27,7 @@ public enum ListFieldKind
     /// <summary>A calendar day (yyyy-MM-dd): eq, ne, gt, gte, lt, lte, between.</summary>
     Date,
 
-    /// <summary>One of a fixed set of values: in, notIn.</summary>
+    /// <summary>One of a fixed set of values: in, notIn. Sorted by the order the enum declares (its lifecycle), not by name.</summary>
     Enum,
 
     /// <summary>Yes or no: eq.</summary>
@@ -38,7 +41,8 @@ public enum ListFieldKind
 }
 
 /// <summary>One field a list may be sorted or filtered by. Only declared fields are accepted (a whitelist).</summary>
-public sealed record ListField(string Name, ListFieldKind Kind, LambdaExpression Value, bool Sortable, bool Filterable)
+/// <remarks><see cref="Key"/> is the field's search key column (<see cref="ListText.SearchKey"/>), compared and sorted on instead of the value.</remarks>
+public sealed record ListField(string Name, ListFieldKind Kind, LambdaExpression Value, bool Sortable, bool Filterable, LambdaExpression? Key = null)
 {
     /// <summary>Whether the field may be null, which adds the empty and notEmpty operators.</summary>
     public bool Nullable => Kind is ListFieldKind.Text or ListFieldKind.Code or ListFieldKind.LongText
@@ -96,11 +100,15 @@ public sealed class ListFields<T>
 
     public IReadOnlyCollection<ListField> Fields => fields.Values;
 
-    public ListFields<T> Text(string name, Expression<Func<T, string?>> value, bool sortable = true, bool filterable = true) =>
-        Add(new(name, ListFieldKind.Text, value, sortable, filterable));
+    /// <summary>
+    /// Text. With a <paramref name="key"/> (its search key column), matching and sorting ignore case and accents in the database;
+    /// without one (codes, tax IDs, e-mails, legacy values), they ignore case only. In memory they always ignore both.
+    /// </summary>
+    public ListFields<T> Text(string name, Expression<Func<T, string?>> value, Expression<Func<T, string?>>? key = null, bool sortable = true, bool filterable = true) =>
+        Add(new(name, ListFieldKind.Text, value, sortable, filterable, key));
 
-    public ListFields<T> LongText(string name, Expression<Func<T, string?>> value) =>
-        Add(new(name, ListFieldKind.LongText, value, false, true));
+    public ListFields<T> LongText(string name, Expression<Func<T, string?>> value, Expression<Func<T, string?>>? key = null) =>
+        Add(new(name, ListFieldKind.LongText, value, false, true, key));
 
     public ListFields<T> Code(string name, Expression<Func<T, string?>> value, bool sortable = true, bool filterable = true) =>
         Add(new(name, ListFieldKind.Code, value, sortable, filterable));

@@ -30,8 +30,8 @@ internal static class ProfessionalEndpoints
         read.MapGet("/export", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues,
             string? sort, string[]? f, ProfessionalService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
             ProfessionalService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.File(await service.ExportCsvAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, 1, 1), criteria, await SeesTaxIdsAsync(http), ct),
-                    ListCsv.ContentType, ListCsv.FileName("profissionais", clock.Today))
+                ? ListResults.Export(await service.ExportAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, 1, 1), criteria, await SeesTaxIdsAsync(http), ct),
+                    ListCsv.FileName("profissionais", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         // The signed-in User's Professional (404 when the User is none: such a User can't record time).

@@ -96,7 +96,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
     [Fact]
     public async Task Matters_time_entries_professionals_and_categories_sort_and_filter()
     {
-        var api = await AdminAsync("list_others");
+        var (api, lawyer) = await UsersAsync("list_others");
         var ct = TestContext.Current.CancellationToken;
         var category = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
         await JsonAsync(await api.PostAsJsonAsync("/api/professional-categories", new { code = "EST", name = "Estagiário" }, ct), ct, HttpStatusCode.Created);
@@ -105,11 +105,11 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         {
             var person = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
             return (string)(await JsonAsync(await api.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2024-01-02", period = new { categoryId = category, partner = initials == "BF", dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+                new { personId = person, initials, startedOn = "2024-01-02", login = initials == "BF" ? "bruno.lawyer" : null, period = new { categoryId = category, partner = initials == "BF", dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF");
-        await ProfessionalAsync("Álvaro Fictício", "11144477735", "AF");
+        var alvaro = await ProfessionalAsync("Álvaro Fictício", "11144477735", "AF");
 
         var client = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
         {
@@ -151,6 +151,29 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         var csv = await api.GetStringAsync("/api/time-entries/export?sort=minutes", ct);
         Assert.Equal(4, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
 
+        // Accents and case are ignored in the database too (search keys): "reuniao" finds "Reunião".
+        await JsonAsync(await api.PostAsJsonAsync("/api/time-entries", new
+        {
+            professionalId = alvaro,
+            matterId = matters[1],
+            activityTypeId = type,
+            workedOn = "2024-03-04",
+            minutes = 45,
+            narrative = "Reunião com o cliente",
+            billable = true,
+        }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/time-entries?f=narrative:contains:REUNIAO", ct), ct))["total"]!);
+
+        // A lawyer exports only their own time, and the Professionals list without any CPF.
+        var own = await lawyer.GetStringAsync("/api/time-entries/export", ct);
+        var ownRows = own.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
+        Assert.Equal(3, ownRows.Count);
+        Assert.All(ownRows, r => Assert.Contains("\"BF\"", r, StringComparison.Ordinal));
+        var people = await lawyer.GetStringAsync("/api/professionals/export?sort=initials", ct);
+        Assert.DoesNotContain("tax", people.Split("\r\n")[0], StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("39053344705", people, StringComparison.Ordinal);
+        Assert.Equal(3, people.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
+
         // In memory, Portuguese order ignoring accents: Álvaro before Bruno.
         var professionals = await JsonAsync(await api.GetAsync("/api/professionals?sort=name", ct), ct);
         Assert.Equal(["AF", "BF"], professionals["items"]!.AsArray().Select(i => (string)i!["initials"]!));
@@ -161,11 +184,91 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(["ADV", "EST"], categories.Select(c => (string)c!["code"]!));
         var types = (await api.GetFromJsonAsync<JsonArray>("/api/activity-types?f=name:startsWith:pesq", ct))!;
         Assert.Single(types);
+        await JsonAsync(await api.PostAsJsonAsync("/api/activity-types", new { name = "Audiência" }, ct), ct, HttpStatusCode.Created);
+        var accented = (await api.GetFromJsonAsync<JsonArray>("/api/activity-types?f=name:eq:audiencia&sort=name", ct))!;
+        Assert.Equal(["Audiência"], accented.Select(t => (string)t!["name"]!));
+        var byName = (await api.GetFromJsonAsync<JsonArray>("/api/activity-types?sort=name", ct))!;
+        Assert.Equal(["Audiência", "Pesquisa"], byName.Select(t => (string)t!["name"]!));
+
+        // Matter titles, accents ignored.
+        await JsonAsync(await api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Petição inicial", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
+        var petition = await JsonAsync(await api.GetAsync("/api/matters?f=title:contains:peticao", ct), ct);
+        Assert.Equal(["Petição inicial"], petition["items"]!.AsArray().Select(i => (string)i!["title"]!));
+
+        // Codes sort by value, ignoring leading zeros: 2, 007, 10.
+        foreach (var code in new[] { "10", "007", "2" })
+        {
+            await JsonAsync(await api.PostAsJsonAsync("/api/professional-categories", new { code, name = $"Categoria {code}" }, ct), ct, HttpStatusCode.Created);
+        }
+
+        var byCode = (await api.GetFromJsonAsync<JsonArray>("/api/professional-categories?sort=code&f=name:startsWith:categoria", ct))!;
+        Assert.Equal(["2", "007", "10"], byCode.Select(c => (string)c!["code"]!));
+    }
+
+    [Fact]
+    public async Task Client_names_match_and_sort_ignoring_case_and_accents_and_exports_mask_CPFs_without_the_Permission()
+    {
+        var (api, lawyer) = await UsersAsync("list_accents");
+        var ct = TestContext.Current.CancellationToken;
+        async Task CreateAsync(string name, string? tradeName, string stage, string kind = "Foreign", string? taxId = null) =>
+            await JsonAsync(await api.PostAsJsonAsync("/api/clients", new
+            {
+                person = new
+                {
+                    kind,
+                    name,
+                    tradeName,
+                    taxId,
+                    addresses = kind == "Foreign"
+                        ? new object[] { new { street = "Main St", city = "Austin", country = "US", main = true } }
+                        : [new { street = "Rua Exemplo", municipalityCode = "3550308", main = true }],
+                },
+                stage,
+            }, ct), ct, HttpStatusCode.Created);
+
+        await CreateAsync("José Fictício", null, "Active");
+        await CreateAsync("álvaro Fictício", "Ávila", "Prospect");
+        await CreateAsync("Bruno Exemplo", null, "Lead");
+        await CreateAsync("carla Exemplo", "Bela", "Active");
+        await CreateAsync("Ana Ébano", null, "Prospect", "Individual", "39053344705");
+        await CreateAsync("=HYPERLINK(\"http://x\")", null, "Active");
+
+        static IEnumerable<string> Names(JsonObject page) => page["items"]!.AsArray().Select(i => (string)i!["name"]!).ToList();
+        Assert.Equal(["José Fictício"], Names(await JsonAsync(await api.GetAsync("/api/clients?f=name:contains:jose", ct), ct)));
+        Assert.Equal(["álvaro Fictício"], Names(await JsonAsync(await api.GetAsync("/api/clients?f=name:eq:%20ALVARO%20FICTICIO%20", ct), ct)));
+        Assert.Equal(["Ana Ébano"], Names(await JsonAsync(await api.GetAsync("/api/clients?f=name:startsWith:ana%20eb", ct), ct)));
+
+        // The same order on PostgreSQL and Oracle: case and accents ignored, then the text.
+        Assert.Equal(["=HYPERLINK(\"http://x\")", "álvaro Fictício", "Ana Ébano", "Bruno Exemplo", "carla Exemplo", "José Fictício"],
+            Names(await JsonAsync(await api.GetAsync("/api/clients?sort=name&pageSize=100", ct), ct)));
+
+        // Empty values come last when ascending and first when descending, as both databases and the in-memory lists do.
+        var byTrade = Names(await JsonAsync(await api.GetAsync("/api/clients?sort=tradeName,name&pageSize=100", ct), ct)).ToList();
+        Assert.Equal(["álvaro Fictício", "carla Exemplo"], byTrade.Take(2));
+        Assert.Equal(["carla Exemplo", "álvaro Fictício"], Names(await JsonAsync(await api.GetAsync("/api/clients?sort=-tradeName&pageSize=100", ct), ct)).TakeLast(2));
+
+        // Stages sort by their lifecycle (Lead, Prospect, Active), not by the stored English names.
+        var byStage = (await JsonAsync(await api.GetAsync("/api/clients?sort=stage,name&pageSize=100", ct), ct))["items"]!.AsArray().Select(i => (string)i!["stage"]!).ToList();
+        Assert.Equal(["Lead", "Prospect", "Prospect", "Active", "Active", "Active"], byStage);
+
+        // The full CPF is exported only with clients.export-tax-ids (the Administrator has it; the default Advogado doesn't).
+        var full = await api.GetStringAsync("/api/clients/export?f=name:startsWith:ana", ct);
+        Assert.Contains("\"39053344705\"", full, StringComparison.Ordinal);
+        var masked = await lawyer.GetStringAsync("/api/clients/export?f=name:startsWith:ana", ct);
+        Assert.Contains("\"***.533.447-**\"", masked, StringComparison.Ordinal);
+        Assert.DoesNotContain("39053344705", masked, StringComparison.Ordinal);
+
+        // A name that looks like a formula is neutralised in the file.
+        var all = await api.GetStringAsync("/api/clients/export?sort=name", ct);
+        Assert.Contains("\"'=HYPERLINK(\"\"http://x\"\")\"", all, StringComparison.Ordinal);
     }
 
     private static IEnumerable<string> Codes(JsonObject page) => page["items"]!.AsArray().Select(i => (string)i!["code"]!).ToList();
 
-    private async Task<HttpClient> AdminAsync(string tenant)
+    private async Task<HttpClient> AdminAsync(string tenant) => (await UsersAsync(tenant)).Admin;
+
+    /// <summary>A Tenant Admin, and a lawyer with the default Profile (Advogado).</summary>
+    private async Task<(HttpClient Admin, HttpClient Lawyer)> UsersAsync(string tenant)
     {
         var factory = new ApiFactory(database);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -173,7 +276,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
         }
 
-        return factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        return (factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), factory.CreateClient().As("bruno.lawyer", tenant, "user"));
     }
 
     private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)

@@ -8,6 +8,13 @@ namespace LegalDesk.Modules.Legal.Domain;
 public static class TaxId
 {
     /// <summary>Removes punctuation and spaces and upper-cases letters: "12.abc.345/01de-35" → "12ABC34501DE35".</summary>
+    /// <summary>
+    /// A CPF (11 digits) with its first three and last two digits hidden, "***.456.789-**", for exports to people who may not see
+    /// it whole (LGPD); a CNPJ or anything else unchanged.
+    /// </summary>
+    public static string? MaskCpf(string? taxId) =>
+        taxId is { Length: 11 } cpf && cpf.All(char.IsAsciiDigit) ? $"***.{cpf[3..6]}.{cpf[6..9]}-**" : taxId;
+
     public static string Normalize(string value) =>
         new(value.Where(c => !char.IsWhiteSpace(c) && c is not ('.' or '-' or '/')).Select(char.ToUpperInvariant).ToArray());
 

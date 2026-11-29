@@ -1,4 +1,5 @@
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 
 namespace LegalDesk.Modules.TimeExpense.Domain;
 
@@ -20,6 +21,9 @@ public sealed class ActivityType : IVersioned
 
     /// <summary>The name (LegalDesk 12 <c>DESCRICAO</c>).</summary>
     public string Name { get; private set; }
+
+    /// <summary>The name's search key (ListText.SearchKey): lists find and sort by it ignoring case and accents.</summary>
+    public string? NameSearch { get; private set; }
 
     /// <summary>An inactive Activity Type can't be used on a Time Entry, new or edited (LegalDesk 12 RN-191).</summary>
     public bool Active { get; private set; }
@@ -50,6 +54,7 @@ public sealed class ActivityType : IVersioned
     public void Update(ActivityTypeData data, string user, DateTimeOffset now)
     {
         Name = data.Name.Trim();
+        NameSearch = ListText.SearchKey(Name);
         Active = data.Active;
         UpdatedBy = user;
         UpdatedAt = now;

@@ -17,6 +17,8 @@ export const listMessages = defineMessages({
     noResults: "Nenhum resultado para estes filtros.",
     actions: "Ações",
     code: "código",
+    results: "{count} registros",
+    oneResult: "1 registro",
     advancedFilter: "Filtro avançado",
     advancedFilterCount: "Filtro avançado ({count})",
     allConditions: "Mostra só os registros que atendem a todas as condições.",
@@ -63,7 +65,9 @@ export const listMessages = defineMessages({
     exporting: "Exportando…",
     exported: "Arquivo exportado.",
     exportFailed: "Não foi possível exportar. Tente de novo.",
-    exportHint: "Baixa a lista com os filtros e a ordenação atuais em CSV, que abre no Excel (até 50.000 linhas).",
+    exportTooLarge: "A lista tem mais de 50.000 linhas. Use os filtros para reduzi-la e exporte de novo.",
+    exportHint:
+      "Baixa a lista com os filtros e a ordenação atuais em CSV, que abre no Excel (até 50.000 linhas; se passar disso, filtre mais).",
     badList: "Este endereço tem um filtro ou uma ordenação que a lista não aceita. Limpe os filtros e tente de novo.",
   },
   en: {
@@ -81,6 +85,8 @@ export const listMessages = defineMessages({
     noResults: "No results for these filters.",
     actions: "Actions",
     code: "number",
+    results: "{count} records",
+    oneResult: "1 record",
     advancedFilter: "Advanced filter",
     advancedFilterCount: "Advanced filter ({count})",
     allConditions: "Shows only the records that meet every condition.",
@@ -127,8 +133,9 @@ export const listMessages = defineMessages({
     exporting: "Exporting…",
     exported: "File exported.",
     exportFailed: "The export didn't work. Try again.",
+    exportTooLarge: "The list has more than 50,000 rows. Narrow it with the filters and export again.",
     exportHint:
-      "Downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).",
+      "Downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows; above that, narrow the filters).",
     badList: "This link has a filter or sort the list doesn't accept. Clear the filters and try again.",
   },
   es: {
@@ -146,6 +153,8 @@ export const listMessages = defineMessages({
     noResults: "No hay resultados para estos filtros.",
     actions: "Acciones",
     code: "código",
+    results: "{count} registros",
+    oneResult: "1 registro",
     advancedFilter: "Filtro avanzado",
     advancedFilterCount: "Filtro avanzado ({count})",
     allConditions: "Muestra solo los registros que cumplen todas las condiciones.",
@@ -192,8 +201,9 @@ export const listMessages = defineMessages({
     exporting: "Exportando…",
     exported: "Archivo exportado.",
     exportFailed: "No se pudo exportar. Inténtalo de nuevo.",
+    exportTooLarge: "La lista tiene más de 50.000 filas. Redúcela con los filtros y vuelve a exportar.",
     exportHint:
-      "Descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas).",
+      "Descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas; si hay más, filtra más).",
     badList: "Este enlace tiene un filtro o un orden que la lista no acepta. Borra los filtros e inténtalo de nuevo.",
   },
 });

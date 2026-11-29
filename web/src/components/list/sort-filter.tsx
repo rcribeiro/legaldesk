@@ -33,11 +33,14 @@ export function SortableTh({
   onSort,
   align = "left",
   className,
+  isDefault = false,
 }: {
   field: string;
   label: string;
   sort: SortKey[];
   onSort: (keys: SortKey[]) => void;
+  /** `sort` is the list's default order (none in the URL). */
+  isDefault?: boolean;
   align?: "left" | "right";
   className?: string;
 }) {
@@ -54,7 +57,7 @@ export function SortableTh({
         type="button"
         title={m.sortHint}
         aria-label={format(m.sortBy, { name: label })}
-        onClick={(e) => onSort(nextSort(sort, field, e.shiftKey))}
+        onClick={(e) => onSort(nextSort(sort, field, e.shiftKey, isDefault))}
         className={cn(
           "flex w-full items-center gap-1 px-3 py-2 font-semibold outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
           align === "right" ? "justify-end text-right" : "text-left",
@@ -260,7 +263,7 @@ export function AdvancedFilterPanel({
 export function ExportButton({ path, fileName }: { path: string; fileName: string }) {
   const api = useApiClient();
   const { m } = useI18n(listMessages);
-  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed" | "tooLarge">("idle");
   return (
     <span className="inline-flex items-center gap-2" data-tour="list-export">
       {state === "done" && (
@@ -268,9 +271,9 @@ export function ExportButton({ path, fileName }: { path: string; fileName: strin
           {m.exported}
         </span>
       )}
-      {state === "failed" && (
+      {(state === "failed" || state === "tooLarge") && (
         <span role="alert" className="text-xs text-destructive">
-          {m.exportFailed}
+          {state === "tooLarge" ? m.exportTooLarge : m.exportFailed}
         </span>
       )}
       <Button
@@ -280,7 +283,9 @@ export function ExportButton({ path, fileName }: { path: string; fileName: strin
         disabled={state === "busy"}
         onClick={async () => {
           setState("busy");
-          setState((await api.download(path, fileName)) ? "done" : "failed");
+          let tooLarge = false;
+          const ok = await api.download(path, fileName, (codes) => (tooLarge = codes.includes("export-too-large")));
+          setState(ok ? "done" : tooLarge ? "tooLarge" : "failed");
         }}
       >
         <Icon name="download" /> {state === "busy" ? m.exporting : m.export}

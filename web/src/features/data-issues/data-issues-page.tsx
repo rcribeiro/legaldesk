@@ -6,6 +6,7 @@ import {
   EmptyState,
   FilterBar,
   ListError,
+  ResultCount,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
@@ -46,7 +47,16 @@ export function DataIssuesPage() {
   const { m: lm } = useI18n(listMessages);
   const api = useApiClient();
   const navigate = useNavigate();
-  const { params, sort, conditions, go, setSort, api: listParams } = useListUrl();
+  const {
+    params,
+    sort,
+    conditions,
+    go,
+    setSort,
+    isDefaultSort,
+    clearAll,
+    api: listParams,
+  } = useListUrl("entity,code,raisedAt");
   const [reload, setReload] = useState(0);
   const [pending, setPending] = useState<DataIssue | null>(null);
   const [reason, setReason] = useState("");
@@ -67,7 +77,9 @@ export function DataIssuesPage() {
     { key: "legacyValue", label: m.legacyValue, type: "text" },
     { key: "legacyId", label: m.legacyId, type: "text" },
   ];
-  const th = (field: string, label: string) => <SortableTh field={field} label={label} sort={sort} onSort={setSort} />;
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
   const entityLabel = (e: string) =>
     ({ person: m.person, client: m.client, matter: m.matter, professional: m.professional, "time-entry": m.timeEntry })[
       e
@@ -221,7 +233,8 @@ export function DataIssuesPage() {
         </form>
       )}
 
-      {result.status === "error" && <ListError message={result.message} />}
+      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.items.length === 0 && conditions.length > 0 ? (
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : result.status === "ok" && result.data.items.length === 0 ? (

@@ -1,4 +1,5 @@
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 namespace LegalDesk.Modules.Legal.Domain;
 
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PersonKind>))]
@@ -26,6 +27,12 @@ public sealed class Person : IVersioned
     public PersonKind Kind { get; private set; }
     public string Name { get; private set; }
     public string? TradeName { get; private set; }
+
+    /// <summary>The name's search key (ListText.SearchKey): lists find and sort by it ignoring case and accents.</summary>
+    public string? NameSearch { get; private set; }
+
+    /// <summary>The trade name's search key.</summary>
+    public string? TradeNameSearch { get; private set; }
 
     /// <summary>CPF or CNPJ without punctuation (null for Foreign); unique per Tenant.</summary>
     public string? TaxId { get; private set; }
@@ -88,6 +95,8 @@ public sealed class Person : IVersioned
         Kind = data.Kind;
         Name = data.Name.Trim();
         TradeName = Blank(data.TradeName);
+        NameSearch = ListText.SearchKey(Name);
+        TradeNameSearch = ListText.SearchKey(TradeName);
         TaxId = data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId) ? null : Domain.TaxId.Normalize(data.TaxId);
         StateRegistration = Blank(data.StateRegistration);
         MunicipalRegistration = Blank(data.MunicipalRegistration);

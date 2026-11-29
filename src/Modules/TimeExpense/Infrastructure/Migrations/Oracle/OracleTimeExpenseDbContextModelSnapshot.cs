@@ -58,6 +58,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(100)")
                         .HasColumnName("NAME");
 
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("NAME_SEARCH");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");
@@ -383,6 +388,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasMaxLength(4000)
                         .HasColumnType("NCLOB")
                         .HasColumnName("NARRATIVE");
+
+                    b.Property<string>("NarrativeSearch")
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("NARRATIVE_SEARCH");
 
                     b.Property<string>("Note")
                         .HasMaxLength(2000)

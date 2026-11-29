@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace LegalDesk.Platform.Tenancy.Contracts.Lists;
 
@@ -18,7 +19,12 @@ public sealed class ListCriteria<T>
     private static readonly MethodInfo Like = typeof(DbFunctionsExtensions).GetMethod(
         nameof(DbFunctionsExtensions.Like), [typeof(DbFunctions), typeof(string), typeof(string), typeof(string)])!;
 
+    private static readonly MethodInfo Collate = typeof(RelationalDbFunctionsExtensions).GetMethod(nameof(RelationalDbFunctionsExtensions.Collate))!
+        .MakeGenericMethod(typeof(string));
+
     private static readonly MethodInfo ToUpper = typeof(string).GetMethod(nameof(string.ToUpper), Type.EmptyTypes)!;
+    private static readonly MethodInfo Trim = typeof(string).GetMethod(nameof(string.Trim), Type.EmptyTypes)!;
+    private static readonly MethodInfo TrimStart = typeof(string).GetMethod(nameof(string.TrimStart), [typeof(char)])!;
 
     private readonly IReadOnlyList<LambdaExpression> tiebreakers;
 
@@ -44,12 +50,20 @@ public sealed class ListCriteria<T>
         return rows.Where(r => predicates.All(p => p(r)));
     }
 
-    /// <summary>Orders by the requested keys, then by the tiebreakers, in the database.</summary>
-    public IOrderedQueryable<T> Order(IQueryable<T> query)
+    /// <summary>
+    /// Orders by the requested keys, then by the tiebreakers, in the database. Nulls come last when ascending. Text is ordered
+    /// byte by byte on both databases (PostgreSQL's "C" collation, Oracle's default BINARY sort), so the order is the same
+    /// whichever database a Tenant runs on; search keys make that order ignore case and accents.
+    /// </summary>
+    public IOrderedQueryable<T> Order(IQueryable<T> query, DatabaseFacade database)
     {
+        var collation = database.ProviderName?.Contains("Npgsql", StringComparison.Ordinal) == true ? "C" : null;
         IOrderedQueryable<T>? ordered = null;
-        foreach (var (key, descending) in Keys())
+        foreach (var (raw, descending) in Keys(inMemory: false))
         {
+            var key = collation is not null && raw.ReturnType == typeof(string)
+                ? Expression.Lambda(Expression.Call(Collate, Expression.Property(null, typeof(EF), nameof(EF.Functions)), raw.Body, Expression.Constant(collation)), raw.Parameters)
+                : raw;
             var method = (ordered is null, descending) switch
             {
                 (true, false) => nameof(Queryable.OrderBy),
@@ -66,12 +80,15 @@ public sealed class ListCriteria<T>
         return ordered ?? query.OrderBy(_ => 0);
     }
 
-    /// <summary>Orders by the requested keys, then by the tiebreakers, in memory; text with <paramref name="text"/>.</summary>
+    /// <summary>
+    /// Orders by the requested keys, then by the tiebreakers, in memory; text with <paramref name="text"/>. Nulls come last when
+    /// ascending, as PostgreSQL and Oracle order them by default.
+    /// </summary>
     public IEnumerable<T> Order(IEnumerable<T> rows, IComparer<string> text)
     {
         var comparer = new ValueComparer(text);
         IOrderedEnumerable<T>? ordered = null;
-        foreach (var (key, descending) in Keys())
+        foreach (var (key, descending) in Keys(inMemory: true))
         {
             var compiled = Expression.Lambda<Func<T, object?>>(Expression.Convert(key.Body, typeof(object)), key.Parameters).Compile();
             ordered = (ordered, descending) switch
@@ -86,18 +103,38 @@ public sealed class ListCriteria<T>
         return ordered ?? rows;
     }
 
-    private IEnumerable<(LambdaExpression Key, bool Descending)> Keys()
+    /// <summary>
+    /// The expressions a sort key orders by, the same on both databases:
+    /// - a code: by its value ignoring leading zeros (shorter first, then the digits), then by the text ("0010" before "10");
+    /// - text with a search key: by the key (case and accents ignored), then by the text; without one: by the upper-cased text;
+    /// - an enum: by its declared order (its lifecycle), never by the stored name;
+    /// - anything else: by the value.
+    /// </summary>
+    private IEnumerable<(LambdaExpression Key, bool Descending)> Keys(bool inMemory)
     {
-        foreach (var key in Sort)
+        foreach (var (field, descending) in Sort)
         {
-            if (key.Field.Kind == ListFieldKind.Code)
+            var value = field.Value;
+            LambdaExpression Of(Expression body) => Expression.Lambda(body, value.Parameters);
+            switch (field.Kind)
             {
-                // "2" before "10": shorter first, then by value (codes and numbers kept as text).
-                var value = key.Field.Value;
-                yield return (Expression.Lambda(Expression.Property(Coalesce(value.Body), nameof(string.Length)), value.Parameters), key.Descending);
+                case ListFieldKind.Code:
+                    var trimmed = Expression.Call(Coalesce(value.Body), TrimStart, Expression.Constant('0'));
+                    yield return (Of(Expression.Property(trimmed, nameof(string.Length))), descending);
+                    yield return (Of(trimmed), descending);
+                    break;
+                case ListFieldKind.Text when !inMemory && field.Key is { } key:
+                    yield return (Expression.Lambda(Rebind(key, value.Parameters[0]), value.Parameters), descending);
+                    break;
+                case ListFieldKind.Text when !inMemory:
+                    yield return (Of(Expression.Call(value.Body, ToUpper)), descending);
+                    break;
+                case ListFieldKind.Enum:
+                    yield return (Of(EnumRank(value.Body)), descending);
+                    continue;
             }
 
-            yield return (key.Field.Value, key.Descending);
+            yield return (value, descending);
         }
 
         foreach (var key in tiebreakers)
@@ -106,32 +143,56 @@ public sealed class ListCriteria<T>
         }
     }
 
+    /// <summary>The position of the enum value in its declaration (a CASE in SQL), so both databases sort it the same.</summary>
+    private static Expression EnumRank(Expression value)
+    {
+        var values = Enum.GetValues(value.Type);
+        Expression rank = Expression.Constant(values.Length);
+        for (var i = values.Length - 1; i >= 0; i--)
+        {
+            rank = Expression.Condition(Expression.Equal(value, Expression.Constant(values.GetValue(i), value.Type)), Expression.Constant(i), rank);
+        }
+
+        return rank;
+    }
+
+    /// <summary>A search key lambda written against the field's own parameter.</summary>
+    private static Expression Rebind(LambdaExpression key, ParameterExpression parameter) =>
+        new ParameterSwap(key.Parameters[0], parameter).Visit(key.Body);
+
+    private sealed class ParameterSwap(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : node;
+    }
+
     private static Expression<Func<T, bool>> Predicate(ListCondition condition, bool inMemory)
     {
         var field = condition.Field;
         var parameter = field.Value.Parameters[0];
         var value = field.Value.Body;
+        var key = inMemory || field.Key is null ? null : Rebind(field.Key, parameter);
+        var text = condition.Values.FirstOrDefault() as string ?? "";
         var body = field.Kind switch
         {
-            ListFieldKind.Text or ListFieldKind.Code => TextPredicate(value, condition.Operator, (string)condition.Values.FirstOrDefault()!, inMemory),
-            ListFieldKind.LongText => LongTextPredicate(value, condition.Operator, (string)condition.Values.FirstOrDefault()!, inMemory),
+            ListFieldKind.Text or ListFieldKind.Code => TextPredicate(value, key, condition.Operator, text, inMemory),
+            ListFieldKind.LongText => LongTextPredicate(value, key, condition.Operator, text, inMemory),
             _ => ValuePredicate(value, condition),
         };
         return Expression.Lambda<Func<T, bool>>(body, parameter);
     }
 
-    private static Expression TextPredicate(Expression value, string op, string text, bool inMemory)
+    /// <summary>
+    /// Text matching. With a search key, the key is compared with the condition's search key (case and accents ignored); without
+    /// one, the upper-cased, trimmed text (case ignored). In memory, case and accents are always ignored. "eq" compares trimmed text
+    /// everywhere. LIKE escapes % and _ so that they match literally.
+    /// </summary>
+    private static Expression TextPredicate(Expression value, Expression? key, string op, string text, bool inMemory)
     {
         var isNull = Expression.Equal(value, Expression.Constant(null, typeof(string)));
-        var isEmpty = Expression.OrElse(isNull, Expression.Equal(value, Expression.Constant("")));
-        if (op == "empty")
+        var isEmpty = Expression.OrElse(isNull, Expression.Equal(Expression.Call(value, Trim), Expression.Constant("")));
+        if (op is "empty" or "notEmpty")
         {
-            return isEmpty;
-        }
-
-        if (op == "notEmpty")
-        {
-            return Expression.Not(isEmpty);
+            return op == "empty" ? isEmpty : Expression.Not(isEmpty);
         }
 
         Expression matches;
@@ -142,11 +203,11 @@ public sealed class ListCriteria<T>
         }
         else
         {
-            var upper = Expression.Call(value, ToUpper);
-            var typed = text.ToUpperInvariant();
+            var compared = key ?? Expression.Call(Expression.Call(value, Trim), ToUpper);
+            var typed = key is null ? text.Trim().ToUpperInvariant() : ListText.SearchKey(text) ?? "";
             matches = op == "eq"
-                ? Expression.Equal(upper, Parameter(typed))
-                : Expression.Call(Like, Expression.Property(null, typeof(EF), nameof(EF.Functions)), upper,
+                ? Expression.Equal(compared, Parameter(typed))
+                : Expression.Call(Like, Expression.Property(null, typeof(EF), nameof(EF.Functions)), compared,
                     Parameter(op == "startsWith" ? $"{Escape(typed)}%" : $"%{Escape(typed)}%"), Expression.Constant(EscapeCharacter));
             matches = Expression.AndAlso(Expression.Not(isNull), matches);
         }
@@ -155,14 +216,14 @@ public sealed class ListCriteria<T>
     }
 
     /// <summary>
-    /// Long text (a LOB on Oracle): LIKE with ESCAPE and equality don't work on LOBs, so the text is found with string.Contains
-    /// (INSTR on Oracle, strpos on PostgreSQL), which matches it literally; empty means null or zero length.
+    /// Long text (a LOB on Oracle): LIKE with ESCAPE, TRIM comparisons and equality don't work on LOBs, so the text is found with
+    /// string.Contains (INSTR on Oracle, strpos on PostgreSQL), which matches it literally; empty means null or zero length.
     /// </summary>
-    private static Expression LongTextPredicate(Expression value, string op, string text, bool inMemory)
+    private static Expression LongTextPredicate(Expression value, Expression? key, string op, string text, bool inMemory)
     {
         if (inMemory)
         {
-            return TextPredicate(value, op, text, inMemory);
+            return TextPredicate(value, null, op, text, inMemory);
         }
 
         var isNull = Expression.Equal(value, Expression.Constant(null, typeof(string)));
@@ -173,16 +234,17 @@ public sealed class ListCriteria<T>
         }
 
         var contains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
-        var matches = Expression.AndAlso(Expression.Not(isNull),
-            Expression.Call(Expression.Call(value, ToUpper), contains, Parameter(text.ToUpperInvariant())));
+        var searched = key ?? Expression.Call(value, ToUpper);
+        var typed = key is null ? text.Trim().ToUpperInvariant() : ListText.SearchKey(text) ?? "";
+        var matches = Expression.AndAlso(Expression.Not(isNull), Expression.Call(searched, contains, Parameter(typed)));
         return op == "notContains" ? Expression.Not(matches) : matches;
     }
 
     private static bool MatchesInMemory(string? value, string op, string text) => value is not null && op switch
     {
-        "eq" => Compare.Compare(value.Trim(), text, IgnoreCaseAndAccents) == 0,
-        "startsWith" => Compare.IsPrefix(value, text, IgnoreCaseAndAccents),
-        _ => Compare.IndexOf(value, text, IgnoreCaseAndAccents) >= 0,
+        "eq" => Compare.Compare(value.Trim(), text.Trim(), IgnoreCaseAndAccents) == 0,
+        "startsWith" => Compare.IsPrefix(value.Trim(), text.Trim(), IgnoreCaseAndAccents),
+        _ => Compare.IndexOf(value, text.Trim(), IgnoreCaseAndAccents) >= 0,
     };
 
     private static Expression ValuePredicate(Expression value, ListCondition condition)
@@ -227,19 +289,19 @@ public sealed class ListCriteria<T>
     private static Expression Coalesce(Expression text) =>
         Expression.Coalesce(text, Expression.Constant(""));
 
-    // "!" rather than a backslash: Oracle rejects the backslash literal the provider sends as ESCAPE (ORA-01425).
+    // A character with no special meaning in SQL string literals on either database.
     private const string EscapeCharacter = "!";
 
     private static string Escape(string text) => text.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
 
-    /// <summary>Text with the given comparer, everything else by its natural order; nulls first.</summary>
+    /// <summary>Text with the given comparer, everything else by its natural order; nulls after everything (as the databases do).</summary>
     private sealed class ValueComparer(IComparer<string> text) : IComparer<object?>
     {
         public int Compare(object? x, object? y) => (x, y) switch
         {
             (null, null) => 0,
-            (null, _) => -1,
-            (_, null) => 1,
+            (null, _) => 1,
+            (_, null) => -1,
             (string a, string b) => text.Compare(a, b),
             _ => Comparer<object>.Default.Compare(x, y),
         };

@@ -1,4 +1,3 @@
-using System.Text;
 using LegalDesk.Platform.DataIssues.Application;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
@@ -32,10 +31,8 @@ internal static class DataIssueEndpoints
 
         admin.MapGet("/export", async (string? entity, string? code, string? status, string? sort, string[]? f, DataIssueService service, CancellationToken ct) =>
             DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.File(
-                    Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(await service.ExportCsvAsync(
-                        new DataIssueQuery(entity, code, string.IsNullOrEmpty(status) ? null : StatusOf(status), Criteria: criteria), ct))).ToArray(), // everything unless filtered
-                    "text/csv; charset=utf-8", "pendencias.csv")
+                ? ListResults.Export(await service.ExportAsync(
+                    new DataIssueQuery(entity, code, string.IsNullOrEmpty(status) ? null : StatusOf(status), Criteria: criteria), ct), "pendencias.csv", ct) // everything unless filtered
                 : ListResults.Problems(problems));
 
         admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>

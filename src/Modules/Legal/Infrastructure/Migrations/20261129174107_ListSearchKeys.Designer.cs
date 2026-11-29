@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 {
     [DbContext(typeof(LegalDbContext))]
-    [Migration("20261129160537_ListSortIndexes")]
-    partial class ListSortIndexes
+    [Migration("20261129174107_ListSearchKeys")]
+    partial class ListSearchKeys
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -286,6 +286,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("title");
 
+                    b.Property<string>("TitleSearch")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title_search");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -309,6 +314,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
                     b.HasIndex("ParentMatterId")
                         .HasDatabaseName("ix_matter_parent_matter_id");
+
+                    b.HasIndex("TitleSearch")
+                        .HasDatabaseName("ix_matter_title_search");
 
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
@@ -430,6 +438,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name_search");
+
                     b.Property<int>("OpenDataIssues")
                         .HasColumnType("integer")
                         .HasColumnName("open_data_issues");
@@ -454,6 +467,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("trade_name");
 
+                    b.Property<string>("TradeNameSearch")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("trade_name_search");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -475,8 +493,8 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("MergedIntoId")
                         .HasDatabaseName("ix_person_merged_into_id");
 
-                    b.HasIndex("Name")
-                        .HasDatabaseName("ix_person_name");
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_person_name_search");
 
                     b.HasIndex("TaxId")
                         .HasDatabaseName("ix_person_tax_id");

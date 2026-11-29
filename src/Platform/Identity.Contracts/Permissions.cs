@@ -18,6 +18,9 @@ public static class Permissions
     // Registers
     public const string ClientsEdit = "clients.edit";
     public const string MattersEdit = "matters.edit";
+
+    /// <summary>Full CPFs in the Clients export; without it they are masked (LGPD). Added for docs/ux/list-parity.md (ADR-0036 §8 amendment).</summary>
+    public const string ClientsExportTaxIds = "clients.export-tax-ids";
     public const string ProfessionalsManage = "professionals.manage";
     public const string ActivityTypesManage = "activity-types.manage";
 
@@ -42,6 +45,7 @@ public static class Permissions
         new(PersonsMerge, PermissionArea.Administration),
         new(ClientsEdit, PermissionArea.Registers),
         new(MattersEdit, PermissionArea.Registers),
+        new(ClientsExportTaxIds, PermissionArea.Registers),
         new(ProfessionalsManage, PermissionArea.Registers),
         new(ActivityTypesManage, PermissionArea.Registers),
         new(TimeEntriesRecord, PermissionArea.Time),

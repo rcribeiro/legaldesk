@@ -81,6 +81,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         var activityType = modelBuilder.Entity<ActivityType>();
         activityType.ToTable(this.PortableTable("activity_type"));
         activityType.Property(a => a.Id).ValueGeneratedNever();
+        activityType.Property(a => a.NameSearch).HasMaxLength(ActivityType.NameMaxLength); // search key (ListText.SearchKey)
         activityType.Property(a => a.Name).HasMaxLength(ActivityType.NameMaxLength); // unique in the app only: legacy duplicates are kept
         activityType.Property(a => a.CreatedBy).HasMaxLength(200);
         activityType.Property(a => a.UpdatedBy).HasMaxLength(200);
@@ -105,6 +106,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.HasIndex(e => new { e.WorkedOn, e.CreatedAt }); // everyone's time (Tenant Admins), newest first: the list's default sort (docs/ux/list-parity.md)
         entry.Property(e => e.Minutes).HasPortableName(this, "duration_minutes");
         entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
+        entry.Property(e => e.NarrativeSearch).HasMaxLength(TimeEntry.NarrativeMaxLength); // search key (ListText.SearchKey)
         entry.Property(e => e.Note).HasMaxLength(TimeEntry.NoteMaxLength);
         entry.Property(e => e.BillingStatus).HasConversion<string>().HasMaxLength(20);
         entry.Ignore(e => e.Locked);

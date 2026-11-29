@@ -38,3 +38,5 @@ Your firm's administrator defines custom fields and the screen layout in **Confi
 - **Export** downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).
 
 For example, clients opened in 2024 at the Prospect stage: _Open date is between 01/01/2024 and 12/31/2024_ and _Stage is Prospect_.
+
+In the export, a CPF is masked (`***.456.789-**`) for anyone without the permission "Export full CPFs from the clients list" (the Administrator and the Faturista have it). On screen, the list still shows the CNPJ/CPF to anyone who can see it. A CNPJ is never masked. An export over 50,000 rows is refused: narrow the filters and export again.

@@ -7,6 +7,10 @@ test("a list sorts by its columns, combines advanced filters in a shareable URL 
   await signIn(page, "ana.admin");
   await page.goto("/clients");
 
+  // The default order shows on its header, and the number of records is announced.
+  await expect(page.getByRole("columnheader", { name: /Razão social/ })).toHaveAttribute("aria-sort", "ascending");
+  await expect(page.getByTestId("result-count")).toHaveText(/registro/);
+
   // A header click sorts ascending, a second one descending; screen readers hear it through aria-sort.
   const code = page.getByRole("columnheader", { name: /Código/ });
   await page.getByRole("button", { name: "Ordenar por Código" }).click();
@@ -29,7 +33,7 @@ test("a list sorts by its columns, combines advanced filters in a shareable URL 
   await expect(page).toHaveURL(/f=openedOn%3Agte%3A2000-01-01/);
   await expect(page).toHaveURL(/f=stage%3Ain%3AActive/);
   await expect(page.getByText(/Data de abertura é a partir de 01\/01\/2000/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Filtro avançado (2)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filtro avançado (2)" })).toBeFocused();
 
   // The URL is the list: reloading (or sharing it) keeps the sort and the conditions.
   await page.reload();
@@ -47,4 +51,11 @@ test("a list sorts by its columns, combines advanced filters in a shareable URL 
   await expect(page).not.toHaveURL(/stage%3Ain/);
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await expect(page).not.toHaveURL(/f=/);
+
+  // A link with a filter the list doesn't know says so, and offers to clear it.
+  await page.goto("/clients?f=nope:contains:x");
+  await expect(page.getByText(/filtro ou uma ordenação que a lista não aceita/)).toBeVisible();
+  await page.getByRole("alert").getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page.getByTestId("result-count")).toHaveText(/registro/);
 });

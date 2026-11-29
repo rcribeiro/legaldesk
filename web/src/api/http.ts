@@ -48,10 +48,15 @@ export function useApiClient() {
       /** DELETE; a 204 (no content) is a success with no data. */
       del: (path: string) => send<void>(token, "DELETE", path),
       /** Downloads a file the API returns (e.g. a CSV export) under the name the API gives it. */
-      download: async (path: string, fallbackName: string): Promise<boolean> => {
+      /** `onRefused` receives the API's problem codes when it refuses the download (e.g. 422 "export-too-large"). */
+      download: async (path: string, fallbackName: string, onRefused?: (codes: string[]) => void): Promise<boolean> => {
         try {
           const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-          if (!response.ok) return false;
+          if (!response.ok) {
+            const body = (await response.json().catch(() => ({}))) as { problems?: { code?: string }[] };
+            onRefused?.((body.problems ?? []).flatMap((p) => (p.code ? [p.code] : [])));
+            return false;
+          }
           const name =
             /filename="?([^";]+)"?/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
           const url = URL.createObjectURL(await response.blob());

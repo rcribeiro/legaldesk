@@ -15,9 +15,9 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
         .Code("number", m => m.Number)
-        .Text("title", m => m.Title)
+        .Text("title", m => m.Title, key: m => m.TitleSearch)
         .Code("clientCode", m => m.Client.Code)
-        .Text("clientName", m => m.Client.Person.Name)
+        .Text("clientName", m => m.Client.Person.Name, key: m => m.Client.Person.NameSearch)
         .Reference("clientId", m => m.ClientId)
         .Enum("status", m => m.Status)
         .Boolean("active", m => m.Active)
@@ -43,23 +43,22 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             query = query.Where(m => m.Status == status);
         }
         var total = await query.CountAsync(ct);
-        var items = await criteria.Order(query)
+        var items = await criteria.Order(query, db.Database)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(ToListItem)
             .ToListAsync(ct);
         return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
-    /// <summary>Every Matter the list shows with these filters, in its order (up to <see cref="ListCsv.MaxRows"/>), as CSV.</summary>
-    public async Task<byte[]> ExportCsvAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct)
+    /// <summary>Every Matter the list shows with these filters, in its order, as a CSV export.</summary>
+    public async Task<ListExport> ExportAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct)
     {
         var query = Filtered(q, criteria);
         if (q.Status is { } status)
         {
             query = query.Where(m => m.Status == status);
         }
-        var rows = await criteria.Order(query).Take(ListCsv.MaxRows).Select(ToListItem).ToListAsync(ct);
-        return ListCsv.Write(rows, [
+        return ListExport.Of(await query.CountAsync(ct), () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), [
             ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
             ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);

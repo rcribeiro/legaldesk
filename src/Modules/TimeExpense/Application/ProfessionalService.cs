@@ -63,16 +63,16 @@ internal sealed partial class ProfessionalService(
         return new ProfessionalPage(items, filtered.Count, page, pageSize, counts);
     }
 
-    /// <summary>Every Professional the list shows with these filters, in its order, as CSV (the CPF never: LGPD).</summary>
-    public async Task<byte[]> ExportCsvAsync(ProfessionalQuery q, ListCriteria<ProfessionalListItem> criteria, bool canSeeTaxId, CancellationToken ct)
+    /// <summary>Every Professional the list shows with these filters, in its order, as a CSV export (the CPF never: LGPD).</summary>
+    public async Task<ListExport> ExportAsync(ProfessionalQuery q, ListCriteria<ProfessionalListItem> criteria, bool canSeeTaxId, CancellationToken ct)
     {
         if (await FilteredAsync(q, criteria, canSeeTaxId, ct) is not { } filtered)
         {
-            return await ExportCsvAsync(q, criteria, canSeeTaxId, ct);
+            return await ExportAsync(q, criteria, canSeeTaxId, ct);
         }
 
-        var rows = criteria.Order(q.Status is { } status ? filtered.Where(r => r.Status == status) : filtered, ListText.Comparer);
-        return ListCsv.Write(rows.Take(ListCsv.MaxRows).ToList(), [
+        var rows = criteria.Order(q.Status is { } status ? filtered.Where(r => r.Status == status) : filtered, ListText.Comparer).ToList();
+        return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
             ("initials", r => r.Initials), ("name", r => r.Name), ("display_name", r => r.DisplayName), ("bar_number", r => r.BarNumber),
             ("login", r => r.Login), ("category_code", r => r.Category.Code), ("category", r => r.Category.Name), ("partner", r => r.Partner),
             ("reviewer", r => r.Reviewer), ("daily_hours", r => r.DailyHours), ("status", r => r.Status.ToString()), ("started_on", r => r.StartedOn),

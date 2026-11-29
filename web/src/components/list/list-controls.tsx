@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +56,11 @@ export function FilterBar({
   const { m, format } = useI18n(listMessages);
   const [text, setText] = useState(search ?? "");
   const [open, setOpen] = useState(false);
+  const advancedButton = useRef<HTMLButtonElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  // After the panel closes or a chip goes away, focus returns to "Filtro avançado" (or the search box), never to the page top.
+  const refocus = () =>
+    requestAnimationFrame(() => (advancedButton.current ?? searchBox.current)?.focus({ preventScroll: true }));
   const conditionText = useConditionText(advanced?.fields ?? []);
   const panelId = useId();
   const conditions = advanced?.conditions ?? [];
@@ -74,6 +79,7 @@ export function FilterBar({
         {search !== undefined && (
           <div className="relative w-full max-w-md">
             <Input
+              ref={searchBox}
               type="search"
               aria-label={placeholder}
               placeholder={placeholder}
@@ -126,6 +132,7 @@ export function FilterBar({
         )}
         {advanced && advanced.fields.length > 0 && (
           <Button
+            ref={advancedButton}
             type="button"
             variant="outline"
             aria-expanded={open}
@@ -143,10 +150,14 @@ export function FilterBar({
           id={panelId}
           fields={advanced.fields}
           conditions={conditions}
-          onCancel={() => setOpen(false)}
+          onCancel={() => {
+            setOpen(false);
+            refocus();
+          }}
           onApply={(next) => {
             setOpen(false);
             onChange({ page: "1" }, next);
+            refocus();
           }}
         />
       )}
@@ -161,7 +172,10 @@ export function FilterBar({
               <button
                 type="button"
                 aria-label={format(m.removeFilter, { name: f.label })}
-                onClick={() => onChange({ [f.key]: "", page: "1" })}
+                onClick={() => {
+                  onChange({ [f.key]: "", page: "1" });
+                  refocus();
+                }}
               >
                 <Icon name="close" size="sm" />
               </button>
@@ -351,8 +365,28 @@ export function RowActionsTrigger() {
   );
 }
 
-/** A list that failed to load; a link with a filter or sort the API refuses (400) says so in words. */
-export function ListError({ message }: { message: string }) {
+/**
+ * A list that failed to load. A link with a filter or sort the API refuses (400) says so in words and offers "Limpar filtros",
+ * which leaves only the page itself.
+ */
+export function ListError({ message, onClear }: { message: string; onClear: () => void }) {
   const { m } = useI18n(listMessages);
-  return <p role="alert">{message.includes("HTTP 400") ? m.badList : message}</p>;
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2">
+      <p>{message.includes("HTTP 400") ? m.badList : message}</p>
+      <Button type="button" variant="outline" size="sm" onClick={onClear}>
+        <Icon name="delete_sweep" size="sm" /> {m.clearFilters}
+      </Button>
+    </div>
+  );
+}
+
+/** How many records the list holds with these filters, announced to screen readers when sorting or filtering changes it. */
+export function ResultCount({ count }: { count: number | null }) {
+  const { m, format, count: formatCount } = useI18n(listMessages);
+  return (
+    <p role="status" className="text-xs text-muted-foreground" data-testid="result-count">
+      {count === null ? "" : count === 1 ? m.oneResult : format(m.results, { count: formatCount(count) })}
+    </p>
+  );
 }

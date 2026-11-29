@@ -54,10 +54,12 @@ export function TimeEntriesTable({
   mayChangeBilledAs,
   sort,
   onSort,
+  isDefaultSort,
 }: {
   entries: TimeEntry[] | null;
   sort: SortKey[];
   onSort: (keys: SortKey[]) => void;
+  isDefaultSort: boolean;
   showProfessional: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
   mayChange: (entry: TimeEntry) => boolean;
@@ -79,14 +81,21 @@ export function TimeEntriesTable({
       <Table>
         <thead>
           <tr>
-            <SortableTh field="workedOn" label={m.date} sort={sort} onSort={onSort} />
+            <SortableTh field="workedOn" label={m.date} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
             {showProfessional && <Th>{m.professional}</Th>}
             <Th>{m.matter}</Th>
             <Th>{m.activityType}</Th>
-            <SortableTh field="minutes" label={m.time} sort={sort} onSort={onSort} align="right" />
+            <SortableTh
+              field="minutes"
+              label={m.time}
+              sort={sort}
+              onSort={onSort}
+              isDefault={isDefaultSort}
+              align="right"
+            />
             <Th>{m.narrative}</Th>
-            <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} />
-            <SortableTh field="billingStatus" label={m.status} sort={sort} onSort={onSort} />
+            <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
+            <SortableTh field="billingStatus" label={m.status} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
             <Th>
               <span className="sr-only">{lm.actions}</span>
             </Th>

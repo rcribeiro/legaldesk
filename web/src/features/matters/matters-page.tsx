@@ -4,6 +4,7 @@ import {
   EmptyState,
   FilterBar,
   ListError,
+  ResultCount,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
@@ -59,7 +60,8 @@ export function MattersPage() {
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
   const navigate = useNavigate();
-  const { params, sort, conditions, go, setSort, api } = useListUrl();
+  const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } =
+    useListUrl("clientName,clientCode,number");
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
@@ -84,7 +86,9 @@ export function MattersPage() {
     { key: "confidential", label: m.confidential, type: "boolean" },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
   ];
-  const th = (field: string, label: string) => <SortableTh field={field} label={label} sort={sort} onSort={setSort} />;
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="matters-heading">
@@ -142,7 +146,8 @@ export function MattersPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} />}
+      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
           icon="create_new_folder"

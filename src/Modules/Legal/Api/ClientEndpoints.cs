@@ -29,10 +29,10 @@ internal static class ClientEndpoints
                 : ListResults.Problems(problems));
 
         clients.MapGet("/export", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues,
-            string? sort, string[]? f, ClientService service, LegalClock clock, CancellationToken ct) =>
+            string? sort, string[]? f, ClientService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
             ClientService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.File(await service.ExportCsvAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria, ct),
-                    ListCsv.ContentType, ListCsv.FileName("clientes", clock.Today))
+                ? ListResults.Export(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria,
+                    await http.HasPermissionAsync(Permissions.ClientsExportTaxIds), ct), ListCsv.FileName("clientes", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, CancellationToken ct) =>

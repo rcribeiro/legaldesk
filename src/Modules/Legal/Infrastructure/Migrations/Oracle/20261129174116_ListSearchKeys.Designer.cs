@@ -12,8 +12,8 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleLegalDbContext))]
-    [Migration("20261129160543_ListSortIndexes")]
-    partial class ListSortIndexes
+    [Migration("20261129174116_ListSearchKeys")]
+    partial class ListSearchKeys
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -291,6 +291,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("TITLE");
 
+                    b.Property<string>("TitleSearch")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("TITLE_SEARCH");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");
@@ -314,6 +319,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("ParentMatterId")
                         .HasDatabaseName("IX_MATTER_PARENT_MATTER_ID");
+
+                    b.HasIndex("TitleSearch")
+                        .HasDatabaseName("IX_MATTER_TITLE_SEARCH");
 
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
@@ -438,6 +446,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(255)")
                         .HasColumnName("NAME");
 
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(255)
+                        .HasColumnType("NVARCHAR2(255)")
+                        .HasColumnName("NAME_SEARCH");
+
                     b.Property<int>("OpenDataIssues")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("OPEN_DATA_ISSUES");
@@ -462,6 +475,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("TRADE_NAME");
 
+                    b.Property<string>("TradeNameSearch")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("TRADE_NAME_SEARCH");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");
@@ -483,8 +501,8 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasIndex("MergedIntoId")
                         .HasDatabaseName("IX_PERSON_MERGED_INTO_ID");
 
-                    b.HasIndex("Name")
-                        .HasDatabaseName("IX_PERSON_NAME");
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("IX_PERSON_NAME_SEARCH");
 
                     b.HasIndex("TaxId")
                         .HasDatabaseName("IX_PERSON_TAX_ID");

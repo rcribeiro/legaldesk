@@ -5,7 +5,14 @@ import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
-import { EmptyState, FilterBar, ListError, Pagination, type FilterDefinition } from "@/components/list/list-controls";
+import {
+  EmptyState,
+  FilterBar,
+  ListError,
+  ResultCount,
+  Pagination,
+  type FilterDefinition,
+} from "@/components/list/list-controls";
 import type { Condition, FilterField } from "@/components/list/list-query";
 import { ExportButton } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
@@ -59,7 +66,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
-  const { params, sort, conditions, go: goList, setSort, api: listParams } = useListUrl();
+  const {
+    params,
+    sort,
+    conditions,
+    go: goList,
+    setSort,
+    isDefaultSort,
+    clearAll,
+    api: listParams,
+  } = useListUrl("-workedOn,-createdAt");
   const activityTypes = useApi<{ id: string; name: string }[]>("/api/activity-types");
   const [addOpen, setAddOpen] = useState(quickAdd);
   const [refresh, setRefresh] = useState(0);
@@ -351,7 +367,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </p>
       )}
 
-      {list.status === "error" && <ListError message={list.message} />}
+      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      <ResultCount count={list.status === "ok" ? list.data.total : null} />
       {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
         <EmptyState icon="search_off" title={lm.noResults} />
       ) : list.status === "ok" && list.data.items.length === 0 ? (
@@ -374,6 +391,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             showProfessional={seesAll && !professionalId}
             sort={sort}
             onSort={setSort}
+            isDefaultSort={isDefaultSort}
             onEdit={(entry) => {
               setBanner(null);
               go({ entry: entry.id });

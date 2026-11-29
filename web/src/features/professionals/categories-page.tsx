@@ -2,7 +2,14 @@ import { useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
-import { EmptyState, FilterBar, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import {
+  EmptyState,
+  FilterBar,
+  ListError,
+  ResultCount,
+  RowActionsTrigger,
+  SkeletonRows,
+} from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { SortableTh } from "@/components/list/sort-filter";
@@ -30,14 +37,16 @@ export function CategoriesPage() {
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
   const [refresh, setRefresh] = useState(0);
-  const { sort, conditions, go, setSort, api: listParams } = useListUrl();
+  const { sort, conditions, go, setSort, isDefaultSort, clearAll, api: listParams } = useListUrl("name,code");
   const advanced: FilterField[] = [
     { key: "code", label: m.code, type: "code" },
     { key: "name", label: m.categoryName, type: "text" },
     { key: "active", label: m.active, type: "boolean" },
     { key: "professionals", label: m.activeProfessionals, type: "number" },
   ];
-  const th = (field: string, label: string) => <SortableTh field={field} label={label} sort={sort} onSort={setSort} />;
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
   const list = useApi<Category[]>(`/api/professional-categories?r=${refresh}${listParams}`);
   const [editing, setEditing] = useState<{ id?: string; version?: number; code: string; name: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -128,7 +137,8 @@ export function CategoriesPage() {
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
 
-      {list.status === "error" && <ListError message={list.message} />}
+      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !editing && conditions.length === 0 ? (
         <EmptyState
           icon="category"

@@ -65,3 +65,17 @@ test("URL changes keep the repeated conditions and pass them to the API", () => 
   assert.equal(apiListParams(params), "&sort=-code&f=name%3Acontains%3Asilva&f=stage%3Ain%3ALead%2CActive");
   assert.equal(apiListParams(new URLSearchParams("page=1")), "");
 });
+
+test("the primary key toggles; on the default order it flips direction instead of returning to itself", () => {
+  assert.equal(formatSort(nextSort(parseSort("name,-openedOn"), "name", false)), "-name");
+  assert.equal(formatSort(nextSort(parseSort("-workedOn,-createdAt"), "workedOn", false, true)), "workedOn");
+  assert.equal(formatSort(nextSort(parseSort("-workedOn"), "workedOn", false, false)), "");
+});
+
+test("only what parses reaches the API", () => {
+  const params = new URLSearchParams(
+    "sort=name,drop table,-code,a,b&f=name:contains:silva&f=name:like:x&f=x y:eq:1&f=openedOn:between:2024-01-01&f=taxId:empty",
+  );
+  assert.equal(decodeURIComponent(apiListParams(params)), "&sort=name,-code,a&f=name:contains:silva&f=taxId:empty");
+  assert.equal(parseCondition("stage:in:"), null);
+});

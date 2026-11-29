@@ -17,7 +17,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 | 2b | **Left-bar "Pesquisar" panel**: configured search fields, ranges (`betweendates`, `betweennumeric`) and macros such as `$HOJE` and `$PROFISSIONAL_LOGADO`, all joined with AND | `Web/Scripts/modules/filter.view.js:44-73`; `.ia/vue/vue-leftbar.md:82-155` | The same panel covers the fields and ranges ("between"). Macros (relative dates such as "today" or "this month", and "me") are not built yet. | Macros: next |
 | 2c | **Active filters as removable chips**, and "Limpar tudo" | `.ia/vue/vue-grids.md:731-737` | **Done.** Every condition is a chip with ×; "Limpar filtros" clears search, quick filters and conditions. | Now |
 | 2d | **Open a list already filtered** from another screen (`filterPreset`) | `vue-grids.md` | **Done, and better:** the sort and every condition live in the URL (`sort=`, `f=`). A filtered list can be bookmarked, shared or linked to, and survives a reload. | Now |
-| 3 | **Saved screen setups** ("Configuração", `SIS_FILTRO_GRID`): columns, sort, grouping, filters and search, per User and profile, with one default applied on opening; profile-level saved searches (`SIS_PESQUISA`) | `Web/Scripts/modules/mixins/mixin.search.grid.js:617-700, 1066-1100`; `.ia/vue/vue-pages.md:579-670`; `vue-leftbar.md:98-110` | **Not yet.** Until then, a browser bookmark of the URL keeps a setup. Saved setups need a per-User store, which no module has yet, and a glossary term (proposed: **Saved Filter**, "Filtro salvo": a User's named set of a list's filters and sort, optionally their default for that list; _Avoid_: view, visão, configuração de grid, because a **Layout** is the Tenant's screen arrangement). | Next (P1) |
+| 3 | **Saved screen setups** ("Configuração", `SIS_FILTRO_GRID`): columns, sort, grouping, filters and search, per User and profile, with one default applied on opening; profile-level saved searches (`SIS_PESQUISA`) | `Web/Scripts/modules/mixins/mixin.search.grid.js:617-700, 1066-1100`; `.ia/vue/vue-pages.md:579-670`; `vue-leftbar.md:98-110` | **Not yet.** Until then, a browser bookmark of the URL keeps a setup. Saved setups can live in User Preferences (`/api/me/preferences`, PR #54) and need a glossary term (proposed: **Saved Filter**, "Filtro salvo": a User's named set of a list's filters and sort, optionally their default for that list; _Avoid_: view, visão, configuração de grid, because a **Layout** is the Tenant's screen arrangement). | Next (P1) |
 | 4 | **Column chooser** (show or hide), **resize** and **reorder** columns, kept for the browser session or in a saved setup | `mixin.grid.js:1394-1415, 1775-1790`; `GridColumnMenuComponent.vue:10-68` | **Not yet.** Grid columns per entity and profile are part of the **Layout** (ADR-0019, glossary), set by the Tenant Admin. A personal choice would go with Saved Filters. | Later (P2), with Layout grid columns |
 | 5 | **Export to Excel** of every page (refused above 15,000 rows); PDF off by default; no print | `mixin.grid.js:1600-1617`; `gridExport.js`; `headerContext.js:13` | **Done as CSV** on Clients, Matters, Professionals, Time entries and Data Issues. "Exportar" downloads every row with the current filters and sort, up to 50,000 rows. The file uses semicolons and a BOM, so Excel in pt-BR opens it directly, and cells that look like formulas are neutralised. A native `.xlsx` with localised headers needs an OSS library (for example ClosedXML, MIT). | CSV now; XLSX next |
 | 6 | **Paging** with numbered pages and "Exibindo x–y de z"; the page size comes from the window height, with no picker | `ViewBuilder.cs:541-545`; `gridContext.js:198` | **Done:** previous/next with "Página x de y", and a page size picker (10/25/50/100) kept in the URL. | Done before |
@@ -34,15 +34,38 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 - Example: `/clients?sort=-openedOn&f=openedOn:between:2024-01-01,2024-12-31&f=stage:in:Prospect,Active&f=name:contains:silva`.
 
 **Server (`src/Platform/Tenancy.Contracts/Lists`):**
-- Each list declares its fields once with `ListFields<T>`: name, type (Text, Code, Number, Date, Enum, Boolean, Reference, Instant), and whether it sorts or filters.
-- The fields are a **whitelist**: an unknown field, operator or value is a 400 that names the problem. The client never sends a property path or SQL.
-- `ListCriteria<T>` applies the conditions and the sort:
-  - **in the database**, portable across PostgreSQL and Oracle (ADR-0026): text matching is upper-case `LIKE` with an escape character, so `%` and `_` match literally; values are sent as parameters; `in` becomes ORs (no array parameters).
-  - **in memory** for the lists already built there (Professionals, Categories), comparing text the Portuguese way, ignoring case and accents.
-- Long text kept in a LOB on Oracle (a time entry's narrative, up to 4,000 characters) offers contains, does not contain, empty and not empty. It is matched with `INSTR`/`strpos` instead of `LIKE … ESCAPE`, and it is never a sort key, because Oracle can't order or compare LOBs.
+- Each list declares its fields once with `ListFields<T>`: name, type (Text, LongText, Code, Number, Date, Enum, Boolean, Reference, Instant), and whether it sorts or filters.
+- The fields are a **whitelist**: an unknown field, operator or value is a 400 that names the problem. The client never sends a property path or SQL. The web app sends only what parses (`list-query.ts`). A link the API still refuses shows a plain message with **Limpar filtros**.
+- `ListCriteria<T>` applies the conditions and the sort, in the database or in memory (Professionals, Categories), with the same results on PostgreSQL, Oracle and in memory (ADR-0026).
+
+**Text: case and accents ignored everywhere.** Brazilian users type "jose" for "José".
+- In memory, text is compared the Portuguese way, ignoring case and accents.
+- In the database, a text field that people search by name keeps a **search key** column next to it, filled by the application (`ListText.SearchKey`: trimmed, accents removed, upper-cased), never by the database (ADR-0003). The search keys are `person.name_search` and `person.trade_name_search` (Clients and Matters by client name), `matter.title_search`, `activity_type.name_search` and `time_entry.narrative_search`. A condition's value goes through the same function, so `name:contains:jose` finds "José" on both databases.
+- The `ListSearchKeys` migrations (PostgreSQL and Oracle) add the columns and indexes and fill them for existing rows with the same mapping (`ListText.BackfillSql`, tested against `SearchKey`).
+- Fields without a search key (codes, tax IDs, e-mails, legacy values) match on the upper-cased, trimmed text: case is ignored, accents don't occur.
+- `eq` compares trimmed text everywhere. `LIKE` escapes `%` and `_` (escape character `!`), so they match literally.
+- Long text stored as a LOB on Oracle (a time entry's narrative, up to 4,000 characters) offers contains, does not contain, empty and not empty. It is matched with `INSTR`/`strpos` instead of `LIKE … ESCAPE`, and it is never a sort key, because Oracle can't order or compare LOBs.
+
+**Sort: the same order on both databases.**
+- Text sorts by its search key, or the upper-cased text where there is none, then by the text itself.
+- Text is compared byte by byte: PostgreSQL's `"C"` collation; Oracle's default `BINARY` sort (`NLS_SORT=BINARY`, which our connections keep). The default glibc/ICU collation would ignore spaces and punctuation and so differ from Oracle.
+- Codes and numbers kept as text (client code, matter number, category code) sort by value, ignoring leading zeros: `2`, `007`, `10`. Ties go by the text, so `0010` comes before `10`.
+- Enums sort by their declared lifecycle order, never by the stored English name: stage is Lead → Prospect → Active, status is Open → Closed, billing status is Unbilled → Billed → Written off. The same order applies in memory.
+- Empty values come last when ascending and first when descending, as both databases and the in-memory lists do.
 - Every sort ends with a unique key (the id), so pages never overlap or skip rows.
-- Codes and numbers kept as text (client code, matter number) sort by value: "2" comes before "10".
-- Status tabs keep counting with every other filter and condition applied.
+- The list's default order shows on its header (arrow and `aria-sort`) when the URL names none.
+
+**Export.**
+- The rows are written straight to the response as they are read (`ListCsv.WriteAsync`, BOM written once), never built whole in memory.
+- An export holds at most 50,000 rows. A larger one is refused with 422 `export-too-large` and a message to narrow the filters, never cut short.
+- Data Issues has no limit: a Cutover's clean-up needs every issue.
+- Every text cell goes through `ListCsv.Cell`: a value starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'` (CSV injection).
+- **CPFs in the Clients export** are masked (`***.456.789-**`) unless the User's Profile has `clients.export-tax-ids`, which the Administrator and the built-in Faturista hold (ADR-0036 §8 amendment). A CNPJ is public company data and is never masked. The Clients screen still shows the tax ID to everyone who can see the list, as before; only the bulk file is restricted. The Professionals export never has the CPF.
+- The Time entries export holds the actor's own time unless they may see everyone's (`time-entries.view-all`), as the list does.
+
+**Accessibility.**
+- Focus returns to "Filtro avançado" (or the search box) after applying or cancelling the panel and after removing a chip.
+- A `role="status"` line announces the number of records after every sort or filter change.
 
 **Lists and their fields:**
 
@@ -57,16 +80,17 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 
 The Professional and the Matter of a time entry live in other modules' tables (ADR-0007). Those columns filter by id (the Matter and Professional pickers) but don't sort. Sorting them would need a read model.
 
-**Performance:** sort keys used on large tables have indexes, added in both migrations (`ListSortIndexes`, PostgreSQL and Oracle):
-- `person(name)`: the default sort of Clients and Matters;
+**Performance:** sort keys used on large tables have indexes, added in both migrations (`ListSearchKeys`, PostgreSQL and Oracle):
+- `person(name_search)`: the default sort of Clients and Matters;
+- `matter(title_search)`;
 - `client(opened_on)` and `matter(opened_on)`;
 - `time_entry(worked_on, created_at)`: everyone's time, newest first.
 
-Codes sort by length and then value, which can't use the code index. The sort still runs in the database and stays fast at the expected sizes (tens of thousands of Clients); revisit if a Tenant has far more. Text sort follows the database collation: PostgreSQL's locale on PostgreSQL, `NLS_SORT` on Oracle.
+Codes sort by their value without leading zeros, which can't use the code index, and PostgreSQL's `"C"` collation can't use a default-collation index on the search key either. The sort still runs in the database and stays fast at the expected sizes (tens of thousands of Clients); revisit (for example, with `"C"`-collated indexes) if a Tenant has far more.
 
 ## Next steps
 
-1. **Saved Filters per User** (P1): name a list's filters and sort, choose one as the default, and pick them from the filter bar. Needs the glossary entry above, a per-User store (both migrations) and `/api/saved-filters`.
+1. **Saved Filters per User** (P1): name a list's filters and sort, choose one as the default, and pick them from the filter bar. Needs the glossary entry above. User Preferences (`/api/me/preferences`, PR #54) can store them, as the URL query of each list (`sort=` and `f=`), so no new table is needed.
 2. **Relative dates and "me"** in conditions (P1): today, this week, this month, last N days, and the signed-in Professional, like LD12's `$HOJE` / `$PROFISSIONAL_LOGADO` macros.
 3. **XLSX export** with headers in the User's language (P2), through an OSS library (ClosedXML, MIT).
 4. **Column chooser** (P2), with Layout grid columns (ADR-0019).

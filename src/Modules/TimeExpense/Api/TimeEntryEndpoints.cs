@@ -28,8 +28,8 @@ internal static class TimeEntryEndpoints
         entries.MapGet("/export", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues,
             string? sort, string[]? f, TimeEntryService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
             TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.File(await service.ExportCsvAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, 1, 1), criteria, await ActorOfAsync(http), ct),
-                    ListCsv.ContentType, ListCsv.FileName("lancamentos", clock.Today))
+                ? ListResults.Export(await service.ExportAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, 1, 1), criteria, await ActorOfAsync(http), ct),
+                    ListCsv.FileName("lancamentos", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         // How durations are entered and stored (ADR-0034): the billing increment and the display format, until Tenant Settings exist.

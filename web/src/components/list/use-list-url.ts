@@ -18,20 +18,29 @@ import { listMessages } from "./messages";
 
 /**
  * A list page's state in the URL: the sort, the advanced-filter conditions and every other parameter (docs/ux/list-parity.md).
+ * `defaultSort` is the API's own default order for the list (its SortByDefault), shown on the headers when the URL names none.
  * `go` changes parameters (an empty string removes one) and, when given, replaces the conditions.
  */
-export function useListUrl() {
+export function useListUrl(defaultSort = "") {
   const [params, setParams] = useSearchParams();
-  const sort = parseSort(params.get("sort") ?? "");
+  const explicit = parseSort(params.get("sort") ?? "");
+  const sort = explicit.length ? explicit : parseSort(defaultSort);
   const conditions = params.getAll("f").flatMap((raw) => parseCondition(raw) ?? []);
   return {
     params,
     sort,
+    /** The list shows its default order (no sort in the URL). */
+    isDefaultSort: explicit.length === 0,
     conditions,
     go: (changes: Record<string, string>, next?: Condition[]) => setParams(withChanges(params, changes, next)),
-    /** Sorts by the keys (none: the list's default) and goes back to the first page. */
-    setSort: (keys: SortKey[]) => setParams(withChanges(params, { sort: formatSort(keys), page: "" })),
-    /** "&sort=…&f=…" for the API call. */
+    /** Sorts by the keys (none, or the default's: the list's default) and goes back to the first page. */
+    setSort: (keys: SortKey[]) => {
+      const text = formatSort(keys);
+      setParams(withChanges(params, { sort: text === formatSort(parseSort(defaultSort)) ? "" : text, page: "" }));
+    },
+    /** Leaves only the page itself: no filters, sort, search or paging (for a link the API refuses). */
+    clearAll: () => setParams(new URLSearchParams()),
+    /** "&sort=…&f=…" for the API call: only what parses. */
     api: apiListParams(params),
   };
 }

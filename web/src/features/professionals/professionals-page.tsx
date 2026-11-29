@@ -5,6 +5,7 @@ import {
   EmptyState,
   FilterBar,
   ListError,
+  ResultCount,
   Pagination,
   RowActionsTrigger,
   SkeletonRows,
@@ -58,7 +59,7 @@ export function ProfessionalsPage() {
   const { m: dm } = useI18n(dataIssueMessages);
   const isAdmin = useAccess().can("professionals.manage");
   const navigate = useNavigate();
-  const { params, sort, conditions, go, setSort, api } = useListUrl();
+  const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name");
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
@@ -83,7 +84,9 @@ export function ProfessionalsPage() {
     { key: "leftOn", label: m.leftOn, type: "date", nullable: true },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
   ];
-  const th = (field: string, label: string) => <SortableTh field={field} label={label} sort={sort} onSort={setSort} />;
+  const th = (field: string, label: string) => (
+    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
+  );
   const filtered = FILTER_KEYS.some((k) => k !== "status" && values[k]) || conditions.length > 0;
   const newButton = (
     <Button asChild data-tour="new-professional">
@@ -157,7 +160,8 @@ export function ProfessionalsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} />}
+      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState icon="badge" title={m.firstTitle} body={m.firstBody} action={isAdmin ? newButton : undefined} />
       ) : result.status === "ok" && result.data.items.length === 0 ? (

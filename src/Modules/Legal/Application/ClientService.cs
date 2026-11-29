@@ -16,8 +16,8 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
     /// <summary>The fields the Clients list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Client> Fields = new ListFields<Client>()
         .Code("code", c => c.Code)
-        .Text("name", c => c.Person.Name)
-        .Text("tradeName", c => c.Person.TradeName)
+        .Text("name", c => c.Person.Name, key: c => c.Person.NameSearch)
+        .Text("tradeName", c => c.Person.TradeName, key: c => c.Person.TradeNameSearch)
         .Text("taxId", c => c.Person.TaxId)
         .Text("email", c => c.Person.Email, sortable: false)
         .Enum("kind", c => c.Person.Kind)
@@ -44,24 +44,26 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
             query = query.Where(c => c.Status == status);
         }
         var total = await query.CountAsync(ct);
-        var items = await criteria.Order(query)
+        var items = await criteria.Order(query, db.Database)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(ToListItem)
             .ToListAsync(ct);
         return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
-    /// <summary>Every Client the list shows with these filters, in its order (up to <see cref="ListCsv.MaxRows"/>), as CSV.</summary>
-    public async Task<byte[]> ExportCsvAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
+    /// <summary>
+    /// Every Client the list shows with these filters, in its order, as a CSV export. A CPF (an individual's tax ID) is masked
+    /// unless <paramref name="fullTaxIds"/> (Permission <c>clients.export-tax-ids</c>, LGPD); a CNPJ is public company data.
+    /// </summary>
+    public async Task<ListExport> ExportAsync(ClientQuery q, ListCriteria<Client> criteria, bool fullTaxIds, CancellationToken ct)
     {
         var query = Filtered(q, criteria);
         if (q.Status is { } status)
         {
             query = query.Where(c => c.Status == status);
         }
-        var rows = await criteria.Order(query).Take(ListCsv.MaxRows).Select(ToListItem).ToListAsync(ct);
-        return ListCsv.Write(rows, [
-            ("code", r => r.Code), ("name", r => r.Name), ("trade_name", r => r.TradeName), ("tax_id", r => r.TaxId),
+        return ListExport.Of(await query.CountAsync(ct), () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), [
+            ("code", r => r.Code), ("name", r => r.Name), ("trade_name", r => r.TradeName), ("tax_id", r => fullTaxIds ? r.TaxId : TaxId.MaskCpf(r.TaxId)),
             ("stage", r => r.Stage.ToString()), ("status", r => r.Status.ToString()), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);
     }
 

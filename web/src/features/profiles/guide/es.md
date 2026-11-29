@@ -13,16 +13,16 @@ El cambio queda en el historial y vale también en tus otras pestañas y disposi
 
 Tu estudio empieza con estos perfiles. Sus nombres están en portugués, como el resto de los datos del estudio; puedes cambiarlos.
 
-| Perfil                                 | Qué puede hacer                                                                                                                          |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| **Administrador**                      | Todo, incluso perfiles, usuarios y configuración, y no está sujeto a las reglas de registro de horas. No se puede modificar ni eliminar. |
-| **Sócio revisor** (socio revisor)      | Registra y modifica clientes y asuntos, registra sus propias horas, ve las horas de todos y cambia el profesional facturado.             |
-| **Advogado** (abogado; predeterminado) | Registra y modifica clientes y asuntos y registra sus propias horas.                                                                     |
-| **Paralegal**                          | Registra y modifica clientes y asuntos y registra sus propias horas.                                                                     |
-| **Estagiário** (pasante)               | Registra sus propias horas y consulta clientes y asuntos.                                                                                |
-| **Secretariado** (secretaría)          | Registra y modifica clientes y asuntos y registra horas para otros profesionales (por ejemplo, para un socio).                           |
-| **Faturista** (facturación)            | Ve y corrige las horas de todos, cambia el profesional facturado y tiene las excepciones a las reglas de registro de horas.              |
-| **Somente consulta** (solo consulta)   | Consulta, sin modificar nada.                                                                                                            |
+| Perfil                                 | Qué puede hacer                                                                                                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Administrador**                      | Todo, incluso perfiles, usuarios y configuración, y no está sujeto a las reglas de registro de horas. No se puede modificar ni eliminar.                                   |
+| **Sócio revisor** (socio revisor)      | Registra y modifica clientes y asuntos, registra sus propias horas, ve las horas de todos y cambia el profesional facturado.                                               |
+| **Advogado** (abogado; predeterminado) | Registra y modifica clientes y asuntos y registra sus propias horas.                                                                                                       |
+| **Paralegal**                          | Registra y modifica clientes y asuntos y registra sus propias horas.                                                                                                       |
+| **Estagiário** (pasante)               | Registra sus propias horas y consulta clientes y asuntos.                                                                                                                  |
+| **Secretariado** (secretaría)          | Registra y modifica clientes y asuntos y registra horas para otros profesionales (por ejemplo, para un socio).                                                             |
+| **Faturista** (facturación)            | Ve y corrige las horas de todos, cambia el profesional facturado y tiene las excepciones a las reglas de registro de horas. Exporta CPF completos de la lista de clientes. |
+| **Somente consulta** (solo consulta)   | Consulta, sin modificar nada.                                                                                                                                              |
 
 Advogado, Paralegal, Estagiário, Secretariado y Sócio revisor están **sujetos a las reglas** de registro de horas. Puedes renombrar, modificar o eliminar cualquier perfil, menos Administrador.
 

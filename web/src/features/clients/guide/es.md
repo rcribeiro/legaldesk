@@ -38,3 +38,5 @@ El administrador del estudio define los campos personalizados y el diseño de la
 - **Exportar** descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas).
 
 Por ejemplo, los clientes abiertos en 2024 en la etapa Prospecto: _Fecha de apertura está entre 01/01/2024 y 31/12/2024_ y _Etapa es Prospecto_.
+
+En la exportación, el CPF aparece enmascarado (`***.456.789-**`) para quien no tiene el permiso "Exportar CPF completos de la lista de clientes" (el Administrador y el Faturista lo tienen). En pantalla, la lista sigue mostrando el CNPJ/CPF a quien puede verla. El CNPJ nunca se enmascara. Una exportación de más de 50.000 filas se rechaza: filtra más y vuelve a exportar.

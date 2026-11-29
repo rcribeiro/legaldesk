@@ -4,33 +4,50 @@ using System.Text;
 namespace LegalDesk.Platform.Tenancy.Contracts.Lists;
 
 /// <summary>
-/// A list exported as CSV: semicolons and a UTF-8 BOM, so Excel in pt-BR opens it directly; dates as yyyy-MM-dd and numbers with a
-/// dot, so the file reads the same in every language. A cell that starts like a spreadsheet formula is prefixed with an apostrophe
-/// (CSV injection).
+/// A list exported as CSV, written straight to the response as rows are read (never held whole in memory): semicolons and a
+/// UTF-8 BOM, so Excel in pt-BR opens it directly; dates as yyyy-MM-dd and numbers with a dot, so the file reads the same in every
+/// language. A text cell that starts like a spreadsheet formula (=, +, -, @, tab, carriage return) is prefixed with an apostrophe
+/// (CSV injection). docs/ux/list-parity.md.
 /// </summary>
 public static class ListCsv
 {
-    /// <summary>An export holds at most this many rows; the list's filters narrow a larger one.</summary>
+    /// <summary>
+    /// A list export holds at most this many rows. A larger one is refused (<see cref="ListExport.TooLarge"/>, 422
+    /// <c>export-too-large</c>), never cut short: the User narrows the filters instead.
+    /// </summary>
     public const int MaxRows = 50_000;
 
     public const string ContentType = "text/csv; charset=utf-8";
 
-    public static byte[] Write<TRow>(IEnumerable<TRow> rows, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns)
-    {
-        var csv = new StringBuilder();
-        csv.AppendJoin(';', columns.Select(c => c.Header)).Append("\r\n");
-        foreach (var row in rows)
-        {
-            csv.AppendJoin(';', columns.Select(c => Cell(c.Value(row)))).Append("\r\n");
-        }
+    public const string TooLargeCode = "export-too-large";
 
-        return Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray();
-    }
+    private static readonly byte[] Bom = Encoding.UTF8.GetPreamble();
 
     /// <summary>A file name like "clientes-2026-11-29.csv".</summary>
     public static string FileName(string list, DateOnly today) => $"{list}-{today:yyyy-MM-dd}.csv";
 
-    private static string Cell(object? value)
+    /// <summary>Writes the BOM once, the header and then each row as it arrives, flushing as it goes.</summary>
+    public static async Task WriteAsync<TRow>(
+        Stream stream, IAsyncEnumerable<TRow> rows, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns, CancellationToken ct)
+    {
+        await stream.WriteAsync(Bom, ct);
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 16 * 1024, leaveOpen: true);
+        await writer.WriteAsync(string.Join(';', columns.Select(c => c.Header)) + "\r\n");
+        var count = 0;
+        await foreach (var row in rows.WithCancellation(ct))
+        {
+            await writer.WriteAsync(string.Join(';', columns.Select(c => Cell(c.Value(row)))) + "\r\n");
+            if (++count % 500 == 0)
+            {
+                await writer.FlushAsync(ct);
+            }
+        }
+
+        await writer.FlushAsync(ct);
+    }
+
+    /// <summary>One CSV cell: quoted, quotes doubled, formula-like text neutralised.</summary>
+    public static string Cell(object? value)
     {
         var text = value switch
         {
@@ -48,4 +65,29 @@ public static class ListCsv
 
         return text.Length == 0 ? "" : $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
+
+    /// <summary>Rows already in memory, as the stream <see cref="WriteAsync{TRow}"/> takes.</summary>
+    public static async IAsyncEnumerable<TRow> From<TRow>(IEnumerable<TRow> rows)
+    {
+        foreach (var row in rows)
+        {
+            yield return row;
+        }
+
+        await Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// An export ready to stream: how many rows it holds, and how to write them. <see cref="TooLarge"/> when it holds more than its
+/// limit; the API then answers 422 <c>export-too-large</c> and writes nothing.
+/// </summary>
+public sealed record ListExport(int Rows, int? Limit, Func<Stream, CancellationToken, Task> WriteAsync)
+{
+    public bool TooLarge => Limit is { } limit && Rows > limit;
+
+    /// <summary>An export of the rows a query will stream, limited to <see cref="ListCsv.MaxRows"/>.</summary>
+    public static ListExport Of<TRow>(
+        int rows, Func<IAsyncEnumerable<TRow>> stream, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns, int? limit = ListCsv.MaxRows) =>
+        new(rows, limit, (output, ct) => ListCsv.WriteAsync(output, stream(), columns, ct));
 }
