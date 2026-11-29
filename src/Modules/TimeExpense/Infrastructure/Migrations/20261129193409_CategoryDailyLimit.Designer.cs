@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261129160706_CategoryDailyLimit")]
+    [Migration("20261129193409_CategoryDailyLimit")]
     partial class CategoryDailyLimit
     {
         /// <inheritdoc />
@@ -60,6 +60,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
+
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -387,6 +392,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("narrative");
 
+                    b.Property<string>("NarrativeSearch")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("narrative_search");
+
                     b.Property<string>("Note")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -445,6 +455,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.HasIndex("ProfessionalId", "WorkedOn")
                         .HasDatabaseName("ix_time_entry_professional_id_worked_on");
+
+                    b.HasIndex("WorkedOn", "CreatedAt")
+                        .HasDatabaseName("ix_time_entry_worked_on_created_at");
 
                     b.ToTable("time_entry", null, t =>
                         {
