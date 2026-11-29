@@ -1,11 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Timesheet, expenses and advances. -->
+  <!-- Professionals and Categories (ADR-0033); later timesheet, expenses and advances. -->
   <PropertyGroup>
     <AssemblyName>LegalDesk.Modules.TimeExpense</AssemblyName>
     <RootNamespace>LegalDesk.Modules.TimeExpense</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Migration.Tests" />
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
     <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
+    <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Migration.Contracts/Migration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,179 @@
+import { useState } from "react";
+
+import { useApiClient, type ApiProblem } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
+import { EmptyState, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { listMessages } from "@/components/list/messages";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Field, Input } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
+import { Table, Td, Th } from "@/components/ui/table";
+import { useI18n } from "@/i18n/i18n";
+import { useApi } from "@/useApi";
+
+import { professionalMessages } from "./messages";
+
+type Category = { id: string; code: string; name: string; active: boolean; version: number; professionals: number };
+
+/**
+ * Categories of Professionals (Tenant Admin, docs/specs/professionals.md): a short list edited in place. No delete, only
+ * deactivate (docs/ux/reference-patterns.md): periods that use a Category keep it.
+ */
+export function CategoriesPage() {
+  const api = useApiClient();
+  const { m } = useI18n(professionalMessages);
+  const { m: lm } = useI18n(listMessages);
+  const { m: pm } = useI18n(problemMessages);
+  const [refresh, setRefresh] = useState(0);
+  const list = useApi<Category[]>(`/api/professional-categories?r=${refresh}`);
+  const [editing, setEditing] = useState<{ id?: string; version?: number; code: string; name: string } | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+
+  async function save(category: { id?: string; version?: number; code: string; name: string; active: boolean }) {
+    setBusy(true);
+    setBanner(null);
+    const body = { version: category.version, code: category.code, name: category.name, active: category.active };
+    const result = category.id
+      ? await api.put<Category>(`/api/professional-categories/${category.id}`, body)
+      : await api.post<Category>("/api/professional-categories", body);
+    setBusy(false);
+    if (!result.ok) {
+      setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
+      setBanner({
+        kind: "error",
+        text: result.problems.length ? pm.attention : result.status === 409 ? pm.conflict : result.message,
+      });
+      return;
+    }
+    setErrors({});
+    setEditing(null);
+    setBanner({ kind: "ok", text: m.categorySaved });
+    setRefresh((r) => r + 1);
+  }
+
+  const form = editing && (
+    <form
+      className="flex flex-wrap items-end gap-2 rounded-lg border p-4"
+      noValidate
+      data-tour="category-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const current = list.status === "ok" ? list.data.find((c) => c.id === editing.id) : undefined;
+        void save({ ...editing, active: current?.active ?? true });
+      }}
+    >
+      <Field id="category-code" label={m.code} required error={errors.code} className="w-32">
+        <Input
+          value={editing.code}
+          maxLength={10}
+          autoFocus
+          onChange={(e) => setEditing({ ...editing, code: e.target.value })}
+        />
+      </Field>
+      <Field id="category-name" label={m.categoryName} required error={errors.name} className="min-w-64 flex-1">
+        <Input
+          value={editing.name}
+          maxLength={100}
+          onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+        />
+      </Field>
+      <Button type="submit" disabled={busy}>
+        <Icon name="save" /> {m.save}
+      </Button>
+      <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
+        {m.cancel}
+      </Button>
+    </form>
+  );
+
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="categories-heading">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 id="categories-heading" className="mr-auto text-xl font-semibold">
+          {m.categories}
+        </h1>
+        <Button onClick={() => setEditing({ code: "", name: "" })} data-tour="new-category">
+          <Icon name="add" /> {m.newCategory}
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">{m.categoriesIntro}</p>
+      <p className="text-xs text-muted-foreground">{m.inactiveCategoryHint}</p>
+
+      {banner && (
+        <p
+          role={banner.kind === "error" ? "alert" : "status"}
+          className={banner.kind === "error" ? "text-destructive" : "text-success"}
+        >
+          {banner.text}
+        </p>
+      )}
+      {form}
+
+      {list.status === "error" && <p role="alert">{list.message}</p>}
+      {list.status === "ok" && list.data.length === 0 && !editing ? (
+        <EmptyState
+          icon="category"
+          title={m.categoriesEmptyTitle}
+          body={m.categoriesEmptyBody}
+          action={
+            <Button onClick={() => setEditing({ code: "", name: "" })}>
+              <Icon name="add" /> {m.newCategory}
+            </Button>
+          }
+        />
+      ) : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>{m.code}</Th>
+              <Th>{m.categoryName}</Th>
+              <Th>{m.status}</Th>
+              <Th>{m.activeProfessionals}</Th>
+              <Th>
+                <span className="sr-only">{lm.actions}</span>
+              </Th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.status !== "ok" ? (
+              <SkeletonRows columns={5} />
+            ) : (
+              list.data.map((c) => (
+                <tr key={c.id} className="hover:bg-muted">
+                  <Td className="font-semibold">{c.code}</Td>
+                  <Td>{c.name}</Td>
+                  <Td>
+                    <Badge tone={c.active ? "success" : "neutral"}>{c.active ? m.active : m.inactive}</Badge>
+                  </Td>
+                  <Td className="tabular-nums">{c.professionals}</Td>
+                  <Td className="text-right">
+                    <DropdownMenu>
+                      <RowActionsTrigger />
+                      <DropdownMenuContent>
+                        <DropdownMenuItem
+                          onSelect={() => setEditing({ id: c.id, version: c.version, code: c.code, name: c.name })}
+                        >
+                          <Icon name="edit" size="sm" /> {m.editCategory}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void save({ ...c, active: !c.active })}>
+                          <Icon name={c.active ? "block" : "check_circle"} size="sm" />{" "}
+                          {c.active ? m.deactivateCategory : m.activateCategory}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </Td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </Table>
+      )}
+    </section>
+  );
+}

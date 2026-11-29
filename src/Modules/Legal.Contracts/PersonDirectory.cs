@@ -1,0 +1,41 @@
+namespace LegalDesk.Modules.Legal.Contracts;
+
+/// <summary>
+/// Read access to Persons for the modules whose roles point at them (ADR-0024, ADR-0033), e.g. a Professional in
+/// Time &amp; Expense. Persons are created and edited only through Legal's own API.
+/// </summary>
+public interface IPersonDirectory
+{
+    /// <summary>The Persons with these ids (merged ones included, with <see cref="PersonSummary.MergedIntoId"/>).</summary>
+    Task<IReadOnlyDictionary<Guid, PersonSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Persons that are not merged whose name contains <paramref name="text"/> (ignoring case) or whose CPF/CNPJ starts with
+    /// its digits, ordered by name.
+    /// </summary>
+    Task<IReadOnlyList<PersonSummary>> SearchAsync(string text, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Pre-load: the Persons migrated from these legacy rows (e.g. source <c>ldesk.cad_pessoa</c>), by legacy ID. A Person
+    /// the Tenant merged resolves to the one it was merged into (ADR-0028).
+    /// </summary>
+    Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
+}
+
+/// <summary>A Person as other modules see it. <paramref name="Kind"/> is Individual, Company or Foreign.</summary>
+public sealed record PersonSummary(Guid Id, string Kind, string Name, string? TaxId, string? Email, Guid? MergedIntoId);
+
+/// <summary>Names shared with other modules.</summary>
+public static class PersonKinds
+{
+    public const string Individual = "Individual";
+    public const string Company = "Company";
+    public const string Foreign = "Foreign";
+}
+
+/// <summary>Legacy sources of Legal's migrated rows (ADR-0016), for other modules' Pre-load steps.</summary>
+public static class LegalLegacySources
+{
+    /// <summary>Persons migrated from LegalDesk 12 <c>CAD_PESSOA</c>.</summary>
+    public const string Person = "ldesk.cad_pessoa";
+}

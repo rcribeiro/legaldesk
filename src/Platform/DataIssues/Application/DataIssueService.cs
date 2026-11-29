@@ -17,7 +17,8 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     {
         var now = clock.GetUtcNow();
         var scope = recordIds.ToHashSet();
-        var existing = (await db.Issues.Where(i => i.Entity == entity && i.Origin == MigrationOrigin).ToListAsync(ct))
+        // Matched whatever raised them (one issue per record and code), but only the Pre-load's own are resolved when gone.
+        var existing = (await db.Issues.Where(i => i.Entity == entity).ToListAsync(ct))
             .Where(i => scope.Contains(i.RecordId))
             .ToDictionary(i => (i.RecordId, i.Code));
 
@@ -42,7 +43,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
             }
         }
 
-        foreach (var gone in existing.Values)
+        foreach (var gone in existing.Values.Where(i => i.Origin == MigrationOrigin))
         {
             gone.Resolve(MigrationOrigin, "Fixed in the legacy system.", now);
         }

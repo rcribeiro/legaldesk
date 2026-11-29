@@ -78,6 +78,37 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client": "Pagador substituído pelo cliente",
     "payor-fallback-to-client.help":
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira e salve.",
+    professional: "Profissional",
+    "shared-person": "Pessoa com mais de um profissional",
+    "shared-person.help":
+      "Outro profissional é a mesma pessoa. Inative o cadastro que não é mais usado, ou aceite a pendência se os dois devem continuar.",
+    "person-not-individual": "Pessoa não é física",
+    "person-not-individual.help":
+      "O profissional está ligado a uma pessoa jurídica ou estrangeira. Corrija o tipo de pessoa e salve o profissional.",
+    "history-gap": "Meses sem histórico",
+    "history-gap.help":
+      "O histórico mensal do sistema anterior não tinha esses meses; o período anterior foi estendido sobre eles. Confira o histórico e salve.",
+    "history-overlap": "Histórico sobreposto",
+    "history-overlap.help":
+      "Dois registros do histórico do sistema anterior cobriam os mesmos meses; valeu o que começa depois. Confira o histórico e salve.",
+    "history-current-mismatch": "Histórico diferente do cadastro",
+    "history-current-mismatch.help":
+      "O cadastro atual do sistema anterior diferia do último mês do histórico; os valores atuais começam um novo período. Confira e salve.",
+    "history-category-missing": "Histórico sem categoria",
+    "history-category-missing.help":
+      "Um mês do histórico do sistema anterior não tinha categoria; foi usada a categoria atual. Confira e salve.",
+    "history-invalid-month": "Mês do histórico ilegível",
+    "history-invalid-month.help":
+      "Um registro do histórico tinha um mês inválido e não foi trazido (ele continua no arquivo do sistema anterior). Confira e salve.",
+    "invalid-daily-hours": "Horas por dia fora do limite",
+    "invalid-daily-hours.help":
+      "As horas por dia estavam fora de 0 a 24 e foram ajustadas ao limite. Informe o valor certo e salve.",
+    "end-date-before-start-date": "Saída anterior à entrada",
+    "end-date-before-start-date.help":
+      "A data de saída era anterior à de entrada; foi usada a data de entrada. Para corrigir, reative e inative com a data certa.",
+    "virtual-professional": "Profissional virtual",
+    "virtual-professional.help":
+      "Cadastro técnico usado pelo rateio gerencial do sistema anterior. Inative-o se não for uma pessoa que lança horas.",
     "payor-address": "Endereço de cobrança não encontrado",
     "payor-address.help":
       "O endereço de cobrança do pagador não foi encontrado; foi usado o endereço principal. Confira e salve.",
@@ -157,6 +188,36 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client": "Payor replaced by the client",
     "payor-fallback-to-client.help":
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check it and save.",
+    professional: "Timekeeper",
+    "shared-person": "Person with more than one timekeeper",
+    "shared-person.help":
+      "Another timekeeper is the same person. Deactivate the record that's no longer used, or accept the issue if both should stay.",
+    "person-not-individual": "Person isn't an individual",
+    "person-not-individual.help":
+      "The timekeeper is linked to a company or foreign entity. Correct the person's type and save the timekeeper.",
+    "history-gap": "Months missing from history",
+    "history-gap.help":
+      "The legacy monthly history had no rows for these months, so the earlier period was extended over them. Check the history and save.",
+    "history-overlap": "Overlapping history",
+    "history-overlap.help":
+      "Two legacy history rows covered the same months; the one starting later was kept. Check the history and save.",
+    "history-current-mismatch": "History differs from the record",
+    "history-current-mismatch.help":
+      "The legacy record differed from its latest history month, so the current values start a new period. Check and save.",
+    "history-category-missing": "History without classification",
+    "history-category-missing.help":
+      "A legacy history month had no classification; the current one was used. Check and save.",
+    "history-invalid-month": "Unreadable history month",
+    "history-invalid-month.help":
+      "A history row had an invalid month and wasn't brought over (it stays in the legacy archive). Check and save.",
+    "invalid-daily-hours": "Hours per day out of range",
+    "invalid-daily-hours.help": "Hours per day were outside 0 to 24 and were capped. Enter the right value and save.",
+    "end-date-before-start-date": "End date before start date",
+    "end-date-before-start-date.help":
+      "The end date was before the start date, so the start date was used. To fix it, reactivate and deactivate with the right date.",
+    "virtual-professional": "Placeholder timekeeper",
+    "virtual-professional.help":
+      "A technical record the legacy system used for managerial allocation. Deactivate it if it isn't a person who records time.",
     "payor-address": "Billing address not found",
     "payor-address.help": "The payor's billing address wasn't found, so its main address was used. Check it and save.",
   },
@@ -234,6 +295,37 @@ export const dataIssueMessages = defineMessages({
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
     "payor-fallback-to-client.help":
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revíselo y guarde.",
+    professional: "Profesional",
+    "shared-person": "Persona con más de un profesional",
+    "shared-person.help":
+      "Otro profesional es la misma persona. Inactive el registro que ya no se usa, o acepte el pendiente si ambos deben seguir.",
+    "person-not-individual": "La persona no es física",
+    "person-not-individual.help":
+      "El profesional está vinculado a una persona jurídica o extranjera. Corrija el tipo de persona y guarde el profesional.",
+    "history-gap": "Meses sin historial",
+    "history-gap.help":
+      "El historial mensual del sistema anterior no tenía esos meses; se extendió el período anterior. Revise el historial y guarde.",
+    "history-overlap": "Historial superpuesto",
+    "history-overlap.help":
+      "Dos registros del historial del sistema anterior cubrían los mismos meses; se mantuvo el que empieza después. Revise y guarde.",
+    "history-current-mismatch": "Historial distinto del registro",
+    "history-current-mismatch.help":
+      "El registro actual del sistema anterior difería del último mes del historial; los valores actuales inician un nuevo período. Revise y guarde.",
+    "history-category-missing": "Historial sin categoría",
+    "history-category-missing.help":
+      "Un mes del historial del sistema anterior no tenía categoría; se usó la categoría actual. Revise y guarde.",
+    "history-invalid-month": "Mes del historial ilegible",
+    "history-invalid-month.help":
+      "Un registro del historial tenía un mes no válido y no se trajo (sigue en el archivo del sistema anterior). Revise y guarde.",
+    "invalid-daily-hours": "Horas diarias fuera de rango",
+    "invalid-daily-hours.help":
+      "Las horas diarias estaban fuera de 0 a 24 y se ajustaron al límite. Ingrese el valor correcto y guarde.",
+    "end-date-before-start-date": "Egreso anterior al ingreso",
+    "end-date-before-start-date.help":
+      "La fecha de egreso era anterior a la de ingreso; se usó la de ingreso. Para corregirla, reactive e inactive con la fecha correcta.",
+    "virtual-professional": "Profesional virtual",
+    "virtual-professional.help":
+      "Registro técnico que el sistema anterior usaba para la distribución gerencial. Inactívelo si no es una persona que registra horas.",
     "payor-address": "Dirección de cobro no encontrada",
     "payor-address.help":
       "No se encontró la dirección de cobro del pagador; se usó su dirección principal. Revísela y guarde.",

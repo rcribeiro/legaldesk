@@ -1,5 +1,8 @@
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace LegalDesk.Modules.TimeExpense.Infrastructure;
 
@@ -9,6 +12,70 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure;
 /// </summary>
 public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
 {
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Professional> Professionals => Set<Professional>();
+    public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        var category = modelBuilder.Entity<Category>();
+        category.ToTable(this.PortableTable("category"));
+        category.Property(c => c.Id).ValueGeneratedNever();
+        category.Property(c => c.Code).HasMaxLength(Category.CodeMaxLength);
+        category.HasIndex(c => c.Code).IsUnique();
+        category.Property(c => c.Name).HasMaxLength(Category.NameMaxLength);
+        category.Property(c => c.CreatedBy).HasMaxLength(200);
+        category.Property(c => c.UpdatedBy).HasMaxLength(200);
+        category.Property(c => c.LegacySource).HasMaxLength(60);
+        category.Property(c => c.LegacyId).HasMaxLength(100);
+        category.HasIndex(c => new { c.LegacySource, c.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        category.Property(c => c.Version).IsConcurrencyToken();
+
+        var professional = modelBuilder.Entity<Professional>();
+        professional.ToTable(this.PortableTable("professional"), t => t.HasAllowedValues<ProfessionalStatus>(this, "status"));
+        professional.Property(p => p.Id).ValueGeneratedNever();
+        // person_id references Legal's person: a cross-module foreign key written as SQL in the migration (ADR-0031).
+        professional.HasIndex(p => p.PersonId); // not unique: migrated or merged duplicates stay, each with a Data Issue (ADR-0033)
+        professional.Property(p => p.Initials).HasMaxLength(Professional.InitialsMaxLength);
+        professional.HasIndex(p => p.Initials).IsUnique();
+        professional.Property(p => p.DisplayName).HasMaxLength(Professional.DisplayNameMaxLength);
+        professional.Property(p => p.BarNumber).HasMaxLength(Professional.BarNumberMaxLength);
+        professional.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+        professional.Property(p => p.Login).HasMaxLength(Professional.LoginMaxLength);
+        professional.HasIndex(p => p.Login).IsUnique(); // unique when present; NULLs never collide on PostgreSQL or Oracle
+        professional.Property(p => p.Notes).HasMaxLength(10_000);
+        professional.Property(p => p.CreatedBy).HasMaxLength(200);
+        professional.Property(p => p.UpdatedBy).HasMaxLength(200);
+        professional.Property(p => p.LegacySource).HasMaxLength(60);
+        professional.Property(p => p.LegacyId).HasMaxLength(100);
+        professional.HasIndex(p => new { p.LegacySource, p.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        professional.Property(p => p.Version).IsConcurrencyToken();
+        professional.JsonColumn(p => p.CustomFields, this, "custom_fields").HasConversion(
+            v => v.ToJsonString(null),
+            s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
+            new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
+        professional.OwnsMany(p => p.Periods, period =>
+        {
+            period.ToTable(this.PortableTable("professional_period"), t => t.HasRange(this, "daily_hours", 0m, 24m));
+            period.WithOwner().HasForeignKey("ProfessionalId");
+            period.HasKey(p => p.Id);
+            period.Property(p => p.Id).ValueGeneratedNever();
+            period.Property(p => p.DailyHours).HasPrecision(4, 2);
+            period.HasOne<Category>().WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            period.HasIndex("ProfessionalId", nameof(ProfessionalPeriod.StartsOn)).IsUnique(); // one period per month start
+            period.Ignore(p => p.Values);
+        });
+        professional.Navigation(p => p.Periods).HasField("_periods");
+
+        var change = modelBuilder.Entity<StatusChange>();
+        change.ToTable(this.PortableTable("professional_status_change"), t => t.HasAllowedValues<StatusChangeKind>(this, "kind"));
+        change.Property(c => c.Id).ValueGeneratedNever();
+        change.HasOne<Professional>().WithMany().HasForeignKey(c => c.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        change.HasIndex(c => new { c.ProfessionalId, c.ChangedAt });
+        change.Property(c => c.Kind).HasConversion<string>().HasMaxLength(40);
+        change.Property(c => c.Reason).HasMaxLength(2000);
+        change.Property(c => c.ChangedBy).HasMaxLength(200);
+    }
 }
 
 /// <summary>The same model on Oracle; it exists so EF keeps the Oracle migrations apart (Infrastructure/Migrations/Oracle).</summary>

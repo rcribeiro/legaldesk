@@ -233,3 +233,71 @@ CREATE TABLE ldesk.cad_clientepart (id_clientepart VARCHAR2(50) NOT NULL PRIMARY
 INSERT INTO ldesk.cad_clientepart VALUES ('cp-1', 'c-acme-01', 'prof-1', 60);
 INSERT INTO ldesk.cad_clientepart VALUES ('cp-2', 'c-acme-01', 'prof-2', 40);
 COMMIT;
+
+-- Professionals (Time & Expense, docs/specs/migration-professionals.md). Table shapes copied from "Instalação LegalDesk 01 -
+-- Estrutura Dados.sql" (CAD_CATEGORIA, CAD_PROFISSIONAL, CAD_RESUMOHISTORICO), without tablespaces. Invented names; valid CPFs.
+CREATE TABLE ldesk.cad_categoria (
+  id_categoria VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL, sigla VARCHAR2(10) NOT NULL,
+  meta_padrao NUMBER, tecnico VARCHAR2(1) DEFAULT 'S' NOT NULL, ativo VARCHAR2(1) NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50), limite_horas NUMBER, periodo_concessivo NUMBER, dias_permitidos NUMBER, meta_horas NUMBER,
+  CONSTRAINT cad_categoria_sigla_uk UNIQUE (sigla, id_licenca));
+CREATE TABLE ldesk.cad_profissional (
+  id_profissional VARCHAR2(50) NOT NULL PRIMARY KEY, id_pessoa VARCHAR2(50) NOT NULL, id_licenca INTEGER DEFAULT 1 NOT NULL,
+  sigla VARCHAR2(10) NOT NULL, id_escritorio VARCHAR2(50), id_grupojuridico VARCHAR2(50), id_categoria VARCHAR2(50) NOT NULL,
+  socio VARCHAR2(1) DEFAULT 'N' NOT NULL, revisor VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  data_entrada TIMESTAMP WITH TIME ZONE NOT NULL, data_saida TIMESTAMP WITH TIME ZONE, horas_dia NUMBER DEFAULT 8 NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50) NOT NULL, recebe_rateio_desp VARCHAR2(1) DEFAULT 'S' NOT NULL, perc_remuneracao_variavel NUMBER, codigo_associado VARCHAR2(50),
+  tecnico VARCHAR2(1) DEFAULT 'S' NOT NULL, cor VARCHAR2(30), apelido VARCHAR2(50),
+  inicio_periodo_concessivo TIMESTAMP WITH TIME ZONE, fim_periodo_concessivo TIMESTAMP WITH TIME ZONE, periodo_vencimento NUMBER(3,0),
+  parcelas_restantes NUMBER, dias_saldo NUMBER, oab VARCHAR2(20), ferias_vencidas VARCHAR2(2) DEFAULT 'N' NOT NULL, ferias_acumuladas VARCHAR2(1) DEFAULT 'N',
+  virtual VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  CONSTRAINT cad_prof_sigla_uk UNIQUE (sigla, id_licenca));
+CREATE TABLE ldesk.cad_resumohistorico (
+  id_resumohistorico VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL,
+  ano_mes_inicial VARCHAR2(7) NOT NULL, ano_mes_final VARCHAR2(7) NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
+  valor_hora NUMBER(15,7) DEFAULT 0 NOT NULL, horas_dia NUMBER DEFAULT 0 NOT NULL, data_entrada DATE, data_saida DATE,
+  id_escritorio VARCHAR2(50), id_grupojuridico VARCHAR2(50), id_categoria VARCHAR2(50), recebe_rateio_desp VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50), tecnico VARCHAR2(1) DEFAULT 'S' NOT NULL, virtual VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  CONSTRAINT cad_resumohistorico_uk UNIQUE (ano_mes_inicial, ano_mes_final, id_profissional));
+
+INSERT INTO ldesk.cad_categoria (id_categoria, nome, sigla, ativo, codigo, limite_horas, meta_horas) VALUES ('cat-soc', 'Sócio', 'SOC', 'S', 'SOC', NULL, 120);
+INSERT INTO ldesk.cad_categoria (id_categoria, nome, sigla, ativo, codigo, limite_horas, meta_horas) VALUES ('cat-adv', 'Advogado', 'ADV', 'S', 'ADV', NULL, 140);
+INSERT INTO ldesk.cad_categoria (id_categoria, nome, sigla, ativo, codigo, limite_horas, meta_horas) VALUES ('cat-est', 'Estagiário', 'EST', 'N', 'EST', 6, 100);
+
+-- Persons behind Professionals (Legal's step migrates them too); Maria is already a Client's Person.
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo, email)
+  VALUES ('p-prof-ana', 'Ana Fictícia Advogada', 'F', '11144477735', 'P10', 'ana@exemplo.invalid');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-prof-bruno', 'Bruno Fictício Associado', 'F', '39053344705', 'P11');
+INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, cnpjcpf, codigo)
+  VALUES ('p-prof-virtual', 'Alocação Gerencial Fictícia', 'F', '24681357928', 'P12');
+
+-- prof-1: a partner promoted in 2020 (two periods). prof-2: an associate whose history has a gap and whose current hours
+-- differ from the latest row (the rows of 2023 and 2025 differ only by office, so they become one period). prof-3: Maria,
+-- inactive, without history. prof-4: a managerial placeholder (VIRTUAL). prof-5: an earlier record of Ana, inactive (two
+-- Professionals for one Person).
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, apelido, oab, id_categoria, socio, revisor, data_entrada, horas_dia, codigo)
+  VALUES ('prof-1', 'p-prof-ana', 'AFA', 'Ana', 'SP100001', 'cat-soc', 'S', 'S', TIMESTAMP '2015-02-02 00:00:00 -03:00', 8, 'AFA');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, horas_dia, codigo)
+  VALUES ('prof-2', 'p-prof-bruno', 'BFA', 'cat-adv', 'N', 'N', TIMESTAMP '2021-05-10 00:00:00 -03:00', 7.5, 'BFA');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, data_saida, horas_dia, codigo)
+  VALUES ('prof-3', 'p-maria', 'MFS', 'cat-adv', 'N', 'N', TIMESTAMP '2019-01-07 00:00:00 -02:00', TIMESTAMP '2023-06-30 00:00:00 -03:00', 8, 'MFS');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, horas_dia, codigo, virtual)
+  VALUES ('prof-4', 'p-prof-virtual', 'VIRT', 'cat-adv', 'N', 'N', TIMESTAMP '2020-01-01 00:00:00 -03:00', 0, 'VIRT', 'S');
+INSERT INTO ldesk.cad_profissional (id_profissional, id_pessoa, sigla, id_categoria, socio, revisor, data_entrada, data_saida, horas_dia, codigo)
+  VALUES ('prof-5', 'p-prof-ana', 'AFA2', 'cat-est', 'N', 'N', TIMESTAMP '2010-03-01 00:00:00 -03:00', TIMESTAMP '2014-12-31 00:00:00 -02:00', 6, 'AFA2');
+
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
+  VALUES ('rh-1a', '2015-02', '2019-12', 'prof-1', 8, 'cat-adv');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
+  VALUES ('rh-1b', '2020-01', '9999-12', 'prof-1', 8, 'cat-soc');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria)
+  VALUES ('rh-2a', '2021-05', '2022-06', 'prof-2', 6, 'cat-est');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria, id_escritorio)
+  VALUES ('rh-2b', '2022-09', '2024-12', 'prof-2', 8, 'cat-adv', 'esc-sp');
+INSERT INTO ldesk.cad_resumohistorico (id_resumohistorico, ano_mes_inicial, ano_mes_final, id_profissional, horas_dia, id_categoria, id_escritorio)
+  VALUES ('rh-2c', '2025-01', '9999-12', 'prof-2', 8, 'cat-adv', 'esc-rj');
+COMMIT;

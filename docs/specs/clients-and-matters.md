@@ -1,6 +1,6 @@
 # Spec: Clients and Matters (golden module, slice 1)
 
-The model is decided in ADR-0024 and the wording in `docs/terminology.md`; the legacy reference is `docs/legacy/client-matter-mapping.md`. This slice covers Person, Client, Matter and Payors. Professionals and billing settings come in later slices (ADR-0024, "Next slices").
+The model is decided in ADR-0024 and the wording in `docs/terminology.md`; the legacy reference is `docs/legacy/client-matter-mapping.md`. This slice covers Person, Client, Matter and Payors. Billing settings come in a later slice (ADR-0024, "Next slices"); Professionals are in `docs/specs/professionals.md` (ADR-0033).
 
 Field names are the API and Condition names (`matter.title`). Every Custom Field a Tenant adds lives under `custom` (`matter.custom.courtRegion`).
 

@@ -90,7 +90,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
-        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().ToListAsync(ct);
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional").ToListAsync(ct);
         Assert.Equal(
             ["client:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
@@ -130,7 +130,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
     private static void AssertReport(PreloadReport report, bool created)
     {
         Assert.False(report.Ready); // the temporary codes block the Cutover
-        foreach (var (entity, rows) in new[] { ("person", 9L), ("client", 7L), ("matter", 11L) })
+        foreach (var (entity, rows) in new[] { ("person", 12L), ("client", 7L), ("matter", 11L) }) // Persons of Clients, Payors and Professionals
         {
             var r = report.For(entity);
             Assert.Equal(created ? (rows, 0L) : (0L, rows), (r.Created, r.Updated));

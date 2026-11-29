@@ -9,7 +9,7 @@ ADR-0016 requires a mapping spec for every migrated entity. This one feeds the P
 ## General rules
 
 - **Legacy keys:** every new row keeps `legacy_source` (e.g. `ldesk.cad_cliente`) and `legacy_id` (the legacy primary key), so the Pre-load can run again and update rows instead of duplicating them (ADR-0016).
-- **Ownership:** only Persons used by a migrated Client or Payor are migrated in this slice. Contacts, professionals and parties come with their own slices.
+- **Ownership:** only Persons used by a migrated Client, Payor or Professional (`CAD_PROFISSIONAL.ID_PESSOA`) are migrated by this step. The Professional itself is mapped by Time & Expense (`docs/specs/migration-professionals.md`). Contacts and parties come with their own slices.
 - **Dates:** legacy `TIMESTAMP WITH TIME ZONE` values become dates in America/Sao_Paulo.
 - **Readiness Scan:** a record that breaks a rule of the new model is not migrated. It goes into the Readiness Scan with a problem code. It is either fixed in the source system before Cutover (a cleansing rule), or becomes an Intentional Divergence written below.
 - **Reports and logs carry no personal data:** only counts, problem codes and legacy keys (ADR-0025).

@@ -1,12 +1,19 @@
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Api;
+using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Preload;
+using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Modules.TimeExpense;
 
-/// <summary>Registers the TimeExpense module with a host. Timesheet, expenses and advances.</summary>
+/// <summary>Registers the TimeExpense module with a host: Professionals and Categories (ADR-0033); later timesheet, expenses and advances.</summary>
 public static class TimeExpenseModule
 {
     /// <summary>Module name, used for its migrations history table in each Tenant schema.</summary>
@@ -15,12 +22,20 @@ public static class TimeExpenseModule
     public static IServiceCollection AddTimeExpenseModule(this IServiceCollection services)
     {
         services.AddTenantDbContext<TimeExpenseDbContext, OracleTimeExpenseDbContext>(Name);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<TimeExpenseClock>();
+        services.AddSingleton<IConfigurableEntity, ProfessionalEntity>();
+        services.AddScoped<ProfessionalService>();
+        services.AddScoped<CategoryService>();
+        services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
+        services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
+        services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapTimeExpenseEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGroup("/api/time-expense").RequireAuthorization();
+        ProfessionalEndpoints.Map(endpoints);
         return endpoints;
     }
 }

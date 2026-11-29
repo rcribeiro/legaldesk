@@ -16,7 +16,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 ### Shell and navigation
 | Conta Azul | Source | We do |
 |---|---|---|
-| Left sidebar grouped by business area, with starred favourites | HC/7659658873613 (screenshot), HC/21512814617357 | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; later Faturamento, Financeiro…). Favourites: P2 |
+| Left sidebar grouped by business area, with starred favourites | HC/7659658873613 (screenshot), HC/21512814617357 | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; Tempo: Profissionais; Administração: Categorias, Pendências; later Faturamento, Financeiro…). Favourites: P2 |
 | Global **"+ Novo ▾"** in the top bar listing everything creatable, with shortcuts (Alt+L new client) | HC/45443744932109, HC/115007916448 | **"+ Novo" menu** in the top bar (Cliente, Caso). Shortcuts: P2 |
 | "Ajuda" link in the top bar | HC/7659658873613 (screenshot) | Help comes from our Feature Guides and Guided Tours (ADR-0013); a top-bar entry arrives with the tour runner |
 

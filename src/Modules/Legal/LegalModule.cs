@@ -1,5 +1,6 @@
 using LegalDesk.Modules.Legal.Api;
 using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Modules.Legal.Preload;
@@ -30,6 +31,8 @@ public static class LegalModule
         services.AddScoped<ClientService>();
         services.AddScoped<MatterService>();
         services.AddScoped<PersonMergeService>();
+        services.AddScoped<PersonService>();
+        services.AddScoped<IPersonDirectory, PersonDirectory>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
         services.AddScoped<IDataIssueRecords, LegalDataIssueRecords>();
 
@@ -54,6 +57,7 @@ public static class LegalModule
     {
         ClientEndpoints.Map(endpoints);
         MatterEndpoints.Map(endpoints);
+        PersonEndpoints.Map(endpoints);
         return endpoints;
     }
 }
