@@ -27,3 +27,6 @@ web/playwright/.cache/
 # Migration: legacy connection and reports stay on this machine (ADR-0025)
 .env.legacy
 migration-reports/
+
+# Analytics: source documents kept outside Git; summary in docs/legacy/analytics-allocation-summary.md
+docs/analytics/
