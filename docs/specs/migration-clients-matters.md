@@ -78,13 +78,13 @@ The Readiness Scan and the Pre-load sort every finding into one of three kinds:
 
 | Kind | Meaning | Codes |
 |---|---|---|
-| **Problem** | The row is not migrated and **blocks the Cutover**: fix it in the legacy system | `temporary-code` (Client or Matter never synced), `missing-open-date`, `missing-close-date` (Matter), `client-not-migrated`, `unsupported-column-type` and `archive-count-mismatch` (Legacy Archive) |
-| **Issue** | The row is migrated and gets a **Data Issue** (Pendência de cadastro) the firm resolves before or after the Cutover. The Data Issue holds the legacy value | Person: `invalid-tax-id`, `missing-tax-id`, `missing-name`, `truncated-<field>`, `invalid-email`, `unknown-country`, `unknown-municipality` (a Brazilian address that matched no IBGE Municipality keeps its city and state text), `address-without-street`, `main-address-not-found`, `possible-duplicate`. Client: `close-date-inferred`. Matter: `duplicate-title`, `invalid-parent`, `payor-fallback-to-client`, `payor-contact-address-of-other-person`, `payor-address-not-found` |
+| **Problem** | The row is not migrated and **blocks the Cutover**: fix it in the legacy system | `temporary-code` (Client or Matter never synced), `client-not-migrated` (its Client is on a temporary code), `unsupported-column-type` and `archive-count-mismatch` (Legacy Archive) |
+| **Issue** | The row is migrated and gets a **Data Issue** (Pendência de cadastro) the firm resolves before or after the Cutover. The Data Issue holds the legacy value | Person: `invalid-tax-id`, `missing-tax-id`, `missing-name`, `truncated-<field>`, `invalid-email`, `unknown-country`, `unknown-municipality` (a Brazilian address that matched no IBGE Municipality keeps its city and state text), `address-without-street`, `main-address-not-found`, `possible-duplicate`. Client: `close-date-inferred`, `open-date-inferred`. Matter: `close-date-inferred` (closed without a date: the date of its last change, `DATA_ALTERACAO`, never before the open date), `open-date-inferred`, `duplicate-title`, `invalid-parent`, `payor-fallback-to-client`, `payor-contact-address-of-other-person`, `payor-address-not-found` |
 | **Warning** | An approved difference from the legacy behaviour (Intentional Divergence), listed in the Migration Report | `branch-code`, `tariffed-block-dropped`, `table-not-in-this-database` (Legacy Archive, ADR-0030) |
 
 **How a Data Issue is resolved:**
 - **Saving the record validly in LegalDesk** resolves its field issues. For a Person, that means editing its Client; for a Matter, editing the Matter.
-- **Closing or reopening a Client** resolves `close-date-inferred`.
+- **Closing or reopening a Client or a Matter** resolves its `close-date-inferred`; saving it resolves `open-date-inferred`.
 - **`possible-duplicate`** is resolved when only one Person keeps the tax ID, by merging or by correcting it.
 - **`unknown-municipality`** is resolved when every Brazilian address of the Person has a Municipality; saving other fields leaves it open.
 - **A Tenant Admin** can also accept an issue as it is, with a reason.

@@ -24,6 +24,7 @@ internal static class LegalDataIssues
     public const string MainAddressNotFound = "main-address-not-found";
     public const string PossibleDuplicate = "possible-duplicate";
     public const string CloseDateInferred = "close-date-inferred";
+    public const string OpenDateInferred = "open-date-inferred";
     public const string DuplicateTitle = "duplicate-title";
     public const string InvalidParent = "invalid-parent";
     public const string PayorFallbackToClient = "payor-fallback-to-client";
@@ -63,8 +64,16 @@ internal static class LegalDataIssues
     }
 
     /// <summary>Saving a Matter validly settles its title, parent and Payor issues (the User has seen and confirmed them).</summary>
-    public static Task ResolveAfterMatterSaveAsync(IDataIssues issues, Guid matterId, string user, CancellationToken ct) =>
-        issues.ResolveAsync(Matter, matterId, null, user, ct);
+    /// <remarks>An inferred close date is settled by closing or reopening, not by saving (see <see cref="ResolveAfterStatusChangeAsync"/>).</remarks>
+    public static async Task ResolveAfterMatterSaveAsync(IDataIssues issues, Guid matterId, string user, CancellationToken ct)
+    {
+        var open = (await issues.ForRecordAsync(Matter, matterId, ct)).Where(i => i.Status == DataIssueStatus.Open).Select(i => i.Code);
+        await issues.ResolveAsync(Matter, matterId, open.Where(c => c != CloseDateInferred).ToList(), user, ct);
+    }
+
+    /// <summary>Closing or reopening sets the status explicitly, so an inferred close date no longer stands.</summary>
+    public static Task ResolveAfterStatusChangeAsync(IDataIssues issues, string entity, Guid recordId, string user, CancellationToken ct) =>
+        issues.ResolveAsync(entity, recordId, [CloseDateInferred], user, ct);
 }
 
 /// <summary>Labels and screen links of Legal records in the Data Issues list (glossary: Data Issue).</summary>

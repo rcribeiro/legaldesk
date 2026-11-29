@@ -95,13 +95,16 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional").ToListAsync(ct);
         Assert.Equal(
-            ["client:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
+            ["client:close-date-inferred", "matter:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
             issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
         Assert.Equal("11222333000199", issues.Single(i => i.Code == "invalid-tax-id").LegacyValue);
         Assert.Equal("Vila Fictícia do Norte, MG", issues.Single(i => i.Code == "unknown-municipality" && i.RecordId == holding.Id).LegacyValue);
         Assert.Equal(invalid.Id, issues.Single(i => i.Code == "invalid-tax-id").RecordId);
+        // Closed without a close date: migrated, closed on its last change (DATA_ALTERACAO), flagged (ADR-0028).
+        Assert.Equal((OpenStatus.Closed, new DateOnly(2024, 5, 20)), (matters["m-13"].Status, matters["m-13"].ClosedOn!.Value));
+        Assert.Equal("2024-05-20", issues.Single(i => i.Entity == "matter" && i.Code == "close-date-inferred").LegacyValue);
         Assert.Equal(1, (await db.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-invalido", ct)).OpenDataIssues); // for "Com pendências"
         Assert.Equal(1, (await db.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-dormant", ct)).OpenDataIssues);
 
@@ -126,14 +129,14 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         }
 
         // History is written once, not on every run; counters continue after the legacy numbers.
-        Assert.Equal((0, 3), (await db.ClientStatusChanges.CountAsync(ct), await db.MatterStatusChanges.CountAsync(ct)));
+        Assert.Equal((0, 4), (await db.ClientStatusChanges.CountAsync(ct), await db.MatterStatusChanges.CountAsync(ct)));
         Assert.Equal(106, await db.NextAsync("client", ct));
     }
 
     private static void AssertReport(PreloadReport report, bool created)
     {
         Assert.False(report.Ready); // the temporary codes block the Cutover
-        foreach (var (entity, rows) in new[] { ("person", 13L), ("client", 7L), ("matter", 11L) }) // Persons of Clients, Payors and Professionals
+        foreach (var (entity, rows) in new[] { ("person", 13L), ("client", 7L), ("matter", 12L) }) // Persons of Clients, Payors and Professionals
         {
             var r = report.For(entity);
             Assert.Equal(created ? (rows, 0L) : (0L, rows), (r.Created, r.Updated));
@@ -153,7 +156,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
             (totals["municipality:by-ibge-code"], totals["municipality:by-legacy-code"], totals["municipality:by-name"], totals["municipality:unmatched"]));
         Assert.Equal((3L, 1L), (totals["cities:matched"], totals["cities:unmatched"]));
         Assert.Equal(["close-date-inferred:c-dormant"], Findings(report.For("client").Issues));
-        Assert.Equal(["duplicate-title:m-4"], Findings(report.For("matter").Issues));
+        Assert.Equal(["close-date-inferred:m-13", "duplicate-title:m-4"], Findings(report.For("matter").Issues));
         Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02"], Findings(report.For("client").Warnings));
         Assert.Equal(["tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
         Assert.Equal(5, report.For("client").Totals["status:Open"]);
@@ -189,13 +192,13 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
             Assert.Null(periods.Balanced); // rebuilt from the monthly history, not one per legacy row
         }
         Assert.Equal((8L, 0L, 7L, 1L), (reconciliation["client"].Read, reconciliation["client"].Created, reconciliation["client"].Updated, reconciliation["client"].NotMigrated));
-        Assert.Equal((12L, 11L, 1L), (reconciliation["matter"].Read, reconciliation["matter"].Updated, reconciliation["matter"].NotMigrated));
+        Assert.Equal((13L, 12L, 1L), (reconciliation["matter"].Read, reconciliation["matter"].Updated, reconciliation["matter"].NotMigrated));
         Assert.Equal(5, reconciliation["client"].Totals["status:Open"]);
 
         // Per legacy table, every row read is in the archive.
         var tables = latest.LegacyTables.ToDictionary(t => t.Table);
         Assert.All(tables.Values, t => Assert.True(t.Balanced, t.Table));
-        Assert.Equal((12L, 12L), (tables["LDESK.CAD_CASO"].Rows, tables["LDESK.CAD_CASO"].Unchanged));
+        Assert.Equal((13L, 13L), (tables["LDESK.CAD_CASO"].Rows, tables["LDESK.CAD_CASO"].Unchanged));
         Assert.Contains("CODIGO", tables["LDESK.CAD_CLIENTE"].MappedColumns);
         Assert.Contains("ID_PROFISSIONAL_RESP", tables["LDESK.CAD_CLIENTE"].ArchivedOnlyColumns);
 

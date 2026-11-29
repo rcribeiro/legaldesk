@@ -68,7 +68,10 @@ export const dataIssueMessages = defineMessages({
       "Outra pessoa tem o mesmo CPF/CNPJ. Se for a mesma, una os cadastros; se não for, corrija o CPF/CNPJ e salve.",
     "close-date-inferred": "Data de encerramento estimada",
     "close-date-inferred.help":
-      "O sistema anterior não tinha a data de encerramento; foi usada a do último caso encerrado (ou a de abertura). Para corrigir, reabra e encerre com a data certa.",
+      "O sistema anterior não tinha a data de encerramento; ela foi estimada (pelo último caso encerrado ou pela última alteração, nunca antes da abertura). Para corrigir, reabra e encerre com a data certa.",
+    "open-date-inferred": "Data de abertura estimada",
+    "open-date-inferred.help":
+      "O sistema anterior não tinha a data de abertura; ela foi estimada. Informe a data certa e salve.",
     "duplicate-title": "Título repetido",
     "duplicate-title.help":
       "Outro caso do cliente tinha o mesmo título; o número do caso foi acrescentado. Ajuste o título e salve.",
@@ -181,7 +184,10 @@ export const dataIssueMessages = defineMessages({
       "Another person has the same CPF/CNPJ. If it's the same person, merge the records; if not, correct the CPF/CNPJ and save.",
     "close-date-inferred": "Estimated close date",
     "close-date-inferred.help":
-      "The legacy system had no close date, so the last closed matter's date (or the open date) was used. To correct it, reopen and close with the right date.",
+      "The legacy system had no close date, so it was estimated (from the last closed matter or the last change, never before the open date). To correct it, reopen and close with the right date.",
+    "open-date-inferred": "Estimated open date",
+    "open-date-inferred.help":
+      "The legacy system had no open date, so it was estimated. Enter the right date and save.",
     "duplicate-title": "Duplicate title",
     "duplicate-title.help":
       "Another of the client's matters had the same title, so the matter number was added. Adjust the title and save.",
@@ -292,7 +298,10 @@ export const dataIssueMessages = defineMessages({
       "Otra persona tiene el mismo CPF/CNPJ. Si es la misma, unifique los registros; si no, corrija el CPF/CNPJ y guarde.",
     "close-date-inferred": "Fecha de cierre estimada",
     "close-date-inferred.help":
-      "El sistema anterior no tenía fecha de cierre; se usó la del último caso cerrado (o la de apertura). Para corregirla, reabra y cierre con la fecha correcta.",
+      "El sistema anterior no tenía fecha de cierre; se estimó (por el último caso cerrado o la última modificación, nunca antes de la apertura). Para corregirla, reabra y cierre con la fecha correcta.",
+    "open-date-inferred": "Fecha de apertura estimada",
+    "open-date-inferred.help":
+      "El sistema anterior no tenía fecha de apertura; se estimó. Ingrese la fecha correcta y guarde.",
     "duplicate-title": "Título repetido",
     "duplicate-title.help":
       "Otro caso del cliente tenía el mismo título; se agregó el número del caso. Ajuste el título y guarde.",

@@ -176,6 +176,10 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             return Outcome<Matter>.Invalid(e.Code == "reason-required" ? "reason" : "status", e.Code, e.Message);
         }
         await db.SaveChangesAsync(ct);
+        if (action is "close" or "reopen")
+        {
+            await LegalDataIssues.ResolveAfterStatusChangeAsync(dataIssues, LegalDataIssues.Matter, matter.Id, actor.Login, ct);
+        }
         return Outcome<Matter>.Ok(matter);
     }
 

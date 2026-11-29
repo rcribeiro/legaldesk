@@ -159,6 +159,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
             return Outcome<Client>.Conflict();
         }
         await LegalDataIssues.ResolveAfterPersonSaveAsync(dataIssues, db, client.Person, previousTaxId, actor.Login, ct);
+        await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id, [LegalDataIssues.OpenDateInferred], actor.Login, ct); // the open date was saved
         return Outcome<Client>.Ok(client);
     }
 
@@ -213,7 +214,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         }
         await db.SaveChangesAsync(ct);
         // Closing or reopening sets the status explicitly, so an inferred close date no longer stands.
-        await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id, [LegalDataIssues.CloseDateInferred], user, ct);
+        await LegalDataIssues.ResolveAfterStatusChangeAsync(dataIssues, LegalDataIssues.Client, client.Id, user, ct);
         return Outcome<Client>.Ok(client);
     }
 
