@@ -44,6 +44,20 @@ public sealed class ClientApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_CNPJ_lookup_accepts_a_formatted_CNPJ()
+    {
+        var api = await ClientAsync("cli_lookup");
+        var ct = TestContext.Current.CancellationToken;
+
+        // The browser sends the masked value; its "/" arrives as %2F. It must reach the registry, not fail as invalid.
+        var formatted = await api.GetAsync("/api/persons/cnpj/11.222.333%2F0001-81", ct);
+        Assert.NotEqual(HttpStatusCode.UnprocessableEntity, formatted.StatusCode);
+
+        var invalid = await api.GetAsync("/api/persons/cnpj/11.222.333%2F0001-82", ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+    }
+
+    [Fact]
     public async Task A_bad_or_duplicate_CNPJ_is_refused_on_the_CNPJ_field()
     {
         var api = await ClientAsync("cli_cnpj");

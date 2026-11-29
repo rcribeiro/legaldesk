@@ -41,6 +41,9 @@ internal static class ClientEndpoints
         // "Buscar dados" (ADR-0027): company data for a CNPJ, server-side; never blocks the User.
         endpoints.MapGet("/api/persons/cnpj/{cnpj}", async (string cnpj, ICompanyRegistry registry, CancellationToken ct) =>
         {
+            // The route keeps an encoded "/" (%2F) as text, so a formatted CNPJ ("11.222.333/0001-81") is decoded and
+            // stripped of its mask here, whatever the caller sends.
+            cnpj = TaxId.Normalize(Uri.UnescapeDataString(cnpj));
             if (!TaxId.IsValidCnpj(cnpj))
             {
                 return Results.UnprocessableEntity(new { message = "This CNPJ is not valid.", problems = new[] { new FieldProblem("person.taxId", "invalid-cnpj", "This CNPJ is not valid.") } });
