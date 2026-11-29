@@ -117,6 +117,8 @@ When a Time Entry is recorded, the Code Set check uses the arrangement covering 
 - **Lifecycle:** *Open* → *Resolved* when re-processing generates that arrangement's Pre-bill (or finds nothing left to bill), or *Dismissed* by a User with a reason. Re-processing uses the stored parameters of the original run. One Issue per arrangement, run parameters and cause; a recurring cause reopens it instead of duplicating it. This is LegalDesk 12 BackOffice's "problemas de emissão" (`FAT_EMIS_PROBLEMA_BKO`, BO:10621-10672, research §4.8); SISJURI aborts the whole run instead.
 - **Not a Data Issue.** A Data Issue flags a record migrated with imperfect legacy data and blocks nothing; a Billing Issue is raised by Pre-bill generation, blocks one Pre-bill and closes when re-processing succeeds. A Billing Issue may point at a record that also has a Data Issue.
 - Technical failures (a timeout, a lost connection) are not Billing Issues: the run reports them and can be retried.
+
+> **Refined by ADR-0047:** the run is a **Pre-bill Batch** run in the worker with one independent unit per arrangement; a technical failure retries that arrangement's unit and "Reprocessar falhas" re-runs only the failed ones.
 - LegalDesk 12's "confirm the missing rate and bill at zero" is not carried over: the owner chose to block and fix the cause.
 
 ## Considered options
