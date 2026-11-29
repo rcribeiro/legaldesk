@@ -25,7 +25,12 @@ export type LayoutSection = { key: string; label: LocalizedText; fields: LayoutF
 
 export type Layout = { entity: string; key: string; name: LocalizedText; sections: LayoutSection[] };
 
-export type ConfigurationDocument = { customFields: CustomField[]; layouts: Layout[] };
+/** `settings`: Tenant Settings that differ from their defaults, by key (ADR-0035); edit them at /api/configuration/settings. */
+export type ConfigurationDocument = {
+  customFields: CustomField[];
+  layouts: Layout[];
+  settings?: Record<string, unknown> | null;
+};
 
 export type PublishedConfiguration = { version: number; document: ConfigurationDocument };
 

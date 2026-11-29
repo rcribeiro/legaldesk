@@ -153,7 +153,7 @@ internal sealed class ConfigurationService(
         }
 
         var changed = document with { Settings = settings };
-        if (JsonSerializer.Serialize(changed.Settings, ConfigurationDbContext.Json) == JsonSerializer.Serialize(document.Settings ?? new Dictionary<string, JsonElement>(), ConfigurationDbContext.Json))
+        if (Canonical(settings) == Canonical(document.Settings))
         {
             return TenantSettingsChange.Published(number, changed: false);
         }
@@ -192,6 +192,10 @@ internal sealed class ConfigurationService(
 
     public async Task<ConfigurationDocument?> GetVersionAsync(int number, CancellationToken cancellationToken) =>
         (await db.Versions.AsNoTracking().FirstOrDefaultAsync(v => v.Number == number, cancellationToken))?.Document;
+
+    /// <summary>Settings as text in key order, so equal settings compare equal whatever order they were written in.</summary>
+    private static string Canonical(IReadOnlyDictionary<string, JsonElement>? settings) =>
+        string.Join('\n', (settings ?? new Dictionary<string, JsonElement>()).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value.GetRawText()}"));
 
     private IQueryable<ConfigurationVersion> Published() => db.Versions.Where(v => v.Status == ConfigurationStatus.Published);
 
