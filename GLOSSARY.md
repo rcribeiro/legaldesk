@@ -337,8 +337,12 @@ _Avoid_: Late time entry, pending hours, horas pendentes, timesheet atrasado (in
 ## Billing
 
 **Billing Arrangement** (pt-BR: Regra de faturamento; es: Acuerdo de facturación):
-How a group of one **Client**'s **Matters** is billed: its **Fee Type**, Billing Currency, invoice language, billing office, discount, caps, fixed-fee terms, and its **Payors** with their **Invoice Contacts**. Every Matter is in exactly one; most have one of their own. **Pre-bills** are emitted per arrangement (ADR-0045).
+How some of one **Client**'s work is billed: its **Fee Type**, Billing Currency, invoice language, billing office, discounts, caps, fixed-fee terms, invoice presentation, and its **Payors** with their **Invoice Contacts**. Its **Billing Coverage** says which kinds of items of which **Matters** it bills. A Matter may be in several (fees in one, expenses in another); most have one of their own. **Pre-bills** are emitted per arrangement (ADR-0045).
 _Avoid_: Contract, contrato (a contract is also a **Dossier Type**), billing rule (a rule is a **Condition** or a Rate Rule), Billing Agreement, fee arrangement (only its **Fee Type**), billing group, engagement, plano de faturamento, CAD_REGRA_FATURAMENTO, Junção (an allocation grouping for management reports)
+
+**Billing Coverage** (pt-BR: Abrangência; es: Cobertura):
+Which **Billing Arrangement** bills which kind of item (fees, flat-fee services, expenses, success fees) of a **Matter**, from which month and until when. For one Matter, kind and month, at most one arrangement covers it; an item with no coverage is not billed (ADR-0045).
+_Avoid_: Membership (a Matter is covered per kind, not as a whole), vínculo, routing (the effect, not the setting)
 
 **Fee Type** (pt-BR: Tipo de honorário; es: Tipo de honorario):
 A **Tenant**'s named kind of fee, such as hourly, hourly with a cap, fixed by instalments or mixed, each tied to one billing method the platform defines and computes. A **Billing Arrangement** has one (ADR-0045).

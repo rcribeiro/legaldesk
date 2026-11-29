@@ -139,7 +139,7 @@ Research for ADR-0045 and `docs/specs/billing-arrangements.md`. It answers: what
 |---|---|---|---|
 | **Contract** (`CONTRATO`) | Children point at the mother Caso; the mother points at itself | Only Misto Casos (`TPCOBFIXO = TPCOBHORA = 'S'`), same Client, same `EXCEDENTEFIXO`, not already grouped. Joining **wipes the child's fixed conditions** (sets `PARCELAFIXA`/`FINALCASO` N). The mother can't leave; when the last child leaves, the mother is reset | `CasoAgrupContratoFA.pas:54-60, 79-87, 106-141`; CasoDM.dfm:3010-3029, 3073-3080; RTF:3161-3164 |
 | **Mother/child** (`PASTAMAEFILHO`, -1 = none) | "Several Casos under one contract and one charge"; only the mother's conditions are used | Candidates must not be in a contract; optional sub-grouping (`SUBGRUPOMAEFILHO`) | RTF:3094-3113; CasoDM.dfm:1936-1940; `CasoF.pas:320-335` |
-| **Tabelado / Despesa** (`PASTABELADO`, `PASTADESPESA`) | One combined invoice for flat-fee services or for expenses | | RTF:3115-3157 |
+| **Tabelado / Despesa** (`PASTABELADO`, `PASTADESPESA`) | One combined invoice for flat-fee services, or for expenses, of several Casos; the engine routes them through `pastaagrupamento` (OBJ:8605, 8642) | "Não será possível emitir uma única fatura com honorários e despesas juntos": the expenses (or services) of those Casos are billed apart from their fees | RTF:3115-3157 |
 | **Pre-bill grouping** (`AGRUPAR`) | At emission, Casos whose report, languages, currency, partner, fee flags, office, payment, account, payors, multipayer, gross-up, expense separation, **contract** and grouping are equal share one pre-bill | Fixed Casos only with preference `AGRUPACASOSFIXOPREFAT` | ATU:7955-8023 |
 
 **A Caso is in at most one contract** (scalar column). Hourly + fixed on one Caso is the "Misto" fee type, not two contracts.
@@ -160,6 +160,22 @@ Research for ADR-0045 and `docs/specs/billing-arrangements.md`. It answers: what
 - **Instalments** (`SSJR.FAT_CONDVENCIMENTOS`, CasoDM.dfm:989-1021): "Parcelar" generates them from `DATA_VENC` to `DATAREFFIM` every `PERCOBFIXO` months and needs periodicity, currency, base value, both reference dates and the due date (`CasoCondicoesTipoFatFA.pas:171-225`). Open-ended "Parcelas Fixas" create the next one automatically (`CasoCadastroFA.pas:1672-1729`). On invoicing the instalment is marked F and linked (OBJ:11662-11698). **`PESO_CONTRATO` weighs a contract's fixed fee across its Casos** (OBJ:11886-11888).
 - **Caps:** available = `RCR.LIMITE(already invoiced + SALDOINICIALHORA, VALORLIMITEHORA)` (CasoDM.dfm:4821-4828); exhausted Casos are skipped unless `EMIPREFATLIMTOTALEXCEDIDO` (`EmissaoPreFaturaFA.pas:255-257`); the per-invoice cap carries the excess forward (`SSJR.FAT_SALDOLIMITE`, OBJ:8649, 9841, 10801).
 - **Success fees** stay per Caso (`RCR.DETALHECONDEXITO`, `RCR.CONDICAOEXITO`, CasoDM.dfm:2679-2803; only with `EXITO = 'S'`, `CasoCondExitoFA.pas:141, 198`).
+
+### 4.6 Discounts: how SISJURI v11 combines them
+
+Engine `SSJR.FAT_FATURAMENTO`, procedures `pdCalculaValor` and `pdCalculaValorDesconto` (OBJ:12940-13260). Four kinds of discount reach an invoice, and only **fees** are discounted (time plus flat-fee services, `VALORTS + VALORTAB`; never expenses):
+
+| Kind | Where it is set | How it is computed | Evidence |
+|---|---|---|---|
+| **Standard discount** (`DESCPADRAO`, "desconto incondicional") | On **each Caso**, also inside a contract or mother/child group: the engine reads each Caso's own `descpadrao` row by row, while fixed-fee terms and caps come from the group's mother | `descontoincond = descpadrao / 100 × valorh_faturado` (the Caso's billed fee value, after any split of a shared fee) | OBJ:8737-8812 (per-Caso `descpadrao` from `rcr.vw_pastas_prefat_fat d` joined on the Caso), OBJ:12982, 13066 |
+| **Invoice discount** typed at emission (`RCR.FILA_IMPRESSAO.DESCONTOH`, an amount, or `PORCDESCONTOH`, a % of the invoice's fees; screens `EmissaoFaturaDM.dfm:98, 311`, `EmissaoMinutaDM.dfm:258, 306`) | On the invoice being emitted (and on the draft invoice, "minuta") | **Replaces** the Casos' standard discounts on that invoice: it is spread over the Casos in proportion to each one's fee value (`valorh_faturado / total`). If the typed amount equals the pre-bill's own discount (`RCR.PRE_FATURA.DESCONTO`), it is treated as not typed, and the standard discounts apply | OBJ:13192-13216, 13128-13137 |
+| **Cap excess** (`descontoexcedido`) | From the overall cap (`VALORLIMITEHORA`) and the per-invoice cap (`VALORLIMITEFAT`) | The part of the fees above what is left of the cap becomes a discount; a Caso whose fees are entirely above the cap is dropped from the pre-bill. The per-invoice excess is carried forward (`SSJR.FAT_SALDOLIMITE`) | OBJ:9624-9625, 9828, 11848, 13025; RTF:2783-2791 |
+| **Mixed excess discount** (`TIPOCOBEXCE = 'V'` + `LIMHORADESC` as "% Desc.") | Fixed-fee terms of a mixed Caso | A % discount on the hours billed beyond the fixed amount; with `TIPOCOBEXCE = 'H'`, `LIMHORADESC` is instead the hours included in the fixed fee | RTF:2850-2858; sync S05:35028-35087 (`perc_desconto_misto`) |
+
+- **On the invoice:** the discount is a separate amount (`RCR.FATURA.DESCONTO`), printed in the cover letter through the `{DESCONTO}` placeholder (OBJ:2457-2531), and the fees are shown before it.
+- **On the NFS-e:** the service value sent is fees minus the discount, and the "desconto incondicionado" field is sent as zero (OBJ:1284-1287, 1669-1670). Tax bases (ISS, PIS, COFINS, IBS/CBS) are computed on fees minus discount (OBJ:1337-1338, 1755-1760, 1809). How the platform reports it is a tax rule for the Regulation Reference, not settled here.
+- **Rate exceptions** (`FAT_EXCHON*`, ADR-0039 in PR #49) change the hourly rate itself; they are not discounts and are not shown as such.
+- **Suspect:** the rounding remainder of a spread invoice discount should go to the Caso with the largest fees (`order by p.valorh_faturado`, OBJ:13161, and `:13246-13252`), but the running total `vliTotDescRateado` is never initialised (declared at OBJ:13124, summed at :13238), so it stays NULL and the correction never runs. The spread discounts can therefore add up to a cent more or less than the typed amount.
 
 ## 5. "Junção" is not a billing grouping
 
@@ -203,12 +219,14 @@ Only `CAD_CONTRATO` is synced; the sync never touches `CAD_REGRA_*` (no hit for 
 4. Sync maps `encerramento_cobranca_tab` from different SISJURI columns in two cursors (S05:35028-35087).
 5. Sync swaps instalment reference dates (S05:6328-6333).
 6. SISJURI accepts a Caso with no payor rows (total empty) and checks the total only when the tab is left (`CasoMultipayerFA.pas:117-141`; `CasoF.pas:461-471`).
+7. SISJURI never applies the rounding remainder of a spread invoice discount (uninitialised `vliTotDescRateado`, OBJ:13124, 13238, 13246; §4.6).
 
 ## 9. Implications (decided in ADR-0045)
 
 - A Billing Arrangement entity in Billing, one Client, one or more of its Matters, with the settings LD12 put on the rule; Payors and Invoice Contacts move to it from the Matter.
-- Rates, success fees, service table and blocks stay on the Matter, as in every legacy shape.
-- One arrangement per Matter at a time, matching SISJURI and the LD12 sync; LD12 BackOffice rows that share a Matter are flagged by the Readiness Scan.
+- Rates, success fees conditions, service table and blocks stay on the Matter, as in every legacy shape.
+- A Matter may be in several arrangements, one per kind of billable item (the product owner, 2026-11-29): SISJURI's expense and flat-fee groupings (§4.2) and LegalDesk 12's several rules per Matter (§2.3) are both cases of it.
+- SISJURI's discounts (§4.6) are kept and every discount is shown on the invoice.
 - Junção de Alocação is left to management reporting.
 
 ## Not found (searched)

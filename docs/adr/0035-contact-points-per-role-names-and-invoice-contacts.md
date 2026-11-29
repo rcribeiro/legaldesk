@@ -1,6 +1,6 @@
 # Contact points chosen per role, names that are never lost, and invoice contacts
 
-> **Amended by ADR-0045 (proposed):** Payors and their Invoice Contacts belong to a Billing Arrangement, not to a Matter. §7 applies unchanged to the arrangement's Payors.
+> **Amended by ADR-0045 (2026-11-29):** Payors and their Invoice Contacts belong to a Billing Arrangement, not to a Matter; §7 otherwise applies unchanged to the arrangement's Payors. The product owner confirmed that the invoice and the NFS-e usually go to the same address, the Payor's contact address (the Payor's billing address after the Pre-load), so an Invoice Contact's delivery address is filled only when the invoice is mailed elsewhere.
 
 Amends ADR-0024 (what a Person holds, Payor contacts), ADR-0028 §5 (what a merge keeps) and ADR-0031 §1 (records that are never deleted). The legacy research is `docs/legacy/person-roles-research.md`; the detailed behaviour and the implementation plan are in `docs/specs/person-contacts-and-names.md`.
 
@@ -65,7 +65,7 @@ Confirmed by the product owner on 2026-11-29: each Payor of a Matter has one or 
 
 - A Matter's Payor has **one or more Invoice Contacts**. Each is a Person, which may be the Payor itself or anyone else, together with the contact points used to reach them: the e-mail the invoice goes to, and optionally a postal address and a phone of that same Person.
 - **Exactly one Invoice Contact is primary.** It is the addressee ("A/C") on the invoice; the others receive copies.
-- **The Payor's billing address stays the Payor's own address.** It is the address the tax documents use; the Invoice Contact's address is only where the invoice is delivered. A new Matter's Payor starts with the Payor itself as its primary Invoice Contact, at its main e-mail.
+- **The Payor's billing address stays the Payor's own address.** It is the address the tax documents use, and by default the invoice and the NFS-e are both delivered there (ADR-0045 §4); an Invoice Contact's delivery address is set only when the invoice is mailed elsewhere. A new Matter's Payor starts with the Payor itself as its primary Invoice Contact, at its main e-mail.
 - A Person that is only an Invoice Contact or a Client Contact doesn't need a CPF. The CPF/CNPJ stays required for Clients and Payors.
 
 ### 8. Migration

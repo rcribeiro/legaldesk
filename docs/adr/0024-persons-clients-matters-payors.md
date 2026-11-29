@@ -1,6 +1,6 @@
 # Persons, Clients, Matters and Payors
 
-> **Amended by ADR-0045 (proposed):** Payors belong to the Billing Arrangement that groups a Client's Matters, not to the Matter; the billing settings of "Next slices" live on the Billing Arrangement.
+> **Amended by ADR-0045 (2026-11-29):** Payors belong to the Billing Arrangement that bills a Client's Matters, not to the Matter; the billing settings of "Next slices" live on the Billing Arrangement.
 >
 > **Amended by ADR-0035:** a Person's contacts are Contact Points that each role chooses from, a Person keeps Other Names, and a Payor's invoices go to Invoice Contacts.
 
