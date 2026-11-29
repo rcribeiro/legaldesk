@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Migration from the Legacy Solution: the Legacy Archive (ADR-0029). Module mapping steps live in their modules. -->
+  <!-- Migration from the Legacy Solution: the Legacy Archive (ADR-0029) and the Migration Report (ADR-0028). Module mapping steps live in their modules. -->
   <PropertyGroup>
     <AssemblyName>LegalDesk.Platform.Migration</AssemblyName>
     <RootNamespace>LegalDesk.Platform.Migration</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Migration.Contracts/Migration.Contracts.csproj" />
     <ProjectReference Include="../Storage.Contracts/Storage.Contracts.csproj" />
     <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />

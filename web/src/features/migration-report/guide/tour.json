@@ -1,0 +1,59 @@
+{
+  "feature": "migration-report",
+  "route": "/migration-report",
+  "steps": [
+    {
+      "target": "[data-tour='report-status']",
+      "title": { "pt-BR": "Situação da execução", "en": "Run status", "es": "Estado de la ejecución" },
+      "body": {
+        "pt-BR": "Qual execução é esta (varredura de prontidão ou pré-carga), quando rodou e se algum registro ficou para trás.",
+        "en": "Which run this is (readiness scan or pre-load), when it ran and whether any record was left behind.",
+        "es": "Qué ejecución es (análisis de preparación o precarga), cuándo se ejecutó y si algún registro quedó atrás."
+      }
+    },
+    {
+      "target": "[data-tour='report-reconciliation']",
+      "title": {
+        "pt-BR": "Conferência de registros",
+        "en": "Record reconciliation",
+        "es": "Conciliación de registros"
+      },
+      "body": {
+        "pt-BR": "Cada registro lido no sistema anterior foi criado, atualizado, unificado ou ficou para trás com o motivo. A soma tem de fechar.",
+        "en": "Every record read from the legacy system was created, updated, merged or left behind with a reason. The sum must balance.",
+        "es": "Cada registro leído del sistema anterior se creó, actualizó, unificó o quedó atrás con el motivo. La suma debe cuadrar."
+      }
+    },
+    {
+      "target": "[data-tour='report-data-issues']",
+      "title": { "pt-BR": "Pendências de cadastro", "en": "Data issues", "es": "Pendientes de registro" },
+      "body": {
+        "pt-BR": "Por tipo, quantas surgiram e quantas continuam em aberto. Abra a lista para corrigir antes ou depois da virada.",
+        "en": "For each type, how many came up and how many are still open. Open the list to fix them before or after the cutover.",
+        "es": "Por tipo, cuántos surgieron y cuántos siguen abiertos. Abra la lista para corregirlos antes o después del paso a producción."
+      }
+    },
+    {
+      "target": "[data-tour='report-divergences']",
+      "title": {
+        "pt-BR": "Divergências intencionais",
+        "en": "Intentional divergences",
+        "es": "Divergencias intencionales"
+      },
+      "body": {
+        "pt-BR": "As diferenças aprovadas entre o sistema anterior e o LegalDesk que afetaram os seus dados, com a explicação.",
+        "en": "The approved differences between the legacy system and LegalDesk that affected your data, with an explanation.",
+        "es": "Las diferencias aprobadas entre el sistema anterior y LegalDesk que afectaron sus datos, con la explicación."
+      }
+    },
+    {
+      "target": "[data-tour='report-acceptance']",
+      "title": { "pt-BR": "Aceite do relatório", "en": "Report acceptance", "es": "Aceptación del informe" },
+      "body": {
+        "pt-BR": "Na virada, digite o seu nome e aceite o relatório da pré-carga. O aceite não pode ser alterado. Use Imprimir para guardar um PDF.",
+        "en": "At the cutover, type your name and accept the pre-load's report. The acceptance can't be changed. Use Print to save a PDF.",
+        "es": "En el paso a producción, escriba su nombre y acepte el informe de la precarga. La aceptación no se puede cambiar. Use Imprimir para guardar un PDF."
+      }
+    }
+  ]
+}

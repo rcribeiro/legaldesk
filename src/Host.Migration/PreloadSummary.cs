@@ -9,10 +9,10 @@ internal static class PreloadSummary
     public static void Print(PreloadReport report, bool dryRun)
     {
         Console.WriteLine();
-        Console.WriteLine(dryRun ? "Readiness Scan (dry run, nothing written)" : "Pre-load");
+        Console.WriteLine(dryRun ? "Readiness Scan (dry run: only this summary is stored in the Tenant)" : "Pre-load");
         foreach (var (entity, r) in report.Entities.OrderBy(e => e.Key, StringComparer.Ordinal))
         {
-            Console.WriteLine($"  {entity,-8} read {r.Read,6}  created {r.Created,6}  updated {r.Updated,6}  problems {r.Problems.Count,5}  issues {r.Issues.Count,6}  warnings {r.Warnings.Count,5}");
+            Console.WriteLine($"  {entity,-8} read {r.Read,6}  created {r.Created,6}  updated {r.Updated,6}  merged {r.Merged,5}  problems {r.Problems.Count,5}  issues {r.Issues.Count,6}  warnings {r.Warnings.Count,5}");
             foreach (var g in r.Problems.GroupBy(p => p.Code).OrderBy(g => g.Key, StringComparer.Ordinal))
             {
                 Console.WriteLine($"           problem  {g.Key,-28} {g.Count(),5}");
@@ -44,6 +44,7 @@ internal static class PreloadSummary
             (false, true) => "Not ready: the rows with problems would be left behind and block the Cutover. Fix them in the legacy system and run again.",
             (false, false) => "Done, except the rows with problems: they were left behind and block the Cutover. Fix them in the legacy system and run again; it is safe to repeat.",
         });
+        Console.WriteLine("The firm's Tenant Admins see this run in LegalDesk, Administração › Relatório de migração (the Migration Report).");
     }
 
     /// <summary>Volume, the largest tables and column coverage of the Legacy Archive (ADR-0029). Names and counts only.</summary>
@@ -103,6 +104,7 @@ internal static class PreloadSummary
             e.Value.Read,
             e.Value.Created,
             e.Value.Updated,
+            e.Value.Merged,
             problems = e.Value.Problems.OrderBy(p => p.Code, StringComparer.Ordinal).ThenBy(p => p.LegacyId, StringComparer.Ordinal),
             issues = e.Value.Issues.OrderBy(i => i.Code, StringComparer.Ordinal).ThenBy(i => i.LegacyId, StringComparer.Ordinal),
             warnings = e.Value.Warnings.OrderBy(w => w.Code, StringComparer.Ordinal).ThenBy(w => w.LegacyId, StringComparer.Ordinal),

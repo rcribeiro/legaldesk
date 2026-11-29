@@ -15,6 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
+import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
 import { MatterEditor } from "@/features/matters/matter-editor";
 import { MattersPage } from "@/features/matters/matters-page";
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/professionals/:id" element={<ProfessionalEditor />} />
         <Route path="/data-issues" element={<DataIssuesPage />} />
         <Route path="/persons/merge" element={<PersonMergePage />} />
+        <Route path="/migration-report" element={<MigrationReportPage />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Shell>
@@ -91,7 +93,7 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
   return (
     <div className="flex min-h-svh">
       <aside
-        className={`${menuOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-56 flex-col gap-4 border-r bg-card p-4 md:static md:flex`}
+        className={`${menuOpen ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 w-56 flex-col gap-4 border-r bg-card p-4 md:static md:flex print:hidden`}
         aria-label={m.navigation}
       >
         <span className="px-3 text-lg font-semibold">LegalDesk 2027</span>
@@ -119,12 +121,15 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
               <NavLink to="/data-issues" className={link} data-tour="nav-data-issues">
                 <Icon name="report" /> {m.dataIssues}
               </NavLink>
+              <NavLink to="/migration-report" className={link} data-tour="nav-migration-report">
+                <Icon name="fact_check" /> {m.migrationReport}
+              </NavLink>
             </>
           )}
         </nav>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
+        <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6 print:hidden">
           <Button
             variant="ghost"
             size="sm"
@@ -163,7 +168,7 @@ function Shell({ onSignOut, children }: { onSignOut: () => void; children: React
             </Button>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6 print:max-w-none print:p-0">{children}</main>
       </div>
     </div>
   );

@@ -1,0 +1,23 @@
+# Relatório de migração
+
+Quando o escritório migra do sistema anterior para o LegalDesk, a equipe de migração executa primeiro uma **varredura de prontidão** (que confere tudo sem gravar nada) e depois a **pré-carga** (que traz o histórico e pode ser repetida até a virada). Cada execução fica registrada e aparece nesta tela, em **Administração › Relatório de migração**. Apenas administradores do escritório a veem.
+
+## O que o relatório mostra
+
+- **Situação:** se a execução terminou e se algum registro ficou para trás. Registros que ficaram para trás **bloqueiam a virada**.
+- **Conferência de registros:** para pessoas, clientes e casos, quantos registros foram lidos no sistema anterior e quantos foram criados, atualizados, unificados (cadastros que o escritório já uniu a outro) ou não migrados. A soma sempre tem de fechar; a coluna **Confere** mostra isso. Abaixo, os totais no novo sistema (em andamento, encerrados, confidenciais…).
+- **Tabelas do sistema anterior:** cada linha das tabelas que o LegalDesk assume é guardada no **arquivo do sistema anterior**, com todas as colunas. Clique em **Mostrar tabelas** para ver, por tabela, as linhas lidas e guardadas e quais colunas já são usadas pelo novo sistema.
+- **Registros que ficaram para trás:** o motivo e os códigos no sistema anterior, para corrigir lá antes da próxima execução. A tela mostra os 20 primeiros de cada motivo; **Baixar lista completa** traz todos numa planilha.
+- **Pendências de cadastro:** por tipo, quantas surgiram na execução e quantas continuam em aberto agora. **Ver pendências** abre a lista já filtrada. O escritório decide se corrige antes ou depois da virada.
+- **Divergências intencionais:** as diferenças aprovadas entre o sistema anterior e o LegalDesk que afetaram os seus dados, com a explicação e onde foi decidida.
+- **Execuções:** o histórico de todas as execuções. Clique em **Ver** para abrir uma anterior.
+
+## Aceitar o relatório
+
+Na virada, o escritório confere e aceita o relatório da última pré-carga (ou do delta):
+
+1. Confira as seções acima. Use **Imprimir** para gerar um PDF, se quiser guardá-lo ou assiná-lo à mão.
+2. Em **Aceite do relatório**, digite o seu nome completo e, se quiser, o cargo e uma observação.
+3. Marque **Conferi este relatório e o aceito em nome do escritório** e clique em **Aceitar relatório**.
+
+O aceite fica registrado com o seu usuário, a data e a hora, e **não pode ser alterado**. Uma varredura de prontidão não é aceita; um relatório com registros que ficaram para trás também não — a tela diz o motivo quando o botão está desabilitado.

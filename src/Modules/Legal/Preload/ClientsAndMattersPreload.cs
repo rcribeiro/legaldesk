@@ -63,6 +63,13 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         "SSJR.CAD_CLIENTE_ENDERECO_CONTATO",
     ];
 
+    /// <summary>The Intentional Divergences of this mapping (docs/specs/migration-clients-matters.md), explained in the Migration Report.</summary>
+    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
+    [
+        new("branch-code", "spec:clients-matters"), // a CODIGO with several LOJAs becomes CODIGO-LOJA: codes are unique
+        new("tariffed-block-dropped", "spec:clients-matters"), // no block of tariffed (flat-fee) entries in this slice
+    ];
+
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -188,7 +195,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             if (existing.TryGetValue(legacyId, out var tombstone) && tombstone.MergedIntoId is not null)
             {
                 result[legacyId] = survivorOf[tombstone.Id];
-                report.Count("merged");
+                report.CountMerged();
                 continue;
             }
             var issues = new List<(string Code, string LegacyId, string? Value)>();

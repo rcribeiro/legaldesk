@@ -5,6 +5,7 @@ export const appMessages = defineMessages({
   "pt-BR": {
     admin: "Administração",
     dataIssues: "Pendências de cadastro",
+    migrationReport: "Relatório de migração",
     openDataIssues: "pendência(s) de cadastro em aberto",
     reviewDataIssues: "Revisar",
     loading: "Carregando…",
@@ -35,6 +36,7 @@ export const appMessages = defineMessages({
   en: {
     admin: "Administration",
     dataIssues: "Data issues",
+    migrationReport: "Migration report",
     openDataIssues: "open data issue(s)",
     reviewDataIssues: "Review",
     loading: "Loading…",
@@ -65,6 +67,7 @@ export const appMessages = defineMessages({
   es: {
     admin: "Administración",
     dataIssues: "Pendientes de registro",
+    migrationReport: "Informe de migración",
     openDataIssues: "pendiente(s) de registro abierto(s)",
     reviewDataIssues: "Revisar",
     loading: "Cargando…",

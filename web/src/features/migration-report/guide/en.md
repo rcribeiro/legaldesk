@@ -1,0 +1,23 @@
+# Migration report
+
+When the firm moves from the legacy system to LegalDesk, the migration team first runs a **readiness scan** (which checks everything without saving anything) and then the **pre-load** (which brings over the history and can be repeated until the cutover). Every run is recorded and shows up on this screen, under **Administration › Migration report**. Only the firm's administrators can see it.
+
+## What the report shows
+
+- **Status:** whether the run finished and whether any record was left behind. Records left behind **block the cutover**.
+- **Record reconciliation:** for people, clients and matters, how many records were read from the legacy system and how many were created, updated, merged (records the firm already merged into another) or not migrated. The sum must always balance; the **Balances** column shows it. Below are the totals in the new system (open, closed, confidential…).
+- **Legacy system tables:** every row of the tables LegalDesk takes over is kept in the **legacy archive**, with all its columns. Click **Show tables** to see, per table, the rows read and kept and which columns the new system already uses.
+- **Records left behind:** the reason and the IDs in the legacy system, so they can be fixed there before the next run. The screen shows the first 20 for each reason; **Download the full list** gets them all as a spreadsheet.
+- **Data issues:** for each type, how many came up in the run and how many are still open now. **View issues** opens the list already filtered. The firm decides whether to fix them before or after the cutover.
+- **Intentional divergences:** the approved differences between the legacy system and LegalDesk that affected your data, with an explanation and where it was decided.
+- **Runs:** the history of every run. Click **View** to open an earlier one.
+
+## Accepting the report
+
+At the cutover, the firm reviews and accepts the report of the latest pre-load (or the delta):
+
+1. Review the sections above. Use **Print** to save a PDF, if you want to keep it or sign it by hand.
+2. Under **Report acceptance**, type your full name and, optionally, your title and a note.
+3. Check **I reviewed this report and accept it on behalf of the firm** and click **Accept report**.
+
+The acceptance is recorded with your user, the date and time, and **can't be changed**. A readiness scan isn't accepted, and neither is a report with records left behind — the screen says why when the button is disabled.

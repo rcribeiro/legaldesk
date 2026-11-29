@@ -22,12 +22,3 @@ public sealed class LegacyArchiveRow
     /// <summary>Set when a later run no longer finds the row in the legacy database (the row is kept).</summary>
     public DateTimeOffset? DeletedInSourceAt { get; set; }
 }
-
-/// <summary>One archive run: when, and its per-table summary (counts and coverage, as JSON), shown in the Migration Report.</summary>
-public sealed class LegacyArchiveRun
-{
-    public Guid Id { get; init; }
-    public DateTimeOffset StartedAt { get; init; }
-    public DateTimeOffset? FinishedAt { get; set; }
-    public string Summary { get; set; } = "{}";
-}

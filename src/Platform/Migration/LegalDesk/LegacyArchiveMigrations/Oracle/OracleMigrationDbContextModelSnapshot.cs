@@ -82,7 +82,53 @@ namespace LegalDesk.LegacyArchiveMigrations.Oracle
                         });
                 });
 
-            modelBuilder.Entity("LegalDesk.Platform.Migration.Domain.LegacyArchiveRun", b =>
+            modelBuilder.Entity("LegalDesk.Platform.Migration.Domain.MigrationReportAcceptance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("AcceptedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ACCEPTED_AT");
+
+                    b.Property<string>("AcceptedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ACCEPTED_BY");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("NOTE");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RUN_ID");
+
+                    b.Property<string>("SignerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("SIGNER_NAME");
+
+                    b.Property<string>("SignerRole")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("SIGNER_ROLE");
+
+                    b.HasKey("Id")
+                        .HasName("PK_MIGRATION_REPORT_ACCEPTANCE");
+
+                    b.HasIndex("RunId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MIGRATION_REPORT_ACCEPTANCE_RUN_ID");
+
+                    b.ToTable("MIGRATION_REPORT_ACCEPTANCE", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Platform.Migration.Domain.MigrationRun", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("RAW(16)")
@@ -91,6 +137,16 @@ namespace LegalDesk.LegacyArchiveMigrations.Oracle
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("FINISHED_AT");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("KIND");
+
+                    b.Property<bool?>("Ready")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("READY");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
@@ -102,12 +158,25 @@ namespace LegalDesk.LegacyArchiveMigrations.Oracle
                         .HasColumnName("SUMMARY");
 
                     b.HasKey("Id")
-                        .HasName("PK_LEGACY_ARCHIVE_RUN");
+                        .HasName("PK_MIGRATION_RUN");
 
-                    b.ToTable("LEGACY_ARCHIVE_RUN", null, t =>
+                    b.HasIndex("StartedAt")
+                        .HasDatabaseName("IX_MIGRATION_RUN_STARTED_AT");
+
+                    b.ToTable("MIGRATION_RUN", null, t =>
                         {
-                            t.HasCheckConstraint("CK_LEGACY_ARCHIVE_RUN_SUMMARY", "SUMMARY IS JSON");
+                            t.HasCheckConstraint("CK_MIGRATION_RUN_SUMMARY", "SUMMARY IS JSON");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Platform.Migration.Domain.MigrationReportAcceptance", b =>
+                {
+                    b.HasOne("LegalDesk.Platform.Migration.Domain.MigrationRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MIGRATION_REPORT_ACCEPTANCE_MIGRATION_RUN_RUN_ID");
                 });
 #pragma warning restore 612, 618
         }
