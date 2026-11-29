@@ -84,7 +84,7 @@ export function TimeEntriesTable({
             <Th>{m.matter}</Th>
             <Th>{m.activityType}</Th>
             <SortableTh field="minutes" label={m.time} sort={sort} onSort={onSort} align="right" />
-            <SortableTh field="narrative" label={m.narrative} sort={sort} onSort={onSort} />
+            <Th>{m.narrative}</Th>
             <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} />
             <SortableTh field="billingStatus" label={m.status} sort={sort} onSort={onSort} />
             <Th>

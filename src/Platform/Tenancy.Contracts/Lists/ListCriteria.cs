@@ -114,6 +114,7 @@ public sealed class ListCriteria<T>
         var body = field.Kind switch
         {
             ListFieldKind.Text or ListFieldKind.Code => TextPredicate(value, condition.Operator, (string)condition.Values.FirstOrDefault()!, inMemory),
+            ListFieldKind.LongText => LongTextPredicate(value, condition.Operator, (string)condition.Values.FirstOrDefault()!, inMemory),
             _ => ValuePredicate(value, condition),
         };
         return Expression.Lambda<Func<T, bool>>(body, parameter);
@@ -150,6 +151,30 @@ public sealed class ListCriteria<T>
             matches = Expression.AndAlso(Expression.Not(isNull), matches);
         }
 
+        return op == "notContains" ? Expression.Not(matches) : matches;
+    }
+
+    /// <summary>
+    /// Long text (a LOB on Oracle): LIKE with ESCAPE and equality don't work on LOBs, so the text is found with string.Contains
+    /// (INSTR on Oracle, strpos on PostgreSQL), which matches it literally; empty means null or zero length.
+    /// </summary>
+    private static Expression LongTextPredicate(Expression value, string op, string text, bool inMemory)
+    {
+        if (inMemory)
+        {
+            return TextPredicate(value, op, text, inMemory);
+        }
+
+        var isNull = Expression.Equal(value, Expression.Constant(null, typeof(string)));
+        var isEmpty = Expression.OrElse(isNull, Expression.Equal(Expression.Property(value, nameof(string.Length)), Expression.Constant(0)));
+        if (op is "empty" or "notEmpty")
+        {
+            return op == "empty" ? isEmpty : Expression.Not(isEmpty);
+        }
+
+        var contains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
+        var matches = Expression.AndAlso(Expression.Not(isNull),
+            Expression.Call(Expression.Call(value, ToUpper), contains, Parameter(text.ToUpperInvariant())));
         return op == "notContains" ? Expression.Not(matches) : matches;
     }
 

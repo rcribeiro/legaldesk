@@ -73,7 +73,7 @@ export function useConditionText(fields: FilterField[]) {
     if (field.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return date(value);
     if (field.type === "boolean") return value === "true" ? m.yes : m.no;
     if (field.options) return field.options.find((o) => o.value === value)?.label ?? "…";
-    return field.type === "text" || field.type === "code" ? `“${value}”` : value;
+    return field.type === "text" || field.type === "longText" || field.type === "code" ? `“${value}”` : value;
   };
   const text = (c: Condition) => {
     const field = fields.find((f) => f.key === c.field);

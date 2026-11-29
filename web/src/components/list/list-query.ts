@@ -6,7 +6,7 @@
  * The server whitelists the fields and operators (ListFields in Tenancy.Contracts).
  */
 
-export type FieldType = "text" | "code" | "number" | "date" | "enum" | "boolean" | "reference";
+export type FieldType = "text" | "longText" | "code" | "number" | "date" | "enum" | "boolean" | "reference";
 
 /** A field the advanced filter offers. `options` lists the values of an enum or reference field. */
 export type FilterField = {
@@ -52,6 +52,8 @@ export function operatorsFor(field: FilterField): [Operator, ...Operator[]] {
     case "text":
     case "code":
       return TEXT;
+    case "longText":
+      return ["contains", "notContains", "empty", "notEmpty"];
     case "number":
     case "date":
       return field.nullable ? [...RANGE, ...PRESENCE] : RANGE;

@@ -138,7 +138,7 @@ export function AdvancedFilterPanel({
             className="w-44"
             type={field.type === "date" ? "date" : field.type === "number" ? "number" : "text"}
             step={field.type === "number" ? "any" : undefined}
-            maxLength={field.type === "text" || field.type === "code" ? 200 : undefined}
+            maxLength={field.type === "text" || field.type === "longText" || field.type === "code" ? 200 : undefined}
             value={value}
             aria-invalid={error && !value.trim()}
             onChange={(e) => onChange(e.target.value)}

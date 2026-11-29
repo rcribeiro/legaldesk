@@ -39,6 +39,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 - `ListCriteria<T>` applies the conditions and the sort:
   - **in the database**, portable across PostgreSQL and Oracle (ADR-0026): text matching is upper-case `LIKE` with an escape character, so `%` and `_` match literally; values are sent as parameters; `in` becomes ORs (no array parameters).
   - **in memory** for the lists already built there (Professionals, Categories), comparing text the Portuguese way, ignoring case and accents.
+- Long text kept in a LOB on Oracle (a time entry's narrative, up to 4,000 characters) offers contains, does not contain, empty and not empty. It is matched with `INSTR`/`strpos` instead of `LIKE … ESCAPE`, and it is never a sort key, because Oracle can't order or compare LOBs.
 - Every sort ends with a unique key (the id), so pages never overlap or skip rows.
 - Codes and numbers kept as text (client code, matter number) sort by value: "2" comes before "10".
 - Status tabs keep counting with every other filter and condition applied.
@@ -50,7 +51,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 | Clients | code, name, CNPJ/CPF, stage, status, opened on | code, name, trade name, CNPJ/CPF, e-mail, type, stage, opened/closed on, confidential, accepts new matters, data issues | yes |
 | Matters | client, number, title, status, opened on | number, title, client code, client name, opened/closed on, active, time entries blocked, expenses blocked, confidential, data issues | yes |
 | Professionals | initials, name, category, OAB, login, status, start date | initials, name, display name, OAB, login, category, partner, reviewer, hours per day, start/end date, data issues | yes (never the CPF) |
-| Time entries (Timesheet) | date, time, narrative, billable, status | date, time (minutes), narrative, activity type, billable, billing status, reviewed | yes (with the matter and professional) |
+| Time entries (Timesheet) | date, time, billable, status | date, time (minutes), narrative, activity type, billable, billing status, reviewed | yes (with the matter and professional) |
 | Categories, Activity Types | every column | every column | short lists |
 | Data Issues | code, legacy value, since, status | legacy value, legacy ID | yes (existing) |
 

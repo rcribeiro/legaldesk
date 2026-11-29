@@ -9,6 +9,12 @@ public enum ListFieldKind
     /// <summary>Free text: contains, notContains, startsWith, eq, empty, notEmpty.</summary>
     Text,
 
+    /// <summary>
+    /// Long text kept in a LOB on Oracle (NCLOB: more than 2,000 characters), such as a narrative: contains, notContains, empty,
+    /// notEmpty; never a sort key (Oracle can't order or compare LOBs, ADR-0026).
+    /// </summary>
+    LongText,
+
     /// <summary>A code or number kept as text ("2", "10", "000123"): text operators, sorted shorter first, so "2" comes before "10".</summary>
     Code,
 
@@ -35,7 +41,7 @@ public enum ListFieldKind
 public sealed record ListField(string Name, ListFieldKind Kind, LambdaExpression Value, bool Sortable, bool Filterable)
 {
     /// <summary>Whether the field may be null, which adds the empty and notEmpty operators.</summary>
-    public bool Nullable => Kind is ListFieldKind.Text or ListFieldKind.Code
+    public bool Nullable => Kind is ListFieldKind.Text or ListFieldKind.Code or ListFieldKind.LongText
         ? true
         : System.Nullable.GetUnderlyingType(Value.ReturnType) is not null;
 
@@ -43,6 +49,7 @@ public sealed record ListField(string Name, ListFieldKind Kind, LambdaExpression
     public IReadOnlyList<string> Operators => (Kind switch
     {
         ListFieldKind.Text or ListFieldKind.Code => ListOperators.Text,
+        ListFieldKind.LongText => ListOperators.LongText,
         ListFieldKind.Number or ListFieldKind.Date => ListOperators.Range.Concat(Nullable ? ListOperators.Presence : []),
         ListFieldKind.Enum => ListOperators.Set,
         ListFieldKind.Reference => ListOperators.Set.Concat(Nullable ? ListOperators.Presence : []),
@@ -55,6 +62,7 @@ public sealed record ListField(string Name, ListFieldKind Kind, LambdaExpression
 public static class ListOperators
 {
     public static readonly string[] Text = ["contains", "notContains", "startsWith", "eq", "empty", "notEmpty"];
+    public static readonly string[] LongText = ["contains", "notContains", "empty", "notEmpty"];
     public static readonly string[] Range = ["eq", "ne", "gt", "gte", "lt", "lte", "between"];
     public static readonly string[] Set = ["in", "notIn"];
     public static readonly string[] Presence = ["empty", "notEmpty"];
@@ -90,6 +98,9 @@ public sealed class ListFields<T>
 
     public ListFields<T> Text(string name, Expression<Func<T, string?>> value, bool sortable = true, bool filterable = true) =>
         Add(new(name, ListFieldKind.Text, value, sortable, filterable));
+
+    public ListFields<T> LongText(string name, Expression<Func<T, string?>> value) =>
+        Add(new(name, ListFieldKind.LongText, value, false, true));
 
     public ListFields<T> Code(string name, Expression<Func<T, string?>> value, bool sortable = true, bool filterable = true) =>
         Add(new(name, ListFieldKind.Code, value, sortable, filterable));
@@ -222,7 +233,7 @@ public sealed class ListFields<T>
             return new(field, op, []);
         }
 
-        if (field.Kind is ListFieldKind.Text or ListFieldKind.Code)
+        if (field.Kind is ListFieldKind.Text or ListFieldKind.Code or ListFieldKind.LongText)
         {
             var value = text.Trim();
             if (value.Length is 0 or > MaxTextLength)

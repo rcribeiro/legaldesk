@@ -29,7 +29,7 @@ internal sealed class TimeEntryService(
     public static readonly ListFields<TimeEntry> Fields = new ListFields<TimeEntry>()
         .Date("workedOn", e => e.WorkedOn)
         .Number("minutes", e => e.Minutes)
-        .Text("narrative", e => e.Narrative)
+        .LongText("narrative", e => e.Narrative)
         .Boolean("billable", e => e.Billable)
         .Enum("billingStatus", e => e.BillingStatus)
         .Boolean("reviewed", e => e.Reviewed)

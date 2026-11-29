@@ -87,6 +87,8 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
 
         Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/matters?sort=nope", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/time-entries?f=minutes:gte:abc", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/time-entries?sort=narrative", ct)).StatusCode); // a LOB on Oracle
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/time-entries?f=narrative:startsWith:x", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/professionals?sort=taxId", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/data-issues?sort=recordId", ct)).StatusCode);
     }
@@ -144,6 +146,8 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(180, (long)entries["totals"]!["minutes"]!); // the totals follow the filters
         var billable = await JsonAsync(await api.GetAsync("/api/time-entries?sort=workedOn&f=billable:eq:true&f=narrative:contains:trabalho", ct), ct);
         Assert.Equal(["2024-03-01", "2024-03-02"], billable["items"]!.AsArray().Select(i => (string)i!["workedOn"]!));
+        Assert.Equal(0, (int)(await JsonAsync(await api.GetAsync("/api/time-entries?f=narrative:empty", ct), ct))["total"]!);
+        Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/time-entries?f=narrative:notContains:120&f=narrative:contains:trabalho%203", ct), ct))["total"]!);
         var csv = await api.GetStringAsync("/api/time-entries/export?sort=minutes", ct);
         Assert.Equal(4, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
 

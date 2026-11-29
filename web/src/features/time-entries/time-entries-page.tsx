@@ -96,7 +96,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const advanced: FilterField[] = [
     { key: "workedOn", label: m.date, type: "date" },
     { key: "minutes", label: m.minutes, type: "number" },
-    { key: "narrative", label: m.narrative, type: "text" },
+    { key: "narrative", label: m.narrative, type: "longText" },
     {
       key: "activityTypeId",
       label: m.activityType,
