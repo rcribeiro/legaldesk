@@ -21,11 +21,23 @@ import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
+import { formatDuration, parseDuration } from "@/features/time-entries/duration";
 import { useApi } from "@/useApi";
 
 import { professionalMessages } from "./messages";
 
-type Category = { id: string; code: string; name: string; active: boolean; version: number; professionals: number };
+type Category = {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  /** Daily Hour Limit in minutes (ADR-0035); null when only the 24-hour day applies. */
+  dailyLimitMinutes: number | null;
+  version: number;
+  professionals: number;
+};
+
+type Editing = { id?: string; version?: number; code: string; name: string; limit: string };
 
 /**
  * Categories of Professionals (Tenant Admin, docs/specs/professionals.md): a short list edited in place. No delete, only
@@ -48,17 +60,30 @@ export function CategoriesPage() {
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
   );
   const list = useApi<Category[]>(`/api/professional-categories?r=${refresh}${listParams}`);
-  const [editing, setEditing] = useState<{ id?: string; version?: number; code: string; name: string } | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
-  async function save(category: { id?: string; version?: number; code: string; name: string; active: boolean }) {
+  async function save(category: {
+    id?: string;
+    version?: number;
+    code: string;
+    name: string;
+    active: boolean;
+    dailyLimitMinutes: number | null;
+  }) {
     setBusy(true);
     setBanner(null);
-    const body = { version: category.version, code: category.code, name: category.name, active: category.active };
+    const body = {
+      version: category.version,
+      code: category.code,
+      name: category.name,
+      active: category.active,
+      dailyLimitMinutes: category.dailyLimitMinutes,
+    };
     const result = category.id
       ? await api.put<Category>(`/api/professional-categories/${category.id}`, body)
       : await api.post<Category>("/api/professional-categories", body);
@@ -85,7 +110,13 @@ export function CategoriesPage() {
       onSubmit={(e) => {
         e.preventDefault();
         const current = list.status === "ok" ? list.data.find((c) => c.id === editing.id) : undefined;
-        void save({ ...editing, active: current?.active ?? true });
+        const limit = editing.limit.trim() ? parseDuration(editing.limit) : null;
+        if (editing.limit.trim() && (limit === null || limit > 24 * 60)) {
+          setErrors({ dailyLimitMinutes: pm["invalid-daily-limit"] });
+          setBanner({ kind: "error", text: pm.attention });
+          return;
+        }
+        void save({ ...editing, active: current?.active ?? true, dailyLimitMinutes: limit });
       }}
     >
       <Field id="category-code" label={m.code} required error={errors.code} className="w-32">
@@ -103,6 +134,21 @@ export function CategoriesPage() {
           onChange={(e) => setEditing({ ...editing, name: e.target.value })}
         />
       </Field>
+      <Field
+        id="category-daily-limit"
+        label={m.dailyHourLimit}
+        help={m.dailyHourLimitHelp}
+        error={errors.dailyLimitMinutes}
+        className="w-56"
+      >
+        <Input
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="6:00"
+          value={editing.limit}
+          onChange={(e) => setEditing({ ...editing, limit: e.target.value })}
+        />
+      </Field>
       <Button type="submit" disabled={busy}>
         <Icon name="save" /> {m.save}
       </Button>
@@ -118,7 +164,7 @@ export function CategoriesPage() {
         <h1 id="categories-heading" className="mr-auto text-xl font-semibold">
           {m.categories}
         </h1>
-        <Button onClick={() => setEditing({ code: "", name: "" })} data-tour="new-category">
+        <Button onClick={() => setEditing({ code: "", name: "", limit: "" })} data-tour="new-category">
           <Icon name="add" /> {m.newCategory}
         </Button>
       </div>
@@ -145,7 +191,7 @@ export function CategoriesPage() {
           title={m.categoriesEmptyTitle}
           body={m.categoriesEmptyBody}
           action={
-            <Button onClick={() => setEditing({ code: "", name: "" })}>
+            <Button onClick={() => setEditing({ code: "", name: "", limit: "" })}>
               <Icon name="add" /> {m.newCategory}
             </Button>
           }
@@ -159,6 +205,7 @@ export function CategoriesPage() {
               {th("code", m.code)}
               {th("name", m.categoryName)}
               {th("active", m.status)}
+              <Th>{m.dailyHourLimit}</Th>
               {th("professionals", m.activeProfessionals)}
               <Th>
                 <span className="sr-only">{lm.actions}</span>
@@ -167,7 +214,7 @@ export function CategoriesPage() {
           </thead>
           <tbody>
             {list.status !== "ok" ? (
-              <SkeletonRows columns={5} />
+              <SkeletonRows columns={6} />
             ) : (
               list.data.map((c) => (
                 <tr key={c.id} className="hover:bg-muted">
@@ -176,13 +223,24 @@ export function CategoriesPage() {
                   <Td>
                     <Badge tone={c.active ? "success" : "neutral"}>{c.active ? m.active : m.inactive}</Badge>
                   </Td>
+                  <Td className="tabular-nums">
+                    {c.dailyLimitMinutes ? formatDuration(c.dailyLimitMinutes) : m.noDailyHourLimit}
+                  </Td>
                   <Td className="tabular-nums">{c.professionals}</Td>
                   <Td className="text-right">
                     <DropdownMenu>
                       <RowActionsTrigger />
                       <DropdownMenuContent>
                         <DropdownMenuItem
-                          onSelect={() => setEditing({ id: c.id, version: c.version, code: c.code, name: c.name })}
+                          onSelect={() =>
+                            setEditing({
+                              id: c.id,
+                              version: c.version,
+                              code: c.code,
+                              name: c.name,
+                              limit: c.dailyLimitMinutes ? formatDuration(c.dailyLimitMinutes) : "",
+                            })
+                          }
                         >
                           <Icon name="edit" size="sm" /> {m.editCategory}
                         </DropdownMenuItem>

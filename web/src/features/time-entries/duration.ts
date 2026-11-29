@@ -1,6 +1,8 @@
 /**
- * Time worked as the User types it, and as LegalDesk shows it (h:mm). Pure functions, so they run in `node --test`.
- * The server is authoritative: it rounds up to the Tenant's increment and checks the limits on save.
+ * Time worked as the User types it, and as LegalDesk shows it (h:mm and Decimal Hours). Pure functions, so they run in
+ * `node --test`. The server is authoritative: it rounds up to the Tenant's Billing Increment and checks the limits on save.
+ * `roundUp`, `toDecimalHours` and `fromDecimalHours` mirror `Durations` (TimeExpense.Contracts, ADR-0035) and run the same
+ * cases (tests/conformance/durations.json). Integer arithmetic only: no floating point touches a duration.
  */
 
 /** A day has at most 24 hours (1440 minutes) for one Professional. */
@@ -24,7 +26,7 @@ export function parseDuration(text: string): number | null {
     const m = Number(match[2]);
     if (m < 60) minutes = Number(match[1]) * 60 + m;
   } else if ((match = /^(\d*)[.,](\d+)h?$/.exec(value))) {
-    minutes = Math.round(Number(`${match[1] || "0"}.${match[2]}`) * 60);
+    minutes = fromDecimalHours(`${match[1] || "0"}.${match[2]}`);
   } else if ((match = /^(\d{1,3})h(?:(\d{1,2})(?:m|min)?)?$/.exec(value))) {
     const m = match[2] ? Number(match[2]) : 0;
     if (m < 60) minutes = Number(match[1]) * 60 + m;
@@ -45,10 +47,49 @@ export function decimalAsClock(text: string): string | null {
   return match && Number(match[2]) < 60 ? `${Number(match[1])}:${match[2]}` : null;
 }
 
-/** Rounds minutes up to the next multiple of the increment (e.g. 61 → 70 with 10-minute increments). */
+/**
+ * Rounds whole minutes up to the next multiple of the Billing Increment (61 → 70 with 10, 7 → 12 with 6). Zero or less is
+ * returned as it is (the caller refuses it).
+ */
 export function roundUp(minutes: number, increment: number): number {
-  if (increment <= 1) return Math.ceil(minutes);
-  return Math.ceil(minutes / increment) * increment;
+  if (minutes <= 0) return minutes;
+  const step = Math.max(1, Math.trunc(increment));
+  const remainder = minutes % step;
+  return remainder === 0 ? minutes : minutes - remainder + step;
+}
+
+/**
+ * Decimal Hours (glossary) of a number of minutes, as a canonical string with a point and two decimals: minutes / 60,
+ * rounded to hundredths, halves away from zero (10 → "0.17", 90 → "1.50"). Convert a total, never sum converted values.
+ */
+export function toDecimalHours(minutes: number): string {
+  const sign = minutes < 0 ? "-" : "";
+  const scaled = BigInt(Math.abs(Math.trunc(minutes))) * 100n; // hundredths of an hour, times 60
+  const hundredths = scaled / 60n + ((scaled % 60n) * 2n >= 60n ? 1n : 0n);
+  const text = hundredths.toString().padStart(3, "0");
+  return `${sign}${text.slice(0, -2)}.${text.slice(-2)}`;
+}
+
+/**
+ * Whole minutes in a decimal number of hours written with a point ("1.5", "-0.0125"), to the nearest minute, halves away
+ * from zero; null when it isn't such a number.
+ */
+export function fromDecimalHours(hours: string): number | null {
+  const match = /^(-?)(\d*)(?:\.(\d*))?$/.exec(hours.trim());
+  if (!match || (!match[2] && !match[3])) return null;
+  const fraction = match[3] ?? "";
+  const scale = 10n ** BigInt(fraction.length);
+  const scaled = (BigInt(match[2] || "0") * scale + BigInt(fraction || "0")) * 60n; // minutes, times scale
+  const whole = scaled / scale + ((scaled % scale) * 2n >= scale ? 1n : 0n);
+  return Number(match[1] ? -whole : whole);
+}
+
+/** Decimal Hours shown in the User's language: the canonical string with the locale's decimal separator ("1,50" in pt-BR). */
+export function formatDecimalHours(minutes: number, locale: string): string {
+  const separator = new Intl.NumberFormat(locale).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
+  const [whole = "0", hundredths = "00"] = toDecimalHours(minutes).split(".");
+  const grouped = new Intl.NumberFormat(locale).format(BigInt(whole.replace("-", "")));
+  return `${whole.startsWith("-") ? "-" : ""}${grouped}${separator}${hundredths}`;
 }
 
 /** Minutes as h:mm, e.g. 90 → "1:30", 5 → "0:05", 600 → "10:00". */

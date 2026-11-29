@@ -6,6 +6,8 @@ Add the people in your firm whose time is recorded: partners, associates, parale
 
 In **Administration › Classifications**, add your firm's classifications (for example, Partner, Senior Associate, Paralegal), each with a code and a name. Rate tables will give each classification an hourly rate. An **inactive** classification can no longer be chosen, but timekeepers who have it keep it in their history. Nothing is deleted.
 
+The **daily hour limit** is optional: the most a timekeeper in the classification can record on one day (for example, 6:00 for interns; blank means only the 24-hour limit applies). It is checked against the classification of the **entry's month**: if an intern was promoted, the months before the promotion keep the intern limit and the months after it use the new classification's.
+
 ## Add a timekeeper
 
 1. In **Timekeepers**, click **New timekeeper** (or use **New › Timekeeper**).

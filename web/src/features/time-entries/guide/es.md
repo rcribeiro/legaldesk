@@ -24,12 +24,13 @@ La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 10
 | `90m` o `90min`  | 90 minutos                                               |
 | `2`              | 2 horas (un número solo son horas, como en LegalDesk 12) |
 
-El tiempo se **redondea hacia arriba** en fracciones de **10 minutos**: `1:01` pasa a `1:10`. El formulario muestra el valor redondeado junto al campo antes de guardar (por ejemplo, "= 1:10").
+El tiempo se **redondea hacia arriba** en múltiplos de la **unidad de tiempo** del estudio, **10 minutos** por defecto: `1:01` pasa a `1:10` (con 6 minutos, a `1:06`). El administrador la define en **Administración › Configuración**. El formulario muestra el valor redondeado junto al campo antes de guardar (por ejemplo, "= 1:10").
 
 ## Reglas
 
-- **Sin fechas futuras:** solo se registran horas de hoy o de días anteriores.
+- **Sin fechas futuras:** solo se registran horas de hoy o de días anteriores. La excepción son los asuntos del **cliente de tiempo complementario** (el cliente interno del estudio, definido en **Administración › Configuración**), que aceptan fechas futuras, por ejemplo para vacaciones programadas; el formulario avisa cuando el asunto elegido es suyo.
 - **Hasta 24 horas por día** para cada profesional, sumando todos los registros del día. Cada registro tiene más de cero y como máximo 24 horas.
+- **Límite de horas por día de la categoría:** si la categoría del profesional tiene un límite (por ejemplo, 6 horas para pasantes), el total del día no puede superarlo. Vale la categoría del profesional **en el mes del registro**, no la de hoy.
 - **Los asuntos con registros bloqueados** no aceptan horas: aparecen en la búsqueda, pero no se pueden elegir, y se muestra el motivo. Pide a quien lleva el asunto que lo desbloquee.
 - **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Los perfiles con la excepción **Puede registrar en un asunto cerrado** (Administrador y Faturista, de inicio) no están sujetos a esto. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
 - La **descripción** es obligatoria (hasta 4.000 caracteres); la nota interna admite hasta 2.000.
@@ -47,7 +48,7 @@ Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha;
 
 ## La semana
 
-La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana** y el total **facturable**.
+La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana**, también en horas decimales (por ejemplo, 1:30 = 1,50 h, siempre con dos decimales, redondeadas a partir del total en minutos), y el total **facturable**.
 
 ## Editar, duplicar y eliminar
 

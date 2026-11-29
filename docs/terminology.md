@@ -213,6 +213,11 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Date | Data | Fecha | |
 | Time worked | Tempo (in UTs or hh:mm) | Tiempo trabajado | *UT* (unidade de tempo) → en "billing increment" (e.g. 0.1 h), es "unidad de tiempo". |
 | Activity type | Tipo de atividade (ADV; *Tipo Atividade* on old labels) | Tipo de actividad | Not the UTBMS activity code, which is an e-billing classification. |
+| Decimal hours | Horas decimais (1,50 h) | Horas decimales (1,50 h) | en UI shows "1.50 hrs". Two decimals, from the total in minutes (ADR-0035). |
+| Daily hour limit | Limite de horas por dia (LD12 *Limite de horas* on the Category) | Límite de horas por día | Typical: 6 h for *estagiários* (es *pasantes*), Lei 11.788/2008 art. 10. |
+| Complementary time client | Cliente de tempo complementar (LD12 preference label) | Cliente de tiempo complementario | The firm's own internal client; its matters accept future dates. |
+| Vacation matter | Caso de férias | Asunto de vacaciones | |
+| Settings (Tenant Settings) | Configurações | Configuración | Admin menu entry; LD12 calls the old screen *Preferências*, avoided (glossary). |
 | Narrative | Descrição | Descripción | en: "narrative" is the billing term for the text the client sees. |
 | Internal note | Observação | Nota interna | |
 | Billable | Cobrável | Facturable | |

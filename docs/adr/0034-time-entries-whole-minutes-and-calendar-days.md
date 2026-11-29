@@ -1,5 +1,7 @@
 # Time Entries: whole minutes rounded up to the billing increment, on a calendar day
 
+> **§2 amended by ADR-0035:** the Billing Increment is the Tenant Setting `timeExpense.billingIncrementMinutes` (default 10), and time is always rounded up, with no "fractional hours" exception. Decimal Hours have one shared rule. The rest of this ADR still applies.
+
 A Time Entry says that a Professional worked some time on a Matter on some day. The legacy systems store both facts awkwardly (`docs/legacy/professionals-time-mapping.md` §3.3, §3.6):
 
 - **Time.** LegalDesk 12 stores minutes as `NUMBER(15,7)`; SISJURI v11 stores units of time (UT, 6 per hour) and the sync converts them. On save, LegalDesk 12 rounds the time up to a multiple of the firm's unit (`UT_QUANT_MINUTOS`, default 10), except when time is shown as fractional hours (manual, "Timesheet"; `Web/Scripts/global.ld.js:772-789`, `Rule/Faturamento/TimesheetHoraTrabalhada.cs:56-68`).

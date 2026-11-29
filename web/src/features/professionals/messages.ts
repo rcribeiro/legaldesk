@@ -84,6 +84,10 @@ export const professionalMessages = defineMessages({
     categories: "Categorias",
     categoriesIntro:
       "As categorias classificam os profissionais (por exemplo, Sócio, Associado, Estagiário). As tabelas de honorários dão um valor por hora a cada categoria.",
+    dailyHourLimit: "Limite de horas por dia",
+    dailyHourLimitHelp:
+      "Máximo que um profissional desta categoria lança em um dia, por exemplo 6:00 para estagiários. Em branco: sem limite além de 24 horas. Vale a categoria do mês do lançamento.",
+    noDailyHourLimit: "Sem limite",
     newCategory: "Nova categoria",
     code: "Sigla",
     categoryName: "Nome",
@@ -179,6 +183,10 @@ export const professionalMessages = defineMessages({
     categories: "Classifications",
     categoriesIntro:
       "Classifications group timekeepers (for example, Partner, Associate, Paralegal). Rate tables give each classification an hourly rate.",
+    dailyHourLimit: "Daily hour limit",
+    dailyHourLimitHelp:
+      "The most a timekeeper in this classification can record in one day, for example 6:00 for interns. Blank: no limit other than 24 hours. The classification of the entry's month applies.",
+    noDailyHourLimit: "No limit",
     newCategory: "New classification",
     code: "Code",
     categoryName: "Name",
@@ -273,6 +281,10 @@ export const professionalMessages = defineMessages({
     categories: "Categorías",
     categoriesIntro:
       "Las categorías clasifican a los profesionales (por ejemplo, Socio, Asociado, Pasante). El tarifario asigna un valor por hora a cada categoría.",
+    dailyHourLimit: "Límite de horas por día",
+    dailyHourLimitHelp:
+      "Lo máximo que un profesional de esta categoría registra en un día, por ejemplo 6:00 para pasantes. Vacío: sin límite aparte de las 24 horas. Vale la categoría del mes del registro.",
+    noDailyHourLimit: "Sin límite",
     newCategory: "Nueva categoría",
     code: "Sigla",
     categoryName: "Nombre",

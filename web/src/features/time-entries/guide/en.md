@@ -24,12 +24,13 @@ The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 �
 | `90m` or `90min`  | 90 minutes                                                     |
 | `2`               | 2 hours (a whole number alone means hours, as in LegalDesk 12) |
 
-Time is **rounded up** to **10-minute increments**: `1:01` becomes `1:10`. The form shows the rounded value next to the field before you save (for example, "= 1:10").
+Time is **rounded up** to the firm's **billing increment**, **10 minutes** by default: `1:01` becomes `1:10` (with 6 minutes, `1:06`). An administrator sets it in **Administration › Settings**. The form shows the rounded value next to the field before you save (for example, "= 1:10").
 
 ## Rules
 
-- **No future dates:** you can record time for today or earlier days only.
+- **No future dates:** you can record time for today or earlier days only. The exception is the matters of the **complementary time client** (the firm's own internal client, set in **Administration › Settings**), which accept future dates, for example for scheduled vacation; the form tells you when the chosen matter is one of them.
 - **At most 24 hours per day** for each timekeeper, adding up all of that day's entries. Each entry is more than zero and at most 24 hours.
+- **The classification's daily hour limit:** if the timekeeper's classification has a limit (for example, 6 hours for interns), the day's total can't go over it. The classification the timekeeper had **in the entry's month** applies, not today's.
 - **Matters with time entries blocked** don't accept time: they show up in the search but can't be picked, and the reason is shown. Ask whoever handles the matter to unblock it.
 - **Closed matters** accept time only up to their close date; the form tells you and limits the date. Roles with the exception **May record time in a closed matter** (Administrador and Faturista, out of the box) aren't bound by this. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
@@ -47,7 +48,7 @@ What else you can do depends on your **active role** (top right; see the Roles g
 
 ## The week
 
-The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total** and the **billable** total appear above the list.
+The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and the **billable** total appear above the list.
 
 ## Edit, duplicate and delete
 

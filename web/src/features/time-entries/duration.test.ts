@@ -1,7 +1,51 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { addDays, decimalAsClock, formatDuration, MAX_MINUTES, parseDuration, roundUp, weekStart } from "./duration.ts";
+import {
+  addDays,
+  decimalAsClock,
+  formatDecimalHours,
+  formatDuration,
+  fromDecimalHours,
+  MAX_MINUTES,
+  parseDuration,
+  roundUp,
+  toDecimalHours,
+  weekStart,
+} from "./duration.ts";
+
+// tests/conformance/durations.json: the same cases the .NET Durations run (ADR-0035).
+const conformance = JSON.parse(
+  readFileSync(new URL("../../../../tests/conformance/durations.json", import.meta.url), "utf8"),
+) as {
+  roundUp: { minutes: number; increment: number; expected: number }[];
+  toDecimalHours: { minutes: number; expected: string }[];
+  fromDecimalHours: { hours: string; expected: number }[];
+};
+
+for (const c of conformance.roundUp) {
+  test(`conformance: roundUp ${c.minutes} to ${c.increment}`, () =>
+    assert.equal(roundUp(c.minutes, c.increment), c.expected));
+}
+for (const c of conformance.toDecimalHours) {
+  test(`conformance: ${c.minutes} minutes in decimal hours`, () => assert.equal(toDecimalHours(c.minutes), c.expected));
+}
+for (const c of conformance.fromDecimalHours) {
+  test(`conformance: ${c.hours} hours in minutes`, () => assert.equal(fromDecimalHours(c.hours), c.expected));
+}
+
+test("decimal hours in the User's language", () => {
+  assert.equal(formatDecimalHours(90, "pt-BR"), "1,50");
+  assert.equal(formatDecimalHours(90, "en-US"), "1.50");
+  assert.equal(formatDecimalHours(123457, "pt-BR"), "2.057,62");
+  assert.equal(formatDecimalHours(-10, "en-US"), "-0.17");
+});
+
+test("fractional hours typed are exact", () => {
+  assert.equal(parseDuration("0,333"), 20);
+  assert.equal(parseDuration("1,05"), 63);
+});
 
 test("hours and minutes", () => {
   assert.equal(parseDuration("1:30"), 90);

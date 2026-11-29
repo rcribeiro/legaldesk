@@ -69,6 +69,7 @@ export const migrationReportMessages = defineMessages({
     "entity:professional-period": "Períodos dos profissionais",
     "entity:activity-type": "Tipos de atividade",
     "entity:time-entry": "Lançamentos de horas",
+    "entity:tenant-setting": "Configurações do escritório",
     "total:status:Unbilled": "Lançamentos pendentes",
     "total:status:Billed": "Lançamentos faturados",
     "total:status:WrittenOff": "Lançamentos em write-off",
@@ -144,6 +145,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:initials-taken": "Sigla do profissional já usada",
     "divergence:initials-taken.help":
       "A sigla do profissional já estava em uso no LegalDesk (por um profissional cadastrado antes da virada, ou por outra sigla que só difere em maiúsculas e minúsculas). Como a sigla é única, recebeu um sufixo, por exemplo ABC~2.",
+    "divergence:daily-hour-limit-not-positive": "Limite de horas por dia zerado",
+    "divergence:daily-hour-limit-not-positive.help":
+      "A categoria tinha limite de horas por dia igual a zero (ou negativo), o que recusaria qualquer lançamento. Ela foi trazida sem limite; o administrador pode informar o limite correto em Categorias.",
+    "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
+    "divergence:billing-increment-not-mapped.help":
+      "A preferência de minutos da UT não era um número inteiro de 1 a 60. Vale a unidade padrão, 10 minutos; o administrador pode ajustá-la em Configurações.",
+    "divergence:complementary-time-client-not-migrated": "Cliente de tempo complementar não encontrado",
+    "divergence:complementary-time-client-not-migrated.help":
+      "O cliente da preferência de tempo complementar não foi trazido. Nenhum caso aceita datas futuras até o administrador escolher o cliente em Configurações.",
+    "divergence:vacation-matter-not-mapped": "Caso de férias não trazido",
+    "divergence:vacation-matter-not-mapped.help":
+      "O caso de férias não foi trazido ou não é um caso do cliente de tempo complementar. O administrador pode escolhê-lo em Configurações.",
+    "decision:adr-0035": "decisão de arquitetura ADR-0035 (configurações do lançamento de horas)",
     "divergence:branch-code": "Código do cliente com a loja",
     "divergence:branch-code.help":
       "No sistema anterior, o mesmo código de cliente podia ter mais de uma loja. No LegalDesk, o código do cliente é único, então esses clientes receberam o código seguido da loja (por exemplo, 100-01 e 100-02).",
@@ -243,6 +257,7 @@ export const migrationReportMessages = defineMessages({
     "entity:professional-period": "Timekeeper history periods",
     "entity:activity-type": "Activity types",
     "entity:time-entry": "Time entries",
+    "entity:tenant-setting": "Firm settings",
     "total:status:Unbilled": "Unbilled entries",
     "total:status:Billed": "Billed entries",
     "total:status:WrittenOff": "Written-off entries",
@@ -318,6 +333,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:initials-taken": "Timekeeper initials already in use",
     "divergence:initials-taken.help":
       "The timekeeper's initials were already in use in LegalDesk (by a timekeeper added before the cutover, or by other initials differing only in case). Initials are unique, so a suffix was added, for example ABC~2.",
+    "divergence:daily-hour-limit-not-positive": "Zero daily hour limit",
+    "divergence:daily-hour-limit-not-positive.help":
+      "The classification had a daily hour limit of zero (or less), which would refuse every entry. It was brought over with no limit; an administrator can enter the right limit under Classifications.",
+    "divergence:billing-increment-not-mapped": "Billing increment not brought over",
+    "divergence:billing-increment-not-mapped.help":
+      "The UT minutes preference wasn't a whole number from 1 to 60. The default increment, 10 minutes, applies; an administrator can change it under Settings.",
+    "divergence:complementary-time-client-not-migrated": "Complementary time client not found",
+    "divergence:complementary-time-client-not-migrated.help":
+      "The client in the complementary time preference wasn't brought over. No matter accepts future dates until an administrator chooses the client under Settings.",
+    "divergence:vacation-matter-not-mapped": "Vacation matter not brought over",
+    "divergence:vacation-matter-not-mapped.help":
+      "The vacation matter wasn't brought over, or isn't a matter of the complementary time client. An administrator can choose it under Settings.",
+    "decision:adr-0035": "architecture decision ADR-0035 (time entry settings)",
     "divergence:branch-code": "Client code with its branch",
     "divergence:branch-code.help":
       "In the legacy system, one client code could have more than one branch (loja). In LegalDesk a client code is unique, so these clients got the code followed by the branch (for example, 100-01 and 100-02).",
@@ -419,6 +447,7 @@ export const migrationReportMessages = defineMessages({
     "entity:professional-period": "Períodos de los profesionales",
     "entity:activity-type": "Tipos de actividad",
     "entity:time-entry": "Registros de horas",
+    "entity:tenant-setting": "Configuración del estudio",
     "total:status:Unbilled": "Registros pendientes",
     "total:status:Billed": "Registros facturados",
     "total:status:WrittenOff": "Registros castigados",
@@ -494,6 +523,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:initials-taken": "Sigla del profesional ya usada",
     "divergence:initials-taken.help":
       "La sigla del profesional ya estaba en uso en LegalDesk (por un profesional registrado antes del paso a producción, o por otra sigla que solo difiere en mayúsculas y minúsculas). Como la sigla es única, recibió un sufijo, por ejemplo ABC~2.",
+    "divergence:daily-hour-limit-not-positive": "Límite de horas por día en cero",
+    "divergence:daily-hour-limit-not-positive.help":
+      "La categoría tenía un límite de horas por día igual a cero (o negativo), que rechazaría cualquier registro. Se trajo sin límite; el administrador puede ingresar el límite correcto en Categorías.",
+    "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
+    "divergence:billing-increment-not-mapped.help":
+      "La preferencia de minutos de la UT no era un número entero de 1 a 60. Vale la unidad predeterminada, 10 minutos; el administrador puede cambiarla en Configuración.",
+    "divergence:complementary-time-client-not-migrated": "Cliente de tiempo complementario no encontrado",
+    "divergence:complementary-time-client-not-migrated.help":
+      "El cliente de la preferencia de tiempo complementario no se trajo. Ningún asunto acepta fechas futuras hasta que el administrador elija el cliente en Configuración.",
+    "divergence:vacation-matter-not-mapped": "Asunto de vacaciones no traído",
+    "divergence:vacation-matter-not-mapped.help":
+      "El asunto de vacaciones no se trajo o no es un asunto del cliente de tiempo complementario. El administrador puede elegirlo en Configuración.",
+    "decision:adr-0035": "decisión de arquitectura ADR-0035 (configuración del registro de horas)",
     "divergence:branch-code": "Código del cliente con la sucursal",
     "divergence:branch-code.help":
       "En el sistema anterior, un mismo código de cliente podía tener más de una sucursal (loja). En LegalDesk el código del cliente es único, así que estos clientes recibieron el código seguido de la sucursal (por ejemplo, 100-01 y 100-02).",

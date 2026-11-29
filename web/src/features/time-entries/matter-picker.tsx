@@ -13,6 +13,7 @@ type SearchItem = {
   id: string;
   number: string;
   title: string;
+  clientId: string;
   clientCode: string;
   clientName: string;
   status: "Open" | "Closed";
@@ -75,6 +76,7 @@ export function MatterPicker({
             id: item.id,
             number: item.number,
             title: item.title,
+            clientId: item.clientId,
             clientCode: item.clientCode,
             clientName: item.clientName,
             closed: false,

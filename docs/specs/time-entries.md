@@ -1,8 +1,8 @@
 # Spec: Time Entries (Time & Expense, slice 2: recording)
 
-This slice lets a Professional record time: **Time Entries** and the **Activity Types** they use, the **Timesheet** screen, and the Pre-load of LegalDesk 12's entries. ADR-0034 decides how time and days are stored; ADR-0033 how a month's work is classified. Wording follows `GLOSSARY.md` and `docs/terminology.md`. The legacy research is `docs/legacy/professionals-time-mapping.md` (§2.3, §2.4, §3, §5).
+This slice lets a Professional record time: **Time Entries** and the **Activity Types** they use, the **Timesheet** screen, and the Pre-load of LegalDesk 12's entries. ADR-0034 decides how time and days are stored; ADR-0033 how a month's work is classified; ADR-0035 the Tenant Settings (Billing Increment, Complementary Time Client), the Daily Hour Limit and Decimal Hours. Wording follows `GLOSSARY.md` and `docs/terminology.md`. The legacy research is `docs/legacy/professionals-time-mapping.md` (§2.3, §2.4, §3, §5).
 
-**Out of this slice:** valuing entries (rates, ADR-0033 §1), review and approval (`FLUXO_APROVACAO`, rejection reasons), reviewed and productive time, write-offs, pre-bills, shared entries (`FAT_TIMESHEETVINCULADO`), timers, cut-off periods, e-billing codes, practice groups, the Category daily cap. Each is either another slice or an open question below.
+**Out of this slice:** valuing entries (rates, ADR-0033 §1), review and approval (`FLUXO_APROVACAO`, rejection reasons), reviewed and productive time, write-offs, pre-bills, shared entries (`FAT_TIMESHEETVINCULADO`), timers, cut-off periods, e-billing codes, practice groups, vacation scheduling, exemptions from the Daily Hour Limit by permission (with profiles). Each is either another slice or an open question below.
 
 Abbreviations for citations: `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `DDL` = `LD/Banco de dados/Oracle/Instalação LegalDesk 01 - Estrutura Dados.sql`, `MAN` = `LD/.ia/manual-advogado/index.html`.
 
@@ -25,8 +25,8 @@ A Tenant Admin list (`/api/activity-types`), like Categories: create, edit, deac
 | billedAs | Profissional revisado | Billed as | Facturado como | Professional | default the worker | The worker unless a User whose Active Profile grants `time-entries.change-billed-as` sets another (403 `billed-as-not-permitted` otherwise), never on their own time (403 `billed-as-own-time`; ADR-0036 §8). The legacy timesheet screen always sets the worker (`TimesheetViewsController.cs:161-162, 468, 596`); pre-bill review changes it. On edit it follows the worker while it was the worker. Sending the current value is not a change |
 | matter | Caso | Matter | Asunto | Matter (Legal) | yes | Not with time entries blocked; if closed, only days up to its close date (below) |
 | activityType | Tipo de atividade | Activity type | Tipo de actividad | Activity Type | yes | Active |
-| workedOn | Data | Date | Fecha | date | yes, default today | Not in the future (`TimesheetFuturo.cs:55-72`) |
-| minutes | Tempo | Time | Tiempo | whole minutes | yes | More than 0; rounded **up** to the Billing Increment (10) on save; at most 1,440; at most 24 hours per Professional per day |
+| workedOn | Data | Date | Fecha | date | yes, default today | Not in the future, except on the Complementary Time Client's Matters (`TimesheetFuturo.cs:55-72`) |
+| minutes | Tempo | Time | Tiempo | whole minutes | yes | More than 0; rounded **up** to the Billing Increment (Tenant Setting, default 10) on save; at most 1,440; at most 24 hours per Professional per day, and at most the Daily Hour Limit of the Category of the entry's month |
 | narrative | Descrição | Narrative | Descripción | text ≤ 4,000 | yes | What the Client reads (`DESCRICAO` VARCHAR2(4000) NOT NULL) |
 | note | Observação | Internal note | Nota interna | text ≤ 2,000 | no | Never shown to the Client (`OBSERVACAO`) |
 | billable | Cobrável | Billable | Facturable | yes/no | default yes | (`COBRAVEL` default S) |
@@ -38,9 +38,10 @@ A Tenant Admin list (`/api/activity-types`), like Categories: create, edit, deac
 
 - **Time entries blocked on the Matter** refuse create, edit and delete (`LD/Rule/Faturamento/CasoBloqueado.cs:12,26-72`): `matter-time-entries-blocked`. An edit that moves an entry off a blocked Matter is refused too. The legacy rule reads only the new Matter; "blocked" means no change to that Matter's entries (RN-137), so the stored Matter is checked as well.
 - **A closed Matter accepts time up to its close date.** The legacy refuses only when `closeDate + QTD_DIAS_ENCERRAMENTO_CASO < entry date`, with the tolerance defaulting to 0 (`CasoEncerrado.cs:41-48, 113-124`). So late entries for work done before closing are accepted: `matter-closed` otherwise, unless the User's Active Profile grants the exemption `time-entries.closed-matter` (the Administrator and Faturista built-in Profiles do; LegalDesk 12 switched `CasoEncerrado` off per profile; ADR-0036). A closed Matter without a close date (possible in migrated data) accepts any day, as the legacy does (`GetCaso` returns null, so `encerrado` is false). The tolerance becomes a Tenant Setting.
-- **No future day,** in the Tenant's time zone (`TimesheetFuturo.cs`): `future-date`. The legacy exception for one Client (`CLIENTE_TEMPOCOMP`) is an open question.
+- **No future day,** in the Tenant's time zone (`TimesheetFuturo.cs`): `future-date`. **Decided (ADR-0035):** the Matters of the **Complementary Time Client** (Tenant Setting, LegalDesk 12 `CLIENTE_TEMPOCOMP`) accept future days, as in the legacy rule; the form says so when such a Matter is chosen.
 - **At most 24 hours per Professional per calendar day** (RN-187, `Timesheet24Horas.cs:34-43`), counting every entry of that day, the edited one once: `day-over-24h`. The legacy compares exact instants; calendar days are what it means (ADR-0034 §5). A save locks the Professional's row before it sums the day (a no-op UPDATE in the save's transaction, the same on PostgreSQL and Oracle), so two concurrent saves can't both pass the check.
-- **Rounding up to the Billing Increment** (RN-200; MAN, "Timesheet": "o tempo é arredondado para cima em múltiplos da UT"), with the legacy default of 10 minutes until Tenant Settings exist (ADR-0034 §2).
+- **Rounding up to the Billing Increment** (RN-200; MAN, "Timesheet": "o tempo é arredondado para cima em múltiplos da UT"): the Tenant Setting `timeExpense.billingIncrementMinutes`, 1 to 60, default 10 (ADR-0035). Always, whatever the display format: the "fractional hours" exception is not kept (open question 6, decided).
+- **Daily Hour Limit** of the Category (ADR-0035; LegalDesk 12 `TimesheetEstagiario.cs:51-80`): the day's entries of the Professional, the saved one counted once, may not exceed the limit of **the Category in the Professional Period of the entry's month**: `over-daily-hour-limit`. LegalDesk 12 reads the Professional's current Category; that bug is not carried over. Checked under the same Professional row lock as the 24-hour rule, so concurrent saves can't pass it together. It applies to everyone, Tenant Admins included, until exemptions by permission arrive with profiles (`TimeEntryService.IsExemptFromDailyHourLimit` is the one place they plug in).
 - **An inactive Professional** can't get new or changed entries (RN-155): `professional-inactive`.
 - **An inactive Activity Type** can't be used, also when editing an old entry (RN-191; `TimesheetViewsController.cs:159`, "Não é possível inserir/editar um timesheet com o 'Tipo de Atividade' inativo"): `activity-type-inactive`.
 - **Locked entries** can't be edited or deleted: `entry-locked`.
@@ -70,14 +71,27 @@ It depends on the User's Active Profile (ADR-0036):
 
 ### API
 
-`GET/POST /api/time-entries`, `GET/PUT/DELETE /api/time-entries/{id}` (`DELETE ?version=`), `POST /api/time-entries/{id}/duplicate` (`{ workedOn? }`), `GET /api/time-entries/settings` (`{ incrementMinutes, display: "HM", maxMinutesPerDay }`); `GET/POST /api/activity-types`, `GET/PUT /api/activity-types/{id}`. Problems are 422 with `{ path, code, message }`; a permission refusal is 403 with the same shape.
+`GET/POST /api/time-entries`, `GET/PUT/DELETE /api/time-entries/{id}` (`DELETE ?version=`), `POST /api/time-entries/{id}/duplicate` (`{ workedOn? }`), `GET /api/time-entries/settings` (`{ incrementMinutes, display: "HM", maxMinutesPerDay, complementaryTimeClientId, vacationMatterId }`, any User); `GET/POST /api/activity-types`, `GET/PUT /api/activity-types/{id}`. Problems are 422 with `{ path, code, message }`; a permission refusal is 403 with the same shape.
 
 ### Screen
 
 `web/src/features/time-entries` (Feature Guide in `guide/`), following `docs/ux/reference-patterns.md`:
 - **Timesheet** (Tempo › Timesheet): my week by default (Monday to Sunday), a tile per day with its total, the week's total and billable total, and the list. Tenant Admins filter by Professional.
 - **Quick add "Lançar horas"** on the Timesheet, from "+ Novo › Lançamento de horas", and from the Matter (row "Ações" and the Matter screen; disabled with the reason when time entries are blocked; for a closed Matter the day is limited to its close date). After saving, a confirmation shows, and the form keeps the Professional and the day for the next entry.
-- **Time is typed** as `1:30`, `1,5`, `1.5`, `1h30`, `90m`, or a bare number of hours (`2`, as LegalDesk 12's hh:mm field reads `02`). The rounded time shows before saving.
+- **Time is typed** as `1:30`, `1,5`, `1.5`, `1h30`, `90m`, or a bare number of hours (`2`, as LegalDesk 12's hh:mm field reads `02`). The rounded time shows before saving. Typed decimal hours become whole minutes by the Decimal Hours rule (below), then round up.
+- **The week's total** shows h:mm and Decimal Hours.
+
+## Tenant Settings (ADR-0035)
+
+Tenant Admins set them in **Administração › Configurações** (`web/src/features/tenant-settings`, `GET/PUT /api/configuration/settings` with the version read). Each change publishes a new configuration version.
+
+| Setting | pt-BR | en (UI) | es | Type | Default | Rules | LegalDesk 12 |
+|---|---|---|---|---|---|---|---|
+| `timeExpense.billingIncrementMinutes` | Unidade de tempo (minutos) | Billing increment (minutes) | Unidad de tiempo (minutos) | whole number | 10 | 1 to 60 (`out-of-range`) | `UT_QUANT_MINUTOS` |
+| `timeExpense.complementaryTimeClientId` | Cliente de tempo complementar | Complementary time client | Cliente de tiempo complementario | Client | none | Must exist (`client-not-found`) | `CLIENTE_TEMPOCOMP` (a `CAD_CLIENTE` id; SISJURI `CLITSLANCFUT`, a code) |
+| `timeExpense.vacationMatterId` | Caso de férias | Vacation matter | Asunto de vacaciones | Matter | none | A Matter of the Complementary Time Client (`vacation-matter-not-of-client`) | `CASO_FERIAS` (a `CAD_CASO` id) |
+
+**Decimal Hours** (ADR-0035): minutes / 60 to two decimals, halves away from zero, from a total of minutes (10 → 0.17, 90 → 1.50); decimal hours to minutes: to the nearest minute, halves away from zero. `Durations` (`TimeExpense.Contracts`) and `duration.ts` run the same cases (`tests/conformance/durations.json`).
 - **Activity Types** (Administração › Tipos de atividade), like Categories.
 
 ## Acceptance Examples
@@ -93,6 +107,12 @@ Synthetic Tenant: Professionals BF (Bruno, linked to `bruno.lawyer`) and CF (Car
 7. **Closed Matter.** Closed ten days ago: an entry the day after the close date is refused (`matter-closed`); one on the close date is accepted.
 8. **Edit, duplicate, delete.** Editing with the version read works and a stale version gets 409. Duplicating copies to today. Deleting returns 204. A billed entry is `locked`, and editing or deleting it is refused (`entry-locked`).
 9. **Activity Types.** A User without the Tenant Admin role can't create one (403); `audiência` when "Audiência" exists is refused (`duplicate-name`); a stale version gets 409; an inactive type is not in `?active=true`.
+10. **Tenant Settings.** A User can't read or change them (403). The Tenant Admin sees the default increment 10; 0 and 61 are refused (`out-of-range`), an unknown Client (`client-not-found`), a Vacation Matter of another Client (`vacation-matter-not-of-client`). With an increment of 6, the firm's internal Client and its Matter "Férias", 7 minutes become 12; an entry next week on "Férias" is accepted and one on "Consultoria Fictícia" is refused (`future-date`). A change based on an older version gets 409; the same values again publish nothing; a null value sets the default back.
+11. **Daily Hour Limit.** Category EST with 6 hours (more than 24 is refused, `invalid-daily-limit`); Bruno is EST from this month and ADV before. This month: 300 minutes, then 70 more refused (`over-daily-hour-limit`, also for the Tenant Admin), 60 more accepted. Last month: 600 minutes accepted (ADV has no limit). Four concurrent saves of 120 minutes never pass 360.
+
+## Pre-load of the Tenant Settings (`TimeExpenseSettingsPreload`, order 210)
+
+Reads `SIS_PREFERENCIA` (`NOME`, `VALOR`; the lowest licence) for `UT_QUANT_MINUTOS`, `CLIENTE_TEMPOCOMP` and `CASO_FERIAS`, which allow no profile or User exception (`EXCECAO_*` = 'N', Dados Oficiais.sql:5923, 5977, 6956), and sets the three settings in one change; a rerun that changes nothing publishes nothing, and the legacy value wins until the Cutover. A value that can't be mapped leaves the default, as an Intentional Divergence: `billing-increment-not-mapped` (not 1 to 60), `complementary-time-client-not-migrated`, `vacation-matter-not-mapped` (not migrated or not that Client's). In a Readiness Scan only the increment is checked (Clients and Matters aren't written yet). SISJURI v11's UT is always 10 minutes (`TimeSheetF.pas:98`); its `CLITSLANCFUT` reaches LegalDesk 12's preference through the sync. The Category's `LIMITE_HORAS` is mapped by the Professionals step (`docs/specs/professionals.md`).
 
 ## Pre-load (`TimeEntriesPreload`, order 300, after Professionals)
 
@@ -134,7 +154,7 @@ Each was researched first; only what the code doesn't answer is asked.
 
 1. **Recording and seeing time for colleagues.** *Checked:* `TimesheetManagedProfessional.cs` (the actor must be the worker or have Work Group authority, per action: `TimesheetManagingHelper.CanManageProfessional`), MAN-CAD "Grupo de Trabalho" (include / change / delete flags for team members and peers), RN-202. *Built:* Permissions on Profiles (ADR-0036): own Professional with `time-entries.record`, anyone with `time-entries.record-for-others`, seeing anyone's with `time-entries.view-all`. *Question:* keep Work Groups (they also drive review, expenses, agenda and restricted Dossiers), or a simpler "may record for" list per Professional?
 2. **Who may set a different billed-as Professional, and when?** *Checked:* the timesheet screen never sends one (`TimesheetViewsController.cs:161`); pre-bill review edits it (BKO 12 §4); valuation uses it (`PD_TimeLD_tabh`). *Decided by the product owner (2026-11-29):* a Permission on Profiles (`time-entries.change-billed-as`, built-in Sócio revisor, Faturista and Administrador), never on one's own time (ADR-0036 §8). *Question left:* once pre-bill review exists, should changing it outside the review stay allowed?
-3. **Future days for one Client** (`CLIENTE_TEMPOCOMP`, `TimesheetFuturo.cs:63-66`). One Client per firm may receive entries on future days. *Question:* what is it for (a firm's internal Client for planned time?), and should it become a Client flag, a Tenant Setting, or be dropped?
+3. ~~Future days for one Client~~ **Decided by the product owner (ADR-0035):** kept, as two Tenant Settings: the Complementary Time Client, whose Matters alone accept future days, and its Vacation Matter. Vacation scheduling comes later.
 4. **Cut-off periods** (professionals spec, question 10) are not enforced yet: entries of any past day can be recorded and changed. *Question:* which policy firms use, before entries go live. The exemption already exists as a Permission (`time-entries.closed-period`, ADR-0036).
-5. **Category daily cap** (`LIMITE_HORAS`, professionals spec question 5) is not enforced. *Question:* keep it, reading the Category of the entry's month? Its exemption exists as a Permission (`time-entries.over-daily-cap`, ADR-0036).
-6. **Fractional hours and rounding** (professionals spec question 11): when the Tenant Setting arrives, should "fractional hours" turn rounding off for new entries, as RN-200 says?
+5. ~~Category daily cap~~ **Decided by the product owner (ADR-0035):** kept as the Category's Daily Hour Limit, read through the Professional Period of the entry's month. Profiles granting `time-entries.over-daily-cap` (ADR-0036) are exempt.
+6. ~~Fractional hours and rounding~~ **Decided by the product owner (ADR-0035):** time is always rounded up to the Billing Increment; one Decimal Hours rule for display and billing.

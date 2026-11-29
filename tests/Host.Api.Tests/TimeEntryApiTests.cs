@@ -355,7 +355,10 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var monthStart = new DateOnly(Today.Year, Today.Month, 1);
         await JsonAsync(await s.Admin.PutAsJsonAsync($"/api/professionals/{s.Bruno}", new
         {
-            version = (int)bruno["version"]!, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer",
+            version = (int)bruno["version"]!,
+            initials = "BF",
+            startedOn = "2024-01-02",
+            login = "bruno.lawyer",
             period = new { categoryId = (string)trainee["id"]!, partner = false, dailyHours = 6m, effectiveFrom = monthStart.ToString("yyyy-MM-dd") },
         }, ct), ct);
 

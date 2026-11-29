@@ -21,7 +21,8 @@ Legal's step now migrates the Persons used by a Client, a Payor **or a Professio
 | code | `SIGLA` | As is (NOT NULL, ≤ 10, unique per licence) |
 | name | `NOME` | As is |
 | active | `ATIVO` | `N` → inactive; anything else → active |
-| *(archived only)* | `META_PADRAO`, `META_HORAS`, `LIMITE_HORAS`, `TECNICO`, `PERIODO_CONCESSIVO`, `DIAS_PERMITIDOS`, `CODIGO`, BO `DATA_INATIVO` | Open questions 5 and 6 in `docs/specs/professionals.md`; vacation and managerial slices |
+| dailyLimitMinutes | `LIMITE_HORAS` (hours) | Null → no limit; hours × 60 rounded down to a whole minute (same outcome for whole-minute entries), at most 1,440; zero or less → no limit with the warning `daily-hour-limit-not-positive` (ADR-0035) |
+| *(archived only)* | `META_PADRAO`, `META_HORAS`, `TECNICO`, `PERIODO_CONCESSIVO`, `DIAS_PERMITIDOS`, `CODIGO`, BO `DATA_INATIVO` | Open questions 5 and 6 in `docs/specs/professionals.md`; vacation and managerial slices |
 
 ## Professional ← `LDESK.CAD_PROFISSIONAL` (`ldesk.cad_profissional`)
 

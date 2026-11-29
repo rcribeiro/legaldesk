@@ -17,6 +17,7 @@ Field names are the API and Condition names (`professional.partner`). Custom Fie
 | code | Sigla | Code | Sigla | text ≤ 10 | yes | Unique per Tenant, ignoring case |
 | name | Nome | Name | Nombre | text ≤ 100 | yes | |
 | active | Ativa | Active | Activa | yes/no | default yes | Inactive: can't be chosen for a new period; existing periods keep it |
+| dailyLimitMinutes | Limite de horas por dia | Daily hour limit | Límite de horas por día | minutes (typed as h:mm) | no | 1 to 1,440 (`invalid-daily-limit`); empty is no limit. Time entries of a day may not exceed it, for the Category of the entry's month (ADR-0035) |
 
 The UI calls the list *Categorias* / *Classifications* / *Categorías*.
 
@@ -166,7 +167,7 @@ Each was researched first. Only questions the code doesn't answer, or answers in
 4. **Placeholder Professionals (`VIRTUAL = 'S'`).** These are created by the Protheus integration for unallocated managerial amounts ("Não Alocados", SIGLA `ESC`; `…/Sync com Protheus (Dados).sql:2690-2790`). They are not people.
    - *Built:* migrated with Data Issue `virtual-professional` (ADR-0028: every row is migrated).
    - *Question:* may they be dropped instead, as an Intentional Divergence?
-5. **Category daily cap and targets** (`LIMITE_HORAS`, `META_HORAS`, `META_PADRAO`).
+5. **Category daily cap and targets** (`LIMITE_HORAS`, `META_HORAS`, `META_PADRAO`). **Daily cap decided by the product owner (ADR-0035):** kept as the Category's Daily Hour Limit, read through the Professional Period of the entry's month, not the current Category. The Pre-load maps `LIMITE_HORAS` (hours) to whole minutes rounded down; zero or less becomes no limit, with the warning `daily-hour-limit-not-positive`. Targets stay open:
    - **`LIMITE_HORAS`** is hours per day for any Category: rule `TimesheetEstagiario` compares it with minutes / 60 (`LD/Rule/Faturamento/TimesheetEstagiario.cs:51-80`), despite the name.
    - **`META_HORAS`** is monthly hours used only by managerial cost allocation (`fat_vw_tempo_prof`, Objetos.sql:1789-1830). The manual and the code disagree on which parameter value uses it.
    - **`META_PADRAO`** has no reader in LegalDesk 12 or SISJURI (validated 0–200 only, `LD/Model/Models/Categoria.cs:55-58`).
@@ -186,7 +187,7 @@ Each was researched first. Only questions the code doesn't answer, or answers in
       - They are **not per Office:** preferences resolve per user, screen and profile, then general (`PreferenciaUtil.cs:102-148`). The Office only supplies holidays and working days.
       - SISJURI has a monthly or fortnightly cut-off (`CRITERIOTS`), with grace days and a cut-off hour (`00 - Atualizacao.sql:12782, 13250-13340`).
     - *Question:* which policy do firms actually use? Is the weekly default intended? (Time-entry slice.) The mapping doc's "per Office" is corrected.
-11. **Rounding to the billing increment under fractional hours.** RN-200 skips rounding under `HF`, RN-201 doesn't (`.ia/rules.md`). (Time-entry slice.)
+11. ~~Rounding to the billing increment under fractional hours.~~ **Decided by the product owner (ADR-0035):** always rounded up; one Decimal Hours rule.
 12. **Do the first Tenants need e-billing (LEDES/UTBMS)?**
     - *Searched:* `CREATE TABLE LDESK.*EBILL` over the DDL; `EBILLING'` over the preference scripts; `ledes|1998B|utbms` over LegalDesk 12 (Rule, WebAPI, Web, Service, ServiceFatFin, DB, `.ia`) and SISJURI; `ebill` over SISJURI BCSCadastro and BCSFaturamento.
     - *Found:*
