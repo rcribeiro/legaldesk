@@ -30,7 +30,7 @@
       "body": {
         "pt-BR": "Por tipo, quantas surgiram e quantas continuam em aberto. Abra a lista para corrigir antes ou depois da virada.",
         "en": "For each type, how many came up and how many are still open. Open the list to fix them before or after the cutover.",
-        "es": "Por tipo, cuántos surgieron y cuántos siguen abiertos. Abra la lista para corregirlos antes o después del paso a producción."
+        "es": "Por tipo, cuántos surgieron y cuántos siguen abiertos. Abre la lista para corregirlos antes o después del paso a producción."
       }
     },
     {
@@ -43,7 +43,7 @@
       "body": {
         "pt-BR": "As diferenças aprovadas entre o sistema anterior e o LegalDesk que afetaram os seus dados, com a explicação.",
         "en": "The approved differences between the legacy system and LegalDesk that affected your data, with an explanation.",
-        "es": "Las diferencias aprobadas entre el sistema anterior y LegalDesk que afectaron sus datos, con la explicación."
+        "es": "Las diferencias aprobadas entre el sistema anterior y LegalDesk que afectaron tus datos, con la explicación."
       }
     },
     {
@@ -52,7 +52,7 @@
       "body": {
         "pt-BR": "Na virada, digite o seu nome e aceite o relatório da pré-carga. O aceite não pode ser alterado. Use Imprimir para guardar um PDF.",
         "en": "At the cutover, type your name and accept the pre-load's report. The acceptance can't be changed. Use Print to save a PDF.",
-        "es": "En el paso a producción, escriba su nombre y acepte el informe de la precarga. La aceptación no se puede cambiar. Use Imprimir para guardar un PDF."
+        "es": "En el paso a producción, escribe tu nombre y acepta el informe de la precarga. La aceptación no se puede cambiar. Usa Imprimir para guardar un PDF."
       }
     }
   ]

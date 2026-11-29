@@ -193,7 +193,7 @@ export const matterMessages = defineMessages({
     yes: "Sí",
     no: "No",
     firstTitle: "Todavía no hay asuntos",
-    firstBody: "Abra el primer asunto desde un cliente.",
+    firstBody: "Abre el primer asunto desde un cliente.",
     remaining: "Falta {value} %",
     over: "Excede en {value} %",
   },

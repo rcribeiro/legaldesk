@@ -29,7 +29,7 @@ export type StandardField = {
 const messages = defineMessages({
   "pt-BR": { yes: "Sim", no: "Não", choose: "Selecione…" },
   en: { yes: "Yes", no: "No", choose: "Select…" },
-  es: { yes: "Sí", no: "No", choose: "Seleccione…" },
+  es: { yes: "Sí", no: "No", choose: "Selecciona…" },
 });
 
 const expressionType: Record<FieldKind, ExpressionType> = {

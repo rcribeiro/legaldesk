@@ -206,17 +206,17 @@ export const clientMessages = defineMessages({
     newMatter: "Nuevo asunto",
     edit: "Abrir registro",
     firstTitle: "Todavía no hay clientes",
-    firstBody: "Registre el primer cliente para abrir asuntos, registrar horas y facturar.",
-    closedReason: "El cliente está cerrado. Reábralo para abrir asuntos.",
+    firstBody: "Registra el primer cliente para abrir asuntos, registrar horas y facturar.",
+    closedReason: "El cliente está cerrado. Reábrelo para abrir asuntos.",
     useExisting: "Usar la persona existente (sucursal)",
     lookup: "Buscar datos",
     lookupFilled:
-      "Datos completados desde el registro de la Receita Federal (vía BrasilAPI). Revíselos antes de guardar.",
-    lookupNotFound: "El CNPJ no figura en la Receita Federal. Complete los datos manualmente.",
-    lookupUnavailable: "No se pudo consultar el CNPJ ahora. Intente de nuevo en unos instantes o siga completando.",
+      "Datos completados desde el registro de la Receita Federal (vía BrasilAPI). Revísalos antes de guardar.",
+    lookupNotFound: "El CNPJ no figura en la Receita Federal. Completa los datos manualmente.",
+    lookupUnavailable: "No se pudo consultar el CNPJ ahora. Intenta de nuevo en unos instantes o sigue completando.",
     lookupStatus: "Atención: situación en la Receita Federal: {status}.",
     duplicateHint:
-      "Este CNPJ/CPF ya pertenece a una persona registrada. Puede registrar este cliente como una de sus sucursales.",
+      "Este CNPJ/CPF ya pertenece a una persona registrada. Puedes registrar este cliente como una de sus sucursales.",
   },
 });
 
