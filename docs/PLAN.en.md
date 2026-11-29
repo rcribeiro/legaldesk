@@ -479,6 +479,7 @@ Canonical terms are defined in `GLOSSARY.md`, with terms to avoid:
 - **Legal:** Matter, Dossier, Dossier Type, Lawsuit, Instance, Claim, Provision, Publication, Deadline, Court Holiday Calendar
 - **Configuration:** Custom Field, Custom Record, Layout, Automation
 - **Billing and currency:** Pre-bill, Invoice, Service Tax Invoice, Functional/Billing Currency, Exchange Rate
+- **E-billing:** E-billing, LEDES Format, E-billing Vendor, Code Set, E-billing Code, E-billing Profile, Timekeeper Classification, E-billing Mapping
 - **Migration:** Cutover, Wave, Readiness Scan, Pre-load, Delta, Hypercare
 - **Spec Factory:** Spec, Capability, Acceptance Example, Rule Catalogue, Suspect, Intentional Divergence, Regulation Reference, Parity Run
 - **Assistance:** Feature, Feature Guide, Guided Tour, Help Assistant, Setup Checklist

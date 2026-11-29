@@ -376,6 +376,42 @@ _Avoid_: Bill, nota (a nota is the **Service Tax Invoice**)
 The municipal tax document issued for an **Invoice**, as Brazilian law requires.
 _Avoid_: Nota fiscal (unqualified), invoice
 
+## E-billing
+
+_Billing Arrangement_, used below, is defined in the Billing section with ADR-0045.
+
+**E-billing** (pt-BR: E-billing; es: Facturación electrónica LEDES):
+Sending a **Client**'s **Invoices** as structured files in a **LEDES Format**, with **E-billing Codes** on every line, usually through the Client's **E-billing Vendor** (ADR-0037, ADR-0038).
+_Avoid_: Electronic invoice, nota fiscal eletrônica, e-invoicing (these are the **Service Tax Invoice**), faturamento eletrônico, facturación electrónica (unqualified: in Spanish it means tax e-invoicing)
+
+**LEDES Format** (pt-BR: Formato LEDES; es: Formato LEDES):
+One published version of the LEDES invoice file standard: 1998B, 1998BI (V2/V5), or LEDES XML E-billing 2.0, 2.1 or 2.2 (`docs/legacy/ledes-formats.md`).
+_Avoid_: Layout (a **Layout** is a screen arrangement), LEDES (unqualified, when a version matters), template
+
+**E-billing Vendor** (pt-BR: Plataforma de e-billing; es: Plataforma de e-billing):
+The third-party platform a **Client** uses to receive, check and approve outside counsel invoices, such as Legal Tracker, TyMetrix 360°, CounselLink, Collaborati or Brightflag. Kept as product reference data with the settings each one needs (ADR-0038).
+_Avoid_: Vendor (unqualified), portal, E-billing Company, Empresa de e-billing (LegalDesk 12's name for a Client's e-billing settings)
+
+**Code Set** (pt-BR: Conjunto de códigos; es: Conjunto de códigos):
+A named list of **E-billing Codes** a **Tenant** keeps, such as the UTBMS litigation codes or a Client's own subset. An **E-billing Profile** uses one Code Set (ADR-0037).
+_Avoid_: Document, Documento, docpadrão (LegalDesk 12 and SISJURI v11 names), UTBMS (one family of Code Sets), code table
+
+**E-billing Code** (pt-BR: Código de e-billing; es: Código LEDES):
+One entry of a **Code Set**, typed as phase, task (under a phase), activity or expense, such as L110 or A102. It is copied as text onto **Time Entries**, expenses and **Invoice** lines.
+_Avoid_: Activity Type (the Tenant's own kind of work), UTBMS code (when the set is not UTBMS), task (unqualified)
+
+**E-billing Profile** (pt-BR: Perfil de e-billing; es: Perfil de facturación LEDES):
+A **Client**'s e-billing settings: whether e-billing is on, its **Code Set**, required code types, **LEDES Format**, **E-billing Vendor**, IDs and tax IDs. Its **Billing Arrangement** may override any of them, because they apply to a whole **Invoice** (ADR-0045). A **Matter** holds only its client matter ID, and the PO number is the **Payor**'s (ADR-0037).
+_Avoid_: E-billing Company, Empresa de e-billing, e-billing configuration (unqualified)
+
+**Timekeeper Classification** (pt-BR: Classificação LEDES; es: Clasificación LEDES):
+The LEDES code for a **Professional**'s staff level on e-billing lines, such as PARTNR or ASSOC (LOC 2014 list), mapped from the **Category** of the **Professional Period** of the line's month.
+_Avoid_: Category (the Tenant's own seniority class), Classification (that is the English UI label of **Category**), level, PT/AS (former codes, written only when a vendor asks)
+
+**E-billing Mapping** (pt-BR: De-para de e-billing; es: Correspondencia LEDES):
+A **Tenant Admin** setting that turns the Tenant's own values into e-billing values: an **Activity Type** into an activity code (with an optional task), an expense type into an expense code, or a **Category** into a **Timekeeper Classification**.
+_Avoid_: Relacionamento, RELAC (SISJURI v11 table names), translation
+
 ## Currency
 
 **Functional Currency**:

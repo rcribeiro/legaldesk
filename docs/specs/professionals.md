@@ -195,4 +195,5 @@ Each was researched first. Only questions the code doesn't answer, or answers in
       - **Neither has a LEDES export.**
       - SISJURI also maps a Category to the e-billing timekeeper classification (`EBILL_CATEG`, `EBILL_TPCATEG_RELAC`) and keeps a firm code per office (`EBILL_CODESCRITORIO`). LegalDesk 12 dropped both.
     - *Question:* is e-billing needed for the first Tenants, and should Category carry a LEDES classification? Nothing in the code says Brazilian firms need it. (Billing slice.)
+    - *Answered by the product owner (2026-11):* yes, per Client with a Matter override; a Category maps to a LEDES Timekeeper Classification (ADR-0037, `docs/specs/ebilling.md`).
 13. **24 h per day and the Category cap compare exact instants**, not calendar days (`.ia/rules.md:2948`; `TimesheetEstagiario.cs:64-67`). *Decided:* calendar days (ADR-0034 §5).
