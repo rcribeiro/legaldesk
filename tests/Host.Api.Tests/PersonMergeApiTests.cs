@@ -37,7 +37,7 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
                 kind = "Company",
                 name = "Indústria Exemplo Ltda",
                 taxId = Cnpj,
-                addresses = new object[] { new { street = "Rua Principal", main = true }, new { street = "Rua da Cobrança", main = false } },
+                addresses = new object[] { new { street = "Rua Principal", municipalityCode = "3550308", main = true }, new { street = "Rua da Cobrança", municipalityCode = "3550308", main = false } },
             },
         }, ct), ct);
         var keptId = Guid.Parse((string)clientA["person"]!["id"]!);

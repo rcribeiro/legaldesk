@@ -1,0 +1,47 @@
+import { defineMessages } from "@/i18n/locale";
+
+/** Address place fields (ADR-0032): country, state and IBGE Municipality for Brazilian addresses, free text abroad. */
+export const placeMessages = defineMessages({
+  "pt-BR": {
+    country: "País",
+    state: "UF",
+    statePlaceholder: "Selecione",
+    municipality: "Município",
+    municipalityHelp: "Digite o nome e escolha na lista. Filtre pela UF para achar mais rápido.",
+    municipalityLegacy: "Endereço migrado sem município reconhecido ({city}). Escolha o município na lista.",
+    searching: "Buscando…",
+    noMatch: "Nenhum município encontrado.",
+    typeMore: "Digite ao menos 2 letras.",
+    results: "{count} municípios na lista. Use as setas para escolher.",
+    city: "Cidade",
+    region: "Estado/Região",
+  },
+  en: {
+    country: "Country",
+    state: "State",
+    statePlaceholder: "Select",
+    municipality: "City (municipality)",
+    municipalityHelp: "Type the name and pick it from the list. Choose the state first to narrow it down.",
+    municipalityLegacy: "Migrated address with an unrecognized city ({city}). Pick the municipality from the list.",
+    searching: "Searching…",
+    noMatch: "No municipality found.",
+    typeMore: "Type at least 2 letters.",
+    results: "{count} municipalities listed. Use the arrow keys to choose.",
+    city: "City",
+    region: "State/Province/Region",
+  },
+  es: {
+    country: "País",
+    state: "Estado (UF)",
+    statePlaceholder: "Seleccione",
+    municipality: "Municipio",
+    municipalityHelp: "Escriba el nombre y elíjalo de la lista. Filtre por estado para encontrarlo más rápido.",
+    municipalityLegacy: "Dirección migrada con una ciudad no reconocida ({city}). Elija el municipio de la lista.",
+    searching: "Buscando…",
+    noMatch: "No se encontró ningún municipio.",
+    typeMore: "Escriba al menos 2 letras.",
+    results: "{count} municipios en la lista. Use las flechas para elegir.",
+    city: "Ciudad",
+    region: "Estado/Provincia/Región",
+  },
+});

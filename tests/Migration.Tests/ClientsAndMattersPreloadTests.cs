@@ -72,6 +72,16 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal((acmeDup.Id, acmeDup.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id), (m10Payor.PersonId, m10Payor.AddressId));
         Assert.Equal(2, await db.Persons.CountAsync(p => p.TaxId == "11222333000181", ct));
 
+        // Brazilian addresses point at their IBGE Municipality: by CODIGO_IBGE (whatever the spelling), by a Protheus-style
+        // CODIGO (MG_06200), else by name and UF ignoring case and accents. An unmatched one keeps its text, with a Data Issue holding it for the Tenant.
+        var acmeAddress = (await db.Persons.SingleAsync(p => p.LegacyId == "p-acme", ct)).Addresses.Single(a => a.LegacyId == "a-acme");
+        Assert.Equal(("3550308", null, null), (acmeAddress.MunicipalityCode, acmeAddress.City, acmeAddress.State));
+        Assert.Equal("3304557", (await db.Persons.SingleAsync(p => p.LegacyId == "p-maria", ct)).Addresses.Single().MunicipalityCode);
+        Assert.Equal("3106200", holding.Addresses.Single(a => a.LegacyId == "a-holding").MunicipalityCode);
+        var unmatched = holding.Addresses.Single(a => a.LegacyId == "a-holding-c");
+        Assert.Equal((null, "Vila Fictícia do Norte", "MG"), (unmatched.MunicipalityCode, unmatched.City, unmatched.State));
+        Assert.Null((await db.Persons.SingleAsync(p => p.LegacyId == "p-globex", ct)).Addresses.Single().MunicipalityCode); // foreign
+
         // Closed without a date: its last Matter's close date. A billing address filed under a contact Person moves to the payor.
         var dormant = await db.Clients.SingleAsync(c => c.LegacyId == "c-dormant", ct);
         Assert.Equal((OpenStatus.Closed, new DateOnly(2022, 8, 15)), (dormant.Status, dormant.ClosedOn!.Value));
@@ -83,10 +93,11 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().ToListAsync(ct);
         Assert.Equal(
             ["client:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
-             "person:possible-duplicate", "person:unknown-country"],
+             "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
             issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
         Assert.Equal("11222333000199", issues.Single(i => i.Code == "invalid-tax-id").LegacyValue);
+        Assert.Equal("Vila Fictícia do Norte, MG", issues.Single(i => i.Code == "unknown-municipality" && i.RecordId == holding.Id).LegacyValue);
         Assert.Equal(invalid.Id, issues.Single(i => i.Code == "invalid-tax-id").RecordId);
         Assert.Equal(1, (await db.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-invalido", ct)).OpenDataIssues); // for "Com pendências"
         Assert.Equal(1, (await db.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-dormant", ct)).OpenDataIssues);
@@ -128,8 +139,16 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal(["temporary-code:c-temp"], Findings(report.For("client").Problems));
         Assert.Equal(["temporary-code:m-8"], Findings(report.For("matter").Problems));
         Assert.Equal(
-            ["invalid-tax-id:p-invalido", "missing-tax-id:p-semdoc", "possible-duplicate:p-acme", "possible-duplicate:p-acme-dup", "unknown-country:a-novo"],
+            ["invalid-tax-id:p-invalido", "missing-tax-id:p-semdoc", "possible-duplicate:p-acme", "possible-duplicate:p-acme-dup", "unknown-country:a-novo",
+             "unknown-municipality:a-holding-c", "unknown-municipality:a-novo"],
             Findings(report.For("person").Issues));
+
+        // Legacy cities matched to IBGE Municipalities (ADR-0032): counts only, per address and per legacy city.
+        var totals = report.For("person").Totals;
+        // By name: a-maria twice (its own Person's, and the copy filed under payor p-invalido) and a-dormant.
+        Assert.Equal((2L, 1L, 3L, 2L),
+            (totals["municipality:by-ibge-code"], totals["municipality:by-legacy-code"], totals["municipality:by-name"], totals["municipality:unmatched"]));
+        Assert.Equal((3L, 1L), (totals["cities:matched"], totals["cities:unmatched"]));
         Assert.Equal(["close-date-inferred:c-dormant"], Findings(report.For("client").Issues));
         Assert.Equal(["duplicate-title:m-4"], Findings(report.For("matter").Issues));
         Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02"], Findings(report.For("client").Warnings));

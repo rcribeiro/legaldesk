@@ -1,0 +1,250 @@
+iso_code,name,name_source
+AD,Andorra,ibge
+AE,Emirados Árabes Unidos,ibge
+AF,Afeganistão,ibge
+AG,Antígua e Barbuda,ibge
+AI,Anguila,cldr
+AL,Albânia,ibge
+AM,Armênia,ibge
+AO,Angola,ibge
+AQ,Antártida,cldr
+AR,Argentina,ibge
+AS,Samoa Americana,cldr
+AT,Áustria,ibge
+AU,Austrália,ibge
+AW,Aruba,cldr
+AX,Ilhas Aland,cldr
+AZ,Azerbaijão,ibge
+BA,Bósnia e Herzegovina,ibge
+BB,Barbados,ibge
+BD,Bangladesh,ibge
+BE,Bélgica,ibge
+BF,Burkina Faso,ibge
+BG,Bulgária,ibge
+BH,Barein,ibge
+BI,Burundi,ibge
+BJ,Benin,ibge
+BL,São Bartolomeu,cldr
+BM,Bermudas,cldr
+BN,Brunei,ibge
+BO,Bolívia,ibge
+BQ,Países Baixos Caribenhos,cldr
+BR,Brasil,ibge
+BS,Bahamas,ibge
+BT,Butão,ibge
+BV,Ilha Bouvet,cldr
+BW,Botsuana,ibge
+BY,Belarus,ibge
+BZ,Belize,ibge
+CA,Canadá,ibge
+CC,Ilhas Cocos (Keeling),cldr
+CD,República Democrática do Congo,ibge
+CF,República Centro-Africana,ibge
+CG,República do Congo,ibge
+CH,Suíça,ibge
+CI,Costa do Marfim,ibge
+CK,Ilhas Cook,cldr
+CL,Chile,ibge
+CM,Camarões,ibge
+CN,China,ibge
+CO,Colômbia,ibge
+CR,Costa Rica,ibge
+CU,Cuba,ibge
+CV,Cabo Verde,ibge
+CW,Curaçao,cldr
+CX,Ilha Christmas,cldr
+CY,Chipre,ibge
+CZ,República Tcheca,ibge
+DE,Alemanha,ibge
+DJ,Djibouti,ibge
+DK,Dinamarca,ibge
+DM,Dominica,ibge
+DO,República Dominicana,ibge
+DZ,Argélia,ibge
+EC,Equador,ibge
+EE,Estônia,ibge
+EG,Egito,ibge
+EH,Saara Ocidental,cldr
+ER,Eritreia,ibge
+ES,Espanha,ibge
+ET,Etiópia,ibge
+FI,Finlândia,ibge
+FJ,Fiji,ibge
+FK,Ilhas Malvinas,cldr
+FM,Micronésia,ibge
+FO,Ilhas Faroé,cldr
+FR,França,ibge
+GA,Gabão,ibge
+GB,Reino Unido,ibge
+GD,Granada,ibge
+GE,Geórgia,ibge
+GF,Guiana Francesa,cldr
+GG,Guernsey,cldr
+GH,Gana,ibge
+GI,Gibraltar,cldr
+GL,Groenlândia,cldr
+GM,Gâmbia,ibge
+GN,Guiné,ibge
+GP,Guadalupe,cldr
+GQ,Guiné Equatorial,ibge
+GR,Grécia,ibge
+GS,Ilhas Geórgia do Sul e Sandwich do Sul,cldr
+GT,Guatemala,ibge
+GU,Guam,cldr
+GW,Guiné-Bissau,ibge
+GY,Guiana,ibge
+HK,"Hong Kong, RAE da China",cldr
+HM,Ilhas Heard e McDonald,cldr
+HN,Honduras,ibge
+HR,Croácia,ibge
+HT,Haiti,ibge
+HU,Hungria,ibge
+ID,Indonésia,ibge
+IE,Irlanda,ibge
+IL,Israel,ibge
+IM,Ilha de Man,cldr
+IN,Índia,ibge
+IO,Território Britânico do Oceano Índico,cldr
+IQ,Iraque,ibge
+IR,Irã,ibge
+IS,Islândia,ibge
+IT,Itália,ibge
+JE,Jersey,cldr
+JM,Jamaica,ibge
+JO,Jordânia,ibge
+JP,Japão,ibge
+KE,Quênia,ibge
+KG,Quirguistão,ibge
+KH,Camboja,ibge
+KI,Kiribati,ibge
+KM,Comores,ibge
+KN,São Cristóvão e Nevis,ibge
+KP,República Popular Democrática da Coreia,ibge
+KR,República da Coreia,ibge
+KW,Kuwait,ibge
+KY,Ilhas Cayman,cldr
+KZ,Cazaquistão,ibge
+LA,Laos,ibge
+LB,Líbano,ibge
+LC,Santa Lúcia,ibge
+LI,Liechtenstein,ibge
+LK,Sri Lanka,ibge
+LR,Libéria,ibge
+LS,Lesoto,ibge
+LT,Lituânia,ibge
+LU,Luxemburgo,ibge
+LV,Letônia,ibge
+LY,Líbia,ibge
+MA,Marrocos,ibge
+MC,Mônaco,ibge
+MD,Moldávia,ibge
+ME,Montenegro,ibge
+MF,São Martinho,cldr
+MG,Madagascar,ibge
+MH,Ilhas Marshall,ibge
+MK,Macedônia do Norte,ibge
+ML,Mali,ibge
+MM,Mianmar,ibge
+MN,Mongólia,ibge
+MO,"Macau, RAE da China",cldr
+MP,Ilhas Marianas do Norte,cldr
+MQ,Martinica,cldr
+MR,Mauritânia,ibge
+MS,Montserrat,cldr
+MT,Malta,ibge
+MU,Maurício,ibge
+MV,Maldivas,ibge
+MW,Malauí,ibge
+MX,México,ibge
+MY,Malásia,ibge
+MZ,Moçambique,ibge
+NA,Namíbia,ibge
+NC,Nova Caledônia,cldr
+NE,Niger,ibge
+NF,Ilha Norfolk,cldr
+NG,Nigéria,ibge
+NI,Nicarágua,ibge
+NL,Países Baixos,ibge
+NO,Noruega,ibge
+NP,Nepal,ibge
+NR,Nauru,ibge
+NU,Niue,cldr
+NZ,Nova Zelândia,ibge
+OM,Omã,ibge
+PA,Panamá,ibge
+PE,Peru,ibge
+PF,Polinésia Francesa,cldr
+PG,Papua Nova Guiné,ibge
+PH,Filipinas,ibge
+PK,Paquistão,ibge
+PL,Polônia,ibge
+PM,São Pedro e Miquelão,cldr
+PN,Ilhas Pitcairn,cldr
+PR,Porto Rico,cldr
+PS,Territórios palestinos,cldr
+PT,Portugal,ibge
+PW,Palau,ibge
+PY,Paraguai,ibge
+QA,Catar,ibge
+RE,Reunião,cldr
+RO,Romênia,ibge
+RS,Sérvia,ibge
+RU,Rússia (Federação Russa),ibge
+RW,Ruanda,ibge
+SA,Arábia Saudita,ibge
+SB,Ilhas Salomão,ibge
+SC,Seichelles,ibge
+SD,Sudão,ibge
+SE,Suécia,ibge
+SG,Singapura,ibge
+SH,Santa Helena,cldr
+SI,Eslovênia,ibge
+SJ,Svalbard e Jan Mayen,cldr
+SK,Eslováquia,ibge
+SL,Serra Leoa,ibge
+SM,San Marino,ibge
+SN,Senegal,ibge
+SO,Somália,ibge
+SR,Suriname,ibge
+SS,Sudão do Sul,ibge
+ST,São Tomé e Príncipe,ibge
+SV,El Salvador,ibge
+SX,Sint Maarten,cldr
+SY,Síria,ibge
+SZ,Eswatini,ibge
+TC,Ilhas Turcas e Caicos,cldr
+TD,Chade,ibge
+TF,Territórios Franceses do Sul,cldr
+TG,Togo,ibge
+TH,Tailândia,ibge
+TJ,Tadjiquistão,ibge
+TK,Tokelau,cldr
+TL,Timor-Leste,ibge
+TM,Turcomenistão,ibge
+TN,Tunísia,ibge
+TO,Tonga,ibge
+TR,Turquia,ibge
+TT,Trinidad e Tobago,ibge
+TV,Tuvalu,ibge
+TW,Taiwan,cldr
+TZ,Tanzânia,ibge
+UA,Ucrânia,ibge
+UG,Uganda,ibge
+UM,Ilhas Menores Distantes dos EUA,cldr
+US,Estados Unidos da América,ibge
+UY,Uruguai,ibge
+UZ,Uzbequistão,ibge
+VA,Cidade do Vaticano,cldr
+VC,São Vicente e Granadinas,ibge
+VE,Venezuela,ibge
+VG,Ilhas Virgens Britânicas,cldr
+VI,Ilhas Virgens Americanas,cldr
+VN,Vietnã,ibge
+VU,Vanuatu,ibge
+WF,Wallis e Futuna,cldr
+WS,Samoa,ibge
+YE,Iêmen,ibge
+YT,Mayotte,cldr
+ZA,África do Sul,ibge
+ZM,Zâmbia,ibge
+ZW,Zimbábue,ibge

@@ -39,7 +39,7 @@ public sealed class PersonMerge
             merged.Phone,
             merged.LegacySource,
             merged.LegacyId,
-            Addresses = merged.Addresses.Select(a => new { a.Id, a.Street, a.Number, a.Complement, a.District, a.PostalCode, a.City, a.State, a.Country, a.Main, a.LegacyId }),
+            Addresses = merged.Addresses.Select(a => new { a.Id, a.Street, a.Number, a.Complement, a.District, a.PostalCode, a.City, a.State, a.MunicipalityCode, a.Country, a.Main, a.LegacyId }),
         }, Json),
     };
 

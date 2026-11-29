@@ -23,7 +23,21 @@ ADR-0016 requires a mapping spec for every migrated entity. This one feeds the P
 | taxId | `CNPJCPF` | Normalized. **Every Person is migrated (ADR-0028).** An invalid CPF/CNPJ leaves the field empty, with Data Issue `invalid-tax-id` holding the legacy value; a missing one where required → Data Issue `missing-tax-id`. **Rows sharing a CPF/CNPJ are not merged:** each is migrated with Data Issue `possible-duplicate`, and the customer merges them with the Person merge tool, before or after the Cutover. Why there are so many: the LD12 sync creates a new Person when a payor's data changes and the old Person is used elsewhere |
 | stateRegistration / municipalRegistration | `INSCRICAO_ESTADUAL` / `INSCRICAO_MUNICIPAL` | |
 | email / phone | `EMAIL` / `TELEFONE` | Invalid e-mail → dropped, with warning `invalid-email` |
-| addresses | `CAD_PESSOAENDERECO` | street ← `LOGRADOURO`, or `ENDERECO_INTERNACIONAL` for foreign addresses. city and state come from the `ID_CIDADE` / `ID_ESTADO` lookups, and country from `ID_PAIS` (ISO code, default BR). **Main** is the Client's `ID_PESSOAENDERECO_PRINCIPAL`, else the first address |
+| addresses | `CAD_PESSOAENDERECO` | street ← `LOGRADOURO`, or `ENDERECO_INTERNACIONAL` for foreign addresses. country comes from `ID_PAIS` (ISO code, default BR). **A Brazilian address gets its IBGE Municipality (ADR-0032)**, matched from `ID_CIDADE` (see "Municipalities" below); unmatched, it keeps the `CAD_CIDADE.NOME` / state text, with Data Issue `unknown-municipality` holding it. A foreign address keeps city and state as text. **Main** is the Client's `ID_PESSOAENDERECO_PRINCIPAL`, else the first address |
+
+### Municipalities ← `LDESK.CAD_CIDADE` (ADR-0032)
+
+No LegalDesk 12 column reliably holds the IBGE code; what `CAD_CIDADE` carries depends on how the row was loaded (research of the legacy code, structure only):
+
+- `CODIGO_IBGE` (`VARCHAR2(7)`) was added by a later update (`Atualização LegalDesk 01 - Estrutura Dados.sql`:2190, `BackOffice LegalDesk 01 - Estrutura Dados.sql`:2683), so older installs lack it. Only the back-office city form fills it, by hand; no script or sync writes it.
+- The back-office reference data (`BackOffice LegalDesk 04 - Dados Oficiais.sql`:1076-1197) writes the IBGE code into both `CODIGO` and `CODIGO2` (type `M`).
+- The SISJURI v11 sync (`Instalação LegalDesk 05 - Sync com Sisjuri.sql`:4623-4632, trigger at 29198-29270) writes SISJURI's `CIDNCODIGO` into `CODIGO` and a random negative number into `CODIGO2`; SISJURI's own `RCR.CIDADE.IBGE` is never carried over.
+- The Protheus sync (`Instalação LegalDesk 12 - Sync com Protheus (Carga Inicial).sql`:192-228) writes `CC2_EST || '_' || CC2_CODMUN`, e.g. `SP_50308`.
+- The installation reference data (`Instalação LegalDesk 04 - Dados Oficiais.sql`) holds comarcas (type `C`, codes `T<n>`), not municipalities.
+
+So a city is matched, in order: by `CODIGO_IBGE` when the column exists and is filled; by `CODIGO` or `CODIGO2` holding a 7-digit IBGE code, or by a Protheus `UF_CODMUN` code (the state's 2-digit IBGE code followed by the 5 digits), both only when that Municipality is in the city's UF; otherwise by name and UF (`CAD_CIDADE.ID_ESTADO`, else the address's `ID_ESTADO`), ignoring case, accents and punctuation. The report counts addresses per kind of match (`municipality:by-ibge-code`, `municipality:by-legacy-code`, `municipality:by-name`, `municipality:unmatched`) and legacy cities matched or not (`cities:matched`, `cities:unmatched`), with ids and counts only.
+
+**Open question (Domain Expert / Protheus customers):** the `UF_CODMUN` rule assumes `CC2_CODMUN` is the 5-digit IBGE code, which is standard Protheus behaviour but not shown in our code. A non-standard install would only miss the match (it never matches a Municipality of another UF), and the name match still applies.
 
 ## Client ← `LDESK.CAD_CLIENTE`
 
@@ -65,13 +79,14 @@ The Readiness Scan and the Pre-load sort every finding into one of three kinds:
 | Kind | Meaning | Codes |
 |---|---|---|
 | **Problem** | The row is not migrated and **blocks the Cutover**: fix it in the legacy system | `temporary-code` (Client or Matter never synced), `missing-open-date`, `missing-close-date` (Matter), `client-not-migrated`, `unsupported-column-type` and `archive-count-mismatch` (Legacy Archive) |
-| **Issue** | The row is migrated and gets a **Data Issue** (Pendência de cadastro) the firm resolves before or after the Cutover. The Data Issue holds the legacy value | Person: `invalid-tax-id`, `missing-tax-id`, `missing-name`, `truncated-<field>`, `invalid-email`, `unknown-country`, `address-without-street`, `main-address-not-found`, `possible-duplicate`. Client: `close-date-inferred`. Matter: `duplicate-title`, `invalid-parent`, `payor-fallback-to-client`, `payor-contact-address-of-other-person`, `payor-address-not-found` |
+| **Issue** | The row is migrated and gets a **Data Issue** (Pendência de cadastro) the firm resolves before or after the Cutover. The Data Issue holds the legacy value | Person: `invalid-tax-id`, `missing-tax-id`, `missing-name`, `truncated-<field>`, `invalid-email`, `unknown-country`, `unknown-municipality` (a Brazilian address that matched no IBGE Municipality keeps its city and state text), `address-without-street`, `main-address-not-found`, `possible-duplicate`. Client: `close-date-inferred`. Matter: `duplicate-title`, `invalid-parent`, `payor-fallback-to-client`, `payor-contact-address-of-other-person`, `payor-address-not-found` |
 | **Warning** | An approved difference from the legacy behaviour (Intentional Divergence), listed in the Migration Report | `branch-code`, `tariffed-block-dropped` |
 
 **How a Data Issue is resolved:**
 - **Saving the record validly in LegalDesk** resolves its field issues. For a Person, that means editing its Client; for a Matter, editing the Matter.
 - **Closing or reopening a Client** resolves `close-date-inferred`.
 - **`possible-duplicate`** is resolved when only one Person keeps the tax ID, by merging or by correcting it.
+- **`unknown-municipality`** is resolved when every Brazilian address of the Person has a Municipality; saving other fields leaves it open.
 - **A Tenant Admin** can also accept an issue as it is, with a reason.
 - **A later Pre-load or the Delta** resolves the issues no longer found, because they were fixed in the legacy system. It reopens issues that were resolved but are found again; an accepted issue stays accepted.
 
@@ -107,7 +122,7 @@ Only the printed summary and the report are shared with engineering and agents.
 
 ### The manual way (any environment)
 
-1. **A read-only legacy user:** `SELECT` on `LDESK.CAD_PESSOA`, `CAD_PESSOAENDERECO`, `CAD_CLIENTE`, `CAD_CLIENTEPAGADOR`, `CAD_CASO`, `CAD_CIDADE`, `CAD_ESTADO` and `CAD_PAIS`. The tool never writes to the legacy database.
+1. **A read-only legacy user:** `SELECT` on `LDESK.CAD_PESSOA`, `CAD_PESSOAENDERECO`, `CAD_CLIENTE`, `CAD_CLIENTEPAGADOR`, `CAD_CASO`, `CAD_CIDADE`, `CAD_ESTADO` and `CAD_PAIS`. To check whether `CAD_CIDADE.CODIGO_IBGE` exists, the tool reads `ALL_TAB_COLUMNS`, which every login can. The tool never writes to the legacy database.
 2. **The environment.** The legacy connection string is read only from the environment, never from arguments or files:
    ```bash
    export LEGACY_CONNECTION='User Id=<reader>;Password=<…>;Data Source=<host>:1521/<service>'

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Localities: countries, Brazilian states and IBGE Municipalities, reference data in every Tenant schema (ADR-0032). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Localities</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Localities</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
+    <ProjectReference Include="../Localities.Contracts/Localities.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The IBGE releases the migrations load (Data/README.md). -->
+    <EmbeddedResource Include="Data/*.csv" LogicalName="Localities.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

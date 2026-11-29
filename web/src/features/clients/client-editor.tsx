@@ -7,6 +7,7 @@ import { useCurrentUser } from "@/auth/current-user";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { PlaceFields } from "@/components/address/place-fields";
 import { LayoutForm } from "@/configuration/layout-form";
 import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
 import type { PublishedConfiguration } from "@/configuration/types";
@@ -28,6 +29,8 @@ type Address = {
   city?: string | null;
   state?: string | null;
   country?: string | null;
+  /** IBGE code of a Brazilian address's Municipality (ADR-0032); city and state then come from it. */
+  municipalityCode?: string | null;
   main: boolean;
 };
 
@@ -151,6 +154,7 @@ export function ClientEditor() {
         postalCode: string | null;
         city: string | null;
         state: string | null;
+        municipalityCode: string | null;
         phone: string | null;
         email: string | null;
       }>(`/api/persons/cnpj/${encodeURIComponent(String(values.taxId ?? ""))}`)
@@ -182,10 +186,24 @@ export function ClientEditor() {
       complement: c.complement ?? a.complement,
       district: c.district ?? a.district,
       postalCode: c.postalCode ?? a.postalCode,
+      // The registry's IBGE code picks the Municipality (ADR-0032) and its proper name replaces the registry's upper-case text;
+      // without a code, the registry's city is left in the search box for the User to pick from the list.
+      municipalityCode: c.municipalityCode ?? null,
       city: c.city ?? a.city,
       state: c.state ?? a.state,
       country: "BR",
     }));
+    if (c.municipalityCode) {
+      void api
+        .get<{ name: string; uf: string }>(`/api/localities/municipalities/${c.municipalityCode}`)
+        .then(
+          (r) =>
+            r.ok &&
+            setAddress((a) =>
+              a.municipalityCode === c.municipalityCode ? { ...a, city: r.data.name, state: r.data.uf } : a,
+            ),
+        );
+    }
     setErrors({});
     setBanner(
       c.status && c.status !== "ATIVA"
@@ -431,9 +449,12 @@ export function ClientEditor() {
           {addressField("complement", m.complement)}
           {addressField("district", m.district)}
           {addressField("postalCode", m.postalCode)}
-          {addressField("city", m.city)}
-          {addressField("state", m.state)}
-          {addressField("country", m.country)}
+          <PlaceFields
+            idPrefix="client-address"
+            value={address}
+            onChange={(change) => setAddress((a) => ({ ...a, ...change }))}
+            errors={errors}
+          />
         </fieldset>
 
         <div className="flex gap-2">

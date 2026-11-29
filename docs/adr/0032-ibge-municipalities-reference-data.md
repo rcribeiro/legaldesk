@@ -14,7 +14,9 @@ Addresses keep city and state as free text today (`person_address.city`, `state`
    - the state comes from the municipality, so it isn't stored twice;
    - the city name shown is the municipality's.
 
-   **Foreign addresses** keep free-text city and region, with the country as a foreign key to country. A check constraint enforces "BR ⇒ municipality code, otherwise free text".
+   **Foreign addresses** keep free-text city and region, with the country as a foreign key to country. A check constraint allows a municipality code only on Brazilian addresses. "Brazilian ⇒ municipality code" is enforced by the application for new or changed addresses, not by the database: a migrated address that matches no municipality keeps its text with a Data Issue (item 4), so the database must accept it.
+
+   _Corrected while implementing (2026-11-29): this item first said a check constraint enforced "BR ⇒ municipality code", which contradicted item 4. The country foreign key comes in a later change, once a Pre-load rerun has turned any unknown legacy country into `unknown-country`; until then the application checks the country._
 4. **Filling it in:**
    - **Screens:** pick the municipality from a search (name, filtered by UF). The CEP lookup and "Buscar dados" (ADR-0027) fill it from the IBGE code they return.
    - **Pre-load:** LegalDesk 12's `CAD_CIDADE` is matched by IBGE code when it has one, otherwise by name and UF, ignoring case and accents. An address that matches no municipality keeps its text and gets the Data Issue `unknown-municipality` (ADR-0028); its row is still migrated.

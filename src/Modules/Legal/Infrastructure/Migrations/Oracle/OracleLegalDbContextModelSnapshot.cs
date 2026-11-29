@@ -695,6 +695,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                                 .HasColumnType("NUMBER(1)")
                                 .HasColumnName("MAIN");
 
+                            b1.Property<string>("MunicipalityCode")
+                                .HasMaxLength(7)
+                                .HasColumnType("NVARCHAR2(7)")
+                                .HasColumnName("MUNICIPALITY_CODE");
+
                             b1.Property<string>("Number")
                                 .HasMaxLength(20)
                                 .HasColumnType("NVARCHAR2(20)")
@@ -723,11 +728,17 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                             b1.HasKey("Id")
                                 .HasName("PK_PERSON_ADDRESS");
 
+                            b1.HasIndex("MunicipalityCode")
+                                .HasDatabaseName("IX_PERSON_ADDRESS_MUNICIPALITY_CODE");
+
                             b1.HasIndex("PersonId", "Id")
                                 .IsUnique()
                                 .HasDatabaseName("IX_PERSON_ADDRESS_PERSON_ID_ID");
 
-                            b1.ToTable("PERSON_ADDRESS", (string)null);
+                            b1.ToTable("PERSON_ADDRESS", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_PERSON_ADDRESS_MUNICIPALITY_CODE", "MUNICIPALITY_CODE IS NULL OR COUNTRY = 'BR'");
+                                });
 
                             b1.WithOwner()
                                 .HasForeignKey("PersonId")

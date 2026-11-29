@@ -7,13 +7,21 @@ using LegalDesk.Platform.Audit;
 using LegalDesk.Platform.Automation;
 using LegalDesk.Platform.Configuration;
 using LegalDesk.Platform.DataIssues;
+using LegalDesk.Platform.Localities;
 using LegalDesk.Platform.Migration;
 using LegalDesk.Platform.Storage;
 using LegalDesk.Platform.Tenancy;
 
 namespace LegalDesk.Host.Api;
 
-/// <summary>The one place that lists every module. Shared by the API and (through a copy) the worker.</summary>
+/// <summary>
+/// The one place that lists every module. Shared by the API, the worker and the migration tool.
+/// <para>
+/// <b>Order matters:</b> modules are listed, and their migrations applied to each Tenant schema, in dependency order. A module
+/// whose migration references another module's table (a foreign key across modules, ADR-0031) must come after it; e.g.
+/// Localities before Legal (addresses reference Municipalities). <c>ModuleOrderTests</c> fails otherwise.
+/// </para>
+/// </summary>
 public static class ModuleRegistration
 {
     public static IServiceCollection AddLegalDeskModules(this IServiceCollection services, IConfiguration configuration) =>
@@ -25,6 +33,7 @@ public static class ModuleRegistration
             .AddStorageModule(configuration)
             .AddMigrationModule()
             .AddDataIssuesModule()
+            .AddLocalitiesModule()
             .AddLegalModule()
             .AddTimeExpenseModule()
             .AddBillingModule()
@@ -37,6 +46,7 @@ public static class ModuleRegistration
             .MapAutomationEndpoints()
             .MapAuditEndpoints()
             .MapDataIssueEndpoints()
+            .MapLocalityEndpoints()
             .MapLegalEndpoints()
             .MapTimeExpenseEndpoints()
             .MapBillingEndpoints()

@@ -42,7 +42,12 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.HasIndex(p => p.TaxId); // not unique: migrated duplicates are allowed until merged; the application refuses new ones (ADR-0028)
         person.OwnsMany(p => p.Addresses, address =>
         {
-            address.ToTable(this.PortableTable("person_address"));
+            // Only a Brazilian address points at a Municipality (integrity, ADR-0003). "Brazilian ⇒ Municipality" is not a
+            // constraint: a migrated address that matched none keeps its text with a Data Issue; the application requires one
+            // for new or changed Brazilian addresses (ADR-0032).
+            address.ToTable(this.PortableTable("person_address"), t => t.HasCheckConstraint(
+                "CK_PERSON_ADDRESS_MUNICIPALITY_CODE",
+                this.IsOracle() ? "MUNICIPALITY_CODE IS NULL OR COUNTRY = 'BR'" : "municipality_code IS NULL OR country = 'BR'"));
             address.WithOwner().HasForeignKey("PersonId");
             address.HasKey(a => a.Id);
             address.Property(a => a.Id).ValueGeneratedNever();
@@ -54,6 +59,9 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             address.Property(a => a.City).HasMaxLength(100);
             address.Property(a => a.State).HasMaxLength(60);
             address.Property(a => a.Country).HasMaxLength(2);
+            // A foreign key to the Localities module's municipality table, written in the migration (ADR-0031).
+            address.Property(a => a.MunicipalityCode).HasMaxLength(7);
+            address.HasIndex(a => a.MunicipalityCode);
             address.Property(a => a.LegacyId).HasMaxLength(100);
             // Lets a Payor's (person_id, address_id) reference an address of that same Person (foreign key in the migration).
             address.HasIndex("PersonId", nameof(Address.Id)).IsUnique();

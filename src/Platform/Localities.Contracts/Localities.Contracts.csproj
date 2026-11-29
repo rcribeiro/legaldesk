@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Localities: countries, Brazilian states and IBGE Municipalities, reference data in every Tenant schema (ADR-0032). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Localities.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Localities.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

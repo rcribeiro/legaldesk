@@ -2,6 +2,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +13,8 @@ namespace LegalDesk.Modules.Legal.Application;
 /// into one, keeping the identity values it chooses. Roles and references move to the kept Person; the merged ones stay as
 /// tombstones. One transaction; can't be undone; recorded in person_merge.
 /// </summary>
-internal sealed class PersonMergeService(LegalDbContext db, IDataIssues dataIssues, IEnumerable<IPersonsMergedHandler> handlers, LegalClock clock)
+internal sealed class PersonMergeService(
+    LegalDbContext db, IDataIssues dataIssues, IEnumerable<IPersonsMergedHandler> handlers, LegalClock clock, ILocalities localities)
 {
     /// <summary>The active Persons that may be duplicates of each other: those sharing the tax ID (of the given Person).</summary>
     public async Task<IReadOnlyList<MergeCandidate>> CandidatesAsync(Guid? personId, string? taxId, CancellationToken ct)
@@ -71,10 +73,10 @@ internal sealed class PersonMergeService(LegalDbContext db, IDataIssues dataIssu
         var newMain = keptMain is null ? merged.SelectMany(p => p.Addresses).FirstOrDefault(a => a.Main) : null;
         var addresses = kept.Addresses.Concat(merged.SelectMany(p => p.Addresses))
             .Select(a => new AddressData(a.Street, a.Number, a.Complement, a.District, a.PostalCode, a.City, a.State, a.Country,
-                Main: a.Id == (keptMain ?? newMain)?.Id, Id: a.Id, LegacyId: a.LegacyId))
+                Main: a.Id == (keptMain ?? newMain)?.Id, Id: a.Id, LegacyId: a.LegacyId, MunicipalityCode: a.MunicipalityCode))
             .ToList();
         var identity = command.Person with { Addresses = addresses };
-        var problems = PersonValidator.Validate(identity);
+        var problems = PersonValidator.Validate(identity, needsMunicipality: _ => false); // addresses move unchanged
         if (problems.Count == 0 && identity.Kind != PersonKind.Foreign && !string.IsNullOrWhiteSpace(identity.TaxId))
         {
             var normalized = TaxId.Normalize(identity.TaxId);
@@ -162,9 +164,10 @@ internal sealed class PersonMergeService(LegalDbContext db, IDataIssues dataIssu
         var clients = await db.Clients.AsNoTracking().Where(c => ids.Contains(c.PersonId)).Select(c => new { c.PersonId, c.Id, c.Code }).ToListAsync(ct);
         var payors = await db.Matters.AsNoTracking().SelectMany(m => m.Payors).Where(p => ids.Contains(p.PersonId))
             .GroupBy(p => p.PersonId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
         return persons.Select(p => new MergeCandidate(
             p.Id, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone, p.LegacyId,
-            p.Addresses.Select(a => new MergeAddress(a.Id, a.Street, a.Number, a.District, a.City, a.State, a.Country, a.Main)).ToList(),
+            p.Addresses.Select(a => MergeAddress.From(a, municipalities)).ToList(),
             clients.Where(c => c.PersonId == p.Id).OrderBy(c => c.Code).Select(c => new MergeClient(c.Id, c.Code)).ToList(),
             payors.GetValueOrDefault(p.Id), p.OpenDataIssues)).ToList();
     }
@@ -176,6 +179,14 @@ public sealed record MergeCandidate(
     Guid Id, PersonKind Kind, string Name, string? TradeName, string? TaxId, string? StateRegistration, string? MunicipalRegistration,
     string? Email, string? Phone, string? LegacyId, IReadOnlyList<MergeAddress> Addresses, IReadOnlyList<MergeClient> Clients, int PayorOf, int OpenIssues);
 
-public sealed record MergeAddress(Guid Id, string Street, string? Number, string? District, string? City, string? State, string Country, bool Main);
+/// <summary>An address as the merge screen shows it: a Brazilian address's city and state are its Municipality's.</summary>
+public sealed record MergeAddress(Guid Id, string Street, string? Number, string? District, string? City, string? State, string Country, bool Main, string? MunicipalityCode)
+{
+    public static MergeAddress From(Address a, IReadOnlyDictionary<string, MunicipalityView> municipalities)
+    {
+        var m = a.MunicipalityCode is { } code ? municipalities.GetValueOrDefault(code) : null;
+        return new(a.Id, a.Street, a.Number, a.District, m?.Name ?? a.City, m?.Uf ?? a.State, a.Country, a.Main, a.MunicipalityCode);
+    }
+}
 
 public sealed record MergeClient(Guid Id, string Code);

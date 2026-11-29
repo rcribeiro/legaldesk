@@ -16,7 +16,7 @@ Field names are the API and Condition names (`matter.title`). Every Custom Field
 | municipalRegistration | Inscrição municipal | Municipal registration (IM) | Inscripción municipal (IM) | text ≤ 30 | no | Needed for NFS-e |
 | email | E-mail | Email | Correo electrónico | email ≤ 200 | no | Valid format |
 | phone | Telefone | Phone | Teléfono | text ≤ 60 | no | |
-| addresses | Endereços | Addresses | Direcciones | list | no | Each address: street, number, complement, district, postal code, city, state, country (ISO code, default BR), main (exactly one main when there are any) |
+| addresses | Endereços | Addresses | Direcciones | list | no | Each address: street, number, complement, district, postal code, country (ISO code, default BR), main (exactly one main when there are any). **Brazilian address:** its IBGE Municipality (`municipalityCode`, 7 digits), required when the address is new or changed; city and state are the Municipality's, not stored (ADR-0032). **Foreign address:** free-text city and state/region |
 
 ## Client
 
@@ -83,3 +83,4 @@ Every operation is recorded in the status history.
 7. **Closing.** Closing without a reason is refused. With a reason, the status becomes Closed, `closedOn` is set and the history shows who and why. Reopening clears `closedOn` and adds to the history.
 8. **Blocks.** Blocking time entries without a reason is refused. A blocked Matter stays Open.
 9. **Required by Layout.** A published Layout makes `custom.courtRegion` required when `matter.status == 'Open'`. Saving an open Matter without it is refused and names the field.
+10. **Municipality.** A new Brazilian address without a Municipality is refused on the Municipality field; an unknown IBGE code is refused (`unknown-municipality`), and the database refuses it too. With São Paulo (3550308) it is saved and shows "São Paulo"/"SP" as city and state. A migrated address that matched no Municipality can be saved unchanged; once edited, it needs one, and picking one resolves its Data Issue `unknown-municipality`. A foreign address keeps free-text city and region.

@@ -74,10 +74,12 @@ CREATE TABLE ldesk.cad_pais (
 CREATE TABLE ldesk.cad_estado (
   id_estado VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(40) NOT NULL, sigla VARCHAR2(10) NOT NULL,
   id_pais VARCHAR2(50) NOT NULL, codigo VARCHAR2(50), id_regiao VARCHAR2(50));
+-- CODIGO_IBGE comes from "Atualização LegalDesk 01 - Estrutura Dados.sql"; older installs don't have it.
 CREATE TABLE ldesk.cad_cidade (
   id_cidade VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL, id_pais VARCHAR2(50) NOT NULL,
   id_estado VARCHAR2(50), codigo VARCHAR2(50), id_regiao VARCHAR2(50), tipo VARCHAR2(1) DEFAULT 'A' NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL,
-  codigo2 VARCHAR2(50) NOT NULL, chave_cnj VARCHAR2(1), codigo_totvs VARCHAR2(4));
+  codigo2 VARCHAR2(50) NOT NULL, chave_cnj VARCHAR2(1), codigo_totvs VARCHAR2(4),
+  codigo_ibge VARCHAR2(7));
 
 INSERT INTO ldesk.cad_pais (id_pais, nome, sigla) VALUES ('pais-br', 'Brasil', 'BR');
 INSERT INTO ldesk.cad_pais (id_pais, nome, sigla) VALUES ('pais-us', 'Estados Unidos', 'US');
@@ -85,9 +87,14 @@ INSERT INTO ldesk.cad_pais (id_pais, nome, sigla) VALUES ('pais-xx', 'País Desc
 INSERT INTO ldesk.cad_estado (id_estado, nome, sigla, id_pais) VALUES ('uf-sp', 'São Paulo', 'SP', 'pais-br');
 INSERT INTO ldesk.cad_estado (id_estado, nome, sigla, id_pais) VALUES ('uf-rj', 'Rio de Janeiro', 'RJ', 'pais-br');
 INSERT INTO ldesk.cad_estado (id_estado, nome, sigla, id_pais) VALUES ('uf-mg', 'Minas Gerais', 'MG', 'pais-br');
-INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-sp', 'São Paulo', 'pais-br', 'uf-sp', '3550308');
-INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-rj', 'Rio de Janeiro', 'pais-br', 'uf-rj', '3304557');
-INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-bh', 'Belo Horizonte', 'pais-br', 'uf-mg', '3106200');
+-- Cities as the Pre-load meets them (ADR-0032): one with CODIGO_IBGE filled in (matched by it, whatever its spelling), one
+-- loaded by the Protheus sync (CODIGO = UF_CODMUN), one from the SISJURI sync with no IBGE code (matched by name and UF,
+-- ignoring case and accents), and one that is no IBGE Municipality (kept as text, a Data Issue). Municipality names and IBGE
+-- codes are public reference data, not customer data.
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo, codigo2, codigo_ibge) VALUES ('cid-sp', 'S. Paulo', 'pais-br', 'uf-sp', '4711', '-1001', '3550308');
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo, codigo2) VALUES ('cid-rj', 'Rio De Janeiro', 'pais-br', 'uf-rj', '4712', '-1002');
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo, codigo2) VALUES ('cid-bh', 'B. Horizonte', 'pais-br', 'uf-mg', 'MG_06200', 'MG_06200');
+INSERT INTO ldesk.cad_cidade (id_cidade, nome, id_pais, id_estado, codigo2) VALUES ('cid-ficticia', 'Vila Fictícia do Norte', 'pais-br', 'uf-mg', 'T999');
 
 -- Persons: a company (with two branch Clients), an individual, a foreign entity, and a payor-only company.
 INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, nome_fantasia, tipo, cnpjcpf, inscricao_municipal, codigo, email)
@@ -184,7 +191,7 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
 INSERT INTO ldesk.cad_pessoa (id_pessoa, nome, tipo, codigo)
   VALUES ('p-holding-c', 'Departamento Financeiro Fictício', 'F', '103/2C');
 INSERT INTO ldesk.cad_pessoaendereco (id_pessoaendereco, id_pessoa, logradouro, numero, cep, id_estado, id_cidade, codigo)
-  VALUES ('a-holding-c', 'p-holding-c', 'Avenida da Cobrança', '900', '30100-000', 'uf-mg', 'cid-bh', '103/2E');
+  VALUES ('a-holding-c', 'p-holding-c', 'Avenida da Cobrança', '900', '30100-000', 'uf-mg', 'cid-ficticia', '103/2E');
 INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente) VALUES ('pg-holding3', 'c-holding', '103/2', 'a-holding-c', 'p-holding', 'N');
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
   VALUES ('m-12', '0001', 'c-holding', '103', 'Reestruturação Societária', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-02-10 00:00:00 -03:00');

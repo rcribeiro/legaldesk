@@ -9,6 +9,12 @@ Registre las personas y empresas que el estudio representa y factura. Cada clien
 3. Complete la **razón social** (o el nombre, para persona física) y los demás datos.
 4. Ingrese la **dirección principal** y haga clic en **Guardar**. El código se asigna automáticamente.
 
+### Municipio de la dirección
+
+Para una dirección en Brasil, elija el **estado (UF)** y empiece a escribir el **municipio**; luego elíjalo de la lista (mayúsculas y acentos no importan). Es obligatorio porque las facturas y los impuestos brasileños identifican el lugar por su código del IBGE. **Buscar datos** lo completa con el registro de la Receita Federal. Para una dirección en el exterior, elija el **país** y escriba la ciudad y el estado, provincia o región.
+
+Una dirección traída del sistema anterior cuya ciudad no se reconoció aparece con la pendencia **Municipio no reconocido**: elija el municipio de la lista y guarde.
+
 Si el CNPJ/CPF ya está registrado, el sistema le avisará. Para registrar una **sucursal** de la misma empresa, use la persona ya registrada.
 
 ## Buscar un cliente

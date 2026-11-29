@@ -33,7 +33,7 @@ public sealed class IntegrityApiTests(DatabaseFixture database)
                 kind = "Company",
                 name = "Empresa Integridade Ltda",
                 taxId = "11222333000181",
-                addresses = new object[] { new { street = "Rua Principal", main = true }, new { street = "Rua da Cobrança", main = false } },
+                addresses = new object[] { new { street = "Rua Principal", municipalityCode = "3550308", main = true }, new { street = "Rua da Cobrança", municipalityCode = "3550308", main = false } },
             },
         }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -55,7 +55,7 @@ public sealed class IntegrityApiTests(DatabaseFixture database)
         {
             version = (int)client["version"]!,
             personVersion = (int)client["person"]!["version"]!,
-            person = new { kind = "Company", name = "Empresa Integridade Ltda", taxId = "11222333000181", addresses = new[] { new { id = (string)main["id"]!, street = "Rua Principal", main = true } } },
+            person = new { kind = "Company", name = "Empresa Integridade Ltda", taxId = "11222333000181", addresses = new[] { new { id = (string)main["id"]!, street = "Rua Principal", municipalityCode = "3550308", main = true } } },
             stage = "Active",
             openedOn = (string)client["openedOn"]!,
             acceptsNewMatters = true,
@@ -68,7 +68,7 @@ public sealed class IntegrityApiTests(DatabaseFixture database)
         // real second Person while keeping the first Person's address.
         var other = await api.PostAsJsonAsync("/api/clients", new
         {
-            person = new { kind = "Company", name = "Outra Empresa Ltda", taxId = "12ABC34501DE35", addresses = new[] { new { street = "Rua Outra", main = true } } },
+            person = new { kind = "Company", name = "Outra Empresa Ltda", taxId = "12ABC34501DE35", addresses = new[] { new { street = "Rua Outra", municipalityCode = "3550308", main = true } } },
         }, ct);
         var otherPerson = Guid.Parse((string)(await other.Content.ReadFromJsonAsync<JsonObject>(ct))!["person"]!["id"]!);
         await using (var scope = factory.Services.CreateTenantScope("integrity"))

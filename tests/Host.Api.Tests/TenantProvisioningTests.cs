@@ -14,7 +14,7 @@ public sealed class TenantProvisioningTests(DatabaseFixture database)
     private static readonly string[] Modules =
     [
         "accounting_export", "audit", "automation", "billing", "configuration", "data_issues",
-        "legal", "migration", "receivables_payables", "time_expense",
+        "legal", "localities", "migration", "receivables_payables", "time_expense",
     ];
 
     [Fact]

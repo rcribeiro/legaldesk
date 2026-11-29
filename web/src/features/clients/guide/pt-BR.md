@@ -9,6 +9,12 @@ Cadastre as pessoas e empresas que o escritório representa e fatura. Cada clien
 3. Preencha a **razão social** (ou o nome, para pessoa física) e os demais dados.
 4. Informe o **endereço principal** e clique em **Salvar**. O código é gerado automaticamente.
 
+### Município do endereço
+
+Num endereço no Brasil, escolha a **UF** e comece a digitar o **município**: escolha o município na lista (maiúsculas e acentos não importam). O município é obrigatório, porque notas fiscais e impostos identificam o local pelo código do IBGE. Com **Buscar dados**, o município vem preenchido do cadastro da Receita Federal. Para um endereço no exterior, escolha o **país** e digite a cidade e o estado ou região.
+
+Um endereço trazido do sistema anterior cuja cidade não foi reconhecida aparece com a pendência **Município não reconhecido**: escolha o município na lista e salve.
+
 Se o CNPJ/CPF já existir, o sistema avisa. Para cadastrar uma **filial** da mesma empresa, use a pessoa já cadastrada.
 
 ## Encontrar um cliente
