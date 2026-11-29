@@ -54,7 +54,6 @@
 | fromMonth | A partir de | From | Desde | month |
 | toMonth | Até | Until | Hasta | month, optional |
 | matterDiscount | Desconto do caso (%) | Matter discount (%) | Descuento del asunto (%) | Fees rows only; replaces the arrangement's standard discount for this Matter (§3) |
-| fixedFeeWeight | Peso no fixo | Fixed fee share | Peso en el honorario fijo | Fees rows only; question 1 |
 | reason, by, at | | | | History |
 
 The screen shows coverage as a grid: one row per Matter, one column per Item Kind, each cell "from … until …" or empty. Adding a Matter ticks the kinds; the default is all kinds not already covered elsewhere for the current month.
@@ -145,13 +144,13 @@ Tenant Admin list (`fee_type`): code, name in pt-BR/en/es, **billing method**, a
 | hourlyOverallCap | Hora – limite geral | overallCap | LegalDesk 12 002; SISJURI "Valor Limite" |
 | hourlyInvoiceCap | Hora – limite por fatura | invoiceCap | LegalDesk 12 004 |
 | fixedInstalments | Fixo – parcelado | fixedFee | LegalDesk 12 003, 005, 006; SISJURI "Partido Fixo", "Parcelamento" |
-| mixed | Fixo e hora – misto | fixedFee + excess terms (frequency, allowance as value or hours) | LegalDesk 12 007; SISJURI "Misto", "Hora e Fixo" |
-| minimumValue | Valor mínimo | fixedFee (minimum per period); optional % discount on the minimum | SISJURI "Valor Mínimo" (`EXCEDENTEFIXO = 'S'`) |
+| mixed | Fixo e hora – misto | fixedFee + excess terms (excess frequency; allowance per excess period as value or hours) | LegalDesk 12 007; SISJURI "Misto", "Hora e Fixo" |
+| minimumValue | Valor mínimo | fixedFee (minimum per period); optional % discount on the minimum, or an hour allowance (migrated) | SISJURI "Valor Mínimo" (`EXCEDENTEFIXO = 'S'`) |
 | noCharge | Não cobrar | — | SISJURI `TPCOBNCOBRAR`; LegalDesk 12 009 |
 
 ### 4.1 Fixed fee terms and instalments
 
-Fields (SISJURI `CasoCondicoesTipoFatFA.dfm:99-450`, LegalDesk 12 `_FX` columns): currency, base value, base date, billing periodicity (months), reference period start and end, first due date, correction (none / index / conversion table) with its index and periodicity, number of instalments, "open-ended" (next instalment created after each one is billed), "bill at the end of the Matter", excess terms for mixed (excess frequency in months; allowance as a value, the fixed fee, or as hours included: SISJURI `TIPOCOBEXCE` V/H with `LIMHORADESC`, RTF:2850-2858) and the optional % discount on the minimum for minimum value, instalment description for the invoice.
+Fields (SISJURI `CasoCondicoesTipoFatFA.dfm:99-450`, LegalDesk 12 `_FX` columns): currency, base value, base date, billing periodicity (months), reference period start and end, first due date, correction (none / index / conversion table) with its index and periodicity, number of instalments, "open-ended" (next instalment created after each one is billed), "bill at the end of the Matter", excess terms for mixed (excess frequency in months, SISJURI `PERCOBEXCEDENTE`; allowance per excess period as a value or as hours included: SISJURI `TIPOCOBEXCE` V/H with `VALORBASE` or `LIMHORADESC`, RTF:2844-2858) and the optional % discount on the minimum for minimum value, instalment description for the invoice.
 
 Instalments: number, reference period, due date, base and corrected value, currency, description, review note, status *pending / on a Pre-bill / billed / written off*. "Generate instalments" refuses with required fields missing or pending instalments present. A billed or written-off instalment can't be edited or deleted (SISJURI `CasoVencCondCobFA.pas:161-185`). Correction and amounts are computed by the fixed-fee Spec; this Spec stores them.
 
@@ -165,21 +164,34 @@ Each billing period bills the **greater of the hours' value and the fixed minimu
 | 2027-02 | 13.500,00 | 10.000,00 | **13.500,00** | Hours 13.500,00 |
 | 2027-03 | 10.000,00 | 10.000,00 | **10.000,00** | Hours 10.000,00 |
 
-With SISJURI's optional "% Desc." on the minimum (migrated arrangements; OBJ:12776-12782), the bill is `max(hours − minimum, 0) + minimum × (1 − %)`, the % shown as "Desconto sobre o valor mínimo": with 10% in 2027-01 it is 0 + 9.000,00 = **9.000,00**; in 2027-02 it is 3.500,00 + 9.000,00 = **12.500,00**.
+How SISJURI does it, and the platform with it (research §4.7):
 
-### 4.3 Misto (decided 2026-11-29, one open point)
+- **The period** is the fixed fee's billing periodicity (`PERCOBFIXO`), from the first reference period. Only Time Entries dated in that period count; each period is compared with its own minimum, nothing is carried to the next one.
+- **A period with no hours still bills the minimum** when it ends (SISJURI offers the Caso when its reference period ends inside the emission period, ATU:4665-4692).
+- **Invoicing a period closes it** and opens the next one; cancelling that invoice reopens it (OBJ:11702-11707; BCSCadastro objects :891-904).
+- SISJURI's optional "% Desc." on the minimum (migrated arrangements; OBJ:12776-12782): the bill is `max(hours − minimum, 0) + minimum × (1 − %)`, the % shown as "Desconto sobre o valor mínimo": with 10% in 2027-01 it is 0 + 9.000,00 = **9.000,00**; in 2027-02 it is 3.500,00 + 9.000,00 = **12.500,00**.
+- SISJURI's hour allowance on a Valor Mínimo (`TIPOCOBEXCE = 'H'`, migrated arrangements): the bill is the minimum plus the hours above the allowance at the period's average hourly value, on the same invoice (OBJ:12743-12756, 12777-12778). With a minimum of 10.000,00 covering 20 hours and 26 hours worth 13.000,00 (average 500,00), the bill is 10.000,00 + 6 × 500,00 = **13.000,00**.
+- A Time Entry recorded late, dated in a period already billed, is never lost (SISJURI never offers it again by emission, research Suspect 9); how it is billed is question 4.
 
-A **fixed fee charged every period** at its own frequency, and the **excess of the hours' value over the fixed fee** billed at **its own frequency**. Example used below: fixed R$ 10.000,00 billed **monthly**; excess billed **every three months**; hours' value 2027-01 R$ 12.000,00, 2027-02 R$ 7.000,00, 2027-03 R$ 14.000,00 (quarter R$ 33.000,00; fixed fees of the quarter R$ 30.000,00).
+### 4.3 Misto (decided 2026-11-29)
 
-- Each month's invoice: fixed R$ 10.000,00 (the hours are listed for information at no charge).
-- The excess invoice after 2027-03 depends on the **open point** (question 3):
+A **fixed fee charged every period** at its own frequency, and the **excess of the hours' value over the fixed fee** billed at **its own frequency**, computed **over the whole excess period** (SISJURI evidence, research §4.7). Example: fixed R$ 10.000,00 billed **monthly**; excess billed **every three months**; hours' value 2027-01 R$ 12.000,00, 2027-02 R$ 7.000,00, 2027-03 R$ 14.000,00.
 
-| Reading | Rule | 2027-01 | 2027-02 | 2027-03 | Excess billed |
-|---|---|---|---|---|---|
-| **A. Month by month** | Each month's hours above that month's fixed fee, accumulated; a month below the fixed fee adds nothing | 2.000,00 | 0,00 (−3.000,00 not offset) | 4.000,00 | **6.000,00** |
-| **B. Whole excess period** | The quarter's hours minus the quarter's fixed fees, never below zero | | | | 33.000,00 − 30.000,00 = **3.000,00** |
+- Each month's invoice: fixed R$ 10.000,00. No hours on it (SISJURI attaches no Time Entries to a Misto fixed instalment, OBJ:7047-7053).
+- After 2027-03, the excess invoice lists the quarter's hours (R$ 33.000,00) and bills the hours above the **allowance for the quarter**, never below zero. A month below the fixed fee offsets a month above it.
 
-SISJURI v11's code doesn't settle it (research §4.7): it subtracts **one** fixed amount from whatever hours period the operator emits and never reads the excess frequency. Emitted monthly it behaves like reading A, but bills the excess monthly; emitted once for the quarter it would bill 33.000,00 − 10.000,00 = 23.000,00, which is neither reading (Suspect 8). With the allowance in **hours** (`TIPOCOBEXCE = 'H'`), the same choice applies to hours: hours above the monthly allowance month by month, or above three allowances for the quarter, valued at the period's average hourly value (OBJ:12743-12756).
+| | 2027-01 | 2027-02 | 2027-03 | Quarter |
+|---|---|---|---|---|
+| Hours' value | 12.000,00 | 7.000,00 | 14.000,00 | 33.000,00 |
+| Fixed fee billed | 10.000,00 | 10.000,00 | 10.000,00 | 30.000,00 |
+| Excess billed | | | | 33.000,00 − 30.000,00 = **3.000,00** |
+
+**Why whole period, not month by month.** SISJURI's excess routine sums every hour of the contract's Casos in the hours period emitted and subtracts one allowance (OBJ:12716-12765); its help defines the excess frequency as "de quantos em quantos meses será gerada a pré-fatura para verificar as horas excedentes" (RTF:2844). So the quarter's hours are netted as a whole, never month by month.
+
+**The allowance is per excess period** and stored on the arrangement:
+
+- **As hours** (`TIPOCOBEXCE = 'H'`): the hours the contract includes per excess period, typed by the firm, as in SISJURI (`LIMHORADESC`, RTF:2858). The hours above it are valued at the period's average hourly value (OBJ:12743-12756). Example: 60 hours a quarter; the quarter's 66 hours are worth 33.000,00 (average 500,00) → 6 × 500,00 = **3.000,00**.
+- **As a value** (`TIPOCOBEXCE = 'V'`): for a new arrangement, the fixed fees of the excess period (here 3 × 10.000,00 = 30.000,00), shown and editable. SISJURI subtracts **one** `VALORBASE` here, which equals the fixed fees of the period only when both frequencies are equal (the usual monthly Misto); for a quarterly excess over a monthly fee it would bill 33.000,00 − 10.000,00 = 23.000,00 (research Suspect 8). Migrated arrangements: question 3.
 
 ## 5. Invoice presentation (ADR-0045 §6)
 
@@ -247,20 +259,13 @@ Examples 18-20 (Billing Issues) are in §13.
 
 ## 10. Domain Expert questions (researched first)
 
-1. **How a shared fixed fee is split among Matters in reports.** *In plain words:* an arrangement charges a fixed R$ 30.000,00 a month and covers the fees of three Matters: Tax, Labour and Corporate. The Client gets one invoice of R$ 30.000,00, so the invoice doesn't change. But the firm's reports need to know how much of the R$ 30.000,00 each Matter earned: revenue and profitability per Matter, per responsible partner, origination credits, and realization (value billed versus the hours' value). Four ways, for a month in which Tax had 50 hours worth R$ 20.000,00, Labour 30 hours worth R$ 5.000,00 and Corporate 20 hours worth R$ 15.000,00:
-
-   | Split | Tax | Labour | Corporate |
-   |---|---|---|---|
-   | Equal | 10.000,00 | 10.000,00 | 10.000,00 |
-   | By hours worked (50/30/20%) | 15.000,00 | 9.000,00 | 6.000,00 |
-   | By the hours' value at rate (20k/5k/15k = 50/12.5/37.5%) | 15.000,00 | 3.750,00 | 11.250,00 |
-   | By a fixed weight per Matter, 2:1:1 (SISJURI `PESO_CONTRATO`) | 15.000,00 | 7.500,00 | 7.500,00 |
-
-   *Checked:* SISJURI splits a contract's fixed part by `PESO_CONTRATO` (OBJ:11886-11888, 12786-12793) and drops a Caso with weight 0; LegalDesk 12 has nothing. *Recommended:* **by the hours' value at rate**, falling back to **equal shares** in a month with no hours, with a **fixed weight per Matter** as an option on the arrangement (migrated SISJURI weights use it); cents left by rounding go to the largest share. *Question:* confirm the default.
+1. *(Withdrawn 2026-11-29.)* How a shared fixed fee is split among Matters for reports is not a billing question: the product owner assigned it to **Analytics**, built later on SISJURI's "Alocação de Receita, Custos e Despesas" (`docs/analytics/`: the methodology `Sistema de Alocação de Faturamento e Recebimento`, the concepts workbook and the parameter list). The invoice is unchanged by it; SISJURI's `PESO_CONTRATO` only prints a contract's fixed fee per Caso (research §4.7) and is not migrated as a billing field.
 2. **Range fee types.** *Checked:* LegalDesk 12's range types 018-020 and 032-036 were not imported from Protheus (BO4:1742-1744), and nothing in LegalDesk 12 or SISJURI computes them. *Question:* does any Tenant use them, and what do they compute? Each gets its own Spec before it bills.
-3. **Misto: month by month, or over the whole excess period?** The two readings, with a worked example, are in §4.3. SISJURI's code settles neither (research §4.7). *Question:* reading A or B? *Built until answered:* nothing; the Misto method's Spec waits for it.
+3. **Misto with a value allowance and a longer excess frequency, migrated from SISJURI.** *In plain words:* a contract with a fixed R$ 10.000,00 a month and the excess checked every three months. SISJURI subtracts one month's fee from the quarter's hours (33.000,00 − 10.000,00 = 23.000,00 in §4.3), the platform subtracts the quarter's fees (3.000,00). *Checked:* the excess routine (OBJ:12716-12765), the fields' help (RTF:2839-2876), the instalment generation (OBJ:11740-11779), the hours selection (ATU:4520-4566), the reference-period handling (OBJ:11599-11707) and LegalDesk 12 BackOffice, which stores the fields but computes nothing (research §4.7). The code is clear; only the firms' intent is not: with value allowance and different frequencies, did they type `VALORBASE` as the monthly fee (then SISJURI under-subtracts) or rely on one month's allowance per quarter? *Recommended:* the Pre-load copies SISJURI's allowance as it is (one `VALORBASE`), so migrated invoices don't change, and raises a Data Issue on each such arrangement for the firm to confirm; the Readiness Scan counts them. With hours, or equal frequencies, nothing changes. *Question:* confirm.
 
-Answered by the product owner on 2026-11-29: discounts never exceed the amount they apply to, and blocking conditions become Billing Issues (§13); Valor mínimo is the greater of the hours' value and the minimum (§4.2); Misto is a periodic fixed fee plus the excess billed at its own frequency (§4.3); a Matter can be in several arrangements (routing by coverage); open Pre-bills keep their snapshot; SISJURI's discounts and more, all visible; mother/child as both legal parent and presentation; invoice and NFS-e to the Payor's billing address; every LegalDesk 12 BackOffice per-Payor override, falling back to the arrangement; SISJURI's expense and flat-fee groupings become coverage; `AGRUPAR` is a Pre-bill option.
+4. **Valor mínimo: a Time Entry recorded after its period was billed.** *In plain words:* January's minimum is 10.000,00, January's hours were 8.000,00, so 10.000,00 was billed. In February someone records 3.000,00 of January work. *Checked:* SISJURI selects only entries dated inside the open period (ATU:4721, 4774), so this entry is never offered again by emission; only adding it to a pre-bill by hand would bill it (research Suspect 9); LegalDesk 12 has no Valor mínimo engine. *Options:* (a) recompute January: bill only what the entry pushes above the minimum, max(11.000,00, 10.000,00) − 10.000,00 = **1.000,00**, on the next Pre-bill; (b) add it to February's hours for February's comparison; (c) bill it in full, 3.000,00. *Recommended:* (a), which keeps "greater of hours and minimum" true for every period. *Question:* confirm.
+
+Answered by the product owner on 2026-11-29: discounts never exceed the amount they apply to, and blocking conditions become Billing Issues (§13); Valor mínimo is the greater of the hours' value and the minimum (§4.2); Misto is a periodic fixed fee plus the excess billed at its own frequency, computed over the whole excess period as SISJURI does (§4.3); splitting a shared fixed fee among Matters for reports belongs to Analytics (§10, question 1); a Matter can be in several arrangements (routing by coverage); open Pre-bills keep their snapshot; SISJURI's discounts and more, all visible; mother/child as both legal parent and presentation; invoice and NFS-e to the Payor's billing address; every LegalDesk 12 BackOffice per-Payor override, falling back to the arrangement; SISJURI's expense and flat-fee groupings become coverage; `AGRUPAR` is a Pre-bill option.
 
 ## 11. Implementation plan (PR-sized)
 

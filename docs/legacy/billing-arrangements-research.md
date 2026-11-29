@@ -179,17 +179,43 @@ Engine `SSJR.FAT_FATURAMENTO`, procedures `pdCalculaValor` and `pdCalculaValorDe
 
 ### 4.7 Misto and Valor Mínimo: how SISJURI v11 computes them
 
-**Names.** The LegalDesk 12 sync names the SISJURI combinations (S05:35062-35073): **Misto** = hours and fixed (`TPCOBHORA = TPCOBFIXO = 'S'`) with an excess type (`TIPOCOBEXCE`) and `EXCEDENTEFIXO = 'N'`, or any Caso in a contract; **Valor Mínimo** = the same with `EXCEDENTEFIXO = 'S'`; **Hora e Fixo** = hours and fixed with no excess type.
+Revised 2026-11-29 after a second, deeper read (the first read missed the Caso's reference period and the help text of the excess frequency). Both arrangements are consistent and period-based; the first read's Suspect 8 is narrowed (§8).
 
-**Misto** (`EXCEDENTEFIXO = 'N'`): the fixed fee is billed by its own instalments, generated every `PERCOBFIXO` months (OBJ:11756-11778, which requires `PERCOBEXCEDENTE` and `TIPOCOBEXCE` to be filled for a Misto Caso). The excess is computed when hours are emitted, in `SSJR.FAT_FATURAMENTO` (OBJ:12716-12784), over **all the hours of the pre-bill's hours period**, which the operator picks at emission (`vpdDataIniH`/`vpdDataFimH`, OBJ:4208):
+**Names.** The LegalDesk 12 sync names the SISJURI combinations (S05:35062-35073): **Misto** = hours and fixed (`TPCOBHORA = TPCOBFIXO = 'S'`) with an excess type (`TIPOCOBEXCE`) and `EXCEDENTEFIXO = 'N'`, or any Caso in a contract; **Valor Mínimo** = the same with `EXCEDENTEFIXO = 'S'`; **Hora e Fixo** = hours and fixed with no excess type. `EXCEDENTEFIXO` is the Caso field "Cobrar Excedente e Fixo Juntos?" (RTF:2875-2876): Valor Mínimo is the Misto whose fixed part and excess go on the same invoice. A Caso with `LIMHORADESC` filled is its own contract (`CONTRATO = PASTA`, `CasoAgrupContratoFA.pas:85`), so child Casos' hours count against the mother's terms (RTF:3162).
 
-- `TIPOCOBEXCE = 'V'` (value): `excess = hours value − indice × VALORBASE`, never below zero (OBJ:12759, 12763-12765).
-- `TIPOCOBEXCE = 'H'` (hours): `excess = (hours − LIMHORADESC) × average hourly value of those hours`, the average computed in UTs of 6 per hour (OBJ:12743-12756).
-- In both, **one** fixed amount (or one allowance of hours) is subtracted, whatever the length of the hours period. `PERCOBEXCEDENTE` (the excess frequency) is checked as filled but never enters the arithmetic (OBJ:11778, 12341).
+**The fields** (Caso screen, RTF:2839-2876; `CasoCondicoesTipoFatFA.dfm:99-450`):
 
-**Valor Mínimo** (`EXCEDENTEFIXO = 'S'`): the same excess is computed, and the fixed amount is then added back on the same invoice (OBJ:12776-12782). With `TIPOCOBEXCE = 'V'` and no % the bill is `max(hours value, fixed)`; with a % in `LIMHORADESC` it is `max(hours value − fixed, 0) + fixed × (1 − %)`.
+| Field | Help text | Used by |
+|---|---|---|
+| `VALORBASE` (corrected: `VALORATUALIZADO`) | base value of the fixed fee | instalment amount; Misto value allowance; the minimum |
+| `PERCOBFIXO` "Periodicidade (Meses)" | "periodicidade de cobrança da parcela fixa" (RTF:2841) | Misto: instalments every N months; Valor Mínimo: length of the minimum period |
+| `PERCOBEXCEDENTE` "Cob Excedente" | "a periodicidade do excedente, ou seja, de quantos em quantos meses será gerada a pré-fatura para verificar as horas excedentes" (RTF:2844) | how often the operator emits the excess pre-bill; required for a Misto Caso (OBJ:11777-11779) but not read by the arithmetic |
+| `TIPOCOBEXCE` H/V "Cobrança Excedente" | excess by hours or by value (RTF:2853) | both |
+| `LIMHORADESC` | with H, "a quantidade de horas estabelecida no contrato"; with V, "o % de desconto, caso haja" (RTF:2858) | H: hour allowance; V: % discount on the minimum (Valor Mínimo only). Must be filled (0 is fine): the excess is computed only when it is not null (OBJ:12720, 9932) |
+| `DATAREFINI` / `DATAREFFIM` "1ª Data Ref. Inicial/Final" | reference period (RTF:2850, 2863) | Misto: "Parcelar" generates instalments with due dates up to `DATAREFFIM` (`CasoCondicoesTipoFatFA.pas:202`); Valor Mínimo: the current minimum period, moved forward on each invoice |
 
-**Fixed fee shared by several Casos** (`PESO_CONTRATO`): the fixed part of a Misto contract is split among the Casos by their weight (`CPesoContratoMisto`, OBJ:12786-12793), and Casos with weight 0 are dropped from the print queue unless they are the contract Caso (OBJ:12795-12805). It also splits instalments (OBJ:11886-11888).
+**Misto** (`EXCEDENTEFIXO = 'N'`): two independent streams.
+
+1. **Fixed instalments.** `SSJR.FAT_CONDVENCIMENTOS` rows, each with its own reference period (`DATAINICIAL`/`DATAFINAL`) and due date, generated every `PERCOBFIXO` months ("Parcelar", `CasoCondicoesTipoFatFA.pas:172-224`) or one after another while open-ended (OBJ:11740-11779). Each is billed on its own invoice when due (`VW_FILA_IMPRESSAO_FAT_FIXO`, OBJ:340-460, period of the instalment as `DATAINI_H`/`DATAFIM_H`). No hours go on it: time entries are attached to a fixed invoice only when the Caso has no excess type and no hours billing (`CTimeSheet4`, OBJ:7019, 7047-7053).
+2. **Excess pre-bill.** The operator emits an hours pre-bill for an hours period; the help says that period is the excess frequency (RTF:2844). The Caso's time entries in that period are **not** limited by the reference period (`VW_PASTASTIMESHEET`, ATU:4520-4566, `EXCEDENTEFIXO = 'N'` branches; selected by date in `CTimeSheet2`, OBJ:6944-6947). `pdCalculaValor` (OBJ:12716-12784) **sums the hours of every Caso of the contract over the whole period** (`vliValorHonorTotal`, OBJ:12718-12733), then:
+   - `TIPOCOBEXCE = 'V'`: `excess = hours value − VALORBASE` (converted to the invoice currency), never below zero (OBJ:12759, 12763-12765);
+   - `TIPOCOBEXCE = 'H'`: `excess = (hours − LIMHORADESC) × average hourly value of those hours`, hours counted in UTs of 6 per hour (OBJ:12743-12756).
+   The excess is the fees billed (`valorcontrato`, OBJ:12965); the hours are listed.
+
+So the excess is computed **over the whole excess period at once**: a month above the allowance and a month below it offset each other. The allowance subtracted is **one** amount: with H it is the hours the firm types as the contract's allowance (for the excess period: 30 hours a quarter is typed as 30); with V it is `VALORBASE`, the same field as one fixed instalment. When the two frequencies are equal (the usual monthly Misto, "cobrança fixa mensal para determinado limite máximo de valor ou quantidade de horas, e excedente para valores adicionais", `docs/analytics/Conceitos Alocação_001_518291v1.xlsx`, sheet "Conceito") this is exact. Only **V with an excess frequency longer than the fixed frequency** subtracts one instalment instead of the period's instalments (§8, Suspect 8).
+
+**Valor Mínimo** (`EXCEDENTEFIXO = 'S'`): one stream, one minimum per period.
+
+- **The period.** The Caso's `DATAREFINI`/`DATAREFFIM` is the minimum period now open. No instalments are pre-generated (the generation requires `EXCEDENTEFIXO = 'N'`, OBJ:11772).
+- **When it is billed.** The contract Caso appears among the pre-bill candidates when `DATAREFFIM` falls in the operator's hours period, even with no hours (`VW_PASTASTIMESHEET` branch "Casos Mãe de Contrato de Valor Mínimo", ATU:4665-4692, `data = datareffim`); a zero pre-bill of a minimum Caso is kept (`fnVerificaPreFaturaZerada`, `BCSFaturamento/Units/uFaturamento.pas:3936-3946`).
+- **Which hours.** Only time entries dated **inside the reference period**, of the contract Caso and its children (ATU:4721, 4774), whatever the operator's period.
+- **The amount** (OBJ:12759-12782): `excess` as above, then the minimum is added back on the same invoice. With V: `max(hours − VALORBASE, 0) + VALORBASE × (1 − LIMHORADESC/100)`, i.e. `max(hours, minimum)` with no %. With H: `VALORBASE + (hours − LIMHORADESC) × average hourly value`, i.e. a fixed fee that includes an hour allowance, with the excess billed on the same invoice.
+- **Closing the period.** After the invoice, a billed row for the period is written to `FAT_CONDVENCIMENTOS` (OBJ:11599-11700) and the Caso's `DATAREFINI`, `DATAREFFIM` and `DATA_VENC` move forward by `PERCOBFIXO` months (OBJ:11702-11707). Cancelling that invoice deletes the row and moves the period back (`SJ/BCSCadastro/Scripts/Atualizacao/02 - Objetos BCSCadastro Versao Atual.sql:891-904`).
+- **No carry-over.** Nothing is carried between periods: each period is compared with its own minimum.
+
+**Fixed fee shared by several Casos** (`PESO_CONTRATO`): with the preference `DIVISAOCASOSMISTO = 'S'`, a Misto contract's fixed instalment is printed per Caso in proportion to each Caso's share of the hours' value in the instalment's period (`CPesoContratoMisto`, OBJ:12591-12621, applied at OBJ:12790-12797; `CValorFixo` multiplies by the weight, OBJ:12623-12625), and Casos with no hours are dropped from the invoice unless they are the contract Caso (OBJ:12799-12808). This only presents the invoice; reporting revenue per Matter is the Analytics allocation (`docs/analytics/`, ADR-0045 §8).
+
+**LegalDesk 12.** The BackOffice rule stores the same terms (`PERIODIC_COB_FIXO`, `PERIODIC_COB_EXCEDENTE_FX`, `TIPO_COB_EXCEDENTE_FIXO`, `LIMITE_HORAS_EXCEDENTE_FX`, `PERC_DESC_EXCEDENTE_FX`, `FIXO_EXCEDENTE_FX`, `DATA_REF_INICIAL_FX`/`_FINAL_FX`; `LD/Model/Models/BackOfficeRegraFaturamento.cs:331-380`), but nothing computes them: its Pre-bill engine bills hours only and lists fixed fees as the next slice (IA `BackOffice/07-o-que-nao-esta-pronto.md:29`). There is no LegalDesk 12 port to follow; SISJURI is the reference.
 
 ### 4.8 What stops a pre-bill
 
@@ -240,7 +266,8 @@ Only `CAD_CONTRATO` is synced; the sync never touches `CAD_REGRA_*` (no hit for 
 5. Sync swaps instalment reference dates (S05:6328-6333).
 6. SISJURI accepts a Caso with no payor rows (total empty) and checks the total only when the tab is left (`CasoMultipayerFA.pas:117-141`; `CasoF.pas:461-471`).
 7. SISJURI never applies the rounding remainder of a spread invoice discount (uninitialised `vliTotDescRateado`, OBJ:13124, 13238, 13246; §4.6).
-8. SISJURI's Misto excess subtracts one fixed amount (or one allowance of hours) whatever the length of the hours period emitted, and never uses the excess frequency `PERCOBEXCEDENTE` (OBJ:12759, 12751, 11778; §4.7). Billing three months of hours at once subtracts one month's fixed fee.
+8. *(Revised 2026-11-29; the first read was incomplete, §4.7.)* SISJURI computes the Misto excess over the whole hours period emitted, which the help says is the excess frequency (RTF:2844), against one allowance. With an hour allowance (H) the firm types the allowance for that period, so it is right. With a value allowance (V) the allowance is `VALORBASE`, one fixed instalment: when the excess frequency is longer than the fixed frequency (monthly fixed, quarterly excess), billing a quarter subtracts one month's fixed fee, not three (OBJ:12759). `PERCOBEXCEDENTE` is never read by the arithmetic, only required (OBJ:11777-11779). Whether firms rely on this combination is the Spec's question 3.
+9. SISJURI's Valor Mínimo picks only time entries dated inside the Caso's current reference period (ATU:4721, 4774). An entry recorded late, dated in a period whose minimum was already billed, is never offered again by pre-bill emission on that Caso (only a manual inclusion in a pre-bill, `OperacaoPreFatIncluirTimeFA`, could bill it; not checked).
 
 ## 9. Implications (decided in ADR-0045)
 
@@ -248,7 +275,7 @@ Only `CAD_CONTRATO` is synced; the sync never touches `CAD_REGRA_*` (no hit for 
 - Rates, success fees conditions, service table and blocks stay on the Matter, as in every legacy shape.
 - A Matter may be in several arrangements, one per kind of billable item (the product owner, 2026-11-29): SISJURI's expense and flat-fee groupings (§4.2) and LegalDesk 12's several rules per Matter (§2.3) are both cases of it.
 - SISJURI's discounts (§4.6) are kept and every discount is shown on the invoice.
-- Junção de Alocação is left to management reporting.
+- Junção de Alocação is left to management reporting, and so is splitting a shared fixed fee among Matters for reports: both belong to Analytics, built later on SISJURI's "Alocação de Receita, Custos e Despesas" (`docs/analytics/`).
 
 ## Not found (searched)
 
