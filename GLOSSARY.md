@@ -393,12 +393,12 @@ A **Tenant**'s list of hourly rates per **Category**, in one **Billing Currency*
 _Avoid_: Price list (a list of flat fees is a service table), fee schedule, TABHONOR
 
 **Matter Rate Terms** (pt-BR: Honorários do caso; es: Tarifas del asunto):
-A **Matter**'s **Rate Table** and optional flat hourly rate or maximum hourly rate (legacy tariff `F` Único / `L` Limite), by month, and whether a child Matter inherits its parent's **Rate Rules** (ADR-0039). They stay on the Matter, not on its **Billing Arrangement** (ADR-0045).
+A **Matter**'s **Rate Table** and optional flat hourly rate or maximum hourly rate (legacy tariff `F` Único / `L` Limite), by month, and whether a child Matter inherits its parent's **Rate Rules** (ADR-0039). They stay on the Matter, whichever **Billing Arrangements** cover it (ADR-0045).
 _Avoid_: Tarifa (unqualified), billing arrangement (that groups Matters for billing, ADR-0045), rate cap or limit for the maximum hourly rate (a cap limits an arrangement's billed amounts, ADR-0045)
 
 **Rate Rule** (pt-BR: Exceção de honorários; es: Excepción de tarifa; English UI: Rate exception):
 A dated adjustment of the hourly rate for a **Category** or a **Professional**, set on a **Rate Table**, **Client** or **Matter** and inherited by the Matters below it: a fixed rate, an amount, a percentage or "use the Category rate", stacked on or replacing earlier adjustments (ADR-0039).
-_Avoid_: Exception (unqualified), override, discount (a discount applies to an **Invoice**), EXCHON
+_Avoid_: Exception (unqualified), override, discount (a discount is an itemised line of a **Billing Arrangement**'s Pre-bill and Invoice, ADR-0045), EXCHON
 
 **Valuation** (pt-BR: Valorização; es: Valorización):
 The hourly rate, currency and value of a **Time Entry**, computed from its inputs by the platform, recomputed when any input changes while the entry is unbilled, and frozen once it is billed (ADR-0041).

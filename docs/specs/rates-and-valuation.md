@@ -3,7 +3,7 @@
 ADR-0039 decides the Rate Rule model and ADR-0041 how values are computed and kept correct. Wording follows `GLOSSARY.md` and `docs/terminology.md`. Legacy research: `docs/legacy/rate-exceptions-research.md` (SISJURI v11 exceptions; §5 settles rule `C` and "Cumulativa"), `docs/legacy/professionals-time-mapping.md` §2.6 and §4 (rate tables and valuation in both legacy systems).
 
 **In this slice:** Rate Tables, Matter Rate Terms, Rate Rules, the valuation engine, valuations of Time Entries, revaluation in the worker, "explain this rate", impact preview, Rules to review, bulk tools, the Valuation check, and the Pre-load of all of these.
-**Out:** Pre-bills and Invoices (they consume valuations), Billing Arrangements and their discount and caps (ADR-0045; applied by the Pre-bill calculation), hour bands (`CAD_TABELAHORA`, LegalDesk 12 table bands), currency conversion, reviewed and productive time (until they exist, billable minutes are the entry's minutes when it is billable), fixed-fee and flat-fee services, expenses.
+**Out:** Pre-bills and Invoices (they consume valuations), Billing Arrangements, their Billing Coverage, discounts and caps (ADR-0045; applied by the Pre-bill calculation; Rate Rules are not discounts), hour bands (`CAD_TABELAHORA`, LegalDesk 12 table bands), currency conversion, reviewed and productive time (until they exist, billable minutes are the entry's minutes when it is billable), fixed-fee and flat-fee services, expenses.
 
 Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`, `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`, `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `BKO` = `LD/.ia/BackOffice`.
 
@@ -32,7 +32,7 @@ By month, like Professional Periods (LegalDesk 12 `CAD_CASO_HIST`, SISJURI `PAST
 | inheritParentRules | Herdar exceções do caso principal | Inherit parent matter's rate exceptions | Heredar excepciones del asunto principal | yes/no | Only with a parent Matter. Default yes; migrated child Matters no |
 | effectiveFrom | Vigência a partir de | Effective from | Vigente desde | month | |
 
-A child Matter uses its parent's tariff when it has none (SISJURI, `CasoExcessaoProfFA.pas:186-216`). SISJURI's mother/child grouping (`pastamaefilho`) is migrated as the Matters' **Billing Arrangement** (ADR-0045, `docs/specs/billing-arrangements.md` §7); whether it is also a legal parent/child is ADR-0045's Domain Expert question 8. Either way, migrated child Matters keep `inheritParentRules` = no, so their values match SISJURI. Rates, Rate Rules and these terms stay on the Matter, not on the arrangement.
+A child Matter uses its parent's tariff when it has none (SISJURI, `CasoExcessaoProfFA.pas:186-216`). Inheritance follows the **legal Parent Matter** only, never a Billing Arrangement's invoice presentation (ADR-0045 §6). SISJURI's mother/child (`pastamaefilho`) is migrated both as the legal Parent Matter and as an arrangement presented as one Matter (`docs/specs/billing-arrangements.md`, Pre-load); migrated child Matters keep `inheritParentRules` = no, so their values match SISJURI. Rates, Rate Rules and these terms stay on the Matter, whatever arrangements cover it.
 
 ## Rate Rule
 
@@ -117,7 +117,7 @@ History: every superseded valuation, with its cause, in `time_entry_valuation_hi
 | Rate Rule created, edited, ended, deleted | Its scope's Matters (with inheriting children), its target, its months (old and new) |
 | Matter Rate Terms changed from month m | That Matter and inheriting children, from m |
 | Parent Matter or inheritance changed | That Matter and its children |
-| Billing Arrangement changed (ADR-0045) | None: discount, overall and per-invoice caps, currency, non-billable Activity Types and Fee Type are Pre-bill calculation inputs, not valuation inputs; moving a Matter between arrangements changes no rate |
+| Billing Arrangement or Billing Coverage changed (ADR-0045) | None: discounts, overall and per-invoice caps, Billing Currency, non-billable Activity Types and Fee Type are Pre-bill calculation inputs, not valuation inputs; coverage only routes an entry to an arrangement. Open Pre-bills keep their snapshot |
 | Engine version deployed | Every Unbilled entry |
 
 ### Valuation check (nightly and on demand)
