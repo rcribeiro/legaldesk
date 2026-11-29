@@ -177,7 +177,7 @@ public sealed class Matter : IVersioned
     }
 
     private StatusChange Record(StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired) =>
-        StatusChange.New("matter", Id, kind, reason, user, now, reasonRequired);
+        StatusChange.ForMatter(Id, kind, reason, user, now, reasonRequired);
 }
 
 /// <summary>A Person paying a share of a Matter's invoices, at one of its addresses (glossary: Payor).</summary>

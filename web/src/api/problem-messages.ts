@@ -6,6 +6,8 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const problemMessages = defineMessages({
   "pt-BR": {
+    "address-in-use":
+      "Este endereço é o endereço de cobrança de um caso. Troque o pagador (ou o endereço dele) nesse caso antes.",
     required: "Preenchimento obrigatório.",
     "invalid-cpf": "CPF inválido.",
     "invalid-cnpj": "CNPJ inválido.",
@@ -31,6 +33,7 @@ export const problemMessages = defineMessages({
     attention: "Alguns campos precisam de atenção.",
   },
   en: {
+    "address-in-use": "This address is a matter's billing address. Change that matter's payor (or its address) first.",
     required: "This field is required.",
     "invalid-cpf": "This CPF is not valid.",
     "invalid-cnpj": "This CNPJ is not valid.",
@@ -56,6 +59,8 @@ export const problemMessages = defineMessages({
     attention: "Some fields need your attention.",
   },
   es: {
+    "address-in-use":
+      "Esta dirección es la dirección de cobro de un caso. Cambie antes el pagador (o su dirección) en ese caso.",
     required: "Este campo es obligatorio.",
     "invalid-cpf": "El CPF no es válido.",
     "invalid-cnpj": "El CNPJ no es válido.",

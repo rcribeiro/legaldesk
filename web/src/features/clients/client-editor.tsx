@@ -220,7 +220,13 @@ export function ClientEditor() {
     setBanner(null);
     const person = {
       ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, values[f] === "" ? null : values[f]])),
-      addresses: address.street.trim() ? [{ ...address, main: true }] : [],
+      // The main address is edited here; the Person's other addresses (e.g. a Payor's billing address) go back unchanged.
+      addresses: [
+        ...(address.street.trim() ? [{ ...address, main: true }] : []),
+        ...(loaded?.person.addresses ?? [])
+          .filter((a) => !a.main && a.id !== address.id)
+          .map((a) => ({ ...a, main: false })),
+      ],
     };
     const client = {
       stage: values.stage,

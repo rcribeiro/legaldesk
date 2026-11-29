@@ -169,7 +169,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
                 "reactivate" => matter.SetActive(true, why, actor.Login, now),
                 _ => throw new DomainException("unknown-action", $"Unknown action '{action}'."),
             };
-            db.StatusChanges.Add(change);
+            db.Add(change);
         }
         catch (DomainException e)
         {
@@ -187,7 +187,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
     }
 
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
-        await db.StatusChanges.AsNoTracking().Where(s => s.EntityType == "matter" && s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
+        await db.MatterStatusChanges.AsNoTracking().Where(s => s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
 
     private async Task<List<FieldProblem>> ValidateAsync(
         Client client, Guid? matterId, MatterData data, OpenStatus status, DateOnly? closedOn, string number, Actor actor, CancellationToken ct)

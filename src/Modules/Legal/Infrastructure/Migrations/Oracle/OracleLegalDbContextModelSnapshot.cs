@@ -142,6 +142,51 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CHANGED_AT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHANGED_BY");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("NVARCHAR2(40)")
+                        .HasColumnName("KIND");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_CLIENT_STATUS_CHANGE");
+
+                    b.HasIndex("EntityId", "ChangedAt")
+                        .HasDatabaseName("IX_CLIENT_STATUS_CHANGE_CLIENT_ID_CHANGED_AT");
+
+                    b.ToTable("CLIENT_STATUS_CHANGE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_STATUS_CHANGE_KIND", "KIND IN ('Closed', 'Reopened', 'TimeEntriesBlocked', 'TimeEntriesUnblocked', 'ExpensesBlocked', 'ExpensesUnblocked', 'Deactivated', 'Reactivated')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
                 {
                     b.Property<Guid>("Id")
@@ -282,6 +327,51 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CHANGED_AT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHANGED_BY");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("NVARCHAR2(40)")
+                        .HasColumnName("KIND");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_MATTER_STATUS_CHANGE");
+
+                    b.HasIndex("EntityId", "ChangedAt")
+                        .HasDatabaseName("IX_MATTER_STATUS_CHANGE_MATTER_ID_CHANGED_AT");
+
+                    b.ToTable("MATTER_STATUS_CHANGE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_STATUS_CHANGE_KIND", "KIND IN ('Closed', 'Reopened', 'TimeEntriesBlocked', 'TimeEntriesUnblocked', 'ExpensesBlocked', 'ExpensesUnblocked', 'Deactivated', 'Reactivated')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -387,57 +477,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         });
                 });
 
-            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.StatusChange", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("ID");
-
-                    b.Property<DateTimeOffset>("ChangedAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("CHANGED_AT");
-
-                    b.Property<string>("ChangedBy")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("CHANGED_BY");
-
-                    b.Property<Guid>("EntityId")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("ENTITY_ID");
-
-                    b.Property<string>("EntityType")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("NVARCHAR2(20)")
-                        .HasColumnName("ENTITY_TYPE");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("NVARCHAR2(40)")
-                        .HasColumnName("KIND");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("NVARCHAR2(2000)")
-                        .HasColumnName("REASON");
-
-                    b.HasKey("Id")
-                        .HasName("PK_STATUS_CHANGE");
-
-                    b.HasIndex("EntityType", "EntityId", "ChangedAt")
-                        .HasDatabaseName("IX_STATUS_CHANGE_ENTITY_TYPE_ENTITY_ID_CHANGED_AT");
-
-                    b.ToTable("STATUS_CHANGE", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_STATUS_CHANGE_KIND", "KIND IN ('Closed', 'Reopened', 'TimeEntriesBlocked', 'TimeEntriesUnblocked', 'ExpensesBlocked', 'ExpensesUnblocked', 'Deactivated', 'Reactivated')");
-                        });
-                });
-
             modelBuilder.Entity("LegalDesk.Modules.Legal.Infrastructure.Counter", b =>
                 {
                     b.Property<string>("Key")
@@ -465,6 +504,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasConstraintName("FK_CLIENT_PERSON_PERSON_ID");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
+                        .WithMany()
+                        .HasForeignKey("EntityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CLIENT_STATUS_CHANGE_CLIENT_CLIENT_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Matter", b =>
@@ -536,6 +585,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.Navigation("Payors");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                        .WithMany()
+                        .HasForeignKey("EntityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MATTER_STATUS_CHANGE_MATTER_MATTER_ID");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
                 {
                     b.OwnsMany("LegalDesk.Modules.Legal.Domain.Address", "Addresses", b1 =>
@@ -602,8 +661,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                             b1.HasKey("Id")
                                 .HasName("PK_PERSON_ADDRESS");
 
-                            b1.HasIndex("PersonId")
-                                .HasDatabaseName("IX_PERSON_ADDRESS_PERSON_ID");
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("IX_PERSON_ADDRESS_PERSON_ID_ID");
 
                             b1.ToTable("PERSON_ADDRESS", (string)null);
 

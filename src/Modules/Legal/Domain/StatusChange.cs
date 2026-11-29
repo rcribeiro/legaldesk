@@ -13,46 +13,56 @@ public enum StatusChangeKind
     Reactivated,
 }
 
-/// <summary>One status change of a Client or Matter: who, when and why (ADR-0024). Never edited.</summary>
-public sealed class StatusChange
+/// <summary>
+/// One status change of a Client or Matter: who, when and why (ADR-0024). Never edited. Each kind of record has its own
+/// history table with a foreign key to it (client_status_change, matter_status_change).
+/// </summary>
+public abstract class StatusChange
 {
-    private StatusChange()
-    {
-        EntityType = Reason = ChangedBy = "";
-    }
-
     public Guid Id { get; private set; }
 
-    /// <summary><c>client</c> or <c>matter</c>.</summary>
-    public string EntityType { get; private set; }
+    /// <summary><c>client</c> or <c>matter</c> (not stored: the table says it).</summary>
+    public abstract string EntityType { get; }
 
+    /// <summary>The Client's or Matter's id (column client_id or matter_id, with its foreign key).</summary>
     public Guid EntityId { get; private set; }
+
     public StatusChangeKind Kind { get; private set; }
-    public string Reason { get; private set; }
-    public string ChangedBy { get; private set; }
+    public string Reason { get; private set; } = "";
+    public string ChangedBy { get; private set; } = "";
     public DateTimeOffset ChangedAt { get; private set; }
 
     internal static StatusChange For(Client client, StatusChangeKind kind, string reason, string user, DateTimeOffset now) =>
-        New("client", client.Id, kind, reason, user, now);
+        Fill(new ClientStatusChange(), client.Id, kind, reason, user, now, reasonRequired: true);
 
-    internal static StatusChange New(string entityType, Guid entityId, StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired = true)
+    internal static StatusChange ForMatter(Guid matterId, StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired = true) =>
+        Fill(new MatterStatusChange(), matterId, kind, reason, user, now, reasonRequired);
+
+    private static StatusChange Fill(StatusChange change, Guid entityId, StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired)
     {
         if (reasonRequired && string.IsNullOrWhiteSpace(reason))
         {
             throw new DomainException("reason-required", "A reason is required.");
         }
 
-        return new StatusChange
-        {
-            Id = Guid.CreateVersion7(now),
-            EntityType = entityType,
-            EntityId = entityId,
-            Kind = kind,
-            Reason = reason?.Trim() ?? "",
-            ChangedBy = user,
-            ChangedAt = now,
-        };
+        change.Id = Guid.CreateVersion7(now);
+        change.EntityId = entityId;
+        change.Kind = kind;
+        change.Reason = reason?.Trim() ?? "";
+        change.ChangedBy = user;
+        change.ChangedAt = now;
+        return change;
     }
+}
+
+public sealed class ClientStatusChange : StatusChange
+{
+    public override string EntityType => "client";
+}
+
+public sealed class MatterStatusChange : StatusChange
+{
+    public override string EntityType => "matter";
 }
 
 /// <summary>A business rule was broken; the code is stable for the UI to translate.</summary>
