@@ -99,4 +99,23 @@ internal sealed class LegalDataIssueRecords(LegalDbContext db) : IDataIssueRecor
 
         return result;
     }
+
+    public async Task OpenIssuesChangedAsync(string entity, IReadOnlyDictionary<Guid, int> openIssues, CancellationToken ct)
+    {
+        // Grouped by count, in chunks: a Pre-load touches thousands of records at once.
+        foreach (var group in openIssues.GroupBy(r => r.Value))
+        {
+            foreach (var chunk in group.Select(r => r.Key).Chunk(500))
+            {
+                var count = group.Key;
+                _ = entity switch
+                {
+                    LegalDataIssues.Person => await db.Persons.Where(p => chunk.Contains(p.Id)).ExecuteUpdateAsync(s => s.SetProperty(p => p.OpenDataIssues, count), ct),
+                    LegalDataIssues.Client => await db.Clients.Where(c => chunk.Contains(c.Id)).ExecuteUpdateAsync(s => s.SetProperty(c => c.OpenDataIssues, count), ct),
+                    LegalDataIssues.Matter => await db.Matters.Where(m => chunk.Contains(m.Id)).ExecuteUpdateAsync(s => s.SetProperty(m => m.OpenDataIssues, count), ct),
+                    _ => 0,
+                };
+            }
+        }
+    }
 }

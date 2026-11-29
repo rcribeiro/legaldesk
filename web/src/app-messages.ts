@@ -3,6 +3,10 @@ import { defineMessages } from "@/i18n/locale";
 /** Text of the application shell (sign-in, header, home). Features keep their own messages next to their code. */
 export const appMessages = defineMessages({
   "pt-BR": {
+    admin: "Administração",
+    dataIssues: "Pendências de cadastro",
+    openDataIssues: "pendência(s) de cadastro em aberto",
+    reviewDataIssues: "Revisar",
     loading: "Carregando…",
     navigation: "Navegação principal",
     home: "Início",
@@ -25,6 +29,10 @@ export const appMessages = defineMessages({
     themeSystem: "Tema do sistema",
   },
   en: {
+    admin: "Administration",
+    dataIssues: "Data issues",
+    openDataIssues: "open data issue(s)",
+    reviewDataIssues: "Review",
     loading: "Loading…",
     navigation: "Main navigation",
     home: "Home",
@@ -47,6 +55,10 @@ export const appMessages = defineMessages({
     themeSystem: "System theme",
   },
   es: {
+    admin: "Administración",
+    dataIssues: "Pendientes de registro",
+    openDataIssues: "pendiente(s) de registro abierto(s)",
+    reviewDataIssues: "Revisar",
     loading: "Cargando…",
     navigation: "Navegación principal",
     home: "Inicio",

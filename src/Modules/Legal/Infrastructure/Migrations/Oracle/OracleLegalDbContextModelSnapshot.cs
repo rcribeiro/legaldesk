@@ -77,6 +77,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NCLOB")
                         .HasColumnName("NOTES");
 
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OPEN_DATA_ISSUES");
+
                     b.Property<string>("OpenedOn")
                         .IsRequired()
                         .HasColumnType("NVARCHAR2(10)")
@@ -207,6 +211,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(50)")
                         .HasColumnName("MATTER_NUMBER");
 
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OPEN_DATA_ISSUES");
+
                     b.Property<string>("OpenedOn")
                         .IsRequired()
                         .HasColumnType("NVARCHAR2(10)")
@@ -322,6 +330,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasMaxLength(255)
                         .HasColumnType("NVARCHAR2(255)")
                         .HasColumnName("NAME");
+
+                    b.Property<int>("OpenDataIssues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OPEN_DATA_ISSUES");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(60)

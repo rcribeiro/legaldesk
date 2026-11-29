@@ -45,6 +45,24 @@ export function useApiClient() {
       get: <T>(path: string) => send<T>(token, "GET", path),
       post: <T>(path: string, body: unknown = {}) => send<T>(token, "POST", path, body),
       put: <T>(path: string, body: unknown) => send<T>(token, "PUT", path, body),
+      /** Downloads a file the API returns (e.g. a CSV export) under the name the API gives it. */
+      download: async (path: string, fallbackName: string): Promise<boolean> => {
+        try {
+          const response = await fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+          if (!response.ok) return false;
+          const name =
+            /filename="?([^";]+)"?/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+          const url = URL.createObjectURL(await response.blob());
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = name;
+          link.click();
+          URL.revokeObjectURL(url);
+          return true;
+        } catch {
+          return false;
+        }
+      },
     }),
     [token],
   );

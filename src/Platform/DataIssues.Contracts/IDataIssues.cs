@@ -48,6 +48,12 @@ public interface IDataIssueRecords
     IReadOnlyCollection<string> Entities { get; }
 
     Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The number of open issues of these records changed: the module keeps it on its own rows, so its lists can filter by
+    /// "Com pendências" without reading another module's tables (ADR-0007).
+    /// </summary>
+    Task OpenIssuesChangedAsync(string entity, IReadOnlyDictionary<Guid, int> openIssues, CancellationToken cancellationToken);
 }
 
 public sealed record DataIssueRecord(string Label, string? Link);

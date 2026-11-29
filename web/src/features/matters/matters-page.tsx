@@ -17,6 +17,9 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { dataIssueMessages } from "@/features/data-issues/messages";
+import { IssuesBadge } from "@/features/data-issues/issues-badge";
+
 import { matterMessages } from "./messages";
 
 type MatterPage = {
@@ -32,17 +35,19 @@ type MatterPage = {
     timeEntriesBlocked: boolean;
     expensesBlocked: boolean;
     openedOn: string;
+    openIssues: number;
   }[];
   total: number;
   pageSize: number;
   counts: { open: number; closed: number; all: number };
 };
 
-const FILTER_KEYS = ["search", "status", "clientId", "blocked", "active", "confidential"] as const;
+const FILTER_KEYS = ["search", "status", "clientId", "blocked", "active", "confidential", "withIssues"] as const;
 
 /** Matters list, optionally for one Client (?clientId=), following docs/ux/reference-patterns.md (List pages). */
 export function MattersPage() {
   const { m, date } = useI18n(matterMessages);
+  const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -95,6 +100,7 @@ export function MattersPage() {
           },
           { key: "active", label: m.activeFilter, options: yesNo },
           { key: "confidential", label: m.confidential, options: yesNo },
+          { key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] },
         ]}
       />
 
@@ -165,6 +171,7 @@ export function MattersPage() {
                       >
                         {x.title}
                       </Link>
+                      <IssuesBadge count={x.openIssues} />
                     </Td>
                     <Td>
                       <span className="flex flex-wrap gap-1">

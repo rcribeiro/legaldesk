@@ -30,15 +30,16 @@ export function FilterBar({
   onChange,
   tour,
 }: {
-  search: string;
-  placeholder: string;
+  /** Omit (with `placeholder`) on lists without a text search. */
+  search?: string;
+  placeholder?: string;
   filters: FilterDefinition[];
   values: Record<string, string>;
   onChange: (changes: Record<string, string>) => void;
   tour?: string;
 }) {
   const { m, format } = useI18n(listMessages);
-  const [text, setText] = useState(search);
+  const [text, setText] = useState(search ?? "");
   const applied = filters.filter((f) => values[f.key]);
   return (
     <div className="flex flex-col gap-2" data-tour={tour}>
@@ -50,36 +51,38 @@ export function FilterBar({
           onChange({ search: text.trim(), page: "1" });
         }}
       >
-        <div className="relative w-full max-w-md">
-          <Input
-            type="search"
-            aria-label={placeholder}
-            placeholder={placeholder}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            className="pr-16"
-          />
-          {text && (
+        {search !== undefined && (
+          <div className="relative w-full max-w-md">
+            <Input
+              type="search"
+              aria-label={placeholder}
+              placeholder={placeholder}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="pr-16"
+            />
+            {text && (
+              <button
+                type="button"
+                aria-label={m.clear}
+                className="absolute top-1/2 right-9 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setText("");
+                  onChange({ search: "", page: "1" });
+                }}
+              >
+                <Icon name="close" size="sm" />
+              </button>
+            )}
             <button
-              type="button"
-              aria-label={m.clear}
-              className="absolute top-1/2 right-9 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              onClick={() => {
-                setText("");
-                onChange({ search: "", page: "1" });
-              }}
+              type="submit"
+              aria-label={m.search}
+              className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
-              <Icon name="close" size="sm" />
+              <Icon name="search" />
             </button>
-          )}
-          <button
-            type="submit"
-            aria-label={m.search}
-            className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-          >
-            <Icon name="search" />
-          </button>
-        </div>
+          </div>
+        )}
         {filters.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

@@ -14,6 +14,8 @@ import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
+
 import { ClientPicker, type PickedClient } from "./client-picker";
 import { defaultMatterLayout, matterFields } from "./fields";
 import { matterMessages, type MatterMessages } from "./messages";
@@ -241,6 +243,10 @@ export function MatterEditor() {
           </div>
         )}
       </div>
+
+      {!isNew && loaded && (
+        <DataIssuesNotice records={[{ entity: "matter", id: loaded.id }]} refresh={loaded.version} />
+      )}
 
       {banner && (
         <p

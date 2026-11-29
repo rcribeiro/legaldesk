@@ -48,18 +48,24 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         }
 
         await db.SaveChangesAsync(ct);
+        await NotifyAsync(entity, recordIds, ct);
     }
 
     public async Task ResolveAsync(string entity, Guid recordId, IReadOnlyCollection<string>? codes, string resolvedBy, CancellationToken ct)
     {
         var open = await db.Issues.Where(i => i.Entity == entity && i.RecordId == recordId && i.Status == DataIssueStatus.Open).ToListAsync(ct);
         var now = clock.GetUtcNow();
-        foreach (var issue in open.Where(i => codes is null || codes.Contains(i.Code)))
+        var resolved = open.Where(i => codes is null || codes.Contains(i.Code)).ToList();
+        foreach (var issue in resolved)
         {
             issue.Resolve(resolvedBy, "Fixed in LegalDesk.", now);
         }
 
-        await db.SaveChangesAsync(ct);
+        if (resolved.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await NotifyAsync(entity, [recordId], ct);
+        }
     }
 
     public async Task<IReadOnlyList<DataIssueView>> ForRecordAsync(string entity, Guid recordId, CancellationToken ct) =>
@@ -119,7 +125,30 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         }
 
         await db.SaveChangesAsync(ct);
+        await NotifyAsync(issue.Entity, [issue.RecordId], ct);
         return AcceptResult.Accepted;
+    }
+
+    /// <summary>Tells the owning module how many issues each record still has open.</summary>
+    private async Task NotifyAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
+    {
+        if (records.FirstOrDefault(r => r.Entities.Contains(entity)) is not { } provider || recordIds.Count == 0)
+        {
+            return;
+        }
+
+        var counts = recordIds.Distinct().ToDictionary(id => id, _ => 0);
+        foreach (var (recordId, open) in await db.Issues.AsNoTracking()
+            .Where(i => i.Entity == entity && i.Status == DataIssueStatus.Open)
+            .GroupBy(i => i.RecordId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct))
+        {
+            if (counts.ContainsKey(recordId))
+            {
+                counts[recordId] = open;
+            }
+        }
+
+        await provider.OpenIssuesChangedAsync(entity, counts, ct);
     }
 
     private IQueryable<DataIssue> Filtered(DataIssueQuery q)

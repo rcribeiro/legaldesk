@@ -31,6 +31,10 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         {
             query = query.Where(m => m.Confidential == confidential);
         }
+        if (q.WithIssues is { } withIssues)
+        {
+            query = query.Where(m => (m.OpenDataIssues > 0) == withIssues); // Data Issues, ADR-0028
+        }
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var pattern = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
@@ -48,7 +52,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         var items = await query.OrderBy(m => m.Client.Person.Name).ThenBy(m => m.Client.Code).ThenBy(m => m.Number)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(m => new MatterListItem(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status, m.Active,
-                m.TimeEntriesBlocked, m.ExpensesBlocked, m.OpenedOn))
+                m.TimeEntriesBlocked, m.ExpensesBlocked, m.OpenedOn, m.OpenDataIssues))
             .ToListAsync(ct);
         return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
@@ -331,10 +335,10 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
 }
 
 public sealed record MatterQuery(
-    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null);
+    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null);
 
 public sealed record MatterListItem(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, OpenStatus Status, bool Active,
-    bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn);
+    bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn, int OpenIssues);
 
 public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
