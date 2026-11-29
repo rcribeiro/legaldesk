@@ -4,7 +4,7 @@
  */
 import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { NavLink } from "react-router";
+import { useNavigate } from "react-router";
 
 import { type ChartView, WidgetEmpty, WidgetError, WidgetSkeleton } from "@/components/charts/visuals";
 import { Button } from "@/components/ui/button";
@@ -281,6 +281,7 @@ type CardProps = {
 function WidgetCard(props: CardProps) {
   const { widget, item, index, total, state, editing, title, want } = props;
   const { m, format, locale, count } = useI18n(dashboardMessages);
+  const navigate = useNavigate();
   const s = useI18n(settingMessages).m as Record<string, string>;
   const ref = useRef<HTMLLIElement>(null);
   const [grabbed, setGrabbed] = useState<number | null>(null);
@@ -399,10 +400,8 @@ function WidgetCard(props: CardProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent>
               {loaded?.link && (
-                <DropdownMenuItem asChild>
-                  <NavLink to={loaded.link}>
-                    <Icon name="list" /> {m.viewAll}
-                  </NavLink>
+                <DropdownMenuItem onSelect={() => navigate(loaded.link!)}>
+                  <Icon name="list" /> {m.viewAll}
                 </DropdownMenuItem>
               )}
               {renderer.hasTable && (
