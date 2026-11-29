@@ -1,3 +1,16 @@
+# CI rules (billed minutes are what we optimise; no quality gate is dropped):
+# - A newer push to the same PR or to main cancels the run in progress (concurrency below); the newest
+#   commit is always tested in full, and it contains the cancelled ones.
+# - "Feature Guides" always runs and also classifies the PR's files (merge commit vs its base):
+#     docs only (docs/**, *.md outside web/)       -> guide check only; the other jobs are skipped
+#     web/**                                       -> + make lint test e2e
+#     src/**, tests/**, infra/**, *.props, sln,    -> + make lint test e2e and the Oracle job
+#     global.json, .config/**, Makefile, compose.yaml, .github/workflows/**
+#     anything else                                -> + make lint test e2e (when in doubt, test)
+#   Pushes to main always run every job. A job skipped by `if:` reports Success, so the same check
+#   names can be required by branch protection.
+# - NuGet packages and Playwright's Chromium are cached (saved from main only, restored everywhere);
+#   Docker images, Playwright's system packages and freeing disk space run in the background.
 name: CI
 
 on:
@@ -12,24 +25,67 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NUGET_PACKAGES: ${{ github.workspace }}/.cache/nuget
+
 jobs:
   feature-guides:
     name: Feature Guides (ADR-0013)
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      backend: ${{ steps.changes.outputs.backend }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a PR checks out its merge commit: parent 1 is the base branch
+
+      - name: Classify the changed files (decides which jobs run)
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=false backend=false
+          if [[ "$EVENT" != pull_request ]]; then
+            code=true backend=true
+          elif ! changed="$(git diff --name-only HEAD^1 HEAD)"; then
+            echo "Could not list the PR's files: running everything."
+            code=true backend=true
+          else
+            while IFS= read -r f; do
+              [[ -z "$f" ]] && continue
+              case "$f" in
+                web/*) code=true ;;
+                docs/* | *.md) ;;
+                src/* | tests/* | infra/* | Directory.*.props | global.json | LegalDesk.sln | .config/* | Makefile | compose.yaml | .github/workflows/*)
+                  code=true backend=true ;;
+                *) code=true ;;
+              esac
+            done <<< "$changed"
+            echo "$changed"
+          fi
+          echo "code=$code backend=$backend"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+
       - run: bash scripts/check-feature-guides.sh
 
   build-test:
     name: make lint test e2e
+    needs: feature-guides
+    if: ${{ !cancelled() && needs.feature-guides.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      DOTNET_NOLOGO: "1"
-      NUGET_PACKAGES: ${{ github.workspace }}/.cache/nuget
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pull the stack's images in the background (used by make up, after the tests)
+        run: |
+          make .env.local
+          (docker compose --env-file .env.local pull --quiet > /tmp/images.log 2>&1; echo $? > /tmp/images.rc) &
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -41,11 +97,39 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      - name: Restore the NuGet cache
+        id: nuget
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - name: Restore tools and packages
         run: |
           dotnet tool restore
           dotnet restore LegalDesk.sln
           npm --prefix web ci --no-audit --no-fund
+
+      - name: Save the NuGet cache (main only)
+        if: github.ref == 'refs/heads/main' && steps.nuget.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: ${{ steps.nuget.outputs.cache-primary-key }}
+
+      - name: Restore Playwright's Chromium
+        id: playwright-version
+        run: echo "version=$(jq -r '.packages["node_modules/playwright-core"].version' web/package-lock.json)" >> "$GITHUB_OUTPUT"
+
+      - id: playwright
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright's Chromium and system packages in the background
+        run: (npx --prefix web playwright install --with-deps chromium > /tmp/playwright.log 2>&1; echo $? > /tmp/playwright.rc) &
 
       - name: Lint
         run: make lint
@@ -53,8 +137,20 @@ jobs:
       - name: Test (xUnit + Testcontainers)
         run: make test
 
-      - name: Install Playwright browser
-        run: npx --prefix web playwright install --with-deps chromium
+      - name: Wait for the background image pull and Playwright install
+        run: |
+          for job in images playwright; do
+            while [[ ! -f /tmp/$job.rc ]]; do sleep 2; done
+            echo "::group::$job"; cat /tmp/$job.log; echo "::endgroup::"
+            [[ "$(cat /tmp/$job.rc)" == 0 ]] || { echo "$job failed"; exit 1; }
+          done
+
+      - name: Save Playwright's Chromium (main only)
+        if: github.ref == 'refs/heads/main' && steps.playwright.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright.outputs.cache-primary-key }}
 
       - name: Start the stack and seed the synthetic demo Tenant
         run: make up seed
@@ -78,28 +174,43 @@ jobs:
 
   backend-oracle:
     name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026)
+    needs: feature-guides
+    if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      DOTNET_NOLOGO: "1"
-      NUGET_PACKAGES: ${{ github.workspace }}/.cache/nuget
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space in the background (the Oracle containers need it; drops toolchains this job never uses)
+        run: |
+          (sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift; echo $? > /tmp/free-disk.rc) > /tmp/free-disk.log 2>&1 &
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
-      - name: Free disk space (the Oracle images need it; drops preinstalled toolchains this job never uses)
-        run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
-          df -h /
+      - name: Restore the NuGet cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/nuget
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', '.config/dotnet-tools.json', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
 
-      - name: Pull Oracle Database Free and SeaweedFS (pulled up front so test timeouts stay meaningful)
+      - name: Pull Oracle Database Free and SeaweedFS in the background (up front so test timeouts stay meaningful)
         run: |
-          docker pull gvenzl/oracle-free:23.26.4-slim-faststart
-          docker pull chrislusf/seaweedfs:4.55
+          (docker pull -q gvenzl/oracle-free:23.26.4-slim-faststart && docker pull -q chrislusf/seaweedfs:4.55; echo $? > /tmp/images.rc) > /tmp/images.log 2>&1 &
+
+      - name: Build
+        run: dotnet build LegalDesk.sln
+
+      - name: Wait for the free disk space and the image pull
+        run: |
+          for job in free-disk images; do
+            while [[ ! -f /tmp/$job.rc ]]; do sleep 2; done
+            cat /tmp/$job.log
+            [[ "$(cat /tmp/$job.rc)" == 0 ]] || { echo "$job failed"; exit 1; }
+          done
+          df -h /
 
       - name: Test on Oracle 23ai in 19c compatibility, including the Pre-load into Oracle (xUnit + Testcontainers)
         run: make test-oracle
@@ -110,4 +221,3 @@ jobs:
         run: dotnet test --project tests/Migration.Tests
         env:
           LEGALDESK_TEST_LEGACY: "1"
-
