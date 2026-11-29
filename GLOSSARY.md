@@ -150,6 +150,10 @@ _Avoid_: Customer
 One real individual, company or foreign entity known to a **Tenant**, holding its identity (name, CPF/CNPJ, registrations, contacts, addresses). **Clients** and **Payors** are roles of a Person (ADR-0024).
 _Avoid_: Party (that is a role in a **Dossier**), contact (also a role), entity, CAD_PESSOA
 
+**Municipality** (pt-BR: Município; es: Municipio):
+A Brazilian municipality as IBGE identifies it, by its 7-digit IBGE code, used by every Brazilian address and by invoices and taxes. Reference data, never deleted (ADR-0032).
+_Avoid_: City (free text, used only for foreign addresses), cidade
+
 **Payor** (pt-BR: Pagador):
 A **Person** who pays a share of a **Matter**'s invoices, at a billing address; a Matter's Payors' shares add up to 100% (ADR-0024).
 _Avoid_: Payer (in UI text; North American legal billing says payor), cliente pagador, somente pagador
