@@ -30,6 +30,7 @@ The new LegalDesk platform: back-office (replacing TOTVS's SISJURI v11) and fron
 - CI minutes are paid: push when a change is ready, not every edit (a newer push cancels the running one). Docs-only PRs (`docs/**`, `*.md` outside `web/`) run only the Feature Guide check; `web/**` adds `make lint test e2e`; backend and data code adds Oracle; main always runs everything (rules at the top of `.github/workflows/ci.yml`).
 - Follow the golden module (Clients and Matters) as the template for new modules, once it exists.
 - When unsure about a business rule, stop and ask the Domain Expert; never guess billing, tax or deadline behaviour.
+- When you build a Feature, write its Feature Guide sections from its ADR and Spec, in user words and in pt-BR, en and es: the decisions Users will ask about ("why does the file show the gross amount?"), with legal citations; a rule shared across Features goes in a Rule Note of the Help Reference (`web/src/help/reference/` once it exists, with `rulesAsOf` and sources, approved by the Domain Expert). Add golden Help Assistant cases for the new sections (`tests/help-assistant/golden/`, once it exists). Never copy developer material into guides (legacy `file:line`, Suspects, rejected options, open questions, unshipped behaviour): guides and the Help Reference are the only sources the Help Assistant reads (ADR-0046). The reviewer checks that guide, Spec and code agree.
 
 ## Getting started
 
