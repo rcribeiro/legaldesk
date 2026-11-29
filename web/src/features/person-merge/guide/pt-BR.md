@@ -1,0 +1,19 @@
+# Unificar cadastros
+
+O sistema anterior permitia vários cadastros de pessoa com o mesmo CPF/CNPJ (por exemplo, a mesma empresa como cliente e como pagadora). Na migração, **todos são trazidos**, cada um com a pendência **Possível duplicidade**. Esta tela une esses cadastros em um só, quando você quiser — antes ou depois da virada.
+
+## Como unificar
+
+1. Em **Pendências de cadastro**, abra o menu **Ações** de uma possível duplicidade e escolha **Unificar cadastros** (ou use o botão no aviso do cliente).
+2. A tela mostra lado a lado os cadastros com o mesmo CPF/CNPJ: o código no sistema anterior, os clientes de cada um e em quantos casos é pagador.
+3. Marque **Manter este** no cadastro que fica. Desmarque **Incluir na unificação** se algum não for a mesma pessoa.
+4. Para cada campo (nome, nome fantasia, inscrições, e-mail, telefone), escolha qual valor fica.
+5. Confira o resumo, marque **Entendo que a unificação não pode ser desfeita** e clique em **Unificar**.
+
+## O que acontece
+
+- Os **clientes** dos cadastros unificados passam a ser clientes do cadastro mantido.
+- Nos **casos** em que eles eram pagadores, o pagador passa a ser o cadastro mantido; se os dois pagavam o mesmo caso, os percentuais são somados.
+- **Todos os endereços** são mantidos.
+- As pendências de possível duplicidade se resolvem. O histórico guarda o que veio de cada cadastro.
+- A unificação **não pode ser desfeita**. Apenas administradores do escritório podem unificar.

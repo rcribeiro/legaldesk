@@ -6,6 +6,7 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const dataIssueMessages = defineMessages({
   "pt-BR": {
+    mergeRecords: "Unificar cadastros",
     title: "Pendências de cadastro",
     intro:
       "Registros trazidos do sistema anterior com dados a revisar. Corrija o registro — a pendência se resolve ao salvar — ou aceite-o como está, informando o motivo.",
@@ -79,6 +80,7 @@ export const dataIssueMessages = defineMessages({
       "O endereço de cobrança do pagador não foi encontrado; foi usado o endereço principal. Confira e salve.",
   },
   en: {
+    mergeRecords: "Merge records",
     title: "Data issues",
     intro:
       "Records brought over from the legacy system whose data needs a review. Fix the record — the issue resolves when you save — or accept it as is, with a reason.",
@@ -153,6 +155,7 @@ export const dataIssueMessages = defineMessages({
     "payor-address.help": "The payor's billing address wasn't found, so its main address was used. Check it and save.",
   },
   es: {
+    mergeRecords: "Unificar registros",
     title: "Pendientes de registro",
     intro:
       "Registros traídos del sistema anterior con datos para revisar. Corrija el registro — el pendiente se resuelve al guardar — o acéptelo como está, con un motivo.",

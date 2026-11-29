@@ -48,6 +48,15 @@ public sealed class Client : IVersioned
     /// <summary>The legacy primary key; with <see cref="LegacySource"/> it makes the Pre-load re-runnable.</summary>
     public string? LegacyId { get; private set; }
 
+    /// <summary>The Client becomes a role of the kept Person when its Person is merged (ADR-0028).</summary>
+    internal void MoveTo(Person person, string user, DateTimeOffset now)
+    {
+        Person = person;
+        PersonId = person.Id;
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
     internal void SetLegacyKey(string source, string id)
     {
         LegacySource = source;

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="LegalDesk.Legal.Tests" />
+    <InternalsVisibleTo Include="LegalDesk.Migration.Tests" />
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />

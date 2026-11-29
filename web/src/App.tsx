@@ -15,6 +15,7 @@ import { Icon } from "@/components/ui/icon";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
+import { PersonMergePage } from "@/features/person-merge/person-merge-page";
 import { MatterEditor } from "@/features/matters/matter-editor";
 import { MattersPage } from "@/features/matters/matters-page";
 import { useI18n } from "@/i18n/i18n";
@@ -62,6 +63,7 @@ export default function App() {
         <Route path="/matters/new" element={<MatterEditor />} />
         <Route path="/matters/:id" element={<MatterEditor />} />
         <Route path="/data-issues" element={<DataIssuesPage />} />
+        <Route path="/persons/merge" element={<PersonMergePage />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </Shell>

@@ -52,10 +52,18 @@ public sealed class Person : IVersioned
     public string UpdatedBy { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
     /// <summary>Open Data Issues of this record (ADR-0028), kept up to date by the Data Issues module, for list filters.</summary>
     public int OpenDataIssues { get; private set; }
 
+    /// <summary>
+    /// Set when this Person was merged into another (ADR-0028): it stays as a tombstone, with its legacy key, so a later
+    /// Pre-load or the Delta resolves it to the kept Person instead of recreating it. Its roles moved to the kept Person.
+    /// </summary>
+    public Guid? MergedIntoId { get; private set; }
+
+    public DateTimeOffset? MergedAt { get; private set; }
+
+    /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
     public int Version { get; private set; }
 
     void IVersioned.IncrementVersion() => Version++;
@@ -70,6 +78,13 @@ public sealed class Person : IVersioned
     /// <summary>Applies already-validated data (see PersonValidator).</summary>
     public void Update(PersonData data, string user, DateTimeOffset now)
     {
+        SetIdentity(data, user, now);
+        UpdateAddresses(data, now);
+    }
+
+    /// <summary>The identity fields only (addresses untouched), e.g. the values chosen when merging.</summary>
+    internal void SetIdentity(PersonData data, string user, DateTimeOffset now)
+    {
         Kind = data.Kind;
         Name = data.Name.Trim();
         TradeName = Blank(data.TradeName);
@@ -78,7 +93,20 @@ public sealed class Person : IVersioned
         MunicipalRegistration = Blank(data.MunicipalRegistration);
         Email = Blank(data.Email);
         Phone = Blank(data.Phone);
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
 
+    internal void MergeInto(Person kept, string user, DateTimeOffset now)
+    {
+        MergedIntoId = kept.Id;
+        MergedAt = now;
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    private void UpdateAddresses(PersonData data, DateTimeOffset now)
+    {
         // Addresses keep their identity when the caller sends their id (a Payor may point at one).
         var incoming = data.Addresses ?? [];
         _addresses.RemoveAll(a => incoming.All(i => i.Id != a.Id && (i.LegacyId is null || i.LegacyId != a.LegacyId)));
@@ -93,8 +121,6 @@ public sealed class Person : IVersioned
             }
             existing.Set(input);
         }
-        UpdatedBy = user;
-        UpdatedAt = now;
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

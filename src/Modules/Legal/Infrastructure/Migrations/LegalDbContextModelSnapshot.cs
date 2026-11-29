@@ -402,6 +402,14 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
+                    b.Property<DateTimeOffset?>("MergedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("merged_at");
+
+                    b.Property<Guid?>("MergedIntoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merged_into_id");
+
                     b.Property<string>("MunicipalRegistration")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
@@ -455,6 +463,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_person");
 
+                    b.HasIndex("MergedIntoId")
+                        .HasDatabaseName("ix_person_merged_into_id");
+
                     b.HasIndex("TaxId")
                         .HasDatabaseName("ix_person_tax_id");
 
@@ -466,6 +477,48 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_PERSON_KIND", "kind IN ('Individual', 'Company', 'Foreign')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PersonMerge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("KeptPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("kept_person_id");
+
+                    b.Property<DateTimeOffset>("MergedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("merged_at");
+
+                    b.Property<string>("MergedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("merged_by");
+
+                    b.Property<string>("MergedIdentity")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("merged_identity");
+
+                    b.Property<Guid>("MergedPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merged_person_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_person_merge");
+
+                    b.HasIndex("KeptPersonId")
+                        .HasDatabaseName("ix_person_merge_kept_person_id");
+
+                    b.HasIndex("MergedPersonId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_person_merge_merged_person_id");
+
+                    b.ToTable("person_merge", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Infrastructure.Counter", b =>
@@ -588,6 +641,12 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
                 {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Person", null)
+                        .WithMany()
+                        .HasForeignKey("MergedIntoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_person_person_merged_into_id");
+
                     b.OwnsMany("LegalDesk.Modules.Legal.Domain.Address", "Addresses", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -664,6 +723,23 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         });
 
                     b.Navigation("Addresses");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PersonMerge", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Person", null)
+                        .WithMany()
+                        .HasForeignKey("KeptPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_person_merge_person_kept_person_id");
+
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Person", null)
+                        .WithMany()
+                        .HasForeignKey("MergedPersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_person_merge_person_merged_person_id");
                 });
 #pragma warning restore 612, 618
         }

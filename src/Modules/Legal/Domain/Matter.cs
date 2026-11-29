@@ -176,6 +176,38 @@ public sealed class Matter : IVersioned
         return change;
     }
 
+    /// <summary>
+    /// Merged Persons' shares move to the kept Person (ADR-0028). If both paid this Matter, they become one Payor with the
+    /// shares added, at the first Payor's address, so each Person still appears once and the shares still add up to 100.
+    /// </summary>
+    internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept)
+    {
+        if (!_payors.Any(p => merged.Contains(p.PersonId)))
+        {
+            return false;
+        }
+
+        var keptOwn = _payors.Where(p => p.PersonId == kept).ToHashSet();
+        foreach (var payor in _payors.Where(p => merged.Contains(p.PersonId)))
+        {
+            payor.MoveTo(kept);
+        }
+
+        foreach (var group in _payors.GroupBy(p => p.PersonId).Where(g => g.Count() > 1).ToList())
+        {
+            // The kept Person's own row wins (its address is the one the firm chose); otherwise the largest share. Never row order.
+            var ordered = group.OrderBy(p => keptOwn.Contains(p) ? 0 : 1).ThenByDescending(p => p.Share).ThenBy(p => p.Id).ToList();
+            var first = ordered[0];
+            foreach (var other in ordered.Skip(1))
+            {
+                first.Absorb(other);
+                _payors.Remove(other);
+            }
+        }
+
+        return true;
+    }
+
     private StatusChange Record(StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired) =>
         StatusChange.ForMatter(Id, kind, reason, user, now, reasonRequired);
 }
@@ -189,6 +221,14 @@ public sealed class MatterPayor(Guid id, Guid personId, Guid? addressId, decimal
 
     /// <summary>Percentage with two decimals; a Matter's shares add up to exactly 100.00.</summary>
     public decimal Share { get; private set; } = share;
+
+    internal void MoveTo(Guid personId) => PersonId = personId;
+
+    internal void Absorb(MatterPayor other)
+    {
+        Share += other.Share;
+        AddressId ??= other.AddressId;
+    }
 }
 
 public sealed record MatterData(

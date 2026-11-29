@@ -57,6 +57,17 @@ internal static class ClientEndpoints
         endpoints.MapGet("/api/persons", async (string taxId, ClientService service, CancellationToken ct) =>
             Results.Ok((await service.FindPersonsAsync(taxId, ct)).Select(PersonResponse.From)))
             .RequireAuthorization().WithTags("Clients");
+
+        // Person merge tool (ADR-0028), for Tenant Admins: the duplicates of a Person (or tax ID), then the merge.
+        var merge = endpoints.MapGroup("/api/persons").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Clients");
+        merge.MapGet("/merge-candidates", async (Guid? personId, string? taxId, PersonMergeService service, CancellationToken ct) =>
+            Results.Ok(await service.CandidatesAsync(personId, taxId, ct)));
+        merge.MapPost("/merge", async (MergeRequest request, PersonMergeService service, HttpContext http, CancellationToken ct) =>
+            await service.MergeAsync(new MergePersons(request.KeepId, request.MergeIds, request.Person), ActorOf(http), ct) switch
+            {
+                { Value: { } kept } => Results.Ok(PersonResponse.From(kept)),
+                var outcome => Results.UnprocessableEntity(new { message = "The merge needs attention.", problems = outcome.Problems }),
+            });
     }
 
     internal static Actor ActorOf(HttpContext http) =>
@@ -85,6 +96,9 @@ internal sealed record UpdateClientRequest(
 }
 
 internal sealed record StatusRequest(string? Reason, DateOnly? On);
+
+/// <summary>Merge <paramref name="MergeIds"/> into <paramref name="KeepId"/>, with the identity values chosen (addresses are all kept).</summary>
+internal sealed record MergeRequest(Guid KeepId, IReadOnlyList<Guid> MergeIds, PersonData Person);
 
 internal sealed record ClientResponse(
     Guid Id, string Code, int Version, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, DateOnly? ClosedOn,

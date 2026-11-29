@@ -16,6 +16,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Matter> Matters => Set<Matter>();
+    public DbSet<PersonMerge> PersonMerges => Set<PersonMerge>();
     public DbSet<ClientStatusChange> ClientStatusChanges => Set<ClientStatusChange>();
     public DbSet<MatterStatusChange> MatterStatusChanges => Set<MatterStatusChange>();
 
@@ -37,6 +38,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.HasIndex(p => new { p.LegacySource, p.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         person.Property(p => p.UpdatedBy).HasMaxLength(200);
         person.Property(p => p.Version).IsConcurrencyToken();
+        person.HasOne<Person>().WithMany().HasForeignKey(p => p.MergedIntoId).OnDelete(DeleteBehavior.Restrict); // tombstone → kept
         person.HasIndex(p => p.TaxId); // not unique: migrated duplicates are allowed until merged; the application refuses new ones (ADR-0028)
         person.OwnsMany(p => p.Addresses, address =>
         {
@@ -112,6 +114,15 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             payor.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         matter.Navigation(m => m.Payors).HasField("_payors");
+
+        var merge = modelBuilder.Entity<PersonMerge>();
+        merge.ToTable(this.PortableTable("person_merge"));
+        merge.Property(m => m.Id).ValueGeneratedNever();
+        merge.Property(m => m.MergedBy).HasMaxLength(200);
+        merge.JsonColumn(m => m.MergedIdentity, this, "merged_identity");
+        merge.HasOne<Person>().WithMany().HasForeignKey(m => m.KeptPersonId).OnDelete(DeleteBehavior.Restrict);
+        merge.HasOne<Person>().WithMany().HasForeignKey(m => m.MergedPersonId).OnDelete(DeleteBehavior.Restrict);
+        merge.HasIndex(m => m.MergedPersonId).IsUnique(); // a Person is merged at most once
 
         // One history table per kind of record, each with its foreign key (no polymorphic entity_type + entity_id).
         modelBuilder.Ignore<StatusChange>();

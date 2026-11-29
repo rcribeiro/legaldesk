@@ -1,3 +1,7 @@
+import { Link } from "react-router";
+
+import { useCurrentUser } from "@/auth/current-user";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -20,6 +24,8 @@ export function DataIssuesNotice({
   const first = useApi<DataIssue[]>(url(records[0]));
   const second = useApi<DataIssue[]>(url(records[1]));
   const { m, format } = useI18n(dataIssueMessages);
+  const { user } = useCurrentUser();
+  const canMerge = user.roles.includes("tenant-admin");
   const open = [first, second].flatMap((r) => (r.status === "ok" ? r.data : [])).filter((i) => i.status === "Open");
   if (open.length === 0) return null;
 
@@ -44,6 +50,13 @@ export function DataIssuesNotice({
                 <span className="block text-xs">
                   {m.legacyValue}: <span className="font-mono">{issue.legacyValue}</span>
                 </span>
+              )}
+              {canMerge && issue.code === "possible-duplicate" && issue.entity === "person" && (
+                <Button asChild size="sm" variant="outline" className="mt-1">
+                  <Link to={`/persons/merge?personId=${issue.recordId}`}>
+                    <Icon name="merge" size="sm" /> {m.mergeRecords}
+                  </Link>
+                </Button>
               )}
             </li>
           );
