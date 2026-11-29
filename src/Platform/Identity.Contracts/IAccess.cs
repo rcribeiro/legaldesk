@@ -47,4 +47,10 @@ public static class BuiltInProfiles
     public const string Secretary = "secretary";
     public const string BillingClerk = "billing-clerk";
     public const string ReadOnly = "read-only";
+
+    /// <summary>Administrador de faturamento: keeps the billing registries (ADR-0036 §10).</summary>
+    public const string BillingAdmin = "billing-admin";
+
+    /// <summary>Administrador financeiro: keeps the finance registries (ADR-0036 §10).</summary>
+    public const string FinanceAdmin = "finance-admin";
 }

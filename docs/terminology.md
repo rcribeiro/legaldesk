@@ -58,7 +58,7 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Tenant Admin | — Administração do escritório | Administración del estudio | |
 | Operations Console | — Console de operações | Consola de operaciones | es: *consola* (LatAm and Spain). |
 | Release Ring | — Anel de liberação | Anillo de lanzamiento | |
-| Profile | Perfil (LD12 «Perfil», "Perfil do usuário") | Perfil | **en UI: Role.** North American practice-management and billing software calls these *roles* ("Roles & permissions", "user roles"). The glossary term stays *Profile* in code and docs, because *role* already means what a Person is to the Tenant. Built-in names (Tenant data, pt-BR): Administrador, Sócio revisor, Advogado, Paralegal, Estagiário, Secretariado, Faturista, Somente consulta. |
+| Profile | Perfil (LD12 «Perfil», "Perfil do usuário") | Perfil | **en UI: Role.** North American practice-management and billing software calls these *roles* ("Roles & permissions", "user roles"). The glossary term stays *Profile* in code and docs, because *role* already means what a Person is to the Tenant. Built-in names (Tenant data, pt-BR): Administrador, Sócio revisor, Advogado, Paralegal, Estagiário, Secretariado, Faturista, Somente consulta, Administrador de faturamento (en: Billing administrator; es: Administrador de facturación), Administrador financeiro (en: Finance administrator; es: Administrador financiero). |
 | Active Profile | — Perfil ativo (LD12 asks which profile to use at sign-in) | Perfil activo | en UI: "Acting as" in the switcher, "Switch role". |
 | Permission | — Permissão | Permiso | Exemptions read "Pode lançar em caso encerrado" / "May record time in a closed matter" / "Puede registrar en un asunto cerrado". |
 
