@@ -15,7 +15,7 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Preenchimento obrigatório.").first()).toBeVisible();
 
-  await page.getByLabel("Data", { exact: true }).fill(`${year}-03-15`);
+  await page.locator("#holiday-date").fill(`${year}-03-15`);
   await page.getByRole("textbox", { name: "Nome", exact: true }).fill(name);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("status")).toContainText("Feriado salvo.");
@@ -26,7 +26,7 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
 
   // The same day again is refused.
   await page.getByRole("button", { name: "Novo feriado" }).first().click();
-  await page.getByLabel("Data", { exact: true }).fill(`${year}-03-15`);
+  await page.locator("#holiday-date").fill(`${year}-03-15`);
   await page.getByRole("textbox", { name: "Nome", exact: true }).fill(`${name} bis`);
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Já existe um feriado neste dia.")).toBeVisible();
