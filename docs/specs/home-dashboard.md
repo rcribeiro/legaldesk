@@ -1,0 +1,332 @@
+# Spec: Home Dashboard (Widgets, Datasets, Custom Widgets)
+
+ADR-0040 decides the model, and `docs/terminology.md` ("Home Dashboard") the wording. The legacy research is `docs/legacy/lddashboard-research.md`, cited below as `RES §n`. Profiles, the Active Profile and Permissions come from ADR-0036 (in progress on `identity/roles-profiles`); Permission keys are those of `Identity.Contracts.Permissions`.
+
+**Out of this Spec:**
+- Managerial analytics (LegalDesk 12's APEX "Gerencial › Dashboard": margins and results);
+- Widgets over modules that don't exist yet (Deadlines, Pre-bills, Invoices, valuation);
+- notifications;
+- e-mailing a dashboard.
+
+Each is listed under "Later Widgets" with what it waits for.
+
+## 1. Concepts
+
+- **Home Dashboard:**
+  - The first screen after sign-in (sidebar **Início** / **Home** / **Inicio**). It shows the User's Widgets for their Active Profile, in their order and sizes.
+  - Changing the Active Profile switches the Home Dashboard (as in LegalDesk 12, `RES §4`).
+- **Widget:** has a stable key (`time.my-hours-target`, or `custom.<key>` for a Custom Widget). It also has:
+  - a title and a one-line description, in three languages;
+  - a **visual**: `kpi`, `progress`, `bar`, `line`, `stacked-bar` or `list`;
+  - the sizes it allows: **S** is a quarter of the width on desktop, **M** a half, **L** the full width;
+  - its settings, such as a period;
+  - a **link** to the list screen with the same filter.
+- **Dataset:**
+  - Published by a module. A query over it returns rows of dimensions and measures, `asOf` and `truncated`.
+  - Rows are always limited to what the User could list in that module (ADR-0040 §1).
+- **Widget Catalogue:** the Widgets available to the User now (ADR-0040 §3).
+
+## 2. Screens
+
+### Home Dashboard
+
+- **Header:**
+  - the greeting with the User's first name;
+  - the Active Profile;
+  - **"Personalizar"**, which enters edit mode;
+  - **"Atualizar tudo"**.
+- **Grid:**
+  - a responsive 4-column grid on desktop, 2 on tablets and 1 on phones (LegalDesk 12 hid the panel on phones; we show it in one column);
+  - Widgets keep the User's order, and fill row by row.
+- **Each Widget is a `section` with an `h2` title.** Its header has a ⋮ menu: Ver todos, Ver como tabela/gráfico, Atualizar, Remover (edit mode only). Its footer shows "Atualizado às 14:05".
+- **States:**
+  - **Loading:** a skeleton of the visual's shape. Widgets below the fold load when they come within 400 px of the viewport (`RES §7`).
+  - **Empty:** a sentence that says what would appear and the next step, for example "Nenhum lançamento nesta semana. Lançar horas".
+  - **Error:** "Não foi possível carregar este widget. Tentar de novo", without a stack trace. One failing Widget never blocks the others.
+  - **No longer available** (the Profile lost the Permission): the Widget disappears from the grid. It stays in the stored layout and comes back with the Permission.
+- **Empty Home Dashboard** (a Profile with no default): an explanation, plus **"Adicionar widgets"**.
+
+### Edit mode ("Personalizar")
+
+- **Add widgets:**
+  - **"Adicionar widgets"** opens the catalogue: a searchable list (ignoring case and accents, as LegalDesk 12), grouped by area (Tempo, Jurídico, Administração).
+  - Each item has its title, its description and a thumbnail of its visual. Widgets already on the dashboard show "Adicionado".
+- **Reorder:** drag a Widget by its handle, **or** use "Mover para cima/baixo" in its menu, **or** focus the handle and press Space then the arrow keys (WCAG 2.5.7: a single-pointer and keyboard alternative to dragging). The new position is announced in a live region.
+- **Size:** an S/M/L choice, limited to the sizes the Widget allows.
+- **Settings:** the Widget's own settings, such as "Período: Esta semana / Este mês".
+- **Finishing:** **"Concluir"** saves and confirms with a toast "Área de trabalho salva".
+- **Reset:** **"Restaurar padrão do perfil"** asks for confirmation, then resets to the Profile's default.
+- **Concurrency:** saving with a stale version (two tabs) gets 409. The screen reloads the stored layout and says so.
+
+### Charts (every visual)
+
+- **Colours:** categorical colours come from `--chart-1..8` in fixed order, by category key, never by rank. A filter never repaints the categories that remain.
+- **Categories:** more than 7 fold into "Outros" (server side, `topN`).
+- **Legend and labels:** a legend whenever there are 2 or more series; direct labels on at most 4. Text uses text tokens, never the series colour.
+- **Tooltip:** shows the formatted value and the category. It is reachable by keyboard: Recharts' `accessibilityLayer`, arrow keys over the points.
+- **Table view:** **"Ver como tabela"** swaps the chart for a `table` with the same rows. Its choice is kept in the Widget's settings.
+- **Summary:** each chart has `role="img"` and an `aria-label` summary built from the data, for example "Horas por caso neste mês: Consultoria Fictícia 12 h 30 min, maior valor; 5 casos". The summary is also in the Widget's `aria-describedby`.
+- **Status:**
+  - The DS colours only: success, warning, danger.
+  - Always with an icon and a label: ✓ "Na meta", ⚠ "Abaixo do esperado".
+- **Formats:** hours as `h:mm` in all three languages, and "16 h 30 min" in summaries. Counts and money are formatted by `useI18n`.
+- **Rules:** no dual axes; no pie charts for more than 3 categories (use bars); no animation under `prefers-reduced-motion`.
+
+### Tenant Admin › Widgets (slice 2)
+
+- **The list of Custom Widgets** shows: title, Dataset, visual, Profiles it is offered to, and its state in the configuration draft or published.
+- **The editor is a form, never a query box.** Its fields:
+  1. **Conjunto de dados:** the Datasets the admin's Profile may use.
+  2. **Filtro:** a Condition. It can be built with field/operator/value rows, or typed as CEL with the same field paths as Layout Conditions. It is checked live by the browser engine and again on the server.
+  3. **Agrupar por:** zero to two dimensions. A date dimension takes a grain (day, week or month).
+  4. **Medida:** count, or sum/average of a measurable field.
+  5. **Período:** relative to today, such as "Este mês", "Últimos 12 meses" or "Ano até hoje". It applies to the Dataset's date field.
+  6. **Visual and top N:** only the visuals that fit the shape are offered.
+  7. **Título e descrição** in pt-BR, en and es (all required).
+  8. **Oferecer apenas aos perfis** (optional): it only ever narrows availability.
+- **Preview:** shows the Widget live with the admin's own scope, labelled "Prévia com os seus dados".
+- **Saving** goes to the configuration draft; **publishing** makes the Widget available. Versions and rollback are those of ADR-0019.
+
+### Tenant Admin › Área de trabalho padrão (slice 2)
+
+For each Profile, the default list of Widgets with sizes, edited like the Home Dashboard's edit mode and saved in the configuration (`homeDashboards`). Built-in Profiles start with the defaults in §5.
+
+## 3. API
+
+| Method and path | Who | Does |
+|---|---|---|
+| `GET /api/dashboard` | any User | The layout for the Active Profile: `{ profile, version, isDefault, widgets: [{ key, size, settings }] }`. Without a stored layout it returns the Profile default (`isDefault: true`, `version: 0`). Widgets not in the catalogue are left out of the response but kept in storage |
+| `PUT /api/dashboard` | any User | Saves `{ version, widgets }` for the User and Active Profile. Refuses `widget-not-available`, `duplicate-widget`, `invalid-size`, `invalid-setting` and `too-many-widgets` (more than 24). A stale version gets 409 |
+| `DELETE /api/dashboard` | any User | Resets to the Profile default |
+| `GET /api/dashboard/catalogue` | any User | The Widget Catalogue: key, title, description, area, visual, sizes, default size, settings schema |
+| `GET /api/dashboard/widgets/{key}/data?period=&refresh=` | any User | Runs the Widget for the session's User. Returns `{ asOf, data, link }`, where `data` is `DatasetResult` or the Widget's own shape. Errors: 404 `unknown-widget`, 403 `widget-not-available`; `refresh=true` beyond 1 per Widget every 10 seconds gets 429 `refresh-too-soon`. **No parameter names a User, Professional or scope** |
+| `GET /api/dashboard/datasets` | `configuration.manage` | Datasets the admin may use, with fields, roles, types and labels (slice 2) |
+| `POST /api/dashboard/preview` | `configuration.manage` | Runs a draft Custom Widget with the admin's scope (slice 2) |
+
+The layout table `home_dashboard_layout` holds:
+- `user_login` and `profile_id` (unique together);
+- `widgets` as a JSON column (`JsonColumn`);
+- a version (`IVersioned`) and audit columns.
+
+It needs migrations for PostgreSQL and Oracle (ADR-0026).
+
+## 4. Built-in Widgets of slice 1 and their Datasets
+
+All dates are the Tenant's calendar (Brasília until the Tenant Setting exists, as in ADR-0034). "Working day" means Monday to Friday until an office holiday calendar exists (open question 1). Minutes are integers; targets are decimals; display rounds half up to the whole minute.
+
+### Dataset `time-entries` (TimeExpense, Live)
+
+- **Permission:** `time-entries.record`, or `time-entries.view-all`.
+- **Scope:** exactly the `GET /api/time-entries` rule. The User's own Professional's entries; every entry with `time-entries.view-all`.
+- **Fields:**
+
+  | Role | Fields |
+  |---|---|
+  | Dimensions | `workedOn` (date), `professional`, `matter`, `client`, `activityType`, `billable`, `billingStatus`, `onPreBill` |
+  | Measures | `minutes` (sum, average), count |
+
+### Dataset `professional-days` (TimeExpense, Live)
+
+- **Same Permission and scope as `time-entries`.**
+- **Each row is one working day** of one Professional in the period, from the start of their first Professional Period and not after the Professional's end date. Its columns:
+  - `expectedMinutes` = that day's period `dailyHours × 60`;
+  - `recordedMinutes`;
+  - `missingMinutes` = `max(0, expected − recorded)`.
+- **Code:** `HoursTarget` in `TimeExpense.Domain`, unit-tested. It reads `Professional.PeriodFor(day)`, never the current values (ADR-0033).
+
+### Datasets `data-issues` (DataIssues) and `migration-runs` (Migration)
+
+- **`data-issues`:**
+  - **Permission:** `data-issues.manage`.
+  - **Dimensions:** `entity`, `code`, `status`, `createdOn`. **Measure:** count.
+- **`migration-runs`:**
+  - **Permission:** `migration-report.manage`.
+  - **One row per run:** kind, started, finished, finished-ok, problem and warning counts, accepted (and by whom and when).
+  - **No personal data**, as in the report (ADR-0025).
+
+### Widgets
+
+| Key | Title (pt-BR / en / es) | Visual, sizes | Data | Extra Permission | Link |
+|---|---|---|---|---|---|
+| `time.my-hours-target` | Minhas horas x meta / My hours vs target / Mis horas vs. meta | progress; S, M | My recorded minutes and my Hours Target for the period (setting: **Esta semana** default, **Este mês**). The bar shows recorded against the full-period target, with a tick at the target to date (working days up to and including today). Status: "Na meta" when recorded ≥ target to date, else "Abaixo do esperado" and the minutes behind | — (needs the User's own Professional; without one the Widget isn't offered) | Timesheet, same week or month |
+| `time.missing-time` | Timesheets atrasados / Missing time / Horas faltantes | list; S, M | My past working days with Missing Time: in the current month up to yesterday, or the whole previous month on the month's first day. Newest first, with date, recorded and missing; at most 8, then "+ n dias" | — (own Professional) | Timesheet on that day |
+| `time.my-hours-by-matter` | Minhas horas por caso / My hours by matter / Mis horas por asunto | bar (horizontal); M, L | My minutes this month by Matter, top 7 + Outros | — (own Professional) | Time entries list filtered by month (and Matter on a bar) |
+| `time.unbilled` | Horas não faturadas / Unbilled time / Horas no facturadas | kpi + bar; M, L | Billable, Unbilled entries not on a Pre-bill: the total `h:mm`, the number of Matters, and minutes by Client (top 7 + Outros). **Hours only:** the value needs rates (Billing) | `time-entries.view-all` | Time entries list, `billable=true&status=Unbilled` |
+| `admin.data-issues` | Pendências de cadastro / Data issues / Pendientes de registro | kpi + bar; M, L | Open Data Issues: total, and by code (top 7 + Outros), with the code's label from the Data Issues screen | — (Dataset's) | Data Issues list filtered by code |
+| `admin.migration-status` | Situação da migração / Migration status / Estado de la migración | list; M | The latest Readiness Scan and the latest Pre-load: when, ok or not, problems (blocking) and warnings, accepted or not. A status badge with an icon: ✓ "Aceita", ⚠ "Pronta para aceite", ✕ "Com problemas" | — (Dataset's) | Migration Report |
+
+## 5. Defaults per built-in Profile (ADR-0036 keys)
+
+| Profile | Default Widgets (size) |
+|---|---|
+| `lawyer`, `paralegal`, `trainee` | `time.my-hours-target` (S), `time.missing-time` (S), `time.my-hours-by-matter` (M) |
+| `partner` | `time.my-hours-target` (S), `time.my-hours-by-matter` (M), `time.unbilled` (L) |
+| `billing-clerk` | `time.unbilled` (L) |
+| `administrator` | `admin.migration-status` (M), `admin.data-issues` (M) |
+| `secretary`, `read-only` | none yet: the empty state offers the catalogue |
+
+A default only lists Widgets the Profile can see. If a Tenant removes a Permission from a Profile, that Widget is skipped, not shown broken.
+
+### Later Widgets (not in slice 1)
+
+| Widget | Waits for | Profiles |
+|---|---|---|
+| Upcoming Deadlines (mine, next 7 days; overdue) | Deadlines module | lawyer, paralegal, partner |
+| Pre-bills to review (where I am the reviewer, by due date) | Billing: Pre-bill | partner, billing-clerk |
+| Unbilled time **value** (WIP) | Billing: valuation and rates | partner, billing-clerk |
+| Realization | Billing Spec definition (open question 4) | partner |
+| Team hours vs target (my Work Group) | Work Groups (`docs/specs/professionals.md` open question 8) | partner |
+| New Matters by month | slice 2, as the example Custom Widget over a `matters` Dataset | partner, administrator |
+| Receivables aging | Receivables | partner, billing-clerk |
+
+## 6. Custom Widget definition (slice 2)
+
+Stored in the configuration document under `widgets`, for example:
+
+```json
+{
+  "key": "new-matters-by-month",
+  "dataset": "matters",
+  "filter": "matter.status == 'Open'",
+  "groupBy": [{ "field": "openedOn", "grain": "month" }],
+  "measure": { "kind": "count" },
+  "period": "last-12-months",
+  "visual": "bar",
+  "topN": null,
+  "title": { "pt-BR": "Novos casos por mês", "en": "New matters by month", "es": "Nuevos asuntos por mes" },
+  "description": { "pt-BR": "…", "en": "…", "es": "…" },
+  "profiles": null
+}
+```
+
+The configuration validator returns `ConfigurationProblem`s, path-qualified like Layout problems:
+
+| Code | When |
+|---|---|
+| `unknown-dataset` | The Dataset does not exist |
+| `field-not-groupable` | A group-by field can't group |
+| `field-not-measurable` | The measure's field can't be measured |
+| `condition-not-translatable` | The filter uses something outside the translatable subset: function calls other than `startsWith`/`contains`, arithmetic, host functions |
+| `visual-shape-mismatch` | The visual doesn't fit the data: `line` without a date dimension, `kpi` with a group-by, `stacked-bar` without two dimensions |
+| `missing-translation` | A title or description is missing a language |
+| `unknown-profile` | A Profile in `profiles` does not exist |
+| `duplicate-key` | The key is already used |
+
+A published Custom Widget whose Dataset field was removed shows the error state with "Este widget precisa ser revisto pela administração". The Tenant Admin's list flags it.
+
+## 7. Performance and freshness
+
+- **Budget:** a Widget's data request, p95 ≤ 500 ms; the whole Home Dashboard is usable (above-the-fold Widgets rendered) ≤ 2 s.
+  - Measured on the large synthetic Tenant: 200 Professionals, 3 years of entries, about 5 million Time Entries.
+  - A performance test in CI fails the build above the budget.
+- **Indexes for slice 1** (both databases): `time_entry (professional_id, worked_on)`, `time_entry (billing_status, billable, worked_on)`, `data_issue (status, code)`.
+- **Cache:**
+  - `IMemoryCache` for 60 s per (Tenant, Widget, configuration version, settings, scope key), and only for Datasets that declare it.
+  - The `admin.*` Widgets are cheap and not cached.
+  - A save in the same request scope does not have to evict, because `asOf` is shown and "Atualizar" bypasses the cache.
+- **Summaries:** when a Dataset misses the budget, the module adds a summary table kept by the worker (ADR-0040 §5). For example, `time_entry_day_summary` holds (professional, matter, day, billable, billing status) → minutes, updated after commits and rebuilt nightly. The Dataset then declares `Summarised(≤ 5 min)` and shows "Atualizado às …" honestly.
+- **Timeout:** 5 s server-side per Widget. Past it the Widget shows its error state, and the event is logged with the Widget key and Tenant, never parameters with personal data.
+
+## 8. Acceptance Examples
+
+**Synthetic Tenant:**
+- **Professionals:** BF (Bruno, `bruno.lawyer`, Profile `lawyer`, 8 h/day since 2026-01) and CF (Carla, no sign-in, 6 h/day since 2026-12).
+- **Users:** `ana.admin` holds `administrator`; `fabio.billing` holds `billing-clerk` with `time-entries.view-all`.
+- **Data:** Client "Empresa Fictícia Ltda" with Matters "Consultoria Fictícia" and "Contencioso Fictício".
+- **Today:** Wednesday 2026-12-09.
+
+1. **Default layout.** Bruno, with no stored layout, gets `isDefault: true` with `time.my-hours-target`, `time.missing-time` and `time.my-hours-by-matter`. Ana gets `admin.migration-status` and `admin.data-issues`.
+2. **Hours vs target, week.** Bruno recorded 8:00 on Monday, 6:30 on Tuesday and 2:00 today.
+   - Recorded: 16:30.
+   - Week target: 40:00 (5 × 8 h).
+   - Target to date: 24:00, from Monday to Wednesday.
+   - Status: "Abaixo do esperado", 7:30 behind.
+   - The summary reads "16 h 30 min de 40 h nesta semana".
+3. **Period change.** For December with the same data, the target is 23 working days × 8 h = 184:00, and the target to date is 7 × 8 = 56:00.
+4. **Target from the Professional Period.** Carla's first period starts in 2026-12 with 6 h/day, so her December target is 23 days × 6 h = 138:00 (asserted on `HoursTarget`; she has no sign-in, so no Home Dashboard shows it). A User without a Professional doesn't find `time.my-hours-target` in the catalogue.
+5. **Missing time.** Bruno has 7:00 on 2026-12-01, nothing on 2026-12-02, and 8:00 on 2026-12-03 to 2026-12-04. Today is excluded.
+   - The list shows 2026-12-08 (1:30 missing), 2026-12-02 (8:00 missing) and 2026-12-01 (1:00 missing).
+   - Weekend days never appear.
+   - (2026-12-07 has 8:00 recorded, so it is not listed.)
+6. **First of the month.** On 2026-12-01, `time.missing-time` shows November's working days.
+7. **Hours by Matter** (separate data). Bruno has 10:00 on "Consultoria Fictícia" and 6:30 on "Contencioso Fictício" this month. Two bars, the longest first. With 9 Matters, 7 bars and "Outros" carry the rest, and the total equals the month's minutes.
+8. **Scope parity.** `fabio.billing` sees `time.unbilled` with every Professional's billable Unbilled entries. Its total equals `GET /api/time-entries?billable=true&status=Unbilled` summed for him. For Bruno (no `view-all`), `time.unbilled` is not in the catalogue, and `GET /api/dashboard/widgets/time.unbilled/data` returns 403 `widget-not-available`.
+9. **No identity from the request.** Bruno calling `…/time.my-hours-target/data?professionalId=<Carla>` gets his own data. The parameter is ignored, and a test asserts it.
+10. **Lost Permission.** The Tenant Admin removes `time-entries.view-all` from `billing-clerk`.
+    - `time.unbilled` disappears from Fábio's Home Dashboard, and his stored layout still lists it.
+    - When the Permission returns, it reappears in the same position.
+11. **Layout save and conflict.**
+    - Bruno moves `time.my-hours-by-matter` first, sets it to L and saves (version 1).
+    - A save from a second tab with version 0 gets 409.
+    - Adding `time.unbilled` gets 422 `widget-not-available`.
+    - Adding the same Widget twice gets `duplicate-widget`.
+12. **Reset.** `DELETE /api/dashboard` returns Bruno to the `lawyer` default, and `isDefault` is true.
+13. **Data Issues.** With 3 open `invalid-cpf`, 1 open `possible-duplicate-person` and 2 accepted, `admin.data-issues` shows 4 open in two bars. The bar links to `/data-issues?code=invalid-cpf&status=open`.
+14. **Migration status.**
+    - A finished Pre-load with 0 problems and no acceptance shows ⚠ "Pronta para aceite".
+    - After `POST …/acceptance` it shows ✓ "Aceita" with the name and date.
+    - A Pre-load with problems shows ✕ "Com problemas" and the count.
+15. **As of and refresh.** The response has `asOf`, and the footer says "Atualizado às 14:05".
+    - Two refreshes within 10 s: the second gets 429 `refresh-too-soon`.
+    - The Widget keeps its data and says "Aguarde alguns segundos".
+16. **Accessibility.**
+    - Each Widget is a region with a heading.
+    - The bar chart's table view has one row per bar with the same values.
+    - Keyboard reordering moves a Widget and announces "Movido para a posição 1 de 3".
+    - The chart colours pass the palette validator in both themes (CI).
+17. **Custom Widget (slice 2).**
+    - Ana creates "Novos casos por mês" over `matters` (filter `matter.status == 'Open'`, monthly, last 12 months, bar) and publishes it.
+    - Bruno finds it in the catalogue. Confidential Matters he can't list are not counted (parity with `GET /api/matters`).
+    - The filter `matter.title.size() > 3` is refused with `condition-not-translatable`.
+    - A `line` visual with no date dimension is refused with `visual-shape-mismatch`.
+
+## 9. Decided from the legacy code (no Domain Expert question needed)
+
+- **Selection per User and profile, offered per profile, reset to a default:** `RES §4`, `§5`.
+- **Hours against target:**
+  - daily hours × working days, from the entry date;
+  - all recorded time, billable or not;
+  - week, month or year-to-date choices (`RES §2`, `WA:637-685`).
+
+  The year-to-date option is deferred: a year's target needs holidays to be meaningful.
+- **Missing time:** a day with less than the daily hours, and a day with nothing recorded counts in full (`WA:384-460`). The legacy paging defect, where worked days beyond the first page are reported as fully late, is not reproduced. It is a Suspect in `RES §2`.
+- **Item and list links** (`dsh_acao` 'contextual'/'todos'): every Widget links to its list with the filter in the URL.
+
+## 10. Open questions for the Domain Expert
+
+1. **Holidays in the Hours Target and Missing Time.** LegalDesk 12 excludes the office's holidays (`WA:661, 671-673`). There is no office holiday calendar yet.
+   - Proposal: Monday to Friday, with "sem feriados" in the field help. Recorded as a temporary Intentional Divergence until the calendar exists.
+   - Is a Widget that overstates the target in holiday weeks acceptable for the MVP, or should it hide the target in those weeks?
+2. **The Missing Time window.** LegalDesk 12 uses the timesheet cut-off period (`WA:414-421`).
+   - Proposal: the current month up to yesterday, or the previous month on the first, then the cut-off period once Tenant Settings for cut-offs exist (`time/settings-caps`).
+   - Confirm.
+3. **Billable target.** LegalDesk 12 has an unseeded billable-hours gauge against a Category target (`RES §2`), and the professionals research found no reader of `META_HORAS`/`META_PADRAO` in the product.
+   - Do firms need a separate billable-hours target per Category or Professional?
+   - If yes, it is a new Professional Period field, not a Widget setting.
+4. **Realization and WIP.** These are defined in the Billing Specs, not here:
+   - which realization rates: worked to billed, billed to collected, or both;
+   - whether WIP is valued at standard rates or at the Matter's agreed rates.
+
+   Checked: the LegalDesk 12 home widgets have none (`RES §2`). The managerial APEX application derives results from PL/SQL processing (`RES §1`, `§7`).
+
+## 11. Delivery plan (PR-sized)
+
+Slice 1 is the framework and six Widgets over data that exists today. It depends on ADR-0036 (Profiles and Permissions) being merged. Until then, PR 1 can run against a stub `IAccess` that maps `tenant-admin` to `administrator` and `user` to `lawyer`.
+
+| # | PR (label) | Contents | Tests |
+|---|---|---|---|
+| 1 | Dashboard module and contracts (`internal`) | `src/Platform/Dashboard` and `Dashboard.Contracts`:<br>• `IDataset`, `IWidgetDefinition`, `DatasetQuery`/`DatasetResult`<br>• catalogue resolution from `AccessSnapshot`<br>• `home_dashboard_layout` with PostgreSQL and Oracle migrations<br>• `GET/PUT/DELETE /api/dashboard`, `GET /api/dashboard/catalogue`, `GET …/widgets/{key}/data`<br>• `ModuleRegistration` order; architecture test: every `IDataset` has a scope-parity test | API tests 1, 9 (with a fake Dataset), 10, 11, 12; module-order test |
+| 2 | Charts foundation (`internal`) | Add `recharts` (MIT) and shadcn `chart.tsx`, with `lucide-react` imports replaced by `<Icon>`. `--chart-1..8` light and dark in `tokens.css`; the palette validator in `make lint` next to `check-contrast.mjs`. Visual components: `KpiTile`, `ProgressTarget`, `BarWidget`, `ListWidget`, each with a table view, summary, skeleton, empty and error states | Unit tests for the summaries and the "Outros" fold; palette check in CI |
+| 3 | Home Dashboard screen (`feature`) | `web/src/features/home-dashboard`:<br>• the grid, lazy loading and stale-drop client;<br>• edit mode (add, remove, keyboard and drag reorder, size, settings), reset, 409 handling;<br>• the Feature Guide (pt-BR, en, es), Guided Tour and field help;<br>• Playwright e2e | Examples 1, 11, 12, 16 (e2e) |
+| 4 | Time Widgets (`feature`) | TimeExpense:<br>• `HoursTarget` domain service<br>• `time-entries` and `professional-days` Datasets<br>• `time.my-hours-target`, `time.missing-time`, `time.my-hours-by-matter`<br>• indexes and migrations (both databases) | Examples 2-7, 9; `HoursTarget` unit tests (period changes mid-month, end date, 7.5 h/day) |
+| 5 | Billing-clerk and admin Widgets, Profile defaults (`feature`) | `time.unbilled`; `data-issues` and `migration-runs` Datasets with `admin.data-issues` and `admin.migration-status`; built-in Profile defaults (§5) | Examples 8, 10, 13, 14 |
+| 6 | Freshness and performance (`internal`) | Scope-keyed cache, `asOf`, `refresh` rate limit; the large synthetic Tenant generator and a performance test with the §7 budget | Example 15; performance test |
+
+**Slice 2 (Custom Widgets):**
+- **PR 7:** CEL to EF translation of the translatable subset (ADR-0023), with conformance cases in `tests/conformance/` run on both databases.
+- **PR 8:** the `widgets` and `homeDashboards` configuration sections, the validator (§6), and `GET /api/dashboard/datasets` and `POST /api/dashboard/preview`.
+- **PR 9:** the Tenant Admin › Widgets editor, with its Feature Guide.
+- **PR 10:** the `matters` Dataset and the example "Novos casos por mês".
+- **PR 11:** the Tenant Admin › Área de trabalho padrão editor.
+
+**Slice 3:** worker summaries for any Dataset over its budget, then the "Later Widgets" as their modules land.

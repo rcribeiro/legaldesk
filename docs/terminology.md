@@ -85,6 +85,21 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Formula | Fórmula | Fórmula | |
 | Automation | — Automação (LD12 has *Gatilho* in RUL and *Workflow* via Fluig) | Automatización | North America: Clio calls these "automated workflows". |
 
+### Home Dashboard (ADR-0040)
+
+| English | pt-BR | es | Notes |
+|---|---|---|---|
+| Home Dashboard | Área de trabalho (GER: "Área de Trabalho" is the widget panel of the Página Inicial; button "Configurações da Área de Trabalho") | Panel de inicio | Sidebar entry stays **Início** / **Home** / **Inicio**. Avoid *Dashboard* in pt-BR UI: LD12 users know "Gerencial › Dashboard" as the managerial APEX application. en: Clio, MyCase and PracticePanther all say *Dashboard* on the home screen, so the en UI can label the page "Dashboard". |
+| Widget | Widget (GER "widgets", "Widgets disponíveis", "Widgets selecionadas") | Widget | LD12 uses the feminine (*a widget*); keep it in pt-BR UI text. es uses the masculine (*el widget*). |
+| Widget Catalogue | — Catálogo de widgets (GER calls the list "Widgets disponíveis") | Catálogo de widgets | en-US UI: "Add widgets" dialog; *catalog* in en-US spelling. |
+| Dataset | — Conjunto de dados | Conjunto de datos | Shown only in the Custom Widget editor (Tenant Admin). |
+| Custom Widget | — Widget personalizado | Widget personalizado | |
+| Hours Target | Meta de horas (GER/LD12 widget "Horas x Meta do Profissional") | Meta de horas | **en UI: Target hours.** North American firms say *billable hours target* or *hours target*; avoid *quota*. |
+| Missing Time | Timesheets atrasados (LD12 widget title) | Horas faltantes | en: *missing time* is the North American law-firm term (missing-time reports and reminders). |
+| as of (refresh time) | Atualizado às 14:05 | Actualizado a las 14:05 | |
+| Others (folded categories) | Outros | Otros | |
+| View as table | Ver como tabela | Ver como tabla | |
+
 ### Legal work
 
 | English | pt-BR | es | Notes |
