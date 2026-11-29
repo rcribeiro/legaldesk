@@ -327,27 +327,67 @@ A "discount spread" answers one question: when a Matter or Billing Arrangement g
 - The Client's E-billing Profile or the Billing Arrangement's override can change it.
 - Still for the Domain Expert (question 1): how the residue is chosen when lines are in different currencies, and how carried balances appear.
 
-## Brazilian taxes in LEDES (default and options accepted by the product owner on 2026-11-29; tax side pending Domain Expert confirmation)
+## Brazilian taxes in LEDES (decided from primary legislation, 2026-11-29)
 
-No public source was found on how Brazilian firms fill LEDES tax fields. The recommendation below follows from the standard's semantics and from the tax law already compiled in `docs/rules/brazilian-tax-legislation.md`.
+**Sources.** Every rule below cites the official text. The full research, with status labels, is in `docs/rules/brazilian-tax-legislation.md` (§§1–4, 10, 11).
+- Planalto: LC 116/2003, Lei 10.833/2003, Lei 10.637/2002, Lei 7.450/1985, Lei 9.064/1995, EC 132/2023.
+- LC 214/2025: the Câmara consolidated text, with LC 227/2026.
+- Receita Federal: MAFON 2025.
+- CGNFS-e: NT SE/CGNFS-e nº 007 v1.0 of 07/02/2026.
 
-- **What LEDES tax fields are for.** They carry a tax **added** to the line, like VAT or GST: in 98BI, LINE_ITEM_TOTAL includes LINE_ITEM_TAX_TOTAL; XML 2.x has `tax` segments. XML 2.2 adds `withholding_tax` taxes that **decrease** the total ("Withholding Tax is always a negative number", 2.2.2 math statement).
-- **Brazilian taxes on legal fees, until 2026:**
-  - ISS (LC 116 item 17.14) and PIS/COFINS are levied on the service price and **included in it**, not added on top;
-  - IRRF 1.5% (RIR/2018 art. 714) and CSRF 4.65% (Lei 10.833 arts. 30–31; CSLL 1% only from 2027, LC 214 art. 509) are **withheld by a Brazilian PJ payer** from what it pays;
-  - ISS may be withheld where the municipality requires it (LC 116 art. 6).
-- **Foreign Client (export of services).** No ISS (LC 116 art. 2 I), no COFINS/PIS with foreign-currency inflow (Lei 10.833 art. 6 II; the PIS counterpart, Lei 10.637 art. 5 II, not re-verified), IBS/CBS immune (LC 214 art. 80), and no Brazilian withholding. The file carries **no Brazilian tax**, and INVOICE_TOTAL = INVOICE_NET_TOTAL = the fee amount. The exception is services whose result is verified in Brazil (LC 116 art. 2, sole paragraph).
-- **Brazilian Client (e.g. a multinational's Brazilian subsidiary on Legal Tracker).**
-  - **Recommended default:** the file shows the **gross** invoice amount, the same as the NFS-e's service value, with **no tax lines**. Embedded taxes are not add-on taxes, and the withholdings are the payer's to compute and are shown on the NFS-e.
-  - **Option for XML 2.2 clients that want net:** IRRF and CSRF as `tax` segments with `withholding_tax`, `increase_decrease = Decrease`, so `inv_total_net_due` = gross − withholdings.
-  - **Option for 98BI clients that want the withholding in the file:** Mitratech's workaround is a separate expense line (expense code E124) for the withholding (https://success.mitratech.com/Corridor/Corridor_Solutions/Corridor_-_Miscellaneous/Corridor_-_Submit_Multiple_Types_of_Taxes_on_LEDES_1998BI_(ex._VAT_and_Withholding)). Use it only if a client asks.
-- **From 2027, IBS and CBS** (LC 214) are charged on top of the price and are VAT-like. On a domestic invoice they would be LEDES add-on taxes: 98BI LINE_ITEM_TAX_TYPE `CBS`/`IBS` with rate and amount; XML `tax` segments. The test year 2026 only shows them on the document (LC 214 art. 348).
-- **Needs confirmation** (Domain Expert, against the Regulation Reference):
-  - the default above;
-  - whether INVOICE_REPORTED_TAX_TOTAL / INVOICE_TAX_CURRENCY should carry BRL figures for foreign-currency invoices;
-  - the IBS/CBS treatment.
+### What the law says
 
-## Fixed fees and success fees in LEDES (default and options accepted by the product owner on 2026-11-29)
+| Tax | Who bears or withholds it | Is it inside the service price, added to it, or withheld from the payment? | Source |
+|---|---|---|---|
+| **ISS** (item 17.14 "Advocacia") | the firm; a third party (the client) only where **municipal law** makes it responsible | **Inside the price**: "A base de cálculo do imposto é o preço do serviço" | LC 116 art. 7, art. 6 caput and §1, list 17.14 |
+| ISS on **exports** | none | not levied on "exportações de serviços para o exterior do País", except services "desenvolvidos no Brasil, cujo resultado aqui se verifique" | LC 116 art. 2 I and sole paragraph |
+| **PIS/COFINS** (until 31/12/2026) | the firm | **inside the price**: levied on the firm's revenue | Lei 10.637 art. 1; Lei 10.833 art. 1; for *lucro presumido* firms, Lei 9.718 arts. 2–3 |
+| PIS/COFINS on **exports** | none | not levied on services to a person "residente ou domiciliada no exterior, cujo pagamento represente ingresso de divisas" | Lei 10.637 art. 5 II; Lei 10.833 art. 6 II |
+| **IRRF** on professional services | **withheld by a paying PJ** | withheld from the payment, 1.5%: "pela prestação de serviços caracterizadamente de natureza profissional" | Lei 7.450 art. 52; Lei 9.064 art. 6 ("É reduzida para 1,5%…"); RIR/2018 art. 714; MAFON 2025 code 1708 |
+| **CSRF** (CSLL 1% + COFINS 3% + PIS 0.65% = 4.65%), until 31/12/2026 | **withheld by a paying private PJ** | withheld "sobre o montante a ser pago"; none when the retention is ≤ R$10.00 | Lei 10.833 arts. 30, 31 caput and §3, 32, 35, 36 |
+| CSRF **from 01/01/2027** | withheld by a paying private PJ | **CSLL 1% only** | LC 214 art. 509 (new arts. 30–34 of Lei 10.833), in force from 01/01/2027 by art. 544 III |
+| **PIS/COFINS extinct** from 2027 | — | — | EC 132, ADCT art. 126; LC 214 art. 542 X, XVIII a, XXI a (revokes Lei 9.718 arts. 2–8-B, Lei 10.637 arts. 1–5-A and Lei 10.833 arts. 1–16 from 01/01/2027) |
+| **CBS / IBS**, test year 2026 | the firm | CBS 0.9% and IBS 0.1% are shown on the document. They are offset against PIS/COFINS, and **payment is waived** for those meeting the reporting duties | LC 214 arts. 343, 346, 348 I and §§1–2 |
+| **CBS / IBS** from 2027 | the firm | **Added to the price**: neither tax is in its own base ("Não integram a base de cálculo do IBS e da CBS: I – o montante do IBS e da CBS incidentes sobre a operação"). ISS stays out of their base until 2032 | LC 214 art. 12 §2 I and V |
+| | | Rates: CBS = the reference rate minus 0.1 percentage point; IBS = 0.05% state + 0.05% municipal in 2027–2028 | LC 214 arts. 344, 347 |
+| | | **30% lower rates for lawyers** when the firm meets art. 127 §1 II a–e | LC 214 art. 127 caput II and §1 |
+| | | Collected through split payment by payment providers, not withheld by the client | LC 214 arts. 31–33 |
+| CBS / IBS on **exports** | none | **immune**: supply "para residente ou domiciliado no exterior e consumo no exterior" | LC 214 arts. 79, 80 |
+| ISS phase-out | — | rates cut to 9/10 … 6/10 in 2029–2032; ISS extinct from 2033 | EC 132, ADCT arts. 128–129 |
+
+**What the NFS-e shows.** The national-standard NFS-e is mandatory from 01/01/2026 (LC 214 art. 62 §1 I).
+- It records the federal withholdings in `tribFed`: IRRF in `vRetIRRF`, and PIS, COFINS and CSLL withheld "SOMADOS e informados no campo vRetCSLL" according to `tpRetPisCofins`. `vPis` and `vCofins` are the firm's own debits, never the retained amounts (NT SE/CGNFS-e nº 007, item 2.c).
+- It records ISS retention by the service taker.
+- It records the IBS/CBS group (`IBSCBS`).
+- So the tax document already carries every withholding.
+
+### Decided rules for the LEDES file
+
+1. **The amounts are gross.**
+   - INVOICE_TOTAL and the line totals are the service price, the NFS-e's service value, plus IBS/CBS where these are charged (rule 3).
+   - ISS, PIS and COFINS are **inside** that price (LC 116 art. 7; Lei 10.637 / 10.833 art. 1), so they are **never** LEDES tax lines. A LEDES tax line means a tax added on top of the price (98BI: LINE_ITEM_TOTAL includes LINE_ITEM_TAX_TOTAL).
+2. **Withholdings are the payer's**: IRRF 1.5%, CSRF 4.65% (CSLL 1% from 2027), and ISS where municipal law says so.
+   - The NFS-e shows them, and the client pays the net amount.
+   - **By default the file does not carry them.** INVOICE_NET_TOTAL (98BI) is INVOICE_TOTAL − INVOICE_TAX_TOTAL, a different concept from net of withholding.
+   - **Options**, chosen per E-billing Profile when a client asks:
+     - XML 2.2: each withholding as a `tax` with `withholding_tax`, `increase_decrease = Decrease`, so `inv_total_net_due` = gross − withholdings;
+     - 1998BI: Mitratech's workaround, one expense line (code E124) per withholding.
+3. **IBS and CBS from 2027 are LEDES tax lines** when the operation is taxed. They are added to the price (LC 214 art. 12 §2 I).
+   - 98BI: LINE_ITEM_TAX_TYPE `CBS` / `IBS`, LINE_ITEM_TAX_RATE (a decimal between 0 and 1), LINE_ITEM_TAX_TOTAL; INVOICE_TAX_TOTAL is their sum. 98BI allows one tax type per line, so a line taxed by both is split into a CBS line and an IBS line, or a vendor setting writes their sum as type `CBS+IBS`.
+   - XML 2.x: one `tax` per tax, with `increase_decrease = Increase`.
+   - 1998B has no tax fields and can't carry them. A Profile whose invoices bear IBS/CBS is refused 1998B (`format-cannot-carry-tax`).
+   - **2026:** no tax lines. The test-year amounts are shown on the document but not charged to the client, because payment is waived and offset against PIS/COFINS (LC 214 art. 348).
+4. **Export of services: no Brazilian tax in the file.** No ISS (LC 116 art. 2 I), no PIS/COFINS while they exist (Lei 10.637 art. 5 II; Lei 10.833 art. 6 II), IBS/CBS immune (LC 214 arts. 79–80), and no Brazilian withholding. INVOICE_TOTAL = INVOICE_NET_TOTAL.
+5. **Currency.** INVOICE_REPORTED_TAX_TOTAL / INVOICE_TAX_CURRENCY (98BI) carry the BRL tax only when IBS/CBS lines exist on a foreign-currency invoice. The rate is the one the Invoice used, from Billing.
+
+### Left open, and why the law doesn't settle it
+
+- **Is this engagement an export?** The law gives the tests: "resultado aqui se verifique" (LC 116 art. 2, sole paragraph); "ingresso de divisas" (Lei 10.833 art. 6 II); "consumo no exterior" (LC 214 art. 80). Applying them is a finding of fact per engagement. The firm decides it with its tax adviser, and the platform records it per Billing Arrangement with the reason. It is not a platform rule.
+- **Does the client withhold ISS?** That depends on the municipality's law (LC 116 art. 6) and is a Tenant and municipality setting of the Billing slice.
+- **The 2027 rate values.** The CBS reference rate is fixed by the Senate under LC 214 art. 14 (art. 347), and whether a firm meets the 30% reduction is a fact (art. 127 §1 II). Both are configuration, read when Billing values an Invoice.
+- **Public-body payers** withhold under Lei 9.430 art. 64 / IN RFB 1.234/2012, at 9.45% for "demais serviços" (MAFON 2025). This doesn't change the file: those payers' withholdings are rule 2's.
+
+## Fixed fees and success fees in LEDES (decided by the product owner on 2026-11-29)
 
 - **The standard** has no fee-arrangement field in 1998B/BI. Its own 1998B sample bills a "Monthly Retainer Fee" as a **positive `IF` line** (amount 1250, no timekeeper, no codes). XML has `charge_type = "F"` (fixed charge) on `fee`, `matter_billing_type`, and the classification `FLTFEE` ("only to be used if specified by the 3rd party ebilling vendor"). UTBMS has **no success-fee code**.
 - **Vendors:**
@@ -419,15 +459,8 @@ Each one was researched first.
      - (b) Should the largest line be chosen after conversion to the invoice currency?
      - (c) How should carried balances (`saldofatproxfat`, `fatsaldoant`) appear on an e-bill?
 2. *(Decided by the product owner, 2026-11-29: units are Decimal Hours, the line total stays the minutes-based value, and the adjustment carries the difference; a 6-minute increment is recommended; ADR-0038 §8.)*
-3. **Brazilian taxes in LEDES files.** The product owner accepted the default and options in "Brazilian taxes in LEDES". The Domain Expert must still confirm the tax treatment against the Regulation Reference.
-   - *Checked:*
-     - SISJURI adds the withholdings to the fee total it reconciles against (`valor_fat_h + irrf + pis + cofins + csll`, :8849, :9020; that value is not used later in the procedure);
-     - 98BI has line tax rate, type and total, and invoice tax and reported-tax totals;
-     - XML 2.2 has `withholding_tax` ("always a negative number") and `increase_decrease`;
-     - CounselLink wants taxes entered on its upload screen, not in the file.
-   - *Why insufficient:* which Brazilian taxes are a client-facing tax line (ISS? IBS/CBS from 2026), which are withholdings (IRRF, PIS/COFINS/CSLL), and whether INVOICE_TOTAL is gross or net are tax rules. They need the Regulation Reference.
-   - *Question:* For an Invoice to a foreign Client (export of services) and to a Brazilian Client, which taxes go into the file, as which LEDES tax type, and is the total gross or net of withholdings?
-4. *(Decided by the product owner, 2026-11-29: the default and options in "Fixed fees and success fees in LEDES".)*
+3. *(Decided from primary legislation, 2026-11-29: see "Brazilian taxes in LEDES". The amounts are gross and contain no ISS/PIS/COFINS lines; withholdings are the payer's, shown on the NFS-e and optional in the file; IBS/CBS are tax lines from 2027; exports carry no Brazilian tax. What remains open (export classification per engagement, municipal ISS withholding, 2027 rate values) is a fact or configuration, not a rule.)*
+4. *(Decided by the product owner, 2026-11-29: the default and options in "Fixed fees and success fees in LEDES". Nothing in this question is left to the Domain Expert.)*
    - *Checked:* SISJURI's procedures cover only time and expense lines (`cTimeSheet`, `cDespesa`). Fixed fees get no e-billing line. LEDES offers `IF` lines, XML `charge_type = "F"` and the classification `FLTFEE`.
    - *Question:* How must a fixed or success fee appear on an e-bill: one `IF` line, or `F` lines with `charge_type F`?
 5. **Expense conversion date.**

@@ -2,6 +2,14 @@
 
 > **Research input for the Rule Catalogue (ADR-0014), not legal advice.** Every tax rule we implement must cite its primary source (article, URL, status). A tax professional reviews each one before it ships. Items marked UNCONFIRMED or "secondary source" must be confirmed against the official text first.
 >
+> **Confirmed (2026-11-29) from the LC 214 consolidated text (Câmara, with LC 227/2026):**
+> - art. 509 rewrites Lei 10.833 arts. 30, 31, 32 (sole paragraph), 33 and 34, so retention is CSLL only at 1%;
+> - it takes effect on 01/01/2027 (art. 544 III, wording of LC 227/2026);
+> - art. 542 XXI c revokes art. 31 §1 from the same date;
+> - art. 31 §3 (the R$10 rule) is not rewritten.
+>
+> See §11.
+>
 > **Independent check (2026-11-28):** a separate search agreed on the most urgent finding. From 01/01/2027 PIS and COFINS leave the Lei 10.833 retention and only CSLL 1% remains; the payment date decides which rule applies. Only secondary sources were found for this check. Two points still need the official text: whether LC 214 art. 509 changes arts. 30–31 or 30–34, and what LC 227/2026 changed.
 
 Research date: 2026-11-28. Scope: services provided by *sociedades de advogados* and *sociedades unipessoais de advocacia* to companies (PJ) and to individuals (PF). This note describes what the sources say. It is not legal advice, and every open question goes to the Domain Expert (ADR-0014).
@@ -260,3 +268,49 @@ RIR/2018 art. 786 (text seen via a secondary reproduction; the Planalto page was
 8. The PIS export provision.
 9. Whether LC 227/2026 or LC 235/2026 touch fixed ISS.
 10. Whether a MAFON 2026 edition or any 2026 law changed the 1.5% IRRF rate. MAFON 2025 was the latest edition consulted.
+
+## 11. Taxes in LEDES e-billing files (2026-11-29)
+
+This section was added for `docs/specs/ebilling.md` ("Brazilian taxes in LEDES"). Each item was read from the official text on the date shown.
+
+**Sources:**
+- Planalto, read through the fetch tool: LC 116, Lei 10.833, Lei 10.637, Lei 7.450, Lei 9.064, EC 132.
+- LC 214: the Câmara consolidated `.docx` (link above), read in full as text.
+- NT SE/CGNFS-e nº 007 v1.0 (07/02/2026): https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc/nt-007-se-cgnfse-v1-0.pdf
+
+**ISS (LC 116):**
+- Base is "o preço do serviço" (art. 7), so ISS sits inside the price.
+- Rate 2%–5% (arts. 8 II, 8-A); list item 17.14 "Advocacia".
+- **Exports.** Art. 2 I excludes "as exportações de serviços para o exterior do País". The sole paragraph excludes from that "os serviços desenvolvidos no Brasil, cujo resultado aqui se verifique, ainda que o pagamento seja feito por residente no exterior".
+- **Withholding.** Art. 6 lets municipal law make a third party responsible ("poderão atribuir de modo expresso a responsabilidade pelo crédito tributário a terceira pessoa"). CURRENT.
+
+**PIS/COFINS export (CURRENT until 31/12/2026):**
+- Lei 10.637 art. 5 II: "prestação de serviços para pessoa física ou jurídica residente ou domiciliada no exterior, cujo pagamento represente ingresso de divisas". This replaces the earlier "not re-verified" note (§10).
+- Lei 10.833 art. 6 II: same wording.
+
+**IRRF 1.5% (CURRENT):**
+- Lei 7.450 art. 52 applies withholding to "importâncias pagas ou creditadas a pessoas jurídicas, civis ou mercantis, pela prestação de serviços caracterizadamente de natureza profissional".
+- Lei 9.064 art. 6: "É reduzida para 1,5% a alíquota do imposto de renda na fonte, de que tratam os arts. 52 e 53 da Lei nº 7.450".
+- RIR/2018 art. 714 consolidates it. Its text is still truncated by the fetch tool, so the inciso for *advocacia* stays as §1 says.
+
+**CSRF (CURRENT until 31/12/2026):**
+- Lei 10.833 art. 30 caput: payments by PJs to private PJs; art. 31: 4.65% "sobre o montante a ser pago"; art. 31 §3: the R$10 dispensation.
+- Arts. 35–36: due date, and retention as an advance on the supplier's taxes.
+- The taxable event is the **payment**, so a 2026 invoice paid in 2027 follows the 2027 rule (CSLL 1%).
+
+**Reform (FUTURE), from LC 214 and EC 132:**
+- **Test year 2026.** CBS 0.9% (art. 346) and IBS 0.1% (art. 343), offset against PIS/COFINS (art. 348 I). Payment is waived for those meeting the reporting duties, who still pay PIS/COFINS in full (art. 348 §§1–2). Simples Nacional is excluded (art. 348 III c).
+- **From 2027:**
+  - IBS is 0.05% state + 0.05% municipal in 2027–2028 (art. 344);
+  - CBS is the reference rate minus 0.1 percentage point (art. 347);
+  - PIS/COFINS are extinct (EC 132, ADCT art. 126; LC 214 art. 542 X, XVIII a, XXI a revoke Lei 9.718 arts. 2–8-B, Lei 10.637 arts. 1–5-A and Lei 10.833 arts. 1–16 from 01/01/2027).
+- **Base.** IBS/CBS are not part of their own base (art. 12 §2 I), so they are charged on top of the price. ISS, PIS/COFINS and ICMS are out of the base from 2026 to 2032 (art. 12 §2 V).
+- **Lawyers.** Rates are 30% lower for *advogados* (art. 127 II) when a PJ meets §1 II a–e: partners qualified and under a professional council, no PJ partner, not a partner in another PJ, no other activity, and services rendered by the partners.
+- **Exports** are immune (art. 79): supply "para residente ou domiciliado no exterior e consumo no exterior" (art. 80).
+- **Split payment.** Payment providers segregate and collect IBS/CBS on settlement (arts. 31–33). It is not a withholding by the client.
+- **ISS phase-out.** ISS rates are 9/10 to 6/10 in 2029–2032 (ADCT art. 128), and ISS is extinct from 2033 (ADCT art. 129).
+
+**NFS-e:**
+- Municipalities must authorise the national-standard NFS-e from 01/01/2026 (LC 214 art. 62 §1 I).
+- NT 007 (item 2.c): retained PIS, COFINS and CSLL are "SOMADOS e informados no campo vRetCSLL" according to `tpRetPisCofins` (codes 0 and 3–9); `vPis`/`vCofins` carry the firm's own debits, never retentions; the `IBSCBS` group holds the reform's data.
+- IRRF goes in `vRetIRRF` (secondary source: NFE.io's field map).
