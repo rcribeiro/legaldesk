@@ -102,7 +102,7 @@
             "en": "Choose a person already on file, or add one with name, CPF and email.",
             "es": "Elige una persona ya registrada o registra una nueva con nombre, CPF y correo."
           },
-          "optional": true
+          "only": ["/professionals/new"]
         },
         {
           "target": "[data-tour='professional-form']",
@@ -115,7 +115,8 @@
             "pt-BR": "Sigla, categoria, sócio, revisor e horas por dia. A ajuda de cada campo fica logo abaixo dele.",
             "en": "Initials, classification, partner, reviewer and hours per day. Each field's help sits right below it.",
             "es": "Sigla, categoría, socio, revisor y horas por día. La ayuda de cada campo está justo debajo."
-          }
+          },
+          "only": ["/professionals/:id"]
         },
         {
           "target": "[data-tour='professional-effective-from']",
@@ -142,7 +143,8 @@
             "pt-BR": "Salve para registrar. Uma mensagem confirma o que aconteceu.",
             "en": "Save to record it. A message confirms what happened.",
             "es": "Guarda para registrarlo. Un mensaje confirma lo que pasó."
-          }
+          },
+          "only": ["/professionals/:id"]
         },
         {
           "target": "[data-tour='professional-history']",
