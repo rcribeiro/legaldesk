@@ -1,53 +1,123 @@
 {
   "feature": "matters",
-  "route": "/matters/new",
-  "steps": [
+  "pages": ["/matters", "/matters/new", "/matters/:id"],
+  "tours": [
     {
-      "target": "[data-tour='nav-matters']",
-      "title": { "pt-BR": "Casos", "en": "Matters", "es": "Asuntos" },
-      "body": {
-        "pt-BR": "Os casos de todos os clientes. Horas, despesas e faturas são lançadas nos casos.",
-        "en": "Every client's matters. Time, expenses and invoices are recorded against matters.",
-        "es": "Los asuntos de todos los clientes. Horas, gastos y facturas se registran en los asuntos."
-      }
+      "id": "editor",
+      "routes": ["/matters/new", "/matters/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-matters']",
+          "title": {
+            "pt-BR": "Casos",
+            "en": "Matters",
+            "es": "Asuntos"
+          },
+          "body": {
+            "pt-BR": "Os casos de todos os clientes. Horas, despesas e faturas são lançadas nos casos.",
+            "en": "Every client's matters. Time, expenses and invoices are recorded against matters.",
+            "es": "Los asuntos de todos los clientes. Horas, gastos y facturas se registran en los asuntos."
+          }
+        },
+        {
+          "target": "[data-tour='matter-form']",
+          "title": {
+            "pt-BR": "Dados do caso",
+            "en": "Matter details",
+            "es": "Datos del asunto"
+          },
+          "body": {
+            "pt-BR": "Escolha o cliente e informe o título. O número é gerado automaticamente.",
+            "en": "Choose the client and enter the title. The matter number is assigned automatically.",
+            "es": "Elige el cliente e ingresa el título. El número se asigna automáticamente."
+          }
+        },
+        {
+          "target": "[data-tour='matter-payors']",
+          "title": {
+            "pt-BR": "Pagadores",
+            "en": "Payors",
+            "es": "Pagadores"
+          },
+          "body": {
+            "pt-BR": "Divida o faturamento entre pagadores; a soma dos percentuais deve ser 100%.",
+            "en": "Split billing between payors; the shares must add up to 100%.",
+            "es": "Divida la facturación entre pagadores; los porcentajes deben sumar 100 %."
+          }
+        }
+      ]
     },
     {
-      "target": "[data-tour='advanced-filter']",
-      "route": "/matters",
-      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
-      "body": {
-        "pt-BR": "Na lista de casos, clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine condições como \"Lançamento de horas bloqueado é igual a Sim\" e \"Data de abertura é a partir de\". Os filtros ficam no endereço da página.",
-        "en": "In the matters list, click a column heading to sort (Shift+click adds columns). In Advanced filter, combine conditions such as \"Time entries blocked equals Yes\" and \"Open date is on or after\". Filters stay in the page's address.",
-        "es": "En la lista de asuntos, haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina condiciones como \"Registro de horas bloqueado es igual a Sí\" y \"Fecha de apertura es desde el\". Los filtros quedan en la dirección de la página."
-      }
-    },
-    {
-      "target": "[data-tour='list-export']",
-      "route": "/matters",
-      "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
-      "body": {
-        "pt-BR": "Baixe a lista de casos como está na tela, com filtros e ordenação, em CSV para o Excel.",
-        "en": "Download the matters list as it is on screen, with its filters and sort, as CSV for Excel.",
-        "es": "Descarga la lista de asuntos tal como está en pantalla, con filtros y orden, en CSV para Excel."
-      }
-    },
-    {
-      "target": "[data-tour='matter-form']",
-      "title": { "pt-BR": "Dados do caso", "en": "Matter details", "es": "Datos del asunto" },
-      "body": {
-        "pt-BR": "Escolha o cliente e informe o título. O número é gerado automaticamente.",
-        "en": "Choose the client and enter the title. The matter number is assigned automatically.",
-        "es": "Elige el cliente e ingresa el título. El número se asigna automáticamente."
-      }
-    },
-    {
-      "target": "[data-tour='matter-payors']",
-      "title": { "pt-BR": "Pagadores", "en": "Payors", "es": "Pagadores" },
-      "body": {
-        "pt-BR": "Divida o faturamento entre pagadores; a soma dos percentuais deve ser 100%.",
-        "en": "Split billing between payors; the shares must add up to 100%.",
-        "es": "Divida la facturación entre pagadores; los porcentajes deben sumar 100 %."
-      }
+      "id": "list",
+      "routes": ["/matters"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-matters']",
+          "title": {
+            "pt-BR": "Casos",
+            "en": "Matters",
+            "es": "Asuntos"
+          },
+          "body": {
+            "pt-BR": "Os casos de todos os clientes. Horas, despesas e faturas são lançadas nos casos.",
+            "en": "Every client's matters. Time, expenses and invoices are recorded against matters.",
+            "es": "Los asuntos de todos los clientes. Horas, gastos y facturas se registran en los asuntos."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Por situação",
+            "en": "By status",
+            "es": "Por estado"
+          },
+          "body": {
+            "pt-BR": "As abas mostram quantos casos há em cada situação e filtram a lista.",
+            "en": "The tabs show how many matters are in each status and filter the list.",
+            "es": "Las pestañas muestran cuántos asuntos hay en cada estado y filtran la lista."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar",
+            "en": "Sort and filter",
+            "es": "Ordenar y filtrar"
+          },
+          "body": {
+            "pt-BR": "Na lista de casos, clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine condições como \"Lançamento de horas bloqueado é igual a Sim\" e \"Data de abertura é a partir de\". Os filtros ficam no endereço da página.",
+            "en": "In the matters list, click a column heading to sort (Shift+click adds columns). In Advanced filter, combine conditions such as \"Time entries blocked equals Yes\" and \"Open date is on or after\". Filters stay in the page's address.",
+            "es": "En la lista de asuntos, haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina condiciones como \"Registro de horas bloqueado es igual a Sí\" y \"Fecha de apertura es desde el\". Los filtros quedan en la dirección de la página."
+          }
+        },
+        {
+          "target": "[data-tour='list-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Baixe a lista de casos como está na tela, com filtros e ordenação, em CSV para o Excel.",
+            "en": "Download the matters list as it is on screen, with its filters and sort, as CSV for Excel.",
+            "es": "Descarga la lista de asuntos tal como está en pantalla, con filtros y orden, en CSV para Excel."
+          }
+        },
+        {
+          "target": "[data-tour='new-matter']",
+          "title": {
+            "pt-BR": "Novo caso",
+            "en": "New matter",
+            "es": "Nuevo asunto"
+          },
+          "body": {
+            "pt-BR": "Abra um caso para um cliente. O número é gerado automaticamente.",
+            "en": "Open a matter for a client. The matter number is assigned automatically.",
+            "es": "Abre un asunto para un cliente. El número se asigna automáticamente."
+          }
+        }
+      ]
     }
   ]
 }

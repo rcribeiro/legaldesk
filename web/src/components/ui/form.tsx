@@ -48,7 +48,7 @@ function Field({
   const describedBy = [help ? `${id}-help` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
     <div className={cn("flex flex-col gap-1", className)} data-field={id}>
-      <label htmlFor={id} className="text-xs font-semibold text-foreground">
+      <label htmlFor={id} className="text-xs font-semibold tracking-[0.06em] text-foreground">
         {label}
         {required && (
           <span aria-hidden="true" className="ml-0.5 text-destructive">

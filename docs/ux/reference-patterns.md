@@ -18,7 +18,8 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 |---|---|---|
 | Left sidebar grouped by business area, with starred favourites | HC/7659658873613 (screenshot), HC/21512814617357 | **Sidebar with group headings** (Início; Jurídico: Clientes, Casos; Tempo: Timesheet, Profissionais; Administração: Categorias, Tipos de atividade, Pendências; later Faturamento, Financeiro…). Favourites: P2 |
 | Global **"+ Novo ▾"** in the top bar listing everything creatable, with shortcuts (Alt+L new client) | HC/45443744932109, HC/115007916448 | **"+ Novo" menu** in the top bar (Cliente, Caso, Profissional, Lançamento de horas). Shortcuts: P2 |
-| "Ajuda" link in the top bar | HC/7659658873613 (screenshot) | Help comes from our Feature Guides and Guided Tours (ADR-0013); a top-bar entry arrives with the tour runner |
+| "Ajuda" link in the top bar | HC/7659658873613 (screenshot) | **Done:** "Ajuda" (?) in the top bar opens the help panel: this page's Guided Tour, its field help and its Feature Guide (ADR-0013) |
+| (LegalDesk 12 and juriTIs DS Core) Fixed header, menu searchable and collapsible to icons | `docs/ux/ds-fidelity.md` | **Done:** only the content scrolls; menu search (Ctrl+K or /, accent-insensitive); icon rail remembered per User; drawer on small screens |
 
 ### List pages
 | Conta Azul | Source | We do |
@@ -58,6 +59,7 @@ The plan's goal 4 is "a modern experience (Conta Azul as reference) with the Leg
 |---|---|---|
 | "Primeiros Passos" checklist of missions with a progress bar, which can be resumed | HC/38448268587661 | The **Setup Checklist** (glossary): P2 |
 | Spreadsheet import from a template, skipping existing documents | HC/40895995641485 | P2, together with the migration tooling |
+| (Ours; LegalDesk 12 had none) | ADR-0013 | **Assisted first use:** each page's Guided Tour starts by itself on the User's first visit (stored per User on the server, so it follows them across browsers); "Ajuda" replays it; "Mostrar os tours de novo" offers every tour again |
 
 ## What users say about Conta Azul (2026-11-28)
 

@@ -24,6 +24,7 @@
   --color-primary-active: var(--primary-active);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -35,6 +36,17 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-header: var(--header);
+  --color-header-foreground: var(--header-foreground);
+  --color-header-hover: var(--header-hover);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-input: var(--sidebar-input);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+  --color-surface: var(--surface);
+  --color-grid-header: var(--grid-header);
 }
 
 @layer base {
@@ -43,5 +55,9 @@
   }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  /* DS "Heading/h1": 20 px semibold, letter-spacing/loose. Every page title is the <main>'s h1. */
+  main h1 {
+    @apply text-xl font-semibold tracking-[0.2px];
   }
 }

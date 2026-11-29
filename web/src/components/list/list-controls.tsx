@@ -238,7 +238,7 @@ export function StatusTabs({
   return (
     <div
       role="tablist"
-      className="grid auto-cols-fr grid-flow-col overflow-hidden rounded-lg border"
+      className="grid auto-cols-fr grid-flow-col overflow-hidden rounded-sm border"
       data-tour="status-tabs"
     >
       {tabs.map((t) => (
@@ -344,7 +344,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-sm border border-dashed px-6 py-10 text-center">
       <Icon name={icon} size="lg" className="text-[var(--ds-foreground-brand)]" />
       <p className="font-semibold">{title}</p>
       {body && <p className="max-w-md text-sm text-muted-foreground">{body}</p>}

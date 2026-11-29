@@ -1,60 +1,224 @@
 {
   "feature": "professionals",
-  "route": "/professionals",
-  "steps": [
+  "pages": ["/professionals", "/professionals/new", "/professionals/categories", "/professionals/:id"],
+  "tours": [
     {
-      "target": "[data-tour='nav-professionals']",
-      "title": { "pt-BR": "Profissionais", "en": "Timekeepers", "es": "Profesionales" },
-      "body": {
-        "pt-BR": "Aqui ficam as pessoas do escritório cujas horas são lançadas.",
-        "en": "This is where the people in your firm whose time is recorded live.",
-        "es": "Aquí están las personas del estudio cuyas horas se registran."
-      }
+      "id": "list",
+      "routes": ["/professionals"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-professionals']",
+          "title": {
+            "pt-BR": "Profissionais",
+            "en": "Timekeepers",
+            "es": "Profesionales"
+          },
+          "body": {
+            "pt-BR": "Aqui ficam as pessoas do escritório cujas horas são lançadas.",
+            "en": "This is where the people in your firm whose time is recorded live.",
+            "es": "Aquí están las personas del estudio cuyas horas se registran."
+          }
+        },
+        {
+          "target": "[data-tour='professional-search']",
+          "title": {
+            "pt-BR": "Buscar",
+            "en": "Search",
+            "es": "Buscar"
+          },
+          "body": {
+            "pt-BR": "Busque por nome, sigla, OAB, usuário ou CPF e filtre por categoria ou sócio.",
+            "en": "Search by name, initials, bar number, user name or CPF, and filter by classification or partner.",
+            "es": "Busca por nombre, sigla, matrícula, usuario o CPF y filtra por categoría o socio."
+          }
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar",
+            "en": "Sort and filter",
+            "es": "Ordenar y filtrar"
+          },
+          "body": {
+            "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
+            "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
+            "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
+          }
+        },
+        {
+          "target": "[data-tour='list-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Baixe a lista como está na tela, com filtros e ordenação, em CSV para o Excel.",
+            "en": "Download the list as it is on screen, with its filters and sort, as CSV for Excel.",
+            "es": "Descarga la lista tal como está en pantalla, con filtros y orden, en CSV para Excel."
+          }
+        },
+        {
+          "target": "[data-tour='new-professional']",
+          "title": {
+            "pt-BR": "Novo profissional",
+            "en": "New timekeeper",
+            "es": "Nuevo profesional"
+          },
+          "body": {
+            "pt-BR": "Escolha a pessoa, informe a sigla e a categoria. Somente administradores cadastram profissionais.",
+            "en": "Choose the person, then enter initials and classification. Only administrators add timekeepers.",
+            "es": "Elige la persona e ingresa sigla y categoría. Solo los administradores registran profesionales."
+          }
+        },
+        {
+          "target": "[data-tour='nav-categories']",
+          "title": {
+            "pt-BR": "Categorias",
+            "en": "Classifications",
+            "es": "Categorías"
+          },
+          "body": {
+            "pt-BR": "Os administradores mantêm as categorias em Administração. Cadastre-as antes dos profissionais.",
+            "en": "Administrators keep classifications under Administration. Add them before timekeepers.",
+            "es": "Los administradores mantienen las categorías en Administración. Regístralas antes de los profesionales."
+          }
+        }
+      ]
     },
     {
-      "target": "[data-tour='professional-search']",
-      "title": { "pt-BR": "Buscar", "en": "Search", "es": "Buscar" },
-      "body": {
-        "pt-BR": "Busque por nome, sigla, OAB, usuário ou CPF e filtre por categoria ou sócio.",
-        "en": "Search by name, initials, bar number, user name or CPF, and filter by classification or partner.",
-        "es": "Busca por nombre, sigla, matrícula, usuario o CPF y filtra por categoría o socio."
-      }
+      "id": "editor",
+      "routes": ["/professionals/new", "/professionals/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='professional-person']",
+          "title": {
+            "pt-BR": "Pessoa",
+            "en": "Person",
+            "es": "Persona"
+          },
+          "body": {
+            "pt-BR": "Escolha a pessoa já cadastrada ou cadastre uma nova com nome, CPF e e-mail.",
+            "en": "Choose a person already on file, or add one with name, CPF and email.",
+            "es": "Elige una persona ya registrada o registra una nueva con nombre, CPF y correo."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='professional-form']",
+          "title": {
+            "pt-BR": "Dados do profissional",
+            "en": "Timekeeper details",
+            "es": "Datos del profesional"
+          },
+          "body": {
+            "pt-BR": "Sigla, categoria, sócio, revisor e horas por dia. A ajuda de cada campo fica logo abaixo dele.",
+            "en": "Initials, classification, partner, reviewer and hours per day. Each field's help sits right below it.",
+            "es": "Sigla, categoría, socio, revisor y horas por día. La ayuda de cada campo está justo debajo."
+          }
+        },
+        {
+          "target": "[data-tour='professional-effective-from']",
+          "title": {
+            "pt-BR": "Vigência",
+            "en": "Effective from",
+            "es": "Vigencia"
+          },
+          "body": {
+            "pt-BR": "Categoria, sócio e horas por dia valem por mês: escolha a partir de quando a mudança vale.",
+            "en": "Classification, partner and hours per day are effective by month: choose when the change takes effect.",
+            "es": "Categoría, socio y horas por día valen por mes: elige desde cuándo vale el cambio."
+          },
+          "only": ["/professionals/:id"]
+        },
+        {
+          "target": "[data-tour='professional-save']",
+          "title": {
+            "pt-BR": "Salvar",
+            "en": "Save",
+            "es": "Guardar"
+          },
+          "body": {
+            "pt-BR": "Salve para registrar. Uma mensagem confirma o que aconteceu.",
+            "en": "Save to record it. A message confirms what happened.",
+            "es": "Guarda para registrarlo. Un mensaje confirma lo que pasó."
+          }
+        },
+        {
+          "target": "[data-tour='professional-history']",
+          "title": {
+            "pt-BR": "Histórico mensal",
+            "en": "Monthly history",
+            "es": "Historial mensual"
+          },
+          "body": {
+            "pt-BR": "Cada período, o atual e os agendados.",
+            "en": "Each period, the current one and any scheduled ones.",
+            "es": "Cada período, el actual y los programados."
+          },
+          "only": ["/professionals/:id"]
+        },
+        {
+          "target": "[data-tour='professional-status']",
+          "title": {
+            "pt-BR": "Inativar ou reativar",
+            "en": "Deactivate or reactivate",
+            "es": "Inactivar o reactivar"
+          },
+          "body": {
+            "pt-BR": "Profissionais não são excluídos: inative com um motivo e a data de saída.",
+            "en": "Timekeepers are never deleted: deactivate one with a reason and an end date.",
+            "es": "Los profesionales no se eliminan: inactívalo con un motivo y la fecha de salida."
+          },
+          "only": ["/professionals/:id"]
+        }
+      ]
     },
     {
-      "target": "[data-tour='advanced-filter']",
-      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
-      "body": {
-        "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
-        "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
-        "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
-      }
-    },
-    {
-      "target": "[data-tour='list-export']",
-      "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
-      "body": {
-        "pt-BR": "Baixe a lista como está na tela, com filtros e ordenação, em CSV para o Excel.",
-        "en": "Download the list as it is on screen, with its filters and sort, as CSV for Excel.",
-        "es": "Descarga la lista tal como está en pantalla, con filtros y orden, en CSV para Excel."
-      }
-    },
-    {
-      "target": "[data-tour='new-professional']",
-      "title": { "pt-BR": "Novo profissional", "en": "New timekeeper", "es": "Nuevo profesional" },
-      "body": {
-        "pt-BR": "Escolha a pessoa, informe a sigla e a categoria. Somente administradores cadastram profissionais.",
-        "en": "Choose the person, then enter initials and classification. Only administrators add timekeepers.",
-        "es": "Elige la persona e ingresa sigla y categoría. Solo los administradores registran profesionales."
-      }
-    },
-    {
-      "target": "[data-tour='nav-categories']",
-      "title": { "pt-BR": "Categorias", "en": "Classifications", "es": "Categorías" },
-      "body": {
-        "pt-BR": "Os administradores mantêm as categorias em Administração. Cadastre-as antes dos profissionais.",
-        "en": "Administrators keep classifications under Administration. Add them before timekeepers.",
-        "es": "Los administradores mantienen las categorías en Administración. Regístralas antes de los profesionales."
-      }
+      "id": "categories",
+      "routes": ["/professionals/categories"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-categories']",
+          "title": {
+            "pt-BR": "Categorias",
+            "en": "Classifications",
+            "es": "Categorías"
+          },
+          "body": {
+            "pt-BR": "Os administradores mantêm as categorias em Administração. Cadastre-as antes dos profissionais.",
+            "en": "Administrators keep classifications under Administration. Add them before timekeepers.",
+            "es": "Los administradores mantienen las categorías en Administración. Regístralas antes de los profesionales."
+          }
+        },
+        {
+          "target": "[data-tour='new-category']",
+          "title": {
+            "pt-BR": "Nova categoria",
+            "en": "New classification",
+            "es": "Nueva categoría"
+          },
+          "body": {
+            "pt-BR": "Informe a sigla e o nome. Categorias inativas não podem mais ser escolhidas, mas ficam no histórico.",
+            "en": "Enter a code and a name. Inactive classifications can no longer be chosen, but stay in the history.",
+            "es": "Ingresa la sigla y el nombre. Las categorías inactivas ya no se pueden elegir, pero quedan en el historial."
+          }
+        },
+        {
+          "target": "[data-tour='category-form']",
+          "title": {
+            "pt-BR": "Dados da categoria",
+            "en": "Classification details",
+            "es": "Datos de la categoría"
+          },
+          "body": {
+            "pt-BR": "Salve para incluir a categoria na lista.",
+            "en": "Save to add the classification to the list.",
+            "es": "Guarda para agregar la categoría a la lista."
+          },
+          "optional": true
+        }
+      ]
     }
   ]
 }

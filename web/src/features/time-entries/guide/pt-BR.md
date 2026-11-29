@@ -62,7 +62,7 @@ Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura*
 
 ## Tipos de atividade (administradores)
 
-Em **Administração › Tipos de atividade**, cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.
+Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.
 
 ## Ordenar, filtrar e exportar
 

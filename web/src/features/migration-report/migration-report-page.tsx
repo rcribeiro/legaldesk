@@ -51,7 +51,7 @@ export function MigrationReportPage() {
   return (
     <section className="flex flex-col gap-6" aria-labelledby="migration-report-heading">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="mr-auto">
+        <div className="mr-auto" data-tour="report-intro">
           <h1 id="migration-report-heading" className="text-xl font-semibold">
             {m.title}
           </h1>

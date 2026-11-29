@@ -1,0 +1,173 @@
+import { readdirSync, readFileSync } from "node:fs";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { accessToken, randomCnpj, signIn } from "./sign-in";
+
+/** Every Guided Tour, read from the Feature Guides (web/src/features/<feature>/guide/tour.json). */
+type Step = { target: string; title: Record<string, string>; optional?: boolean; only?: string[] };
+type TourFile = { feature: string; tours: { id: string; routes: string[]; steps: Step[] }[] };
+const featuresDir = new URL("../src/features/", import.meta.url);
+const tourFiles: TourFile[] = readdirSync(featuresDir).map(
+  (feature) => JSON.parse(readFileSync(new URL(`${feature}/guide/tour.json`, featuresDir), "utf8")) as TourFile,
+);
+const anchorOf = (step: Step) => /^\[data-tour='([\w-]+)'\]$/.exec(step.target)![1]!;
+
+/** A valid CPF that no other run used. */
+function randomCpf(): string {
+  const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
+  if (base.every((d) => d === base[0])) base[0] = (base[0]! + 1) % 10;
+  const digit = (digits: number[]) => {
+    const sum = digits.reduce((s, d, i) => s + d * (digits.length + 1 - i), 0);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  const d1 = digit(base);
+  return [...base, d1, digit([...base, d1])].join("");
+}
+
+/** Synthetic records, created through the API, so the tours of record pages ("/clients/:id") can be played. */
+async function recordFor(page: Page, route: string): Promise<string> {
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  const post = async (path: string, data: unknown) => {
+    const response = await page.request.post(path, { headers, data });
+    expect(response.ok(), `POST ${path}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const run = String(Date.now() % 100_000_000);
+  const client = () =>
+    post("/api/clients", {
+      person: {
+        kind: "Company",
+        name: `Empresa Tour ${run}`,
+        tradeName: "Tour",
+        taxId: randomCnpj(),
+        addresses: [
+          { street: "Rua Exemplo", number: "100", municipalityCode: "3550308", postalCode: "01000-000", main: true },
+        ],
+      },
+    });
+  switch (route) {
+    case "/clients/:id":
+      return route.replace(":id", await client());
+    case "/matters/:id":
+      return route.replace(":id", await post("/api/matters", { clientId: await client(), title: `Caso Tour ${run}` }));
+    case "/professionals/:id": {
+      const categoryId = await post("/api/professional-categories", {
+        code: `T${run}`.slice(0, 10),
+        name: `Tour ${run}`,
+      });
+      const personId = await post("/api/persons", {
+        kind: "Individual",
+        name: `Pessoa Tour ${run}`,
+        taxId: randomCpf(),
+      });
+      const id = await post("/api/professionals", {
+        personId,
+        initials: `T${run}`.slice(0, 10),
+        startedOn: "2024-03-10",
+        period: { categoryId, partner: false, dailyHours: 8 },
+      });
+      return route.replace(":id", id);
+    }
+    case "/profiles/:id":
+      return route.replace(
+        ":id",
+        await post("/api/access/profiles", {
+          name: `Perfil Tour ${run}`,
+          description: null,
+          isDefault: false,
+          permissions: ["clients.edit"],
+        }),
+      );
+    default:
+      throw new Error(`No synthetic record for ${route}: add one here.`);
+  }
+}
+
+/** Plays the open tour to the end; returns the anchors it highlighted, failing on any step shown without its anchor. */
+async function playToTheEnd(page: Page): Promise<string[]> {
+  const tour = page.getByTestId("guided-tour");
+  await expect(tour).toBeVisible();
+  const shown: string[] = [];
+  for (let step = 0; step < 20; step++) {
+    const anchor = await tour.getAttribute("data-anchor");
+    await expect(tour, `step "${anchor}" points at an element on the page`).toHaveAttribute("data-anchored", "true");
+    shown.push(anchor!);
+    const done = tour.getByRole("button", { name: "Concluir" });
+    if (await done.isVisible()) {
+      await done.click();
+      break;
+    }
+    await tour.getByRole("button", { name: "Próximo" }).click();
+    await expect(tour).not.toHaveAttribute("data-anchor", anchor!);
+  }
+  await expect(tour).toBeHidden();
+  return shown;
+}
+
+// ADR-0013: every page's tour plays from the help panel to its last step, and every step it expects on that page
+// highlights its element, so a tour can't silently drift from the screen.
+for (const file of tourFiles) {
+  for (const tour of file.tours) {
+    for (const route of tour.routes) {
+      test(`the ${file.feature} "${tour.id}" Guided Tour plays to the end on ${route}`, async ({ page }) => {
+        await signIn(page, "ana.admin");
+        await page.goto(route.includes(":") ? await recordFor(page, route) : route);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.getByRole("button", { name: "Ajuda" }).click();
+        const panel = page.getByTestId("help-panel");
+        await expect(panel.getByTestId("help-guide")).toBeVisible();
+        const play =
+          file.tours.filter((t) => t.routes.includes(route)).length > 1
+            ? panel.getByRole("button", { name: `Ver o tour: ${tour.steps[0]!.title["pt-BR"]}` })
+            : panel.getByRole("button", { name: "Ver o tour" });
+        await play.click();
+        const shown = await playToTheEnd(page);
+        const expected = tour.steps.filter((s) => !s.optional && (!s.only || s.only.includes(route))).map(anchorOf);
+        expect(shown).toEqual(expect.arrayContaining(expected));
+      });
+    }
+  }
+}
+
+test("a page's tour starts by itself on the first visit, and not after it was seen", async ({ page }) => {
+  // The demo Users have tours.auto = off (global-setup.ts); for this page only, answer as if they hadn't.
+  await page.route("**/api/me/preferences", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const values = (await response.json()) as Record<string, string>;
+    delete values["tours.auto"];
+    await route.fulfill({ response, json: values });
+  });
+  await signIn(page, "bruno.lawyer");
+  const tour = page.getByTestId("guided-tour");
+  // Earlier runs may have seen the home tour: skip it if it shows, then ask for every tour again.
+  await page.waitForTimeout(1500);
+  if (await tour.isVisible()) await tour.getByRole("button", { name: "Pular o tour" }).click();
+  await page.getByRole("button", { name: "Ajuda" }).click();
+  await page.getByRole("button", { name: "Mostrar os tours de novo" }).click();
+  await expect(page.getByText("Pronto: os tours voltam a aparecer")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The home page's tour now starts by itself.
+  await expect(tour).toBeVisible();
+  await expect(tour.getByRole("heading", { name: "Encontre qualquer tela" })).toBeVisible();
+  await playToTheEnd(page);
+
+  // Seen: it stays seen after a reload (stored on the server for this User).
+  await page.reload();
+  await expect(page.getByTestId("tenant")).toHaveText("demo");
+  await page.waitForTimeout(2000);
+  await expect(tour).toBeHidden();
+});
+
+test("the help panel lists the page's fields with their help", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.goto("/clients/new");
+  const onPage = page.locator("main [data-field]");
+  await expect(onPage.first()).toBeVisible();
+  const count = await onPage.count();
+  await page.getByRole("button", { name: "Ajuda" }).click();
+  await expect(page.getByTestId("help-fields").locator("dt")).toHaveCount(count);
+});

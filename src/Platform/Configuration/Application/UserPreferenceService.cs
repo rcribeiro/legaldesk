@@ -11,6 +11,9 @@ public sealed partial class UserPreferenceService(ConfigurationDbContext db, Tim
     public const int MaxNameLength = 100;
     public const int MaxValueLength = 2000;
 
+    /// <summary>Enough for every Guided Tour and screen setting; stops a buggy or hostile client filling the table.</summary>
+    public const int MaxPerUser = 200;
+
     /// <summary>Lower-case letters, digits, dots, dashes and underscores, starting with a letter or digit.</summary>
     public static bool IsValidName(string name) => name.Length <= MaxNameLength && NamePattern().IsMatch(name);
 
@@ -19,10 +22,16 @@ public sealed partial class UserPreferenceService(ConfigurationDbContext db, Tim
             .Where(p => p.UserName == userName)
             .ToDictionaryAsync(p => p.Name, p => p.Value, StringComparer.Ordinal, ct);
 
-    public async Task SetAsync(string userName, string name, string value, CancellationToken ct)
+    /// <summary>Saves a preference; false when it is new and the User already has <see cref="MaxPerUser"/>.</summary>
+    public async Task<bool> SetAsync(string userName, string name, string value, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var existing = await db.UserPreferences.FirstOrDefaultAsync(p => p.UserName == userName && p.Name == name, ct);
+        if (existing is null && await db.UserPreferences.CountAsync(p => p.UserName == userName, ct) >= MaxPerUser)
+        {
+            return false;
+        }
+
         if (existing is null)
         {
             db.UserPreferences.Add(new UserPreference(userName, name, value, now));
@@ -44,6 +53,8 @@ public sealed partial class UserPreferenceService(ConfigurationDbContext db, Tim
             row.Change(value, now);
             await db.SaveChangesAsync(ct);
         }
+
+        return true;
     }
 
     public async Task RemoveAsync(string userName, string name, CancellationToken ct) =>

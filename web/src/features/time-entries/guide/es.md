@@ -62,7 +62,7 @@ Los registros **facturados**, **castigados**, **revisados** o **en una prefactur
 
 ## Tipos de actividad (administradores)
 
-En **Administración › Tipos de actividad**, agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.
+En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.
 
 ## Ordenar, filtrar y exportar
 

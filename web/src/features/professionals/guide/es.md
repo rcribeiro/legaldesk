@@ -4,7 +4,7 @@ Registra a las personas del estudio cuyas horas se registran: socios, abogados, 
 
 ## Antes de empezar: categorías
 
-En **Administración › Categorías**, registra las categorías del estudio (por ejemplo, Socio, Asociado sénior, Pasante), con una sigla y un nombre. El tarifario asignará un valor por hora a cada categoría. Una categoría **inactiva** ya no puede elegirse, pero los profesionales que la tienen la mantienen en su historial. No hay eliminación.
+En [Administración › Categorías](/professionals/categories), registra las categorías del estudio (por ejemplo, Socio, Asociado sénior, Pasante), con una sigla y un nombre. El tarifario asignará un valor por hora a cada categoría. Una categoría **inactiva** ya no puede elegirse, pero los profesionales que la tienen la mantienen en su historial. No hay eliminación.
 
 El **límite de horas por día** es opcional: lo máximo que un profesional de la categoría registra en un mismo día (por ejemplo, 6:00 para pasantes; vacío, solo vale el límite de 24 horas). Se verifica con la categoría del **mes del registro**: si un pasante fue promovido, los meses anteriores a la promoción mantienen el límite de pasante y los siguientes, el de la nueva categoría.
 
@@ -43,3 +43,7 @@ El administrador puede agregar campos y organizar la pantalla en **Configuració
 - **Exportar** descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas).
 
 Por ejemplo, los socios de una categoría: _Socio es igual a Sí_ y _Categoría es …_. La lista de categorías también ordena y filtra así.
+
+## Ayuda en pantalla
+
+Cada página de profesionales (lista, registro y categorías) muestra un recorrido guiado en tu primera visita. Para volver a verlo, o para leer la ayuda de cada campo, haz clic en **Ayuda** (?) arriba en la pantalla.

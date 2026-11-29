@@ -1,0 +1,48 @@
+{
+  "feature": "home",
+  "pages": ["/"],
+  "tours": [
+    {
+      "id": "welcome",
+      "routes": ["/"],
+      "steps": [
+        {
+          "target": "[data-tour='menu-search']",
+          "title": { "pt-BR": "Encontre qualquer tela", "en": "Find any screen", "es": "Encuentra cualquier pantalla" },
+          "body": {
+            "pt-BR": "Digite parte do nome de uma tela, sem se preocupar com acentos, e tecle Enter. Em qualquer página, Ctrl+K ou / leva você direto para cá.",
+            "en": "Type part of a screen's name and press Enter. From any page, Ctrl+K or / brings you straight here.",
+            "es": "Escribe parte del nombre de una pantalla, sin preocuparte por los acentos, y presiona Enter. Desde cualquier página, Ctrl+K o / te trae directo aquí."
+          }
+        },
+        {
+          "target": "[data-tour='menu-toggle']",
+          "title": { "pt-BR": "Mais espaço", "en": "More room", "es": "Más espacio" },
+          "body": {
+            "pt-BR": "Recolha o menu para ver só os ícones e ganhar espaço. O LegalDesk lembra a sua escolha em qualquer navegador.",
+            "en": "Collapse the menu to icons only for more room. LegalDesk remembers your choice in every browser.",
+            "es": "Contrae el menú para ver solo los íconos y ganar espacio. LegalDesk recuerda tu elección en cualquier navegador."
+          }
+        },
+        {
+          "target": "[data-tour='new-anything']",
+          "title": { "pt-BR": "Novo", "en": "New", "es": "Nuevo" },
+          "body": {
+            "pt-BR": "Cadastre um cliente, um caso ou um lançamento de horas de qualquer página.",
+            "en": "Add a client, a matter or a time entry from any page.",
+            "es": "Registra un cliente, un asunto o un registro de horas desde cualquier página."
+          }
+        },
+        {
+          "target": "[data-tour='help-button']",
+          "title": { "pt-BR": "Ajuda", "en": "Help", "es": "Ayuda" },
+          "body": {
+            "pt-BR": "Cada página mostra um tour na primeira visita. Aqui você revê o tour, lê o guia da página e a ajuda de cada campo.",
+            "en": "Each page shows a tour on your first visit. Here you can replay it and read the page's guide and each field's help.",
+            "es": "Cada página muestra un recorrido en tu primera visita. Aquí puedes volver a verlo y leer la guía de la página y la ayuda de cada campo."
+          }
+        }
+      ]
+    }
+  ]
+}

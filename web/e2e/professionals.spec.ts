@@ -60,8 +60,8 @@ test("a Tenant Admin adds a category, then a timekeeper for a new person, and de
 
   // It is found by initials under the "Inativo" tab.
   await page.getByRole("link", { name: "Voltar para profissionais" }).click();
-  await page.getByRole("searchbox").fill(initials);
-  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("main").getByRole("searchbox").fill(initials);
+  await page.getByRole("main").getByRole("searchbox").press("Enter");
   await page.getByRole("tab", { name: /Inativo/ }).click();
   await expect(page.getByRole("link", { name })).toBeVisible();
 });

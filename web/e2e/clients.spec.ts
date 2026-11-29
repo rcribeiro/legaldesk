@@ -41,8 +41,8 @@ test("a lawyer adds a client, sees field errors, finds it and closes it with a r
 
   // It can be found by name, under the "Encerrado" status tab, and shows as a status pill.
   await page.getByRole("link", { name: "Voltar para clientes" }).click();
-  await page.getByRole("searchbox").fill(name);
-  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("main").getByRole("searchbox").fill(name);
+  await page.getByRole("main").getByRole("searchbox").press("Enter");
   await page.getByRole("tab", { name: /Encerrado/ }).click();
   await expect(page.getByRole("link", { name })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(name) }).getByText("Encerrado")).toBeVisible();

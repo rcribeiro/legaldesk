@@ -1,6 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Signs in through Keycloak as one of the synthetic demo Users (password from .env.local). */
+/**
+ * Signs in through Keycloak as one of the synthetic demo Users (password from .env.local).
+ * Guided Tours don't start by themselves for these Users in tests: global-setup.ts sets their `tours.auto` preference.
+ */
 export async function signIn(page: Page, user: "ana.admin" | "bruno.lawyer", signInLabel = "Entrar") {
   const password = process.env.DEMO_USER_PASSWORD;
   expect(password, "DEMO_USER_PASSWORD must be set (see .env.example)").toBeTruthy();
@@ -26,4 +29,17 @@ export function randomCnpj(): string {
   };
   const d1 = digit(base);
   return base + d1 + digit(base + d1);
+}
+
+/** The signed-in User's access token, from the OIDC session the app keeps in sessionStorage. */
+export async function accessToken(page: Page): Promise<string> {
+  const token = await page.evaluate(`(() => {
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith("oidc.user:")) return JSON.parse(sessionStorage.getItem(key)).access_token;
+    }
+    return null;
+  })()`);
+  expect(token, "signed in").toBeTruthy();
+  return token as string;
 }

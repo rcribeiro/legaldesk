@@ -1,42 +1,65 @@
 {
   "feature": "data-issues",
-  "route": "/data-issues",
-  "steps": [
+  "pages": ["/data-issues"],
+  "tours": [
     {
-      "target": "[data-tour='nav-data-issues']",
-      "title": { "pt-BR": "Pendências de cadastro", "en": "Data issues", "es": "Pendientes de registro" },
-      "body": {
-        "pt-BR": "Registros trazidos do sistema anterior com dados a revisar. Nada ficou para trás: tudo foi migrado e sinalizado aqui.",
-        "en": "Records brought over from the legacy system with data to review. Nothing was left behind: everything was migrated and flagged here.",
-        "es": "Registros traídos del sistema anterior con datos para revisar. No quedó nada atrás: todo se migró y se marcó aquí."
-      }
-    },
-    {
-      "target": "[data-tour='data-issues-types']",
-      "title": { "pt-BR": "Por tipo", "en": "By type", "es": "Por tipo" },
-      "body": {
-        "pt-BR": "Quantas pendências há de cada tipo. Clique em um tipo para ver só ele.",
-        "en": "How many issues there are of each type. Click a type to see only that one.",
-        "es": "Cuántos pendientes hay de cada tipo. Haz clic en un tipo para ver solo ese."
-      }
-    },
-    {
-      "target": "[data-tour='advanced-filter']",
-      "title": { "pt-BR": "Ordenar e filtrar", "en": "Sort and filter", "es": "Ordenar y filtrar" },
-      "body": {
-        "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
-        "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
-        "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
-      }
-    },
-    {
-      "target": "[data-tour='data-issues-export']",
-      "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
-      "body": {
-        "pt-BR": "Gere uma planilha para dividir as correções com a equipe. Ao corrigir e salvar um registro, a pendência se resolve sozinha.",
-        "en": "Create a spreadsheet to split the fixes across your team. When a record is fixed and saved, its issue resolves on its own.",
-        "es": "Genera una planilla para repartir las correcciones con el equipo. Al corregir y guardar un registro, el pendiente se resuelve solo."
-      }
+      "id": "main",
+      "routes": ["/data-issues"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-data-issues']",
+          "title": {
+            "pt-BR": "Pendências de cadastro",
+            "en": "Data issues",
+            "es": "Pendientes de registro"
+          },
+          "body": {
+            "pt-BR": "Registros trazidos do sistema anterior com dados a revisar. Nada ficou para trás: tudo foi migrado e sinalizado aqui.",
+            "en": "Records brought over from the legacy system with data to review. Nothing was left behind: everything was migrated and flagged here.",
+            "es": "Registros traídos del sistema anterior con datos para revisar. No quedó nada atrás: todo se migró y se marcó aquí."
+          }
+        },
+        {
+          "target": "[data-tour='data-issues-types']",
+          "title": {
+            "pt-BR": "Por tipo",
+            "en": "By type",
+            "es": "Por tipo"
+          },
+          "body": {
+            "pt-BR": "Quantas pendências há de cada tipo. Clique em um tipo para ver só ele.",
+            "en": "How many issues there are of each type. Click a type to see only that one.",
+            "es": "Cuántos pendientes hay de cada tipo. Haz clic en un tipo para ver solo ese."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar",
+            "en": "Sort and filter",
+            "es": "Ordenar y filtrar"
+          },
+          "body": {
+            "pt-BR": "Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em Filtro avançado, combine várias condições; elas ficam no endereço da página, para salvar ou compartilhar.",
+            "en": "Click a column heading to sort (Shift+click adds columns). In Advanced filter, combine several conditions; they stay in the page's address, so you can bookmark or share it.",
+            "es": "Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En Filtro avanzado, combina varias condiciones; quedan en la dirección de la página, para guardarla o compartirla."
+          }
+        },
+        {
+          "target": "[data-tour='data-issues-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Gere uma planilha para dividir as correções com a equipe. Ao corrigir e salvar um registro, a pendência se resolve sozinha.",
+            "en": "Create a spreadsheet to split the fixes across your team. When a record is fixed and saved, its issue resolves on its own.",
+            "es": "Genera una planilla para repartir las correcciones con el equipo. Al corregir y guardar un registro, el pendiente se resuelve solo."
+          }
+        }
+      ]
     }
   ]
 }

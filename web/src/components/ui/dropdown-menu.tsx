@@ -33,7 +33,7 @@ function DropdownMenuItem({
       disabled={disabled}
       title={disabled ? reason : undefined}
       className={cn(
-        "flex cursor-pointer items-center gap-2 rounded-xs px-2 py-1.5 outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-accent",
+        "flex cursor-pointer items-center gap-2 rounded-xs px-2 py-1.5 outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-secondary data-[highlighted]:text-secondary-foreground",
         className,
       )}
       {...props}

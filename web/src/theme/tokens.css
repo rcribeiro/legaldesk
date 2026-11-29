@@ -81,6 +81,7 @@
   --primary-active: var(--ds-background-brand-shade);
   --secondary: var(--ds-background-brand-emphasis);
   --secondary-foreground: var(--ds-foreground-brand);
+  --secondary-hover: var(--ds-border-brand-emphasis); /* secondary hover, outline pressed */
   --muted: var(--ds-background-secondary);
   --muted-foreground: var(--ds-foreground-secondary);
   --accent: var(--ds-background-tertiary);
@@ -92,6 +93,20 @@
   --border: var(--ds-border-secondary);
   --input: var(--ds-border-primary);
   --ring: var(--ds-border-focus-visible);
+
+  /* App shell (DS templates "Workarea" and "menu-global-legaldesk"): brand header-banner, tertiary menu, white content. */
+  --header: var(--ds-background-brand-base);
+  --header-foreground: var(--ds-foreground-light);
+  --header-hover: var(--ds-background-brand-tint);
+  --sidebar: var(--ds-background-tertiary);
+  --sidebar-foreground: var(--ds-foreground-primary);
+  /* Menu search border: 3:1 on the grey menu (border/primary is only 2.6:1 there). */
+  --sidebar-input: var(--ds-foreground-secondary);
+  --sidebar-hover: var(--ds-background-brand-emphasis);
+  --sidebar-active: var(--ds-background-brand-emphasis);
+  --sidebar-active-foreground: var(--ds-foreground-emphasis);
+  --surface: var(--ds-background-secondary); /* toolbars, grid headers' neighbours, page-header bands */
+  --grid-header: var(--ds-background-tertiary);
 }
 
 .dark {
@@ -143,4 +158,15 @@
   --warning: var(--ds-foreground-warning);
   --warning-surface: var(--ds-background-warning-emphasis);
   --destructive: var(--ds-background-danger-base);
+
+  /* App shell: the header stays the darkest brand step; the menu one step above the page. */
+  --header: #101a23; /* primary/shade */
+  --header-foreground: var(--ds-foreground-primary);
+  --header-hover: #22364b;
+  --secondary-hover: #2a4460; /* between primary/x-shade and primary/tint, so primary/x-contrast text keeps 4.5:1 */
+  --sidebar-input: var(--ds-border-primary);
+  --sidebar: var(--ds-background-secondary);
+  --sidebar-hover: var(--ds-background-tertiary);
+  --sidebar-active: var(--ds-background-brand-emphasis);
+  --grid-header: var(--ds-background-tertiary);
 }

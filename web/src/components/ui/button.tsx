@@ -10,13 +10,22 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover active:bg-primary-active",
-        outline: "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground",
+        /* DS "secondary outlined": white, brand border and text (LegalDesk 12 secondary buttons). */
+        outline:
+          "border border-[var(--ds-border-brand-base)] bg-background text-[var(--ds-foreground-brand)] hover:bg-secondary active:bg-secondary-hover",
+        /* DS "secondary": brand-emphasis fill, used for the toolbar's icon buttons. */
+        secondary:
+          "border border-[var(--ds-border-brand-emphasis)] bg-secondary text-secondary-foreground hover:bg-secondary-hover",
         ghost: "hover:bg-accent hover:text-accent-foreground",
+        /* On the brand header bar. */
+        header:
+          "rounded-none text-header-foreground hover:bg-header-hover focus-visible:ring-header-foreground focus-visible:ring-inset",
       },
       size: {
         default: "h-[34px] px-3",
         sm: "h-6 px-2 text-xs",
         lg: "h-10 px-4 text-base",
+        icon: "size-[34px] p-0",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

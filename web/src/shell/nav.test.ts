@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { activeItem, filterNav, HOME, isSearchShortcut, NAV_GROUPS, normalize, searchShortcut } from "./nav.ts";
+
+const labels: Record<string, string> = {
+  legal: "Jurídico",
+  clients: "Clientes",
+  matters: "Casos",
+  time: "Tempo",
+  timesheet: "Timesheet",
+  professionals: "Profissionais",
+  admin: "Administração",
+  categories: "Categorias",
+  activityTypes: "Tipos de atividade",
+  dataIssues: "Pendências de cadastro",
+  profiles: "Perfis",
+  migrationReport: "Relatório de migração",
+};
+const labelOf = (k: string) => labels[k] ?? k;
+const admin = () => true;
+const lawyer = () => false;
+const names = (groups: ReturnType<typeof filterNav>) => groups.flatMap((g) => g.items.map((i) => i.label));
+
+test("normalize drops accents, case and extra spaces", () => {
+  assert.equal(normalize("  Relatório   de MIGRAÇÃO "), "relatorio de migracao");
+});
+
+test("an empty search shows every item the User may see", () => {
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 10);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
+    "clients",
+    "matters",
+    "timesheet",
+    "professionals",
+  ]);
+});
+
+test("the search matches translated labels without accents, and group names", () => {
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "migracao", labelOf, admin)), ["migrationReport"]);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "pendencias", labelOf, admin)), ["dataIssues"]);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "juridico", labelOf, admin)), ["clients", "matters"]);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "tipos ativ", labelOf, admin)), ["activityTypes"]);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "categ", labelOf, lawyer)), []);
+});
+
+test("Ctrl+K always opens the search; / only outside a text field", () => {
+  const key = (k: string, extra: Partial<Parameters<typeof isSearchShortcut>[0]> = {}) => ({
+    key: k,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    target: { tagName: "DIV" },
+    ...extra,
+  });
+  assert.equal(isSearchShortcut(key("k", { ctrlKey: true })), true);
+  assert.equal(isSearchShortcut(key("K", { metaKey: true, target: { tagName: "INPUT" } })), true);
+  assert.equal(isSearchShortcut(key("/")), true);
+  assert.equal(isSearchShortcut(key("/", { target: { tagName: "INPUT" } })), false);
+  assert.equal(isSearchShortcut(key("k")), false);
+});
+
+test("the active item is the longest matching path, child routes included", () => {
+  const items = [HOME, ...NAV_GROUPS.flatMap((g) => g.items)];
+  assert.equal(activeItem("/", items)?.label, "home");
+  assert.equal(activeItem("/time-entries/new", items)?.label, "timesheet");
+  assert.equal(activeItem("/time-entries/activity-types", items)?.label, "activityTypes");
+  assert.equal(activeItem("/professionals/categories", items)?.label, "categories");
+  assert.equal(activeItem("/professionals/3f2a", items)?.label, "professionals");
+  assert.equal(activeItem("/persons/merge", items), undefined);
+});
+
+test("the search shortcut reads ⌘K on Apple platforms and Ctrl+K elsewhere", () => {
+  assert.equal(searchShortcut("MacIntel").label, "⌘K");
+  assert.equal(searchShortcut("Win32").label, "Ctrl+K");
+});
