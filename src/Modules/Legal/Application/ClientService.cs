@@ -5,6 +5,7 @@ using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Localities.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Legal.Application;
@@ -12,10 +13,64 @@ namespace LegalDesk.Modules.Legal.Application;
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
 internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities)
 {
-    public async Task<ClientPage> ListAsync(ClientQuery q, CancellationToken ct)
+    /// <summary>The fields the Clients list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
+    public static readonly ListFields<Client> Fields = new ListFields<Client>()
+        .Code("code", c => c.Code)
+        .Text("name", c => c.Person.Name)
+        .Text("tradeName", c => c.Person.TradeName)
+        .Text("taxId", c => c.Person.TaxId)
+        .Text("email", c => c.Person.Email, sortable: false)
+        .Enum("kind", c => c.Person.Kind)
+        .Enum("stage", c => c.Stage)
+        .Enum("status", c => c.Status)
+        .Date("openedOn", c => c.OpenedOn)
+        .Date("closedOn", c => c.ClosedOn)
+        .Boolean("confidential", c => c.Confidential)
+        .Boolean("acceptsNewMatters", c => c.AcceptsNewMatters)
+        .Number("openIssues", c => c.OpenDataIssues + c.Person.OpenDataIssues)
+        .ThenBy(c => c.Id)
+        .SortByDefault("name,code");
+
+    public async Task<ClientPage> ListAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
+        var query = Filtered(q, criteria);
+
+        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
+        var counts = await query.GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        if (q.Status is { } status)
+        {
+            query = query.Where(c => c.Status == status);
+        }
+        var total = await query.CountAsync(ct);
+        var items = await criteria.Order(query)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(ToListItem)
+            .ToListAsync(ct);
+        return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
+    }
+
+    /// <summary>Every Client the list shows with these filters, in its order (up to <see cref="ListCsv.MaxRows"/>), as CSV.</summary>
+    public async Task<byte[]> ExportCsvAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
+    {
+        var query = Filtered(q, criteria);
+        if (q.Status is { } status)
+        {
+            query = query.Where(c => c.Status == status);
+        }
+        var rows = await criteria.Order(query).Take(ListCsv.MaxRows).Select(ToListItem).ToListAsync(ct);
+        return ListCsv.Write(rows, [
+            ("code", r => r.Code), ("name", r => r.Name), ("trade_name", r => r.TradeName), ("tax_id", r => r.TaxId),
+            ("stage", r => r.Stage.ToString()), ("status", r => r.Status.ToString()), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);
+    }
+
+    private static readonly System.Linq.Expressions.Expression<Func<Client, ClientListItem>> ToListItem = c => new ClientListItem(
+        c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn, c.OpenDataIssues + c.Person.OpenDataIssues);
+
+    /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
+    private IQueryable<Client> Filtered(ClientQuery q, ListCriteria<Client> criteria)
+    {
         var query = db.Clients.AsNoTracking().Include(c => c.Person).AsQueryable();
         if (q.Stage is { } stage)
         {
@@ -38,19 +93,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
                 || (taxId.Length >= 3 && c.Person.TaxId != null && c.Person.TaxId.StartsWith(taxId)));
         }
 
-        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
-        var counts = await query.GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        if (q.Status is { } status)
-        {
-            query = query.Where(c => c.Status == status);
-        }
-        var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(c => c.Person.Name).ThenBy(c => c.Code)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(c => new ClientListItem(c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn,
-                c.OpenDataIssues + c.Person.OpenDataIssues))
-            .ToListAsync(ct);
-        return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
+        return criteria.Filter(query);
     }
 
     public async Task<Client?> GetAsync(Guid id, CancellationToken ct) =>

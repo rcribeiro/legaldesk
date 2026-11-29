@@ -24,13 +24,19 @@ internal static class DataIssueEndpoints
         var admin = api.MapGroup("").RequirePermission(Permissions.DataIssuesManage);
 
         // status: Open (default), Resolved, Accepted or All.
-        admin.MapGet("/", async (string? entity, string? code, string? status, int? page, int? pageSize, DataIssueService service, CancellationToken ct) =>
-            TypedResults.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50), ct)));
+        // sort and f as in /api/clients (docs/ux/list-parity.md).
+        admin.MapGet("/", async (string? entity, string? code, string? status, int? page, int? pageSize, string? sort, string[]? f, DataIssueService service, CancellationToken ct) =>
+            DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50, criteria), ct))
+                : ListResults.Problems(problems));
 
-        admin.MapGet("/export", async (string? entity, string? code, string? status, DataIssueService service, CancellationToken ct) =>
-            Results.File(
-                Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(await service.ExportCsvAsync(new DataIssueQuery(entity, code, string.IsNullOrEmpty(status) ? null : StatusOf(status)), ct))).ToArray(), // everything unless filtered
-                "text/csv; charset=utf-8", "pendencias.csv"));
+        admin.MapGet("/export", async (string? entity, string? code, string? status, string? sort, string[]? f, DataIssueService service, CancellationToken ct) =>
+            DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.File(
+                    Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(await service.ExportCsvAsync(
+                        new DataIssueQuery(entity, code, string.IsNullOrEmpty(status) ? null : StatusOf(status), Criteria: criteria), ct))).ToArray(), // everything unless filtered
+                    "text/csv; charset=utf-8", "pendencias.csv")
+                : ListResults.Problems(problems));
 
         admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>
             await service.AcceptAsync(id, request.Reason, http.User.Identity?.Name ?? "unknown", ct) switch

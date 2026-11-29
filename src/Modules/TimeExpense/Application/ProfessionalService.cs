@@ -6,6 +6,7 @@ using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -17,16 +18,71 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 internal sealed partial class ProfessionalService(
     TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues, MergedPersonRepair repair)
 {
+    /// <summary>The fields the Professionals list may be sorted and filtered by (docs/ux/list-parity.md); filtered in memory, see ListAsync.</summary>
+    public static readonly ListFields<ProfessionalListItem> Fields = new ListFields<ProfessionalListItem>()
+        .Text("initials", r => r.Initials)
+        .Text("name", r => r.Name)
+        .Text("displayName", r => r.DisplayName)
+        .Text("barNumber", r => r.BarNumber)
+        .Text("login", r => r.Login)
+        .Reference("categoryId", r => r.Category.Id)
+        .Text("category", r => r.Category.Name)
+        .Boolean("partner", r => r.Partner)
+        .Boolean("reviewer", r => r.Reviewer)
+        .Number("dailyHours", r => r.DailyHours)
+        .Enum("status", r => r.Status)
+        .Date("startedOn", r => r.StartedOn)
+        .Date("leftOn", r => r.LeftOn)
+        .Number("openIssues", r => r.OpenIssues)
+        .ThenBy(r => r.Initials)
+        .SortByDefault("name");
+
     /// <summary>
     /// The list, with status counts and paging like Clients (docs/ux/reference-patterns.md). Filtered and sorted in memory:
     /// the name lives on the Person in another module (ADR-0007), and Tenants have at most a few thousand Professionals.
     /// Searching by CPF is for Tenant Admins only (<paramref name="canSeeTaxId"/>): for anyone else it would reveal whose CPF
     /// starts with what (LGPD).
     /// </summary>
-    public async Task<ProfessionalPage> ListAsync(ProfessionalQuery q, bool canSeeTaxId, CancellationToken ct)
+    public async Task<ProfessionalPage> ListAsync(ProfessionalQuery q, ListCriteria<ProfessionalListItem> criteria, bool canSeeTaxId, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
+        if (await FilteredAsync(q, criteria, canSeeTaxId, ct) is not { } filtered)
+        {
+            return await ListAsync(q, criteria, canSeeTaxId, ct); // a Professional was still on a merged Person: read the repaired rows
+        }
+
+        var counts = new ProfessionalCounts(
+            filtered.Count(r => r.Status == ProfessionalStatus.Active), filtered.Count(r => r.Status == ProfessionalStatus.Inactive), filtered.Count);
+        if (q.Status is { } status)
+        {
+            filtered = filtered.Where(r => r.Status == status).ToList();
+        }
+
+        var items = criteria.Order(filtered, ListText.Comparer).Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return new ProfessionalPage(items, filtered.Count, page, pageSize, counts);
+    }
+
+    /// <summary>Every Professional the list shows with these filters, in its order, as CSV (the CPF never: LGPD).</summary>
+    public async Task<byte[]> ExportCsvAsync(ProfessionalQuery q, ListCriteria<ProfessionalListItem> criteria, bool canSeeTaxId, CancellationToken ct)
+    {
+        if (await FilteredAsync(q, criteria, canSeeTaxId, ct) is not { } filtered)
+        {
+            return await ExportCsvAsync(q, criteria, canSeeTaxId, ct);
+        }
+
+        var rows = criteria.Order(q.Status is { } status ? filtered.Where(r => r.Status == status) : filtered, ListText.Comparer);
+        return ListCsv.Write(rows.Take(ListCsv.MaxRows).ToList(), [
+            ("initials", r => r.Initials), ("name", r => r.Name), ("display_name", r => r.DisplayName), ("bar_number", r => r.BarNumber),
+            ("login", r => r.Login), ("category_code", r => r.Category.Code), ("category", r => r.Category.Name), ("partner", r => r.Partner),
+            ("reviewer", r => r.Reviewer), ("daily_hours", r => r.DailyHours), ("status", r => r.Status.ToString()), ("started_on", r => r.StartedOn),
+            ("left_on", r => r.LeftOn)]);
+    }
+
+    /// <summary>The list's filters, except the status (the status tabs count across it); null after repairing merged Persons.</summary>
+    private async Task<List<ProfessionalListItem>?> FilteredAsync(
+        ProfessionalQuery q, ListCriteria<ProfessionalListItem> criteria, bool canSeeTaxId, CancellationToken ct)
+    {
         var query = db.Professionals.AsNoTracking();
         if (q.WithIssues is { } withIssues)
         {
@@ -42,7 +98,7 @@ internal sealed partial class ProfessionalService(
         var people = await persons.GetAsync(all.Select(p => p.PersonId).ToList(), ct);
         if (await repair.RepairAsync(people, ct))
         {
-            return await ListAsync(q, canSeeTaxId, ct); // a Professional was still on a merged Person: read the repaired rows
+            return null;
         }
 
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
@@ -78,18 +134,7 @@ internal sealed partial class ProfessionalService(
                 || (canSeeTaxId && digits.Length >= 3 && taxIds[r.Id]?.StartsWith(digits, StringComparison.Ordinal) == true));
         }
 
-        var filtered = rows.ToList();
-        var counts = new ProfessionalCounts(
-            filtered.Count(r => r.Status == ProfessionalStatus.Active), filtered.Count(r => r.Status == ProfessionalStatus.Inactive), filtered.Count);
-        if (q.Status is { } status)
-        {
-            filtered = filtered.Where(r => r.Status == status).ToList();
-        }
-
-        var compare = StringComparer.Create(CultureInfo.GetCultureInfo("pt-BR"), CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace);
-        var items = filtered.OrderBy(r => r.Name, compare).ThenBy(r => r.Initials, StringComparer.Ordinal)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        return new ProfessionalPage(items, filtered.Count, page, pageSize, counts);
+        return criteria.Filter(rows).ToList();
     }
 
     /// <summary>The Professional; the Person's CPF only when <paramref name="canSeeTaxId"/> (Tenant Admins, LGPD).</summary>

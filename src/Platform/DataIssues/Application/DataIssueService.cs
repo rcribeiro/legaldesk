@@ -3,6 +3,7 @@ using System.Text;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Domain;
 using LegalDesk.Platform.DataIssues.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Platform.DataIssues.Application;
@@ -104,7 +105,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         var counts = await query.GroupBy(i => new { i.Entity, i.Code }).Select(g => new { g.Key.Entity, g.Key.Code, Count = g.Count() }).ToListAsync(ct);
         var statusCounts = await Filtered(q with { Status = null }).GroupBy(i => i.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var total = counts.Sum(c => c.Count);
-        var items = await query.OrderBy(i => i.Entity).ThenBy(i => i.Code).ThenBy(i => i.RaisedAt).ThenBy(i => i.Id)
+        var items = await Ordered(q, query)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new DataIssuePage(
             await DescribeAsync(items, ct), total, page, pageSize,
@@ -116,7 +117,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     public async Task<string> ExportCsvAsync(DataIssueQuery q, CancellationToken ct)
     {
         var csv = new StringBuilder("entity;code;status;record;link;legacy_id;legacy_value;raised_at;closed_at;closed_by;note\r\n");
-        foreach (var chunk in (await Filtered(q).OrderBy(i => i.Entity).ThenBy(i => i.Code).ThenBy(i => i.RaisedAt).ToListAsync(ct)).Chunk(500))
+        foreach (var chunk in (await Ordered(q, Filtered(q)).Take(ListCsv.MaxRows).ToListAsync(ct)).Chunk(500))
         {
             foreach (var i in await DescribeAsync(chunk, ct))
             {
@@ -175,6 +176,21 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         await provider.OpenIssuesChangedAsync(entity, counts, ct);
     }
 
+    /// <summary>The fields the Data Issues list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
+    public static readonly ListFields<DataIssue> Fields = new ListFields<DataIssue>()
+        .Text("entity", i => i.Entity)
+        .Text("code", i => i.Code)
+        .Enum("status", i => i.Status)
+        .Text("legacyId", i => i.LegacyId)
+        .Text("legacyValue", i => i.LegacyValue)
+        .Text("closedBy", i => i.ClosedBy)
+        .Instant("raisedAt", i => i.RaisedAt)
+        .ThenBy(i => i.Id)
+        .SortByDefault("entity,code,raisedAt");
+
+    private static IOrderedQueryable<DataIssue> Ordered(DataIssueQuery q, IQueryable<DataIssue> query) =>
+        (q.Criteria ?? Fields.Default).Order(query);
+
     private IQueryable<DataIssue> Filtered(DataIssueQuery q)
     {
         var query = db.Issues.AsNoTracking();
@@ -190,7 +206,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         {
             query = query.Where(i => i.Status == status);
         }
-        return query;
+        return q.Criteria?.Filter(query) ?? query;
     }
 
     private async Task<IReadOnlyList<DataIssueItem>> DescribeAsync(IReadOnlyCollection<DataIssue> issues, CancellationToken ct)
@@ -216,7 +232,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     private static string Cell(string? value) => value is null ? "" : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 }
 
-public sealed record DataIssueQuery(string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50);
+public sealed record DataIssueQuery(string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null);
 
 public sealed record DataIssueItem(DataIssueView Issue, DataIssueRecord? Record);
 

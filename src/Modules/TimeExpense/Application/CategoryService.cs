@@ -1,3 +1,4 @@
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,16 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <summary>Categories of Professionals (glossary: Category; docs/specs/professionals.md). Changed by Tenant Admins only.</summary>
 internal sealed class CategoryService(TimeExpenseDbContext db, TimeExpenseClock clock)
 {
-    public async Task<IReadOnlyList<CategoryListItem>> ListAsync(bool? active, CancellationToken ct)
+    /// <summary>The fields the Categories list may be sorted and filtered by (docs/ux/list-parity.md); a short list, done in memory.</summary>
+    public static readonly ListFields<CategoryListItem> Fields = new ListFields<CategoryListItem>()
+        .Code("code", c => c.Code)
+        .Text("name", c => c.Name)
+        .Boolean("active", c => c.Active)
+        .Number("professionals", c => c.Professionals)
+        .ThenBy(c => c.Id)
+        .SortByDefault("name,code");
+
+    public async Task<IReadOnlyList<CategoryListItem>> ListAsync(bool? active, ListCriteria<CategoryListItem> criteria, CancellationToken ct)
     {
         var query = db.Categories.AsNoTracking();
         if (active is { } a)
@@ -22,7 +32,8 @@ internal sealed class CategoryService(TimeExpenseDbContext db, TimeExpenseClock 
         var today = clock.Today;
         var working = await db.Professionals.AsNoTracking().Where(p => p.Status == ProfessionalStatus.Active).ToListAsync(ct);
         var counts = working.GroupBy(p => p.PeriodFor(today).CategoryId).ToDictionary(g => g.Key, g => g.Count());
-        return categories.Select(c => new CategoryListItem(c.Id, c.Code, c.Name, c.Active, c.Version, counts.GetValueOrDefault(c.Id))).ToList();
+        var items = categories.Select(c => new CategoryListItem(c.Id, c.Code, c.Name, c.Active, c.Version, counts.GetValueOrDefault(c.Id)));
+        return criteria.Order(criteria.Filter(items), ListText.Comparer).ToList();
     }
 
     public async Task<Category?> GetAsync(Guid id, CancellationToken ct) =>

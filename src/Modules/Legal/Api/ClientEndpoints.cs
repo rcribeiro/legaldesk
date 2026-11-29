@@ -4,6 +4,7 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Localities.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -20,8 +21,19 @@ internal static class ClientEndpoints
     {
         var clients = endpoints.MapGroup("/api/clients").RequireAuthorization().WithTags("Clients");
 
-        clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, int? page, int? pageSize, ClientService service, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), ct)));
+        // sort: "name" or "-openedOn" (several with commas); f: "field:operator:value", repeated, all must hold (docs/ux/list-parity.md).
+        clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, int? page, int? pageSize,
+            string? sort, string[]? f, ClientService service, CancellationToken ct) =>
+            ClientService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), criteria, ct))
+                : ListResults.Problems(problems));
+
+        clients.MapGet("/export", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues,
+            string? sort, string[]? f, ClientService service, LegalClock clock, CancellationToken ct) =>
+            ClientService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.File(await service.ExportCsvAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria, ct),
+                    ListCsv.ContentType, ListCsv.FileName("clientes", clock.Today))
+                : ListResults.Problems(problems));
 
         clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, localities, ct)) : Results.NotFound());

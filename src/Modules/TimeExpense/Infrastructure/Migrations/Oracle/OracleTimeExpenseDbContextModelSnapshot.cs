@@ -445,6 +445,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("ProfessionalId", "WorkedOn")
                         .HasDatabaseName("IX_TIME_ENTRY_PROFESSIONAL_ID_WORKED_ON");
 
+                    b.HasIndex("WorkedOn", "CreatedAt")
+                        .HasDatabaseName("IX_TIME_ENTRY_WORKED_ON_CREATED_AT");
+
                     b.ToTable("TIME_ENTRY", null, t =>
                         {
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "BILLING_STATUS IN ('Unbilled', 'Billed', 'WrittenOff')");

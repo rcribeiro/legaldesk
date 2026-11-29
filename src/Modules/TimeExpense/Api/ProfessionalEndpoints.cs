@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,9 +20,19 @@ internal static class ProfessionalEndpoints
         var read = endpoints.MapGroup("/api/professionals").RequireAuthorization().WithTags("Professionals");
         var admin = endpoints.MapGroup("/api/professionals").RequirePermission(Permissions.ProfessionalsManage).WithTags("Professionals");
 
+        // sort and f as in /api/clients (docs/ux/list-parity.md).
         read.MapGet("/", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues, int? page, int? pageSize,
-            ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), await SeesTaxIdsAsync(http), ct)));
+            string? sort, string[]? f, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            ProfessionalService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), criteria, await SeesTaxIdsAsync(http), ct))
+                : ListResults.Problems(problems));
+
+        read.MapGet("/export", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues,
+            string? sort, string[]? f, ProfessionalService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
+            ProfessionalService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.File(await service.ExportCsvAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, 1, 1), criteria, await SeesTaxIdsAsync(http), ct),
+                    ListCsv.ContentType, ListCsv.FileName("profissionais", clock.Today))
+                : ListResults.Problems(problems));
 
         // The signed-in User's Professional (404 when the User is none: such a User can't record time).
         read.MapGet("/me", async (ProfessionalService service, HttpContext http, CancellationToken ct) =>
@@ -51,7 +62,10 @@ internal static class ProfessionalEndpoints
         var categories = endpoints.MapGroup("/api/professional-categories").RequireAuthorization().WithTags("Professionals");
         var categoriesAdmin = endpoints.MapGroup("/api/professional-categories").RequirePermission(Permissions.ProfessionalsManage).WithTags("Professionals");
 
-        categories.MapGet("/", async (bool? active, CategoryService service, CancellationToken ct) => Results.Ok(await service.ListAsync(active, ct)));
+        categories.MapGet("/", async (bool? active, string? sort, string[]? f, CategoryService service, CancellationToken ct) =>
+            CategoryService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(active, criteria, ct))
+                : ListResults.Problems(problems));
 
         categories.MapGet("/{id:guid}", async (Guid id, CategoryService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } category ? Results.Ok(CategoryResponse.From(category)) : Results.NotFound());

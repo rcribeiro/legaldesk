@@ -124,6 +124,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .IsUnique()
                         .HasDatabaseName("IX_CLIENT_CODE");
 
+                    b.HasIndex("OpenedOn")
+                        .HasDatabaseName("IX_CLIENT_OPENED_ON");
+
                     b.HasIndex("PersonId")
                         .HasDatabaseName("IX_CLIENT_PERSON_ID");
 
@@ -303,6 +306,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_MATTER");
 
+                    b.HasIndex("OpenedOn")
+                        .HasDatabaseName("IX_MATTER_OPENED_ON");
+
                     b.HasIndex("ParentMatterId")
                         .HasDatabaseName("IX_MATTER_PARENT_MATTER_ID");
 
@@ -473,6 +479,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("MergedIntoId")
                         .HasDatabaseName("IX_PERSON_MERGED_INTO_ID");
+
+                    b.HasIndex("Name")
+                        .HasDatabaseName("IX_PERSON_NAME");
 
                     b.HasIndex("TaxId")
                         .HasDatabaseName("IX_PERSON_TAX_ID");

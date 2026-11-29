@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -18,8 +19,19 @@ internal static class MatterEndpoints
     {
         var matters = endpoints.MapGroup("/api/matters").RequireAuthorization().WithTags("Matters");
 
-        matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues, int? page, int? pageSize, MatterService service, CancellationToken ct) =>
-            Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues), ct)));
+        // sort and f as in /api/clients (docs/ux/list-parity.md).
+        matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues, int? page, int? pageSize,
+            string? sort, string[]? f, MatterService service, CancellationToken ct) =>
+            MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues), criteria, ct))
+                : ListResults.Problems(problems));
+
+        matters.MapGet("/export", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues,
+            string? sort, string[]? f, MatterService service, LegalClock clock, CancellationToken ct) =>
+            MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.File(await service.ExportCsvAsync(new MatterQuery(clientId, search, status, active, 1, 1, blocked, confidential, withIssues), criteria, ct),
+                    ListCsv.ContentType, ListCsv.FileName("casos", clock.Today))
+                : ListResults.Problems(problems));
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
