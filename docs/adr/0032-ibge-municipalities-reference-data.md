@@ -18,7 +18,7 @@ Addresses keep city and state as free text today (`person_address.city`, `state`
 
    _Corrected while implementing (2026-11-29): this item first said a check constraint enforced "BR ⇒ municipality code", which contradicted item 4. The country foreign key comes in a later change, once a Pre-load rerun has turned any unknown legacy country into `unknown-country`; until then the application checks the country._
 4. **Filling it in:**
-   - **Screens:** pick the municipality from a search (name, filtered by UF). The CEP lookup and "Buscar dados" (ADR-0027) fill it from the IBGE code they return.
+   - **Screens:** pick the municipality from a search (name, filtered by UF). "Buscar dados" (ADR-0027) fills it from the IBGE code it returns; a CEP lookup, when one is added later, will do the same.
    - **Pre-load:** LegalDesk 12's `CAD_CIDADE` is matched by IBGE code when it has one, otherwise by name and UF, ignoring case and accents. An address that matches no municipality keeps its text and gets the Data Issue `unknown-municipality` (ADR-0028); its row is still migrated.
 5. **Scope of the first slice:** the Localities module and data, `person_address`, the Client screen and the Pre-load. Other modules (Billing's place of service, Professionals' addresses) reference the same tables when they're built.
 
@@ -30,6 +30,6 @@ Addresses keep city and state as free text today (`person_address.city`, `state`
 
 ## Consequences
 
-- **Required for Brazilian addresses:** every Brazilian address has a municipality, and screens can't save one without it.
+- **Required for Brazilian addresses:** a new or changed Brazilian address can't be saved without a municipality. Migrated addresses that matched none keep their text, with a Data Issue, until someone picks one (item 3).
 - **Migration findings:** the Pre-load reports how many legacy cities matched. Unmatched ones are Data Issues the firm fixes by picking the municipality.
 - **Data refresh:** keeping the IBGE file current becomes a small, recurring task, tracked like a dependency update.

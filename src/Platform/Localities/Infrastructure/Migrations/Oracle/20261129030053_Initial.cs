@@ -79,6 +79,8 @@ public partial class Initial : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // Other modules' foreign keys reference these tables (Legal's FK_PERSON_ADDRESS_MUNICIPALITY, ADR-0031), so roll
+        // back in reverse registration order: those modules' migrations first, then this one.
         migrationBuilder.DropTable(
             name: "COUNTRY");
 

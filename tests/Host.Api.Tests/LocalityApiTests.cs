@@ -4,10 +4,13 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -173,6 +176,38 @@ public sealed class LocalityApiTests(DatabaseFixture database)
                 : "UPDATE person_address SET municipality_code = '3550308' WHERE person_id = {0}";
             await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(sql, [person.Id], ct));
         }
+    }
+
+    [Fact]
+    public async Task Loading_a_release_again_changes_nothing_and_marks_Municipalities_missing_from_it_inactive_never_deleting_them()
+    {
+        var (_, factory) = await ClientAsync("loc_release");
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = factory.Services.CreateTenantScope("loc_release");
+        var db = scope.ServiceProvider.GetRequiredService<LocalitiesDbContext>();
+        var oracle = db.Database.ProviderName!.Contains("Oracle", StringComparison.Ordinal);
+
+        // A Municipality an earlier release had and this one doesn't (synthetic code), as after an IBGE split or merge.
+        await db.Database.ExecuteSqlRawAsync(oracle
+            ? "INSERT INTO MUNICIPALITY (IBGE_CODE, NAME, SEARCH_NAME, UF, ACTIVE) VALUES ('3599999', N'Vila Extinta', 'VILA EXTINTA', 'SP', 1)"
+            : "INSERT INTO municipality (ibge_code, name, search_name, uf, active) VALUES ('3599999', 'Vila Extinta', 'VILA EXTINTA', 'SP', TRUE)", ct);
+
+        // The same statements a migration runs, twice.
+        var migration = new MigrationBuilder(db.Database.ProviderName);
+        LocalitiesRelease.Load(migration, "2026-11-28");
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            foreach (var sql in migration.Operations.OfType<SqlOperation>())
+            {
+                await db.Database.ExecuteSqlRawAsync(sql.Sql, ct);
+            }
+        }
+
+        Assert.Equal((5572, 5571), (await db.Municipalities.CountAsync(ct), await db.Municipalities.CountAsync(m => m.Active, ct)));
+        Assert.False((await db.Municipalities.AsNoTracking().SingleAsync(m => m.IbgeCode == "3599999", ct)).Active);
+        var saoPaulo = await db.Municipalities.AsNoTracking().SingleAsync(m => m.IbgeCode == "3550308", ct);
+        Assert.Equal(("São Paulo", "SAO PAULO", "SP", true), (saoPaulo.Name, saoPaulo.SearchName, saoPaulo.Uf, saoPaulo.Active));
+        Assert.Equal((27, 249), (await db.States.CountAsync(ct), await db.Countries.CountAsync(ct)));
     }
 
     private static object Company(string cnpj, object address) => new

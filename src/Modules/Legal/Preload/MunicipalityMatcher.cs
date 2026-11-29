@@ -7,7 +7,8 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// Matches a LegalDesk 12 city (CAD_CIDADE) to an IBGE Municipality (ADR-0032; docs/specs/migration-clients-matters.md).
 /// No legacy column reliably holds the IBGE code, so in order:
 /// <list type="number">
-/// <item><c>CODIGO_IBGE</c>, when the install has it and someone filled it in (the back-office city form);</item>
+/// <item><c>CODIGO_IBGE</c>, when the install has it and someone filled it in (the back-office city form), and the
+/// Municipality is in the city's UF when that is known;</item>
 /// <item><c>CODIGO</c> or <c>CODIGO2</c> holding a 7-digit IBGE code (the back-office reference data writes it in both),
 /// or <c>CODIGO</c> as the Protheus sync writes it, <c>UF_CODMUN</c> (e.g. <c>SP_50308</c>), whose 5 digits follow the
 /// state's IBGE code. Both only when the Municipality is in the city's UF, so a SISJURI <c>CIDNCODIGO</c> or another
@@ -35,7 +36,9 @@ internal sealed partial class MunicipalityMatcher
     public MunicipalityMatch Match(LegacyCity city)
     {
         var uf = city.Uf?.Trim().ToUpperInvariant();
-        if (city.IbgeCode?.Trim() is { } ibge && LocalityNames.IsMunicipalityCode(ibge) && _byCode.TryGetValue(ibge, out var byIbge))
+        // Typed by hand, so checked against the city's UF too when it is known; a mismatch falls through to the name.
+        if (city.IbgeCode?.Trim() is { } ibge && LocalityNames.IsMunicipalityCode(ibge) && _byCode.TryGetValue(ibge, out var byIbge)
+            && (string.IsNullOrEmpty(uf) || byIbge.Uf == uf))
         {
             return new(byIbge.IbgeCode, MunicipalityMatchKind.IbgeCode);
         }

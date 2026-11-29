@@ -14,6 +14,13 @@ public interface IDataIssues
     /// </summary>
     Task SyncMigrationIssuesAsync(string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Raises one migration issue outside a Pre-load, e.g. when a Person merge moves migrated data that still has the issue
+    /// to the kept record (ADR-0028). An existing issue of that record and code is refreshed: reopened if it was resolved,
+    /// while an acceptance stands. A later Pre-load treats it like any other migration issue.
+    /// </summary>
+    Task RaiseMigrationIssueAsync(DataIssueInput issue, CancellationToken cancellationToken);
+
     /// <summary>Resolves the record's open issues with these codes (all of them when <paramref name="codes"/> is null).</summary>
     Task ResolveAsync(string entity, Guid recordId, IReadOnlyCollection<string>? codes, string resolvedBy, CancellationToken cancellationToken);
 

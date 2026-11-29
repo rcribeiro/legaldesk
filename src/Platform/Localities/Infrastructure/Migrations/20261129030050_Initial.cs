@@ -79,6 +79,8 @@ namespace LegalDesk.Platform.Localities.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Other modules' foreign keys reference these tables (Legal's fk_person_address_municipality, ADR-0031), so roll
+            // back in reverse registration order: those modules' migrations first, then this one.
             migrationBuilder.DropTable(
                 name: "country");
 

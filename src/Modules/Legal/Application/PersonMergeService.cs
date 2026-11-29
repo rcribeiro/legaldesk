@@ -124,9 +124,23 @@ internal sealed class PersonMergeService(
         db.ChangeTracker.Clear();
         kept = await db.Persons.FirstAsync(p => p.Id == command.KeepId, ct);
 
+        // A merged Person's addresses move to the kept one, so an address still without a Municipality takes its open
+        // unknown-municipality issue along (ADR-0032); every other issue of a tombstone is settled by the merge.
+        var movedWithoutMunicipality = new List<DataIssueView>();
         foreach (var person in merged)
         {
+            movedWithoutMunicipality.AddRange((await dataIssues.ForRecordAsync(LegalDataIssues.Person, person.Id, ct))
+                .Where(i => i.Code == LegalDataIssues.UnknownMunicipality && i.Status == DataIssueStatus.Open));
             await dataIssues.ResolveAsync(LegalDataIssues.Person, person.Id, null, actor.Login, ct);
+        }
+
+        if (movedWithoutMunicipality.Count > 0 && kept.Addresses.Any(a => a.Country == "BR" && a.MunicipalityCode is null))
+        {
+            var own = (await dataIssues.ForRecordAsync(LegalDataIssues.Person, kept.Id, ct))
+                .Where(i => i.Code == LegalDataIssues.UnknownMunicipality && i.Status == DataIssueStatus.Open).ToList();
+            var raised = own.Concat(movedWithoutMunicipality).ToList();
+            await dataIssues.RaiseMigrationIssueAsync(new DataIssueInput(LegalDataIssues.Person, kept.Id, LegalDataIssues.UnknownMunicipality,
+                JoinValues(raised.Select(i => i.LegacyId), 400), JoinValues(raised.Select(i => i.LegacyValue), 2000)), ct);
         }
 
         await LegalDataIssues.ResolveAfterPersonSaveAsync(dataIssues, db, kept, previousTaxId, actor.Login, ct);
@@ -137,6 +151,10 @@ internal sealed class PersonMergeService(
 
         return Outcome<Person>.Ok(kept);
     }
+
+    /// <summary>Legacy ids or values of several issues joined into one, within the column's length.</summary>
+    private static string? JoinValues(IEnumerable<string?> values, int max) =>
+        string.Join("; ", values.OfType<string>().Distinct(StringComparer.Ordinal)) is { Length: > 0 } joined ? joined[..Math.Min(joined.Length, max)] : null;
 
     /// <summary>Addresses are owned by their Person; EF can't move one to another owner, so they move with SQL (values as parameters).</summary>
     private async Task MoveAddressesAsync(Person kept, IReadOnlyList<Guid> mergeIds, Guid? newMainId, CancellationToken ct)

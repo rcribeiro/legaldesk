@@ -99,9 +99,15 @@ function emptyValues(today: string): Values {
   };
 }
 
-/** API problem paths → form fields: person.taxId → taxId, person.addresses[0].street → address.street. */
-function fieldOf(path: string): string {
-  if (path.startsWith("person.addresses")) return `address.${path.split(".").pop()}`;
+/**
+ * API problem paths → form fields: person.taxId → taxId, person.addresses[0].street → address.street when the main address
+ * was sent (it goes first). The Person's other addresses aren't edited here: their problems have no field (null) and are
+ * shown in the banner instead.
+ */
+function fieldOf(path: string, mainSent: boolean): string | null {
+  const address = /^person\.addresses\[(\d+)\]\.(\w+)$/.exec(path);
+  if (address) return mainSent && address[1] === "0" ? `address.${address[2]}` : null;
+  if (path.startsWith("person.addresses")) return null;
   return path.startsWith("person.") ? path.slice(7) : path;
 }
 
@@ -227,10 +233,17 @@ export function ClientEditor() {
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("client", document, defaultClientLayout);
 
-  const showProblems = (problems: ApiProblem[], fallback: string) => {
-    setErrors(Object.fromEntries(problems.map((p) => [fieldOf(p.path), message(p)])));
+  const showProblems = (problems: ApiProblem[], fallback: string, mainSent = true) => {
+    const onFields = problems.filter((p) => fieldOf(p.path, mainSent) !== null);
+    const elsewhere = problems.filter((p) => fieldOf(p.path, mainSent) === null).map(message);
+    setErrors(Object.fromEntries(onFields.map((p) => [fieldOf(p.path, mainSent)!, message(p)])));
     setDuplicate(isNew && problems.some((p) => p.code === "duplicate-tax-id"));
-    setBanner({ kind: "error", text: problems.length ? pm.attention : fallback });
+    const text = !problems.length
+      ? fallback
+      : elsewhere.length
+        ? `${pm.attention} ${format(m.otherAddressProblem, { problem: [...new Set(elsewhere)].join(" ") })}`
+        : pm.attention;
+    setBanner({ kind: "error", text });
   };
 
   async function save() {
@@ -273,7 +286,7 @@ export function ClientEditor() {
       }
       return;
     }
-    showProblems(result.problems, result.status === 409 ? pm.conflict : result.message);
+    showProblems(result.problems, result.status === 409 ? pm.conflict : result.message, address.street.trim() !== "");
   }
 
   /** The CNPJ/CPF belongs to an existing Person: create this Client as one of its branches (ADR-0024). */

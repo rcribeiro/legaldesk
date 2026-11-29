@@ -20,7 +20,7 @@ internal static class AddressRules
     }
 
     /// <summary>
-    /// A foreign address's country must exist. Every Municipality code sent must exist; a new or changed address cannot point at an inactive one (IBGE no longer lists
+    /// A new or changed foreign address's country must exist. Every Municipality code sent must exist; a new or changed address cannot point at an inactive one (IBGE no longer lists
     /// it). The database refuses an unknown code too (foreign key); this says which field, in the User's terms.
     /// </summary>
     public static async Task<List<FieldProblem>> CheckMunicipalitiesAsync(
@@ -29,13 +29,18 @@ internal static class AddressRules
         var problems = new List<FieldProblem>();
         var addresses = data.Addresses ?? [];
 
-        // A foreign address's country must be an ISO 3166-1 country (the validator checked the format).
-        if (addresses.Any(a => !IsBrazilian(a)))
+        var unchanged = saved.ToDictionary(a => a.Id);
+        bool Unchanged(AddressData a) => a.Id is { } id && unchanged.TryGetValue(id, out var before) && before.SamePlaceAs(AsSaved(a));
+
+        // A foreign address's country must be an ISO 3166-1 country (the validator checked the format). One saved earlier and
+        // left unchanged is exempt: a migrated address may hold a legacy code until someone edits it (no country foreign key yet).
+        if (addresses.Any(a => !IsBrazilian(a) && !Unchanged(a)))
         {
             var countries = (await localities.CountriesAsync(ct)).Select(c => c.IsoCode).ToHashSet(StringComparer.Ordinal);
             for (var i = 0; i < addresses.Count; i++)
             {
-                if (addresses[i].Country?.Trim().ToUpperInvariant() is { Length: 2 } country && country.All(char.IsAsciiLetter) && !countries.Contains(country))
+                if (!IsBrazilian(addresses[i]) && !Unchanged(addresses[i])
+                    && addresses[i].Country?.Trim().ToUpperInvariant() is { Length: 2 } country && country.All(char.IsAsciiLetter) && !countries.Contains(country))
                 {
                     problems.Add(new($"{prefix}.addresses[{i}].country", "invalid-country", "No country has this ISO code."));
                 }
@@ -49,7 +54,6 @@ internal static class AddressRules
         }
 
         var known = await localities.MunicipalitiesAsync(codes, ct);
-        var unchanged = saved.ToDictionary(a => a.Id);
         for (var i = 0; i < addresses.Count; i++)
         {
             var a = addresses[i];
@@ -62,7 +66,7 @@ internal static class AddressRules
             {
                 problems.Add(new($"{prefix}.addresses[{i}].municipalityCode", "unknown-municipality", "No Municipality has this IBGE code."));
             }
-            else if (!municipality.Active && !(a.Id is { } id && unchanged.TryGetValue(id, out var before) && before.SamePlaceAs(AsSaved(a))))
+            else if (!municipality.Active && !Unchanged(a))
             {
                 problems.Add(new($"{prefix}.addresses[{i}].municipalityCode", "inactive-municipality",
                     $"{municipality.Name}/{municipality.Uf} no longer exists in IBGE's territorial division. Choose the current Municipality."));
