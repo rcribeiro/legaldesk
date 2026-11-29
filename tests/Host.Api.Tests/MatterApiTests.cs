@@ -154,7 +154,7 @@ public sealed class MatterApiTests(DatabaseFixture database)
     {
         var response = await api.PostAsJsonAsync("/api/clients", new
         {
-            person = new { kind = "Company", name = "Empresa " + cnpj, taxId = cnpj, addresses = new[] { new { street = "Rua Exemplo", main = true } } },
+            person = new { kind = "Company", name = "Empresa " + cnpj, taxId = cnpj, addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
         }, ct);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonObject>(ct))!;

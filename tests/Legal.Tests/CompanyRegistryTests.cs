@@ -12,7 +12,7 @@ public sealed class CompanyRegistryTests
     private const string Found = """
         {"cnpj":"11444777000161","razao_social":"EMPRESA EXEMPLO LTDA","nome_fantasia":"EXEMPLO","descricao_situacao_cadastral":"ATIVA",
          "descricao_tipo_de_logradouro":"AVENIDA","logradouro":"DAS NACOES","numero":"100","complemento":"","bairro":"CENTRO",
-         "cep":"01000000","municipio":"SAO PAULO","uf":"SP","ddd_telefone_1":"1130000000","email":null,
+         "cep":"01000000","municipio":"SAO PAULO","uf":"SP","codigo_municipio":7107,"codigo_municipio_ibge":3550308,"ddd_telefone_1":"1130000000","email":null,
          "qsa":[{"nome_socio":"PESSOA FICTICIA","cnpj_cpf_do_socio":"***123456**"}]}
         """;
 
@@ -54,6 +54,7 @@ public sealed class CompanyRegistryTests
         Assert.Equal(("EMPRESA EXEMPLO LTDA", "EXEMPLO", "ATIVA"), (c.Name, c.TradeName, c.Status));
         Assert.Equal(("AVENIDA DAS NACOES", "100", null, "CENTRO", "01000000", "SAO PAULO", "SP"), (c.Street, c.Number, c.Complement, c.District, c.PostalCode, c.City, c.State));
         Assert.Equal("1130000000", c.Phone);
+        Assert.Equal("3550308", c.MunicipalityCode); // IBGE, not the SIAFI "codigo_municipio" (ADR-0032)
 
         await registry.LookupAsync("11444777000161", TestContext.Current.CancellationToken);
         Assert.Equal(1, stub.Calls); // cached

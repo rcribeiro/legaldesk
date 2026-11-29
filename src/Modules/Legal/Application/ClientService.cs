@@ -4,12 +4,13 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
-internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues)
+internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities)
 {
     public async Task<ClientPage> ListAsync(ClientQuery q, CancellationToken ct)
     {
@@ -70,6 +71,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         else if (command.Person is { } data)
         {
             problems.AddRange(PersonValidator.Validate(data));
+            problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, data, [], "person", ct));
             if (problems.Count == 0 && await TaxIdTakenAsync(data, exceptPersonId: null, ct) is { } taken)
             {
                 problems.Add(taken);
@@ -122,7 +124,8 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         // A tax ID another Person has is refused only when it is new or changed: a migrated duplicate stays editable until it
         // is merged (ADR-0028).
         var previousTaxId = client.Person.TaxId;
-        var problems = PersonValidator.Validate(command.Person);
+        var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses));
+        problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, command.Person, client.Person.Addresses, "person", ct));
         if (problems.Count == 0 && NormalizedOrNull(command.Person.TaxId) != previousTaxId
             && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
         {

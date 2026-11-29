@@ -18,7 +18,7 @@ public sealed class ClientApiTests(DatabaseFixture database)
         name,
         tradeName = "Exemplo",
         taxId = cnpj,
-        addresses = new[] { new { street = "Rua Exemplo", number = "100", city = "São Paulo", state = "SP", postalCode = "01000-000", main = true } },
+        addresses = new[] { new { street = "Rua Exemplo", number = "100", municipalityCode = "3550308", postalCode = "01000-000", main = true } },
     };
 
     [Fact]

@@ -19,6 +19,7 @@ internal static class LegalDataIssues
     public const string MissingName = "missing-name";
     public const string InvalidEmail = "invalid-email";
     public const string UnknownCountry = "unknown-country";
+    public const string UnknownMunicipality = "unknown-municipality";
     public const string AddressWithoutStreet = "address-without-street";
     public const string MainAddressNotFound = "main-address-not-found";
     public const string PossibleDuplicate = "possible-duplicate";
@@ -34,12 +35,16 @@ internal static class LegalDataIssues
 
     /// <summary>
     /// Saving a Person's identity validly settles every issue about its fields (the User has seen and confirmed them); a
-    /// possible duplicate is settled only when no other Person shares the tax ID (or by merging).
+    /// possible duplicate is settled only when no other Person shares the tax ID (or by merging), and an unknown Municipality
+    /// only when every Brazilian address has one.
     /// </summary>
     public static async Task ResolveAfterPersonSaveAsync(IDataIssues issues, LegalDbContext db, Person person, string? previousTaxId, string user, CancellationToken ct)
     {
+        // A Brazilian address still without a Municipality keeps its issue open: the User saved other fields, not that one.
+        var stillWithoutMunicipality = person.Addresses.Any(a => a.Country == "BR" && a.MunicipalityCode is null);
         var open = (await issues.ForRecordAsync(Person, person.Id, ct)).Where(i => i.Status == DataIssueStatus.Open).Select(i => i.Code);
-        await issues.ResolveAsync(Person, person.Id, open.Where(c => c != PossibleDuplicate).ToList(), user, ct);
+        await issues.ResolveAsync(Person, person.Id,
+            open.Where(c => c != PossibleDuplicate && !(c == UnknownMunicipality && stillWithoutMunicipality)).ToList(), user, ct);
 
         // A tax ID now held by a single Person is no longer a possible duplicate, whether it was this one's old or new tax ID.
         foreach (var taxId in new[] { previousTaxId, person.TaxId }.OfType<string>().Distinct(StringComparer.Ordinal))

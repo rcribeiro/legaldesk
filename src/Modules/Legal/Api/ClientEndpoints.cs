@@ -3,6 +3,7 @@ using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,20 +20,20 @@ internal static class ClientEndpoints
         clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, int? page, int? pageSize, ClientService service, CancellationToken ct) =>
             Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), ct)));
 
-        clients.MapGet("/{id:guid}", async (Guid id, ClientService service, CancellationToken ct) =>
-            await service.GetAsync(id, ct) is { } client ? Results.Ok(ClientResponse.From(client)) : Results.NotFound());
+        clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, localities, ct)) : Results.NotFound());
 
-        clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), created: true));
+        clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), localities, ct, created: true));
 
-        clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData()), ActorOf(http), ct)));
+        clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData()), ActorOf(http), ct), localities, ct));
 
-        clients.MapPost("/{id:guid}/close", async (Guid id, StatusRequest request, ClientService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct)));
+        clients.MapPost("/{id:guid}/close", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), localities, ct));
 
-        clients.MapPost("/{id:guid}/reopen", async (Guid id, StatusRequest request, ClientService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct)));
+        clients.MapPost("/{id:guid}/reopen", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), localities, ct));
 
         clients.MapGet("/{id:guid}/history", async (Guid id, ClientService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
@@ -54,18 +55,22 @@ internal static class ClientEndpoints
             };
         }).RequireAuthorization().WithTags("Clients");
 
-        endpoints.MapGet("/api/persons", async (string taxId, ClientService service, CancellationToken ct) =>
-            Results.Ok((await service.FindPersonsAsync(taxId, ct)).Select(PersonResponse.From)))
+        endpoints.MapGet("/api/persons", async (string taxId, ClientService service, ILocalities localities, CancellationToken ct) =>
+        {
+            var persons = await service.FindPersonsAsync(taxId, ct);
+            var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
+            return Results.Ok(persons.Select(p => PersonResponse.From(p, municipalities)));
+        })
             .RequireAuthorization().WithTags("Clients");
 
         // Person merge tool (ADR-0028), for Tenant Admins: the duplicates of a Person (or tax ID), then the merge.
         var merge = endpoints.MapGroup("/api/persons").RequireAuthorization(p => p.RequireRole(LegalDeskRoles.TenantAdmin)).WithTags("Clients");
         merge.MapGet("/merge-candidates", async (Guid? personId, string? taxId, PersonMergeService service, CancellationToken ct) =>
             Results.Ok(await service.CandidatesAsync(personId, taxId, ct)));
-        merge.MapPost("/merge", async (MergeRequest request, PersonMergeService service, HttpContext http, CancellationToken ct) =>
+        merge.MapPost("/merge", async (MergeRequest request, PersonMergeService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
             await service.MergeAsync(new MergePersons(request.KeepId, request.MergeIds, request.Person), ActorOf(http), ct) switch
             {
-                { Value: { } kept } => Results.Ok(PersonResponse.From(kept)),
+                { Value: { } kept } => Results.Ok(PersonResponse.From(kept, await AddressRules.MunicipalitiesOfAsync(localities, kept.Addresses, ct))),
                 var outcome => Results.UnprocessableEntity(new { message = "The merge needs attention.", problems = outcome.Problems }),
             });
     }
@@ -73,11 +78,13 @@ internal static class ClientEndpoints
     internal static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
 
-    private static IResult ToHttp(Outcome<Client> outcome, bool created = false) => outcome switch
+    private static async Task<IResult> ToHttpAsync(Outcome<Client> outcome, ILocalities localities, CancellationToken ct, bool created = false) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
         { Stale: true } => Results.Conflict(new { message = "This Client changed since you loaded it. Reload it and try again." }),
-        { Value: { } client } => created ? Results.Created($"/api/clients/{client.Id}", ClientResponse.From(client)) : Results.Ok(ClientResponse.From(client)),
+        { Value: { } client } => created
+            ? Results.Created($"/api/clients/{client.Id}", await ClientResponse.FromAsync(client, localities, ct))
+            : Results.Ok(await ClientResponse.FromAsync(client, localities, ct)),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 }
@@ -105,15 +112,33 @@ internal sealed record ClientResponse(
     bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject Custom, PersonResponse Person,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    public static ClientResponse From(Client c) => new(
+    public static async Task<ClientResponse> FromAsync(Client c, ILocalities localities, CancellationToken ct) => new(
         c.Id, c.Code, c.Version, c.Stage, c.Status, c.OpenedOn, c.ClosedOn, c.AcceptsNewMatters, c.Confidential, c.Notes,
-        c.CustomFields, PersonResponse.From(c.Person), c.CreatedBy, c.CreatedAt, c.UpdatedBy, c.UpdatedAt);
+        c.CustomFields, PersonResponse.From(c.Person, await AddressRules.MunicipalitiesOfAsync(localities, c.Person.Addresses, ct)),
+        c.CreatedBy, c.CreatedAt, c.UpdatedBy, c.UpdatedAt);
 }
 
 internal sealed record PersonResponse(
     Guid Id, int Version, PersonKind Kind, string Name, string? TradeName, string? TaxId, string? StateRegistration,
-    string? MunicipalRegistration, string? Email, string? Phone, IReadOnlyList<Address> Addresses)
+    string? MunicipalRegistration, string? Email, string? Phone, IReadOnlyList<AddressResponse> Addresses)
 {
-    public static PersonResponse From(Person p) => new(
-        p.Id, p.Version, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone, p.Addresses);
+    public static PersonResponse From(Person p, IReadOnlyDictionary<string, MunicipalityView> municipalities) => new(
+        p.Id, p.Version, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone,
+        p.Addresses.Select(a => AddressResponse.From(a, municipalities)).ToList());
+}
+
+/// <summary>
+/// An address as the API returns it. A Brazilian address with a Municipality shows the Municipality's name and UF as its city
+/// and state (ADR-0032); otherwise, its own free text.
+/// </summary>
+internal sealed record AddressResponse(
+    Guid Id, string Street, string? Number, string? Complement, string? District, string? PostalCode, string? City, string? State,
+    string Country, string? MunicipalityCode, bool Main, string? LegacyId)
+{
+    public static AddressResponse From(Address a, IReadOnlyDictionary<string, MunicipalityView> municipalities)
+    {
+        var m = a.MunicipalityCode is { } code ? municipalities.GetValueOrDefault(code) : null;
+        return new(a.Id, a.Street, a.Number, a.Complement, a.District, a.PostalCode, m?.Name ?? a.City, m?.Uf ?? a.State, a.Country,
+            a.MunicipalityCode, a.Main, a.LegacyId);
+    }
 }

@@ -1,12 +1,20 @@
 using System.Net.Mail;
 using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Platform.Localities.Contracts;
 
 namespace LegalDesk.Modules.Legal.Application;
 
-/// <summary>The rules for a Person's identity (docs/specs/clients-and-matters.md). Uniqueness is checked by the caller.</summary>
+/// <summary>
+/// The rules for a Person's identity (docs/specs/clients-and-matters.md). Uniqueness, and whether a Municipality code exists
+/// (<see cref="AddressRules"/>), are checked by the caller.
+/// </summary>
 internal static class PersonValidator
 {
-    public static List<FieldProblem> Validate(PersonData data, string prefix = "person")
+    /// <param name="needsMunicipality">
+    /// Which Brazilian addresses must have a Municipality (ADR-0032). Every one by default; callers exempt the addresses they
+    /// keep unchanged (<see cref="AddressRules.NeedsMunicipality"/>), so a migrated address that matched none stays editable.
+    /// </param>
+    public static List<FieldProblem> Validate(PersonData data, string prefix = "person", Func<AddressData, bool>? needsMunicipality = null)
     {
         var problems = new List<FieldProblem>();
         void Add(string field, string code, string message) => problems.Add(new($"{prefix}.{field}", code, message));
@@ -73,6 +81,17 @@ internal static class PersonValidator
             if (!string.IsNullOrWhiteSpace(a.Country) && (a.Country.Trim().Length != 2 || !a.Country.Trim().All(char.IsAsciiLetter)))
             {
                 Add($"addresses[{i}].country", "invalid-country", "Use the two-letter country code, e.g. BR.");
+            }
+            else if (AddressRules.IsBrazilian(a))
+            {
+                if (!string.IsNullOrWhiteSpace(a.MunicipalityCode) && !LocalityNames.IsMunicipalityCode(a.MunicipalityCode.Trim()))
+                {
+                    Add($"addresses[{i}].municipalityCode", "invalid-municipality", "Use the Municipality's 7-digit IBGE code.");
+                }
+                else if (string.IsNullOrWhiteSpace(a.MunicipalityCode) && (needsMunicipality?.Invoke(a) ?? true))
+                {
+                    Add($"addresses[{i}].municipalityCode", "required", "Choose the Municipality.");
+                }
             }
         }
         if (addresses.Count > 0 && addresses.Count(a => a.Main) != 1)

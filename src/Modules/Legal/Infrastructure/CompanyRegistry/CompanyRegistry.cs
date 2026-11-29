@@ -21,7 +21,10 @@ public enum CompanyLookupResult
     Disabled,
 }
 
-/// <summary>Only company fields (never the partners' list, which is personal data).</summary>
+/// <summary>
+/// Only company fields (never the partners' list, which is personal data). <c>MunicipalityCode</c> is the IBGE code of the
+/// company's municipality (ADR-0032), so the address picks its Municipality without a name search.
+/// </summary>
 public sealed record CompanyData(
     string Cnpj,
     string Name,
@@ -35,7 +38,8 @@ public sealed record CompanyData(
     string? City,
     string? State,
     string? Phone,
-    string? Email);
+    string? Email,
+    string? MunicipalityCode = null);
 
 public sealed record CompanyLookup(CompanyLookupResult Result, CompanyData? Company = null);
 
@@ -113,6 +117,7 @@ internal sealed partial class BrasilApiCompanyRegistry(HttpClient http, IMemoryC
         [property: JsonPropertyName("cep")] string? Cep,
         [property: JsonPropertyName("municipio")] string? Municipio,
         [property: JsonPropertyName("uf")] string? Uf,
+        [property: JsonPropertyName("codigo_municipio_ibge"), JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long? CodigoMunicipioIbge,
         [property: JsonPropertyName("ddd_telefone_1")] string? Telefone,
         [property: JsonPropertyName("email")] string? Email)
     {
@@ -129,7 +134,8 @@ internal sealed partial class BrasilApiCompanyRegistry(HttpClient http, IMemoryC
             Blank(Municipio),
             Blank(Uf),
             Blank(Telefone),
-            Blank(Email));
+            Blank(Email),
+            CodigoMunicipioIbge is >= 1_000_000 and <= 9_999_999 ? CodigoMunicipioIbge.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
 
         private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     }

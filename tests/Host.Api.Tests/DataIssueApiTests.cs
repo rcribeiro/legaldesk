@@ -89,7 +89,7 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         kind = "Company",
         name,
         taxId = Cnpj,
-        addresses = new[] { new { street = "Rua Exemplo", number = "100", city = "São Paulo", state = "SP", main = true } },
+        addresses = new[] { new { street = "Rua Exemplo", number = "100", municipalityCode = "3550308", main = true } },
     };
 
     private static async Task<JsonObject> CreateClientAsync(HttpClient api, CancellationToken ct)

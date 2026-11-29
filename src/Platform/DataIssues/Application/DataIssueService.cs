@@ -51,6 +51,22 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         await NotifyAsync(entity, recordIds, ct);
     }
 
+    public async Task RaiseMigrationIssueAsync(DataIssueInput input, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        if (await db.Issues.FirstOrDefaultAsync(i => i.Entity == input.Entity && i.RecordId == input.RecordId && i.Code == input.Code, ct) is { } issue)
+        {
+            issue.Refresh(input, now);
+        }
+        else
+        {
+            db.Issues.Add(DataIssue.Raise(input, MigrationOrigin, now));
+        }
+
+        await db.SaveChangesAsync(ct);
+        await NotifyAsync(input.Entity, [input.RecordId], ct);
+    }
+
     public async Task ResolveAsync(string entity, Guid recordId, IReadOnlyCollection<string>? codes, string resolvedBy, CancellationToken ct)
     {
         var open = await db.Issues.Where(i => i.Entity == entity && i.RecordId == recordId && i.Status == DataIssueStatus.Open).ToListAsync(ct);

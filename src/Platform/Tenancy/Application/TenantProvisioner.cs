@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace LegalDesk.Platform.Tenancy.Application;
 
-/// <summary>Creates Tenants and applies every module's migrations to every Tenant schema.</summary>
+/// <summary>Creates Tenants and applies every module's migrations to every Tenant schema, in module registration order.</summary>
 public sealed class TenantProvisioner(
     TenancyDbContext catalog,
     IEnumerable<ITenantSchemaMigrator> migrators,
@@ -106,7 +106,9 @@ public sealed class TenantProvisioner(
               """
             : "CREATE SCHEMA IF NOT EXISTS \"" + schemaName + "\"";
         await catalog.Database.ExecuteSqlRawAsync(createSchema, cancellationToken);
-        foreach (var migrator in migrators.OrderBy(m => m.Module, StringComparer.Ordinal))
+        // In registration order, which is dependency order (ModuleRegistration; ADR-0031): a module whose migration references
+        // another module's table is registered, and so migrated, after it.
+        foreach (var migrator in migrators)
         {
             logger.LogInformation("Migrating module {Module} in {Schema}", migrator.Module, schemaName);
             await migrator.MigrateAsync(schemaName, cancellationToken);

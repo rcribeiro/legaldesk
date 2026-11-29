@@ -20,8 +20,17 @@ test("a lawyer adds a client, sees field errors, finds it and closes it with a r
   // With a valid (alphanumeric) CNPJ it is saved and gets a client number.
   await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
   await page.getByRole("textbox", { name: "Logradouro" }).fill("Rua de Teste");
+
+  // A Brazilian address needs its IBGE municipality (ADR-0032): refused without one, then picked from the list by UF and name.
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Preenchimento obrigatório." })).toBeVisible();
+  await page.getByRole("combobox", { name: "UF" }).selectOption("SP");
+  await page.getByRole("combobox", { name: "Município" }).fill("campinas");
+  await page.getByRole("option", { name: "Campinas (SP)" }).click();
+  await expect(page.getByRole("combobox", { name: "Município" })).toHaveValue("Campinas");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  await expect(page.getByRole("combobox", { name: "Município" })).toHaveValue("Campinas");
   await expect(page.getByTestId("client-status")).toHaveText("Em andamento");
 
   // Closing needs a reason.
@@ -75,6 +84,7 @@ test("Buscar dados fills the company from the registry, and says so when the CNP
             postalCode: "01000000",
             city: "SAO PAULO",
             state: "SP",
+            municipalityCode: "3550308",
             phone: "1130000000",
             email: null,
           },
@@ -91,5 +101,7 @@ test("Buscar dados fills the company from the registry, and says so when the CNP
   await page.getByRole("button", { name: "Buscar dados" }).click();
   await expect(page.getByRole("textbox", { name: "Razão social" })).toHaveValue("EMPRESA CONSULTADA LTDA");
   await expect(page.getByRole("textbox", { name: "Logradouro" })).toHaveValue("AVENIDA DAS NACOES");
+  // The registry's IBGE code picks the municipality, shown by its proper name (ADR-0032).
+  await expect(page.getByRole("combobox", { name: "Município" })).toHaveValue("São Paulo");
   await expect(page.getByText(/Dados preenchidos com o cadastro da Receita Federal/)).toBeVisible();
 });

@@ -3,6 +3,7 @@ using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,10 +13,14 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// Pre-load of Persons, Clients, Matters and Payors from LegalDesk 12 (docs/specs/migration-clients-matters.md).
 /// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
 /// </summary>
-internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clock, IDataIssues dataIssues) : IPreloadStep
+internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities) : IPreloadStep
 {
     private readonly List<DataIssueInput> issues = [];
     private readonly Dictionary<string, HashSet<Guid>> migratedIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> matchedCities = new(StringComparer.Ordinal);
+    private readonly HashSet<string> unmatchedCities = new(StringComparer.Ordinal);
+    private MunicipalityMatcher municipalities = new([]);
+    private HashSet<string> countries = new(StringComparer.Ordinal);
 
     private const string Actor = "migration";
     private const string PersonSource = "ldesk.cad_pessoa";
@@ -31,7 +36,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
     [
         .. Columns("CAD_PESSOA", "ID_PESSOA", "TIPO", "ESTRANGEIRO", "NOME", "NOME_FANTASIA", "CNPJCPF", "INSCRICAO_ESTADUAL", "INSCRICAO_MUNICIPAL", "EMAIL", "TELEFONE"),
         .. Columns("CAD_PESSOAENDERECO", "ID_PESSOAENDERECO", "ID_PESSOA", "LOGRADOURO", "NUMERO", "COMPLEMENTO", "BAIRRO", "CEP", "ENDERECO_INTERNACIONAL", "ID_CIDADE", "ID_ESTADO", "ID_PAIS"),
-        .. Columns("CAD_CIDADE", "ID_CIDADE", "NOME"),
+        .. Columns("CAD_CIDADE", "ID_CIDADE", "NOME", "ID_ESTADO", "CODIGO", "CODIGO2", "CODIGO_IBGE"),
         .. Columns("CAD_ESTADO", "ID_ESTADO", "SIGLA"),
         .. Columns("CAD_PAIS", "ID_PAIS", "SIGLA"),
         .. Columns("CAD_CLIENTE", "ID_CLIENTE", "ID_PESSOA", "CODIGO", "LOJA", "TIPO_CLIENTE", "SITUACAO", "NOVOS_CASOS", "CONFIDENCIAL", "OBSERVACAO_CAD",
@@ -64,16 +69,29 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
     {
         issues.Clear();
         migratedIds.Clear();
+        matchedCities.Clear();
+        unmatchedCities.Clear();
+        municipalities = new MunicipalityMatcher(await localities.AllMunicipalitiesAsync(ct));
+        countries = (await localities.CountriesAsync(ct)).Select(c => c.IsoCode).ToHashSet(StringComparer.Ordinal);
         var s = context.Source.Schema;
         var used = $"(SELECT id_pessoa FROM {s}.cad_cliente UNION SELECT id_pessoa_pagador FROM {s}.cad_clientepagador)";
 
-        var addresses = await ReadAsync(context, $"""
-            SELECT e.id_pessoaendereco, e.id_pessoa, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.endereco_internacional,
-                   ci.nome AS cidade, es.sigla AS estado, pa.sigla AS pais
-            FROM {s}.cad_pessoaendereco e
+        // CAD_CIDADE.CODIGO_IBGE came with a later LegalDesk 12 update: older installs don't have it, so it is read when present.
+        // The city's own state is preferred to the address's for matching by name (ADR-0032).
+        var ibgeCode = await HasColumnAsync(context, "CAD_CIDADE", "CODIGO_IBGE", ct) ? "ci.codigo_ibge" : "CAST(NULL AS VARCHAR2(7))";
+        var city = $"ci.id_cidade AS id_cidade, ci.nome AS cidade, ci.codigo AS codigo_cidade, ci.codigo2 AS codigo2_cidade, {ibgeCode} AS codigo_ibge, COALESCE(ec.sigla, es.sigla) AS estado, pa.sigla AS pais";
+        var cityJoins = $"""
             LEFT JOIN {s}.cad_cidade ci ON ci.id_cidade = e.id_cidade
+            LEFT JOIN {s}.cad_estado ec ON ec.id_estado = ci.id_estado
             LEFT JOIN {s}.cad_estado es ON es.id_estado = e.id_estado
             LEFT JOIN {s}.cad_pais pa ON pa.id_pais = e.id_pais
+            """;
+
+        var addresses = await ReadAsync(context, $"""
+            SELECT e.id_pessoaendereco, e.id_pessoa, e.logradouro, e.numero, e.complemento, e.bairro, e.cep, e.endereco_internacional,
+                   {city}
+            FROM {s}.cad_pessoaendereco e
+            {cityJoins}
             WHERE e.id_pessoa IN {used}
             ORDER BY e.id_pessoaendereco
             """, ct);
@@ -83,12 +101,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         var have = addresses.Select(a => (a.Text("ID_PESSOA"), a.Text("ID_PESSOAENDERECO"))).ToHashSet();
         addresses.AddRange((await ReadAsync(context, $"""
             SELECT DISTINCT e.id_pessoaendereco, pg.id_pessoa_pagador AS id_pessoa, e.logradouro, e.numero, e.complemento, e.bairro, e.cep,
-                   e.endereco_internacional, ci.nome AS cidade, es.sigla AS estado, pa.sigla AS pais
+                   e.endereco_internacional, {city}
             FROM {s}.cad_clientepagador pg
             JOIN {s}.cad_pessoaendereco e ON e.id_pessoaendereco = pg.id_pessoaend_contato
-            LEFT JOIN {s}.cad_cidade ci ON ci.id_cidade = e.id_cidade
-            LEFT JOIN {s}.cad_estado es ON es.id_estado = e.id_estado
-            LEFT JOIN {s}.cad_pais pa ON pa.id_pais = e.id_pais
+            {cityJoins}
             WHERE e.id_pessoa <> pg.id_pessoa_pagador
             ORDER BY e.id_pessoaendereco
             """, ct)).Where(a => have.Add((a.Text("ID_PESSOA"), a.Text("ID_PESSOAENDERECO")))));
@@ -105,6 +121,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             """, ct);
 
         var persons = await LoadPersonsAsync(context, s, used, addresses, clientRows, ct);
+        // How many legacy cities (CAD_CIDADE rows used by migrated addresses) matched an IBGE Municipality, also in a dry run.
+        var personTotals = context.Report.For("person").Totals;
+        personTotals["cities:matched"] = matchedCities.Count;
+        personTotals["cities:unmatched"] = unmatchedCities.Except(matchedCities).Count();
         var clients = await LoadClientsAsync(context, clientRows, persons, ct);
         await LoadMattersAsync(context, s, clients, persons, ct);
 
@@ -120,6 +140,16 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
         }
         await TotalsAsync(context, ct);
+    }
+
+    /// <summary>Whether a legacy table has a column (installs differ by the LegalDesk 12 updates applied). Names are constants.</summary>
+    private static async Task<bool> HasColumnAsync(PreloadContext context, string table, string column, CancellationToken ct)
+    {
+        var rows = await ReadAsync(context, $"""
+            SELECT COUNT(*) AS n FROM all_tab_columns
+            WHERE owner = UPPER('{context.Source.Schema}') AND table_name = '{table}' AND column_name = '{column}'
+            """, ct);
+        return rows.Count == 1 && rows[0].Number("N") > 0;
     }
 
     private async Task<Dictionary<string, Person>> LoadPersonsAsync(
@@ -167,14 +197,14 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                 issues.Add((LegalDataIssues.InvalidEmail, legacyId, email));
                 email = null;
             }
-            var addresses = Addresses(addressesByPerson.GetValueOrDefault(legacyId) ?? [], mainAddress.GetValueOrDefault(legacyId), issues, legacyId);
+            var addresses = Addresses(report, addressesByPerson.GetValueOrDefault(legacyId) ?? [], mainAddress.GetValueOrDefault(legacyId), issues, legacyId);
             var data = new PersonData(KindOf(row), row.Text("NOME") ?? "", row.Text("NOME_FANTASIA"), row.Text("CNPJCPF"),
                 row.Text("INSCRICAO_ESTADUAL"), row.Text("INSCRICAO_MUNICIPAL"), email, row.Text("TELEFONE"), addresses);
 
             // Every Person is migrated (ADR-0028): what the legacy data gets wrong is repaired as far as the model allows and
             // raised as a Data Issue, with the legacy value, for the Tenant to fix before or after the Cutover.
             data = Repair(data, legacyId, issues);
-            if (PersonValidator.Validate(data).Where(p => !(p.Path == "person.taxId" && p.Code == "required")).FirstOrDefault() is { } problem)
+            if (PersonValidator.Validate(data, needsMunicipality: NoMunicipalityCheck).Where(p => !(p.Path == "person.taxId" && p.Code == "required")).FirstOrDefault() is { } problem)
             {
                 report.Problem(ProblemCode(problem), legacyId, $"{data.Name}; {data.TaxId}"); // unexpected: a repair is missing
                 continue;
@@ -243,7 +273,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
     /// <summary>Repairs what the validator would refuse, raising one Data Issue per repair.</summary>
     private static PersonData Repair(PersonData data, string legacyId, List<(string Code, string LegacyId, string? Value)> issues)
     {
-        foreach (var problem in PersonValidator.Validate(data))
+        foreach (var problem in PersonValidator.Validate(data, needsMunicipality: NoMunicipalityCheck))
         {
             var field = problem.Path[(problem.Path.LastIndexOf('.') + 1)..];
             switch (field, problem.Code)
@@ -305,7 +335,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         var other => other,
     };
 
-    private static List<AddressData> Addresses(List<Row> rows, string? mainLegacyId, List<(string Code, string LegacyId, string? Value)> issues, string personLegacyId)
+    /// <summary>A Brazilian address without a Municipality is raised as <c>unknown-municipality</c> while reading it, not refused.</summary>
+    private static bool NoMunicipalityCheck(AddressData address) => false;
+
+    private List<AddressData> Addresses(EntityReport report, List<Row> rows, string? mainLegacyId, List<(string Code, string LegacyId, string? Value)> issues, string personLegacyId)
     {
         var result = new List<AddressData>();
         foreach (var a in rows)
@@ -323,8 +356,9 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                 issues.Add((LegalDataIssues.UnknownCountry, a.Text("ID_PESSOAENDERECO")!, a.Text("PAIS")));
                 country = "BR";
             }
+            var municipality = country == "BR" ? MatchMunicipality(report, a, issues) : null;
             result.Add(new AddressData(street, a.Text("NUMERO"), a.Text("COMPLEMENTO"), a.Text("BAIRRO"), a.Text("CEP"), a.Text("CIDADE"),
-                a.Text("ESTADO"), country, Main: false, LegacyId: a.Text("ID_PESSOAENDERECO")));
+                a.Text("ESTADO"), country, Main: false, LegacyId: a.Text("ID_PESSOAENDERECO"), MunicipalityCode: municipality));
         }
         if (result.Count == 0)
         {
@@ -344,13 +378,46 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         return result;
     }
 
+    /// <summary>
+    /// The IBGE Municipality of a Brazilian legacy address (ADR-0032). Unmatched, the address keeps its city and state text,
+    /// with Data Issue <c>unknown-municipality</c> holding them. Counted per address and per legacy city (ids and counts only).
+    /// </summary>
+    private string? MatchMunicipality(EntityReport report, Row a, List<(string Code, string LegacyId, string? Value)> issues)
+    {
+        var match = municipalities.Match(new LegacyCity(a.Text("CODIGO_IBGE"), a.Text("CODIGO_CIDADE"), a.Text("CODIGO2_CIDADE"), a.Text("CIDADE"), a.Text("ESTADO")));
+        var cityId = a.Text("ID_CIDADE");
+        switch (match.Kind)
+        {
+            case MunicipalityMatchKind.IbgeCode:
+                report.Count("municipality:by-ibge-code");
+                break;
+            case MunicipalityMatchKind.LegacyCode:
+                report.Count("municipality:by-legacy-code");
+                break;
+            case MunicipalityMatchKind.NameAndUf:
+                report.Count("municipality:by-name");
+                break;
+            default:
+                report.Count("municipality:unmatched");
+                issues.Add((LegalDataIssues.UnknownMunicipality, a.Text("ID_PESSOAENDERECO")!, Join(a.Text("CIDADE"), a.Text("ESTADO"), a.Text("CODIGO_IBGE"))));
+                break;
+        }
+
+        if (cityId is not null)
+        {
+            (match.Code is null ? unmatchedCities : matchedCities).Add(cityId);
+        }
+
+        return match.Code;
+    }
+
     private static string? Join(params string?[] parts) => string.Join(", ", parts.OfType<string>()) is { Length: > 0 } joined ? joined : null;
 
-    /// <summary>ISO alpha-2 from the legacy country code; Brazil when absent.</summary>
-    private static string? Country(string? code) => code?.Trim().ToUpperInvariant() switch
+    /// <summary>ISO alpha-2 from the legacy country code; Brazil when absent; null when it is no ISO 3166-1 country.</summary>
+    private string? Country(string? code) => code?.Trim().ToUpperInvariant() switch
     {
         null or "" or "BR" or "BRA" or "BRASIL" or "1058" => "BR",
-        { Length: 2 } two when two.All(char.IsAsciiLetter) => two,
+        { Length: 2 } two when countries.Contains(two) => two,
         _ => null,
     };
 

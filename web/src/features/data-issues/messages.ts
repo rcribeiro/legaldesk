@@ -54,6 +54,9 @@ export const dataIssueMessages = defineMessages({
     "invalid-email.help": "O e-mail do sistema anterior não é válido e ficou em branco. Informe o correto e salve.",
     "unknown-country": "País não reconhecido",
     "unknown-country.help": "O país de um endereço não foi reconhecido e ficou como Brasil. Confira e salve.",
+    "unknown-municipality": "Município não reconhecido",
+    "unknown-municipality.help":
+      "A cidade de um endereço brasileiro não corresponde a nenhum município do IBGE e ficou como texto. Escolha o município na lista e salve.",
     "address-without-street": "Endereço sem logradouro",
     "address-without-street.help":
       "Um endereço sem logradouro não foi trazido. Cadastre-o de novo, se ainda for usado, e salve.",
@@ -130,6 +133,9 @@ export const dataIssueMessages = defineMessages({
       "The email from the legacy system isn't valid and was left blank. Enter the correct one and save.",
     "unknown-country": "Country not recognized",
     "unknown-country.help": "An address's country wasn't recognized and was set to Brazil. Check it and save.",
+    "unknown-municipality": "Municipality not recognized",
+    "unknown-municipality.help":
+      "A Brazilian address's city matches no IBGE municipality and was kept as text. Pick the municipality from the list and save.",
     "address-without-street": "Address without a street",
     "address-without-street.help":
       "An address without a street wasn't brought over. Add it again if it's still used, and save.",
@@ -205,6 +211,9 @@ export const dataIssueMessages = defineMessages({
       "El correo del sistema anterior no es válido y quedó en blanco. Ingrese el correcto y guarde.",
     "unknown-country": "País no reconocido",
     "unknown-country.help": "El país de una dirección no se reconoció y quedó como Brasil. Revíselo y guarde.",
+    "unknown-municipality": "Municipio no reconocido",
+    "unknown-municipality.help":
+      "La ciudad de una dirección brasileña no corresponde a ningún municipio del IBGE y quedó como texto. Elija el municipio de la lista y guarde.",
     "address-without-street": "Dirección sin calle",
     "address-without-street.help":
       "Una dirección sin calle no se trajo. Regístrela de nuevo si todavía se usa, y guarde.",

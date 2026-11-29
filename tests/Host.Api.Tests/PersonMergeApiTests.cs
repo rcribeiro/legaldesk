@@ -37,7 +37,7 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
                 kind = "Company",
                 name = "Indústria Exemplo Ltda",
                 taxId = Cnpj,
-                addresses = new object[] { new { street = "Rua Principal", main = true }, new { street = "Rua da Cobrança", main = false } },
+                addresses = new object[] { new { street = "Rua Principal", municipalityCode = "3550308", main = true }, new { street = "Rua da Cobrança", municipalityCode = "3550308", main = false } },
             },
         }, ct), ct);
         var keptId = Guid.Parse((string)clientA["person"]!["id"]!);
@@ -113,6 +113,55 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
             payors = new[] { new { personId = mergedId, share = 100m } },
         }, ct);
         Assert.Contains("merged-person", await payTombstone.Content.ReadAsStringAsync(ct));
+    }
+
+    [Fact]
+    public async Task A_merged_address_still_without_a_Municipality_takes_its_Data_Issue_to_the_kept_Person()
+    {
+        var factory = new ApiFactory(database);
+        var ct = TestContext.Current.CancellationToken;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("merge_mun", "Synthetic Firm merge_mun", ct);
+        }
+        var admin = factory.CreateClient().As("ana.admin", "merge_mun", "tenant-admin", "user");
+
+        // A: a Client with a Municipality. B: a migrated duplicate whose address matched none (ADR-0032), with that issue.
+        var clientA = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Indústria Exemplo Ltda", taxId = Cnpj, addresses = new[] { new { street = "Rua Principal", municipalityCode = "3550308", main = true } } },
+        }, ct), ct);
+        var keptId = Guid.Parse((string)clientA["person"]!["id"]!);
+        Guid mergedId;
+        await using (var scope = factory.Services.CreateTenantScope("merge_mun"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var b = Person.Create(new PersonData(PersonKind.Company, "INDUSTRIA EXEMPLO", TaxId: Cnpj,
+                Addresses: [new AddressData("Rua Antiga", City: "Vila Fictícia", State: "MG", Main: true)]), "migration", DateTimeOffset.UtcNow);
+            db.Persons.Add(b);
+            await db.SaveChangesAsync(ct);
+            mergedId = b.Id;
+            await scope.ServiceProvider.GetRequiredService<IDataIssues>().SyncMigrationIssuesAsync("person", [mergedId],
+                [new("person", mergedId, "unknown-municipality", "a-2", "Vila Fictícia, MG")], ct);
+        }
+
+        var merged = await admin.PostAsJsonAsync("/api/persons/merge", new
+        {
+            keepId = keptId,
+            mergeIds = new[] { mergedId },
+            person = new { kind = "Company", name = "Indústria Exemplo Ltda", taxId = Cnpj },
+        }, ct);
+        Assert.Equal(HttpStatusCode.OK, merged.StatusCode);
+
+        // The address moved without a Municipality, so the kept Person now has the open issue, with the legacy value.
+        await using (var scope = factory.Services.CreateTenantScope("merge_mun"))
+        {
+            var issues = scope.ServiceProvider.GetRequiredService<IDataIssues>();
+            var moved = Assert.Single(await issues.ForRecordAsync("person", keptId, ct), i => i.Code == "unknown-municipality");
+            Assert.Equal((DataIssueStatus.Open, "a-2", "Vila Fictícia, MG"), (moved.Status, moved.LegacyId, moved.LegacyValue));
+            Assert.All(await issues.ForRecordAsync("person", mergedId, ct), i => Assert.NotEqual(DataIssueStatus.Open, i.Status));
+            Assert.Equal(1, (await scope.ServiceProvider.GetRequiredService<LegalDbContext>().Persons.AsNoTracking().SingleAsync(p => p.Id == keptId, ct)).OpenDataIssues);
+        }
     }
 
     private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct)

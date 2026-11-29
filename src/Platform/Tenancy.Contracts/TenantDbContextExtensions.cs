@@ -105,6 +105,8 @@ internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, Dat
 {
     public string Module => module;
 
+    public Type ContextType => typeof(TContext);
+
     public async Task MigrateAsync(string schemaName, CancellationToken cancellationToken)
     {
         var type = provider == DatabaseProvider.Oracle ? typeof(TOracle) : typeof(TContext);

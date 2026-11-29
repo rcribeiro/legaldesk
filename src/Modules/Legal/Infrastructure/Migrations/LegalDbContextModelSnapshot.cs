@@ -683,6 +683,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                                 .HasColumnType("boolean")
                                 .HasColumnName("main");
 
+                            b1.Property<string>("MunicipalityCode")
+                                .HasMaxLength(7)
+                                .HasColumnType("character varying(7)")
+                                .HasColumnName("municipality_code");
+
                             b1.Property<string>("Number")
                                 .HasMaxLength(20)
                                 .HasColumnType("character varying(20)")
@@ -711,11 +716,17 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                             b1.HasKey("Id")
                                 .HasName("pk_person_address");
 
+                            b1.HasIndex("MunicipalityCode")
+                                .HasDatabaseName("ix_person_address_municipality_code");
+
                             b1.HasIndex("PersonId", "Id")
                                 .IsUnique()
                                 .HasDatabaseName("ix_person_address_person_id_id");
 
-                            b1.ToTable("person_address", (string)null);
+                            b1.ToTable("person_address", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_PERSON_ADDRESS_MUNICIPALITY_CODE", "municipality_code IS NULL OR country = 'BR'");
+                                });
 
                             b1.WithOwner()
                                 .HasForeignKey("PersonId")

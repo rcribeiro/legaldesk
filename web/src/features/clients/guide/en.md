@@ -9,6 +9,12 @@ Register the people and companies your firm represents and bills. Each client ha
 3. Enter the **legal name** (or the name, for an individual) and the other details.
 4. Enter the **main address** and click **Save**. The client number is assigned automatically.
 
+### The address's municipality
+
+For an address in Brazil, choose the **state** and start typing the **city (municipality)**, then pick it from the list (case and accents don't matter). It's required because Brazilian invoices and taxes identify a place by its IBGE code. **Look up** fills it in from the Receita Federal registry. For an address abroad, choose the **country** and type the city and state, province or region.
+
+An address brought over from the previous system whose city wasn't recognized shows the issue **Municipality not recognized**: pick the municipality from the list and save.
+
 If the CNPJ/CPF is already registered, you'll be told. To add a **branch** of the same company, use the existing person.
 
 ## Find a client
