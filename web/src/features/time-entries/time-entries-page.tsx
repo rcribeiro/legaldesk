@@ -340,6 +340,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             showProfessional={seesAll && !professionalId}
             onEdit={(entry) => {
               setBanner(null);
+              // One form at a time, at once: the search-params update renders in a transition, so without this the quick
+              // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
+              setAddOpen(false);
               go({ entry: entry.id });
               window.scrollTo({ top: 0 });
             }}

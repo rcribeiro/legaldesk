@@ -112,8 +112,12 @@ test("a Tenant Admin records time from a matter, sees it in the week, edits and 
   // Edit: 2:00.
   await row.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Editar" }).click();
-  await page.getByRole("textbox", { name: "Tempo" }).fill("2:00");
-  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  // Type into the edit form once it shows the entry (never into another form that is still on screen).
+  const editForm = page.getByRole("form", { name: "Editar lançamento de horas" });
+  await expect(editForm.getByRole("textbox", { name: "Tempo" })).toHaveValue("1:30");
+  await expect(page.getByRole("textbox", { name: "Tempo" })).toHaveCount(1);
+  await editForm.getByRole("textbox", { name: "Tempo" }).fill("2:00");
+  await editForm.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Lançamento de horas atualizado.")).toBeVisible();
   await expect.poll(async () => minutesOf(await weekTotal.innerText())).toBe(before + 120);
 
