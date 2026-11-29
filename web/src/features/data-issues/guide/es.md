@@ -4,20 +4,20 @@ Cuando el estudio migra del sistema anterior, **se traen todos los registros**, 
 
 ## Dónde verlos
 
-- **Administración › Pendientes de registro** (administradores del estudio): la lista completa, con la cantidad por tipo. Haga clic en un tipo para filtrar; use las pestañas para ver los pendientes abiertos, resueltos o aceptados.
+- **Administración › Pendientes de registro** (administradores del estudio): la lista completa, con la cantidad por tipo. Haz clic en un tipo para filtrar; usa las pestañas para ver los pendientes abiertos, resueltos o aceptados.
 - **En el propio registro**: el cliente o el caso muestra un aviso arriba, con lo que está mal y qué hacer.
 - **En las listas de clientes y casos**: el filtro **Con pendientes** (en **Más filtros**) muestra solo los registros con pendientes abiertos.
 - **En Inicio**: los administradores ven cuántos pendientes están abiertos.
 
 ## Resolver
 
-1. Haga clic en **Abrir registro** (o abra el cliente o el caso desde su lista).
-2. Corrija el dato que indica el aviso y haga clic en **Guardar**. El pendiente se resuelve solo.
+1. Haz clic en **Abrir registro** (o abre el cliente o el caso desde su lista).
+2. Corrige el dato que indica el aviso y haz clic en **Guardar**. El pendiente se resuelve solo.
 
 Casos especiales:
 
-- **Posible duplicado**: si las dos personas son la misma, unifique los registros; si no, corrija el CPF/CNPJ de una de ellas.
-- **Fecha de cierre estimada**: reabra el cliente y ciérrelo de nuevo con la fecha correcta.
+- **Posible duplicado**: si las dos personas son la misma, unifica los registros; si no, corrige el CPF/CNPJ de una de ellas.
+- **Fecha de cierre estimada**: reabre el cliente y ciérralo de nuevo con la fecha correcta.
 
 ## Aceptar como está
 

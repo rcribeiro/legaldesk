@@ -79,7 +79,7 @@ export const mergeMessages = defineMessages({
   es: {
     title: "Unificar registros",
     intro:
-      "Estos registros tienen el mismo CPF/CNPJ. Elija cuál conservar y, campo por campo, qué valor queda. Sus clientes, los casos en que son pagadores y todas las direcciones pasan al registro conservado.",
+      "Estos registros tienen el mismo CPF/CNPJ. Elige cuál conservar y, campo por campo, qué valor queda. Sus clientes, los casos en que son pagadores y todas las direcciones pasan al registro conservado.",
     notUndoable: "La unificación no se puede deshacer. El historial guarda lo que vino de cada registro.",
     loading: "Cargando…",
     none: "No hay otros registros con este CPF/CNPJ.",
@@ -99,7 +99,7 @@ export const mergeMessages = defineMessages({
     confirm: "Entiendo que la unificación no se puede deshacer.",
     merge: "Unificar",
     merged: "Registros unificados.",
-    needTwo: "Incluya al menos dos registros.",
+    needTwo: "Incluye al menos dos registros.",
     failed: "No se pudieron unificar: {message}",
     kind: "Tipo de persona",
     name: "Nombre / razón social",

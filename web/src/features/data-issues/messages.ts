@@ -267,9 +267,9 @@ export const dataIssueMessages = defineMessages({
     mergeRecords: "Unificar registros",
     title: "Pendientes de registro",
     intro:
-      "Registros traídos del sistema anterior con datos para revisar. Corrija el registro — el pendiente se resuelve al guardar — o acéptelo como está, con un motivo.",
+      "Registros traídos del sistema anterior con datos para revisar. Corrige el registro — el pendiente se resuelve al guardar — o acéptalo como está, con un motivo.",
     export: "Exportar",
-    exportFailed: "No se pudo exportar ahora. Intente de nuevo en un momento.",
+    exportFailed: "No se pudo exportar ahora. Intenta de nuevo en un momento.",
     byType: "Por tipo",
     entity: "Tipo de registro",
     code: "Pendiente",
@@ -302,79 +302,79 @@ export const dataIssueMessages = defineMessages({
     matter: "Caso",
     "invalid-tax-id": "CPF/CNPJ inválido",
     "invalid-tax-id.help":
-      "El CPF/CNPJ del sistema anterior no es válido y quedó en blanco. Ingrese el correcto y guarde.",
+      "El CPF/CNPJ del sistema anterior no es válido y quedó en blanco. Ingresa el correcto y guarda.",
     "missing-tax-id": "Sin CPF/CNPJ",
-    "missing-tax-id.help": "El sistema anterior no tenía CPF/CNPJ para esta persona. Ingréselo y guarde.",
+    "missing-tax-id.help": "El sistema anterior no tenía CPF/CNPJ para esta persona. Ingrésalo y guarda.",
     "missing-name": "Sin nombre",
-    "missing-name.help": "El nombre quedó como “(sem nome)”. Ingrese el nombre y guarde.",
+    "missing-name.help": "El nombre quedó como “(sem nome)”. Ingresa el nombre y guarda.",
     truncated: "Texto recortado",
-    "truncated.help": "Un texto era más largo de lo permitido y se recortó. Revise el valor original y guarde.",
+    "truncated.help": "Un texto era más largo de lo permitido y se recortó. Revisa el valor original y guarda.",
     "invalid-email": "Correo electrónico inválido",
     "invalid-email.help":
-      "El correo del sistema anterior no es válido y quedó en blanco. Ingrese el correcto y guarde.",
+      "El correo del sistema anterior no es válido y quedó en blanco. Ingresa el correcto y guarda.",
     "unknown-country": "País no reconocido",
-    "unknown-country.help": "El país de una dirección no se reconoció y quedó como Brasil. Revíselo y guarde.",
+    "unknown-country.help": "El país de una dirección no se reconoció y quedó como Brasil. Revísalo y guarda.",
     "unknown-municipality": "Municipio no reconocido",
     "unknown-municipality.help":
-      "La ciudad de una dirección brasileña no corresponde a ningún municipio del IBGE y quedó como texto. Elija el municipio de la lista y guarde.",
+      "La ciudad de una dirección brasileña no corresponde a ningún municipio del IBGE y quedó como texto. Elige el municipio de la lista y guarda.",
     "address-without-street": "Dirección sin calle",
     "address-without-street.help":
-      "Una dirección sin calle no se trajo. Regístrela de nuevo si todavía se usa, y guarde.",
+      "Una dirección sin calle no se trajo. Regístrala de nuevo si todavía se usa, y guarda.",
     "main-address-not-found": "Dirección principal no encontrada",
     "main-address-not-found.help":
-      "No se encontró la dirección principal indicada en el sistema anterior; la primera dirección quedó como principal. Revísela y guarde.",
+      "No se encontró la dirección principal indicada en el sistema anterior; la primera dirección quedó como principal. Revísala y guarda.",
     "possible-duplicate": "Posible duplicado",
     "possible-duplicate.help":
-      "Otra persona tiene el mismo CPF/CNPJ. Si es la misma, unifique los registros; si no, corrija el CPF/CNPJ y guarde.",
+      "Otra persona tiene el mismo CPF/CNPJ. Si es la misma, unifica los registros; si no, corrige el CPF/CNPJ y guarda.",
     "close-date-inferred": "Fecha de cierre estimada",
     "close-date-inferred.help":
-      "El sistema anterior no tenía fecha de cierre; se estimó (por el último caso cerrado o la última modificación, nunca antes de la apertura). Para corregirla, reabra y cierre con la fecha correcta.",
+      "El sistema anterior no tenía fecha de cierre; se estimó (por el último caso cerrado o la última modificación, nunca antes de la apertura). Para corregirla, reabre y cierra con la fecha correcta.",
     "open-date-inferred": "Fecha de apertura estimada",
     "open-date-inferred.help":
-      "El sistema anterior no tenía fecha de apertura; se estimó. Ingrese la fecha correcta y guarde.",
+      "El sistema anterior no tenía fecha de apertura; se estimó. Ingresa la fecha correcta y guarda.",
     "duplicate-title": "Título repetido",
     "duplicate-title.help":
-      "Otro caso del cliente tenía el mismo título; se agregó el número del caso. Ajuste el título y guarde.",
+      "Otro caso del cliente tenía el mismo título; se agregó el número del caso. Ajusta el título y guarda.",
     "invalid-parent": "Caso principal no vinculado",
-    "invalid-parent.help": "No se pudo vincular el caso principal del sistema anterior. Elíjalo, si existe, y guarde.",
+    "invalid-parent.help": "No se pudo vincular el caso principal del sistema anterior. Elígelo, si existe, y guarda.",
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
     "payor-fallback-to-client.help":
-      "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revíselo y guarde.",
+      "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revísalo y guarda.",
     professional: "Profesional",
     timeEntry: "Registro de horas",
     "shared-person": "Persona con más de un profesional",
     "shared-person.help":
-      "Otro profesional es la misma persona. Inactive el registro que ya no se usa, o acepte el pendiente si ambos deben seguir.",
+      "Otro profesional es la misma persona. Inactiva el registro que ya no se usa, o acepta el pendiente si ambos deben seguir.",
     "person-not-individual": "La persona no es física",
     "person-not-individual.help":
-      "El profesional está vinculado a una persona jurídica o extranjera. Corrija el tipo de persona y guarde el profesional.",
+      "El profesional está vinculado a una persona jurídica o extranjera. Corrige el tipo de persona y guarda el profesional.",
     "history-gap": "Meses sin historial",
     "history-gap.help":
-      "El historial mensual del sistema anterior no tenía esos meses; se extendió el período anterior. Revise el historial y guarde.",
+      "El historial mensual del sistema anterior no tenía esos meses; se extendió el período anterior. Revisa el historial y guarda.",
     "history-overlap": "Historial superpuesto",
     "history-overlap.help":
-      "Dos registros del historial del sistema anterior cubrían los mismos meses; se mantuvo el que empieza después. Revise y guarde.",
+      "Dos registros del historial del sistema anterior cubrían los mismos meses; se mantuvo el que empieza después. Revisa y guarda.",
     "history-current-mismatch": "Historial distinto del registro",
     "history-current-mismatch.help":
-      "El registro actual del sistema anterior difería del último mes del historial; los valores actuales inician un nuevo período. Revise y guarde.",
+      "El registro actual del sistema anterior difería del último mes del historial; los valores actuales inician un nuevo período. Revisa y guarda.",
     "history-category-missing": "Historial sin categoría",
     "history-category-missing.help":
-      "Un mes del historial del sistema anterior no tenía categoría; se usó la categoría actual. Revise y guarde.",
+      "Un mes del historial del sistema anterior no tenía categoría; se usó la categoría actual. Revisa y guarda.",
     "history-invalid-month": "Mes del historial ilegible",
     "history-invalid-month.help":
-      "Un registro del historial tenía un mes no válido y no se trajo (sigue en el archivo del sistema anterior). Revise y guarde.",
+      "Un registro del historial tenía un mes no válido y no se trajo (sigue en el archivo del sistema anterior). Revisa y guarda.",
     "invalid-daily-hours": "Horas diarias fuera de rango",
     "invalid-daily-hours.help":
-      "Las horas diarias estaban fuera de 0 a 24 y se ajustaron al límite. Ingrese el valor correcto y guarde.",
+      "Las horas diarias estaban fuera de 0 a 24 y se ajustaron al límite. Ingresa el valor correcto y guarda.",
     "end-date-before-start-date": "Egreso anterior al ingreso",
     "end-date-before-start-date.help":
-      "La fecha de egreso era anterior a la de ingreso; se usó la de ingreso. Para corregirla, reactive e inactive con la fecha correcta.",
+      "La fecha de egreso era anterior a la de ingreso; se usó la de ingreso. Para corregirla, reactiva e inactiva con la fecha correcta.",
     "end-date-in-future": "Fecha de egreso futura",
     "end-date-in-future.help":
-      "El sistema anterior tenía una fecha de egreso futura; como allí, el profesional quedó inactivo. Para corregirlo, reactívelo e inactívelo con la fecha correcta cuando egrese.",
+      "El sistema anterior tenía una fecha de egreso futura; como allí, el profesional quedó inactivo. Para corregirlo, reactívalo e inactívalo con la fecha correcta cuando egrese.",
     "virtual-professional": "Profesional virtual",
     "virtual-professional.help":
-      "Registro técnico que el sistema anterior usaba para la distribución gerencial. Inactívelo si no es una persona que registra horas.",
+      "Registro técnico que el sistema anterior usaba para la distribución gerencial. Inactívalo si no es una persona que registra horas.",
     "fractional-minutes": "Fracción de minuto",
     "fractional-minutes.help":
       "El tiempo trabajado tenía una fracción de minuto y se redondeó hacia arriba. Revisa y guarda el registro.",
@@ -392,7 +392,7 @@ export const dataIssueMessages = defineMessages({
       "El estado de facturación del sistema anterior es desconocido; el registro quedó bloqueado como facturado. Acepta el pendiente si es correcto.",
     "payor-address": "Dirección de cobro no encontrada",
     "payor-address.help":
-      "No se encontró la dirección de cobro del pagador; se usó su dirección principal. Revísela y guarde.",
+      "No se encontró la dirección de cobro del pagador; se usó su dirección principal. Revísala y guarda.",
   },
 });
 

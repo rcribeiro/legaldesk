@@ -17,7 +17,7 @@
       "body": {
         "pt-BR": "Busque por nome, código ou CNPJ/CPF e filtre pela situação.",
         "en": "Search by name, client number or CNPJ/CPF, and filter by status.",
-        "es": "Busque por nombre, código o CNPJ/CPF y filtre por estado."
+        "es": "Busca por nombre, código o CNPJ/CPF y filtra por estado."
       }
     },
     {
@@ -26,7 +26,7 @@
       "body": {
         "pt-BR": "Cadastre um cliente. O código é gerado automaticamente.",
         "en": "Add a client. The client number is assigned automatically.",
-        "es": "Registre un cliente. El código se asigna automáticamente."
+        "es": "Registra un cliente. El código se asigna automáticamente."
       }
     }
   ]
