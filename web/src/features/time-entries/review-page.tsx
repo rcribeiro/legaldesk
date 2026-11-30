@@ -346,7 +346,7 @@ export function ReviewPage() {
                       <span className="block truncate" title={x.narrative ?? ""}>
                         {x.narrative ?? ""}
                       </span>
-                      {x.approval.rejectedAt && <RejectionDetails approval={x.approval} compact />}
+                      <RejectionDetails approval={x.approval} compact />
                     </Td>
                     <Td>
                       <ApprovalBadge approval={x.approval} />

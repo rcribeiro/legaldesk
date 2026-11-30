@@ -115,6 +115,11 @@ internal sealed partial class TimeApprovalService(
         }
 
         var result = await ActOnAsync([new ApprovalItem(id, input.Version.Value)], input, actor, ct);
+        if (result.Stale)
+        {
+            return Outcome<TimeEntryView>.Conflict();
+        }
+
         if (result.Problems.Count > 0)
         {
             return Outcome<TimeEntryView>.Invalid(result.Problems);
@@ -123,7 +128,7 @@ internal sealed partial class TimeApprovalService(
         var one = result.Value!.Results[0];
         return one switch
         {
-            { Ok: true } => Outcome<TimeEntryView>.Ok((await entries.GetAsync(id, actor, ct))!),
+            { Ok: true } => Outcome<TimeEntryView>.Ok((await entries.GetAsync(id, actor, CancellationToken.None))!),
             { Code: "not-found" } => Outcome<TimeEntryView>.Missing(),
             { Code: "stale" } => Outcome<TimeEntryView>.Conflict(),
             { Forbidden: true } => new(default, [new("id", one.Code!, one.Message!)], Forbidden: true),
@@ -215,21 +220,28 @@ internal sealed partial class TimeApprovalService(
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
             }
-            catch (DbUpdateConcurrencyException) when (attempt < 2)
+            catch (DbUpdateConcurrencyException)
             {
-                // One of them changed between reading and saving (milliseconds): read again; it then answers stale.
+                // One of them changed between reading and saving (milliseconds): read again; it then answers stale. Still
+                // changing after three tries: the request as a whole is stale (409), nothing saved.
                 db.ChangeTracker.Clear();
-                continue;
+                if (attempt < 2)
+                {
+                    continue;
+                }
+
+                return Outcome<BulkApprovalResult>.Conflict();
             }
 
+            // Committed: what follows never turns the saved actions into an error, even if the request is cancelled now.
             db.ChangeTracker.Clear();
             var versions = done.Count == 0
                 ? new Dictionary<Guid, int>()
-                : await db.TimeEntries.AsNoTracking().WhereIn(e => e.Id, done.Select(e => e.Id).ToList()).ToDictionaryAsync(e => e.Id, e => e.Version, ct);
+                : await db.TimeEntries.AsNoTracking().WhereIn(e => e.Id, done.Select(e => e.Id).ToList()).ToDictionaryAsync(e => e.Id, e => e.Version, CancellationToken.None);
             results = results.Select(r => r.Ok ? r with { Version = versions.GetValueOrDefault(r.Id) } : r).ToList();
             if (action == ApprovalAction.Reject && done.Count > 0)
             {
-                await NotifyRejectedAsync(done, ct);
+                await NotifyRejectedAsync(done, CancellationToken.None);
             }
 
             return Outcome<BulkApprovalResult>.Ok(new BulkApprovalResult(results, done.Count));

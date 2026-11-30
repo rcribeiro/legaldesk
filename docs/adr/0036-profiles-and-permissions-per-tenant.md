@@ -53,4 +53,5 @@ The product owner decided that:
 - Every new endpoint that changes data declares the Permission it needs; review checks it. `LegalDeskRoles.TenantAdmin` appears only in the bootstrap.
 - Users without a Profile keep working through the default Profile. A Tenant that removes the default makes such Users unable to change anything until a Profile is assigned.
 - Work Groups (LegalDesk 12 `CAD_GRUPOTS`) will narrow `time-entries.record-for-others` and `time-entries.view-all` from "anyone" to a team (docs/specs/time-entries.md, question 1); the Permissions stay.
+- `time-entries.approve-any` (ADR-0042 §5) also shows everyone's time, like `time-entries.view-all` (ADR-0042, amendment "Time Approval as built").
 - Layout Conditions still see Keycloak roles (`user.roles`); exposing the Active Profile to Conditions (Layouts per profile, glossary) is a later change to the expression conformance cases.

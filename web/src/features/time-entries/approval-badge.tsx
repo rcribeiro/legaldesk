@@ -50,7 +50,8 @@ export function ApprovalBadge({ approval }: { approval: TimeEntryApproval }) {
  */
 export function RejectionDetails({ approval, compact = false }: { approval: TimeEntryApproval; compact?: boolean }) {
   const { m, format, date } = useI18n(approvalMessages);
-  if (!approval.rejectedAt) return null;
+  // A migrated rejection may have no date; a resubmitted entry keeps its reasons until the reviewer acts again.
+  if (approval.status !== "Rejected" && !approval.resubmittedAt) return null;
   const until = approval.graceUntil ? wallClock(approval.graceUntil, date, m.endOfDay) : null;
   return (
     <span className={compact ? "mt-1 block text-xs text-muted-foreground" : "flex flex-col gap-1 text-sm"}>

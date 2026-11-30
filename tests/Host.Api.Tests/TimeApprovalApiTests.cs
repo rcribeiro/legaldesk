@@ -66,6 +66,7 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         var first = await CreateAsync(bruno, team.Bruno, "2026-11-10");
         var second = await CreateAsync(bruno, team.Bruno, "2026-11-10");
         var third = await CreateAsync(bruno, team.Bruno, "2026-11-12");
+        var fourth = await CreateAsync(bruno, team.Bruno, "2026-11-13");
         var carlas = await CreateAsync(carla, team.Carla, "2026-11-10");
         var davis = await CreateAsync(davi, team.Davi, "2026-11-11");
         Assert.Equal("Pending", (string)first["approval"]!["status"]!);
@@ -106,6 +107,16 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         // 15. Approval isn't Cut-off checked.
         third = await WorkGroupTeam.JsonAsync(await ActAsync(carla, third, "Approve"), ct);
 
+        // A reviewer who approves anyone's and records for others (no closed-period exemption) rejects Bruno's 13/11 entry.
+        var reviewerProfile = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles", new
+        {
+            name = "Revisor de teste",
+            permissions = new[] { "time-entries.record", "time-entries.record-for-others", "time-entries.approve-any" },
+        }, ct), ct, HttpStatusCode.Created);
+        await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/access/users/rita.revisora/profiles", new { profileIds = new[] { (string)reviewerProfile["id"]! } }, ct), ct);
+        var rita = factory.CreateClient().As("rita.revisora", tenant, "user");
+        fourth = await WorkGroupTeam.JsonAsync(await ActAsync(rita, fourth, "Reject", new[] { (string)reason["id"]! }), ct);
+
         // 11. Carla rejects two of Bruno's November entries at once; Bruno is told, by the bell (and e-mail).
         var bulk = await WorkGroupTeam.JsonAsync(await carla.PostAsJsonAsync("/api/time-entries/approval", new
         {
@@ -116,7 +127,7 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         }, ct), ct);
         Assert.Equal(2, (int)bulk["done"]!);
         var bell = await WorkGroupTeam.JsonAsync(await bruno.GetAsync("/api/notifications", ct), ct);
-        var notice = bell["items"]!.AsArray().Single(n => (string)n!["kind"]! == "time-entries.rejected")!;
+        var notice = bell["items"]!.AsArray().Single(n => (string)n!["kind"]! == "time-entries.rejected" && (string)n!["values"]!["count"]! == "2")!; // Rita's rejection is the other
         Assert.Equal(("2", "2026-12-07"), ((string)notice["values"]!["count"]!, (string)notice["values"]!["fixBy"]!));
         var rejected = await WorkGroupTeam.JsonAsync(await bruno.GetAsync($"/api/time-entries/{(string)first["id"]!}", ct), ct);
         Assert.Equal(("Rejected", "Descrição insuficiente", "Detalhe a pesquisa"),
@@ -133,6 +144,19 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         // The window opens only the entry's own day.
         var second1 = await WorkGroupTeam.JsonAsync(await bruno.GetAsync($"/api/time-entries/{(string)second["id"]!}", ct), ct);
         await WorkGroupTeam.AssertProblemAsync(bruno.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Bruno, "2026-11-11", 60, (int)second1["version"]!), ct), "period-closed", ct);
+        // Nor out of the closed period: to an open day, or to another Professional (by a secretary who records for others).
+        await WorkGroupTeam.AssertProblemAsync(bruno.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Bruno, "2026-12-07", 60, (int)second1["version"]!), ct), "period-closed", ct);
+        var profiles0 = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var secretary = (string)profiles0.Single(p => (string?)p!["builtInKey"] == "secretary")!["id"]!;
+        await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/access/users/sara.secretaria/profiles", new { profileIds = new[] { secretary } }, ct), ct);
+        var sara = factory.CreateClient().As("sara.secretaria", tenant, "user");
+        await WorkGroupTeam.AssertProblemAsync(sara.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Carla, "2026-11-10", 60, (int)second1["version"]!), ct), "period-closed", ct);
+
+        // The Grace Window is not the reviewer's who rejected it (ADR-0042 amendment); the secretary, recording for Bruno, may.
+        await WorkGroupTeam.AssertProblemAsync(rita.PutAsJsonAsync($"/api/time-entries/{(string)fourth["id"]!}", Entry(team.Bruno, "2026-11-13", 30, (int)fourth["version"]!), ct), "grace-not-for-reviewer", ct);
+        await WorkGroupTeam.AssertProblemAsync(rita.DeleteAsync($"/api/time-entries/{(string)fourth["id"]!}?version={(int)fourth["version"]!}", ct), "grace-not-for-reviewer", ct);
+        fourth = await WorkGroupTeam.JsonAsync(await sara.PutAsJsonAsync($"/api/time-entries/{(string)fourth["id"]!}", Entry(team.Bruno, "2026-11-13", 30, (int)fourth["version"]!), ct), ct);
+        Assert.Equal(("Pending", 30), ((string)fourth["approval"]!["status"]!, (int)fourth["minutes"]!));
 
         // After it (Tuesday 08/12) the Cut-off applies again.
         clock.Now = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.FromHours(-3));
@@ -184,7 +208,7 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
 
         // The review list: Carla's Members' entries of the period, by status with counts, newest first, by keyset.
         var review = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries/review?status=Approved&from=2026-11-01&to=2026-11-30&pageSize=1", ct), ct);
-        Assert.Equal((0, 1, 2), ((int)review["counts"]!["pending"]!, (int)review["counts"]!["rejected"]!, (int)review["counts"]!["approved"]!));
+        Assert.Equal((1, 1, 2), ((int)review["counts"]!["pending"]!, (int)review["counts"]!["rejected"]!, (int)review["counts"]!["approved"]!));
         Assert.Equal("2026-11-12", (string)review["items"]![0]!["workedOn"]!);
         var next = await WorkGroupTeam.JsonAsync(await carla.GetAsync($"/api/time-entries/review?status=Approved&from=2026-11-01&to=2026-11-30&pageSize=1&after={(string)review["next"]!}", ct), ct);
         Assert.Equal((string)fixedEntry["id"]!, (string)next["items"]![0]!["id"]!);
@@ -204,7 +228,17 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
             Assert.DoesNotContain("work_group", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("worked_on", sql, StringComparison.OrdinalIgnoreCase);
             Assert.Null(await LegalDesk.Modules.TimeExpense.Application.TimeEntryScope.ApprovableAsync(db, directory, "bruno.lawyer", ct));
+
+            // A migrated rejection without a date still shows its reasons (and no Grace Window).
+            var earlyId = Guid.Parse((string)early["id"]!);
+            await db.TimeEntries.Where(e => e.Id == earlyId).ExecuteUpdateAsync(u => u.SetProperty(e => e.ApprovalStatus, ApprovalStatus.Rejected), ct);
+            db.TimeEntryRejectionReasons.Add(TimeEntryRejectionReason.Of(earlyId, Guid.Parse((string)reason["id"]!)));
+            await db.SaveChangesAsync(ct);
         }
+
+        var migrated = await WorkGroupTeam.JsonAsync(await bruno.GetAsync($"/api/time-entries/{(string)early["id"]!}", ct), ct);
+        Assert.Equal(["Descrição insuficiente"], migrated["approval"]!["reasons"]!.AsArray().Select(r => (string)r!["name"]!));
+        Assert.Null(migrated["approval"]!["graceUntil"]);
     }
 
     /// <summary>A clock the test moves.</summary>

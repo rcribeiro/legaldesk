@@ -73,7 +73,8 @@ export const profileMessages = defineMessages({
     "permission.time-entries.change-billed-as": "Alterar o profissional revisado (nunca nas próprias horas)",
     "permission.time-entries.unlock-periods": "Desbloquear períodos fechados do timesheet",
     "permission.time-entries.manage-reclassification": "Abrir janelas de reclassificação de horas",
-    "permission.time-entries.approve-any": "Aprovar e recusar as horas de qualquer profissional, inclusive as próprias",
+    "permission.time-entries.approve-any":
+      "Aprovar e recusar as horas de qualquer profissional, inclusive as próprias (e ver as horas de todos)",
     "permission.time-entries.set-billable": "Definir se as horas são cobráveis",
     "permission.time-entries.closed-matter": "Pode lançar em caso encerrado",
     "permission.time-entries.closed-period": "Pode lançar em período fechado",
@@ -197,7 +198,8 @@ export const profileMessages = defineMessages({
     "permission.time-entries.change-billed-as": "Change the billed-as timekeeper (never on their own time)",
     "permission.time-entries.unlock-periods": "Unlock closed timesheet periods",
     "permission.time-entries.manage-reclassification": "Open time reclassification windows",
-    "permission.time-entries.approve-any": "Approve and reject anyone's time, including your own",
+    "permission.time-entries.approve-any":
+      "Approve and reject anyone's time, including your own (and see everyone's time)",
     "permission.time-entries.set-billable": "Mark time as billable or non-billable",
     "permission.time-entries.closed-matter": "May record time in a closed matter",
     "permission.time-entries.closed-period": "May record time in a closed period",
@@ -318,7 +320,8 @@ export const profileMessages = defineMessages({
     "permission.time-entries.change-billed-as": "Cambiar el profesional facturado (nunca en sus propias horas)",
     "permission.time-entries.unlock-periods": "Desbloquear períodos cerrados de la hoja de tiempo",
     "permission.time-entries.manage-reclassification": "Abrir ventanas de reclasificación de horas",
-    "permission.time-entries.approve-any": "Aprobar y rechazar las horas de cualquier profesional, incluidas las tuyas",
+    "permission.time-entries.approve-any":
+      "Aprobar y rechazar las horas de cualquier profesional, incluidas las tuyas (y ver las horas de todos)",
     "permission.time-entries.set-billable": "Definir si las horas son facturables",
     "permission.time-entries.closed-matter": "Puede registrar en un asunto cerrado",
     "permission.time-entries.closed-period": "Puede registrar en un período cerrado",

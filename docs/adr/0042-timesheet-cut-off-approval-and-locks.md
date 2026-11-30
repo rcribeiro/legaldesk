@@ -47,3 +47,11 @@ Firms close their timesheets so that hours are final for billing, payroll and ma
 *Decided by the coordinator on the review of ADR-0043's second slice; to be confirmed by the product owner.*
 
 Without `time-entries.unlock-periods`, a User may create a Cut-off Unlock for a Professional only when all of these hold on the unlock's first and last day: their Active Profile holds `time-entries.record`; they lead that Professional as a **Member** (never a fellow Leader) in an active Work Group with the time-entries purpose whose rights over members include **change**; and that Professional leads no such group the User is in (no mutual unlocking between two people who review each other). Such a User lists and ends only the unlocks of the Members they lead. Every unlock keeps who created it, when and why, as in §4.
+
+## Amendment (2026-11-30): Time Approval as built
+
+*Decided by the coordinator on the review of the Time Approval slice; to be confirmed by the product owner.*
+
+- **The Grace Window keeps the entry where it is.** It lets a Rejected entry change on its own closed day only while it keeps its Professional and its day (minutes, Matter, Activity Type, Narrative and the rest may change), or be deleted; moving it to another day or Professional is checked against the Cut-off as any change (`period-closed`), so it never takes an entry out of a closed period.
+- **The Grace Window is not the reviewer's.** The User who rejected an entry can't use its Grace Window to change or delete it on a closed day (`grace-not-for-reviewer`); the worker, or whoever may record for them, can. This closes a reject-then-edit way around the Cut-off.
+- **`time-entries.approve-any` also shows everyone's time**, as `time-entries.view-all` does (ADR-0036): who may approve anyone's time must be able to open it. Leaders approve through Work Groups only while their Active Profile holds `time-entries.record`, as for every right through a group.

@@ -462,7 +462,18 @@ internal sealed partial class TimeEntryService(
 
         if (await CutoffAsync(actor, ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, found) && closed is not null)
         {
-            var pass = found ?? cutoff.GracePass(entry);
+            var pass = found;
+            if (pass is null && cutoff.InGrace(entry))
+            {
+                // The Grace Window is the worker's (or whoever records for them), never the reviewer's who rejected it.
+                if (IsRejecter(entry, actor))
+                {
+                    return Outcome<TimeEntryView>.Invalid([GraceNotForReviewer()]);
+                }
+
+                pass = CutoffCheck.GracePass;
+            }
+
             if (pass is null)
             {
                 return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendar, stored: true)]);
@@ -583,12 +594,26 @@ internal sealed partial class TimeEntryService(
                 var window = ReclassifiesOnly(existing, input)
                     ? cutoff.Windows.FirstOrDefault(w => w.Covers(actor.Login, existing.ProfessionalId, existing.WorkedOn, existing.MatterId, clientId, cutoff.Now))
                     : null;
-                // A Rejected entry's Grace Window opens its own day (ADR-0042 §4), for any change.
-                var pass = storedPass ?? cutoff.GracePass(existing)
-                    ?? (window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason));
+                // A Rejected entry's Grace Window opens its own day (ADR-0042 §4): any change that keeps its Professional and day,
+                // so it never moves the entry out of the closed period; never for the reviewer who rejected it.
+                FieldProblem? graceRefusal = null;
+                var pass = storedPass;
+                if (pass is null && cutoff.InGrace(existing))
+                {
+                    if (IsRejecter(existing, actor))
+                    {
+                        graceRefusal = GraceNotForReviewer();
+                    }
+                    else if (input.ProfessionalId == existing.ProfessionalId && input.WorkedOn == existing.WorkedOn)
+                    {
+                        pass = CutoffCheck.GracePass;
+                    }
+                }
+
+                pass ??= window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason);
                 if (pass is null)
                 {
-                    problems.Add(ClosedProblem(stored, cutoff.Calendar, stored: true));
+                    problems.Add(graceRefusal ?? ClosedProblem(stored, cutoff.Calendar, stored: true));
                 }
                 else
                 {
@@ -866,6 +891,14 @@ internal sealed partial class TimeEntryService(
             unlocks, windows.Any(w => w.AppliesTo(login)));
     }
 
+    /// <summary>Whether the actor is the reviewer who rejected the entry (ADR-0042 §5 amendment: the Grace Window isn't theirs).</summary>
+    private static bool IsRejecter(TimeEntry entry, Actor actor) =>
+        entry.RejectedBy is { } by && string.Equals(by, actor.Login, StringComparison.OrdinalIgnoreCase);
+
+    private static FieldProblem GraceNotForReviewer() =>
+        new("workedOn", "grace-not-for-reviewer",
+            "This entry's day is closed. The time to fix a rejected entry is its timekeeper's, not the reviewer's who rejected it.");
+
     private const string EntryApproved = "entry-approved";
     private const string EntryApprovedMessage = "This time entry is approved and can't be changed or deleted. Ask its reviewer to undo the approval.";
     private const string BilledAsNotPermitted = "billed-as-not-permitted";
@@ -927,7 +960,7 @@ internal sealed partial class TimeEntryService(
         }
 
         // The reasons of rejected (or resubmitted) entries only; the Grace Window from the cached calendar.
-        var withReasons = entries.Where(e => e.RejectedAt is not null).Select(e => e.Id).ToList();
+        var withReasons = entries.Where(e => e.ApprovalStatus == ApprovalStatus.Rejected || e.ResubmittedAt is not null).Select(e => e.Id).ToList();
         var reasons = withReasons.Count == 0
             ? []
             : await db.TimeEntryRejectionReasons.AsNoTracking().WhereIn(r => r.TimeEntryId, withReasons)
@@ -1023,11 +1056,12 @@ internal sealed record CutoffCheck(
     IReadOnlyList<CutoffRule> Rules, BusinessCalendar Calendar, DateTimeOffset Now, IReadOnlyList<CutoffUnlock> Unlocks,
     IReadOnlyList<ReclassificationWindow> Windows, bool Exempt, int GraceDays)
 {
-    /// <summary>The Grace Window of a Rejected entry while it lasts (ADR-0042 §4): a way through its own closed day.</summary>
-    public CutoffPass? GracePass(TimeEntry entry) =>
-        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at && Now < GraceWindow.Ends(at, GraceDays, Calendar)
-            ? new CutoffPass(CutoffBypass.GraceWindow, null, null, null)
-            : null;
+    /// <summary>The way through a closed day a Rejected entry's Grace Window gives (ADR-0042 §4), audited like the others.</summary>
+    public static readonly CutoffPass GracePass = new(CutoffBypass.GraceWindow, null, null, null);
+
+    /// <summary>Whether a Rejected entry's Grace Window still lasts (ADR-0042 §4).</summary>
+    public bool InGrace(TimeEntry entry) =>
+        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at && Now < GraceWindow.Ends(at, GraceDays, Calendar);
 
     /// <summary>
     /// The period that closed <paramref name="day"/> (null while open) and, when closed, the way through it: a Cut-off Unlock
