@@ -9,7 +9,7 @@ Un **registro de horas** anota el tiempo que un profesional trabajó en un asunt
 3. Elige el **tipo de actividad**.
 4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo**.
 5. Escribe la **descripción**. Si quieres, haz clic en **Agregar nota interna** para una anotación que el cliente no ve.
-6. Desmarca **Facturable** si el tiempo no debe cobrarse al cliente.
+6. Desmarca **Facturable** si el tiempo no debe cobrarse al cliente. Solo los perfiles con el permiso **Definir si las horas son facturables** (entre los perfiles del sistema: Administrador, Administrador de faturamento, Faturista y Sócio revisor) cambian esta casilla. Para los demás, el registro nuevo queda facturable y, al modificar un registro, se mantiene lo guardado; la casilla aparece sin poder cambiarse, con el motivo. Nadie define si sus propias horas son facturables: pídeselo a un revisor o a facturación.
 7. Haz clic en **Guardar registro**.
 
 La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 100/0001 · Consultoría") y limpia el formulario, conservando el profesional y la fecha, para que registres el siguiente enseguida.

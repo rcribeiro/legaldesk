@@ -4,6 +4,8 @@ A matter is a client's unit of work and billing: time, expenses and invoices are
 
 ## Open a matter
 
+Only roles with the permission **Add and change matters** open and change matters; among the built-in roles, Faturista, Administrador de faturamento and Administrador. Everyone else looks matters up.
+
 1. In **Matters**, click **New matter** (or click **New matter** on the client's page).
 2. Choose the **client** and enter the **title**. Optionally pick a **parent matter**.
 3. Click **Save**. The matter number is assigned automatically.

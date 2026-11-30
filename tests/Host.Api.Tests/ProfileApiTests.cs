@@ -39,7 +39,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.ClientsEdit, Permissions.ClientsExportTaxIds, Permissions.MattersEdit, Permissions.PersonsMerge],
+            [Permissions.ActivityTypesManage, Permissions.ClientsEdit, Permissions.ClientsExportTaxIds, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
@@ -54,15 +54,56 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var theirs = (await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
         Assert.True((bool)theirs["defaultOnly"]!);
         Assert.Equal("lawyer", (string)theirs["activeProfile"]!["builtInKey"]!);
-        Assert.Equal(
-            [Permissions.ClientsEdit, Permissions.MattersEdit, Permissions.TimeEntriesRecord],
-            theirs["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
+        Assert.Equal([Permissions.TimeEntriesRecord], theirs["permissions"]!.AsArray().Select(p => (string)p!));
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/clients", new { }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/matters", new { }, ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/access/profiles", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/data-issues", ct)).StatusCode);
 
         // Signing in made them known: the Tenant Admin finds them in the Users list.
         var users = (await admin.GetFromJsonAsync<JsonObject>("/api/access/users?search=bruno", ct))!;
         Assert.Equal("bruno.lawyer", (string)users["items"]![0]!["login"]!);
+    }
+
+    [Fact]
+    public async Task By_default_only_the_billing_Profiles_register_Clients_and_Matters_and_set_billable_and_the_history_says_so()
+    {
+        var (factory, admin, _) = await StartAsync("acc_registers");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        ISet<string> Granted(string key) => profiles.Single(p => (string?)p!["builtInKey"] == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToHashSet();
+        foreach (var key in new[] { "billing-admin", "billing-clerk" })
+        {
+            Assert.Superset(new HashSet<string> { Permissions.ClientsEdit, Permissions.MattersEdit, Permissions.TimeEntriesSetBillable }, Granted(key));
+        }
+
+        foreach (var key in new[] { "partner", "lawyer", "paralegal", "trainee", "secretary", "read-only", "finance-admin" })
+        {
+            Assert.DoesNotContain(Permissions.ClientsEdit, Granted(key));
+            Assert.DoesNotContain(Permissions.MattersEdit, Granted(key));
+        }
+
+        Assert.Contains(Permissions.TimeEntriesSetBillable, Granted("partner"));
+        foreach (var key in new[] { "lawyer", "paralegal", "trainee", "secretary", "read-only", "finance-admin" })
+        {
+            Assert.DoesNotContain(Permissions.TimeEntriesSetBillable, Granted(key));
+        }
+
+        // Descriptions say what the Profiles now do; versions moved, so an edit opened before the release can't overwrite it.
+        var lawyerProfile = profiles.Single(p => (string?)p!["builtInKey"] == "lawyer")!;
+        Assert.StartsWith("Lança as próprias horas", (string)lawyerProfile["description"]!, StringComparison.Ordinal);
+        Assert.Equal(1, (int)lawyerProfile["version"]!);
+        Assert.StartsWith("Cadastra clientes e casos", (string)profiles.Single(p => (string?)p!["builtInKey"] == "billing-clerk")!["description"]!, StringComparison.Ordinal);
+
+        // The Profiles history records each change, by "system".
+        var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=100", ct))!["items"]!.AsArray();
+        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Sócio revisor"
+            && (string?)h["detail"] == "-clients.edit -matters.edit +time-entries.set-billable (description) (defaults-2026-11-30)");
+        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Advogado" && (string?)h["detail"] == "-clients.edit -matters.edit (description) (defaults-2026-11-30)");
+        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Faturista" && (string?)h["detail"] == "+time-entries.set-billable (description) (defaults-2026-11-30)");
+        Assert.DoesNotContain(history, h => (string?)h!["profileName"] == "Estagiário"); // it never had them: nothing changed
     }
 
     [Fact]
@@ -126,7 +167,8 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Contains(history, h => (string?)h!["detail"] == "+time-entries.closed-matter (default)");
         Assert.Contains(history, h => (string?)h!["login"] == "carla.revisora" && (string?)h!["detail"] == "+Revisor externo");
         Assert.Contains(history, h => (string?)h!["login"] == "carla.revisora" && (string?)h!["detail"] == "-Revisor externo");
-        Assert.All(history, h => Assert.Equal("ana.admin", (string)h!["changedBy"]!));
+        // Besides the built-in Profiles' release changes (RegistersAndBillableDefaults, by "system"), every change is hers.
+        Assert.All(history.Where(h => (string)h!["changedBy"]! != "system"), h => Assert.Equal("ana.admin", (string)h!["changedBy"]!));
     }
 
     [Fact]
@@ -280,6 +322,95 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal("Administrador de faturamento (LegalDesk)", (string)added["name"]!);
         Assert.Equal(5, added["permissions"]!.AsArray().Count);
         Assert.Single(profiles, p => (string?)p!["builtInKey"] == BuiltInProfiles.FinanceAdmin);
+    }
+
+    [Fact]
+    public async Task The_registers_and_billable_defaults_undo_exactly_what_they_changed_and_leave_Tenant_choices_alone()
+    {
+        var (factory, admin, _) = await StartAsync("acc_regdown");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+        async Task RunAsync(bool up)
+        {
+            await using var scope = factory.Services.CreateTenantScope("acc_regdown");
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var builder = new MigrationBuilder(db.Database.ProviderName);
+            var oracle = database.Provider == DatabaseProvider.Oracle;
+            if (up)
+            {
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.RegistersAndBillableDefaultsSeed.Up(builder, oracle);
+            }
+            else
+            {
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.RegistersAndBillableDefaultsSeed.Down(builder, oracle);
+            }
+
+            foreach (var sql in builder.Operations.OfType<SqlOperation>())
+            {
+                await db.Database.ExecuteSqlRawAsync(sql.Sql, ct);
+            }
+        }
+
+        async Task<Dictionary<string, (string[] Permissions, string? Description)>> BuiltInAsync() =>
+            (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!
+                .Where(p => (string?)p!["builtInKey"] is not null && !(bool)p!["locked"]!)
+                .ToDictionary(p => (string)p!["builtInKey"]!, p => (p!["permissions"]!.AsArray().Select(x => (string)x!).Order(StringComparer.Ordinal).ToArray(), (string?)p["description"]));
+
+        var after = await BuiltInAsync();
+        await RunAsync(up: false);
+        var before = await BuiltInAsync();
+        Assert.Contains(Permissions.ClientsEdit, before["lawyer"].Permissions);
+        Assert.DoesNotContain(Permissions.ClientsEdit, before["trainee"].Permissions); // it never had them
+        Assert.DoesNotContain(Permissions.TimeEntriesSetBillable, before["partner"].Permissions);
+        Assert.StartsWith("Cadastra clientes e casos", before["lawyer"].Description!, StringComparison.Ordinal);
+        // The history stays append-only: Down adds a compensating row by "system".
+        async Task<List<string?>> SystemDetailsAsync(string profileName) =>
+            (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=200", ct))!["items"]!.AsArray()
+                .Where(h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == profileName).Select(h => (string?)h!["detail"]).ToList();
+        Assert.Equal(
+            ["+clients.edit +matters.edit (description) (defaults-2026-11-30-undone)", "-clients.edit -matters.edit (description) (defaults-2026-11-30)"],
+            await SystemDetailsAsync("Advogado"));
+
+        // Up again gives the same result; a Tenant's own edit of a built-in Profile between Up and Down survives the Down.
+        await RunAsync(up: true);
+        var again = await BuiltInAsync();
+        Assert.Equal(after.Keys.Order(), again.Keys.Order());
+        Assert.All(after, kv => Assert.Equal(kv.Value.Permissions, again[kv.Key].Permissions));
+        Assert.All(after, kv => Assert.Equal(kv.Value.Description, again[kv.Key].Description));
+
+        var paralegal = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.Paralegal)!;
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/access/profiles/{(string)paralegal["id"]!}", new
+        {
+            version = (int)paralegal["version"]!,
+            name = (string)paralegal["name"]!,
+            description = "Descrição do escritório",
+            isDefault = false,
+            permissions = new[] { Permissions.TimeEntriesRecord, Permissions.ClientsEdit },
+        }, ct), ct);
+        await RunAsync(up: false);
+        var restored = await BuiltInAsync();
+        Assert.Equal("Descrição do escritório", restored["paralegal"].Description);
+        Assert.Equal([Permissions.ClientsEdit, Permissions.MattersEdit, Permissions.TimeEntriesRecord], restored["paralegal"].Permissions);
+
+        // A customised Profile keeps the Tenant's choices: the lawyer's Profile, saved by a Tenant Admin, is left alone by Up.
+        var lawyerProfile = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.Lawyer)!;
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/access/profiles/{(string)lawyerProfile["id"]!}", new
+        {
+            version = (int)lawyerProfile["version"]!,
+            name = (string)lawyerProfile["name"]!,
+            description = (string?)lawyerProfile["description"],
+            isDefault = true,
+            permissions = lawyerProfile["permissions"]!.AsArray().Select(x => (string)x!).ToArray(),
+        }, ct), ct);
+        var lawyerHistory = await SystemDetailsAsync("Advogado");
+        await RunAsync(up: true);
+        var customised = await BuiltInAsync();
+        Assert.Equal(restored["lawyer"].Permissions, customised["lawyer"].Permissions);
+        Assert.Equal(restored["lawyer"].Description, customised["lawyer"].Description);
+        Assert.Contains(Permissions.ClientsEdit, customised["lawyer"].Permissions);
+        Assert.Equal(lawyerHistory, await SystemDetailsAsync("Advogado")); // no history row: nothing changed
+        Assert.Equal(restored["paralegal"].Permissions, customised["paralegal"].Permissions);
+        Assert.DoesNotContain(Permissions.ClientsEdit, customised["secretary"].Permissions); // untouched: revoked again
     }
 
     [Fact]

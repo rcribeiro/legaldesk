@@ -469,9 +469,17 @@ function HistoryTab() {
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "50");
   const list = useApi<AccessChangePage>(`/api/access/changes?page=${page}&pageSize=${pageSize}`);
-  // "+time-entries.closed-matter -clients.edit": Permission keys read as their labels.
+  // "+time-entries.closed-matter -clients.edit (default)": Permission keys read as their labels, markers as words.
+  const markers: [string, string][] = [
+    ["(no longer default)", m.historyNoLongerDefault],
+    ["(default)", m.historyDefault],
+    ["(description)", m.historyDescription],
+    ["(defaults-2026-11-30-undone)", m.historyDefaultsUndone],
+    ["(defaults-2026-11-30)", m.historyDefaults],
+  ];
   const detail = (text: string | null) =>
-    (text ?? "")
+    markers
+      .reduce((t, [marker, label]) => t.split(marker).join(`(${label})`), text ?? "")
       .split(" ")
       .map((token) => {
         const sign = token[0];

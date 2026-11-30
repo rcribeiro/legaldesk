@@ -4,6 +4,8 @@ Registra las personas y empresas que el estudio representa y factura. Cada clien
 
 ## Registrar un cliente
 
+Solo los perfiles con el permiso **Registrar y modificar clientes** registran y modifican clientes; entre los perfiles del sistema, Faturista, Administrador de faturamento y Administrador. Los demás consultan los clientes, y **Nuevo cliente** no aparece para ellos.
+
 1. En **Clientes**, haz clic en **Nuevo cliente**.
 2. Elige el **tipo de persona** e ingresa el **CNPJ/CPF** (identificadores fiscales de Brasil), solo números. Desde julio de 2026 el CNPJ también puede tener letras. Con un CNPJ, **Buscar datos** completa la empresa con el registro de la Receita Federal; para un CPF no hay consulta pública, así que completa los datos tú mismo.
 3. Completa la **razón social** (o el nombre, para persona física) y los demás datos.

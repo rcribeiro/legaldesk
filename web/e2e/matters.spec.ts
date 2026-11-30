@@ -11,8 +11,8 @@ async function createClient(page: Page, name: string) {
 }
 
 // Matter Acceptance Examples 6 and 8 (docs/specs/clients-and-matters.md), through the screens. Synthetic data only.
-test("a lawyer opens a matter split between two payors and blocks its time entries", async ({ page }) => {
-  await signIn(page, "bruno.lawyer");
+test("a billing user opens a matter split between two payors and blocks its time entries", async ({ page }) => {
+  await signIn(page, "ana.admin");
   const stamp = Date.now();
   const payor = `Pagadora E2E ${stamp}`;
   const client = `Cliente E2E ${stamp}`;

@@ -9,7 +9,7 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 3. Choose the **activity type**.
 4. Check the **date** (today by default) and enter the **time**.
 5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
-6. Clear **Billable** if the time shouldn't be charged to the client.
+6. Clear **Billable** if the time shouldn't be charged to the client. Only roles with the permission **Mark time as billable or non-billable** (among the built-in roles: Administrador, Administrador de faturamento, Faturista and Sócio revisor) can change this box. For everyone else, new time is billable and editing an entry keeps its stored value; the box shows but can't be changed, with the reason. Nobody marks their own time: ask a reviewer or the billing team.
 7. Click **Save time entry**.
 
 The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
