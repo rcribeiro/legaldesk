@@ -165,7 +165,7 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock, 
         entry.Update(data, actor.Login, clock.Now);
         if (entry is Office office && place is { } p)
         {
-            office.SetLocation(p.CountryCode, p.MunicipalityCode, actor.Login, clock.Now);
+            office.SetLocation(p.CountryCode!, p.MunicipalityCode, actor.Login, clock.Now);
         }
 
         db.Set<T>().Add(entry);
@@ -208,9 +208,9 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock, 
         }
 
         entry.Update(data, actor.Login, clock.Now);
-        if (entry is Office office && place is { } p && !office.IsAt(p.CountryCode, p.MunicipalityCode))
+        if (entry is Office office && place is { } p && !office.IsAt(p.CountryCode!, p.MunicipalityCode))
         {
-            office.SetLocation(p.CountryCode, p.MunicipalityCode, actor.Login, clock.Now);
+            office.SetLocation(p.CountryCode!, p.MunicipalityCode, actor.Login, clock.Now);
         }
 
         try
