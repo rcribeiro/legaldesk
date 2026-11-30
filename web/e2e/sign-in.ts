@@ -16,6 +16,19 @@ export async function signIn(page: Page, user: "ana.admin" | "bruno.lawyer", sig
   await expect(page.getByTestId("tenant")).toHaveText("demo");
 }
 
+/** A valid CPF that no other run used: 9 random digits plus its check digits. */
+export function randomCpf(): string {
+  const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
+  if (base.every((d) => d === base[0])) base[0] = (base[0]! + 1) % 10;
+  const digit = (digits: number[]) => {
+    const sum = digits.reduce((s, d, i) => s + d * (digits.length + 1 - i), 0);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  const d1 = digit(base);
+  return [...base, d1, digit([...base, d1])].join("");
+}
+
 /** A valid CNPJ that no other run used: 12 random alphanumeric characters plus its check digits (IN RFB 2.229/2024). */
 export function randomCnpj(): string {
   const chars = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
