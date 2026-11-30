@@ -101,11 +101,11 @@ Suggestions (unticked), from Easter Sunday (Gregorian computus): Carnival Monday
 
 ### 3.7 Import
 
-`POST /api/firm-holidays/import/preview` (`configuration.manage`) with `year` and optionally a CSV (≤ 1 MB, ≤ 2,000 lines; columns `date,name,scope,uf,municipality_code,office_code,every_year,hours_off,counts_for_deadlines`): returns the lines (by-law national days, the four suggestions, the curated rows for the UFs and Municipalities of the Tenant's Offices, then the CSV's), each `new`, `exists` or `refused` (with the refusal code), with `suggested` and `ticked`. `POST /api/firm-holidays/import` with the ticked lines saves each through the same rules and guard, one by one (a refused line doesn't stop the others); the answer lists created and refused lines. Nothing is fetched from the network.
+`POST /api/firm-holidays/import/preview` (`configuration.manage`) with `year` and optionally a CSV (≤ 1 MB, ≤ 2,000 lines; columns `date,name,scope,uf,municipality_code,office_code,every_year,hours_off,counts_for_deadlines`): returns the lines (by-law national days, the four suggestions, the curated rows for the UFs and Municipalities of the Tenant's Offices, then the CSV's), each `new`, `exists` or `refused` (with the refusal code), with `suggested` and `ticked`. `POST /api/firm-holidays/import` with the year, the CSV and the keys of the ticked lines: the server builds the lines again (nothing else the browser sends is trusted), validates them together, asks the guards once for all of them (a line refused alone is left out with its refusal) and saves the rest in one transaction; the answer lists created and refused lines. Nothing is fetched from the network.
 
 ### 3.8 Yearly reminder
 
-A periodic job per Tenant (every 6 hours, acting from 1 November; once per year, recorded in `calendar_reminder`): when the next year has no national holiday, notify the Users holding `configuration.manage` and the sign-in Administrators (`IUserDirectory.HoldersOfAsync`; kind `calendar.holidays`, link `/firm-holidays?year=…`). With `calendar.autoAddNationalHolidays` on (Tenant Setting, boolean, default off; Administração › Configurações), add next year's by-law national days instead (`source = law`, audited) and notify what was added. Idempotent: running twice adds nothing.
+A periodic job per Tenant (every 6 hours, acting from 1 November; once per year, recorded in `calendar_reminder`): when the next year has no national holiday, when some of next year's national days by law aren't a holiday in any scope (LegalDesk 12 firms kept them as whole-firm or Office copies), notify the Users holding `configuration.manage` and the sign-in Administrators (`IUserDirectory.HoldersOfAsync`; kind `calendar.holidays`, link `/firm-holidays?year=…`). With `calendar.autoAddNationalHolidays` on (Tenant Setting, boolean, default off; Administração › Configurações), add the missing by-law national days instead (`source = Law`) and notify what was added. Idempotent: running twice adds nothing.
 
 ### 3.9 Screens
 
@@ -133,7 +133,7 @@ Reading: any signed-in User. Changing holidays, importing and Office locations: 
 
 **Memory per request:** the cached `BusinessCalendars`: ≤ 10,000 holidays × ~100 B ≈ 1 MB worst, typically < 50 KB; each Office's `BusinessCalendar` hashes ≤ its own holidays. Browser: one year's list (≤ 500 rows), the import preview (≤ 2,000 lines).
 
-**Time and timeouts:** calendar build for 50 Offices × 10,000 rows < 50 ms (tested); a save's Cut-off check is a cache hit and ≤ 60 `AddBusinessDays` steps; the guard recomputes closes only for touched Offices (≤ 51 calendars) < 20 ms; import ≤ 2,000 lines saved one by one through the same rules (< 10 s at the largest; a typical year is ~15 lines); the yearly job ≤ 20 rows per Tenant. All in the request, except the job (worker).
+**Time and timeouts:** calendar build for 50 Offices × 10,000 rows < 50 ms (tested); a save's Cut-off check is a cache hit and ≤ 60 `AddBusinessDays` steps; the guard recomputes closes only for touched Offices (≤ 51 calendars) < 20 ms; import ≤ 2,000 lines validated together, guarded once and saved in one transaction < 2 s (tested with 2,000 CSV lines); the yearly job ≤ 20 rows per Tenant. All in the request, except the job (worker).
 
 **Load on others:** none beyond one cached read per Tenant per 30 s; no locks held across requests.
 
