@@ -451,3 +451,14 @@ INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome) VALUES ('ge-2', 'Outr
 -- The same name twice (migrated as it is; the Migration Report counts it).
 INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome) VALUES ('ge-3', 'OUTRO GRUPO FICTICIO');
 COMMIT;
+
+-- The pilot fields on Clients and Matters (docs/specs/pilot-fields.md §5): a Client Group and Professionals found and not
+-- found, a Matter fully classified (its originator left: kept as it was), one whose Office doesn't exist.
+UPDATE ldesk.cad_cliente SET id_grupoempresa = 'ge-1' WHERE id_cliente = 'c-acme-01';
+UPDATE ldesk.cad_cliente SET id_grupoempresa = 'ge-inexistente' WHERE id_cliente = 'c-maria';
+UPDATE ldesk.cad_cliente SET id_profissional_resp = 'prof-inexistente' WHERE id_cliente = 'c-globex';
+UPDATE ldesk.cad_caso SET id_escritorio = 'esc-sp', id_areajuridica = 'area-trab', id_subareajuridica = 'sub-trab-cons',
+  id_profissional_resp = 'prof-1', id_profissional_solic = 'prof-2', id_profissional_originador = 'prof-3', id_profissional_revisor = 'prof-inexistente'
+  WHERE id_caso = 'm-1';
+UPDATE ldesk.cad_caso SET id_escritorio = 'esc-inexistente' WHERE id_caso = 'm-2';
+COMMIT;

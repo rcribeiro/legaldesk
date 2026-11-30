@@ -90,7 +90,8 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
         // Coverage: what the Legal step maps, and what is archived only.
         var clients = first.LegacyTables["LDESK.CAD_CLIENTE"];
         Assert.Contains("CODIGO", clients.MappedColumns);
-        Assert.Contains("ID_PROFISSIONAL_RESP", clients.ArchivedOnlyColumns);
+        Assert.Contains("ID_PROFISSIONAL_RESP", clients.MappedColumns); // by the Professional references step (205)
+        Assert.Contains("ID_MOEDA", clients.ArchivedOnlyColumns);
         Assert.Empty(first.LegacyTables["SSJR.FAT_PARAMETRO"].MappedColumns);
 
         // Run again: nothing changes.

@@ -70,6 +70,30 @@ export const dataIssueMessages = defineMessages({
     "close-date-inferred": "Data de encerramento estimada",
     "close-date-inferred.help":
       "O sistema anterior não tinha a data de encerramento; ela foi estimada (pelo último caso encerrado ou pela última alteração, nunca antes da abertura). Para corrigir, reabra e encerre com a data certa.",
+    "client-group-not-found": "Grupo econômico não encontrado",
+    "client-group-not-found.help":
+      "O grupo do sistema anterior não foi migrado; o campo ficou vazio. Escolha o grupo econômico e salve.",
+    "office-not-found": "Unidade não encontrada",
+    "office-not-found.help":
+      "A unidade do sistema anterior não foi migrada; o campo ficou vazio. Escolha a unidade e salve.",
+    "practice-area-not-found": "Área jurídica não encontrada",
+    "practice-area-not-found.help":
+      "A área do sistema anterior não foi migrada; o campo ficou vazio. Escolha a área e salve.",
+    "practice-subarea-not-found": "Subárea não encontrada",
+    "practice-subarea-not-found.help":
+      "A subárea do sistema anterior não foi migrada; o campo ficou vazio. Escolha a subárea e salve.",
+    "responsible-partner-not-found": "Sócio responsável não encontrado",
+    "responsible-partner-not-found.help":
+      "O profissional do sistema anterior não foi migrado; o campo ficou vazio. Escolha o sócio responsável e salve.",
+    "requesting-professional-not-found": "Solicitante não encontrado",
+    "requesting-professional-not-found.help":
+      "O profissional do sistema anterior não foi migrado; o campo ficou vazio. Escolha o solicitante e salve.",
+    "originating-professional-not-found": "Originador não encontrado",
+    "originating-professional-not-found.help":
+      "O profissional do sistema anterior não foi migrado; o campo ficou vazio. Escolha o originador e salve.",
+    "reviewer-not-found": "Revisor do caso não encontrado",
+    "reviewer-not-found.help":
+      "O profissional do sistema anterior não foi migrado; o campo ficou vazio. Escolha o revisor e salve.",
     "open-date-inferred": "Data de abertura estimada",
     "open-date-inferred.help":
       "O sistema anterior não tinha a data de abertura; ela foi estimada. Informe a data certa e salve.",
@@ -205,6 +229,29 @@ export const dataIssueMessages = defineMessages({
     "close-date-inferred": "Estimated close date",
     "close-date-inferred.help":
       "The legacy system had no close date, so it was estimated (from the last closed matter or the last change, never before the open date). To correct it, reopen and close with the right date.",
+    "client-group-not-found": "Client group not found",
+    "client-group-not-found.help":
+      "The legacy group wasn't migrated; the field was left empty. Choose the client group and save.",
+    "office-not-found": "Office not found",
+    "office-not-found.help": "The legacy office wasn't migrated; the field was left empty. Choose the office and save.",
+    "practice-area-not-found": "Practice area not found",
+    "practice-area-not-found.help":
+      "The legacy area wasn't migrated; the field was left empty. Choose the practice area and save.",
+    "practice-subarea-not-found": "Sub-area not found",
+    "practice-subarea-not-found.help":
+      "The legacy sub-area wasn't migrated; the field was left empty. Choose the sub-area and save.",
+    "responsible-partner-not-found": "Responsible attorney not found",
+    "responsible-partner-not-found.help":
+      "The legacy professional wasn't migrated; the field was left empty. Choose the responsible attorney and save.",
+    "requesting-professional-not-found": "Requesting attorney not found",
+    "requesting-professional-not-found.help":
+      "The legacy professional wasn't migrated; the field was left empty. Choose the requesting attorney and save.",
+    "originating-professional-not-found": "Originating attorney not found",
+    "originating-professional-not-found.help":
+      "The legacy professional wasn't migrated; the field was left empty. Choose the originating attorney and save.",
+    "reviewer-not-found": "Matter reviewer not found",
+    "reviewer-not-found.help":
+      "The legacy professional wasn't migrated; the field was left empty. Choose the reviewer and save.",
     "open-date-inferred": "Estimated open date",
     "open-date-inferred.help":
       "The legacy system had no open date, so it was estimated. Enter the right date and save.",
@@ -339,6 +386,30 @@ export const dataIssueMessages = defineMessages({
     "close-date-inferred": "Fecha de cierre estimada",
     "close-date-inferred.help":
       "El sistema anterior no tenía fecha de cierre; se estimó (por el último asunto cerrado o la última modificación, nunca antes de la apertura). Para corregirla, reabre y cierra con la fecha correcta.",
+    "client-group-not-found": "Grupo económico no encontrado",
+    "client-group-not-found.help":
+      "El grupo del sistema anterior no se migró; el campo quedó vacío. Elige el grupo económico y guarda.",
+    "office-not-found": "Oficina no encontrada",
+    "office-not-found.help":
+      "La oficina del sistema anterior no se migró; el campo quedó vacío. Elige la oficina y guarda.",
+    "practice-area-not-found": "Área de práctica no encontrada",
+    "practice-area-not-found.help":
+      "El área del sistema anterior no se migró; el campo quedó vacío. Elige el área y guarda.",
+    "practice-subarea-not-found": "Subárea no encontrada",
+    "practice-subarea-not-found.help":
+      "La subárea del sistema anterior no se migró; el campo quedó vacío. Elige la subárea y guarda.",
+    "responsible-partner-not-found": "Socio responsable no encontrado",
+    "responsible-partner-not-found.help":
+      "El profesional del sistema anterior no se migró; el campo quedó vacío. Elige el socio responsable y guarda.",
+    "requesting-professional-not-found": "Solicitante no encontrado",
+    "requesting-professional-not-found.help":
+      "El profesional del sistema anterior no se migró; el campo quedó vacío. Elige el solicitante y guarda.",
+    "originating-professional-not-found": "Originador no encontrado",
+    "originating-professional-not-found.help":
+      "El profesional del sistema anterior no se migró; el campo quedó vacío. Elige el originador y guarda.",
+    "reviewer-not-found": "Revisor del asunto no encontrado",
+    "reviewer-not-found.help":
+      "El profesional del sistema anterior no se migró; el campo quedó vacío. Elige el revisor y guarda.",
     "open-date-inferred": "Fecha de apertura estimada",
     "open-date-inferred.help":
       "El sistema anterior no tenía fecha de apertura; se estimó. Ingresa la fecha correcta y guarda.",

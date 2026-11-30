@@ -15,6 +15,11 @@ import { layoutFor, setValue, type Values } from "@/configuration/layout-values"
 import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
+import type { PickerOption } from "@/components/record-picker";
+import { ProfessionalPicker } from "@/features/professionals/professional-picker";
+import { professionalOption, type ProfessionalRef } from "@/features/professionals/professional-ref";
+import { entryOption, type EntryRef } from "@/features/reference-lists/entry-ref";
+import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 
 import { ClientArrangements } from "@/features/billing-arrangements/matter-billing-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
@@ -48,6 +53,8 @@ type ClientResponse = {
   acceptsNewMatters: boolean;
   confidential: boolean;
   notes: string | null;
+  responsiblePartner: ProfessionalRef | null;
+  clientGroup: EntryRef | null;
   custom: Record<string, unknown>;
   person: {
     id: string;
@@ -85,8 +92,18 @@ function toValues(c: ClientResponse): Values {
     acceptsNewMatters: c.acceptsNewMatters,
     confidential: c.confidential,
     notes: c.notes,
+    responsiblePartnerId: c.responsiblePartner?.id ?? null,
+    clientGroupId: c.clientGroup?.id ?? null,
     custom: c.custom ?? {},
     ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, c.person[f]])),
+  };
+}
+
+/** The picker labels of a loaded Client's references. */
+function pickedOf(c: ClientResponse, locale: string): Record<string, PickerOption | null> {
+  return {
+    responsiblePartnerId: professionalOption(c.responsiblePartner),
+    clientGroupId: entryOption(c.clientGroup, locale),
   };
 }
 
@@ -129,6 +146,8 @@ export function ClientEditor() {
 
   const [loaded, setLoaded] = useState<ClientResponse | null>(null);
   const [values, setValues] = useState<Values>(() => emptyValues(today));
+  // The labels of the records the pickers show (the values hold only their ids).
+  const [picked, setPicked] = useState<Record<string, PickerOption | null>>({});
   const [address, setAddress] = useState<Address>({ street: "", country: "BR", main: true });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -144,9 +163,10 @@ export function ClientEditor() {
       if (!r.ok) return setNotFound(true);
       setLoaded(r.data);
       setValues(toValues(r.data));
+      setPicked(pickedOf(r.data, locale));
       setAddress(r.data.person.addresses.find((a) => a.main) ?? { street: "", country: "BR", main: true });
     });
-  }, [api, id, isNew]);
+  }, [api, id, isNew, locale]);
 
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
@@ -245,7 +265,36 @@ export function ClientEditor() {
       )}
     </span>
   );
-  const fields = clientFields(m, values.kind as string | undefined, lookupButton);
+  const fields = clientFields(m, values.kind as string | undefined, lookupButton, {
+    responsiblePartnerId: (p) => (
+      <ProfessionalPicker
+        responsible
+        id={p.id}
+        aria-invalid={p["aria-invalid"]}
+        aria-describedby={p["aria-describedby"]}
+        readOnly={p.readOnly}
+        value={p.value ? (picked.responsiblePartnerId ?? null) : null}
+        onPick={(o) => {
+          setPicked((x) => ({ ...x, responsiblePartnerId: o }));
+          p.onChange(o?.id ?? null);
+        }}
+      />
+    ),
+    clientGroupId: (p) => (
+      <ReferencePicker
+        list="client-groups"
+        id={p.id}
+        aria-invalid={p["aria-invalid"]}
+        aria-describedby={p["aria-describedby"]}
+        readOnly={p.readOnly}
+        value={p.value ? (picked.clientGroupId ?? null) : null}
+        onPick={(o) => {
+          setPicked((x) => ({ ...x, clientGroupId: o }));
+          p.onChange(o?.id ?? null);
+        }}
+      />
+    ),
+  });
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("client", document, defaultClientLayout);
 
@@ -281,6 +330,8 @@ export function ClientEditor() {
       acceptsNewMatters: values.acceptsNewMatters,
       confidential: values.confidential,
       notes: values.notes || null,
+      responsiblePartnerId: values.responsiblePartnerId || null,
+      clientGroupId: values.clientGroupId || null,
       custom: values.custom,
     };
     const result = isNew
@@ -299,6 +350,7 @@ export function ClientEditor() {
       else {
         setLoaded(result.data);
         setValues(toValues(result.data));
+        setPicked(pickedOf(result.data, locale));
       }
       return;
     }
@@ -320,6 +372,8 @@ export function ClientEditor() {
           acceptsNewMatters: values.acceptsNewMatters,
           confidential: values.confidential,
           notes: values.notes || null,
+          responsiblePartnerId: values.responsiblePartnerId || null,
+          clientGroupId: values.clientGroupId || null,
           custom: values.custom,
         })
       : null;
@@ -341,6 +395,7 @@ export function ClientEditor() {
     }
     setLoaded(result.data);
     setValues(toValues(result.data));
+    setPicked(pickedOf(result.data, locale));
     setStatusAction(null);
     setReason("");
     setBanner({ kind: "ok", text: m.saved });

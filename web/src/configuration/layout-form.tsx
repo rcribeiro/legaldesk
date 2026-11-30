@@ -9,7 +9,17 @@ import type { Values } from "./layout-values.ts";
 import type { ConfigurationDocument, CustomField, EntityField, ExpressionType, Layout, LayoutUser } from "./types.ts";
 
 /** How a standard field is edited. Custom Fields get theirs from configuration. */
-export type FieldKind = "text" | "longText" | "number" | "money" | "date" | "boolean" | "choice";
+export type FieldKind = "text" | "longText" | "number" | "money" | "date" | "boolean" | "choice" | "reference";
+
+/** What a `reference` field renders: a picker of another record, whose value is the record's id. */
+export type ReferenceControl = (props: {
+  id: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  readOnly: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}) => ReactNode;
 
 export type StandardField = {
   name: string;
@@ -24,6 +34,8 @@ export type StandardField = {
   maxLength?: number;
   /** Rendered beside the input, e.g. the "Buscar dados" button next to the CNPJ. */
   addon?: ReactNode;
+  /** The picker of a `reference` field (e.g. the Responsible Partner, an Office). */
+  reference?: ReferenceControl;
 };
 
 const messages = defineMessages({
@@ -40,6 +52,7 @@ const expressionType: Record<FieldKind, ExpressionType> = {
   date: "Date",
   boolean: "Boolean",
   choice: "Text",
+  reference: "Text",
 };
 
 /**
@@ -126,7 +139,16 @@ export function LayoutForm({
                   error={errors[field]}
                   className={standard?.addon ? "flex-1" : wide ? "sm:col-span-2" : undefined}
                 >
-                  {control(kind, value, set, readOnly, options, m, standard?.maxLength, custom?.type === "MultiChoice")}
+                  {kind === "reference" && standard?.reference ? (
+                    <ReferenceField
+                      control={standard.reference}
+                      value={(value as string | null) ?? null}
+                      onChange={set}
+                      readOnly={readOnly}
+                    />
+                  ) : (
+                    control(kind, value, set, readOnly, options, m, standard?.maxLength, custom?.type === "MultiChoice")
+                  )}
                 </Field>
               );
               return standard?.addon ? (
@@ -163,6 +185,36 @@ function kindOf(field: CustomField): FieldKind {
     default:
       return "text";
   }
+}
+
+/** Hands the `<Field>`'s id and ARIA wiring (set by cloneElement) on to the picker. */
+function ReferenceField({
+  control: Control,
+  value,
+  onChange,
+  readOnly,
+  ...aria
+}: {
+  control: ReferenceControl;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  readOnly: boolean;
+  id?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}) {
+  return (
+    <>
+      {Control({
+        id: aria.id ?? "",
+        value,
+        onChange,
+        readOnly,
+        "aria-invalid": aria["aria-invalid"],
+        "aria-describedby": aria["aria-describedby"],
+      })}
+    </>
+  );
 }
 
 function control(

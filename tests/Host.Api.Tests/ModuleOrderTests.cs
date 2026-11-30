@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -61,20 +62,37 @@ public sealed partial class ModuleOrderTests
 
     /// <summary>
     /// ADR-0051: Legal's columns that reference a Professional get their foreign key from a Time &amp; Expense migration (migrated
-    /// after Legal), so a new <c>_professional_id</c> column can't be left without one, on either provider.
+    /// after Legal). The columns are the ones Legal's model marks with <c>ReferencesProfessional()</c> (an explicit registry, not
+    /// a naming convention); each must have its key on either provider.
     /// </summary>
     [Fact]
     public void Every_Legal_column_that_references_a_Professional_has_its_foreign_key_from_a_later_module()
     {
         var registered = RegisteredModules();
-        foreach (var provider in new[] { PostgreSql, Oracle })
+        foreach (var (provider, context) in new (string, Microsoft.EntityFrameworkCore.DbContext)[]
         {
-            var legal = registered.Single(m => m.Module == "legal");
-            var columns = ProfessionalColumns(legal.Context, provider);
-            var sql = registered.SkipWhile(m => m.Module != "legal").Skip(1).SelectMany(m => Sql(m.Context, provider)).ToList();
-            Assert.Empty(MissingProfessionalKeys(columns, sql));
+            (PostgreSql, new LegalDesk.Modules.Legal.Infrastructure.LegalDbContextDesignTimeFactory().CreateDbContext([])),
+            (Oracle, new LegalDesk.Modules.Legal.Infrastructure.OracleLegalDbContextDesignTimeFactory().CreateDbContext([])),
+        })
+        {
+            using (context)
+            {
+                var columns = ProfessionalColumns(context.Model);
+                Assert.Equal(5, columns.Count); // client.responsible, matter.responsible/requesting/originating/reviewer
+                var sql = registered.SkipWhile(m => m.Module != "legal").Skip(1).SelectMany(m => Sql(m.Context, provider)).ToList();
+                Assert.Empty(MissingProfessionalKeys(columns, sql));
+            }
         }
     }
+
+    /// <summary>The columns Legal's model marks as referencing a Professional (lower-cased table and column).</summary>
+    private static List<(string Table, string Column)> ProfessionalColumns(Microsoft.EntityFrameworkCore.Metadata.IModel model) =>
+        model.GetEntityTypes()
+            .SelectMany(e => e.GetProperties()
+                .Where(p => (string?)p.FindAnnotation(LegalDesk.Modules.Legal.Infrastructure.ProfessionalReferences.Annotation)?.Value == "professional")
+                .Select(p => (e.GetTableName()!.ToLowerInvariant(),
+                    p.GetColumnName(Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(e.GetTableName()!, e.GetSchema()))!.ToLowerInvariant())))
+            .ToList();
 
     [Fact]
     public void A_professional_column_without_its_foreign_key_is_reported()
@@ -90,28 +108,6 @@ public sealed partial class ModuleOrderTests
             .Select(m => (m.Groups["table"].Value.ToLowerInvariant(), m.Groups["column"].Value.ToLowerInvariant()))
             .ToHashSet();
         return columns.Where(c => !keyed.Contains(c)).Select(c => $"{c.Table}.{c.Column} has no foreign key to professional").Order(StringComparer.Ordinal).ToList();
-    }
-
-    /// <summary>The columns ending in <c>_professional_id</c> a module's migrations create or add, on one provider.</summary>
-    private static List<(string Table, string Column)> ProfessionalColumns(Type context, string provider)
-    {
-        var columns = new List<(string, string)>();
-        foreach (var operation in Operations(context, provider))
-        {
-            switch (operation)
-            {
-                case CreateTableOperation create:
-                    columns.AddRange(create.Columns.Where(c => IsProfessional(c.Name)).Select(c => (create.Name.ToLowerInvariant(), c.Name.ToLowerInvariant())));
-                    break;
-                case AddColumnOperation add when IsProfessional(add.Name):
-                    columns.Add((add.Table.ToLowerInvariant(), add.Name.ToLowerInvariant()));
-                    break;
-            }
-        }
-
-        return columns;
-
-        static bool IsProfessional(string name) => name.EndsWith("_professional_id", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> Sql(Type context, string provider) => Operations(context, provider).OfType<SqlOperation>().Select(o => o.Sql);

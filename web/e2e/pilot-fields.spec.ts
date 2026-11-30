@@ -1,0 +1,57 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { randomCnpj, signIn } from "./sign-in";
+
+async function addEntry(page: Page, tab: string, name: string) {
+  await page.goto("/reference-lists");
+  await page.getByRole("tab", { name: tab, exact: true }).click();
+  await page.getByRole("button", { name: "Novo item" }).first().click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Nome", exact: true }).fill(name);
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
+}
+
+async function pick(page: Page, field: string, text: string) {
+  await page.getByRole("combobox", { name: field, exact: true }).fill(text);
+  await page.getByRole("option", { name: new RegExp(text) }).click();
+}
+
+// The pilot fields on Clients and Matters (docs/specs/pilot-fields.md §2), through the screens. Synthetic data only.
+test("a Tenant Admin classifies a client and a matter with reference list entries and finds them in the lists", async ({
+  page,
+}) => {
+  await signIn(page, "ana.admin");
+  const stamp = String(Date.now() % 100_000_000);
+  const group = `Grupo E2E ${stamp}`;
+  const office = `Unidade E2E ${stamp}`;
+  const area = `Área E2E ${stamp}`;
+  await addEntry(page, "Grupos econômicos", group);
+  await addEntry(page, "Unidades do escritório", office);
+  await addEntry(page, "Áreas jurídicas", area);
+
+  const client = `Cliente Classificado ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await expect(page.getByRole("combobox", { name: "Sócio responsável", exact: true })).toBeVisible();
+  await pick(page, "Grupo econômico", group);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  await expect(page.getByRole("textbox", { name: "Grupo econômico", exact: true })).toHaveValue(group);
+
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Caso classificado");
+  await pick(page, "Unidade do escritório", office);
+  await expect(page.getByRole("combobox", { name: "Subárea jurídica", exact: true })).toHaveAttribute("readonly", "");
+  await pick(page, "Área jurídica", area);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Caso classificado");
+
+  await page.goto(`/matters?search=${encodeURIComponent("Caso classificado")}`);
+  const row = page.getByRole("row", { name: new RegExp(client) });
+  await expect(row).toContainText(office);
+  await expect(row).toContainText(area);
+
+  await page.goto(`/clients?search=${encodeURIComponent(client)}`);
+  await expect(page.getByRole("row", { name: new RegExp(client) })).toContainText(group);
+});

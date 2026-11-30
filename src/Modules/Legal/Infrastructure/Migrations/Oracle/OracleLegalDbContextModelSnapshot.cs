@@ -33,6 +33,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("ACCEPTS_NEW_MATTERS");
 
+                    b.Property<Guid?>("ClientGroupId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_GROUP_ID");
+
                     b.Property<string>("ClosedOn")
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("CLOSED_ON");
@@ -90,6 +94,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PERSON_ID");
 
+                    b.Property<Guid?>("ResponsiblePartnerId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RESPONSIBLE_PROFESSIONAL_ID")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
                     b.Property<string>("Stage")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -120,6 +129,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_CLIENT");
 
+                    b.HasIndex("ClientGroupId")
+                        .HasDatabaseName("IX_CLIENT_CLIENT_GROUP_ID");
+
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("IX_CLIENT_CODE");
@@ -129,6 +141,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("PersonId")
                         .HasDatabaseName("IX_CLIENT_PERSON_ID");
+
+                    b.HasIndex("ResponsiblePartnerId")
+                        .HasDatabaseName("IX_CLIENT_RESPONSIBLE_PROFESSIONAL_ID");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
@@ -348,6 +363,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(50)")
                         .HasColumnName("MATTER_NUMBER");
 
+                    b.Property<Guid?>("OfficeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("OFFICE_ID");
+
                     b.Property<int>("OpenDataIssues")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("OPEN_DATA_ISSUES");
@@ -357,9 +376,37 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("OPENED_ON");
 
+                    b.Property<Guid?>("OriginatingProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ORIGINATING_PROFESSIONAL_ID")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
                     b.Property<Guid?>("ParentMatterId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PARENT_MATTER_ID");
+
+                    b.Property<Guid?>("PracticeAreaId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PRACTICE_AREA_ID");
+
+                    b.Property<Guid?>("PracticeSubareaId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PRACTICE_SUBAREA_ID");
+
+                    b.Property<Guid?>("RequestingProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("REQUESTING_PROFESSIONAL_ID")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
+                    b.Property<Guid?>("ResponsiblePartnerId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RESPONSIBLE_PROFESSIONAL_ID")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
+                    b.Property<Guid?>("ReviewerProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("REVIEWER_PROFESSIONAL_ID")
+                        .HasAnnotation("LegalDesk:References", "professional");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -400,11 +447,32 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_MATTER");
 
+                    b.HasIndex("OfficeId")
+                        .HasDatabaseName("IX_MATTER_OFFICE_ID");
+
                     b.HasIndex("OpenedOn")
                         .HasDatabaseName("IX_MATTER_OPENED_ON");
 
+                    b.HasIndex("OriginatingProfessionalId")
+                        .HasDatabaseName("IX_MATTER_ORIGINATING_PROFESSIONAL_ID");
+
                     b.HasIndex("ParentMatterId")
                         .HasDatabaseName("IX_MATTER_PARENT_MATTER_ID");
+
+                    b.HasIndex("PracticeAreaId")
+                        .HasDatabaseName("IX_MATTER_PRACTICE_AREA_ID");
+
+                    b.HasIndex("PracticeSubareaId")
+                        .HasDatabaseName("IX_MATTER_PRACTICE_SUBAREA_ID");
+
+                    b.HasIndex("RequestingProfessionalId")
+                        .HasDatabaseName("IX_MATTER_REQUESTING_PROFESSIONAL_ID");
+
+                    b.HasIndex("ResponsiblePartnerId")
+                        .HasDatabaseName("IX_MATTER_RESPONSIBLE_PROFESSIONAL_ID");
+
+                    b.HasIndex("ReviewerProfessionalId")
+                        .HasDatabaseName("IX_MATTER_REVIEWER_PROFESSIONAL_ID");
 
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("IX_MATTER_TITLE_SEARCH");
@@ -1031,12 +1099,20 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Client", b =>
                 {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.ClientGroup", "ClientGroup")
+                        .WithMany()
+                        .HasForeignKey("ClientGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_CLIENT_CLIENT_GROUPS_CLIENT_GROUP_ID");
+
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Person", "Person")
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CLIENT_PERSON_PERSON_ID");
+
+                    b.Navigation("ClientGroup");
 
                     b.Navigation("Person");
                 });
@@ -1060,13 +1136,37 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .IsRequired()
                         .HasConstraintName("FK_MATTER_CLIENT_CLIENT_ID");
 
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Office", "Office")
+                        .WithMany()
+                        .HasForeignKey("OfficeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MATTER_OFFICES_OFFICE_ID");
+
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
                         .WithMany()
                         .HasForeignKey("ParentMatterId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_MATTER_MATTER_PARENT_MATTER_ID");
 
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.PracticeArea", "PracticeArea")
+                        .WithMany()
+                        .HasForeignKey("PracticeAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MATTER_PRACTICE_AREAS_PRACTICE_AREA_ID");
+
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.PracticeSubarea", "PracticeSubarea")
+                        .WithMany()
+                        .HasForeignKey("PracticeSubareaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MATTER_PRACTICE_SUBAREAS_PRACTICE_SUBAREA_ID");
+
                     b.Navigation("Client");
+
+                    b.Navigation("Office");
+
+                    b.Navigation("PracticeArea");
+
+                    b.Navigation("PracticeSubarea");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>

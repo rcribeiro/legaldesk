@@ -9,6 +9,11 @@ test("an entry shows its translation, or the pt-BR name", () => {
   assert.equal(entryName(office, "es"), "São Paulo");
   assert.equal(entryLabel(office, "pt-BR"), "SP · São Paulo");
   assert.equal(entryLabel({ ...office, code: null }, "pt-BR"), "São Paulo");
+  const subarea = { code: null, name: "Consultivo", nameEn: "Advisory", nameEs: null };
+  assert.equal(
+    entryLabel({ ...subarea, practiceArea: { name: "Trabalhista", nameEn: "Labor", nameEs: null } }, "en"),
+    "Labor › Advisory",
+  );
 });
 
 test("only the five lists are lists", () => {

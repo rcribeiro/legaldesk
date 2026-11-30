@@ -16,6 +16,12 @@ export type FilterField = {
   options?: { value: string; label: string }[];
   /** The field may be empty, which adds "is empty" and "is not empty". */
   nullable?: boolean;
+  /**
+   * A reference field whose values are searched on the server (too many to list, e.g. Professionals): the panel offers a
+   * search box instead of every option, and `options` holds only the labels of the values already chosen
+   * (`useResolvedOptions`).
+   */
+  search?: (text: string) => Promise<{ value: string; label: string }[]>;
 };
 
 export type Operator =
