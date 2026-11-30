@@ -1,0 +1,201 @@
+/* GENERATED from web/src/theme/tokens.css by web/scripts/sync-login-theme.mjs. Do not edit; run the script. */
+:root {
+  /* foreground */
+  --ds-foreground-primary: #454d54;
+  --ds-foreground-secondary: #66727d; /* DS #73808C, darkened for AA */
+  --ds-foreground-brand: #274059;
+  --ds-foreground-light: #ffffff;
+  --ds-foreground-emphasis: #0646ce;
+  --ds-foreground-danger: #801919;
+  --ds-foreground-warning: #826517;
+  --ds-foreground-success: #287149;
+
+  /* background */
+  --ds-background-primary: #ffffff;
+  --ds-background-secondary: #f9fafa;
+  --ds-background-tertiary: #e3e6e8;
+  --ds-background-quaternary: #73808c;
+  --ds-background-backdrop: #2c3135;
+  --ds-background-brand-base: #274059;
+  --ds-background-brand-tint: #3f678d;
+  --ds-background-brand-shade: #101a23;
+  --ds-background-brand-emphasis: #dce6ef;
+  --ds-background-danger-base: #801919;
+  --ds-background-danger-emphasis: #f7d4d4;
+  --ds-background-warning-base: #826517;
+  --ds-background-warning-emphasis: #f7eed4;
+  --ds-background-success-base: #287149;
+  --ds-background-success-emphasis: #d9f2e4;
+
+  /* border */
+  --ds-border-primary: #878f97; /* DS #ABB3BA, darkened for AA */
+  --ds-border-secondary: #e3e6e8;
+  --ds-border-brand-base: #274059;
+  --ds-border-brand-emphasis: #b8cde0;
+  --ds-border-focus-visible: #171a1c;
+  --ds-border-danger-base: #801919;
+  --ds-border-warning-base: #826517;
+  --ds-border-success-base: #287149;
+
+  /* size */
+  --ds-radius-xs: 2px;
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 6px;
+  --ds-radius-lg: 8px;
+  --ds-radius-xlg: 12px;
+  --ds-radius-pill: 64px;
+  --ds-border-width-sm: 1px;
+  --ds-border-width-md: 2px;
+  --ds-border-width-lg: 3px;
+
+  /* typography */
+  --ds-font-family-body: "Open Sans Variable", "Open Sans", system-ui, sans-serif;
+
+  /* effects: Elevated/4 and the elevation colour (glass/900 at 14%) */
+  --ds-elevation-color: #2c313524;
+  --ds-elevation-sm: 0 0 2px 0 var(--ds-elevation-color), 0 2px 4px 0 var(--ds-elevation-color);
+
+  /*
+   * Charts (ADR-0040 §6). Categorical slots in a fixed order, assigned by category key, never by rank; slot 1 is the DS
+   * emphasis blue. The DS has no chart palette, so slots 2-8 are a validated categorical set added here (hand to the
+   * designer). scripts/check-chart-palette.mjs checks lightness, chroma and adjacent separation under protanopia,
+   * deuteranopia and normal vision in both themes, and 3:1 against the card (WCAG 1.4.11) for every slot. Status colours stay the DS success/warning/danger, with icon and label.
+   */
+  --chart-1: #0646ce; /* foreground/emphasis */
+  --chart-2: #c4520e;
+  --chart-3: #00826a;
+  --chart-4: #9a6b00;
+  --chart-5: #c2306f;
+  --chart-6: #00801a;
+  --chart-7: #6a4ce2;
+  --chart-8: #d1302f;
+  /* Sequential (one blue ramp), lightest to darkest. */
+  --chart-seq-1: #b6d5f8;
+  --chart-seq-2: #6aabf1;
+  --chart-seq-3: #257de0;
+  --chart-seq-4: #1b64be;
+  --chart-seq-5: #0f4a96;
+  /* The unfilled part of a progress bar, and the "Outros" category. */
+  --chart-track: var(--ds-background-tertiary);
+  --chart-others: #8a949e;
+
+  /* shadcn/ui mapping */
+  --radius: var(--ds-radius-lg);
+  --background: var(--ds-background-primary);
+  --foreground: var(--ds-foreground-primary);
+  --card: var(--ds-background-primary);
+  --card-foreground: var(--ds-foreground-primary);
+  --primary: var(--ds-background-brand-base);
+  --primary-foreground: var(--ds-foreground-light);
+  --primary-hover: var(--ds-background-brand-tint);
+  --primary-active: var(--ds-background-brand-shade);
+  --secondary: var(--ds-background-brand-emphasis);
+  --secondary-foreground: var(--ds-foreground-brand);
+  --secondary-hover: var(--ds-border-brand-emphasis); /* secondary hover, outline pressed */
+  --muted: var(--ds-background-secondary);
+  --muted-foreground: var(--ds-foreground-secondary);
+  --accent: var(--ds-background-tertiary);
+  --accent-foreground: var(--ds-foreground-primary);
+  --destructive: var(--ds-background-danger-base);
+  --success: var(--ds-background-success-base);
+  --warning: var(--ds-background-warning-base);
+  --warning-surface: var(--ds-background-warning-emphasis); /* notices and banners that need attention */
+  --border: var(--ds-border-secondary);
+  --input: var(--ds-border-primary);
+  --ring: var(--ds-border-focus-visible);
+
+  /* App shell (DS templates "Workarea" and "menu-global-legaldesk"): brand header-banner, tertiary menu, white content. */
+  --header: var(--ds-background-brand-base);
+  --header-foreground: var(--ds-foreground-light);
+  --header-hover: var(--ds-background-brand-tint);
+  --sidebar: var(--ds-background-tertiary);
+  --sidebar-foreground: var(--ds-foreground-primary);
+  /* Menu search border: 3:1 on the grey menu (border/primary is only 2.6:1 there). */
+  --sidebar-input: var(--ds-foreground-secondary);
+  --sidebar-hover: var(--ds-background-brand-emphasis);
+  --sidebar-active: var(--ds-background-brand-emphasis);
+  --sidebar-active-foreground: var(--ds-foreground-emphasis);
+  --surface: var(--ds-background-secondary); /* toolbars, grid headers' neighbours, page-header bands */
+  --grid-header: var(--ds-background-tertiary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    /* foreground */
+    --ds-foreground-primary: #e3e6e8; /* neutral/xxx-contrast */
+    --ds-foreground-secondary: #abb3ba; /* neutral/x-contrast */
+    --ds-foreground-brand: #95b3d0; /* primary/x-contrast */
+    --ds-foreground-light: #ffffff;
+    --ds-foreground-emphasis: #8fb0ff;
+    --ds-foreground-danger: #f28b94;
+    --ds-foreground-warning: #e0b44c;
+    --ds-foreground-success: #5cc08a;
+
+    /* background: page = neutral/shade, then lighter steps for raised surfaces */
+    --ds-background-primary: #171a1c; /* neutral/shade */
+    --ds-background-secondary: #1d2124;
+    --ds-background-tertiary: #2c3135; /* glass/900 */
+    --ds-background-quaternary: #73808c;
+    --ds-background-backdrop: #000000;
+    --ds-background-brand-base: #95b3d0; /* primary/x-contrast */
+    --ds-background-brand-tint: #b8cde0;
+    --ds-background-brand-shade: #dce6ef; /* primary/xxx-contrast */
+    --ds-background-brand-emphasis: #22364b;
+    --ds-background-danger-base: #c4303e;
+    --ds-background-danger-emphasis: #4a1c20;
+    --ds-background-warning-base: #e0b44c;
+    --ds-background-warning-emphasis: #3d3215;
+    --ds-background-success-base: #5cc08a;
+    --ds-background-success-emphasis: #173a27;
+
+    /* border */
+    --ds-border-primary: #6b757e;
+    --ds-border-secondary: #2c3135;
+    --ds-border-brand-base: #95b3d0;
+    --ds-border-brand-emphasis: #3f678d; /* primary/tint */
+    --ds-border-focus-visible: #e3e6e8;
+    --ds-border-danger-base: #f28b94;
+    --ds-border-warning-base: #e0b44c;
+    --ds-border-success-base: #5cc08a;
+
+    --ds-elevation-color: #00000066;
+
+    /* Charts: the same hues stepped for the dark card (slot 1: a blue between the DS emphasis steps, inside the dark band). */
+    --chart-1: #4a86f0;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --chart-5: #e24d8b;
+    --chart-6: #0aac23;
+    --chart-7: #9887ef;
+    --chart-8: #eb6263;
+    --chart-seq-1: #0f4a96;
+    --chart-seq-2: #1b64be;
+    --chart-seq-3: #257de0;
+    --chart-seq-4: #519ced;
+    --chart-seq-5: #9dc8f7;
+    --chart-track: var(--ds-background-tertiary);
+    --chart-others: #6b757e;
+
+    /* shadcn/ui mapping: only what differs from :root */
+    --card: #202427; /* raised surface, one step above the page */
+    --primary-foreground: #101a23; /* primary/shade: dark text on the light brand button */
+    --success: var(--ds-foreground-success);
+    --warning: var(--ds-foreground-warning);
+    --warning-surface: var(--ds-background-warning-emphasis);
+    --destructive: var(--ds-background-danger-base);
+
+    /* App shell: the header stays the darkest brand step; the menu one step above the page. */
+    --header: #101a23; /* primary/shade */
+    --header-foreground: var(--ds-foreground-primary);
+    --header-hover: #22364b;
+    --secondary-hover: #2a4460; /* between primary/x-shade and primary/tint, so primary/x-contrast text keeps 4.5:1 */
+    --sidebar-input: var(--ds-border-primary);
+    --sidebar: var(--ds-background-secondary);
+    --sidebar-hover: var(--ds-background-tertiary);
+    --sidebar-active: var(--ds-background-brand-emphasis);
+    --grid-header: var(--ds-background-tertiary);
+  }
+}

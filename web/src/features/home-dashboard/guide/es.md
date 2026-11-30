@@ -64,6 +64,14 @@ Tus horas de este mes por asunto, de mayor a menor. Con más de 7 asuntos, el re
 
 La primera vez que abres una página, un **recorrido guiado** muestra lo que tiene. Omítelo cuando quieras; no vuelve a aparecer. El botón **Ayuda** (?) de arriba repite el recorrido y muestra la guía de la página y la ayuda de cada campo. **Mostrar los recorridos de nuevo** hace que cada página vuelva a mostrar su recorrido en tu próxima visita.
 
+## Iniciar sesión
+
+Inicia sesión en LegalDesk con tu **usuario** (o correo electrónico) y tu **contraseña**, y haz clic en **Iniciar sesión**. La página de inicio de sesión aparece en el idioma elegido en la lista junto al título y sigue el tema claro u oscuro de tu sistema.
+
+- **¿Olvidaste tu contraseña?** Haz clic en el enlace debajo de la contraseña, ingresa tu usuario o correo electrónico y haz clic en **Enviar**. Recibirás un correo con un enlace para crear una nueva contraseña; el enlace vence en poco tiempo.
+- **Usuario o contraseña incorrectos** no dice cuál de los dos está mal, por seguridad. Revisa ambos e inténtalo de nuevo.
+- Cuando tu cuenta lo pide, LegalDesk solicita una **nueva contraseña** o la **verificación en dos pasos** al iniciar sesión. Para la verificación, instala en tu celular una de las aplicaciones de autenticación indicadas, escanea el código QR e ingresa el código que muestra la aplicación.
+
 ## Tu cuenta
 
 El ícono de tu cuenta, en la esquina superior derecha, cambia el idioma y el tema (claro, oscuro o del sistema) y cierra tu sesión.

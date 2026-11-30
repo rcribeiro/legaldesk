@@ -43,6 +43,7 @@ LegalDesk 12 and the DS agree on the family look. The DS is the newer of the two
   - `--header-hover` #22364B is the dark brand-emphasis step.
   - `--secondary-hover` #2A4460 is a new step between those two. It is the lightest that keeps `primary/x-contrast` text at 4.5:1.
   - The designer should adopt these three as DS dark-mode variables; until then they are noted here and checked by `check-contrast.mjs`.
+- **Sign-in pages (Keycloak) follow the DS too** (ADR-0047): the same 50 px brand header with the wordmark, the `--surface` page with one 4 px-radius card, Open Sans, DS buttons, inputs and links, light and dark from the system. Their tokens are generated from `tokens.css`, so changing a token here changes them.
 - **Focus rings:** `--ring` (#171A1C, light theme) is checked against every surface it can sit on. On the brand header the ring is the header's own foreground (white), since #171A1C on #274059 is only 1.6:1.
 
 All new token pairs are checked for WCAG 2.2 AA in both themes by `web/scripts/check-contrast.mjs` (`make lint`): header text, menu text, menu hover and active, surfaces, grid header, links, brand outline.
