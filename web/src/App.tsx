@@ -34,6 +34,8 @@ import { ProfessionalsPage } from "@/features/professionals/professionals-page";
 import { CutoffExceptionsPage } from "@/features/time-entries/cutoff-exceptions-page";
 import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
 import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
+import { WorkGroupEditor } from "@/features/work-groups/work-group-editor";
+import { WorkGroupsPage } from "@/features/work-groups/work-groups-page";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
@@ -71,6 +73,9 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/preferences/notifications": <NotificationPreferencesPage />,
   "/exports": <MyExportsPage />,
   "/administration/exports": <AllExportsPage />,
+  "/work-groups": <WorkGroupsPage />,
+  "/work-groups/new": <WorkGroupEditor key="new" />,
+  "/work-groups/:id": <WorkGroupEditor />,
 };
 
 export default function App() {

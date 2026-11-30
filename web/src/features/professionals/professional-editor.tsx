@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { ProfessionalWorkGroups } from "@/features/work-groups/professional-work-groups";
 import { LayoutForm } from "@/configuration/layout-form";
 import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
 import type { PublishedConfiguration } from "@/configuration/types";
@@ -456,6 +457,8 @@ export function ProfessionalEditor() {
           </Table>
         </section>
       )}
+
+      {!isNew && loaded && <ProfessionalWorkGroups professionalId={loaded.id} />}
 
       {!isNew && history.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="professional-status-history">

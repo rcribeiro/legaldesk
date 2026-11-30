@@ -35,6 +35,7 @@ public static class TimeExpenseModule
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
+        services.AddScoped<WorkGroupService>();
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
@@ -59,6 +60,7 @@ public static class TimeExpenseModule
         services.AddWidget<UnbilledWidget>();
         services.AddListExportSource<TimeEntryExportSource>();
         services.AddListExportSource<ProfessionalExportSource>();
+        services.AddListExportSource<WorkGroupExportSource>();
         return services;
     }
 
@@ -67,6 +69,7 @@ public static class TimeExpenseModule
         ProfessionalEndpoints.Map(endpoints);
         TimeEntryEndpoints.Map(endpoints);
         CutoffExceptionEndpoints.Map(endpoints);
+        WorkGroupEndpoints.Map(endpoints);
         return endpoints;
     }
 }

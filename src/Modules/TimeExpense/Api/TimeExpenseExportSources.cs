@@ -59,3 +59,28 @@ internal sealed class ProfessionalExportSource(ProfessionalService service) : IL
         return new(await service.ExportAsync(professionals, criteria, seesTaxIds, cancellationToken), []);
     }
 }
+
+/// <summary>Work Groups as an Export: the query string of <c>GET /api/work-groups</c> (docs/specs/work-groups.md).</summary>
+internal sealed class WorkGroupExportSource(WorkGroupService service) : IListExportSource
+{
+    public string Key => "work-groups";
+
+    public string FileStem => "grupos-de-trabalho";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Grupos de trabalho", ["en"] = "Work groups", ["es"] = "Grupos de trabajo" };
+
+    public IReadOnlyList<string> Permissions => [];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var groups = new WorkGroupQuery(q.Text("search"), q.Boolean("active"), q.Enum<LegalDesk.Modules.TimeExpense.Contracts.WorkGroupPurpose>("purpose"), 1, 1);
+        if (!WorkGroupService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(groups, criteria, cancellationToken), []);
+    }
+}

@@ -1,0 +1,37 @@
+# Grupos de trabajo
+
+Un **grupo de trabajo** reúne a profesionales del estudio para indicar quién registra, modifica, elimina y ve las horas de quién. Cada profesional del grupo es **Responsable** o **Integrante**: los responsables actúan por los integrantes (y, si el grupo lo permite, entre sí); los integrantes no actúan por nadie. Un profesional puede estar en varios grupos. Por ejemplo, la asistente es responsable y el socio es integrante: ella registra las horas de él.
+
+Los grupos están en [Administración › Grupos de trabajo](/work-groups). Todos los usuarios los consultan; agregar y modificar requiere un perfil con el permiso **Registrar grupos de trabajo** (por defecto, solo el **Administrador**).
+
+## Crear un grupo
+
+1. Haz clic en **Nuevo grupo**.
+2. Ingresa el **nombre**. No puede haber dos grupos con el mismo nombre (mayúsculas y minúsculas no cuentan).
+3. Marca para qué **se usa** el grupo: Registro de horas, Gastos, Agenda, Control de plazos, Aprobación de vacaciones, RR. HH. y Equipo jurídico (indicadores). Marca al menos uno.
+4. En **Derechos sobre los integrantes**, marca lo que los responsables pueden hacer con los registros de los integrantes: **Registrar**, **Modificar** y **Eliminar**. Los responsables siempre **ven** los registros de los integrantes.
+5. En **Derechos entre responsables**, marca **Los responsables se ven entre sí** para que vean los registros de los otros responsables y, si quieres, elige lo que uno puede hacer con los registros de otro. Sin esa opción, un responsable no actúa por otro.
+6. En **Integrantes**, busca al profesional por nombre o sigla y elige la **función** (Responsable o Integrante). Solo se pueden agregar profesionales activos.
+7. Haz clic en **Guardar**: la pantalla lo confirma y vuelve a la lista.
+
+## Los derechos valen solo para lo que se usa el grupo
+
+Los derechos de un responsable sobre los integrantes valen **solo en las áreas marcadas en el grupo**. Un grupo solo de agenda no le permite registrar, modificar ni eliminar las horas de los integrantes; para eso, el grupo tiene que usarse para el registro de horas. En LegalDesk 12, los derechos sobre los integrantes valían en cualquier grupo, aunque no fuera de horas; aquí no, para que nadie tenga acceso a las horas de otra persona sin que el estudio lo haya decidido.
+
+## Modificar, inactivar y quitar
+
+Abre el grupo desde la lista y cambia lo que necesites; un solo **Guardar** graba todo. Para sacar a alguien del grupo, usa el botón de quitar en su fila: al guardar, la pantalla pide confirmación. Un profesional inactivado después de entrar al grupo sigue en la lista, en gris. La columna **Desde** muestra el día en que cada uno entró al grupo. Sacar a alguien del grupo termina su participación ese día, y cambiar su función termina la participación anterior y empieza una nueva el mismo día; quien sale y vuelve empieza de nuevo. Nada se pierde: queda en el historial.
+
+Los grupos no se eliminan: desmarca **Activo** para **inactivarlo**. Un grupo inactivo no da ningún derecho a sus responsables, al instante; la pantalla pide confirmación antes. Para volver a usarlo, marca Activo otra vez.
+
+## Historial
+
+Cada grupo guarda su **Historial**: quién lo modificó, cuándo y qué, por ejemplo `members: +BF (Member) -CF` (entró BF como integrante, salió CF) o `deactivated` (inactivado). Los profesionales aparecen por su sigla. El historial no se puede modificar.
+
+## En la página del profesional
+
+La página de cada profesional muestra la sección **Grupos de trabajo**: los grupos de los que forma parte, su función en cada uno y para qué se usan. Haz clic en el nombre para abrir el grupo.
+
+## Buscar, filtrar y exportar
+
+Busca por nombre y usa las pestañas **Activos**, **Inactivos** y **Todos**. En **Más filtros**, filtra por uso; en **Filtro avanzado**, combina condiciones como "Gastos es sí" o "Integrantes mayor que 10". Haz clic en el título de una columna para ordenar. **Exportar** descarga la lista tal como está en pantalla, en CSV.

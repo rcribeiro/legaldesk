@@ -1,0 +1,102 @@
+{
+  "feature": "work-groups",
+  "pages": ["/work-groups", "/work-groups/new", "/work-groups/:id"],
+  "tours": [
+    {
+      "id": "list",
+      "routes": ["/work-groups"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-work-groups']",
+          "title": { "pt-BR": "Grupos de trabalho", "en": "Work groups", "es": "Grupos de trabajo" },
+          "body": {
+            "pt-BR": "Aqui você diz quem lança, revisa e vê as horas de quem: responsáveis agem pelos integrantes.",
+            "en": "This is where you say who records, reviews and sees whose time: leaders act for members.",
+            "es": "Aquí indicas quién registra, revisa y ve las horas de quién: los responsables actúan por los integrantes."
+          }
+        },
+        {
+          "target": "[data-tour='work-group-search']",
+          "title": { "pt-BR": "Buscar", "en": "Search", "es": "Buscar" },
+          "body": {
+            "pt-BR": "Busque pelo nome e filtre pelo módulo para que o grupo serve.",
+            "en": "Search by name and filter by what the group is used for.",
+            "es": "Busca por nombre y filtra por el uso del grupo."
+          }
+        },
+        {
+          "target": "[data-tour='list-export']",
+          "title": { "pt-BR": "Exportar", "en": "Export", "es": "Exportar" },
+          "body": {
+            "pt-BR": "Baixe a lista como está na tela, em CSV para o Excel.",
+            "en": "Download the list as it is on screen, as CSV for Excel.",
+            "es": "Descarga la lista tal como está en pantalla, en CSV para Excel."
+          }
+        },
+        {
+          "target": "[data-tour='new-work-group']",
+          "title": { "pt-BR": "Novo grupo", "en": "New group", "es": "Nuevo grupo" },
+          "body": {
+            "pt-BR": "Dê um nome, marque os módulos e os direitos e adicione os profissionais.",
+            "en": "Give it a name, check what it's used for and the rights, and add timekeepers.",
+            "es": "Ponle un nombre, marca sus usos y derechos y agrega a los profesionales."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "editor",
+      "routes": ["/work-groups/new", "/work-groups/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='work-group-purposes']",
+          "title": { "pt-BR": "Módulos", "en": "Used for", "es": "Se usa para" },
+          "body": {
+            "pt-BR": "Os direitos dos responsáveis valem só nos módulos marcados: um grupo só de agenda não dá acesso às horas.",
+            "en": "Leaders' rights apply only to the areas checked: a calendar-only group gives no access to time.",
+            "es": "Los derechos de los responsables valen solo en las áreas marcadas: un grupo solo de agenda no da acceso a las horas."
+          }
+        },
+        {
+          "target": "[data-tour='work-group-rights']",
+          "title": { "pt-BR": "Direitos", "en": "Rights", "es": "Derechos" },
+          "body": {
+            "pt-BR": "O que os responsáveis podem fazer nos lançamentos dos integrantes e, se marcar Visualizar responsáveis, uns dos outros.",
+            "en": "What leaders may do with members' entries and, with Leaders see each other, with each other's.",
+            "es": "Lo que los responsables pueden hacer con los registros de los integrantes y, si se ven entre sí, con los de los otros."
+          }
+        },
+        {
+          "target": "[data-tour='work-group-members']",
+          "title": { "pt-BR": "Integrantes", "en": "Members", "es": "Integrantes" },
+          "body": {
+            "pt-BR": "Adicione profissionais e escolha quem é responsável e quem é integrante.",
+            "en": "Add timekeepers and choose who is a leader and who is a member.",
+            "es": "Agrega profesionales y elige quién es responsable y quién integrante."
+          }
+        },
+        {
+          "target": "[data-tour='work-group-save']",
+          "title": { "pt-BR": "Salvar", "en": "Save", "es": "Guardar" },
+          "body": {
+            "pt-BR": "Salve para gravar tudo. Remover profissionais ou inativar o grupo pede confirmação.",
+            "en": "Save to record everything. Removing timekeepers or deactivating the group asks you to confirm.",
+            "es": "Guarda para grabar todo. Quitar profesionales o inactivar el grupo pide confirmación."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='work-group-history']",
+          "title": { "pt-BR": "Histórico", "en": "History", "es": "Historial" },
+          "body": {
+            "pt-BR": "Quem mudou o quê e quando.",
+            "en": "Who changed what, and when.",
+            "es": "Quién cambió qué y cuándo."
+          },
+          "only": ["/work-groups/:id"]
+        }
+      ]
+    }
+  ]
+}

@@ -20,6 +20,7 @@ export function ProfessionalPicker({
   placeholder,
   label,
   inputRef,
+  searchPath = "/api/professionals?status=Active&pageSize=8",
   "aria-invalid": invalid,
   "aria-describedby": describedBy,
 }: {
@@ -30,6 +31,8 @@ export function ProfessionalPicker({
   /** Accessible name when there is no `Field` label. */
   label?: string;
   inputRef?: Ref<HTMLInputElement>;
+  /** Where to search, without `search=`: active Professionals by default; the Timesheet passes the User's team. */
+  searchPath?: string;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
@@ -48,13 +51,13 @@ export function ProfessionalPicker({
       void api
         .get<{
           items: ProfessionalOption[];
-        }>(`/api/professionals?status=Active&pageSize=8&search=${encodeURIComponent(query)}`)
+        }>(`${searchPath}&search=${encodeURIComponent(query)}`)
         .then((r) => {
           if (r.ok) setResults({ query, items: r.data.items });
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [api, query, searching]);
+  }, [api, query, searching, searchPath]);
 
   const shown = searching ? results.items : [];
   const noneFound = searching && results.query === query && shown.length === 0;

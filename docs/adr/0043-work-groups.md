@@ -22,3 +22,9 @@ LegalDesk 12's Work Groups (`CAD_GRUPOTS`, `CAD_GRUPOTSPROFISSIONAL`) decide who
 
 - Work Groups narrow recording and seeing time for others to a team, as ADR-0036's consequences foresee; `time-entries.record-for-others` and `time-entries.view-all` keep granting it for anyone (ADR-0042).
 - Agenda, deadlines, vacation and restricted Dossiers use the directory when their slices arrive.
+
+## Amendment (2026-11-30): memberships have periods
+
+*Decided by the coordinator on the review of the first slice; to be confirmed by the product owner.*
+
+A membership has a **first day** and, once it ends, the **day it ended** (`joined_on`, `left_on`): removing a Professional ends it that day, adding them again starts a new one, and changing a role ends the old membership and starts one with the new role. Nothing is deleted, so the history of who led whom stays. A Leader's rights over a record of a given day (a Time Entry's day) need **both** memberships, the Leader's and the other's, to cover that day in the same active group with the purpose: a Leader added today gets no rights over days before they led, and a Leader who left keeps none over days after. Every check that uses Work Groups (the directory, seeing time, "Minha equipe", the time Datasets, Cut-off Unlocks) applies it. The Pre-load sets the first day from LegalDesk 12 when it has one (the membership's creation date), else a migration floor date (docs/specs/work-groups.md, "Pre-load").

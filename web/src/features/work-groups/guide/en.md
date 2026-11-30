@@ -1,0 +1,37 @@
+# Work groups
+
+A **work group** brings timekeepers together to say who records, changes, deletes and sees whose time. Each timekeeper in a group is a **Leader** or a **Member**: leaders act for members (and, if the group allows it, for each other); members act for no one. A timekeeper can be in several groups. For example, an assistant is the leader and a partner is a member: the assistant records the partner's time.
+
+Groups live in [Administration › Work groups](/work-groups). Every user can look them up; adding and changing them takes a profile with the **Manage work groups** permission (by default, only the **Administrator**).
+
+## Create a group
+
+1. Click **New group**.
+2. Enter the **name**. Two groups can't have the same name (case doesn't count).
+3. Check what the group is **used for**: Time entries, Expenses, Calendar, Deadlines, Vacation approval, HR and Legal team (indicators). Check at least one.
+4. Under **Leader rights over members**, check what leaders may do with members' entries: **Record**, **Change** and **Delete**. Leaders always **see** members' entries.
+5. Under **Leader rights over other leaders**, check **Leaders see each other** so leaders see each other's entries and, if you want, choose what one leader may do with another's. Without it, a leader doesn't act for another.
+6. Under **Members**, search for the timekeeper by name or initials and choose the **role** (Leader or Member). Only active timekeepers can be added.
+7. Click **Save**: the page confirms and goes back to the list.
+
+## Rights apply only to what the group is used for
+
+A leader's rights over members apply **only to the areas checked on the group**. A calendar-only group doesn't let its leader record, change or delete members' time; for that, the group must be used for Time entries. In LegalDesk 12, rights over members applied in any group, even one not used for time; here they don't, so nobody gets access to someone else's time unless the firm decided so.
+
+## Change, deactivate and remove
+
+Open the group from the list and change what you need; one **Save** records everything. To take someone out of the group, use the remove button on their row: when you save, the page asks you to confirm. A timekeeper who was deactivated after joining stays on the list, greyed out. The **Since** column shows the day each one joined. Taking someone out ends their membership that day, and changing someone's role ends the old membership and starts a new one the same day; someone who leaves and comes back starts again. None of it is lost: it stays in the history.
+
+Groups are never deleted: clear **Active** to **deactivate** one. An inactive group gives its leaders no rights, right away; the page asks you to confirm first. To use it again, check Active again.
+
+## History
+
+Each group keeps its **History**: who changed it, when and what, for example `members: +BF (Member) -CF` (BF joined as a member, CF left) or `deactivated`. Timekeepers are shown by their initials. The history can't be changed.
+
+## On the timekeeper's page
+
+Each timekeeper's page shows a **Work groups** section: the groups they're in, their role in each and what each group is used for. Click a name to open the group.
+
+## Search, filter and export
+
+Search by name and use the **Active**, **Inactive** and **All** tabs. Under **More filters**, filter by what the group is used for; in **Advanced filter**, combine conditions such as "Expenses is yes" or "Members greater than 10". Click a column heading to sort. **Export** downloads the list as it is on screen, as CSV.

@@ -1,0 +1,52 @@
+using System.Text.Json.Serialization;
+
+namespace LegalDesk.Modules.TimeExpense.Contracts;
+
+/// <summary>What a Work Group is for (ADR-0043 §2): a Leader's rights over others apply only through these (§4).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WorkGroupPurpose>))]
+public enum WorkGroupPurpose
+{
+    TimeEntries,
+    Expenses,
+    Agenda,
+    Deadlines,
+    Vacation,
+    Hr,
+    LegalTeam,
+}
+
+/// <summary>What a Leader may do with another Professional's records (ADR-0043 §3): see, record, change, delete.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WorkGroupRight>))]
+public enum WorkGroupRight
+{
+    See,
+    Record,
+    Change,
+    Delete,
+}
+
+/// <summary>A Professional's place in a Work Group: a Leader acts on others, a Member on no one.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<WorkGroupRole>))]
+public enum WorkGroupRole
+{
+    Leader,
+    Member,
+}
+
+/// <summary>
+/// Who may act for whom through Work Groups (ADR-0043 §5; docs/specs/work-groups.md, "Rights"). Only active groups with the
+/// asked purpose count; a Professional always may act on their own records. Permissions of the Active Profile
+/// (<c>time-entries.record-for-others</c>, <c>view-all</c>, ADR-0036) are the caller's to check first. Scoped to the request:
+/// the actor's rights per purpose are read once.
+/// </summary>
+public interface IWorkGroupDirectory
+{
+    /// <summary>True when the User signed in as <paramref name="login"/> may do <paramref name="right"/> for <paramref name="professionalId"/>.</summary>
+    Task<bool> CanAsync(string login, WorkGroupRight right, Guid professionalId, WorkGroupPurpose purpose, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Professionals the User leads for <paramref name="purpose"/>, each with the rights they have over them (never the
+    /// User's own Professional, which is not "managed").
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlySet<WorkGroupRight>>> ManagedAsync(string login, WorkGroupPurpose purpose, CancellationToken cancellationToken);
+}

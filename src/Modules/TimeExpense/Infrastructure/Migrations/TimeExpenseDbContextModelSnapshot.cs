@@ -686,6 +686,163 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("ForAgenda")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_agenda");
+
+                    b.Property<bool>("ForDeadlines")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_deadlines");
+
+                    b.Property<bool>("ForExpenses")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_expenses");
+
+                    b.Property<bool>("ForHr")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_hr");
+
+                    b.Property<bool>("ForLegalTeam")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_legal_team");
+
+                    b.Property<bool>("ForTimeEntries")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_time_entries");
+
+                    b.Property<bool>("ForVacation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_vacation");
+
+                    b.Property<bool>("LeadersChange")
+                        .HasColumnType("boolean")
+                        .HasColumnName("leaders_change");
+
+                    b.Property<bool>("LeadersDelete")
+                        .HasColumnType("boolean")
+                        .HasColumnName("leaders_delete");
+
+                    b.Property<bool>("LeadersRecord")
+                        .HasColumnType("boolean")
+                        .HasColumnName("leaders_record");
+
+                    b.Property<bool>("LeadersSeeLeaders")
+                        .HasColumnType("boolean")
+                        .HasColumnName("leaders_see_leaders");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<bool>("MembersChange")
+                        .HasColumnType("boolean")
+                        .HasColumnName("members_change");
+
+                    b.Property<bool>("MembersDelete")
+                        .HasColumnType("boolean")
+                        .HasColumnName("members_delete");
+
+                    b.Property<bool>("MembersRecord")
+                        .HasColumnType("boolean")
+                        .HasColumnName("members_record");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_work_group");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_work_group_legacy_source_legacy_id");
+
+                    b.ToTable("work_group", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroupChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Change")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("change_text");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<Guid>("WorkGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("work_group_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_work_group_history");
+
+                    b.HasIndex("WorkGroupId", "ChangedAt")
+                        .HasDatabaseName("ix_work_group_history_work_group_id_changed_at");
+
+                    b.ToTable("work_group_history", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
                 {
                     b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
@@ -833,6 +990,75 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_time_entry_professional_professional_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
+                {
+                    b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.WorkGroupMember", "Memberships", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateOnly>("JoinedOn")
+                                .HasColumnType("date")
+                                .HasColumnName("joined_on");
+
+                            b1.Property<DateOnly?>("LeftOn")
+                                .HasColumnType("date")
+                                .HasColumnName("left_on");
+
+                            b1.Property<Guid>("ProfessionalId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("professional_id");
+
+                            b1.Property<string>("Role")
+                                .IsRequired()
+                                .HasMaxLength(10)
+                                .HasColumnType("character varying(10)")
+                                .HasColumnName("role");
+
+                            b1.Property<Guid>("WorkGroupId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("work_group_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_work_group_member");
+
+                            b1.HasIndex("ProfessionalId")
+                                .HasDatabaseName("ix_work_group_member_professional_id");
+
+                            b1.HasIndex("WorkGroupId")
+                                .HasDatabaseName("ix_work_group_member_work_group_id");
+
+                            b1.ToTable("work_group_member", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_WORK_GROUP_MEMBER_ROLE", "role IN ('Leader', 'Member')");
+                                });
+
+                            b1.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                                .WithMany()
+                                .HasForeignKey("ProfessionalId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_work_group_member_professional_professional_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("WorkGroupId")
+                                .HasConstraintName("fk_work_group_member_work_group_work_group_id");
+                        });
+
+                    b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroupChange", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", null)
+                        .WithMany()
+                        .HasForeignKey("WorkGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_group_history_work_group_work_group_id");
                 });
 #pragma warning restore 612, 618
         }
