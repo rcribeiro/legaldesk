@@ -147,15 +147,17 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         Assert.Equal(written.Clients, backfilled.Clients);
     }
 
-    [Theory]
-    [InlineData("12345679000109", "12.345.679")] // a CNPJ root ending in 9
-    [InlineData("99999999000199", "99999999")] // nines everywhere
-    [InlineData("99999999000199", "99.999.999/0001-99")]
-    [InlineData("19999999999", "199.999.999-99")] // a CPF ending in 9
-    [InlineData("12ABC345000199", "12ABC345")] // an alphanumeric CNPJ root
-    public async Task A_tax_id_finds_its_Clients_Matters_whatever_its_digits(string taxId, string typed)
+    [Fact]
+    public async Task A_tax_id_finds_its_Clients_Matters_whatever_its_digits()
     {
-        var tenant = "mstax_" + new string(typed.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        // (stored tax ID, what the User types): a CNPJ root ending in 9, nines everywhere, a CPF ending in 9, an alphanumeric
+        // CNPJ root. One Tenant for every case (each Tenant costs seconds to provision on Oracle).
+        (string TaxId, string Typed)[] cases =
+        [
+            ("12345679000109", "12.345.679"), ("99999999000199", "99999999"), ("99999999000199", "99.999.999/0001-99"),
+            ("19999999999", "199.999.999-99"), ("12ABC345000199", "12ABC345"),
+        ];
+        const string tenant = "mstax";
         var factory = new ApiFactory(database);
         await using var _ = factory;
         var ct = TestContext.Current.CancellationToken;
@@ -164,25 +166,32 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm", ct);
         }
 
-        Guid matterId;
+        var matterOf = new Dictionary<string, Guid>(StringComparer.Ordinal);
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
             var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
-            var person = Person.Create(new PersonData(PersonKind.Company, "Empresa Fictícia", TaxId: taxId), "test", Now);
-            var neighbour = Person.Create(new PersonData(PersonKind.Company, "Vizinha Fictícia", TaxId: "12345678000190"), "test", Now);
-            db.Persons.AddRange(person, neighbour);
-            var client = Client.Create("7001", person, new ClientData(ClientStage.Active, Today, true, false, null, null), "test", Now);
-            var other = Client.Create("7002", neighbour, new ClientData(ClientStage.Active, Today, true, false, null, null), "test", Now);
-            db.Clients.AddRange(client, other);
-            var matter = Matter.Create(client, "1", new MatterData("Consultoria fiscal", null, null, Today, false, null), "test", Now);
-            db.Matters.AddRange(matter, Matter.Create(other, "1", new MatterData("Outro assunto", null, null, Today, false, null), "test", Now));
+            var code = 7000;
+            foreach (var taxId in cases.Select(c => c.TaxId).Append("12345678000190").Distinct())
+            {
+                var person = Person.Create(new PersonData(PersonKind.Company, $"Empresa Fictícia {code}", TaxId: taxId), "test", Now);
+                db.Persons.Add(person);
+                var client = Client.Create((code++).ToString(System.Globalization.CultureInfo.InvariantCulture), person,
+                    new ClientData(ClientStage.Active, Today, true, false, null, null), "test", Now);
+                db.Clients.Add(client);
+                var matter = Matter.Create(client, "1", new MatterData($"Consultoria fiscal {code}", null, null, Today, false, null), "test", Now);
+                db.Matters.Add(matter);
+                matterOf[taxId] = matter.Id;
+            }
+
             await db.SaveChangesAsync(ct);
-            matterId = matter.Id;
         }
 
         var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
-        var found = await JsonAsync(await api.GetAsync($"/api/matters/lookup?q={Uri.EscapeDataString(typed)}", ct), ct);
-        Assert.Equal([matterId.ToString()], found["items"]!.AsArray().Select(i => (string)i!["id"]!));
+        foreach (var (taxId, typed) in cases)
+        {
+            var found = await JsonAsync(await api.GetAsync($"/api/matters/lookup?q={Uri.EscapeDataString(typed)}", ct), ct);
+            Assert.Equal([matterOf[taxId].ToString()], found["items"]!.AsArray().Select(i => (string)i!["id"]!));
+        }
     }
 
     private static List<string> Codes(JsonNode list) => list.AsArray().Select(i => $"{i!["clientCode"]}/{i["number"]}").ToList();
