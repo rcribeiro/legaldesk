@@ -34,7 +34,7 @@ Follows ADR-0054 (which amends ADR-0042 §2 and its consequences on holidays), A
 
 | Column | Type | Rules |
 |---|---|---|
-| `scope` | varchar(20) NOT NULL default `firm` | `firm`, `national`, `state`, `municipality`, `office` (CHECK, `HasAllowedValues`) |
+| `scope` | varchar(20) NOT NULL default `Firm` | `Firm`, `National`, `State`, `Municipality`, `Office` (CHECK, `HasAllowedValues`; the API uses the same names) |
 | `country_code` | char(2) null | set only for `national` |
 | `uf` | char(2) null | set only for `state` |
 | `municipality_code` | char(7) null | set only for `municipality`; FK to Localities' `municipality` (ADR-0031, raw SQL) |
@@ -43,10 +43,10 @@ Follows ADR-0054 (which amends ADR-0042 §2 and its consequences on holidays), A
 | `hours_off` | decimal(4,2) null | 0 < h < 24; null = the whole day (LegalDesk 12 `QUANTIDADE_HORAS`) |
 | `counts_for_deadlines` | bool NOT NULL default false | LegalDesk 12 `CONTA_PRAZO_JURIDICO` = 'S' |
 | `code` | varchar(50) null | integration code (`CODIGO`); unique when set (a unique index on a nullable column: both databases accept many NULLs) |
-| `source` | varchar(20) NOT NULL default `manual` | `manual`, `law`, `curated`, `import`, `preload` (CHECK) |
+| `source` | varchar(20) NOT NULL default `Manual` | `Manual`, `Law`, `Curated`, `Import`, `Preload` (CHECK) |
 | `name` | varchar(200) | widened from 100 (LegalDesk 12 `DESCRICAO` is 200) |
 
-A CHECK makes exactly the scope's key column non-null (integrity, ADR-0003). Existing rows: `firm`, `scope_key = 'firm'`, `source = 'manual'` or `'preload'` when they have a legacy key.
+A CHECK makes exactly the scope's key column non-null (integrity, ADR-0003). Existing rows: `Firm`, `scope_key = 'firm'`, `source = 'Manual'`, or `'Preload'` when they have a legacy key.
 
 `office` (Legal) gains `country_code` char(2) NOT NULL default `BR` and `municipality_code` char(7) null (FK to Localities; allowed only when the country is `BR`, CHECK). The UF is the Municipality's.
 
@@ -55,8 +55,8 @@ The rule "one holiday per day" (and today's dated-vs-yearly clash checks) applie
 ### 3.2 Which calendar
 
 - `IBusinessDays.GetAsync(officeId)` returns the Office's calendar (ADR-0054 §3); an unknown or null Office, the Tenant calendar (whole firm + national `BR`).
-- `IBusinessDays.GetAllAsync()` returns `BusinessCalendars`: the Tenant calendar and every Office's (built lazily, memoised), for code that loops over Professionals.
-- `BusinessCalendar` keeps its shape and gains `HoursOffOn(day)` (`decimal?`: null = not a holiday or the whole day).
+- `IBusinessDays.GetAllAsync()` returns `BusinessCalendars`: the Tenant calendar and every Office's (built once per cache refresh), for code that loops over Professionals; `Forget()` drops the cache after an Office moves.
+- `BusinessCalendar` keeps its shape and gains `PartialHoursOff(day)` (`decimal?`: the hours off when every holiday that day is partial; null = not a holiday or a whole-day one).
 - A Professional's calendar on a day: `For(professional.PeriodFor(day).OfficeId)`.
 - Cache: holidays and Office locations per Tenant for 30 s (`calendar:holidays:{schema}`), forgotten at once on this instance by a holiday change or an Office location change.
 
@@ -101,11 +101,11 @@ Suggestions (unticked), from Easter Sunday (Gregorian computus): Carnival Monday
 
 ### 3.7 Import
 
-`POST /api/firm-holidays/import/preview` (`configuration.manage`) with `year` and optionally a CSV (≤ 1 MB, ≤ 2,000 lines; columns `date,name,scope,uf,municipality_code,office_code,every_year,hours_off,counts_for_deadlines`): returns the lines (by-law national days, the four suggestions, the curated rows for the UFs and Municipalities of the Tenant's Offices, then the CSV's), each `new`, `exists` or `refused` (with the refusal code), with `suggested` and `ticked`. `POST /api/firm-holidays/import` with the ticked lines saves each through the same rules and guard; the answer lists created and refused lines. Nothing is fetched from the network.
+`POST /api/firm-holidays/import/preview` (`configuration.manage`) with `year` and optionally a CSV (≤ 1 MB, ≤ 2,000 lines; columns `date,name,scope,uf,municipality_code,office_code,every_year,hours_off,counts_for_deadlines`): returns the lines (by-law national days, the four suggestions, the curated rows for the UFs and Municipalities of the Tenant's Offices, then the CSV's), each `new`, `exists` or `refused` (with the refusal code), with `suggested` and `ticked`. `POST /api/firm-holidays/import` with the ticked lines saves each through the same rules and guard, one by one (a refused line doesn't stop the others); the answer lists created and refused lines. Nothing is fetched from the network.
 
 ### 3.8 Yearly reminder
 
-A Jobs schedule (1 November, 06:00 Brasília) per Tenant: when the next year has no national holiday, notify Users with `configuration.manage` (`calendar.holidays-missing`, link `/admin/firm-holidays?year=…&import=1`). With `calendar.autoAddNationalHolidays` on (Tenant Setting, boolean, default off; Administração › Configurações), add next year's by-law national days instead (`source = law`, audited) and notify what was added. Idempotent: running twice adds nothing.
+A periodic job per Tenant (every 6 hours, acting from 1 November; once per year, recorded in `calendar_reminder`): when the next year has no national holiday, notify the Users holding `configuration.manage` and the sign-in Administrators (`IUserDirectory.HoldersOfAsync`; kind `calendar.holidays`, link `/firm-holidays?year=…`). With `calendar.autoAddNationalHolidays` on (Tenant Setting, boolean, default off; Administração › Configurações), add next year's by-law national days instead (`source = law`, audited) and notify what was added. Idempotent: running twice adds nothing.
 
 ### 3.9 Screens
 
@@ -133,7 +133,7 @@ Reading: any signed-in User. Changing holidays, importing and Office locations: 
 
 **Memory per request:** the cached `BusinessCalendars`: ≤ 10,000 holidays × ~100 B ≈ 1 MB worst, typically < 50 KB; each Office's `BusinessCalendar` hashes ≤ its own holidays. Browser: one year's list (≤ 500 rows), the import preview (≤ 2,000 lines).
 
-**Time and timeouts:** calendar build for 50 Offices × 10,000 rows < 50 ms (tested); a save's Cut-off check is a cache hit and ≤ 60 `AddBusinessDays` steps; the guard recomputes closes only for touched Offices (≤ 51 calendars) < 20 ms; import ≤ 2,000 lines saved in one transaction < 2 s; the yearly job ≤ 20 rows per Tenant. All in the request, except the job (worker).
+**Time and timeouts:** calendar build for 50 Offices × 10,000 rows < 50 ms (tested); a save's Cut-off check is a cache hit and ≤ 60 `AddBusinessDays` steps; the guard recomputes closes only for touched Offices (≤ 51 calendars) < 20 ms; import ≤ 2,000 lines saved one by one through the same rules (< 10 s at the largest; a typical year is ~15 lines); the yearly job ≤ 20 rows per Tenant. All in the request, except the job (worker).
 
 **Load on others:** none beyond one cached read per Tenant per 30 s; no locks held across requests.
 
@@ -189,3 +189,5 @@ Firm Holidays (`calendar.firm-holidays`, Order 95, after the Reference Lists at 
 4. Consumers per Office: Cut-off, Grace, Unlocks, Windows, status, guard naming the Office, Dashboard Hours Target and Missing Time with partial days, Intentional Divergences. *(feature)*
 5. Web Feriados screen: scope and Office filters, Office calendar, dialog, banner by Office, guides, tours, Rule Note, golden cases. *(feature)*
 6. National holidays by law, suggestions, curated list, CSV import, reminder job and Tenant Setting. *(feature)*
+
+**As built (2026-12-01):** steps 2–6 are #123, #124, #125, #127 and #128. Still to do: the Help Reference Rule Note "Feriados" and its golden Help Assistant cases (their folders don't exist yet); an Office's own time zone; the Court Holiday Calendar reading "counts for deadlines"; more curated state and municipal rows, each with its law read at the official source and reviewed by the Domain Expert.
