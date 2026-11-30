@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -139,6 +140,84 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         var csv = await admin.ExportStringAsync("work-groups", "sort=name", ct);
         Assert.Contains("name;active;purposes", csv.Split('\n')[0], StringComparison.Ordinal);
         Assert.Contains("\"Contencioso Cível\";\"true\";\"TimeEntries\"", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Admins_set_and_change_membership_dates_which_decide_whose_days_a_leader_approves()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FixedClock(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.FromHours(-3)));
+        await using var factory = new ApiFactory(database).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock)));
+        const string tenant = "wg_dates";
+        var team = await WorkGroupTeam.CreateAsync(factory, tenant, ct);
+        var admin = team.Admin;
+        var carla = factory.CreateClient().As("carla.lider", tenant, "user");
+        var entry = await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", new
+        {
+            professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = "2026-11-05", minutes = 60, narrative = "Pesquisa fictícia",
+        }, ct), ct, HttpStatusCode.Created);
+        Task<HttpResponseMessage> ApproveAsync() =>
+            carla.PostAsJsonAsync($"/api/time-entries/{(string)entry["id"]!}/approval", new { action = "Approve", version = (int)entry["version"]! }, ct);
+
+        // A first day may be in the past, never after today; Carla, added today, leads Bruno only from today.
+        await WorkGroupTeam.AssertProblemAsync(admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Tributário", purposes = new[] { "TimeEntries" },
+            members = new object[] { new { professionalId = team.Carla, role = "Leader", joinedOn = "2026-11-21" } },
+        }, ct), "joined-in-future", ct);
+        var group = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Tributário", purposes = new[] { "TimeEntries" },
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Member", joinedOn = "2026-11-01" } },
+        }, ct), ct, HttpStatusCode.Created);
+        var id = (string)group["id"]!;
+        Assert.Equal(("2026-11-20", "2026-11-01"), ((string)group["members"]![0]!["joinedOn"]!, (string)group["members"]![1]!["joinedOn"]!));
+        Assert.Equal(HttpStatusCode.Forbidden, (await ApproveAsync()).StatusCode); // 05/11: before Carla led
+
+        object Members(object carlaMember, object brunoMember) => new { version = (int)group["version"]!, members = new[] { carlaMember, brunoMember } };
+        var bruno = new { professionalId = team.Bruno, role = "Member" };
+        // The end can't be after today nor on or before the first day.
+        await WorkGroupTeam.AssertProblemAsync(admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            Members(new { professionalId = team.Carla, role = "Leader", leftOn = "2026-11-21" }, bruno), ct), "left-in-future", ct);
+        await WorkGroupTeam.AssertProblemAsync(admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            Members(new { professionalId = team.Carla, role = "Leader", leftOn = "2026-11-20" }, bruno), ct), "left-before-joined", ct);
+        // A new role can't start before the current one did.
+        await WorkGroupTeam.AssertProblemAsync(admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            Members(new { professionalId = team.Carla, role = "Member", joinedOn = "2026-11-10" }, bruno), ct), "role-change-before-start", ct);
+
+        // Carla takes over the open month: her first day moves to 01/11, and she approves Bruno's 05/11.
+        group = await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            Members(new { professionalId = team.Carla, role = "Leader", joinedOn = "2026-11-01" }, bruno), ct), ct);
+        Assert.Equal("2026-11-01", (string)group["members"]![0]!["joinedOn"]!);
+        entry = await WorkGroupTeam.JsonAsync(await ApproveAsync(), ct);
+        Assert.Equal("Approved", (string)entry["approval"]!["status"]!);
+
+        // Bruno's membership ends on 10/11 (a past day): he is listed among the past memberships, history kept.
+        group = await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            Members(new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Member", leftOn = "2026-11-10" }), ct), ct);
+        Assert.Equal(["CF"], group["members"]!.AsArray().Select(x => (string)x!["professional"]!["initials"]!));
+        var past = Assert.Single(group["pastMembers"]!.AsArray());
+        Assert.Equal(("BF", "2026-11-01", "2026-11-10"), ((string)past!["professional"]!["initials"]!, (string)past["joinedOn"]!, (string)past["leftOn"]!));
+
+        // He comes back: not on days his ended membership covers (one membership per Professional and group on any day).
+        await WorkGroupTeam.AssertProblemAsync(admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            new { version = (int)group["version"]!, members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Member", joinedOn = "2026-11-09" } } }, ct),
+            "overlapping-membership", ct);
+        group = await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{id}/members",
+            new { version = (int)group["version"]!, members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Member", joinedOn = "2026-11-15" } } }, ct), ct);
+        Assert.Equal("2026-11-15", (string)group["members"]!.AsArray().Single(x => (string)x!["professional"]!["initials"]! == "BF")!["joinedOn"]!);
+
+        var history = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history", ct))!["items"]!.AsArray().Select(h => (string)h!["change"]!).ToList();
+        Assert.Equal("members: +BF (Member) from 2026-11-15", history[0]);
+        Assert.Equal("members: -BF on 2026-11-10", history[1]);
+        Assert.Equal("members: CF (Leader) from 2026-11-20 → 2026-11-01", history[2]);
+        Assert.Contains("+CF (Leader) +BF (Member) from 2026-11-01", history[3], StringComparison.Ordinal);
+    }
+
+    /// <summary>A clock the test sets.</summary>
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
     }
 }
 

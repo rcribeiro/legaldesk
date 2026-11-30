@@ -109,6 +109,8 @@ In [Time › Time approval](/time-entries/review) you see the entries you may ap
 
 **A rejected entry:** the Timesheet shows its reasons, the note and the **Fix by** deadline. Until then you (or whoever records for you) can fix or delete the entry **even if its day is already closed by the cut-off**; the deadline opens only the entry's own day and doesn't let you move it to another closed day. This time belongs to the timekeeper (and whoever records for them), not to the reviewer who rejected it: the reviewer can't use it to change or delete the entry on a closed day. When you save it, the entry **goes back for review** (pending, marked **Resubmitted**), with the **Response** you write, if any. After the deadline the cut-off rules apply, as to any entry.
 
+**Timekeepers' responses:** a timekeeper who disagrees with a rejection answers by saving the entry with a **Response**; that resubmits it, and it is pending again for you to approve or reject. The **With response** button (also under **More filters**) shows only the pending entries resubmitted with a response, and says how many there are in the period. The response shows on the entry's row, with the earlier rejection's reasons. Rejections that had a justification awaiting your decision in the legacy system arrived this way: pending, with the justification as the response.
+
 The deadline is **2 business days** after the day of the rejection by default (the firm changes it under **Administration › Settings**, **Days to fix rejected entries**; with 0, it lasts until the end of the rejection day). It counts the firm's business days: an entry rejected on a Thursday, with 2 business days, can be fixed until the end of the following Monday.
 
 ## Who records time for whom

@@ -65,6 +65,8 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await picker.fill(member!);
   await page.getByRole("option", { name: new RegExp(member!) }).click();
   await page.getByRole("combobox", { name: new RegExp(`Função: ${leader}`) }).selectOption("Leader");
+  // The member joined on a past day (ADR-0043 amendment: a first day may be in the past, never after today).
+  await page.getByLabel(new RegExp(`Desde: ${member}`)).fill("2026-01-05");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText(`Grupo ${name} salvo.`)).toBeVisible();
 
@@ -76,6 +78,7 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await row.getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "Histórico" })).toContainText(`+${leader} (Leader)`);
+  await expect(page.getByRole("region", { name: "Histórico" })).toContainText(`+${member} (Member) from 2026-01-05`);
 
   // Removing the member and deactivating each ask first.
   await page.getByRole("button", { name: new RegExp(`Remover ${member}`) }).click();
@@ -88,6 +91,9 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await page.getByRole("searchbox", { name: "Buscar por nome" }).fill(name);
   await page.getByRole("searchbox", { name: "Buscar por nome" }).press("Enter");
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Inativo");
+  // The ended membership stays listed, with its period.
+  await page.getByRole("row", { name: new RegExp(name) }).getByRole("link", { name }).click();
+  await expect(page.getByRole("region", { name: "Participações encerradas" })).toContainText(member!);
 });
 
 // docs/specs/work-groups.md examples 1 and 5 through the Timesheet: Bruno leads a time-entries group, so "Minha equipe" shows

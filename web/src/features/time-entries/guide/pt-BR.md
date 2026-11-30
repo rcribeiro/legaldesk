@@ -109,6 +109,8 @@ Em [Tempo › Revisão de horas](/time-entries/review) você vê os lançamentos
 
 **Lançamento recusado:** no Timesheet ele mostra os motivos, a observação e o prazo **Corrigir até**. Dentro desse prazo você (ou quem lança por você) pode corrigir ou excluir o lançamento **mesmo que o dia já esteja fechado pelo corte**; o prazo abre só o dia do próprio lançamento, sem permitir movê-lo para outro dia fechado. Esse prazo é do profissional (e de quem lança por ele), não de quem recusou: o revisor não usa o prazo para alterar ou excluir o lançamento num dia fechado. Ao salvar, o lançamento **volta para revisão** (pendente, marcado como **Reenviado**), com a **Justificativa** que você escrever, se quiser. Passado o prazo, valem as regras do corte, como para qualquer lançamento.
 
+**Respostas do profissional:** o profissional que discorda de uma recusa responde salvando o lançamento com uma **Justificativa**; isso o reenvia, e ele volta a ficar pendente para você aprovar ou recusar de novo. O botão **Com resposta** (também em **Mais filtros**) mostra só os pendentes reenviados com uma resposta, e diz quantos há no período. A resposta aparece na linha do lançamento, com o motivo da recusa anterior. Recusas que no sistema anterior tinham uma justificativa aguardando a sua decisão chegaram assim: pendentes, com a justificativa como resposta.
+
 O prazo é de **2 dias úteis** depois do dia da recusa, por padrão (o escritório muda em **Administração › Configurações**, **Prazo para corrigir recusados**; com 0, vale até o fim do dia da recusa). Conta em dias úteis do escritório: uma recusa numa quinta-feira, com 2 dias úteis, pode ser corrigida até o fim da segunda-feira seguinte.
 
 ## Quem lança para quem

@@ -19,11 +19,11 @@ internal static class TimeApprovalEndpoints
     {
         var entries = endpoints.MapGroup("/api/time-entries").RequireAuthorization().WithTags("Time approval");
 
-        entries.MapGet("/review", async (ApprovalStatus? status, DateOnly? from, DateOnly? to, Guid? professionalId, Guid? matterId, Guid? clientId, string? after, int? pageSize,
-            TimeApprovalService service, IMatterDirectory matters, HttpContext http, CancellationToken ct) =>
+        entries.MapGet("/review", async (ApprovalStatus? status, DateOnly? from, DateOnly? to, Guid? professionalId, Guid? matterId, Guid? clientId, bool? withResponse, string? after,
+            int? pageSize, TimeApprovalService service, IMatterDirectory matters, HttpContext http, CancellationToken ct) =>
         {
             var clientMatters = clientId is { } c ? await matters.IdsOfClientAsync(c, ct) : null;
-            var query = new ReviewQuery(status ?? ApprovalStatus.Pending, from, to, professionalId, matterId, clientMatters, after, pageSize ?? 50);
+            var query = new ReviewQuery(status ?? ApprovalStatus.Pending, from, to, professionalId, matterId, clientMatters, after, pageSize ?? 50, withResponse ?? false);
             return ToHttp(await service.ReviewAsync(query, await ActorOfAsync(http), ct));
         });
 

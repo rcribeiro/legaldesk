@@ -30,6 +30,18 @@ Abre el grupo desde la lista y cambia lo que necesites; un solo **Guardar** grab
 
 Los grupos no se eliminan: desmarca **Activo** para **inactivarlo**. Un grupo inactivo no da ningún derecho a sus responsables, al instante; la pantalla pide confirmación antes. Para volver a usarlo, marca Activo otra vez.
 
+## Fechas de entrada y salida
+
+Cada participación tiene un **primer día** (columna **Desde**) y, cuando termina, un día de **salida**. Esas fechas deciden **quién ve, registra y aprueba las horas de qué días**: un responsable solo actúa sobre las horas de un integrante de los días en que **ambos** estaban en el grupo. Las horas de un día anterior a la entrada del responsable, o posterior a su salida (o a la del integrante), no son suyas.
+
+- **Al agregar** a alguien, el primer día es hoy. Puedes elegir un día **en el pasado**: por ejemplo, para que un nuevo responsable apruebe los meses que siguen abiertos, pon como primer día el inicio de esos meses. No puede ser después de hoy.
+- **Para corregir** cuándo entró alguien, cambia el **Desde** de una participación actual y guarda.
+- **Para terminar** una participación en un día ya pasado, completa **Salida el** y guarda: desde ese día el grupo deja de valer para el profesional (ese mismo día ya no cuenta). No puede ser después de hoy; para quien sale hoy, basta con quitarlo.
+- **Al cambiar la función**, la nueva función empieza hoy (o el día que elijas en **Desde**) y la anterior termina ese mismo día.
+- Un profesional tiene **una participación a la vez** en cada grupo: las fechas no pueden superponerse con otra participación suya en el mismo grupo, actual o terminada.
+
+Las participaciones terminadas aparecen en **Participaciones terminadas**, con el período de cada una, y todo cambio de fecha queda en el historial, por ejemplo `members: +BF (Leader) from 2026-10-01` o `members: BF (Member) from 2026-11-02 → 2026-10-01`.
+
 ## Historial
 
 Cada grupo guarda su **Historial**: quién lo modificó, cuándo y qué, por ejemplo `members: +BF (Member) -CF` (entró BF como integrante, salió CF) o `deactivated` (inactivado). Los profesionales aparecen por su sigla. El historial no se puede modificar.

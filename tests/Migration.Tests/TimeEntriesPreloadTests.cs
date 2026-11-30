@@ -90,11 +90,16 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(1, entries["ts-5"].OpenDataIssues);
 
         // Time Approval (docs/specs/timesheet-policies.md, "Pre-load"): states, reviewer, note, resubmission and current reasons.
-        Assert.Equal((ApprovalStatus.Rejected, "Detalhe a pesquisa", new DateTimeOffset(2024, 3, 5, 10, 0, 0, TimeSpan.FromHours(-3))),
+        // ts-1 was rejected, then justified, and LegalDesk 12 still waits for the reviewer's decision: Pending with the response,
+        // resubmitted at the latest instant known (the row's last change), the rejection kept so the reviewer sees why it came back.
+        Assert.Equal((ApprovalStatus.Pending, "Detalhe a pesquisa", new DateTimeOffset(2024, 3, 5, 10, 0, 0, TimeSpan.FromHours(-3))),
             (ts1.ApprovalStatus, ts1.RejectionNote, ts1.RejectedAt!.Value));
         Assert.NotNull(ts1.RejectedBy);
+        Assert.Equal(("A pesquisa está na descrição", true, new DateTimeOffset(2024, 3, 6, 15, 30, 0, TimeSpan.FromHours(-3))),
+            (ts1.ApprovalResponse, ts1.HasApprovalResponse, ts1.ResubmittedAt!.Value));
         Assert.Equal(ApprovalStatus.Approved, ts2.ApprovalStatus);
-        Assert.Equal(ApprovalStatus.Rejected, entries["ts-4"].ApprovalStatus);
+        // ts-4's justification was refused in LegalDesk 12: Rejected, with no response.
+        Assert.Equal((ApprovalStatus.Rejected, null, false), (entries["ts-4"].ApprovalStatus, entries["ts-4"].ApprovalResponse, entries["ts-4"].HasApprovalResponse));
         Assert.Equal(ApprovalStatus.Pending, ts7.ApprovalStatus); // unknown: pending, with a Data Issue
         Assert.Equal((ApprovalStatus.Pending, "Descrição corrigida"), (entries["ts-8"].ApprovalStatus, entries["ts-8"].ApprovalResponse));
         Assert.Equal(new DateTimeOffset(2018, 11, 6, 23, 59, 59, TimeSpan.FromHours(-2)), entries["ts-8"].ResubmittedAt);
@@ -124,7 +129,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal((8L + Bulk, created ? (migrated, 0L) : (0L, migrated)), (r.Read, (r.Created, r.Updated)));
         Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
-        Assert.Equal(["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "self-approval:ts-4"], r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal(["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "justified-rejection-pending:ts-1", "self-approval:ts-4"], r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
         Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);

@@ -30,6 +30,18 @@ Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grav
 
 Grupos não são excluídos: desmarque **Ativo** para **inativar**. Um grupo inativo não dá direito nenhum aos responsáveis, na hora; a tela pede confirmação antes. Para voltar a usá-lo, marque Ativo de novo.
 
+## Datas de entrada e saída
+
+Cada participação tem um **primeiro dia** (coluna **Desde**) e, quando termina, um dia de **saída**. Essas datas decidem **quem vê, lança e revisa as horas de quais dias**: um responsável só age nas horas de um integrante dos dias em que **os dois** estavam no grupo. As horas de um dia antes de o responsável entrar, ou depois de ele (ou o integrante) sair, não são dele.
+
+- **Ao adicionar** alguém, o primeiro dia é hoje. Você pode escolher um dia **no passado**: por exemplo, para que um novo responsável revise os meses que ainda estão abertos, coloque como primeiro dia o início desses meses. Não pode ser depois de hoje.
+- **Para corrigir** quando alguém entrou, mude o **Desde** de uma participação atual e salve.
+- **Para encerrar** uma participação num dia já passado, preencha **Saída em** e salve: a partir desse dia o grupo deixa de valer para o profissional (o próprio dia já não conta). A saída não pode ser depois de hoje; para quem sai hoje, basta remover o profissional.
+- **Ao mudar a função**, a nova função começa hoje (ou no dia que você escolher em **Desde**) e a anterior termina nesse mesmo dia.
+- Um profissional tem **uma participação por vez** em cada grupo: as datas não podem se sobrepor a outra participação dele no mesmo grupo, atual ou encerrada.
+
+As participações encerradas aparecem em **Participações encerradas**, com o período de cada uma, e toda mudança de data fica no histórico, por exemplo `members: +BF (Leader) from 2026-10-01` ou `members: BF (Member) from 2026-11-02 → 2026-10-01`.
+
 ## Histórico
 
 Cada grupo guarda o seu **Histórico**: quem alterou, quando e o quê, por exemplo `members: +BF (Member) -CF` (entrou BF como integrante, saiu CF) ou `deactivated` (inativado). Os profissionais aparecem pela sigla. O histórico não pode ser alterado.

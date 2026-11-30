@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
+import { useCurrentUser } from "@/auth/current-user";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -29,7 +30,7 @@ import {
 } from "./api";
 import { workGroupMessages } from "./messages";
 
-type Member = { professional: WorkGroupProfessional; role: Role; joinedOn?: string };
+type Member = { professional: WorkGroupProfessional; role: Role; joinedOn?: string; leftOn?: string | null };
 type Draft = {
   name: string;
   active: boolean;
@@ -42,8 +43,9 @@ type Draft = {
 
 /**
  * Creates or edits a Work Group (ADR-0043): name, active flag, purposes, leaders' rights and the members, each a Leader or
- * a Member. One Save sends the settings and the members together; removing members or deactivating the group asks first.
- * Users without `work-groups.manage` see it read-only. The group's history is listed below.
+ * a Member, from a first day (today by default, or in the past) until the day they leave (ADR-0043 amendments). One Save sends
+ * the settings and the members together; removing members or deactivating the group asks first. Ended memberships are listed
+ * read-only. Users without `work-groups.manage` see it read-only. The group's history is listed below.
  */
 export function WorkGroupEditor() {
   const { id } = useParams();
@@ -65,6 +67,8 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
   const canManage = useAccess().can("work-groups.manage");
   const { m, format, date } = useI18n(workGroupMessages);
   const { m: pm } = useI18n(problemMessages);
+  const { today } = useCurrentUser();
+  const original = new Map((existing?.members ?? []).map((x) => [x.professional.id, x]));
   const labels = m as unknown as Record<string, string>;
   const [draft, setDraft] = useState<Draft>({
     name: existing?.name ?? "",
@@ -90,9 +94,20 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           ? m.needSee
           : p.code === "inactive-member"
             ? m.inactiveMember
-            : p.code in pm
+            : p.code in dateProblems
+              ? dateProblems[p.code]
+              : p.code in pm
               ? pm[p.code as keyof typeof pm]
               : p.message;
+  const dateProblems: Record<string, string> = {
+    "joined-in-future": m.joinedInFuture,
+    "left-in-future": m.leftInFuture,
+    "left-before-joined": m.leftBeforeJoined,
+    "role-change-before-start": m.roleChangeBeforeStart,
+    "overlapping-membership": m.overlappingMembership,
+  };
+  const setMember = (id: string, change: (x: Member) => Member) =>
+    setDraft({ ...draft, members: draft.members.map((y) => (y.professional.id === id ? change(y) : y)) });
   const toggle = <T extends string>(list: T[], value: T, on: boolean) =>
     on ? [...list.filter((v) => v !== value), value] : list.filter((v) => v !== value);
   const who = (p: WorkGroupProfessional) => `${p.initials} · ${p.displayName || p.name}`;
@@ -142,7 +157,12 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       leadersSeeLeaders: draft.leadersSeeLeaders,
       leadersOverLeaders: draft.leadersSeeLeaders ? draft.leadersOverLeaders : [],
     };
-    const members = draft.members.map((x) => ({ professionalId: x.professional.id, role: x.role }));
+    const members = draft.members.map((x) => ({
+      professionalId: x.professional.id,
+      role: x.role,
+      joinedOn: x.joinedOn || undefined,
+      leftOn: x.leftOn || undefined,
+    }));
     // One save for the settings and the members: both are kept, or neither.
     const result = existing
       ? await api.put<WorkGroup>(`/api/work-groups/${existing.id}`, { version: existing.version, ...settings, members })
@@ -151,7 +171,11 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
     if (!result.ok) {
       setErrors(
         Object.fromEntries(
-          result.problems.map((p) => [p.path.startsWith("members[") ? "members" : p.path, problemText(p)]),
+          result.problems.map((p) => {
+            // members[2].joinedOn → the row's field; other member problems above the list.
+            const row = /^members\[(\d+)\]\.(joinedOn|leftOn)$/.exec(p.path);
+            return [row ? `members.${row[1]}.${row[2]}` : p.path.startsWith("members[") ? "members" : p.path, problemText(p)];
+          }),
         ),
       );
       setBanner(result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message);
@@ -339,6 +363,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                             status: "Active",
                           },
                           role: "Member",
+                          joinedOn: today,
                         },
                       ],
                     });
@@ -355,14 +380,19 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                 <tr>
                   <Th>{m.name}</Th>
                   <Th>{m.role}</Th>
-                  <Th>{m.memberSince}</Th>
+                  <Th>
+                    <span title={m.memberSinceHelp}>{m.memberSince}</span>
+                  </Th>
+                  <Th>
+                    <span title={m.memberEndsHelp}>{m.memberEnds}</span>
+                  </Th>
                   <Th>
                     <span className="sr-only">{m.removeMember}</span>
                   </Th>
                 </tr>
               </thead>
               <tbody>
-                {draft.members.map((x) => (
+                {draft.members.map((x, i) => (
                   <tr key={x.professional.id}>
                     <Td className={x.professional.status === "Inactive" ? "text-muted-foreground" : undefined}>
                       {who(x.professional)}
@@ -377,20 +407,48 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                         aria-label={`${m.role}: ${who(x.professional)}`}
                         value={x.role}
                         disabled={readOnly}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            members: draft.members.map((y) =>
-                              y.professional.id === x.professional.id ? { ...y, role: e.target.value as Role } : y,
-                            ),
-                          })
-                        }
+                        onChange={(e) => {
+                          const role = e.target.value as Role;
+                          const was = original.get(x.professional.id);
+                          // A new role starts today unless changed; back to the saved role, its saved first day.
+                          setMember(x.professional.id, (y) => ({
+                            ...y,
+                            role,
+                            joinedOn: was && was.role === role ? was.joinedOn : today,
+                          }));
+                        }}
                       >
                         <option value="Leader">{m["role.Leader"]}</option>
                         <option value="Member">{m["role.Member"]}</option>
                       </Select>
                     </Td>
-                    <Td className="whitespace-nowrap tabular-nums">{x.joinedOn ? date(x.joinedOn) : ""}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">
+                      {readOnly ? (
+                        x.joinedOn && date(x.joinedOn)
+                      ) : (
+                        <DateCell
+                          id={`member-${i}-joinedOn`}
+                          label={format(m.sinceOf, { name: who(x.professional) })}
+                          value={x.joinedOn ?? ""}
+                          max={today}
+                          error={errors[`members.${i}.joinedOn`]}
+                          onChange={(value) => setMember(x.professional.id, (y) => ({ ...y, joinedOn: value }))}
+                        />
+                      )}
+                    </Td>
+                    <Td className="whitespace-nowrap tabular-nums">
+                      {!readOnly && (
+                        <DateCell
+                          id={`member-${i}-leftOn`}
+                          label={format(m.endsOf, { name: who(x.professional) })}
+                          value={x.leftOn ?? ""}
+                          min={x.joinedOn}
+                          max={today}
+                          error={errors[`members.${i}.leftOn`]}
+                          onChange={(value) => setMember(x.professional.id, (y) => ({ ...y, leftOn: value || null }))}
+                        />
+                      )}
+                    </Td>
                     <Td className="text-right">
                       {!readOnly && (
                         <Button
@@ -414,7 +472,37 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
               </tbody>
             </Table>
           )}
+          {!readOnly && <p className="text-xs text-muted-foreground">{m.memberSinceHelp}</p>}
         </fieldset>
+
+        {existing && existing.pastMembers.length > 0 && (
+          <section className="flex flex-col gap-2" aria-labelledby="work-group-past" data-tour="work-group-past-members">
+            <h2 id="work-group-past" className="text-base font-semibold">
+              {m.pastMembers}
+            </h2>
+            <p className="text-xs text-muted-foreground">{m.pastMembersHelp}</p>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>{m.name}</Th>
+                  <Th>{m.role}</Th>
+                  <Th>{m.memberSince}</Th>
+                  <Th>{m.leftOn}</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {existing.pastMembers.map((x, i) => (
+                  <tr key={`${x.professional.id}-${x.joinedOn}-${i}`} className="text-muted-foreground">
+                    <Td>{who(x.professional)}</Td>
+                    <Td>{labels[`role.${x.role}`]}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{date(x.joinedOn)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums">{x.leftOn && date(x.leftOn)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </section>
+        )}
 
         {!readOnly && (
           <div className="flex gap-2">
@@ -429,6 +517,47 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       </form>
       {existing && <History key={existing.version} id={existing.id} version={existing.version} />}
     </section>
+  );
+}
+
+/** A date in a member row: labelled for screen readers by the Professional's name, with its own error. */
+function DateCell({
+  id,
+  label,
+  value,
+  min,
+  max,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Input
+        id={id}
+        type="date"
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        className="w-40"
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error && (
+        <span id={`${id}-error`} role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }
 

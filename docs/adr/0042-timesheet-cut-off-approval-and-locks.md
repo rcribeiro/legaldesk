@@ -57,3 +57,9 @@ Without `time-entries.unlock-periods`, a User may create a Cut-off Unlock for a 
 - **The Grace Window keeps the entry where it is.** It lets a Rejected entry change on its own closed day only while it keeps its Professional and its day (minutes, Matter, Activity Type, Narrative and the rest may change), or be deleted; moving it to another day or Professional is checked against the Cut-off as any change (`period-closed`), so it never takes an entry out of a closed period.
 - **The Grace Window is not the reviewer's.** The User who rejected an entry can't use its Grace Window to change or delete it on a closed day (`grace-not-for-reviewer`); the worker, or whoever may record for them, can. This closes a reject-then-edit way around the Cut-off.
 - **`time-entries.approve-any` also shows everyone's time**, as `time-entries.view-all` does (ADR-0036): who may approve anyone's time must be able to open it. Leaders approve through Work Groups only while their Active Profile holds `time-entries.record`, as for every right through a group.
+
+## Amendment (2026-11-30): answering a rejection is resubmitting it
+
+*Decided by the product owner.*
+
+A worker who disagrees with a rejection answers by saving the entry with a response; that resubmits it (Pending). There is no separate "justify" action and no reviewer's decision on a justification, as LegalDesk 12 had (`SITUACAO_JUSTIFICATIVA`): the reviewer approves or rejects the resubmitted entry again, and finds the answered ones with the review screen's **Com resposta** filter (index-backed; docs/specs/timesheet-policies.md). The Pre-load brings LegalDesk 12's justified rejections still awaiting a decision as Pending, with the justification as the response and the rejection kept (Intentional Divergence `justified-rejection-pending`).

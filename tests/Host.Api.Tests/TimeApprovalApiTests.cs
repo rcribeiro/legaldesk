@@ -162,6 +162,15 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         clock.Now = new DateTimeOffset(2026, 12, 8, 9, 0, 0, TimeSpan.FromHours(-3));
         await WorkGroupTeam.AssertProblemAsync(bruno.PutAsJsonAsync($"/api/time-entries/{(string)second["id"]!}", Entry(team.Bruno, "2026-11-10", 90, (int)second1["version"]!), ct), "period-closed", ct);
 
+        // "Com resposta": only the Pending entries resubmitted with a response (the first; the fourth came back without one),
+        // counted whatever the tab, and the filter narrows the tabs' counts too.
+        var answered = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries/review?status=Pending&from=2026-11-01&to=2026-11-30&withResponse=true", ct), ct);
+        Assert.Equal([(string)first["id"]!], answered["items"]!.AsArray().Select(i => (string)i!["id"]!));
+        Assert.Equal((1, 0, 1), ((int)answered["counts"]!["pending"]!, (int)answered["counts"]!["rejected"]!, (int)answered["counts"]!["withResponse"]!));
+        var all = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries/review?status=Rejected&from=2026-11-01&to=2026-11-30", ct), ct);
+        Assert.Equal(1, (int)all["counts"]!["withResponse"]!);
+        Assert.True((int)all["counts"]!["pending"]! > 1);
+
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
             var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();

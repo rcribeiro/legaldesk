@@ -66,7 +66,7 @@ async function setUp(page: Page, stamp: number, cpf: string, cnpj: string) {
         title: `Caso RV ${stamp}`,
         openedOn: "2024-01-02",
       });
-      await call("POST", "/api/time-entries", {
+      const entry = await call("POST", "/api/time-entries", {
         professionalId: professional.id,
         matterId: matter!.id,
         activityTypeId: activity!.id,
@@ -74,6 +74,7 @@ async function setUp(page: Page, stamp: number, cpf: string, cnpj: string) {
         minutes: 30,
         narrative: `Revisão E2E ${stamp}`,
       });
+      return entry!.id as string;
     },
     { stamp, cpf, cnpj, DAY },
   );
@@ -132,4 +133,65 @@ test("an Administrator rejects with a reason, undoes and approves time on Revis�
   await expect(entry.getByText("Aprovado")).toBeVisible();
   await entry.getByRole("button", { name: "Ações" }).click();
   await expect(page.getByRole("menuitem", { name: /Editar.*aprovado/ })).toBeDisabled();
+});
+
+/** Rejects the entry with a new reason, then saves it with a response, as its timekeeper answers (the page's own token). */
+async function rejectAndAnswer(page: Page, id: string, stamp: number, response: string) {
+  await page.evaluate(
+    async ({ id, stamp, response }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = async (method: string, path: string, body?: unknown) => {
+        const r = await fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+        return (await r.json()) as Record<string, unknown>;
+      };
+      const reason = await call("POST", "/api/rejection-reasons", { name: `Motivo RS ${stamp}`, active: true });
+      let entry = await call("GET", `/api/time-entries/${id}`);
+      await call("POST", `/api/time-entries/${id}/approval`, {
+        action: "Reject",
+        version: entry.version,
+        reasonIds: [reason.id],
+      });
+      entry = await call("GET", `/api/time-entries/${id}`);
+      await call("PUT", `/api/time-entries/${id}`, {
+        version: entry.version,
+        professionalId: (entry.professional as { id: string }).id,
+        matterId: (entry.matter as { id: string }).id,
+        activityTypeId: (entry.activityType as { id: string }).id,
+        workedOn: entry.workedOn,
+        minutes: entry.minutes,
+        narrative: entry.narrative,
+        billable: entry.billable,
+        response,
+      });
+    },
+    { id, stamp, response },
+  );
+}
+
+// "Com resposta" (docs/specs/timesheet-policies.md, "Review screen"): a rejected entry its timekeeper saved with a response is
+// pending again, and the filter shows it with the response.
+test("Revisão de horas filters the entries resubmitted with a response", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  const id = await setUp(page, stamp, randomCpf(), randomCnpj());
+  await rejectAndAnswer(page, id, stamp, `Resposta E2E ${stamp}`);
+
+  await page.goto("/time-entries/review?from=2025-06-01&to=2025-06-30");
+  const row = page.getByRole("row").filter({ hasText: `Revisão E2E ${stamp}` });
+  await expect(row).toBeVisible();
+  await page.getByRole("button", { name: /Com resposta/ }).click();
+  await expect(page).toHaveURL(/withResponse=true/);
+  await expect(row).toContainText(`Resposta E2E ${stamp}`);
+  await expect(page.getByRole("button", { name: /Com resposta/ })).toHaveAttribute("aria-pressed", "true");
+
+  // Approve it, so the spec leaves nothing pending with a response behind.
+  await row.getByRole("checkbox").check();
+  await page.locator("[data-tour='review-bulk']").getByRole("button", { name: "Aprovar" }).click();
+  await expect(page.getByText("1 lançamento(s) aprovado(s).")).toBeVisible();
 });

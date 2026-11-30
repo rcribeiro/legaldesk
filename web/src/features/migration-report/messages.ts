@@ -214,6 +214,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:approval-not-cutoff": "Revisão fora do corte",
     "divergence:approval-not-cutoff.help":
       "Aprovar, recusar e desfazer a revisão de horas não dependem mais do corte de timesheet: o revisor pode revisar lançamentos de períodos fechados, porque a revisão não muda o que foi lançado.",
+    "divergence:justified-rejection-pending": "Recusa justificada aguardando decisão",
+    "divergence:justified-rejection-pending.help":
+      "No sistema anterior, o profissional respondeu à recusa deste lançamento com uma justificativa, e o revisor ainda não tinha decidido. No LegalDesk, responder a uma recusa é reenviar o lançamento: ele chega pendente, com a justificativa como resposta, e o revisor o aprova ou recusa de novo em Revisão de horas (filtro Com resposta).",
     "divergence:self-approval": "Revisão das próprias horas",
     "divergence:self-approval.help":
       "No sistema anterior, este lançamento foi recusado pelo próprio profissional. A recusa foi trazida como está, mas no LegalDesk ninguém revisa as próprias horas sem a permissão de aprovar as horas de qualquer profissional.",
@@ -482,6 +485,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:approval-not-cutoff": "Approval outside the cut-off",
     "divergence:approval-not-cutoff.help":
       "Approving, rejecting and undoing time approval no longer depend on the timesheet cut-off: reviewers can review entries of closed periods, because approval doesn't change what was recorded.",
+    "divergence:justified-rejection-pending": "Justified rejection awaiting a decision",
+    "divergence:justified-rejection-pending.help":
+      "In the legacy system, the timekeeper answered this entry's rejection with a justification and the reviewer hadn't decided yet. In LegalDesk, answering a rejection resubmits the entry: it arrives pending, with the justification as its response, and the reviewer approves or rejects it again in Time approval (With response filter).",
     "divergence:self-approval": "Reviewing one's own time",
     "divergence:self-approval.help":
       "In the legacy system, this entry was rejected by its own timekeeper. The rejection was brought over as it is, but in LegalDesk nobody reviews their own time without the permission to approve anyone's time.",
@@ -752,6 +758,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:approval-not-cutoff": "Aprobación fuera del cierre",
     "divergence:approval-not-cutoff.help":
       "Aprobar, rechazar y deshacer la aprobación de horas ya no dependen del cierre de horas: el revisor puede revisar registros de períodos cerrados, porque la aprobación no cambia lo registrado.",
+    "divergence:justified-rejection-pending": "Rechazo justificado pendiente de decisión",
+    "divergence:justified-rejection-pending.help":
+      "En el sistema anterior, el profesional respondió al rechazo de este registro con una justificación y el revisor aún no había decidido. En LegalDesk, responder a un rechazo es reenviar el registro: llega pendiente, con la justificación como respuesta, y el revisor lo aprueba o lo rechaza de nuevo en Aprobación de horas (filtro Con respuesta).",
     "divergence:self-approval": "Revisión de las propias horas",
     "divergence:self-approval.help":
       "En el sistema anterior, este registro fue rechazado por su propio profesional. El rechazo se trajo tal cual, pero en LegalDesk nadie revisa sus propias horas sin el permiso para aprobar las horas de cualquier profesional.",

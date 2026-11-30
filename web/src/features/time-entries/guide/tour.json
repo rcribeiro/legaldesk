@@ -302,6 +302,19 @@
           }
         },
         {
+          "target": "[data-tour='review-with-response']",
+          "title": {
+            "pt-BR": "Com resposta",
+            "en": "With response",
+            "es": "Con respuesta"
+          },
+          "body": {
+            "pt-BR": "Veja só os lançamentos que o profissional reenviou com uma resposta à sua recusa.",
+            "en": "See only the entries the timekeeper resubmitted with a response to your rejection.",
+            "es": "Ve solo los registros que el profesional reenvió con una respuesta a tu rechazo."
+          }
+        },
+        {
           "target": "[data-tour='status-tabs']",
           "title": {
             "pt-BR": "Pendentes, recusados, aprovados",
