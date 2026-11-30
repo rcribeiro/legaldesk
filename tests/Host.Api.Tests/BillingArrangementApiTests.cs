@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -514,6 +516,77 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             }
         }
     }
+
+    [Fact]
+    public async Task The_Matters_list_shows_filters_and_exports_the_arrangements_that_bill_each_Matter_only_with_billing_arrangements_view()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_list");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var m1 = await MatterAsync(api, client, "Consultoria Fictícia", ct);
+        var m2 = await MatterAsync(api, client, "Contencioso Fictício", ct);
+        var own2 = await api.OwnArrangementAsync((string)m2["id"]!, ct);
+        // m1's expenses go to a shared arrangement from this month: its row lists both, each with its kinds.
+        var shared = await api.PostAsJsonAsync("/api/billing-arrangements", new
+        {
+            clientId = (string)client["id"]!,
+            name = "Despesas juntas",
+            feeTypeId = await FeeTypeAsync(api, "HORA", ct),
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        await api.PostAsJsonAsync($"/api/matters/{m1["id"]}/billing-coverage/move", new
+        {
+            itemKind = "Expenses",
+            arrangementId = (string)shared["id"]!,
+            fromMonth = ThisMonth,
+            reason = "Despesas faturadas juntas",
+        }, ct).OkAsync(ct);
+
+        var page = (await api.GetFromJsonAsync<JsonObject>("/api/matters?sort=title", ct))!["items"]!.AsArray();
+        var row1 = page.Single(i => (string)i!["id"]! == (string)m1["id"]!)!;
+        Assert.Equal(
+            ["1 – Consultoria Fictícia:Fees,Services,SuccessFees", "Despesas juntas:Expenses"],
+            row1["billingArrangements"]!.AsArray().Select(a => $"{a!["name"]}:{string.Join(',', a["kinds"]!.AsArray().Select(k => (string)k!))}").ToArray());
+        var row2 = page.Single(i => (string)i!["id"]! == (string)m2["id"]!)!;
+        Assert.Equal((string)own2["id"]!, (string)Assert.Single(row2["billingArrangements"]!.AsArray())!["id"]!);
+
+        // The filter: the Matters the arrangement bills this month (in), or the others (notIn).
+        async Task<string[]> TitlesAsync(HttpClient who, string filter) =>
+            (await who.GetFromJsonAsync<JsonObject>($"/api/matters?sort=title&f={Uri.EscapeDataString(filter)}", ct))!["items"]!.AsArray()
+                .Select(i => (string)i!["title"]!).ToArray();
+        Assert.Equal(["Consultoria Fictícia"], await TitlesAsync(api, $"billingArrangementId:in:{shared["id"]}"));
+        Assert.Equal(["Contencioso Fictício"], await TitlesAsync(api, $"billingArrangementId:notIn:{shared["id"]}"));
+        Assert.Equal(["Consultoria Fictícia", "Contencioso Fictício"], await TitlesAsync(api, $"billingArrangementId:in:{shared["id"]},{own2["id"]}"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/matters?f=billingArrangementId:eq:x", ct)).StatusCode);
+
+        // The export: codes and names, the kinds when several arrangements bill the Matter.
+        async Task<string> CsvAsync(params string[] permissions)
+        {
+            await using var scope = factory.Services.CreateTenantScope("ba_list");
+            var source = scope.ServiceProvider.GetServices<IListExportSource>().Single(x => x.Key == "matters");
+            var plan = await source.PrepareAsync("sort=title", new ExportActor("ana.admin", permissions.ToHashSet()), ct);
+            using var file = new MemoryStream();
+            await plan.Export!.WriteAsync(file, null, ct);
+            return System.Text.Encoding.UTF8.GetString(file.ToArray());
+        }
+
+        var csv = await CsvAsync(Permissions.BillingArrangementsView);
+        Assert.Contains("billing_arrangements", csv, StringComparison.Ordinal);
+        Assert.Contains("1 – Consultoria Fictícia (Fees, Services, SuccessFees); Despesas juntas (Expenses)", csv, StringComparison.Ordinal);
+
+        // Without billing-arrangements.view (Advogado): no arrangements in the rows, the filter refused.
+        await api.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { await ProfileIdAsync(api, "lawyer", ct) } }, ct).OkAsync(ct);
+        var lawyer = factory.CreateClient().As("bruno.lawyer", "ba_list", "user");
+        var theirs = (await lawyer.GetFromJsonAsync<JsonObject>("/api/matters?sort=title", ct))!["items"]!.AsArray();
+        Assert.Equal(2, theirs.Count);
+        Assert.All(theirs, i => Assert.Null(i!["billingArrangements"]));
+        var refused = await lawyer.GetAsync($"/api/matters?f=billingArrangementId:in:{shared["id"]}", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("billing-arrangements-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.DoesNotContain("billing_arrangements", await CsvAsync(), StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ProfileIdAsync(HttpClient api, string builtInKey, CancellationToken ct) =>
+        (string)(await api.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string?)p!["builtInKey"] == builtInKey)!["id"]!;
 
     private static async Task<string> OwnProfessionalAsync(HttpClient api, CancellationToken ct)
     {

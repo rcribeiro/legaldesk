@@ -26,6 +26,8 @@ Your firm starts with these roles. Their names are in Portuguese, like the rest 
 | **Administrador de faturamento** (billing administrator) | Keeps the billing records: adds and changes clients and matters, merges duplicate people, adds activity types and fee types, changes billing arrangements and marks time as billable or non-billable, manages e-billing codes and clients' e-billing; exports full CPFs. Gets rate tables as they arrive. Doesn't record or review other timekeepers' time. |
 | **Administrador financeiro** (finance administrator)     | Will keep the finance records (bank accounts, financial accounts, payment methods, payables and receivables) as they arrive; for now it only looks things up.                                                                                                                                                                                               |
 
+Only **Administrador**, **Sócio revisor**, **Faturista** and **Administrador de faturamento** see, on the matters list, which billing arrangement bills each matter (permission **See which billing arrangements bill each matter**).
+
 Advogado, Paralegal, Estagiário, Secretariado, Sócio revisor and the billing and finance administrators are **bound by the time entry rules**. You can rename, change or delete any role except Administrador.
 
 ## Create or change a role

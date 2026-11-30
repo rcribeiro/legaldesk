@@ -39,8 +39,14 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingIssuesView, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
+            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
+        // Which arrangements bill each Matter (billing-arrangements.md §7.1): the billing Profiles and the reviewing partner only.
+        string[] PermissionsOf(string key) => profiles.Single(p => (string)p!["builtInKey"]! == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToArray();
+        Assert.All([BuiltInProfiles.Partner, BuiltInProfiles.BillingClerk, BuiltInProfiles.BillingAdmin],
+            key => Assert.Contains(Permissions.BillingArrangementsView, PermissionsOf(key)));
+        Assert.All([BuiltInProfiles.Lawyer, BuiltInProfiles.Paralegal, BuiltInProfiles.Trainee, BuiltInProfiles.Secretary, BuiltInProfiles.ReadOnly, BuiltInProfiles.FinanceAdmin],
+            key => Assert.DoesNotContain(Permissions.BillingArrangementsView, PermissionsOf(key)));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
         Assert.Empty(financeAdmin["permissions"]!.AsArray());

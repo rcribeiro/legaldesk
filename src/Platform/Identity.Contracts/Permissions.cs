@@ -35,6 +35,12 @@ public static class Permissions
 
     // Billing (ADR-0045; the billing-arrangements.* family goes to the built-in Administrador de faturamento, ADR-0036 §10)
     public const string BillingArrangementsEdit = "billing-arrangements.edit";
+
+    /// <summary>
+    /// See which Billing Arrangements bill each Matter on the Matters list, its filter and its export (billing-arrangements.md §7.1).
+    /// The built-in Sócio revisor, Faturista and Administrador de faturamento have it.
+    /// </summary>
+    public const string BillingArrangementsView = "billing-arrangements.view";
     public const string BillingArrangementsFeeTypes = "billing-arrangements.fee-types";
 
     /// <summary>Code Sets and E-billing Profiles (ADR-0037; the ebilling.* family goes to the Administrador de faturamento, ADR-0036 §10).</summary>
@@ -88,6 +94,7 @@ public static class Permissions
         new(ProfessionalsManage, PermissionArea.Registers),
         new(ActivityTypesManage, PermissionArea.Registers),
         new(WorkGroupsManage, PermissionArea.Registers),
+        new(BillingArrangementsView, PermissionArea.Billing),
         new(BillingArrangementsEdit, PermissionArea.Billing),
         new(BillingArrangementsFeeTypes, PermissionArea.Billing),
         new(EbillingManage, PermissionArea.Billing),

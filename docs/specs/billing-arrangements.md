@@ -230,6 +230,29 @@ Effective Profile for an item, field by field: Matter override (client matter ID
 - **Client:** "Billing arrangements" tab. **Matter:** a "Billing" card listing each Item Kind with the arrangement billing it this month (or "not covered") and "Change arrangement…".
 - Feature Guide `web/src/features/billing-arrangements/guide/` (pt-BR, en, es; Guided Tour; field help).
 
+### 7.1 Matters list: the arrangements that bill each Matter (2026-11-30)
+
+The Matters list shows, filters and exports the Billing Arrangement(s) that bill each Matter **this month**, read through `IBillingCoverage` (`Billing.Contracts`); Legal never reads Billing's tables.
+
+- **Column "Regra de faturamento" / "Billing arrangement" / "Acuerdo de facturación":** each arrangement covering any Item Kind of the Matter this month, by name, linked to it. When the kinds are billed by different arrangements (fees by one, expenses by another), every one shows, with the kinds it bills after its name ("honorários", "despesas"…); one arrangement billing every kind shows its name alone. A Matter no arrangement covers shows "Sem regra de faturamento" (muted).
+- **Advanced filter "Regra de faturamento":** a searched picker of arrangements (`GET /api/billing-arrangements?search=`); the condition is `billingArrangementId:in:<ids>` or `notIn`, matching Matters that the chosen arrangements cover this month, any kind. Not a `ListFields` entry: the value is not a Matter column (another module's table), so it is handled before the list's own criteria and cannot be sorted by (ADR-0051 §5's rule for cross-module references).
+- **Export:** columns `billing_arrangement_codes` and `billing_arrangements` (names, with the kinds when they differ, separated by "; ").
+- **Permission:** `billing-arrangements.view` ("Ver as regras de faturamento de cada caso"), granted to the built-in Administrador, Sócio revisor, Faturista and Administrador de faturamento. Without it the server leaves the arrangements out of the list's rows and the export's columns, refuses the filter (`billing-arrangements-not-permitted`), and the screen hides the column and the filter. Other screens that show arrangements are not gated by it yet (the billing-data read audit decides).
+
+**Volumes and performance**
+
+| Table | Typical now | Largest now | Largest in 5 years |
+| --- | --- | --- | --- |
+| matter | 20 thousand | 600 thousand | 2 million |
+| billing_coverage | 4 per Matter (one per kind) plus moves: 80 thousand | 2.5 million | 9 million |
+| billing_arrangement | about one per Matter | 600 thousand | 2 million |
+
+- **List page (25 to 100 rows):** after the Matters page is read, one call `IBillingCoverage.ArrangementsForAsync` for the page's Matters × 4 kinds × today: one query on `billing_coverage` by `matter_id IN (…)` (unique index `matter_id, item_kind, from_month`) and one on `billing_arrangement` by primary key. Two indexed queries per page, never one per row; under 20 ms at the largest volume.
+- **Filter:** `IBillingCoverage.MattersCoveredByAsync` reads the Matters the chosen arrangements cover this month (index on `billing_coverage.arrangement_id`, the foreign key), then the Matters query adds `id IN (…)` in OR-ed lists of 500 (Oracle's 1,000 limit, ADR-0026). An arrangement covers one Matter typically and a few thousand at most (a Client-wide retainer); the ids are held once per request (16 bytes each: under 100 KB for 5,000). An arrangement covering more than 20,000 Matters is refused with `billing-arrangement-filter-too-broad` rather than sent as a huge statement (assumption to confirm with the Readiness Scan of the pilot: the largest legacy Client has fewer).
+- **Export:** the rows stream as before (ADR-0048); every 500 rows the export asks `ArrangementsForAsync` for those Matters (one query per batch on the same indexes), so memory stays one batch whatever the export's size. The coverage is read outside the Matters snapshot (another module's context): a move saved during a long export can show in later batches only (acceptable: coverage changes are rare and audited).
+- **Browser:** unchanged: one page of rows; the picker searches 10 arrangements per keystroke (debounced, rate limited as every lookup).
+- **Tests:** integration tests on PostgreSQL and Oracle (CI) for the column, the filter (in, notIn, without the Permission) and the export columns; a unit test that a page makes one coverage call; e2e for the column and filter with the seeded arrangements.
+
 ## 8. Pre-load
 
 | Source | Becomes | Notes |

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
@@ -17,7 +18,7 @@ namespace LegalDesk.Modules.Legal.Application;
 internal sealed partial class MatterService(
     LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing,
     Microsoft.Extensions.Logging.ILogger<MatterService> logger, RecordReferences references, IProfessionalDirectory professionals,
-    MatterNumbering numbering, ITenantSettings settings)
+    MatterNumbering numbering, ITenantSettings settings, IBillingCoverage coverage)
 {
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
@@ -46,7 +47,8 @@ internal sealed partial class MatterService(
         .ThenBy(m => m.Id)
         .SortByDefault("clientName,clientCode,number");
 
-    public async Task<MatterPage> ListAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct)
+    /// <param name="arrangements">Each row with the Billing Arrangements that bill it this month (<c>billing-arrangements.view</c>).</param>
+    public async Task<MatterPage> ListAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct, bool arrangements = false)
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var page = Math.Max(q.Page, 1);
@@ -66,11 +68,17 @@ internal sealed partial class MatterService(
         // The Professionals' names, one directory call per page (ADR-0051 §5).
         var people = await professionals.GetAsync(items.SelectMany(i => i.ProfessionalIds).ToList(), clock.Today, ct);
         items = items.Select(i => i.WithNames(people)).ToList();
+        if (arrangements)
+        {
+            items = await WithArrangementsAsync(items, ct); // one batch call per page (billing-arrangements.md §7.1)
+        }
+
         return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
     /// <summary>Every Matter the list shows with these filters, in its order, as a CSV export.</summary>
-    public async Task<ListExport> ExportAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct)
+    /// <param name="arrangements">With the Billing Arrangements' columns (<c>billing-arrangements.view</c>), read per batch of 500 rows.</param>
+    public async Task<ListExport> ExportAsync(MatterQuery q, ListCriteria<Matter> criteria, CancellationToken ct, bool arrangements = false)
     {
         var query = Filtered(q, criteria);
         if (q.Status is { } status)
@@ -88,7 +96,7 @@ internal sealed partial class MatterService(
         var people = await professionals.GetAsync(ids, clock.Today, ct);
         string? Initials(Guid? id) => ProfessionalRef.Of(id, people)?.Initials;
         string? Name(Guid? id) => ProfessionalRef.Of(id, people)?.Name;
-        return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
+        List<(string, Func<MatterListItem, object?>)> columns = [
             ("code", r => r.Code), ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
             ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
@@ -98,7 +106,104 @@ internal sealed partial class MatterService(
             ("reviewer_initials", r => Initials(r.Ids.Reviewer)), ("reviewer", r => Name(r.Ids.Reviewer)),
             ("office_code", r => r.Office?.Code), ("office", r => r.Office?.Name),
             ("practice_area_code", r => r.PracticeArea?.Code), ("practice_area", r => r.PracticeArea?.Name),
-            ("practice_subarea_code", r => r.PracticeSubarea?.Code), ("practice_subarea", r => r.PracticeSubarea?.Name)]);
+            ("practice_subarea_code", r => r.PracticeSubarea?.Code), ("practice_subarea", r => r.PracticeSubarea?.Name)];
+        if (arrangements)
+        {
+            columns.AddRange([
+                ("billing_arrangement_codes", r => string.Join("; ", (r.BillingArrangements ?? []).Select(a => a.Code))),
+                ("billing_arrangements", r => ArrangementsText(r.BillingArrangements))]);
+        }
+
+        IAsyncEnumerable<MatterListItem> Rows() => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct);
+        return ListExport.Of(await query.CountAsync(ct), arrangements ? () => InBatchesWithArrangementsAsync(Rows(), ct) : Rows, columns);
+    }
+
+    /// <summary>The most Matters the arrangement filter may name (billing-arrangements.md §7.1); more is refused, not sent as one statement.</summary>
+    public const int ArrangementFilterLimit = 20_000;
+
+    /// <summary>The condition the Matters list's advanced filter sends for Billing Arrangements; not a <see cref="Fields"/> entry (another module's data).</summary>
+    public const string ArrangementFilterField = "billingArrangementId";
+
+    /// <summary>
+    /// Takes the Billing Arrangement conditions (<c>billingArrangementId:in|notIn:ids</c>) out of the list's <c>f</c> parameters and
+    /// turns each into the Matters the arrangements bill this month; the other conditions are returned for <see cref="Fields"/>.
+    /// Refused without <paramref name="permitted"/> (<c>billing-arrangements.view</c>) or when the arrangements bill too many Matters.
+    /// </summary>
+    public async Task<(string[]? Others, IReadOnlyList<MatterIdFilter> Filters, IReadOnlyList<ListProblem> Problems)> ArrangementFiltersAsync(
+        string[]? filters, bool permitted, CancellationToken ct)
+    {
+        var prefix = ArrangementFilterField + ":";
+        var mine = filters?.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)).ToList() ?? [];
+        if (mine.Count == 0)
+        {
+            return (filters, [], []);
+        }
+
+        var rest = filters!.Where(f => !f.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+        if (!permitted)
+        {
+            return (rest, [], [new("f", "billing-arrangements-not-permitted", "Your profile can't see billing arrangements.")]);
+        }
+
+        var result = new List<MatterIdFilter>();
+        foreach (var condition in mine)
+        {
+            var parts = condition.Split(':', 3);
+            var ids = parts.Length == 3
+                ? parts[2].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(v => Guid.TryParse(v, out var g) ? g : (Guid?)null).ToList()
+                : [];
+            if (parts.Length != 3 || parts[1] is not ("in" or "notIn") || ids.Count == 0 || ids.Any(g => g is null))
+            {
+                return (rest, [], [new("f", "invalid-filter", $"'{condition}' is not a valid filter: use {ArrangementFilterField}:in:<ids> or notIn.")]);
+            }
+
+            var matters = await coverage.MattersCoveredByAsync(ids.Select(g => g!.Value).ToList(), clock.Today, ArrangementFilterLimit, ct);
+            if (matters.Count > ArrangementFilterLimit)
+            {
+                return (rest, [], [new("f", "billing-arrangement-filter-too-broad",
+                    $"These billing arrangements bill more than {ArrangementFilterLimit} matters: filter by client or another field instead.")]);
+            }
+
+            result.Add(new MatterIdFilter(matters, Exclude: parts[1] == "notIn"));
+        }
+
+        return (rest, result, []);
+    }
+
+    /// <summary>"Name" when one arrangement bills every kind; "Name (Fees); Other (Expenses)" when they differ.</summary>
+    private static string ArrangementsText(IReadOnlyList<MatterArrangement>? arrangements) => arrangements is null or [] ? ""
+        : arrangements.Count == 1 ? arrangements[0].Name
+        : string.Join("; ", arrangements.Select(a => $"{a.Name} ({string.Join(", ", a.Kinds)})"));
+
+    private async Task<List<MatterListItem>> WithArrangementsAsync(IReadOnlyList<MatterListItem> items, CancellationToken ct)
+    {
+        var covered = await coverage.ArrangementsOfMattersAsync(items.Select(i => i.Id).ToList(), clock.Today, ct);
+        return items.Select(i => i with { BillingArrangements = covered.GetValueOrDefault(i.Id) ?? [] }).ToList();
+    }
+
+    /// <summary>The export's rows with their arrangements, read per batch of 500 (one coverage query each), so memory stays one batch.</summary>
+    private async IAsyncEnumerable<MatterListItem> InBatchesWithArrangementsAsync(
+        IAsyncEnumerable<MatterListItem> rows, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var batch = new List<MatterListItem>(500);
+        await foreach (var row in rows.WithCancellation(ct))
+        {
+            batch.Add(row);
+            if (batch.Count == 500)
+            {
+                foreach (var item in await WithArrangementsAsync(batch, ct))
+                {
+                    yield return item;
+                }
+
+                batch.Clear();
+            }
+        }
+
+        foreach (var item in await WithArrangementsAsync(batch, ct))
+        {
+            yield return item;
+        }
     }
 
     private static readonly Expression<Func<Matter, MatterListItem>> ToListItem = m => new MatterListItem(
@@ -108,7 +213,8 @@ internal sealed partial class MatterService(
         null, null, null, null,
         m.Office == null ? null : new EntryRef(m.Office.Id, m.Office.Code, m.Office.Name, m.Office.NameEn, m.Office.NameEs),
         m.PracticeArea == null ? null : new EntryRef(m.PracticeArea.Id, m.PracticeArea.Code, m.PracticeArea.Name, m.PracticeArea.NameEn, m.PracticeArea.NameEs),
-        m.PracticeSubarea == null ? null : new EntryRef(m.PracticeSubarea.Id, m.PracticeSubarea.Code, m.PracticeSubarea.Name, m.PracticeSubarea.NameEn, m.PracticeSubarea.NameEs));
+        m.PracticeSubarea == null ? null : new EntryRef(m.PracticeSubarea.Id, m.PracticeSubarea.Code, m.PracticeSubarea.Name, m.PracticeSubarea.NameEn, m.PracticeSubarea.NameEs),
+        null);
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
     private IQueryable<Matter> Filtered(MatterQuery q, ListCriteria<Matter> criteria)
@@ -133,6 +239,10 @@ internal sealed partial class MatterService(
         if (q.WithIssues is { } withIssues)
         {
             query = query.Where(m => (m.OpenDataIssues > 0) == withIssues); // Data Issues, ADR-0028
+        }
+        foreach (var filter in q.MatterIds ?? [])
+        {
+            query = query.WhereIdIn(filter.Ids, filter.Exclude); // the Billing Arrangement filter (billing-arrangements.md §7.1)
         }
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
@@ -460,14 +570,18 @@ internal sealed partial class MatterService(
 }
 
 public sealed record MatterQuery(
-    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null);
+    Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null,
+    IReadOnlyList<MatterIdFilter>? MatterIds = null);
+
+/// <summary>Matters kept (or, with <paramref name="Exclude"/>, left out) by id: what another module's filter resolved to.</summary>
+public sealed record MatterIdFilter(IReadOnlyList<Guid> Ids, bool Exclude);
 
 public sealed record MatterListItem(
     Guid Id, string Code, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, OpenStatus Status, bool Active,
     bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn, int OpenIssues,
     [property: System.Text.Json.Serialization.JsonIgnore] MatterProfessionalIds Ids,
     ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
-    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea)
+    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea, IReadOnlyList<MatterArrangement>? BillingArrangements = null)
 {
     internal IEnumerable<Guid> ProfessionalIds => new[] { Ids.Responsible, Ids.Requesting, Ids.Originating, Ids.Reviewer }.OfType<Guid>();
 

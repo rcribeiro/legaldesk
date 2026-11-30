@@ -12,6 +12,8 @@
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
     <!-- IProfessionalDirectory (ADR-0051): Legal → TimeExpense.Contracts, which references nothing of Legal's. -->
     <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
+    <!-- IBillingCoverage (the Matters list's arrangements, billing-arrangements.md §7.1): Billing.Contracts references nothing of Legal's. -->
+    <ProjectReference Include="../Billing.Contracts/Billing.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />

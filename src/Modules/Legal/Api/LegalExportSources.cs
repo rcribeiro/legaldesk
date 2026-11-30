@@ -58,14 +58,22 @@ internal sealed class MatterExportSource(MatterService service) : IListExportSou
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
         var q = new ListQueryString(query);
+        // The Billing Arrangements' filter and columns only with billing-arrangements.view (billing-arrangements.md §7.1).
+        var arrangements = actor.Can(Platform.Identity.Contracts.Permissions.BillingArrangementsView);
+        var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(q.All("f"), arrangements, cancellationToken);
+        if (idProblems.Count > 0)
+        {
+            return ListExportPlan.Invalid(idProblems);
+        }
+
         var matterQuery = new MatterQuery(q.Id("clientId"), q.Text("search"), q.Enum<OpenStatus>("status"), q.Boolean("active"), 1, 1,
-            q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"));
-        if (!MatterService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+            q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"), ids);
+        if (!MatterService.Fields.TryParse(q.Text("sort"), rest, out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
         }
 
-        return new(await service.ExportAsync(matterQuery, criteria, cancellationToken), []);
+        return new(await service.ExportAsync(matterQuery, criteria, cancellationToken, arrangements), []);
     }
 }
 

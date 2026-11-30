@@ -33,6 +33,8 @@ Ao salvar um caso novo, ele recebe a sua própria **regra de faturamento**: ela 
 
 O quadro **Faturamento**, na tela do caso, mostra que regra fatura cada tipo de lançamento neste mês. Um tipo sem regra aparece como **Não coberto** e não será faturado. Use **Trocar regra…** para passar um tipo de lançamento para outra regra do mesmo cliente a partir de um mês, por exemplo para faturar as despesas de vários casos juntas.
 
+Na lista de casos, a coluna **Regra de faturamento** mostra que regra fatura cada caso neste mês, com um link para ela. Quando os tipos de lançamento são faturados por regras diferentes (por exemplo, as despesas por uma regra que junta vários casos), aparecem todas, cada uma com os tipos que fatura. **Sem regra de faturamento** quer dizer que nada do caso está coberto neste mês. No **Filtro avançado**, o campo **Regra de faturamento** procura uma regra pelo nome ou código e mostra os casos que ela fatura neste mês; a exportação traz as mesmas regras. A coluna, o filtro e as colunas da exportação só aparecem para quem tem a permissão **Ver as regras de faturamento de cada caso** (nos perfis padrão: Administrador, Sócio revisor, Faturista e Administrador de faturamento).
+
 ## Encerrar, bloquear e inativar
 
 - **Encerrar/Reabrir** exige motivo e fica no histórico.
