@@ -52,7 +52,16 @@ Los tipos de cierre, que pueden estar activos a la vez (un día queda cerrado cu
 
 La **tolerancia** se cuenta en **días hábiles** (de lunes a viernes, menos los feriados del estudio) después del último día del período, hasta la hora indicada; sin hora, hasta el final del día. Con tolerancia 0, el período cierra al final de su último día (el aviso muestra, por ejemplo, _30/11, fin del día_). Por eso, un feriado dentro de la tolerancia atrasa el cierre: si el 1 de enero es feriado un viernes, la segunda quincena de diciembre con 1 día hábil de tolerancia cierra recién el lunes 04/01.
 
-Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. Corregir solo el profesional revisado de un registro tampoco depende del cierre.
+Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. Corregir solo el profesional revisado de un registro tampoco depende del cierre. Para registrar o reclasificar en un período cerrado sin esa excepción, pide un **desbloqueo** o una **ventana de reclasificación** (abajo).
+
+## Desbloqueos y reclasificaciones
+
+En **Tiempo › Desbloqueos y reclasificaciones**, quien tiene los permisos **Desbloquear períodos cerrados de la hoja de tiempo** o **Abrir ventanas de reclasificación de horas** (Sócio revisor, Faturista y Administrador, por defecto) abre excepciones al cierre, siempre con **plazo** y **motivo**:
+
+- **Desbloqueo de período:** reabre los días elegidos (por ejemplo, todo noviembre) de **un profesional** hasta la fecha y hora indicadas, como máximo 30 días adelante (en el horario del estudio). Solo se pueden elegir días ya cerrados, hasta 92 días por desbloqueo, y nadie desbloquea sus propios días, salvo actuando como Administrador. Mientras dure, registra, cambia y elimina horas en esos días como si estuvieran abiertos; la Hoja de tiempo deja de marcarlos como cerrados.
+- **Ventana de reclasificación:** permite **mover** registros de días cerrados a otro **asunto** o **tipo de actividad**, o corregir la **descripción**, la **nota** y si es **facturable**, hasta el plazo. La **fecha**, el **tiempo** y el profesional **nunca** cambian, y nada se puede eliminar con ella. Puede valer para todos o solo para los usuarios indicados (nombres de acceso separados por comas; cada uno debe haber entrado antes a LegalDesk), y limitarse a un cliente, un asunto, un profesional y un rango de fechas de los registros.
+
+Cada lista muestra las excepciones **Vigentes** y las **Terminadas**. **Terminar** cierra una excepción antes del plazo, con confirmación en la misma fila; sigue en la lista, con quién la terminó y cuándo. Cada registro guardado mediante un desbloqueo, una ventana o la excepción **Puede registrar en un período cerrado** queda registrado con quién lo guardó, cuándo, qué excepción y su motivo.
 
 ## Quién registra para quién
 

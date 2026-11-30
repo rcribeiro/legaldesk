@@ -9,8 +9,8 @@ export type NavItem = {
   label: string;
   icon: string;
   tour: string;
-  /** Only Users whose Active Profile has this Permission see it (ADR-0036). */
-  permission?: Permission;
+  /** Only Users whose Active Profile has this Permission (or any of these) see it (ADR-0036). */
+  permission?: Permission | readonly Permission[];
 };
 
 export type NavGroup = { id: string; label: string; icon: string; items: NavItem[] };
@@ -34,6 +34,13 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/time-entries", label: "timesheet", icon: "more_time", tour: "nav-time-entries" },
       { to: "/professionals", label: "professionals", icon: "badge", tour: "nav-professionals" },
+      {
+        to: "/time-entries/cutoff-exceptions",
+        label: "cutoffExceptions",
+        icon: "lock_open",
+        tour: "nav-cutoff-exceptions",
+        permission: ["time-entries.unlock-periods", "time-entries.manage-reclassification"],
+      },
     ],
   },
   {
@@ -111,7 +118,9 @@ export function filterNav(
   const words = normalize(query).split(" ").filter(Boolean);
   return groups
     .map((group) => {
-      const visible = group.items.filter((item) => !item.permission || can(item.permission));
+      const visible = group.items.filter(
+        (item) => !item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can),
+      );
       const items = words.length
         ? visible.filter((item) => {
             const text = normalize(`${labelOf(item.label)} ${labelOf(group.label)}`);

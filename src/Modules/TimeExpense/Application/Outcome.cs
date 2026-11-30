@@ -19,7 +19,8 @@ public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, 
 }
 
 /// <summary>Who is acting: the signed-in User, with the Permissions of their Active Profile (ADR-0036).</summary>
-public sealed record Actor(string Login, IReadOnlyList<string> Roles, IReadOnlySet<string>? Permissions = null)
+/// <remarks><paramref name="ActsAsAdministrator"/>: the Active Profile is the Administrator (ADR-0036 §5).</remarks>
+public sealed record Actor(string Login, IReadOnlyList<string> Roles, IReadOnlySet<string>? Permissions = null, bool ActsAsAdministrator = false)
 {
     public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
 

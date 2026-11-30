@@ -52,6 +52,8 @@ export function TimeEntryForm({
   settings,
   today,
   closedThrough = null,
+  isClosed = () => false,
+  minDay = () => undefined,
   autoFocus,
   onSaved,
   onCancel,
@@ -67,6 +69,10 @@ export function TimeEntryForm({
   today: string;
   /** The last day closed by the Cut-off for this User (null when none is, or the User is exempt; ADR-0042). */
   closedThrough?: string | null;
+  /** Whether a day is closed for a Professional, Cut-off Unlocks considered. */
+  isClosed?: (professionalId: string | null | undefined, day: string) => boolean;
+  /** The first day the date field offers for a Professional (unlocks considered). */
+  minDay?: (professionalId: string | null | undefined) => string | undefined;
   autoFocus?: boolean;
   onSaved: (entry: TimeEntry) => void;
   onCancel?: () => void;
@@ -172,7 +178,7 @@ export function TimeEntryForm({
     if (!workedOn) found.workedOn = pm.required;
     else if (workedOn > today && !futureAllowed) found.workedOn = pm["future-date"];
     else if (closedLimit && workedOn > closedLimit) found.workedOn = pm["matter-closed"];
-    else if (closedThrough && workedOn <= closedThrough)
+    else if (closedThrough && isClosed(professionalId, workedOn) && workedOn !== entry?.workedOn)
       found.workedOn = format(m.periodClosedThrough, { date: date(closedThrough) });
     if (rounded === null) found.minutes = timeText.trim() ? m.timeInvalid : pm.required;
     else if (rounded > maxMinutes) found.minutes = pm["invalid-duration"];
@@ -396,7 +402,7 @@ export function TimeEntryForm({
           <Input
             type="date"
             max={dateMax}
-            min={closedThrough ? nextDay(closedThrough) : undefined}
+            min={minDay(professionalId)}
             value={workedOn}
             onChange={(e) => {
               setWorkedOn(e.target.value);
@@ -485,11 +491,4 @@ export function TimeEntryForm({
       </div>
     </form>
   );
-}
-
-/** The ISO day after `iso` (yyyy-MM-dd). */
-function nextDay(iso: string): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
 }

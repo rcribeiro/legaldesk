@@ -52,7 +52,16 @@ Os tipos de corte, que podem estar ligados juntos (um dia fica fechado quando qu
 
 A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os feriados do escritório) depois do último dia do período, até o horário informado; sem horário, até o fim do dia. Com tolerância 0, o período fecha no fim do seu último dia (o aviso mostra, por exemplo, _30/11, fim do dia_). Por isso, um feriado na tolerância adia o fechamento: se 1º de janeiro é feriado numa sexta-feira, a segunda quinzena de dezembro com 1 dia útil de tolerância fecha só na segunda-feira, 04/01.
 
-Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte.
+Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte. Para lançar ou reclassificar num período fechado sem essa exceção, peça um **desbloqueio** ou uma **janela de reclassificação** (abaixo).
+
+## Desbloqueios e reclassificações
+
+Em **Tempo › Desbloqueios e reclassificações**, quem tem as permissões **Desbloquear períodos fechados do timesheet** ou **Abrir janelas de reclassificação de horas** (Sócio revisor, Faturista e Administrador, por padrão) abre exceções ao corte, sempre com **prazo** e **motivo**:
+
+- **Desbloqueio de período:** reabre os dias escolhidos (por exemplo, novembro inteiro) de **um profissional** até a data e hora informadas, no máximo 30 dias à frente (no horário do escritório). Só dias já fechados podem ser escolhidos, até 92 dias por desbloqueio, e ninguém desbloqueia os próprios dias, a não ser atuando como Administrador. Enquanto valer, ele lança, altera e exclui horas nesses dias como se estivessem abertos; o Timesheet deixa de marcá-los como fechados.
+- **Janela de reclassificação:** permite **mover** lançamentos de dias fechados para outro **caso** ou **tipo de atividade**, ou corrigir a **descrição**, a **observação** e o **faturável**, até o prazo. A **data**, o **tempo** e o profissional **nunca** mudam, e nada pode ser excluído por ela. Pode valer para todos ou só para os usuários informados (nomes de acesso separados por vírgula; cada um precisa já ter entrado no LegalDesk), e ser limitada a um cliente, um caso, um profissional e um intervalo de datas dos lançamentos.
+
+Cada lista mostra as exceções **Em vigor** e as **Encerradas**. **Encerrar** termina uma exceção antes do prazo, com confirmação na própria linha; ela continua na lista, com quem a encerrou e quando. Cada lançamento salvo por meio de um desbloqueio, de uma janela ou da exceção **Pode lançar em período fechado** fica registrado com quem salvou, quando, qual exceção e o motivo.
 
 ## Quem lança para quem
 

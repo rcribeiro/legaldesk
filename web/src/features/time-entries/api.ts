@@ -73,7 +73,33 @@ export type CutoffStatus = {
   closedThrough: string | null;
   lastClosed: CutoffPeriod | null;
   next: CutoffPeriod | null;
+  /** Cut-off Unlocks in force (the User's own, or everyone's when they see everyone's time). */
+  unlocks: { professionalId: string; from: string; to: string; until: string }[];
+  /** A Reclassification Window lets this User reclassify some closed entries (the server checks which). */
+  reclassification: boolean;
 };
+
+/**
+ * The first day the date field offers for `professionalId`: the day after the last closed one, or none when the User is
+ * exempt or an unlock reopens some of that Professional's older days (validation then checks each day).
+ */
+export function minOpenDay(status: CutoffStatus | null, professionalId: string | null | undefined): string | undefined {
+  if (!status || status.exempt || !status.closedThrough) return undefined;
+  if (status.unlocks.some((u) => u.professionalId === professionalId)) return undefined;
+  const d = new Date(`${status.closedThrough}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Whether `day` is closed for `professionalId`: on or before the last closed day, and not reopened by an unlock. */
+export function isDayClosed(
+  status: CutoffStatus | null,
+  professionalId: string | null | undefined,
+  day: string,
+): boolean {
+  if (!status || status.exempt || !status.closedThrough || day > status.closedThrough) return false;
+  return !status.unlocks.some((u) => u.professionalId === professionalId && u.from <= day && day <= u.to);
+}
 
 export type ActivityType = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
 
