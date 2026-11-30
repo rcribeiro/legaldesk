@@ -11,7 +11,23 @@ Cambiar los feriados cambia los días hábiles de ahí en adelante: un período 
 3. Marca **Se repite cada año** para un feriado de fecha fija, como el 25/12 o el 1/05: vale cada año en el mismo día y mes. Déjalo sin marcar para un feriado de una sola fecha, como Carnaval, Corpus Christi o un día puente que decida el estudio.
 4. Haz clic en **Guardar**: la pantalla lo confirma y muestra el feriado en su año.
 
-Un feriado anual el 29/02 solo cuenta en los años bisiestos. No se pueden registrar dos feriados el mismo día.
+Un feriado anual el 29/02 solo cuenta en los años bisiestos. No se pueden registrar dos feriados el mismo día con el mismo alcance.
+
+## Dónde vale el feriado
+
+Cada feriado tiene un **alcance**:
+
+- **Todo el estudio:** vale para todas las oficinas (por ejemplo, un receso que decidió el estudio).
+- **Nacional:** vale para todas las oficinas en Brasil. Los feriados nacionales son los de la ley: 1/01, 21/04, 1/05, 7/09, 12/10, 2/11, 15/11, 20/11 y 25/12 (Ley 662/1949 con la redacción de la Ley 10.607/2002; Ley 6.802/1980; Ley 14.759/2023, desde 2024).
+- **Estatal:** vale para las oficinas de un estado, como el 9 de julio en São Paulo (Ley estatal 9.497/1997).
+- **Municipal:** vale para las oficinas de un municipio. Por la Ley 9.093/1995, los municipios declaran hasta cuatro feriados religiosos, incluido el Viernes Santo.
+- **De la oficina:** vale solo para una oficina.
+
+Carnaval, Miércoles de Ceniza y Corpus Christi no son feriados por ley federal: regístralos como feriados de todo el estudio, estatales o municipales según el estudio descanse esos días.
+
+Cada oficina tiene su calendario: los feriados de todo el estudio, los nacionales, los del estado y del municipio de la oficina (su **ubicación** en Listas de referencia) y los suyos. En **Calendario de la oficina**, elige una oficina para ver todos los feriados que valen para ella; las pestañas filtran por alcance, con la cantidad de cada uno. Dos feriados de alcances distintos pueden caer el mismo día (por ejemplo, la Navidad nacional y una copia antigua de la oficina); el día cuenta una sola vez.
+
+Un feriado puede ser de **medio día**: ingresa las **horas sin actividad** (por ejemplo, 4). El día sigue cerrado para el cierre de horas, pero la meta de horas del día es la jornada menos esas horas. **Cuenta para plazos** registra que, aunque no haya actividad, el día sigue contando para plazos procesales. El **código** es opcional, para integración con otros sistemas.
 
 ## Consultar, cambiar y eliminar
 

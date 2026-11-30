@@ -1,50 +1,114 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
+import { MunicipalityCombobox } from "@/components/address/municipality-combobox";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Checkbox, Field, Input } from "@/components/ui/form";
+import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
+import { cn } from "@/lib/utils";
 import { useApi } from "@/useApi";
 
-import { dayIn, type FirmHoliday } from "./holidays";
+import { dayIn, HOLIDAY_SCOPES, placeLabel, type FirmHoliday, type HolidayScope } from "./holidays";
 import { firmHolidayMessages } from "./messages";
 
-type Editing = { id?: string; version?: number; date: string; everyYear: boolean; name: string };
+type Editing = {
+  id?: string;
+  version?: number;
+  date: string;
+  everyYear: boolean;
+  name: string;
+  scope: HolidayScope;
+  uf: string;
+  municipalityCode: string;
+  municipalityText: string;
+  officeId: string;
+  hoursOff: string;
+  countsForDeadlines: boolean;
+  code: string;
+};
+
+type Office = { id: string; code: string | null; name: string; uf?: string | null; municipalityCode?: string | null };
+type State = { uf: string; name: string };
 
 /**
- * Firm Holidays (Administração › Feriados do escritório), a year at a time: dated holidays of that year and every yearly one.
- * Everyone may read them; Users with `configuration.manage` change them (ADR-0042).
+ * Firm Holidays (Administração › Feriados do escritório), a year at a time: dated holidays of that year and every yearly one,
+ * each with its Holiday Scope (ADR-0054). Tabs filter by scope; "Calendário da unidade" shows one Office's calendar (its
+ * own holidays and every one it inherits). Everyone may read them; Users with `configuration.manage` change them.
  */
 export function FirmHolidaysPage() {
   const api = useApiClient();
   const { can } = useAccess();
   const canEdit = can("configuration.manage");
-  const { m, date, locale, format } = useI18n(firmHolidayMessages);
+  const { m, date, locale, format, number } = useI18n(firmHolidayMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [refresh, setRefresh] = useState(0);
-  const list = useApi<FirmHoliday[]>(`/api/firm-holidays?year=${year}&r=${refresh}`);
+  const [scopeTab, setScopeTab] = useState<HolidayScope | "">("");
+  const [officeFilter, setOfficeFilter] = useState("");
+  const list = useApi<FirmHoliday[]>(
+    `/api/firm-holidays?year=${year}${officeFilter ? `&officeId=${officeFilter}` : ""}&r=${refresh}`,
+  );
+  const officePage = useApi<{ items: Office[] }>("/api/reference-lists/offices?pageSize=100&sort=name");
+  const states = useApi<State[]>("/api/localities/states");
+  const offices = useMemo(() => (officePage.status === "ok" ? officePage.data.items : []), [officePage]);
+  const officeNames = useMemo(() => Object.fromEntries(offices.map((o) => [o.id, o.name])), [offices]);
+  const [municipalities, setMunicipalities] = useState<Record<string, { name: string; uf: string }>>({});
   const [editing, setEditing] = useState<Editing | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const message = (p: ApiProblem) => problemText(p, pm, date);
+  // The names of the Municipalities of municipal holidays (a handful), for their chips.
+  useEffect(() => {
+    if (list.status !== "ok") return;
+    const missing = [
+      ...new Set(list.data.map((h) => h.municipalityCode).filter((c): c is string => !!c && !(c in municipalities))),
+    ];
+    if (missing.length === 0) return;
+    void Promise.all(
+      missing.map((code) =>
+        api.get<{ ibgeCode: string; name: string; uf: string }>(`/api/localities/municipalities/${code}`),
+      ),
+    ).then((results) =>
+      setMunicipalities((known) => ({
+        ...known,
+        ...Object.fromEntries(
+          results.flatMap((r) => (r.ok ? [[r.data.ibgeCode, { name: r.data.name, uf: r.data.uf }]] : [])),
+        ),
+      })),
+    );
+  }, [list, municipalities, api]);
+
+  const scopeWord: Record<HolidayScope, string> = {
+    Firm: m.scopeFirm,
+    National: m.scopeNational,
+    State: m.scopeState,
+    Municipality: m.scopeMunicipality,
+    Office: m.scopeOffice,
+  };
+  const message = (p: ApiProblem) => {
+    if (p.code === "holiday-in-closed-period" && p.params?.office)
+      return problemText({ ...p, code: "closedInOffice" }, { closedInOffice: m.closedInOffice }, date);
+    if (p.code === "duplicate-code") return m.codeTaken;
+    if (p.code === "invalid-hours") return m.invalidHours;
+    if (p.code === "unknown-state") return m.unknownState;
+    return problemText(p, pm, date);
+  };
   const weekday = (iso: string) =>
     new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
   // A yearly 29 February has no day in a year that isn't a leap year: it doesn't show there.
-  const rows =
+  const all =
     list.status === "ok"
       ? list.data
           .flatMap((h) => {
@@ -53,20 +117,43 @@ export function FirmHolidaysPage() {
           })
           .sort((a, b) => a.day.localeCompare(b.day))
       : [];
+  const counts = Object.fromEntries(HOLIDAY_SCOPES.map((s) => [s, all.filter((h) => h.scope === s).length]));
+  const rows = scopeTab ? all.filter((h) => h.scope === scopeTab) : all;
+  const filteredOffice = offices.find((o) => o.id === officeFilter);
 
   function fail(status: number, problems: ApiProblem[], text: string) {
     setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
-    setBanner({ kind: "error", text: status === 409 ? pm.conflict : problems.length ? pm.attention : text });
+    const shown = problems.find((p) => p.path === "date" && p.code === "holiday-in-closed-period");
+    setBanner({
+      kind: "error",
+      text: status === 409 ? pm.conflict : shown ? message(shown) : problems.length ? pm.attention : text,
+    });
   }
 
   async function save(h: Editing) {
     const missing: Record<string, string> = {};
     if (!h.date) missing.date = pm.required;
     if (!h.name.trim()) missing.name = pm.required;
+    if (h.scope === "State" && !h.uf) missing.uf = pm.required;
+    if (h.scope === "Municipality" && !h.municipalityCode) missing.municipalityCode = pm.required;
+    if (h.scope === "Office" && !h.officeId) missing.officeId = pm.required;
     if (Object.keys(missing).length) return setErrors(missing);
     setBusy(true);
     setBanner(null);
-    const body = { version: h.version, date: h.date, everyYear: h.everyYear, name: h.name.trim() };
+    const body = {
+      version: h.version,
+      date: h.date,
+      everyYear: h.everyYear,
+      name: h.name.trim(),
+      scope: h.scope,
+      countryCode: h.scope === "National" ? "BR" : null,
+      uf: h.scope === "State" ? h.uf : null,
+      municipalityCode: h.scope === "Municipality" ? h.municipalityCode : null,
+      officeId: h.scope === "Office" ? h.officeId : null,
+      hoursOff: h.hoursOff.trim() ? Number(h.hoursOff.replace(",", ".")) : null,
+      countsForDeadlines: h.countsForDeadlines,
+      code: h.code.trim() || null,
+    };
     const result = h.id
       ? await api.put<FirmHoliday>(`/api/firm-holidays/${h.id}`, body)
       : await api.post<FirmHoliday>("/api/firm-holidays", body);
@@ -88,9 +175,41 @@ export function FirmHolidaysPage() {
     setRefresh((r) => r + 1);
   }
 
+  const blank: Editing = {
+    date: "",
+    everyYear: false,
+    name: "",
+    scope: "Firm",
+    uf: "",
+    municipalityCode: "",
+    municipalityText: "",
+    officeId: "",
+    hoursOff: "",
+    countsForDeadlines: false,
+    code: "",
+  };
   const start = () => {
     setErrors({});
-    setEditing({ date: "", everyYear: false, name: "" });
+    setEditing(blank);
+  };
+  const edit = (h: FirmHoliday & { day: string }) => {
+    setErrors({});
+    const city = h.municipalityCode ? municipalities[h.municipalityCode] : undefined;
+    setEditing({
+      id: h.id,
+      version: h.version,
+      everyYear: h.everyYear,
+      name: h.name,
+      date: h.day,
+      scope: h.scope,
+      uf: h.uf ?? city?.uf ?? "",
+      municipalityCode: h.municipalityCode ?? "",
+      municipalityText: city?.name ?? "",
+      officeId: h.officeId ?? "",
+      hoursOff: h.hoursOff == null ? "" : String(h.hoursOff),
+      countsForDeadlines: h.countsForDeadlines,
+      code: h.code ?? "",
+    });
   };
 
   const form = editing && (
@@ -116,10 +235,79 @@ export function FirmHolidaysPage() {
       >
         <Input
           value={editing.name}
-          maxLength={100}
+          maxLength={200}
           autoFocus
           onChange={(e) => setEditing({ ...editing, name: e.target.value })}
         />
+      </Field>
+      <Field id="holiday-scope" label={m.scope} help={m.scopeHelp} className="w-56">
+        <Select
+          value={editing.scope}
+          onChange={(e) => setEditing({ ...editing, scope: e.target.value as HolidayScope })}
+        >
+          {HOLIDAY_SCOPES.map((s) => (
+            <option key={s} value={s}>
+              {scopeWord[s]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {(editing.scope === "State" || editing.scope === "Municipality") && (
+        <Field id="holiday-uf" label={m.uf} required={editing.scope === "State"} error={errors.uf} className="w-40">
+          <Select
+            value={editing.uf}
+            onChange={(e) => setEditing({ ...editing, uf: e.target.value, municipalityCode: "", municipalityText: "" })}
+          >
+            <option value="">{m.chooseUf}</option>
+            {states.status === "ok" &&
+              states.data.map((s) => (
+                <option key={s.uf} value={s.uf}>
+                  {s.uf}
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
+      {editing.scope === "Municipality" && (
+        <Field
+          id="holiday-municipalityCode"
+          label={m.municipality}
+          required
+          error={errors.municipalityCode}
+          className="min-w-64"
+        >
+          <MunicipalityCombobox
+            uf={editing.uf || null}
+            text={editing.municipalityText}
+            onTextChange={(text) => setEditing({ ...editing, municipalityText: text, municipalityCode: "" })}
+            onSelect={(c) =>
+              setEditing({ ...editing, municipalityCode: c.ibgeCode, municipalityText: c.name, uf: c.uf })
+            }
+          />
+        </Field>
+      )}
+      {editing.scope === "Office" && (
+        <Field id="holiday-officeId" label={m.office} required error={errors.officeId} className="w-64">
+          <Select value={editing.officeId} onChange={(e) => setEditing({ ...editing, officeId: e.target.value })}>
+            <option value="">{m.chooseOffice}</option>
+            {offices.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.code ? `${o.code} · ${o.name}` : o.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+      <Field id="holiday-hoursOff" label={m.hoursOff} help={m.hoursOffHelp} error={errors.hoursOff} className="w-48">
+        <Input
+          inputMode="decimal"
+          value={editing.hoursOff}
+          placeholder={m.wholeDay}
+          onChange={(e) => setEditing({ ...editing, hoursOff: e.target.value })}
+        />
+      </Field>
+      <Field id="holiday-code" label={m.code} help={m.codeHelp} error={errors.code} className="w-40">
+        <Input value={editing.code} maxLength={50} onChange={(e) => setEditing({ ...editing, code: e.target.value })} />
       </Field>
       <div className="flex w-full flex-col gap-1">
         <label className="flex items-center gap-2 text-sm">
@@ -132,6 +320,17 @@ export function FirmHolidaysPage() {
         </label>
         <p id="holiday-every-year-help" className="text-xs text-muted-foreground">
           {m.everyYearHelp}
+        </p>
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={editing.countsForDeadlines}
+            aria-describedby="holiday-deadlines-help"
+            onChange={(e) => setEditing({ ...editing, countsForDeadlines: e.target.checked })}
+          />
+          {m.countsForDeadlines}
+        </label>
+        <p id="holiday-deadlines-help" className="text-xs text-muted-foreground">
+          {m.countsForDeadlinesHelp}
         </p>
       </div>
       <div className="flex gap-2">
@@ -150,6 +349,29 @@ export function FirmHolidaysPage() {
         </Button>
       </div>
     </form>
+  );
+
+  const tabs = (
+    <div role="tablist" aria-label={m.scope} className="flex flex-wrap gap-1 border-b" data-tour="firm-holiday-scopes">
+      {(["", ...HOLIDAY_SCOPES] as const).map((s) => (
+        <button
+          key={s || "all"}
+          type="button"
+          role="tab"
+          aria-selected={scopeTab === s}
+          onClick={() => setScopeTab(s)}
+          className={cn(
+            "-mb-px border-b-[3px] px-3 py-2 text-sm hover:bg-muted",
+            scopeTab === s
+              ? "border-primary font-semibold text-foreground"
+              : "border-transparent text-muted-foreground",
+          )}
+        >
+          {s ? scopeWord[s] : m.scopeAll}{" "}
+          <span className="text-muted-foreground tabular-nums">({s ? counts[s] : all.length})</span>
+        </button>
+      ))}
+    </div>
   );
 
   return (
@@ -181,17 +403,38 @@ export function FirmHolidaysPage() {
       )}
       {form}
 
-      <div className="flex items-center gap-2" data-tour="firm-holidays-year">
-        <Button variant="ghost" size="sm" aria-label={m.previousYear} onClick={() => setYear((y) => y - 1)}>
-          <Icon name="chevron_left" />
-        </Button>
-        <h2 className="text-base font-semibold tabular-nums" aria-live="polite">
-          {format(m.year, { year })}
-        </h2>
-        <Button variant="ghost" size="sm" aria-label={m.nextYear} onClick={() => setYear((y) => y + 1)}>
-          <Icon name="chevron_right" />
-        </Button>
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="flex items-center gap-2" data-tour="firm-holidays-year">
+          <Button variant="ghost" size="sm" aria-label={m.previousYear} onClick={() => setYear((y) => y - 1)}>
+            <Icon name="chevron_left" />
+          </Button>
+          <h2 className="text-base font-semibold tabular-nums" aria-live="polite">
+            {format(m.year, { year })}
+          </h2>
+          <Button variant="ghost" size="sm" aria-label={m.nextYear} onClick={() => setYear((y) => y + 1)}>
+            <Icon name="chevron_right" />
+          </Button>
+        </div>
+        <div data-tour="firm-holiday-office">
+          <Field id="holiday-office-filter" label={m.officeFilter} className="w-64">
+            <Select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
+              <option value="">{m.allOffices}</option>
+              {offices.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.code ? `${o.code} · ${o.name}` : o.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
       </div>
+      {filteredOffice && (
+        <p className="text-sm text-muted-foreground">
+          {format(m.officeCalendarHint, { office: filteredOffice.name })}
+          {!filteredOffice.municipalityCode && <> {m.noLocationHint}</>}
+        </p>
+      )}
+      {tabs}
 
       {list.status === "error" && <ListError message={list.message} onClear={() => setRefresh((r) => r + 1)} />}
       {list.status === "ok" && rows.length === 0 ? (
@@ -214,6 +457,7 @@ export function FirmHolidaysPage() {
               <Th>{m.date}</Th>
               <Th>{m.weekday}</Th>
               <Th>{m.name}</Th>
+              <Th>{m.scope}</Th>
               <Th>{m.everyYear}</Th>
               <Th>
                 <span className="sr-only">{lm.actions}</span>
@@ -222,14 +466,29 @@ export function FirmHolidaysPage() {
           </thead>
           <tbody>
             {list.status !== "ok" ? (
-              <SkeletonRows columns={5} />
+              <SkeletonRows columns={6} />
             ) : (
               rows.map((h) => (
                 <Fragment key={h.id}>
                   <tr className="hover:bg-muted">
                     <Td className="tabular-nums">{date(h.day)}</Td>
                     <Td className="capitalize">{weekday(h.day)}</Td>
-                    <Td className="font-semibold">{h.name}</Td>
+                    <Td>
+                      <span className="font-semibold">{h.name}</span>
+                      {h.hoursOff != null && (
+                        <span className="block text-xs text-muted-foreground">
+                          {format(m.hoursOffValue, { hours: number(h.hoursOff) })}
+                        </span>
+                      )}
+                      {h.source === "Preload" && (
+                        <span className="block text-xs text-muted-foreground">{m.sourcePreload}</span>
+                      )}
+                    </Td>
+                    <Td>
+                      <Badge tone="neutral">
+                        {placeLabel(h, { firm: m.scopeFirm, national: m.scopeNational }, municipalities, officeNames)}
+                      </Badge>
+                    </Td>
                     <Td>
                       <Badge tone={h.everyYear ? "success" : "neutral"}>{h.everyYear ? m.repeats : m.once}</Badge>
                     </Td>
@@ -238,18 +497,7 @@ export function FirmHolidaysPage() {
                         <DropdownMenu>
                           <RowActionsTrigger />
                           <DropdownMenuContent>
-                            <DropdownMenuItem
-                              onSelect={() => {
-                                setErrors({});
-                                setEditing({
-                                  id: h.id,
-                                  version: h.version,
-                                  everyYear: h.everyYear,
-                                  name: h.name,
-                                  date: h.day,
-                                });
-                              }}
-                            >
+                            <DropdownMenuItem onSelect={() => edit(h)}>
                               <Icon name="edit" size="sm" /> {m.edit}
                             </DropdownMenuItem>
                             <DropdownMenuItem onSelect={() => setConfirming(h.id)}>
@@ -262,7 +510,7 @@ export function FirmHolidaysPage() {
                   </tr>
                   {confirming === h.id && (
                     <tr className="bg-muted">
-                      <Td colSpan={5}>
+                      <Td colSpan={6}>
                         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={m.delete}>
                           <span className="mr-auto text-sm">
                             {m.confirmDelete} ({date(h.day)} · {h.name})

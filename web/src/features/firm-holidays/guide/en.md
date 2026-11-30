@@ -11,7 +11,23 @@ Changing holidays changes business days from then on: a cut-off period that hasn
 3. Check **Repeats every year** for a fixed-date holiday, like 12/25 or 5/1: it applies every year on the same day and month. Leave it cleared for a one-time holiday, like Carnival, Corpus Christi or a bridge day the firm decides.
 4. Click **Save**: the page confirms and shows the holiday in its year.
 
-A yearly holiday on February 29 counts in leap years only. You can't add two holidays on the same day.
+A yearly holiday on February 29 counts in leap years only. You can't add two holidays on the same day with the same scope.
+
+## Where a holiday applies
+
+Each holiday **applies to**:
+
+- **Whole firm:** every office (for example, a recess the firm decided).
+- **National:** every office in Brazil. National holidays are those set by law: 1/1, 4/21, 5/1, 9/7, 10/12, 11/2, 11/15, 11/20 and 12/25 (Law 662/1949 as worded by Law 10,607/2002; Law 6,802/1980; Law 14,759/2023, from 2024).
+- **State:** offices in one state, like July 9 in São Paulo (São Paulo State Law 9,497/1997).
+- **Municipal:** offices in one municipality. Under Law 9,093/1995, municipalities declare up to four religious holidays, Good Friday included.
+- **One office:** that office only.
+
+Carnival, Ash Wednesday and Corpus Christi aren't holidays under federal law: add them as whole-firm, state or municipal holidays, as the firm closes on those days.
+
+Each office has its own calendar: whole-firm holidays, national ones, those of the office's state and municipality (its **location** in Reference lists) and its own. Under **Office calendar**, pick an office to see every holiday that applies to it; the tabs filter by scope, with a count for each. Two holidays of different scopes may fall on the same day (for example, national Christmas and an office's old copy of it); the day counts once.
+
+A holiday may be a **partial day**: enter the **hours off** (for example, 4). The day stays closed for the timesheet cut-off, but the day's hours target is the daily hours minus those hours. **Counts for deadlines** records that, although the firm is closed, the day still counts for court deadlines. The **code** is optional, for integration with other systems.
 
 ## Review, change and delete
 
