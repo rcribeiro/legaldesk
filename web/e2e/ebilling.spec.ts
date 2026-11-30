@@ -74,6 +74,7 @@ test("an official code set is activated, a client uses e-billing and time on its
   await page.getByRole("textbox", { name: "Razão social" }).fill(client);
   await page.getByRole("button", { name: "Salvar" }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  await page.getByRole("button", { name: "Alterar e-billing" }).click();
   const section = page.getByRole("form", { name: "E-billing" });
   await section.getByRole("checkbox", { name: "Utiliza e-billing" }).check();
   await section

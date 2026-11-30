@@ -14,7 +14,7 @@ Nothing is deleted: a set or a code is **deactivated**. A phase is deactivated o
 
 ## Turning on a client's e-billing
 
-On the client page, in the **E-billing** section:
+On the client page, in the **E-billing** section, click **Change e-billing**, then:
 
 1. Check **Uses e-billing**.
 2. Choose the **code set** the client uses.

@@ -14,7 +14,7 @@ Nada é excluído: um conjunto ou um código é **desativado**. Uma fase só é 
 
 ## Ligar o e-billing de um cliente
 
-Na tela do cliente, na seção **E-billing**:
+Na tela do cliente, na seção **E-billing**, clique em **Alterar e-billing** e:
 
 1. Marque **Utiliza e-billing**.
 2. Escolha o **conjunto de códigos** que o cliente usa.

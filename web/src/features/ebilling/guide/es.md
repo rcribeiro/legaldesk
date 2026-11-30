@@ -14,7 +14,7 @@ Nada se elimina: un conjunto o un código se **desactiva**. Una fase solo se des
 
 ## Activar la facturación electrónica LEDES de un cliente
 
-En la pantalla del cliente, en la sección **Facturación electrónica LEDES**:
+En la pantalla del cliente, en la sección **Facturación electrónica LEDES**, haz clic en **Cambiar la facturación electrónica LEDES** y:
 
 1. Marca **¿Usa facturación electrónica LEDES?**.
 2. Elige el **conjunto de códigos** que usa el cliente.
