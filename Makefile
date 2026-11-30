@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-.PHONY: help up realm-sync down logs build test lint format seed migrate e2e reset legacy legacy-structure
+.PHONY: test-oracle-shard help up realm-sync down logs build test lint format seed migrate e2e reset legacy legacy-structure
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -71,6 +71,9 @@ test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL 
 	@# One test project at a time: each starts its own Oracle (the Pre-load tests start two), and several at once
 	@# exhaust a CI runner (ORA-03113 at startup).
 	$(TOOL) env LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln --max-parallel-test-modules 1
+
+test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1|2 (halves of Host.Api.Tests) or 3 (every other test project)
+	$(TOOL) bash scripts/test-oracle-shard.sh $(SHARD)
 
 lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
 	$(TOOL) dotnet format LegalDesk.sln --verify-no-changes

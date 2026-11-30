@@ -180,11 +180,18 @@ jobs:
           retention-days: 7
 
   backend-oracle:
-    name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026)
+    # Three shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally):
+    # Host.Api.Tests alone takes about 25 minutes on Oracle, so it is split in two (shard 1 lists its classes,
+    # shard 2 runs every other class, new ones included); shard 3 is every other test project plus the Pre-load.
+    name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026) (shard ${{ matrix.shard }})
     needs: feature-guides
     if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -219,12 +226,11 @@ jobs:
           done
           df -h /
 
-      - name: Test on Oracle 23ai in 19c compatibility, including the Pre-load into Oracle (xUnit + Testcontainers)
-        run: make test-oracle
-        env:
-          LEGALDESK_TEST_LEGACY: "1"
+      - name: Test on Oracle 23ai in 19c compatibility, shard ${{ matrix.shard }} (xUnit + Testcontainers; shard 1 also checks its class list)
+        run: make test-oracle-shard SHARD=${{ matrix.shard }}
 
       - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
+        if: ${{ matrix.shard == 3 }}
         run: dotnet test --project tests/Migration.Tests
         env:
           LEGALDESK_TEST_LEGACY: "1"
