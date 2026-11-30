@@ -83,7 +83,7 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
 
         watch.Stop();
         var export = (await admin.GetFromJsonAsync<JsonObject>($"/api/exports/{id}", ct))!;
-        Assert.Equal("Ready", (string)export["state"]!);
+        Assert.True((string?)export["state"] == "Ready", export.ToJsonString());
         return ((int)export["rowsWritten"]!, watch.Elapsed, peak);
     }
 

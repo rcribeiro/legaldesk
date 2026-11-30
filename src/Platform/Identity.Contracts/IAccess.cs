@@ -20,6 +20,17 @@ public interface IAccess
     Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// Records the signed-in User as the Tenant knows them: their row and what their token says, the <c>tenant-admin</c> role included,
+/// as of this request (ADR-0036 §9). Called by <c>/api/me/access</c> and by any request that hands work to the worker to run as the
+/// User (<see cref="IAccess.AsProfileAsync"/> reads that row), so an API client that never opened the web app is known too.
+/// </summary>
+public interface ISignIns
+{
+    /// <summary>Records the sign-in (a write only when something changed) and returns the User's access in this request.</summary>
+    Task<AccessSnapshot> RecordAsync(ClaimsPrincipal user, CancellationToken cancellationToken);
+}
+
 /// <summary>A Profile as a User holds it.</summary>
 public sealed record ProfileRef(Guid Id, string Name, string? BuiltInKey);
 
