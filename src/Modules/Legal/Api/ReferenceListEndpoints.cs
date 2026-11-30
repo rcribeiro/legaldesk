@@ -2,6 +2,7 @@ using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -19,12 +20,17 @@ internal static class ReferenceListEndpoints
         var read = endpoints.MapGroup("/api/reference-lists/{list}").RequireAuthorization().WithTags("Reference Lists");
         var admin = endpoints.MapGroup("/api/reference-lists/{list}").RequirePermission(Permissions.ConfigurationManage).WithTags("Reference Lists");
 
-        read.MapGet("/", (string list, string? search, bool? active, Guid? practiceAreaId, int? page, int? pageSize, string? sort, string[]? f,
+        // ids: the entries with these ids (the labels of chosen filter values), at most 100.
+        read.MapGet("/", (string list, string? search, bool? active, Guid? practiceAreaId, Guid[]? ids, int? page, int? pageSize, string? sort, string[]? f,
             ReferenceListService service, CancellationToken ct) =>
         {
-            var query = new ReferenceEntryQuery(search, active, practiceAreaId, page ?? 1, pageSize ?? 25);
+            var query = new ReferenceEntryQuery(search, active, practiceAreaId, page ?? 1, pageSize ?? 25, ids?.Take(100).ToList());
             return Dispatch(list, new ListVisitor(service, query, sort, f, ct));
         });
+
+        read.MapGet("/export", (string list, string? search, bool? active, Guid? practiceAreaId, string? sort, string[]? f,
+            ReferenceListService service, LegalClock clock, CancellationToken ct) =>
+            Dispatch(list, new ExportVisitor(service, new ReferenceEntryQuery(search, active, practiceAreaId, 1, 1), sort, f, list, clock.Today, ct)));
 
         read.MapGet("/{id:guid}", (string list, Guid id, ReferenceListService service, CancellationToken ct) =>
             Dispatch(list, new GetVisitor(service, id, ct)));
@@ -58,6 +64,15 @@ internal static class ReferenceListEndpoints
         public async Task<IResult> RunAsync<T>() where T : ReferenceListEntry, new() =>
             ReferenceListFields<T>.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(query, criteria, ct))
+                : ListResults.Problems(problems);
+    }
+
+    private sealed class ExportVisitor(
+        ReferenceListService service, ReferenceEntryQuery query, string? sort, string[]? f, string list, DateOnly today, CancellationToken ct) : IVisitor
+    {
+        public async Task<IResult> RunAsync<T>() where T : ReferenceListEntry, new() =>
+            ReferenceListFields<T>.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? ListResults.Export(await service.ExportAsync(query, criteria, ct), ListCsv.FileName(list, today), ct)
                 : ListResults.Problems(problems);
     }
 

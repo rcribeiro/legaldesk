@@ -50,7 +50,8 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
   await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
   await page.getByRole("tab", { name: "Subáreas jurídicas", exact: true }).click();
   await page.getByRole("button", { name: "Novo item" }).first().click();
-  await dialog.getByRole("combobox", { name: "Área jurídica" }).selectOption({ label: `Área E2E ${suffix}` });
+  await dialog.getByRole("combobox", { name: "Área jurídica", exact: true }).fill(`Área E2E ${suffix}`);
+  await dialog.getByRole("option", { name: new RegExp(`Área E2E ${suffix}`) }).click();
   await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill(`Subárea E2E ${suffix}`);
   await dialog.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();

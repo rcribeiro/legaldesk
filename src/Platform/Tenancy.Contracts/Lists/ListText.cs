@@ -43,6 +43,16 @@ public static class ListText
         return builder.ToString().Normalize(NormalizationForm.FormC).ToUpperInvariant();
     }
 
+    /// <summary>The escape character of <see cref="Contains"/> patterns: pass it to <c>EF.Functions.Like</c>.</summary>
+    public const string LikeEscape = "\\";
+
+    /// <summary>
+    /// A LIKE pattern that finds <paramref name="text"/> anywhere, with <c>%</c>, <c>_</c> and the escape character typed by the
+    /// User matched literally (escape with <see cref="LikeEscape"/>, the same on PostgreSQL and Oracle).
+    /// </summary>
+    public static string Contains(string text) =>
+        "%" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+
     /// <summary>
     /// SQL that fills a new search key column for the rows already in a table, the same on PostgreSQL and Oracle (pass the
     /// names as each database spells them). It maps the accented letters Portuguese and Spanish use, exactly as

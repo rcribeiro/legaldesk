@@ -17,10 +17,11 @@ Offices, Practice Areas, Practice Sub-areas, Practice Groups and Client Groups l
 | practiceArea (sub-areas only) | Área jurídica | Practice area | Área de práctica | Practice Area | yes | Fixed once created (records point at the pair) |
 
 - **No delete** (records reference the entries with foreign keys, ADR-0031): deactivate instead. LD12 deactivates too (`CAD_AREAJURIDICA.ATIVO`, I01:4292: "quando for desativado não permite mais a utilização no sistema").
-- Uniqueness is checked by the application when a value is new or changed; migrated duplicates stay until a Tenant Admin renames them (ADR-0028), so the database holds no unique index on them.
+- Uniqueness is checked by the application when a value is new or changed; migrated duplicates stay until a Tenant Admin renames them (ADR-0028). The database enforces it for entries created here only: unique indexes on the search key and the upper-cased code limited to native rows (PostgreSQL `WHERE legacy_source IS NULL`, Oracle function-based `CASE WHEN legacy_source IS NULL ...` indexes); a concurrent duplicate is answered `duplicate-name`.
+- Search matches the name's search key or the code; a typed `%` or `_` is matched literally.
 - **What is left for later** (archived, `docs/legacy/field-gap-analysis.md`): an Office's company (`ID_EMPRESA`), address and business-day calendar (joins Firm Holidays, ADR-0042); a Practice Group's Office, parent group and leader (`CAD_GRUPOJURIDICO` I01:4689-4708); Activity Types per Practice Area (RN-189).
 
-API: `/api/reference-lists/{list}` with `list` = `offices`, `practice-areas`, `practice-subareas`, `practice-groups`, `client-groups`. `GET` (search, `active`, `practiceAreaId` for sub-areas, `sort`, `f`, `page`, `pageSize` ≤ 100), `GET /{id}`, `POST`, `PUT /{id}` (with `version`). Web: Administração → Tabelas de apoio (`/reference-lists/{list}`), one tab per list, editing in a dialog.
+API: `/api/reference-lists/{list}` with `list` = `offices`, `practice-areas`, `practice-subareas`, `practice-groups`, `client-groups`. `GET` (search, `active`, `practiceAreaId` for sub-areas, `ids` (repeated, ≤ 100: the labels of chosen filter values), `sort`, `f`, `page`, `pageSize` ≤ 100; a sub-area carries its `practiceArea` names), `GET /export` (CSV, same filters), `GET /{id}`, `POST`, `PUT /{id}` (with `version`). Web: Administração → Tabelas de apoio (`/reference-lists/{list}`), one tab per list, editing in a dialog.
 
 ## 2. Professionals on Clients and Matters (ADR-0051)
 
@@ -80,7 +81,7 @@ Both are values of the **Professional Period** (ADR-0033: they classify a month'
 
 | Step | Order | Reads | Writes |
 |---|---|---|---|
-| `legal.reference-lists` | 90 | `CAD_ESCRITORIO` (SIGLA, CODIGO, NOME, ATIVO), `CAD_AREAJURIDICA` (SIGLA, CODIGO, NOME, ATIVO), `CAD_SUBAREAJURIDICA` (ID_AREAJURIDICA, SIGLA, CODIGO, NOME, ATIVO), `CAD_GRUPOJURIDICO` (SIGLA, CODIGO, NOME, ATIVO), `CAD_GRUPOEMPRESA` (CODIGO, NOME) | the five lists, by legacy key; a Client Group is active (LD12 has no flag) |
+| `legal.reference-lists` | 90 | `CAD_ESCRITORIO` (SIGLA, CODIGO, NOME, ATIVO), `CAD_AREAJURIDICA` (SIGLA, CODIGO, NOME, ATIVO), `CAD_SUBAREAJURIDICA` (ID_AREAJURIDICA, SIGLA, CODIGO, NOME, ATIVO), `CAD_GRUPOJURIDICO` (SIGLA, CODIGO, NOME, ATIVO), `CAD_GRUPOEMPRESA` (CODIGO, NOME) | the five lists, by legacy key; a Client Group is active (LD12 has no flag). An entry a Tenant Admin changed after it was migrated (last changed by someone other than `migration`) keeps its code, names and active flag on later runs (`kept:changed-by-tenant`). Duplicate codes and names are migrated as they are and counted per list in the Migration Report (`duplicate:code`, `duplicate:name`) |
 | `legal.clients-matters` | 100 | adds `CAD_CLIENTE.ID_GRUPOEMPRESA`, `CAD_CASO.ID_ESCRITORIO`, `ID_AREAJURIDICA`, `ID_SUBAREAJURIDICA` | the Reference List columns |
 | `legal.professional-references` | 205 | `CAD_CLIENTE.ID_PROFISSIONAL_RESP`; `CAD_CASO.ID_PROFISSIONAL_RESP`, `_SOLIC`, `_ORIGINADOR`, `_REVISOR` | the Professional columns, after Professionals (200) |
 | `time-expense.professionals` | 200 | adds `CAD_PROFISSIONAL.ID_ESCRITORIO`, `ID_GRUPOJURIDICO`, `CAD_RESUMOHISTORICO.ID_ESCRITORIO`, `ID_GRUPOJURIDICO` | the Office and Practice Group of each period |

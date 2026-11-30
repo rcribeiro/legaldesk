@@ -22,10 +22,10 @@ Los elementos no se eliminan, porque clientes, asuntos y profesionales apuntan a
 
 ## Buscar y filtrar
 
-Busca por nombre o sigla, filtra por estado (activo o inactivo) y, en las subáreas, por área. El **Filtro avanzado** combina condiciones sobre la sigla, los nombres y el estado. Haz clic en el título de una columna para ordenar.
+Busca por nombre o sigla, filtra por estado (activo o inactivo) y, en las subáreas, por área. El **Filtro avanzado** combina condiciones sobre la sigla, los nombres y el estado. Haz clic en el título de una columna para ordenar. **Exportar** descarga la lista con los filtros actuales en CSV.
 
 ## Quién puede
 
 Todos los usuarios ven las listas. Registrar y cambiar elementos requiere un perfil que cambie configuraciones (de fábrica, **Administrador**).
 
-En la migración desde LegalDesk 12, los elementos vienen de sus listas de oficinas, áreas y subáreas jurídicas, grupos jurídicos y grupos de empresas, con su sigla (o su código, si no hay sigla), su nombre y su estado. Los elementos con el mismo nombre quedan como estaban hasta que un administrador los renombre.
+En la migración desde LegalDesk 12, los elementos vienen de sus listas de oficinas, áreas y subáreas jurídicas, grupos jurídicos y grupos de empresas, con su sigla (o su código, si no hay sigla), su nombre y su estado. Los elementos con el mismo nombre quedan como estaban hasta que un administrador los renombre; el informe de migración muestra cuántos son. Un elemento que el administrador cambió después de la migración conserva esos cambios cuando la migración vuelve a ejecutarse.

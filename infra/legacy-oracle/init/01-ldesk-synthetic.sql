@@ -448,4 +448,6 @@ INSERT INTO ldesk.cad_subareajuridica (id_subareajuridica, id_areajuridica, nome
 INSERT INTO ldesk.cad_grupojuridico (id_grupojuridico, id_escritorio, nome, sigla, ativo) VALUES ('gj-1', 'esc-sp', 'Grupo Fictício Empresarial', 'EMP', 'S');
 INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome, codigo) VALUES ('ge-1', 'Grupo Econômico Fictício', 'GE1');
 INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome) VALUES ('ge-2', 'Outro Grupo Fictício');
+-- The same name twice (migrated as it is; the Migration Report counts it).
+INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome) VALUES ('ge-3', 'OUTRO GRUPO FICTICIO');
 COMMIT;

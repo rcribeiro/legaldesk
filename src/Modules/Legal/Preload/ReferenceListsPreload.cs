@@ -82,6 +82,8 @@ internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock)
         var report = context.Report.For(entity);
         var existing = await set.Where(e => e.LegacySource == source).ToDictionaryAsync(e => e.LegacyId!, StringComparer.Ordinal, ct);
         var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var codes = new List<string?>();
+        var names = new List<(Guid Area, string Name)>();
         var now = clock.Now;
         await foreach (var row in context.Source.QueryAsync(sql, ct))
         {
@@ -93,7 +95,17 @@ internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock)
                 !string.Equals(Text(row, "ATIVO"), "N", StringComparison.OrdinalIgnoreCase));
             if (existing.TryGetValue(id, out var entry))
             {
-                entry.Update(data with { NameEn = entry.NameEn, NameEs = entry.NameEs }, Actor, now); // translations are the Tenant's own
+                // An entry a Tenant Admin changed since it was migrated keeps the Tenant's code, names and active flag: the
+                // migration never loses the customer's work. Otherwise the legacy values win; translations are always the Tenant's.
+                if (entry.UpdatedBy == Actor)
+                {
+                    entry.Update(data with { NameEn = entry.NameEn, NameEs = entry.NameEs }, Actor, now);
+                }
+                else
+                {
+                    report.Count("kept:changed-by-tenant");
+                }
+
                 report.CountUpdated();
             }
             else
@@ -112,7 +124,23 @@ internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock)
             }
 
             ids[id] = entry.Id;
-            report.Count(data.Active ? "active:yes" : "active:no");
+            report.Count(entry.Active ? "active:yes" : "active:no");
+            codes.Add(entry.Code?.ToUpperInvariant());
+            names.Add((entry is PracticeSubarea sub ? sub.PracticeAreaId : Guid.Empty, entry.NameSearch));
+        }
+
+        // Duplicates are migrated as they are (the screens refuse new ones): the Migration Report counts them, so a Tenant
+        // Admin knows to rename them (docs/specs/pilot-fields.md §5).
+        var duplicateCodes = codes.Where(c => c is not null).GroupBy(c => c).Sum(g => g.Count() - 1);
+        var duplicateNames = names.GroupBy(n => n).Sum(g => g.Count() - 1);
+        if (duplicateCodes > 0)
+        {
+            report.Totals["duplicate:code"] = duplicateCodes;
+        }
+
+        if (duplicateNames > 0)
+        {
+            report.Totals["duplicate:name"] = duplicateNames;
         }
 
         return ids;

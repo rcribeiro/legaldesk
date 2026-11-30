@@ -47,7 +47,29 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
         var query = Filtered(q, criteria);
         var total = await query.CountAsync(ct);
         var items = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new ReferenceEntryPage(items.Select(ReferenceEntryView.From).ToList(), total, page, pageSize);
+        return new ReferenceEntryPage(await ViewsAsync(items, ct), total, page, pageSize);
+    }
+
+    /// <summary>The list's entries with these filters, in its order, as a CSV export (a few thousand rows at most).</summary>
+    public async Task<ListExport> ExportAsync<T>(ReferenceEntryQuery q, ListCriteria<T> criteria, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var query = Filtered(q, criteria);
+        var rows = await ViewsAsync(await criteria.Order(query, db.Database).ToListAsync(ct), ct);
+        return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
+            ("code", r => r.Code), ("name", r => r.Name), ("name_en", r => r.NameEn), ("name_es", r => r.NameEs), ("active", r => r.Active),
+            ("practice_area", r => r.PracticeArea?.Name)]);
+    }
+
+    /// <summary>Views of entries; a sub-area carries its Practice Area's names (screens show "Área › Subárea").</summary>
+    private async Task<IReadOnlyList<ReferenceEntryView>> ViewsAsync<T>(IReadOnlyList<T> entries, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var areaIds = entries.OfType<PracticeSubarea>().Select(s => s.PracticeAreaId).Distinct().ToList();
+        var areas = areaIds.Count == 0
+            ? new Dictionary<Guid, AreaNames>()
+            : await db.PracticeAreas.AsNoTracking().Where(a => areaIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => new AreaNames(a.Name, a.NameEn, a.NameEs), ct);
+        return entries.Select(e => ReferenceEntryView.From(e, e is PracticeSubarea sub ? areas.GetValueOrDefault(sub.PracticeAreaId) : null)).ToList();
     }
 
     private IQueryable<T> Filtered<T>(ReferenceEntryQuery q, ListCriteria<T> criteria)
@@ -59,6 +81,11 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
             query = query.Where(e => e.Active == active);
         }
 
+        if (q.Ids is { Count: > 0 } ids)
+        {
+            query = query.Where(e => ids.Contains(e.Id)); // the labels of chosen filter values (at most 100)
+        }
+
         if (q.PracticeAreaId is { } areaId)
         {
             query = InArea(query, areaId);
@@ -66,9 +93,11 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
 
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
-            var key = $"%{ListText.SearchKey(q.Search)}%";
-            var code = $"%{q.Search.Trim().ToUpperInvariant()}%"; // upper-case LIKE works on PostgreSQL and Oracle (ADR-0026)
-            query = query.Where(e => EF.Functions.Like(e.NameSearch, key) || (e.Code != null && EF.Functions.Like(e.Code.ToUpper(), code)));
+            // Typed % and _ match literally; upper-case LIKE works on PostgreSQL and Oracle (ADR-0026).
+            var key = ListText.Contains(ListText.SearchKey(q.Search) ?? "");
+            var code = ListText.Contains(q.Search.Trim().ToUpperInvariant());
+            query = query.Where(e => EF.Functions.Like(e.NameSearch, key, ListText.LikeEscape)
+                || (e.Code != null && EF.Functions.Like(e.Code.ToUpper(), code, ListText.LikeEscape)));
         }
 
         return criteria.Filter(query);
@@ -113,7 +142,15 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
 
         entry.Update(data, actor.Login, clock.Now);
         db.Set<T>().Add(entry);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Duplicate(); // another User saved the same code or name in between (the unique indexes, ADR-0003: integrity)
+        }
+
         return Outcome<ReferenceEntryView>.Ok(ReferenceEntryView.From(entry));
     }
 
@@ -146,9 +183,17 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
         {
             return Outcome<ReferenceEntryView>.Conflict();
         }
+        catch (DbUpdateException)
+        {
+            return Duplicate();
+        }
 
         return Outcome<ReferenceEntryView>.Ok(ReferenceEntryView.From(entry));
     }
+
+    private static Outcome<ReferenceEntryView> Duplicate() =>
+        Outcome<ReferenceEntryView>.Invalid("name", "duplicate-name", "Another entry of this list already has this code or name.");
+
 
     /// <summary>
     /// Lengths, and uniqueness of the code and name in the list (a sub-area's name within its Practice Area), checked only when
@@ -211,14 +256,18 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
     }
 }
 
-public sealed record ReferenceEntryQuery(string? Search, bool? Active, Guid? PracticeAreaId, int Page, int PageSize);
+public sealed record ReferenceEntryQuery(string? Search, bool? Active, Guid? PracticeAreaId, int Page, int PageSize, IReadOnlyList<Guid>? Ids = null);
+
+/// <summary>A Practice Area's names, as a sub-area shows them.</summary>
+public sealed record AreaNames(string Name, string? NameEn, string? NameEs);
 
 /// <summary>An entry as the API returns it; <paramref name="PracticeAreaId"/> only for sub-areas.</summary>
 public sealed record ReferenceEntryView(
-    Guid Id, int Version, string? Code, string Name, string? NameEn, string? NameEs, bool Active, Guid? PracticeAreaId, string? LegacyId)
+    Guid Id, int Version, string? Code, string Name, string? NameEn, string? NameEs, bool Active, Guid? PracticeAreaId, string? LegacyId,
+    AreaNames? PracticeArea = null)
 {
-    public static ReferenceEntryView From(ReferenceListEntry e) =>
-        new(e.Id, e.Version, e.Code, e.Name, e.NameEn, e.NameEs, e.Active, (e as PracticeSubarea)?.PracticeAreaId, e.LegacyId);
+    public static ReferenceEntryView From(ReferenceListEntry e, AreaNames? area = null) =>
+        new(e.Id, e.Version, e.Code, e.Name, e.NameEn, e.NameEs, e.Active, (e as PracticeSubarea)?.PracticeAreaId, e.LegacyId, area);
 }
 
 public sealed record ReferenceEntryPage(IReadOnlyList<ReferenceEntryView> Items, int Total, int Page, int PageSize);

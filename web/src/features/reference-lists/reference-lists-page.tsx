@@ -14,20 +14,23 @@ import {
 } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
-import { SortableTh } from "@/components/list/sort-filter";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/useApi";
 
+import type { PickerOption } from "@/components/record-picker";
+
 import { referenceListMessages } from "./messages";
+import { ReferencePicker } from "./reference-picker";
 import {
   entryName,
   isReferenceList,
@@ -46,6 +49,8 @@ type Editing = {
   nameEs: string;
   active: boolean;
   practiceAreaId: string;
+  /** The chosen Practice Area as the picker shows it (sub-areas only). */
+  practiceArea: PickerOption | null;
 };
 
 const LABEL: Record<
@@ -88,10 +93,6 @@ export function ReferenceListsPage() {
   const areas = useApi<ReferenceEntryPage>(
     list === "practice-subareas" ? "/api/reference-lists/practice-areas?pageSize=100" : null,
   );
-  const areaName = (id: string | null) => {
-    const area = areas.status === "ok" ? areas.data.items.find((a) => a.id === id) : undefined;
-    return area ? entryName(area, locale) : "";
-  };
   const [editing, setEditing] = useState<Editing | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -116,7 +117,15 @@ export function ReferenceListsPage() {
           ? pm[p.code as keyof typeof pm]
           : p.message;
 
-  const blank: Editing = { code: "", name: "", nameEn: "", nameEs: "", active: true, practiceAreaId: areaFilter };
+  const blank: Editing = {
+    code: "",
+    name: "",
+    nameEn: "",
+    nameEs: "",
+    active: true,
+    practiceAreaId: areaFilter,
+    practiceArea: null,
+  };
   const open = (entry?: ReferenceEntry) => {
     setErrors({});
     setBanner(null);
@@ -131,6 +140,9 @@ export function ReferenceListsPage() {
             nameEs: entry.nameEs ?? "",
             active: entry.active,
             practiceAreaId: entry.practiceAreaId ?? "",
+            practiceArea: entry.practiceArea
+              ? { id: entry.practiceAreaId ?? "", label: entryName(entry.practiceArea, locale) }
+              : null,
           }
         : blank,
     );
@@ -228,21 +240,12 @@ export function ReferenceListsPage() {
             help={m.practiceAreaHelp}
             error={errors.practiceAreaId}
           >
-            <Select
-              value={editing.practiceAreaId}
-              disabled={!!editing.id}
-              onChange={(e) => setEditing({ ...editing, practiceAreaId: e.target.value })}
-            >
-              <option value="">{m.choosePracticeArea}</option>
-              {areas.status === "ok" &&
-                areas.data.items
-                  .filter((a) => a.active || a.id === editing.practiceAreaId)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {entryName(a, locale)}
-                    </option>
-                  ))}
-            </Select>
+            <ReferencePicker
+              list="practice-areas"
+              readOnly={!!editing.id}
+              value={editing.practiceArea}
+              onPick={(o) => setEditing({ ...editing, practiceAreaId: o?.id ?? "", practiceArea: o })}
+            />
           </Field>
         )}
         <Field id="entry-code" label={m.code} help={m.codeHelp} error={errors.code} className="w-40">
@@ -289,6 +292,10 @@ export function ReferenceListsPage() {
         <h1 id="reference-lists-heading" className="mr-auto text-xl font-semibold">
           {m.title}
         </h1>
+        <ExportButton
+          path={`/api/reference-lists/${list}/export?${query.toString()}${listParams}`}
+          fileName={`${list}.csv`}
+        />
         {canEdit ? (
           <Button onClick={() => open()} data-tour="new-reference-entry">
             <Icon name="add" /> {m.newEntry}
@@ -381,7 +388,7 @@ export function ReferenceListsPage() {
                 <tr key={e.id} className="hover:bg-muted">
                   <Td className="font-semibold">{e.code}</Td>
                   <Td>{e.name}</Td>
-                  {list === "practice-subareas" && <Td>{areaName(e.practiceAreaId)}</Td>}
+                  {list === "practice-subareas" && <Td>{e.practiceArea ? entryName(e.practiceArea, locale) : ""}</Td>}
                   <Td className="text-muted-foreground">{locale === "es" ? e.nameEs : e.nameEn}</Td>
                   <Td>
                     <Badge tone={e.active ? "success" : "neutral"}>{e.active ? m.active : m.inactive}</Badge>
@@ -406,6 +413,7 @@ export function ReferenceListsPage() {
                                   nameEs: e.nameEs ?? "",
                                   active: !e.active,
                                   practiceAreaId: e.practiceAreaId ?? "",
+                                  practiceArea: null,
                                 },
                                 e.active ? m.deactivated : m.activated,
                               )

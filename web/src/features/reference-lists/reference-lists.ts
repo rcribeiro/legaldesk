@@ -20,6 +20,8 @@ export type ReferenceEntry = {
   active: boolean;
   /** Sub-areas only. */
   practiceAreaId: string | null;
+  /** Sub-areas only: the Practice Area's names ("Área › Subárea"). */
+  practiceArea?: { name: string; nameEn: string | null; nameEs: string | null } | null;
 };
 
 export type ReferenceEntryPage = { items: ReferenceEntry[]; total: number; page: number; pageSize: number };

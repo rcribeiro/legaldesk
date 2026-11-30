@@ -50,6 +50,14 @@ public sealed class ReferenceListApiTests(DatabaseFixture database)
         found = await JsonAsync(await lawyer.GetAsync("/api/reference-lists/offices?f=code:empty&sort=-name", ct), ct);
         Assert.Equal(["Brasília"], found["items"]!.AsArray().Select(o => (string)o!["name"]!));
         Assert.Equal(HttpStatusCode.BadRequest, (await lawyer.GetAsync("/api/reference-lists/offices?sort=unknown", ct)).StatusCode);
+        // Typed % and _ match literally; ids return those entries (the labels of chosen filter values).
+        Assert.Equal(0, (int)(await JsonAsync(await lawyer.GetAsync("/api/reference-lists/offices?search=%25", ct), ct))["total"]!);
+        Assert.Equal(0, (int)(await JsonAsync(await lawyer.GetAsync("/api/reference-lists/offices?search=S_", ct), ct))["total"]!);
+        var byIds = await JsonAsync(await lawyer.GetAsync($"/api/reference-lists/offices?ids={(string)sp["id"]!}&ids={Guid.NewGuid()}", ct), ct);
+        Assert.Equal(["São Paulo"], byIds["items"]!.AsArray().Select(o => (string)o!["name"]!));
+        var csv = await lawyer.GetStringAsync("/api/reference-lists/offices/export?sort=code", ct);
+        Assert.Contains("code;name;name_en;name_es;active", csv.Replace(",", ";", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("Sao Paulo HQ", csv, StringComparison.Ordinal);
 
         // Deactivate with the version read; a stale version is refused; there is no delete.
         var id = (string)sp["id"]!;
@@ -73,6 +81,7 @@ public sealed class ReferenceListApiTests(DatabaseFixture database)
         var ofLabour = await JsonAsync(await lawyer.GetAsync($"/api/reference-lists/practice-subareas?practiceAreaId={(string)labour["id"]!}", ct), ct);
         Assert.Equal([(string)labourAdvice["id"]!], ofLabour["items"]!.AsArray().Select(s => (string)s!["id"]!));
         Assert.Equal((string)labour["id"]!, (string)ofLabour["items"]![0]!["practiceAreaId"]!);
+        Assert.Equal("Trabalhista", (string)ofLabour["items"]![0]!["practiceArea"]!["name"]!); // screens show "Área › Subárea"
 
         // Other modules read the lists through the contract.
         await using var tenant = factory.Services.CreateTenantScope("ref_lists");

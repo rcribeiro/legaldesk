@@ -22,10 +22,10 @@ Entries are never deleted, because clients, matters and professionals point at t
 
 ## Search and filter
 
-Search by name or code, filter by status (active or inactive) and, for sub-areas, by area. **Advanced filter** combines conditions on the code, the names and the status. Click a column header to sort.
+Search by name or code, filter by status (active or inactive) and, for sub-areas, by area. **Advanced filter** combines conditions on the code, the names and the status. Click a column header to sort. **Export** downloads the list with the current filters as CSV.
 
 ## Who can
 
 Every user can see the lists. Adding and changing entries takes a role allowed to change settings (out of the box, **Administrador**).
 
-When migrating from LegalDesk 12, entries come from its offices, practice areas and sub-areas, legal groups and company groups, with their code (or integration code, when there is none), name and status. Entries with the same name stay as they were until an administrator renames them.
+When migrating from LegalDesk 12, entries come from its offices, practice areas and sub-areas, legal groups and company groups, with their code (or integration code, when there is none), name and status. Entries with the same name stay as they were until an administrator renames them; the migration report shows how many there are. An entry an administrator changed after the migration keeps those changes when the migration runs again.

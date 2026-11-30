@@ -22,10 +22,10 @@ Itens não são excluídos, porque clientes, casos e profissionais apontam para 
 
 ## Buscar e filtrar
 
-Busque pelo nome ou pela sigla, filtre por situação (ativo ou inativo) e, nas subáreas, pela área. O **Filtro avançado** combina condições sobre a sigla, os nomes e a situação. Clique nos títulos das colunas para ordenar.
+Busque pelo nome ou pela sigla, filtre por situação (ativo ou inativo) e, nas subáreas, pela área. O **Filtro avançado** combina condições sobre a sigla, os nomes e a situação. Clique nos títulos das colunas para ordenar. **Exportar** baixa a tabela com os filtros atuais em CSV.
 
 ## Quem pode
 
 Todos os usuários veem as tabelas. Cadastrar e alterar itens exige um perfil que altere configurações (de fábrica, **Administrador**).
 
-Na migração do LegalDesk 12, os itens vêm das suas tabelas de escritórios, áreas e subáreas jurídicas, grupos jurídicos e grupos de empresas, com a sigla (ou o código, quando não há sigla), o nome e a situação de lá. Itens com o mesmo nome continuam como estavam até que um administrador os renomeie.
+Na migração do LegalDesk 12, os itens vêm das suas tabelas de escritórios, áreas e subáreas jurídicas, grupos jurídicos e grupos de empresas, com a sigla (ou o código, quando não há sigla), o nome e a situação de lá. Itens com o mesmo nome continuam como estavam até que um administrador os renomeie; o relatório de migração mostra quantos são. Um item que o administrador alterou depois da migração mantém as alterações quando a migração roda de novo.

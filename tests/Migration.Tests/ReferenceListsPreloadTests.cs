@@ -30,7 +30,7 @@ public sealed class ReferenceListsPreloadTests(DatabaseFixture database, LegacyO
         var second = await PreloadRunner.RunAsync(services, "ref_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         foreach (var (report, created) in new[] { (first, true), (second, false) })
         {
-            foreach (var (entity, rows) in new[] { ("office", 3L), ("practice-area", 2L), ("practice-group", 1L), ("client-group", 2L) })
+            foreach (var (entity, rows) in new[] { ("office", 3L), ("practice-area", 2L), ("practice-group", 1L), ("client-group", 3L) })
             {
                 var r = report.For(entity);
                 Assert.Equal((rows, created ? rows : 0L, created ? 0L : rows), (r.Read, r.Created, r.Updated));
@@ -41,7 +41,21 @@ public sealed class ReferenceListsPreloadTests(DatabaseFixture database, LegacyO
             Assert.Equal((3L, created ? 2L : 0L, created ? 0L : 2L), (subareas.Read, subareas.Created, subareas.Updated));
             Assert.Equal(["subarea-without-area:sub-orfa"], subareas.Problems.Select(p => $"{p.Code}:{p.LegacyId}"));
             Assert.Equal(2, report.For("office").Totals["active:yes"]);
+            Assert.Equal(1, report.For("client-group").Totals["duplicate:name"]); // ge-2 and ge-3 differ only by case and accents
         }
+
+        // A Tenant Admin's change survives a later run: the migration never loses the customer's work.
+        await using (var edit = services.CreateTenantScope("ref_preload"))
+        {
+            var lists = edit.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Application.ReferenceListService>();
+            var rj = await edit.ServiceProvider.GetRequiredService<LegalDbContext>().Offices.AsNoTracking().SingleAsync(o => o.LegacyId == "esc-rj", ct);
+            var changed = await lists.UpdateAsync<LegalDesk.Modules.Legal.Domain.Office>(rj.Id, rj.Version,
+                new("RJ", "Unidade Carioca (renomeada)", "Rio office", null, Active: false), new("ana.admin", ["tenant-admin"]), ct);
+            Assert.NotNull(changed.Value);
+        }
+
+        var third = await PreloadRunner.RunAsync(services, "ref_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        Assert.Equal(1, third.For("office").Totals["kept:changed-by-tenant"]);
 
         Assert.Contains("SIGLA", first.LegacyTables["LDESK.CAD_ESCRITORIO"].MappedColumns);
         Assert.Contains("ID_EMPRESA", first.LegacyTables["LDESK.CAD_ESCRITORIO"].ArchivedOnlyColumns);
@@ -50,12 +64,12 @@ public sealed class ReferenceListsPreloadTests(DatabaseFixture database, LegacyO
         var db = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
         var offices = await db.Offices.AsNoTracking().OrderBy(o => o.LegacyId).ToListAsync(ct);
         Assert.Equal(
-            [("esc-2", "003", "Unidade Fictícia Antiga", false), ("esc-rj", "RJ", "Unidade Fictícia Carioca", true), ("esc-sp", "SP", "Unidade Fictícia Paulista", true)],
+            [("esc-2", "003", "Unidade Fictícia Antiga", false), ("esc-rj", "RJ", "Unidade Carioca (renomeada)", false), ("esc-sp", "SP", "Unidade Fictícia Paulista", true)],
             offices.Select(o => (o.LegacyId!, o.Code!, o.Name, o.Active)));
         var areas = await db.PracticeAreas.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.LegacyId, ct);
         var subarea = await db.PracticeSubareas.AsNoTracking().SingleAsync(s => s.LegacyId == "sub-trab-cons", ct);
         Assert.Equal(("CONS", "area-trab"), (subarea.Code, areas[subarea.PracticeAreaId]));
         var groups = await db.ClientGroups.AsNoTracking().OrderBy(g => g.LegacyId).Select(g => new { g.Code, g.Active }).ToListAsync(ct);
-        Assert.Equal([("GE1", true), ((string?)null, true)], groups.Select(g => (g.Code, g.Active)));
+        Assert.Equal([("GE1", true), ((string?)null, true), ((string?)null, true)], groups.Select(g => (g.Code, g.Active)));
     }
 }
