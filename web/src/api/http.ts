@@ -65,7 +65,9 @@ export function useApiClient() {
           link.href = url;
           link.download = name;
           link.click();
-          URL.revokeObjectURL(url);
+          // Revoking the URL right after the click can cancel the save in some browsers: let the download start first.
+          // This whole fetch + Blob path goes away with Exports (ADR-0048 §4), which download by a signed link.
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
           return true;
         } catch {
           return false;

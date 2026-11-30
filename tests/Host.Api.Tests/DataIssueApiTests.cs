@@ -103,6 +103,23 @@ public sealed class DataIssueApiTests(DatabaseFixture database)
         Assert.Equal(hostile.Length, csv.Split('\n').Count(l => l.Contains("\"person\";", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task The_export_reads_more_than_a_page_once_each_in_order()
+    {
+        var (factory, admin, _) = await ApiAsync("di_export_pages");
+        var ct = TestContext.Current.CancellationToken;
+        var client = await CreateClientAsync(admin, ct);
+        var personId = Guid.Parse((string)client["person"]!["id"]!);
+        const int Count = 2_300; // more than one page (ListPages.Size)
+        await RaiseAsync(factory, "di_export_pages", ct, [.. Enumerable.Range(0, Count).Select(i => new DataIssueInput("person", personId, $"code-{i:D5}", $"p-{i}", $"v-{i}"))]);
+
+        var csv = System.Text.Encoding.UTF8.GetString((await admin.GetByteArrayAsync("/api/data-issues/export", ct))[3..]);
+        var codes = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(l => l.Split(';')[1].Trim('"')).ToList();
+        Assert.Equal(Count, codes.Count);
+        Assert.Equal(codes.Order(StringComparer.Ordinal).ToList(), codes); // the default order: entity, code, raised at
+        Assert.Equal(Count, codes.Distinct(StringComparer.Ordinal).Count());
+    }
+
     private static object CompanyPerson(string name = "Empresa Exemplo Ltda") => new
     {
         kind = "Company",

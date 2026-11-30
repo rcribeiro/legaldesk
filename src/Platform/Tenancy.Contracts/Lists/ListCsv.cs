@@ -17,6 +17,12 @@ public static class ListCsv
     /// </summary>
     public const int MaxRows = 50_000;
 
+    /// <summary>
+    /// No list export holds more than this many rows, whatever its own limit (ADR-0048 §3): Excel and LibreOffice open at most
+    /// 1,048,576 rows, and a larger extract belongs to the API, MCP or a report.
+    /// </summary>
+    public const int SafetyLimit = 1_000_000;
+
     public const string ContentType = "text/csv; charset=utf-8";
 
     public const string TooLargeCode = "export-too-large";

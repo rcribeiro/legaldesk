@@ -59,7 +59,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 - *Superseded in part by ADR-0048 (`docs/specs/exports.md`):* the 50,000-row limit and the `fetch` + Blob download give way to Exports: up to 10,000 rows in the request, more in the worker (up to 1,000,000), always downloaded by a signed link and audited. The format, CSV-injection guard and masking below stay.
 - The rows are written straight to the response as they are read (`ListCsv.WriteAsync`, BOM written once), never built whole in memory.
 - An export holds at most 50,000 rows. A larger one is refused with 422 `export-too-large` and a message to narrow the filters, never cut short.
-- Data Issues has no limit: a Cutover's clean-up needs every issue.
+- Data Issues: up to the safety limit of 1,000,000 rows (ADR-0048 §3); a Cutover's clean-up needs every issue. Time entries and Data Issues read one ordered query in pages, never `OFFSET` pages (ADR-0048 §5).
 - Every text cell goes through `ListCsv.Cell`: a value starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'` (CSV injection).
 - **CPFs in the Clients export** are masked (`***.456.789-**`) unless the User's Profile has `clients.export-tax-ids`, which the Administrator and the built-in Faturista hold (ADR-0036 §8 amendment). A CNPJ is public company data and is never masked. The Clients screen still shows the tax ID to everyone who can see the list, as before; only the bulk file is restricted. The Professionals export never has the CPF.
 - The Time entries export holds the actor's own time unless they may see everyone's (`time-entries.view-all`), as the list does.
