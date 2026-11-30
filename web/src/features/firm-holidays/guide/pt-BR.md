@@ -33,6 +33,19 @@ Um feriado pode ser de **meio período**: informe as **horas sem expediente** (p
 
 A lista mostra um ano por vez, com o dia da semana de cada feriado; use as setas para mudar de ano. Os feriados que se repetem aparecem em todos os anos. No menu de **Ações** de cada linha, **Editar** abre o feriado no formulário e **Excluir** pede confirmação. Ao excluir um feriado, o dia volta a ser útil se cair de segunda a sexta.
 
+## Importar os feriados de um ano
+
+**Importar feriados** mostra, para o ano escolhido, o que pode ser incluído de uma vez:
+
+- os **feriados nacionais** previstos em lei, já marcados;
+- **Carnaval** (segunda e terça), **Quarta-feira de Cinzas**, **Sexta-feira da Paixão** e **Corpus Christi**, desmarcados: só são feriados onde uma lei estadual ou municipal diz (a Sexta-feira da Paixão é feriado religioso municipal pela Lei 9.093/1995); marque os que o escritório observa;
+- os feriados estaduais e municipais conhecidos dos locais das suas unidades, com a lei de cada um (por exemplo, o 9 de julho em São Paulo);
+- as linhas de um **arquivo CSV**, se você enviar um (até 1 MB), com as colunas date, name, scope, uf, municipality_code, office_code, every_year, hours_off e counts_for_deadlines.
+
+Clique em **Ver o que será importado**: cada linha diz se é **Nova**, se **Já está cadastrada** ou por que seria **Recusada** (por exemplo, um dia já fechado pelo corte). Depois clique em **Importar marcados**: cada feriado é salvo com as mesmas regras de um feriado digitado, e a tela diz quantos entraram. O LegalDesk não busca feriados na internet.
+
+Todo ano, a partir de 1º de novembro, se os feriados nacionais do ano seguinte ainda não estiverem cadastrados, os administradores recebem um aviso com o link para importá-los. Em **Configurações › Feriados** é possível pedir que o LegalDesk os inclua sozinho.
+
 ## Quem pode
 
 Todos os usuários consultam os feriados. Cadastrar, alterar e excluir exige um perfil com a permissão de alterar as configurações (por padrão, o **Administrador**).

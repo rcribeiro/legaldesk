@@ -60,3 +60,7 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 ## Exportaciones
 
 **Días que los archivos exportados quedan disponibles** (de 1 a 30; predeterminado 7): cuánto tiempo después de estar listo se puede descargar el archivo de una exportación en [Mis exportaciones](/exports). Después el archivo se elimina y la exportación queda como Vencida; el registro de quién exportó qué se mantiene 5 años. Un plazo menor reduce el tiempo en que se guardan copias de datos personales.
+
+## Feriados
+
+**Agregar solos los feriados nacionales del próximo año** (apagado por defecto): cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, LegalDesk los agrega según la ley (Ley 662/1949, Ley 6.802/1980 y Ley 14.759/2023) y avisa a los administradores. Apagado, solo avisa, con el enlace para importarlos en Feriados del estudio. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi nunca se agregan solos, porque dependen de ley estatal o municipal.

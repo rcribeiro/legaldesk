@@ -48,7 +48,7 @@ internal sealed class FirmHolidayService(
             var holidays = await db.FirmHolidays.AsNoTracking()
                 .Select(h => new Held(new FirmHolidayDay(h.Date, h.EveryYear, h.Name, h.HoursOff), new HolidayPlace(h.Scope, h.CountryCode, h.Uf, h.MunicipalityCode, h.OfficeId)))
                 .ToListAsync(ct);
-            var offices = (await officeLocations.ListOfficesAsync(ct)).Select(o => new OfficePlace(o.Id, o.Name, o.CountryCode, o.Uf, o.MunicipalityCode)).ToList();
+            var offices = (await officeLocations.ListOfficesAsync(ct)).Select(o => new OfficePlace(o.Id, o.Name, o.CountryCode, o.Uf, o.MunicipalityCode, o.Code)).ToList();
             return new Snapshot(holidays, offices, Build(holidays, offices));
         }))!;
 
@@ -74,6 +74,19 @@ internal sealed class FirmHolidayService(
     }
 
     public async Task<FirmHoliday?> GetAsync(Guid id, CancellationToken ct) => await db.FirmHolidays.AsNoTracking().FirstOrDefaultAsync(h => h.Id == id, ct);
+
+    /// <summary>The problems creating <paramref name="input"/> would meet (validation and the guards), without saving: the import preview.</summary>
+    public async Task<IReadOnlyList<FieldProblem>> CheckAsync(FirmHolidayInput input, CancellationToken ct)
+    {
+        var (data, problems) = await ValidateAsync(input, null, ct);
+        if (data is null)
+        {
+            return problems;
+        }
+
+        var holiday = FirmHoliday.Create(data, "preview", time.GetUtcNow());
+        return await RefusalAsync(null, holiday, ct) is { } refusal ? [refusal] : [];
+    }
 
     public async Task<Outcome<FirmHoliday>> CreateAsync(FirmHolidayInput input, string user, CancellationToken ct, HolidaySource source = HolidaySource.Manual)
     {

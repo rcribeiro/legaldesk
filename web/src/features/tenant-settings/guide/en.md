@@ -60,3 +60,7 @@ Wherever LegalDesk shows decimal hours (for example, the Timesheet's week total)
 ## Exports
 
 **Days exported files stay available** (1 to 30; default 7): how long after it's ready an export's file can be downloaded from [My exports](/exports). After that the file is deleted and the export shows as Expired; the record of who exported what stays for 5 years. A shorter period keeps copies of personal data around for less time.
+
+## Holidays
+
+**Add next year's national holidays automatically** (off by default): every year from November 1, if next year's national holidays aren't in yet, LegalDesk adds them as the law sets them (Law 662/1949, Law 6,802/1980 and Law 14,759/2023) and tells the administrators. Off, it only tells them, with a link to import them under Firm holidays. Carnival, Ash Wednesday, Good Friday and Corpus Christi are never added automatically, since they depend on state or municipal law.

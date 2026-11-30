@@ -10,6 +10,8 @@ public class CalendarDbContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<FirmHoliday> FirmHolidays => Set<FirmHoliday>();
 
+    public DbSet<CalendarReminder> CalendarReminders => Set<CalendarReminder>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var holiday = modelBuilder.Entity<FirmHoliday>();
@@ -45,6 +47,11 @@ public class CalendarDbContext(DbContextOptions options) : DbContext(options)
         holiday.Property(h => h.LegacyId).HasMaxLength(100);
         holiday.HasIndex(h => new { h.LegacySource, h.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         holiday.Property(h => h.Version).IsConcurrencyToken();
+
+        var reminder = modelBuilder.Entity<CalendarReminder>();
+        reminder.ToTable(this.PortableTable("calendar_reminder"));
+        reminder.HasKey(r => r.Year); // once per year: a second worker's insert fails
+        reminder.Property(r => r.Year).ValueGeneratedNever().HasPortableName(this, "reminder_year");
     }
 
     private string ScopeCheck()

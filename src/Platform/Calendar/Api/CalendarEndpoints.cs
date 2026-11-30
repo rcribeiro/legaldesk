@@ -35,6 +35,18 @@ internal static class CalendarEndpoints
         admin.MapPut("/{id:guid}", async (Guid id, FirmHolidayRequest request, FirmHolidayService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToInput(), User(http), ct)));
 
+        // Import a year (ADR-0054 §9-§10): the preview lists what would be added; the import saves the ticked lines.
+        admin.MapPost("/import/preview", async (HolidayImportPreviewRequest request, HolidayImportService import, CancellationToken ct) =>
+        {
+            var outcome = await import.PreviewAsync(request.Year ?? 0, request.Csv, ct);
+            return outcome.Value is { } lines
+                ? Results.Ok(lines)
+                : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems });
+        });
+
+        admin.MapPost("/import", async (HolidayImportRequest request, HolidayImportService import, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await import.ImportAsync(request.Lines ?? [], User(http), ct)));
+
         admin.MapDelete("/{id:guid}", async (Guid id, int? version, FirmHolidayService service, CancellationToken ct) =>
         {
             var outcome = await service.DeleteAsync(id, version, ct);
@@ -100,3 +112,9 @@ internal sealed record BusinessDayHoliday(DateOnly Date, string Name, decimal? H
 
 /// <summary>The business days of the range in order, the holidays that fall in it, and the calendar's time zone.</summary>
 internal sealed record BusinessDaysResponse(IReadOnlyList<DateOnly> BusinessDays, IReadOnlyList<BusinessDayHoliday> Holidays, string TimeZone);
+
+/// <summary>The year to import and, optionally, a CSV's text (at most 1 MB).</summary>
+internal sealed record HolidayImportPreviewRequest(int? Year, string? Csv);
+
+/// <summary>The preview lines the User ticked.</summary>
+internal sealed record HolidayImportRequest(IReadOnlyList<ImportLine>? Lines);

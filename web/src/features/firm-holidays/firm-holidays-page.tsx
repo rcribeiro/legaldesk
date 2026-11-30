@@ -19,6 +19,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
 import { dayIn, HOLIDAY_SCOPES, placeLabel, type FirmHoliday, type HolidayScope } from "./holidays";
+import { ImportPanel } from "./import-panel";
 import { firmHolidayMessages } from "./messages";
 
 type Editing = {
@@ -55,7 +56,12 @@ export function FirmHolidaysPage() {
   const { m, date, locale, format } = useI18n(firmHolidayMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
-  const [year, setYear] = useState(() => new Date().getFullYear());
+  // The yearly reminder links here with ?year= (ADR-0054 §11).
+  const [year, setYear] = useState(() => {
+    const asked = Number(new URLSearchParams(window.location.search).get("year"));
+    return Number.isInteger(asked) && asked >= 2003 && asked <= 2199 ? asked : new Date().getFullYear();
+  });
+  const [importing, setImporting] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [scopeTab, setScopeTab] = useState<HolidayScope | "">("");
   const [officeFilter, setOfficeFilter] = useState("");
@@ -404,6 +410,18 @@ export function FirmHolidaysPage() {
           {m.title}
         </h1>
         <Button
+          variant="outline"
+          onClick={() => {
+            setBanner(null);
+            setImporting(true);
+          }}
+          disabled={!canEdit}
+          title={canEdit ? undefined : m.readOnly}
+          data-tour="import-firm-holidays"
+        >
+          <Icon name="playlist_add" /> {m.importHolidays}
+        </Button>
+        <Button
           onClick={start}
           disabled={!canEdit}
           title={canEdit ? undefined : m.readOnly}
@@ -425,6 +443,17 @@ export function FirmHolidaysPage() {
         </p>
       )}
       {form}
+      {importing && (
+        <ImportPanel
+          key={year}
+          year={year}
+          onClose={() => setImporting(false)}
+          onImported={(count) => {
+            setBanner({ kind: "ok", text: format(m.importDone, { count }) });
+            setRefresh((r) => r + 1);
+          }}
+        />
+      )}
 
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex items-center gap-2" data-tour="firm-holidays-year">

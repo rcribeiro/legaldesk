@@ -156,7 +156,7 @@ public sealed record FirmHolidayData(
 public sealed record HolidayPlace(HolidayScope Scope, string? CountryCode, string? Uf, string? MunicipalityCode, Guid? OfficeId);
 
 /// <summary>Where an Office is, as the Calendar reads it from Legal (ADR-0054 §2).</summary>
-public sealed record OfficePlace(Guid Id, string Name, string CountryCode, string? Uf, string? MunicipalityCode);
+public sealed record OfficePlace(Guid Id, string Name, string CountryCode, string? Uf, string? MunicipalityCode, string? Code = null);
 
 /// <summary>Which holidays reach which calendar (ADR-0054 §1, §3).</summary>
 public static class HolidayScopes

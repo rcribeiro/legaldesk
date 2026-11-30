@@ -22,6 +22,26 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations.Oracle
 
             OracleModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("LegalDesk.Platform.Calendar.Domain.CalendarReminder", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("REMINDER_YEAR");
+
+                    b.Property<int>("Added")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ADDED");
+
+                    b.Property<DateTimeOffset>("RemindedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("REMINDED_AT");
+
+                    b.HasKey("Year")
+                        .HasName("PK_CALENDAR_REMINDER");
+
+                    b.ToTable("CALENDAR_REMINDER", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Platform.Calendar.Domain.FirmHoliday", b =>
                 {
                     b.Property<Guid>("Id")

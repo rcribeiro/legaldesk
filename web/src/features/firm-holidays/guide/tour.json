@@ -33,6 +33,19 @@
           }
         },
         {
+          "target": "[data-tour='import-firm-holidays']",
+          "title": {
+            "pt-BR": "Importar feriados",
+            "en": "Import holidays",
+            "es": "Importar feriados"
+          },
+          "body": {
+            "pt-BR": "Inclua de uma vez os feriados nacionais do ano, os sugeridos que o escritório observa e os de um arquivo CSV.",
+            "en": "Add the year's national holidays, the suggested ones the firm observes and those of a CSV file at once.",
+            "es": "Agrega de una vez los feriados nacionales del año, los sugeridos que observa el estudio y los de un archivo CSV."
+          }
+        },
+        {
           "target": "[data-tour='firm-holiday-form']",
           "title": {
             "pt-BR": "Dados do feriado",

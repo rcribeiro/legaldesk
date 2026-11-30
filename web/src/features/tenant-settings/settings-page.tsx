@@ -12,6 +12,7 @@ import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
 
 import { ExportSettings } from "./export-settings";
+import { HolidaySettings } from "./holiday-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
 import { NumberingSettings } from "./numbering-settings";
@@ -208,6 +209,7 @@ export function SettingsPage() {
       </form>
       <CutoffSettings settings={loaded} onSaved={apply} />
       <ExportSettings settings={loaded} onSaved={apply} />
+      <HolidaySettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />
     </section>
   );

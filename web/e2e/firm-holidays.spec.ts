@@ -68,3 +68,16 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
   await expect(page.getByRole("status")).toContainText("Feriado excluído.");
   await expect(edited).toHaveCount(0);
 });
+
+// Import (ADR-0054 §9): the preview of a far year offers the national holidays by law checked and Carnival unchecked.
+test("a Tenant Admin previews a year's holidays to import", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.goto("/firm-holidays?year=2150");
+  await expect(page.getByRole("heading", { name: "Ano 2150" })).toBeVisible();
+  await page.getByRole("button", { name: "Importar feriados" }).click();
+  await page.getByRole("button", { name: "Ver o que será importado" }).click();
+  await expect(page.getByRole("checkbox", { name: "Tiradentes" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Carnaval (terça-feira)" })).not.toBeChecked();
+  await expect(page.getByRole("row", { name: /Tiradentes/ })).toContainText("Lei federal");
+  await page.getByRole("button", { name: "Cancelar" }).click();
+});
