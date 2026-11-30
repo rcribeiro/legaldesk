@@ -13,7 +13,7 @@ const time = defineMessages({
   "pt-BR": {
     targetTitle: "Minhas horas x meta",
     targetDescription:
-      "As horas que você lançou na semana ou no mês contra a sua meta de horas (dias úteis de segunda a sexta, sem feriados).",
+      "As horas que você lançou na semana ou no mês contra a sua meta de horas (dias úteis do escritório, sem os feriados).",
     missingTitle: "Timesheets atrasados",
     missingDescription: "Os dias úteis que já passaram e ainda têm horas faltando no período em aberto.",
     missingNone: "Nenhum dia útil com horas faltando no período em aberto.",
@@ -30,7 +30,7 @@ const time = defineMessages({
   en: {
     targetTitle: "My hours vs target",
     targetDescription:
-      "The hours you recorded this week or month against your target hours (working days Monday to Friday, holidays not excluded).",
+      "The hours you recorded this week or month against your target hours (the firm's working days, its holidays excluded).",
     missingTitle: "Missing time",
     missingDescription: "Past working days of the open period that still lack hours.",
     missingNone: "No working days with missing time in the open period.",
@@ -47,7 +47,7 @@ const time = defineMessages({
   es: {
     targetTitle: "Mis horas vs. meta",
     targetDescription:
-      "Las horas que registraste en la semana o el mes frente a tu meta de horas (días hábiles de lunes a viernes, sin feriados).",
+      "Las horas que registraste en la semana o el mes frente a tu meta de horas (días hábiles del estudio, sin los feriados).",
     missingTitle: "Horas faltantes",
     missingDescription: "Los días hábiles ya pasados del período abierto a los que aún les faltan horas.",
     missingNone: "Ningún día hábil con horas faltantes en el período abierto.",

@@ -78,6 +78,8 @@ O que mais você pode fazer depende do seu **perfil ativo** (no canto superior d
 
 O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana**, também em horas decimais (por exemplo, 1:30 = 1,50 h, sempre com duas casas, arredondadas a partir do total em minutos), e o total **cobrável**.
 
+**Todo o período:** o widget **Horas não faturadas** do Início abre o Timesheet com todas as datas, e não uma semana. O título diz **Todo o período**, o **Total** é o da lista inteira com os filtros, e os dias da semana não aparecem. **Esta semana** volta à visão por semana.
+
 ## Editar, duplicar e excluir
 
 No menu **Ações** de cada lançamento:

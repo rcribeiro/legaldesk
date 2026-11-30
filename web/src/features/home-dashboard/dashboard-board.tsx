@@ -26,6 +26,7 @@ import { dashboardMessages } from "./messages";
 import { LOAD_MARGIN, useWidgetData, type WidgetState } from "./use-widget-data";
 import { rendererFor, settingMessages } from "./widget-registry";
 import "./widgets";
+import "./admin-widgets";
 
 const SIZE_CLASSES: Record<WidgetSize, string> = {
   S: "col-span-1",

@@ -78,6 +78,8 @@ What else you can do depends on your **active role** (top right; see the Roles g
 
 The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and the **billable** total appear above the list.
 
+**All dates:** the **Unbilled time** widget on Home opens the Timesheet with every date instead of one week. The heading says **All dates**, the **Total** covers the whole filtered list, and the day tiles are hidden. **This week** goes back to the week view.
+
 ## Edit, duplicate and delete
 
 In each entry's **Actions** menu:

@@ -190,7 +190,9 @@ async function ensureProfessional(page: Page, login: "ana.admin" | "bruno.lawyer
 test("Ana arranges her Home Dashboard with the keyboard and it loads in one batch", async ({ page }) => {
   await signIn(page, "ana.admin");
   await ensureAnaIsAProfessional(page);
+  // Start from an empty stored arrangement (Administrador's default has the admin Widgets).
   expect((await call(page, "DELETE", "/api/dashboard")).ok).toBe(true);
+  expect((await call(page, "PUT", "/api/dashboard", { version: 0, widgets: [] })).ok).toBe(true);
   await page.reload();
 
   await page.getByRole("button", { name: "Personalizar" }).click();
@@ -248,9 +250,31 @@ test("Ana arranges her Home Dashboard with the keyboard and it loads in one batc
   await page.getByRole("button", { name: "Personalizar" }).click();
   await page.getByRole("button", { name: "Restaurar padrão do perfil" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Restaurar padrão" }).click();
-  // Administrador's default Widgets (data issues, migration) aren't built yet, so its default is empty for now.
+  // Administrador's default: the migration status and the data issues (spec §5).
   await expect(page.getByTestId("dashboard-banner")).toContainText("Área de trabalho padrão do perfil restaurada");
   await expect(page.getByTestId("widget-time.my-hours-target")).toHaveCount(0);
+  await expect(grid.getByRole("heading", { level: 2 })).toHaveText(["Situação da migração", "Pendências de cadastro"]);
+  // Each shows its data or says what would appear; the old Data Issues card is gone.
+  for (const key of ["admin.migration-status", "admin.data-issues"]) {
+    const widget = page.getByTestId(`widget-${key}`);
+    await expect(
+      widget.getByTestId("widget-list").or(widget.getByTestId("kpi-value")).or(widget.getByTestId("widget-empty")),
+    ).toBeVisible();
+  }
+  await expect(page.getByTestId("home-data-issues")).toHaveCount(0);
+});
+
+// "Horas não faturadas" links to the Timesheet over every date with its filters (spec §4): the list shows that view.
+test("the unbilled time link opens the Timesheet over every date with the Widget's filters", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.goto(
+    "/time-entries?range=all&professionalId=all&f=billable:eq:true&f=billingStatus:in:Unbilled&f=onPreBill:eq:false",
+  );
+  await expect(page.getByRole("heading", { name: "Todo o período" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Dias da semana" })).toHaveCount(0);
+  await expect(page.getByText("Em pré-fatura", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Esta semana" }).click();
+  await expect(page.getByRole("heading", { name: "Todo o período" })).toHaveCount(0);
 });
 
 // Example 12 for a Profile with a default (PO feedback 2026-11-30): add Widgets, save, reset, reload: Advogado's default.

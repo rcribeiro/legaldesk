@@ -92,6 +92,7 @@ internal sealed partial class TimeEntryService(
         .Boolean("billable", e => e.Billable)
         .Enum("billingStatus", e => e.BillingStatus)
         .Boolean("reviewed", e => e.Reviewed)
+        .Boolean("onPreBill", e => e.OnPreBill)
         .Reference("activityTypeId", e => e.ActivityTypeId)
         .Reference("professionalId", e => e.ProfessionalId)
         .Reference("matterId", e => e.MatterId)

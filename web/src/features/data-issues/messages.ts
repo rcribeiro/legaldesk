@@ -422,6 +422,21 @@ export function issueKey(code: string): keyof DataIssueMessages & string {
   return key as keyof DataIssueMessages & string;
 }
 
+/** A record type's name as the Data Issues screen says it, falling back to the type itself. */
+export function entityLabel(m: DataIssueMessages, entity: string): string {
+  return (
+    (
+      {
+        person: m.person,
+        client: m.client,
+        matter: m.matter,
+        professional: m.professional,
+        "time-entry": m.timeEntry,
+      } as Record<string, string>
+    )[entity] ?? entity
+  );
+}
+
 /** The label and guidance of a code, falling back to the code itself for one this screen doesn't know yet. */
 export function describeIssue(m: DataIssueMessages, code: string): { label: string; help: string } {
   const key = issueKey(code);

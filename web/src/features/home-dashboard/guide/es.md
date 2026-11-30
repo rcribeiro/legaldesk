@@ -7,6 +7,7 @@ Inicio muestra tu **panel de inicio**: widgets con lo que sigues día a día, co
 - Cada **widget** muestra un número, un gráfico o una lista corta, y dice cuándo se calcularon los datos ("Actualizado a las 14:05").
 - Solo ves los datos que verías en la pantalla de origen. Un widget de horas muestra tus horas, salvo que tu perfil vea las de todos.
 - Mientras no organices tu panel de inicio, ves **el predeterminado de tu perfil**. Un perfil sin predeterminado empieza vacío, con **Agregar widgets**.
+- Los widgets nuevos no se agregan solos a un panel que ya organizaste: agrégalos en **Personalizar** › **Agregar widgets**. Los pendientes de registro abiertos, por ejemplo, aparecen en el widget **Pendientes de registro**.
 - Si tu perfil pierde el permiso que un widget necesita, el widget desaparece de la pantalla. Sigue guardado y vuelve en el mismo lugar cuando el permiso vuelve.
 - El menú **⋮** de cada widget tiene **Ver todos** (la lista completa, con el mismo filtro), **Ver como tabla** y **Actualizar**.
 
@@ -36,7 +37,7 @@ Cada widget carga por su cuenta: uno lento o con problemas no retrasa a los dem�
 Muestra las horas que registraste esta semana (de lunes a domingo) o este mes frente a tu **meta de horas**.
 
 - La meta de cada día hábil son las **horas por día** de tu registro de profesional en ese mes. Si tus horas por día cambiaron de un mes a otro, cada mes usa las suyas.
-- Por ahora, los días hábiles son **de lunes a viernes, sin descontar feriados**. Los feriados del estudio contarán cuando el calendario de feriados esté disponible.
+- Los días hábiles son los del estudio: de lunes a viernes, sin los **feriados del estudio** (Administración › Feriados del estudio).
 - Cuentan todas las horas registradas, facturables o no, incluso en fines de semana.
 - La marca en la barra es la **meta a la fecha**: los días hábiles hasta hoy, inclusive. Estás **En la meta** cuando lo registrado la alcanza; si no, aparece **Por debajo de lo esperado** y cuánto falta.
 - Elige **Esta semana** o **Este mes** en **Personalizar**.
@@ -45,13 +46,39 @@ Muestra las horas que registraste esta semana (de lunes a domingo) o este mes fr
 
 Lista los días hábiles ya pasados a los que aún les **faltan horas**: un día con menos horas registradas que tus horas por día, o sin ningún registro.
 
-- Mira el **período abierto**: el mes de ayer, del día 1 hasta ayer. El día 1 muestra todo el mes anterior.
-- El día de hoy nunca aparece, ni los fines de semana.
+- Mira el **período abierto** hasta ayer: desde el primer día de tu período más antiguo que el **cierre de horas** aún no cerró. Los días ya cerrados quedan fuera, porque ya no se pueden corregir. Si un **desbloqueo de período** reabrió días tuyos, vuelven a contar mientras dure el desbloqueo.
+- Sin cierre de horas configurado, el período abierto es el mes de ayer, del día 1 hasta ayer; el día 1, todo el mes anterior.
+- Nunca empieza antes de tu primer período de profesional.
+- El día de hoy nunca aparece, ni los fines de semana ni los feriados del estudio.
 - Muestra los 8 días más recientes y cuántos más hay. Haz clic en un día para abrir tu registro de horas en él.
 
 ## Mis horas por asunto
 
 Tus horas de este mes por asunto, de mayor a menor. Con más de 7 asuntos, el resto se suma en **Otros**. **Ver como tabla** lista cada asunto con su total; haz clic en un asunto para ver sus registros.
+
+## Horas no facturadas
+
+Para los perfiles que ven las horas de todos (como los perfiles Sócio revisor y Faturista). Muestra las horas **facturables** de todos los profesionales que aún **no se facturaron** y **no están en una prefactura**, de cualquier fecha:
+
+- el total en h:mm y en cuántos asuntos;
+- las horas por cliente, de mayor a menor, con el resto sumado en **Otros**.
+
+Son solo horas: el monto depende de las tarifas, que llegan con la facturación. **Ver todos** abre la Hoja de tiempo con todo el período y los mismos filtros (_Facturable es Sí_, _Facturación es No facturado_, _En prefactura es No_), con el mismo total.
+
+## Pendientes de registro
+
+Para los perfiles que atienden los pendientes de registro (como el perfil Administrador). Muestra cuántos pendientes están **abiertos** y cuántos hay de cada tipo (el registro y el problema, con los nombres de la pantalla Pendientes de registro). Haz clic en un tipo para abrir la lista filtrada por él. Los pendientes resueltos o aceptados tal como están no cuentan.
+
+## Estado de la migración
+
+Para los perfiles que siguen el informe de migración (como el perfil Administrador). Muestra el último **análisis de preparación** y la última **precarga** que terminaron: cuándo, cuántos registros se migraron, cuántos quedaron pendientes y cuántos avisos hubo.
+
+- **Aceptada** (✓): la firma aceptó el informe de esa precarga; se muestran el nombre escrito y la fecha.
+- **Lista para aceptar** (⚠): ningún registro quedó pendiente y el informe aún no se aceptó.
+- **Sin problemas** (✓): el análisis no encontró registros que quedarían pendientes. Un análisis nunca se acepta.
+- **Con problemas** (✕): quedaron registros pendientes. Bloquean el cambio de sistema hasta que se corrijan en el sistema anterior.
+
+Haz clic en una ejecución para abrir el informe de migración.
 
 ## Navegar
 
