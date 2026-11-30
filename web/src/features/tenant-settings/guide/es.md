@@ -31,6 +31,8 @@ Define cuándo los días pasados **cierran para registrar horas** (ve la guía d
 
 Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (Administración › Feriados del estudio). Haz clic en **Guardar cierre**: la pantalla lo confirma con el número de la nueva versión. El cierre vale desde ese momento para todos los usuarios, salvo los perfiles con la excepción **Puede registrar en un período cerrado**.
 
+**Días para corregir rechazados (días hábiles)**, de 0 a 30 (2 por defecto): cuando un revisor rechaza un registro, el profesional puede corregirlo o eliminarlo hasta el fin de ese día hábil después del rechazo, aunque el día del registro ya esté cerrado por el cierre; con 0, hasta el fin del día del rechazo. Mira **Aprobación de horas** en la guía de la hoja de tiempo.
+
 En la migración desde LegalDesk 12, el cierre viene de las preferencias generales _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ y de sus tolerancias (_días/hh:mm_). Las tolerancias se traen tal como están. El cierre quincenal es nuevo.
 
 ## Numeración

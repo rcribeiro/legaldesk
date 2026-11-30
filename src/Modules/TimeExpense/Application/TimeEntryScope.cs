@@ -8,15 +8,16 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>
-/// Whose Time Entries a User sees (ADR-0036): everyone's with <c>time-entries.view-all</c> or
-/// <c>time-entries.record-for-others</c>, otherwise the Professional linked to their sign-in and the team they lead through
+/// Whose Time Entries a User sees (ADR-0036): everyone's with <c>time-entries.view-all</c>,
+/// <c>time-entries.record-for-others</c> or <c>time-entries.approve-any</c>, otherwise the Professional linked to their sign-in and the team they lead through
 /// Work Groups with the time-entries purpose, on the days they led them (ADR-0043). The one rule behind the
 /// time entries list and the Home Dashboard's time Datasets (ADR-0040 §1: the same code as the list endpoint).
 /// </summary>
 internal static class TimeEntryScope
 {
     public static bool SeesAll(IReadOnlySet<string>? permissions) =>
-        permissions is not null && (permissions.Contains(Permissions.TimeEntriesViewAll) || permissions.Contains(Permissions.TimeEntriesRecordForOthers));
+        permissions is not null && (permissions.Contains(Permissions.TimeEntriesViewAll) || permissions.Contains(Permissions.TimeEntriesRecordForOthers)
+            || permissions.Contains(Permissions.TimeEntriesApproveAny)); // who may approve anyone's time sees it (ADR-0042 §5)
 
     /// <summary>At most this many (Professional, days) ranges in one visibility filter; beyond it the exact subquery filter is used.</summary>
     public const int MaxRanges = 1_000;
@@ -47,20 +48,65 @@ internal static class TimeEntryScope
         var ranges = authority.Periods.SelectMany(p => Merge(p.Value).Select(r => (Professional: p.Key, r.From, r.To))).ToList();
         if (ranges.Count > MaxRanges)
         {
-            Fallbacks.Add(1);
-            if (logger is not null)
-            {
-                Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger,
-                    "Work Group visibility for one User needs {Ranges} ranges (over {Max}): using the subquery filter.", ranges.Count, MaxRanges);
-            }
-
+            Fallback(logger, ranges.Count);
             return Exact(db, id);
         }
 
+        return Ranges(id, ranges);
+    }
+
+    /// <summary>
+    /// The entries the User may approve or reject as a Work Group Leader (ADR-0042 §5): those of each Professional they lead as a
+    /// <b>Member</b> (never a fellow Leader) in an active time-entries group, on the days both memberships cover; never their
+    /// own. The same plain ranges as <see cref="VisibleAsync"/>, served by <c>time_entry (professional_id, worked_on)</c>. Null
+    /// when they lead no Member (or are no active Professional). <c>time-entries.approve-any</c> is the caller's to check first.
+    /// </summary>
+    public static async Task<Expression<Func<TimeEntry, bool>>?> ApprovableAsync(
+        TimeExpenseDbContext db, WorkGroupDirectory directory, string login, CancellationToken ct, Microsoft.Extensions.Logging.ILogger? logger = null)
+    {
+        var authority = await directory.AuthorityAsync(login, WorkGroupPurpose.TimeEntries, ct);
+        if (authority.Own is not { } id)
+        {
+            return null;
+        }
+
+        var ranges = authority.Periods
+            .SelectMany(p => Merge(p.Value.Where(t => t.LeadsAsMember)).Select(r => (Professional: p.Key, r.From, r.To))).ToList();
+        if (ranges.Count == 0)
+        {
+            return null;
+        }
+
+        if (ranges.Count > MaxRanges)
+        {
+            Fallback(logger, ranges.Count);
+            var groups = db.WorkGroups;
+            return e => e.ProfessionalId != id
+                && groups.Any(g => g.Active && g.ForTimeEntries
+                    && g.Memberships.Any(l => l.ProfessionalId == id && l.Role == WorkGroupRole.Leader && l.JoinedOn <= e.WorkedOn && (l.LeftOn == null || e.WorkedOn < l.LeftOn))
+                    && g.Memberships.Any(m => m.ProfessionalId == e.ProfessionalId && m.Role == WorkGroupRole.Member && m.JoinedOn <= e.WorkedOn && (m.LeftOn == null || e.WorkedOn < m.LeftOn)));
+        }
+
+        return Ranges(null, ranges);
+    }
+
+    private static void Fallback(Microsoft.Extensions.Logging.ILogger? logger, int count)
+    {
+        Fallbacks.Add(1);
+        if (logger is not null)
+        {
+            Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(logger,
+                "Work Group visibility for one User needs {Ranges} ranges (over {Max}): using the subquery filter.", count, MaxRanges);
+        }
+    }
+
+    /// <summary><c>professional_id = own OR (professional_id = X AND worked_on &gt;= a AND worked_on &lt; b) OR …</c>, all as parameters.</summary>
+    private static Expression<Func<TimeEntry, bool>> Ranges(Guid? own, IReadOnlyList<(Guid Professional, DateOnly From, DateOnly? To)> ranges)
+    {
         var entry = Expression.Parameter(typeof(TimeEntry), "e");
         var professional = Expression.Property(entry, nameof(TimeEntry.ProfessionalId));
         var day = Expression.Property(entry, nameof(TimeEntry.WorkedOn));
-        Expression body = Expression.Equal(professional, Parameter(id));
+        Expression? body = own is { } id ? Expression.Equal(professional, Parameter(id)) : null;
         foreach (var (who, from, to) in ranges)
         {
             Expression range = Expression.AndAlso(Expression.Equal(professional, Parameter(who)), Expression.GreaterThanOrEqual(day, Parameter(from)));
@@ -69,10 +115,10 @@ internal static class TimeEntryScope
                 range = Expression.AndAlso(range, Expression.LessThan(day, Parameter(end)));
             }
 
-            body = Expression.OrElse(body, range);
+            body = body is null ? range : Expression.OrElse(body, range);
         }
 
-        return Expression.Lambda<Func<TimeEntry, bool>>(body, entry);
+        return Expression.Lambda<Func<TimeEntry, bool>>(body ?? Expression.Constant(false), entry);
     }
 
     /// <summary>

@@ -442,6 +442,10 @@ _Avoid_: Tolerance (that belongs to the **Cut-off**), fluxo de revisão
 A reviewer's approval or rejection, with reasons, of a **Time Entry**. Approved entries are frozen; rejected ones go back to the worker (ADR-0042).
 _Avoid_: Review (unqualified: billing's "reviewed" flag is part of **Pre-bill** review), fluxo de aprovação, sign-off
 
+**Rejection Reason** (pt-BR: Motivo de recusa; es: Motivo de rechazo):
+A Tenant Admin's named reason a reviewer picks, one or more, when rejecting a **Time Entry** in **Time Approval** (LegalDesk 12 `CAD_MOTIVO_REPROVACAO`).
+_Avoid_: Motivo de reprovação (in the UI), justification (that is the worker's response on resubmitting)
+
 **Work Group** (pt-BR: Grupo de trabalho; es: Grupo de trabajo):
 A set of **Professionals**, each a Leader or a Member, with purposes (time entries, expenses, agenda, deadlines, vacation, HR, legal team) that decide what its Leaders may see and do for its Members and for each other (ADR-0043).
 _Avoid_: Team (unqualified), grupo jurídico (a practice group), department, GRUPOTS

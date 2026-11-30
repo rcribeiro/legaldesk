@@ -486,6 +486,72 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.ToTable("reclassification_window", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.RejectionReason", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rejection_reason");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rejection_reason_legacy_source_legacy_id");
+
+                    b.ToTable("rejection_reason", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -539,6 +605,26 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.Property<Guid>("ActivityTypeId")
                         .HasColumnType("uuid")
                         .HasColumnName("activity_type_id");
+
+                    b.Property<string>("ApprovalResponse")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("approval_response");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("approval_status");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("approved_by");
 
                     b.Property<bool>("Billable")
                         .HasColumnType("boolean")
@@ -609,6 +695,24 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("professional_id");
 
+                    b.Property<DateTimeOffset?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rejected_at");
+
+                    b.Property<string>("RejectedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("rejected_by");
+
+                    b.Property<string>("RejectionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("rejection_note");
+
+                    b.Property<DateTimeOffset?>("ResubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resubmitted_at");
+
                     b.Property<bool>("Reviewed")
                         .HasColumnType("boolean")
                         .HasColumnName("reviewed");
@@ -654,14 +758,73 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasIndex("WorkedOn", "CreatedAt")
                         .HasDatabaseName("ix_time_entry_worked_on_created_at");
 
+                    b.HasIndex("ApprovalStatus", "WorkedOn", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_time_entry_approval_status_worked_on_created_at_id");
+
                     b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
                         .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_mi");
 
                     b.ToTable("time_entry", null, t =>
                         {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_STATUS", "approval_status IN ('Pending', 'Approved', 'Rejected')");
+
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "billing_status IN ('Unbilled', 'Billed', 'WrittenOff')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_DURATION_MINUTES", "duration_minutes BETWEEN 0 AND 1440");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryApprovalChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Reasons")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reasons");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("change_text");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("time_entry_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_time_entry_approval_history");
+
+                    b.HasIndex("TimeEntryId", "ChangedAt")
+                        .HasDatabaseName("ix_time_entry_approval_history_time_entry_id_changed_at");
+
+                    b.ToTable("time_entry_approval_history", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_STATUS", "status IN ('Pending', 'Approved', 'Rejected')");
                         });
                 });
 
@@ -719,8 +882,27 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.ToTable("time_entry_cutoff_use", null, t =>
                         {
-                            t.HasCheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "bypass IN ('Unlock', 'ReclassificationWindow', 'Permission')");
+                            t.HasCheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "bypass IN ('Unlock', 'ReclassificationWindow', 'Permission', 'GraceWindow')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryRejectionReason", b =>
+                {
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("time_entry_id");
+
+                    b.Property<Guid>("RejectionReasonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rejection_reason_id");
+
+                    b.HasKey("TimeEntryId", "RejectionReasonId")
+                        .HasName("pk_time_entry_rejection_reason");
+
+                    b.HasIndex("RejectionReasonId")
+                        .HasDatabaseName("ix_time_entry_rejection_reason_rejection_reason_id");
+
+                    b.ToTable("time_entry_rejection_reason", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
@@ -1037,6 +1219,23 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_time_entry_professional_professional_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryRejectionReason", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.RejectionReason", null)
+                        .WithMany()
+                        .HasForeignKey("RejectionReasonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_time_entry_rejection_reason_rejection_reason_rejection_reas");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.TimeEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TimeEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_time_entry_rejection_reason_time_entry_time_entry_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>

@@ -48,6 +48,15 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     public static readonly IReadOnlyDictionary<string, DayOfWeek> Weekdays = Enum.GetValues<DayOfWeek>()
         .ToDictionary(d => d.ToString().ToLowerInvariant(), d => d, StringComparer.Ordinal);
 
+    /// <summary>
+    /// The Grace Window: business days after a rejection during which a Rejected Time Entry may be fixed even in a closed period,
+    /// 0 to 30, default 2; 0 = until the end of the rejection day (ADR-0042 §4; LegalDesk 12 <c>CORTE_FLUXO_REVISAO</c>).
+    /// </summary>
+    public const string RejectedGraceDays = "timeExpense.rejectedGraceDays";
+
+    public const int DefaultRejectedGraceDays = 2;
+    public const int MaxRejectedGraceDays = 30;
+
     public const int MaxToleranceDays = 30;
     public const int MaxRollingBusinessDays = 60;
 
@@ -61,6 +70,7 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(CutoffDayOfMonth, TenantSettingType.Integer, Min: 1, Max: 31),
         new(CutoffWeekly, TenantSettingType.Text),
         new(CutoffRollingBusinessDays, TenantSettingType.Integer, Min: 1, Max: MaxRollingBusinessDays),
+        new(RejectedGraceDays, TenantSettingType.Integer, (long)DefaultRejectedGraceDays, Min: 0, Max: MaxRejectedGraceDays),
         .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]
         {
             new(ToleranceDays(k), TenantSettingType.Integer, 0L, Min: 0, Max: MaxToleranceDays),
@@ -162,6 +172,23 @@ internal static class CutoffPolicy
         && int.TryParse(text.AsSpan(3, 2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var m) && h < 24 && m < 60
             ? new TimeOnly(h, m)
             : null;
+}
+
+/// <summary>The Grace Window of Rejected entries (ADR-0042 §4), from the Tenant Settings.</summary>
+internal static class GraceWindow
+{
+    public static async Task<int> DaysAsync(ITenantSettings settings, CancellationToken ct)
+    {
+        var days = (await settings.GetAsync(ct)).Integer(TimeExpenseSettings.RejectedGraceDays);
+        return days is >= 0 and <= TimeExpenseSettings.MaxRejectedGraceDays ? (int)days : TimeExpenseSettings.DefaultRejectedGraceDays;
+    }
+
+    /// <summary>
+    /// The first instant after the Grace Window of an entry rejected at <paramref name="rejectedAt"/>: the start of the day after
+    /// the <paramref name="days"/>-th business day after the rejection day (that day itself when 0), in the calendar's time zone.
+    /// </summary>
+    public static DateTimeOffset Ends(DateTimeOffset rejectedAt, int days, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar calendar) =>
+        calendar.StartOf(calendar.AddBusinessDays(calendar.DayOf(rejectedAt), days).AddDays(1));
 }
 
 /// <summary>The Time &amp; Expense settings a save needs, read once per request.</summary>

@@ -500,6 +500,73 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("RECLASSIFICATION_WINDOW", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.RejectionReason", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ACTIVE");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("NAME");
+
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("NAME_SEARCH");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_REJECTION_REASON");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_REJECTION_REASON_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.ToTable("REJECTION_REASON", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -553,6 +620,26 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.Property<Guid>("ActivityTypeId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ACTIVITY_TYPE_ID");
+
+                    b.Property<string>("ApprovalResponse")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("APPROVAL_RESPONSE");
+
+                    b.Property<string>("ApprovalStatus")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("APPROVAL_STATUS");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("APPROVED_AT");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("APPROVED_BY");
 
                     b.Property<bool>("Billable")
                         .HasColumnType("NUMBER(1)")
@@ -623,6 +710,24 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PROFESSIONAL_ID");
 
+                    b.Property<DateTimeOffset?>("RejectedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("REJECTED_AT");
+
+                    b.Property<string>("RejectedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("REJECTED_BY");
+
+                    b.Property<string>("RejectionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REJECTION_NOTE");
+
+                    b.Property<DateTimeOffset?>("ResubmittedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("RESUBMITTED_AT");
+
                     b.Property<bool>("Reviewed")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("REVIEWED");
@@ -670,14 +775,73 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("WorkedOn", "CreatedAt")
                         .HasDatabaseName("IX_TIME_ENTRY_WORKED_ON_CREATED_AT");
 
+                    b.HasIndex("ApprovalStatus", "WorkedOn", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_TIME_ENTRY_APPROVAL_STATUS_WORKED_ON_CREATED_AT_ID");
+
                     b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
                         .HasDatabaseName("IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_MINUTES");
 
                     b.ToTable("TIME_ENTRY", null, t =>
                         {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_STATUS", "APPROVAL_STATUS IN ('Pending', 'Approved', 'Rejected')");
+
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "BILLING_STATUS IN ('Unbilled', 'Billed', 'WrittenOff')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_DURATION_MINUTES", "DURATION_MINUTES BETWEEN 0 AND 1440");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryApprovalChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ACTION");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CHANGED_AT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHANGED_BY");
+
+                    b.Property<string>("Reasons")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASONS");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("STATUS");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("CHANGE_TEXT");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TIME_ENTRY_APPROVAL_HISTORY");
+
+                    b.HasIndex("TimeEntryId", "ChangedAt")
+                        .HasDatabaseName("IX_TIME_ENTRY_APPROVAL_HISTORY_TIME_ENTRY_ID_CHANGED_AT");
+
+                    b.ToTable("TIME_ENTRY_APPROVAL_HISTORY", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_STATUS", "STATUS IN ('Pending', 'Approved', 'Rejected')");
                         });
                 });
 
@@ -735,8 +899,27 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                     b.ToTable("TIME_ENTRY_CUTOFF_USE", null, t =>
                         {
-                            t.HasCheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "BYPASS IN ('Unlock', 'ReclassificationWindow', 'Permission')");
+                            t.HasCheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "BYPASS IN ('Unlock', 'ReclassificationWindow', 'Permission', 'GraceWindow')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryRejectionReason", b =>
+                {
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.Property<Guid>("RejectionReasonId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("REJECTION_REASON_ID");
+
+                    b.HasKey("TimeEntryId", "RejectionReasonId")
+                        .HasName("PK_TIME_ENTRY_REJECTION_REASON");
+
+                    b.HasIndex("RejectionReasonId")
+                        .HasDatabaseName("IX_TIME_ENTRY_REJECTION_REASON_REJECTION_REASON_ID");
+
+                    b.ToTable("TIME_ENTRY_REJECTION_REASON", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
@@ -1055,6 +1238,23 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_TIME_ENTRY_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryRejectionReason", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.RejectionReason", null)
+                        .WithMany()
+                        .HasForeignKey("RejectionReasonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TIME_ENTRY_REJECTION_REASON_REJECTION_REASON_REJECTION_REASON_ID");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.TimeEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TimeEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_TIME_ENTRY_REJECTION_REASON_TIME_ENTRY_TIME_ENTRY_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>

@@ -31,6 +31,8 @@ Define quando os dias passados **fecham para lançamentos** (veja o guia do Time
 
 Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Administração › Feriados do escritório). Clique em **Salvar corte**: a tela confirma com o número da nova versão. O corte vale a partir daí para todos os usuários, exceto os perfis com a exceção **Pode lançar em período fechado**.
 
+**Prazo para corrigir recusados (dias úteis)**, de 0 a 30 (2 por padrão): quando um revisor recusa um lançamento, o profissional pode corrigi-lo ou excluí-lo até o fim desse dia útil depois da recusa, mesmo que o dia do lançamento já esteja fechado pelo corte; com 0, até o fim do dia da recusa. Veja **Revisão de horas** no guia do Timesheet.
+
 Na migração do LegalDesk 12, o corte vem das preferências gerais _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ e das tolerâncias (_dias/hh:mm_). As tolerâncias são trazidas como estão. O corte quinzenal é novo.
 
 ## Numeração

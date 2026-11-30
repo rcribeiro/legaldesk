@@ -94,6 +94,23 @@ Under **Time › Unlocks and reclassification**, users with the permissions **Un
 
 Each list shows the exceptions **In effect** and the **Ended** ones. **End** stops an exception before its deadline, with a confirmation on the row itself; it stays on the list, with who ended it and when. Every entry saved through an unlock, a window or the exception **May record time in a closed period** is recorded with who saved it, when, which exception and its reason.
 
+## Time approval
+
+Time entries go through **approval**: each one is **Pending**, **Approved** or **Rejected**, and the Timesheet shows it in the **Approval** column. Every new entry starts as pending.
+
+**Who approves:** the **leaders** of an active work group used for the Timesheet approve the time of the group's **members**, on the days both were in the group (someone who became a leader today doesn't approve earlier days). Leaders don't approve each other, and members approve no one. Profiles with the permission **Approve and reject anyone's time, including your own** (the reviewing partner and the Administrator, by default) approve everyone's time. Without it, **nobody approves their own time**.
+
+In [Time › Time approval](/time-entries/review) you see the entries you may approve in a **period** (at most a year; the page opens from the first day of last month to today), filter by timekeeper and matter, and switch between **Pending**, **Rejected** and **Approved**, each tab with its count. Select entries (or the whole page) and use **Approve** or **Reject**; each row's **Actions** menu also has **Undo** and the approval **History**. If an entry can't be reviewed (for example, because the timekeeper changed it in the meantime), the page says how many and why, and the others are reviewed.
+
+- **Approve** locks the entry: nobody changes or deletes it anymore, not even who it is billed as or whether it is billable. To fix it, the reviewer uses **Undo** and the entry goes back to pending.
+- **Reject** asks for at least one **reason** from the firm's list and, optionally, a note. The timekeeper is notified in the bell and by e-mail (they can turn the e-mail off under **Preferences › Notifications**).
+- Approval **doesn't depend on the timesheet cut-off**: approving, rejecting and undoing work in closed periods too, because they don't change what was recorded.
+- **Billed**, **written-off**, **billing-reviewed** or **prebilled** entries don't change approval.
+
+**A rejected entry:** the Timesheet shows its reasons, the note and the **Fix by** deadline. Until then you (or whoever records for you) can fix or delete the entry **even if its day is already closed by the cut-off**; the deadline opens only the entry's own day and doesn't let you move it to another closed day. When you save it, the entry **goes back for review** (pending, marked **Resubmitted**), with the **Response** you write, if any. After the deadline the cut-off rules apply, as to any entry.
+
+The deadline is **2 business days** after the day of the rejection by default (the firm changes it under **Administration › Settings**, **Days to fix rejected entries**; with 0, it lasts until the end of the rejection day). It counts the firm's business days: an entry rejected on a Thursday, with 2 business days, can be fixed until the end of the following Monday.
+
 ## Who records time for whom
 
 Each user records time for **their own timekeeper** and sees their own entries (and their team's, if they lead a work group; see below). For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.
@@ -135,6 +152,10 @@ Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** 
 ## Activity types (administrators)
 
 In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.
+
+## Rejection reasons (administrators)
+
+In [Administration › Rejection reasons](/time-entries/rejection-reasons), users who may change the firm's settings add the reasons reviewers choose when rejecting time (for example, _Narrative not detailed enough_ or _Wrong matter_). Edit the name in the list itself. An **inactive** reason no longer shows to reviewers, but stays on past rejections. There is no delete. Without any active reason, time can't be rejected.
 
 ## Sort, filter and export
 

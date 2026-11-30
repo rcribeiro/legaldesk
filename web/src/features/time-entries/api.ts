@@ -8,6 +8,28 @@ export const DEFAULT_BILLABLE = true;
 
 export type BillingStatus = "Unbilled" | "Billed" | "WrittenOff";
 
+/** Time Approval (ADR-0042 §5): every new entry is Pending; Approved is frozen; Rejected goes back to the worker. */
+export type ApprovalStatus = "Pending" | "Approved" | "Rejected";
+
+/** An entry's approval (TimeEntryService.ApprovalView): who and when, the rejection's reasons and note, the resubmission. */
+export type TimeEntryApproval = {
+  status: ApprovalStatus;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  rejectedBy: string | null;
+  rejectedAt: string | null;
+  reasons: { id: string; name: string }[];
+  note: string | null;
+  resubmittedAt: string | null;
+  response: string | null;
+  /** A Rejected entry's Grace Window ends at this instant (the start of the day after the last day to fix it). */
+  graceUntil: string | null;
+};
+
+/** Whether a Rejected entry is still in its Grace Window: it may be fixed even in a closed period. */
+export const inGraceWindow = (a: TimeEntryApproval | undefined, now = Date.now()) =>
+  a?.status === "Rejected" && !!a.graceUntil && Date.parse(a.graceUntil) > now;
+
 export type TimeEntryMatter = {
   id: string;
   /** The Matter Code in the Tenant's format (ADR-0049), e.g. 1023/7. */
@@ -40,6 +62,7 @@ export type TimeEntry = {
   onPreBill: boolean;
   locked: boolean;
   openIssues: number;
+  approval: TimeEntryApproval;
   /** "not-covered": no Billing Arrangement bills this Matter's fees in this month (ADR-0045); the entry is saved anyway. */
   warnings?: string[] | null;
 };
@@ -63,6 +86,37 @@ export type TimeEntrySettings = {
   maxMinutesPerDay: number;
   complementaryTimeClientId?: string | null;
   vacationMatterId?: string | null;
+  /** The Grace Window of Rejected entries, in business days (ADR-0042 §4). */
+  rejectedGraceDays?: number;
+};
+
+/** A Rejection Reason (Administração › Motivos de recusa). */
+export type RejectionReason = { id: string; version: number; name: string; active: boolean; legacyId: string | null };
+
+/** A page of the review list (GET /api/time-entries/review): one status, newest day first, by keyset. */
+export type ReviewPageData = {
+  items: TimeEntry[];
+  counts: { pending: number; rejected: number; approved: number };
+  /** The cursor of the next page; null on the last. */
+  next: string | null;
+};
+
+/** One entry's answer in a bulk approval. */
+export type ApprovalItemResult = {
+  id: string;
+  ok: boolean;
+  status: ApprovalStatus | null;
+  code: string | null;
+  version: number | null;
+};
+
+export type ApprovalChange = {
+  action: "approve" | "reject" | "undo" | "resubmit";
+  status: ApprovalStatus;
+  reasons: string | null;
+  text: string | null;
+  changedBy: string;
+  changedAt: string;
 };
 
 /** A Cut-off period (GET /api/time-entries/cutoff/status): its kind, days, and when it closes or closed (ISO instant). */

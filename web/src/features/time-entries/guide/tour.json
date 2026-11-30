@@ -1,6 +1,13 @@
 {
   "feature": "time-entries",
-  "pages": ["/time-entries", "/time-entries/new", "/time-entries/activity-types", "/time-entries/cutoff-exceptions"],
+  "pages": [
+    "/time-entries",
+    "/time-entries/new",
+    "/time-entries/activity-types",
+    "/time-entries/cutoff-exceptions",
+    "/time-entries/review",
+    "/time-entries/rejection-reasons"
+  ],
   "tours": [
     {
       "id": "list",
@@ -245,6 +252,124 @@
             "pt-BR": "Permita mover lançamentos fechados para outro caso ou atividade, sem mudar a data nem o tempo.",
             "en": "Let closed entries move to another matter or activity, without changing their date or time.",
             "es": "Permite mover registros cerrados a otro asunto o actividad, sin cambiar su fecha ni su tiempo."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "routes": ["/time-entries/review"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-time-review']",
+          "title": {
+            "pt-BR": "Revisão de horas",
+            "en": "Time approval",
+            "es": "Aprobación de horas"
+          },
+          "body": {
+            "pt-BR": "Aqui você aprova ou recusa as horas dos integrantes dos grupos de trabalho que lidera.",
+            "en": "This is where you approve or reject the time of the members of the work groups you lead.",
+            "es": "Aquí apruebas o rechazas las horas de los integrantes de los grupos de trabajo que lideras."
+          }
+        },
+        {
+          "target": "[data-tour='review-filters']",
+          "title": {
+            "pt-BR": "Período e filtros",
+            "en": "Period and filters",
+            "es": "Período y filtros"
+          },
+          "body": {
+            "pt-BR": "Escolha o período (até um ano) e, se quiser, um profissional ou um caso.",
+            "en": "Choose the period (up to a year) and, if you want, a timekeeper or a matter.",
+            "es": "Elige el período (hasta un año) y, si quieres, un profesional o un asunto."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Pendentes, recusados, aprovados",
+            "en": "Pending, rejected, approved",
+            "es": "Pendientes, rechazados, aprobados"
+          },
+          "body": {
+            "pt-BR": "Cada aba mostra quantos lançamentos há nessa situação no período.",
+            "en": "Each tab shows how many entries are in that state in the period.",
+            "es": "Cada pestaña muestra cuántos registros hay en esa situación en el período."
+          }
+        },
+        {
+          "target": "[data-tour='review-bulk']",
+          "title": {
+            "pt-BR": "Aprovar ou recusar vários",
+            "en": "Approve or reject several",
+            "es": "Aprobar o rechazar varios"
+          },
+          "body": {
+            "pt-BR": "Marque os lançamentos e aprove ou recuse todos de uma vez. Para recusar, escolha pelo menos um motivo.",
+            "en": "Select entries and approve or reject them at once. To reject, choose at least one reason.",
+            "es": "Marca los registros y apruébalos o recházalos de una vez. Para rechazar, elige al menos un motivo."
+          }
+        },
+        {
+          "target": "[data-tour='review-list']",
+          "title": {
+            "pt-BR": "Os lançamentos",
+            "en": "The entries",
+            "es": "Los registros"
+          },
+          "body": {
+            "pt-BR": "Use Ações para revisar um lançamento, desfazer a revisão ou ver o histórico.",
+            "en": "Use Actions to review one entry, undo the review or see its history.",
+            "es": "Usa Acciones para revisar un registro, deshacer la revisión o ver el historial."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "rejection-reasons",
+      "routes": ["/time-entries/rejection-reasons"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-rejection-reasons']",
+          "title": {
+            "pt-BR": "Motivos de recusa",
+            "en": "Rejection reasons",
+            "es": "Motivos de rechazo"
+          },
+          "body": {
+            "pt-BR": "Os motivos que os revisores escolhem ao recusar horas.",
+            "en": "The reasons reviewers choose when rejecting time.",
+            "es": "Los motivos que los revisores eligen al rechazar horas."
+          }
+        },
+        {
+          "target": "[data-tour='new-rejection-reason']",
+          "title": {
+            "pt-BR": "Novo motivo",
+            "en": "New reason",
+            "es": "Nuevo motivo"
+          },
+          "body": {
+            "pt-BR": "Cadastre um motivo. Motivos inativos não aparecem mais, mas ficam nas recusas antigas.",
+            "en": "Add a reason. Inactive reasons no longer show, but stay on past rejections.",
+            "es": "Registra un motivo. Los inactivos ya no aparecen, pero quedan en los rechazos anteriores."
+          }
+        },
+        {
+          "target": "[data-tour='rejection-reason-form']",
+          "title": {
+            "pt-BR": "Dados do motivo",
+            "en": "Reason details",
+            "es": "Datos del motivo"
+          },
+          "body": {
+            "pt-BR": "Salve para incluir o motivo na lista.",
+            "en": "Save to add the reason to the list.",
+            "es": "Guarda para agregar el motivo a la lista."
           },
           "optional": true
         }

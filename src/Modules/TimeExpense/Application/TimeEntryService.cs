@@ -97,6 +97,7 @@ internal sealed partial class TimeEntryService(
         .Enum("billingStatus", e => e.BillingStatus)
         .Boolean("reviewed", e => e.Reviewed)
         .Boolean("onPreBill", e => e.OnPreBill)
+        .Enum("approvalStatus", e => e.ApprovalStatus)
         .Reference("activityTypeId", e => e.ActivityTypeId)
         .Reference("professionalId", e => e.ProfessionalId)
         .Reference("matterId", e => e.MatterId)
@@ -138,7 +139,9 @@ internal sealed partial class TimeEntryService(
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_code", r => r.Matter.Code), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
-            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)]);
+            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed),
+            ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
+            ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt)]);
     }
 
     /// <summary>
@@ -277,6 +280,15 @@ internal sealed partial class TimeEntryService(
         }
 
         var before = (entry.MatterId, entry.WorkedOn, entry.Billable && entry.BillingStatus == BillingStatus.Unbilled);
+        if (!entry.Locked && entry.Approved)
+        {
+            return Outcome<TimeEntryView>.Invalid("id", EntryApproved, EntryApprovedMessage);
+        }
+
+        if (input.Response?.Trim().Length > TimeEntryApprovalChange.TextMaxLength)
+        {
+            return Outcome<TimeEntryView>.Invalid("response", "too-long", $"At most {TimeEntryApprovalChange.TextMaxLength} characters.");
+        }
 
         // Only who it is billed as, or whether it is billable, changes: a reviewer or the billing team may do that on entries they
         // see, without the right to record that Professional's time (ADR-0036 §8 and its amendment). The entry's other rules
@@ -317,7 +329,15 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid(problems);
         }
 
+        var rejected = entry.ApprovalStatus == ApprovalStatus.Rejected;
         entry.Update(data!, actor.Login, clock.Now);
+        if (rejected)
+        {
+            // Saving a Rejected entry sends it back to its reviewer (ADR-0042 §5; LegalDesk 12 TimesheetViewsController.cs:239-260).
+            entry.Resubmit(input.Response, clock.Now);
+            db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.Of(entry.Id, "resubmit", entry.ApprovalStatus, null, entry.ApprovalResponse, actor.Login, clock.Now));
+        }
+
         AuditPasses(entry.Id, "update", actor);
         try
         {
@@ -435,8 +455,14 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid("id", "entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be deleted.");
         }
 
-        if (await CutoffAsync(actor, ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, pass) && closed is not null)
+        if (entry.Approved)
         {
+            return Outcome<TimeEntryView>.Invalid("id", EntryApproved, EntryApprovedMessage);
+        }
+
+        if (await CutoffAsync(actor, ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, found) && closed is not null)
+        {
+            var pass = found ?? cutoff.GracePass(entry);
             if (pass is null)
             {
                 return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendar, stored: true)]);
@@ -499,6 +525,12 @@ internal sealed partial class TimeEntryService(
             return (null, problems);
         }
 
+        if (existing?.Approved == true)
+        {
+            problems.Add(new("id", EntryApproved, EntryApprovedMessage));
+            return (null, problems);
+        }
+
         // The Professional: active (any end date stops new or changed time, LancamentoProfissionalInativo.cs:28-43).
         var professional = input.ProfessionalId is { } pid ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid, ct) : null;
         if (professional is null)
@@ -551,7 +583,9 @@ internal sealed partial class TimeEntryService(
                 var window = ReclassifiesOnly(existing, input)
                     ? cutoff.Windows.FirstOrDefault(w => w.Covers(actor.Login, existing.ProfessionalId, existing.WorkedOn, existing.MatterId, clientId, cutoff.Now))
                     : null;
-                var pass = storedPass ?? (window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason));
+                // A Rejected entry's Grace Window opens its own day (ADR-0042 §4), for any change.
+                var pass = storedPass ?? cutoff.GracePass(existing)
+                    ?? (window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason));
                 if (pass is null)
                 {
                     problems.Add(ClosedProblem(stored, cutoff.Calendar, stored: true));
@@ -770,7 +804,8 @@ internal sealed partial class TimeEntryService(
         var now = clock.Now;
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now).ToListAsync(ct);
         var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
-        return new CutoffCheck(rules, await businessDays.GetAsync(ct), now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod));
+        return new CutoffCheck(rules, await businessDays.GetAsync(ct), now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod),
+            await GraceWindow.DaysAsync(settings, ct));
     }
 
     /// <summary>Records every way through a closed period this save used, with the entry, the action, who and when.</summary>
@@ -831,6 +866,8 @@ internal sealed partial class TimeEntryService(
             unlocks, windows.Any(w => w.AppliesTo(login)));
     }
 
+    private const string EntryApproved = "entry-approved";
+    private const string EntryApprovedMessage = "This time entry is approved and can't be changed or deleted. Ask its reviewer to undo the approval.";
     private const string BilledAsNotPermitted = "billed-as-not-permitted";
     private const string BilledAsOwnTime = "billed-as-own-time";
     private const string BillableNotPermitted = "billable-not-permitted";
@@ -879,12 +916,28 @@ internal sealed partial class TimeEntryService(
     private static Outcome<TimeEntryView> Forbidden() =>
         new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in, or for your team as your Work Groups allow.")], Forbidden: true);
 
+    /// <summary>The entries as the screens show them (a page at most), with their Matters, Professionals and approval.</summary>
+    public Task<IReadOnlyList<TimeEntryView>> ViewsOfAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct) => ViewsAsync(entries, ct);
+
     private async Task<IReadOnlyList<TimeEntryView>> ViewsAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct)
     {
         if (entries.Count == 0)
         {
             return [];
         }
+
+        // The reasons of rejected (or resubmitted) entries only; the Grace Window from the cached calendar.
+        var withReasons = entries.Where(e => e.RejectedAt is not null).Select(e => e.Id).ToList();
+        var reasons = withReasons.Count == 0
+            ? []
+            : await db.TimeEntryRejectionReasons.AsNoTracking().WhereIn(r => r.TimeEntryId, withReasons)
+                .Join(db.RejectionReasons, l => l.RejectionReasonId, r => r.Id, (l, r) => new { l.TimeEntryId, r.Id, r.Name }).ToListAsync(ct);
+        var reasonsOf = reasons.ToLookup(r => r.TimeEntryId, r => new RejectionReasonRef(r.Id, r.Name));
+        var calendar = entries.Any(e => e.ApprovalStatus == ApprovalStatus.Rejected) ? await businessDays.GetAsync(ct) : null;
+        var graceDays = calendar is null ? 0 : await GraceWindow.DaysAsync(settings, ct);
+        ApprovalView Approval(TimeEntry e) => new(e.ApprovalStatus, e.ApprovedBy, e.ApprovedAt, e.RejectedBy, e.RejectedAt,
+            reasonsOf[e.Id].OrderBy(r => r.Name, StringComparer.CurrentCulture).ToList(), e.RejectionNote, e.ResubmittedAt, e.ApprovalResponse,
+            e.ApprovalStatus == ApprovalStatus.Rejected && e.RejectedAt is { } at ? GraceWindow.Ends(at, graceDays, calendar!) : null);
 
         var professionalIds = entries.SelectMany(e => new[] { e.ProfessionalId, e.BilledAsProfessionalId }).Distinct().ToList();
         var professionals = await db.Professionals.AsNoTracking().Where(p => professionalIds.Contains(p.Id))
@@ -907,7 +960,7 @@ internal sealed partial class TimeEntryService(
                     m?.Closed ?? false, m?.ClosedOn, m?.TimeEntriesBlocked ?? false, m?.Code ?? ""),
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
                 e.WorkedOn, e.Minutes, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
-                e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt);
+                e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e));
         }).ToList();
     }
 }
@@ -924,9 +977,10 @@ internal static class TimeEntryQueries
 }
 
 /// <summary>What the User sends; null fields are reported as required.</summary>
+/// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry (it resubmits it).</remarks>
 public sealed record TimeEntryInput(
     Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
-    Guid? BilledAsProfessionalId = null);
+    Guid? BilledAsProfessionalId = null, string? Response = null);
 
 public sealed record TimeEntryQuery(
     Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize, bool? Team = null);
@@ -943,7 +997,17 @@ public sealed record ActivityTypeRef(Guid Id, string Name);
 public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
     int Minutes, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
-    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, IReadOnlyList<string>? Warnings = null);
+    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null);
+
+public sealed record RejectionReasonRef(Guid Id, string Name);
+
+/// <summary>
+/// An entry's Time Approval (ADR-0042 §5): its status, who approved or rejected it and when, the rejection's reasons and note,
+/// the resubmission and the worker's response, and, for a Rejected entry, when its Grace Window ends (<paramref name="GraceUntil"/>, an instant).
+/// </summary>
+public sealed record ApprovalView(
+    ApprovalStatus Status, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? RejectedBy, DateTimeOffset? RejectedAt, IReadOnlyList<RejectionReasonRef> Reasons,
+    string? Note, DateTimeOffset? ResubmittedAt, string? Response, DateTimeOffset? GraceUntil);
 
 /// <summary>Minutes of every entry matching the filters, and of the billable ones.</summary>
 public sealed record TimeEntryTotals(long Minutes, long BillableMinutes);
@@ -957,8 +1021,14 @@ public sealed record TimeEntryPage(
 /// <summary>The Cut-off rules with the calendar and the instant a save is checked at.</summary>
 internal sealed record CutoffCheck(
     IReadOnlyList<CutoffRule> Rules, BusinessCalendar Calendar, DateTimeOffset Now, IReadOnlyList<CutoffUnlock> Unlocks,
-    IReadOnlyList<ReclassificationWindow> Windows, bool Exempt)
+    IReadOnlyList<ReclassificationWindow> Windows, bool Exempt, int GraceDays)
 {
+    /// <summary>The Grace Window of a Rejected entry while it lasts (ADR-0042 §4): a way through its own closed day.</summary>
+    public CutoffPass? GracePass(TimeEntry entry) =>
+        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at && Now < GraceWindow.Ends(at, GraceDays, Calendar)
+            ? new CutoffPass(CutoffBypass.GraceWindow, null, null, null)
+            : null;
+
     /// <summary>
     /// The period that closed <paramref name="day"/> (null while open) and, when closed, the way through it: a Cut-off Unlock
     /// of <paramref name="professionalId"/> covering the day, else the exemption Permission; null when there is none.

@@ -129,6 +129,8 @@ export const problemMessages = defineMessages({
     "invalid-duration": "Informe um tempo maior que zero e de no máximo 24 horas.",
     "day-over-24h": "Com este lançamento, o dia passaria de 24 horas para este profissional.",
     "entry-locked": "Este lançamento está faturado, em write-off, revisado ou em pré-fatura: não pode ser alterado.",
+    "entry-approved":
+      "Este lançamento está aprovado: não pode ser alterado nem excluído. Peça ao revisor que desfaça a aprovação.",
     "duplicate-name": "Outro tipo de atividade já tem este nome.",
     "payor-shares-not-100": "A soma dos percentuais dos pagadores deve ser 100%.",
     "payor-duplicate": "Esta pessoa já é pagadora desta regra.",
@@ -276,6 +278,8 @@ export const problemMessages = defineMessages({
     "invalid-duration": "Enter a time greater than zero and at most 24 hours.",
     "day-over-24h": "With this entry, the day would exceed 24 hours for this timekeeper.",
     "entry-locked": "This time entry is billed, written off, reviewed or on a pre-bill: it can't be changed.",
+    "entry-approved":
+      "This time entry is approved: it can't be changed or deleted. Ask its reviewer to undo the approval.",
     "duplicate-name": "Another activity type already has this name.",
     "payor-shares-not-100": "The payors' shares must add up to 100%.",
     "payor-duplicate": "This person is already a payor of this arrangement.",
@@ -427,6 +431,8 @@ export const problemMessages = defineMessages({
     "invalid-duration": "El tiempo debe ser mayor que cero y de 24 horas como máximo.",
     "day-over-24h": "Con este registro, el día superaría las 24 horas para este profesional.",
     "entry-locked": "Este registro está facturado, castigado, revisado o en una prefactura: no se puede modificar.",
+    "entry-approved":
+      "Este registro está aprobado: no se puede modificar ni eliminar. Pide al revisor que deshaga la aprobación.",
     "duplicate-name": "Otro tipo de actividad ya tiene este nombre.",
     "payor-shares-not-100": "La suma de los porcentajes de los pagadores debe ser 100 %.",
     "payor-duplicate": "Esta persona ya es pagadora de este acuerdo.",

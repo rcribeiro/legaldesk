@@ -187,6 +187,9 @@ public enum CutoffBypass
     Unlock,
     ReclassificationWindow,
     Permission,
+
+    /// <summary>The Grace Window of a Rejected entry (ADR-0042 §4): its worker fixes it even in a closed period.</summary>
+    GraceWindow,
 }
 
 /// <summary>
@@ -211,7 +214,7 @@ public sealed class TimeEntryCutoffUse
 
     public CutoffBypass Bypass { get; private set; }
 
-    /// <summary>The Cut-off Unlock or Reclassification Window used; null for a Permission.</summary>
+    /// <summary>The Cut-off Unlock or Reclassification Window used; null for a Permission or the Grace Window.</summary>
     public Guid? ExceptionId { get; private set; }
 
     /// <summary>The exemption Permission used (<c>time-entries.closed-period</c>); null otherwise.</summary>

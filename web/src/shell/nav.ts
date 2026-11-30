@@ -33,6 +33,13 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: "schedule",
     items: [
       { to: "/time-entries", label: "timesheet", icon: "more_time", tour: "nav-time-entries" },
+      {
+        to: "/time-entries/review",
+        label: "timeReview",
+        icon: "fact_check",
+        tour: "nav-time-review",
+        permission: ["time-entries.record", "time-entries.approve-any"],
+      },
       { to: "/professionals", label: "professionals", icon: "badge", tour: "nav-professionals" },
       {
         to: "/time-entries/cutoff-exceptions",
@@ -103,6 +110,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "work_history",
         tour: "nav-activity-types",
         permission: "activity-types.manage",
+      },
+      {
+        to: "/time-entries/rejection-reasons",
+        label: "rejectionReasons",
+        icon: "playlist_remove",
+        tour: "nav-rejection-reasons",
+        permission: "configuration.manage",
       },
       {
         to: "/billing-arrangements/fee-types",
