@@ -44,8 +44,8 @@ public static class TimeExpenseModule
         services.TryAddScoped<IWorkingDays, MondayToFridayWorkingDays>();
         services.TryAddScoped<IOpenPeriods, MonthOfYesterdayOpenPeriods>();
         services.AddScoped<OwnProfessional>();
-        services.AddDataset<TimeEntriesDataset>(TimeEntriesDataset.DatasetKey);
-        services.AddDataset<ProfessionalDaysDataset>(ProfessionalDaysDataset.DatasetKey);
+        services.AddDataset<TimeEntriesDataset>();
+        services.AddDataset<ProfessionalDaysDataset>();
         services.AddWidget<MyHoursTargetWidget>();
         services.AddWidget<MissingTimeWidget>();
         services.AddWidget<MyHoursByMatterWidget>();

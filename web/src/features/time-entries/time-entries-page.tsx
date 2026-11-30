@@ -84,8 +84,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [filterProfessional, setFilterProfessional] = useState<ProfessionalOption | null>(null);
 
   const fromParam = params.get("from") ?? "";
-  const from = weekStart(ISO_DATE.test(fromParam) ? fromParam : today);
-  const to = addDays(from, 6);
+  const toParam = params.get("to") ?? "";
+  // A range other than a week (the Home Dashboard links to a month: the list then shows the Widget's total). Up to 62 days.
+  const ranged =
+    ISO_DATE.test(fromParam) &&
+    ISO_DATE.test(toParam) &&
+    toParam >= fromParam &&
+    toParam <= addDays(fromParam, 61) &&
+    !(fromParam === weekStart(fromParam) && toParam === addDays(fromParam, 6));
+  const from = ranged ? fromParam : weekStart(ISO_DATE.test(fromParam) ? fromParam : today);
+  const to = ranged ? toParam : addDays(from, 6);
   const dayParam = params.get("day") ?? "";
   const day = dayParam >= from && dayParam <= to ? dayParam : "";
   const matterId = params.get("matterId") ?? "";

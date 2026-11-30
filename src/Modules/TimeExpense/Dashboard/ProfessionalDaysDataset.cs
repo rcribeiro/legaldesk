@@ -14,12 +14,12 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// minute counts towards the target. Same Permission and row scope as <c>time-entries</c>; a period is required. Two queries:
 /// the Professionals with their periods, and the minutes per Professional and day.
 /// </summary>
-internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingDays workingDays, TimeExpenseClock clock) : IDataset
+internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingDays workingDays, TimeExpenseClock clock) : IDataset, IDatasetKey
 {
-    public const string DatasetKey = "professional-days";
+    public static string DatasetKey => "professional-days";
 
     /// <summary>A period longer than this is refused: the rows are computed per day in memory.</summary>
-    private const int MaxDays = 400;
+    public const int MaxDays = 400;
 
     public string Key => DatasetKey;
 

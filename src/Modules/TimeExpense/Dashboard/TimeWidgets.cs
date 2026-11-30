@@ -27,6 +27,9 @@ internal abstract class OwnTimeWidget(OwnProfessional own) : IWidgetDefinition
     public abstract IReadOnlyList<string> Datasets { get; }
     public IReadOnlyList<string> ExtraPermissions => [];
 
+    /// <summary>"My" data: never shared in the cache with another User, even one who sees everyone's time.</summary>
+    public string ScopeKey(AccessSnapshot access) => "me:" + access.Login;
+
     public async Task<bool> IsOfferedAsync(AccessSnapshot access, CancellationToken cancellationToken) =>
         await own.IdAsync(access.Login, cancellationToken) is not null;
 
@@ -55,8 +58,8 @@ internal abstract class OwnTimeWidget(OwnProfessional own) : IWidgetDefinition
 
     protected static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// <summary>The Timesheet on the week of <paramref name="from"/> (it shows a week at a time).</summary>
-    protected static string TimesheetLink(DateOnly from) => $"/time-entries?from={Iso(from)}";
+    /// <summary>The time entries list from <paramref name="from"/> to <paramref name="to"/>: the same days, so the same total.</summary>
+    protected static string TimesheetLink(DateOnly from, DateOnly to) => $"/time-entries?from={Iso(from)}&to={Iso(to)}";
 
     /// <summary>The Timesheet with one day selected.</summary>
     protected static string DayLink(DateOnly day) => $"/time-entries?from={Iso(day)}&day={Iso(day)}";
@@ -91,7 +94,7 @@ internal sealed class MyHoursTargetWidget(OwnProfessional own, TimeExpenseClock 
         return new WidgetResult(
             new ProgressData(recorded, target, toDate, onTarget ? "on-target" : "behind", onTarget ? 0 : toDate - recorded, Iso(from), Iso(to)),
             clock.Now,
-            TimesheetLink(from));
+            TimesheetLink(from, to));
     }
 }
 
@@ -121,10 +124,15 @@ internal sealed class MissingTimeWidget(OwnProfessional own, TimeExpenseClock cl
 
         // Whole months, so the query is the same as "Minhas horas x meta" for this month and runs once in a batch (spec §7.3).
         var from = Professional.Month(yesterday);
+        var windowStart = from;
         var days = await DaysAsync(run, from, Professional.Month(yesterday).AddMonths(1).AddDays(-1), ct);
         if (days.Count > 0)
         {
+            // Never more than about a year back: the query stays within the Dataset's limit whatever the open periods say.
+            var earliest = Professional.Month(yesterday.AddDays(-366));
             var start = await openPeriods.FirstOpenDayAsync(days[0].Professional, today, ct);
+            start = start < earliest ? earliest : start;
+            windowStart = start;
             if (start < from)
             {
                 days = [.. await DaysAsync(run, Professional.Month(start), from.AddDays(-1), ct), .. days];
@@ -139,7 +147,7 @@ internal sealed class MissingTimeWidget(OwnProfessional own, TimeExpenseClock cl
             .Select(d => new MissingDay(Iso(d.Day), HoursTarget.WholeMinutes(d.Recorded), HoursTarget.WholeMinutes(d.Missing), DayLink(d.Day)))
             .ToList();
         var asOf = clock.Now;
-        return new WidgetResult(new MissingTimeData([.. missing.Take(MaxItems)], Math.Max(0, missing.Count - MaxItems)), asOf, TimesheetLink(from));
+        return new WidgetResult(new MissingTimeData([.. missing.Take(MaxItems)], Math.Max(0, missing.Count - MaxItems)), asOf, TimesheetLink(windowStart, yesterday));
     }
 }
 
@@ -166,10 +174,10 @@ internal sealed class MyHoursByMatterWidget(OwnProfessional own, TimeExpenseCloc
         var to = from.AddMonths(1).AddDays(-1);
         var result = await run.Data.QueryAsync(TimeEntriesDataset.DatasetKey, new DatasetQuery(
             [new DatasetGroup("matter")], [DatasetMeasure.Sum("minutes")], [Mine], new DateRange(from, to)), ct);
-        var categories = result.Rows.Select(r => new BarCategory(r.Dimensions[0].Key, r.Dimensions[0].Label, r.Measures[0], $"{TimesheetLink(from)}&matterId={r.Dimensions[0].Key}"));
+        var categories = result.Rows.Select(r => new BarCategory(r.Dimensions[0].Key, r.Dimensions[0].Label, r.Measures[0], $"{TimesheetLink(from, to)}&matterId={r.Dimensions[0].Key}"));
         return new WidgetResult(
             new BarData(ValueUnit.Minutes, result.Rows.Sum(r => r.Measures[0]), result.Rows.Count, CategoryFold.Fold(categories)),
             result.AsOf,
-            TimesheetLink(from));
+            TimesheetLink(from, to));
     }
 }

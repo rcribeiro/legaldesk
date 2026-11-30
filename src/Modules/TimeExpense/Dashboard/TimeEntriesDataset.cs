@@ -15,9 +15,9 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// <see cref="Me"/> on <c>professional</c> means the session User's Professional, resolved inside the query from the session's
 /// sign-in (never from the request). Two groupings arrive with Custom Widgets (slice 2).
 /// </summary>
-internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock) : IDataset
+internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock) : IDataset, IDatasetKey
 {
-    public const string DatasetKey = "time-entries";
+    public static string DatasetKey => "time-entries";
 
     /// <summary>The <c>professional</c> filter value that means "the Professional linked to the session's sign-in".</summary>
     public const string Me = "me";
@@ -107,11 +107,7 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
             var statuses = filter.AnyOf.Select(v => Enum.TryParse<BillingStatus>(v, out var s) ? s : (BillingStatus)(-1)).ToList();
             if (filter.Field == "client")
             {
-                var clientMatters = new List<Guid>();
-                foreach (var client in ids)
-                {
-                    clientMatters.AddRange(await matters.IdsOfClientAsync(client, ct));
-                }
+                var clientMatters = await matters.IdsOfClientsAsync(ids, ct);
 
                 entries = entries.Where(e => clientMatters.Contains(e.MatterId));
                 continue;

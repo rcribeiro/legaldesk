@@ -32,7 +32,6 @@ test("the Home Dashboard loads its layout once and opens the catalogue in edit m
   await expect(page.getByRole("button", { name: "Personalizar" })).toBeVisible();
 });
 
-<<<<<<< HEAD
 // Example 21 with 24 Widgets: the layout, catalogue and data are served by the test (the real Widgets are fewer than 24),
 // so this checks the browser's batching: one batch for the Widgets near the viewport, a few more while scrolling, never
 // one request per Widget, and every key exactly once.
@@ -120,7 +119,8 @@ test("saving from a stale tab reloads the stored layout and says so", async ({ p
   await expect(page.getByTestId("dashboard-banner")).toContainText("alterada em outra aba ou dispositivo");
   await expect(page.getByTestId("widget-test.a")).toBeVisible();
   expect(layoutLoads).toBe(2);
-=======
+});
+
 /** The signed-in User's token, for API set-up calls made with the page's own session. */
 async function call(page: Page, method: string, path: string, body?: unknown) {
   return page.evaluate(
@@ -237,5 +237,4 @@ test("Ana arranges her Home Dashboard with the keyboard and it loads in one batc
   await page.getByRole("button", { name: "Restaurar padrão do perfil" }).click();
   await expect(page.getByTestId("dashboard-banner")).toHaveText("Área de trabalho padrão do perfil restaurada");
   await expect(page.getByTestId("widget-time.my-hours-target")).toHaveCount(0);
->>>>>>> c77f4a1 (Time Widgets: Hours Target, Missing Time, hours by Matter over the time Datasets)
 });

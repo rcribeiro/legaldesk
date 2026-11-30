@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -12,6 +11,7 @@ using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -77,7 +77,7 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         var month = (await BatchAsync(s.Lawyer, ct, new { key = "time.my-hours-target", settings = new { period = "month" } }))["time.my-hours-target"];
         Assert.Equal(184 * 60, (int)month["data"]!["targetMinutes"]!);
         Assert.Equal(56 * 60, (int)month["data"]!["targetToDateMinutes"]!);
-        Assert.Equal("/time-entries?from=2026-12-01", (string)month["link"]!);
+        Assert.Equal("/time-entries?from=2026-12-01&to=2026-12-31", (string)month["link"]!);
 
         // Example 9: nothing in the request chooses whose hours.
         var forged = await BatchAsync(s.Lawyer, ct, new { key = "time.my-hours-target", settings = new { professionalId = s.Carla } });
@@ -125,7 +125,7 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         Assert.Equal(["Consultoria Fictícia", "Contencioso Fictício"], categories.Select(c => (string)c!["label"]!));
         Assert.Equal([600m, 390m], categories.Select(c => (decimal)c!["value"]!));
         Assert.Equal("minutes", (string)bars["data"]!["unit"]!);
-        Assert.Equal($"/time-entries?from=2026-12-01&matterId={s.MatterId}", (string)categories[0]!["link"]!);
+        Assert.Equal($"/time-entries?from=2026-12-01&to=2026-12-31&matterId={s.MatterId}", (string)categories[0]!["link"]!);
 
         // With 9 Matters: 7 bars and Outros, and the total is the month's minutes.
         var other = s with { Lawyer = s.Api.CreateClient().As("eva.lawyer", "tw_matters", "user") };
@@ -197,21 +197,68 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_time_Widgets_of_one_screen_stay_within_the_server_batch_budget_on_a_medium_Tenant()
+    public async Task On_a_medium_Tenant_each_time_Widget_still_runs_at_most_two_queries()
     {
+        QueryCounter.Start();
         var s = await StartAsync("tw_budget");
         await using var _ = s.Api;
         var ct = TestContext.Current.CancellationToken;
         await SeedMediumTenantAsync(s, ct);
 
-        // Warm the server with another User's batch, then measure Bruno's with a cold cache (spec §7, budget 800 ms).
-        await BatchAsync(s.Lawyer, ct, new { key = "time.my-hours-target" });
-        var clock = Stopwatch.StartNew();
+        // Warm the server with another User's batch; Bruno's then starts with a cold cache. The wall-clock budget (spec §7)
+        // is the nightly performance run's: here the structure is checked, which is what keeps it.
+        var gil = await LawyerWithProfessionalAsync(s, "gil.lawyer", "Gil Fictício", "71428793860", "GF", ct);
+        await BatchAsync(gil, ct, new { key = "time.my-hours-target", settings = new { period = "month" } }, new { key = "time.my-hours-by-matter" });
         var lines = await BatchAsync(s.Lawyer, ct,
             new { key = "time.my-hours-target", settings = new { period = "month" } }, new { key = "time.missing-time" }, new { key = "time.my-hours-by-matter" });
-        clock.Stop();
         Assert.All(lines.Values, l => Assert.Null(l["error"]));
-        Assert.True(clock.Elapsed < TimeSpan.FromMilliseconds(800), $"the batch took {clock.Elapsed.TotalMilliseconds:F0} ms");
+        Assert.Equal(2, QueryCounter.Of("tw_budget", "time.my-hours-target") + QueryCounter.Of("tw_budget", "time.missing-time") - 2); // 2 for Gil's, 2 shared for Bruno's
+        Assert.InRange(QueryCounter.Of("tw_budget", "time.my-hours-by-matter"), 2, 4); // at most 2 per run, two runs
+    }
+
+    [Fact]
+    public async Task Two_partners_and_a_billing_clerk_who_all_see_everyone_s_time_each_get_their_own_hours()
+    {
+        var s = await StartAsync("tw_mine");
+        await using var _ = s.Api;
+        var ct = TestContext.Current.CancellationToken;
+        var profiles = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        await AssignAsync(s, "bruno.lawyer", ProfileId(BuiltInProfiles.Partner), ct);
+        var paula = await LawyerWithProfessionalAsync(s, "paula.partner", "Paula Fictícia", "52998224725", "PF", ct);
+        await AssignAsync(s, "paula.partner", ProfileId(BuiltInProfiles.Partner), ct);
+        var fabio = await LawyerWithProfessionalAsync(s, "fabio.billing", "Fábio Fictício", "71428793860", "FF", ct);
+        await AssignAsync(s, "fabio.billing", ProfileId(BuiltInProfiles.BillingClerk), ct);
+        var ids = await ProfessionalIdsAsync(s, ct);
+        await RecordAsync(s, ct, (new(2026, 12, 1), 60));
+        await RecordAsync(s with { Bruno = ids["PF"] }, ct, (new(2026, 12, 1), 120));
+        await RecordAsync(s with { Bruno = ids["FF"] }, ct, (new(2026, 12, 1), 180));
+
+        foreach (var (client, minutes) in new[] { (s.Lawyer, 60m), (paula, 120m), (fabio, 180m) })
+        {
+            var lines = await BatchAsync(client, ct, new { key = "time.my-hours-by-matter" }, new { key = "time.my-hours-target", settings = new { period = "month" } });
+            Assert.Equal(minutes, (decimal)lines["time.my-hours-by-matter"]["data"]!["total"]!);
+            Assert.Equal((int)minutes, (int)lines["time.my-hours-target"]["data"]!["recordedMinutes"]!);
+        }
+    }
+
+    private static async Task AssignAsync(Setup s, string login, string profileId, CancellationToken ct) =>
+        await JsonAsync(await s.Admin.PutAsJsonAsync($"/api/access/users/{login}/profiles", new { profileIds = new[] { profileId } }, ct), ct);
+
+    private static async Task<Dictionary<string, string>> ProfessionalIdsAsync(Setup s, CancellationToken ct)
+    {
+        await using var scope = s.Api.Services.CreateTenantScope(TenantOf(s));
+        var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+        return await db.Professionals.ToDictionaryAsync(p => p.Initials, p => p.Id.ToString(), ct);
+    }
+
+    private static string TenantOf(Setup s) => s.Lawyer.DefaultRequestHeaders.GetValues("X-Test-Tenant").Single();
+
+    /// <summary>A User linked to a new Professional (8 h/day since 2026-01), signed in with the user role.</summary>
+    private static async Task<HttpClient> LawyerWithProfessionalAsync(Setup s, string login, string name, string cpf, string initials, CancellationToken ct)
+    {
+        await ProfessionalAsync(s, name, cpf, initials, login, ct);
+        return s.Api.CreateClient().As(login, TenantOf(s), "user");
     }
 
     /// <summary>30 Professionals with three entries a working day over three months: about 5,700 Time Entries.</summary>
