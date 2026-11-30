@@ -208,6 +208,9 @@ internal sealed class PersonDirectory(LegalDbContext db, ILocalities localities)
 /// <summary>Legal's <see cref="IMatterDirectory"/>: Matters for other modules, read-only (ADR-0031 §4).</summary>
 internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
 {
+    public async Task<IReadOnlyList<Guid>> AllIdsAsync(CancellationToken ct) =>
+        await db.Matters.AsNoTracking().Select(m => m.Id).ToListAsync(ct);
+
     public async Task<IReadOnlyDictionary<Guid, MatterSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         var result = new Dictionary<Guid, MatterSummary>();

@@ -10,7 +10,7 @@ public partial class PayorsToArrangements : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        // One arrangement per Matter with its Payors, then the cross-module keys and Permissions; see PayorsToArrangementsSql.
+        // One arrangement per Matter with its Payors, then the cross-module keys and Permissions, re-runnable; see PayorsToArrangementsSql.
         PayorsToArrangementsSql.Up(migrationBuilder, oracle: true);
     }
 

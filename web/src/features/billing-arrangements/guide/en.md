@@ -48,6 +48,7 @@ Your firm must never lose billing because a matter has no arrangement. So:
 
 - **When you record time** on a matter, kind and month that no arrangement covers, the entry is saved as usual, but the page warns that it won't be billed until an arrangement covers it, and a **billing issue** opens at once. The matter's **Billing** card lists those months.
 - **Every night**, the system checks every matter and opens a billing issue for each matter, kind of item and month with unbilled items that no arrangement covers. Once an arrangement covers them, or they're billed, the issue resolves by itself.
+- A matter always keeps at least one coverage row: it can be ended, not deleted. If a matter is left without an arrangement because its creation failed, the nightly check creates its own arrangement and opens a billing issue saying so.
 - **Ending or removing coverage** (saving coverage or deactivating the arrangement) is refused when it would leave unbilled items without an arrangement; the message names the matters and months. First move those items to another arrangement with **Change arrangement…** on the matter, which does both in one action.
 
 ## Deactivate an arrangement

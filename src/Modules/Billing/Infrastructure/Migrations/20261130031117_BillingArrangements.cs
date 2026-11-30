@@ -65,6 +65,23 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "billing_coverage_check_request",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    requested_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    requested_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    open_issues = table.Column<int>(type: "integer", nullable: true),
+                    failure = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_billing_coverage_check_request", x => x.id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "billing_issue",
                 columns: table => new
                 {
@@ -199,6 +216,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 column: "status");
 
             migrationBuilder.CreateIndex(
+                name: "ix_billing_arrangement_status_month",
+                table: "billing_arrangement",
+                column: "status_month");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_billing_arrangement_change_arrangement_id_changed_at",
                 table: "billing_arrangement_change",
                 columns: new[] { "arrangement_id", "changed_at" });
@@ -230,6 +252,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "ix_billing_coverage_check_request_finished_at",
+                table: "billing_coverage_check_request",
+                column: "finished_at");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_billing_issue_code_matter_id_item_kind_month",
                 table: "billing_issue",
                 columns: new[] { "code", "matter_id", "item_kind", "month" },
@@ -255,6 +282,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "billing_coverage");
+
+            migrationBuilder.DropTable(
+                name: "billing_coverage_check_request");
 
             migrationBuilder.DropTable(
                 name: "billing_issue");

@@ -107,6 +107,11 @@ export const problemMessages = defineMessages({
     "before-from-month": "O último mês não pode ser anterior ao primeiro.",
     "method-locked": "O método de cobrança não muda depois de salvo.",
     "not-found": "Registro não encontrado.",
+    "coverage-overlap":
+      "Outra regra já fatura este tipo de lançamento deste caso em algum desses meses. Use Trocar regra… no caso.",
+    "would-leave-items-uncovered":
+      "Esta alteração deixaria lançamentos ainda não faturados sem regra de faturamento. Passe-os antes para outra regra com Trocar regra… no caso.",
+    "last-coverage": "Um caso precisa manter ao menos uma linha de abrangência: encerre-a em vez de apagá-la.",
     conflict: "Este registro foi alterado por outra pessoa. Recarregue a página e tente de novo.",
     attention: "Alguns campos precisam de atenção.",
   },
@@ -213,6 +218,11 @@ export const problemMessages = defineMessages({
     "before-from-month": "The last month can't be before the first.",
     "method-locked": "The billing method can't change once saved.",
     "not-found": "Record not found.",
+    "coverage-overlap":
+      "Another arrangement already bills this kind of item of this matter in one of these months. Use Change arrangement… on the matter.",
+    "would-leave-items-uncovered":
+      "This change would leave unbilled items without a billing arrangement. First move them to another arrangement with Change arrangement… on the matter.",
+    "last-coverage": "A matter must keep at least one coverage row: end it instead of deleting it.",
     conflict: "Someone else changed this record. Reload the page and try again.",
     attention: "Some fields need your attention.",
   },
@@ -321,6 +331,11 @@ export const problemMessages = defineMessages({
     "before-from-month": "El último mes no puede ser anterior al primero.",
     "method-locked": "El método de cobro no cambia después de guardado.",
     "not-found": "Registro no encontrado.",
+    "coverage-overlap":
+      "Otro acuerdo ya factura este tipo de registro de este asunto en alguno de esos meses. Usa Cambiar acuerdo… en el asunto.",
+    "would-leave-items-uncovered":
+      "Este cambio dejaría registros aún no facturados sin acuerdo de facturación. Primero pásalos a otro acuerdo con Cambiar acuerdo… en el asunto.",
+    "last-coverage": "Un asunto debe mantener al menos una fila de cobertura: termínala en lugar de borrarla.",
     conflict: "Otra persona modificó este registro. Recarga la página e intenta de nuevo.",
     attention: "Algunos campos requieren tu atención.",
   },

@@ -8,7 +8,8 @@ namespace LegalDesk.Host.Worker;
 /// <summary>
 /// The nightly Coverage Check (ADR-0045 §2, owner decision 2026-11-30): for every Tenant, lists each Matter, kind and month with
 /// unbilled work that no Billing Arrangement covers, as Billing Issues. Runs once soon after start and then every night at
-/// 02:00 (Brasília); one Tenant failing never stops the others. On demand: <c>POST /api/billing-issues/coverage-check</c>.
+/// 02:00 (Brasília); one Tenant failing never stops the others. Checks asked for with <c>POST /api/billing-issues/coverage-check</c>
+/// are queued and run here within a minute.
 /// </summary>
 internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogger<CoverageCheckJob> logger, TimeProvider time) : BackgroundService
 {
@@ -16,12 +17,44 @@ internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogge
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await Task.Delay(TimeSpan.FromMinutes(1), time, stoppingToken);
-        while (!stoppingToken.IsCancellationRequested)
+        // Every minute: the checks Users asked for. Once a night (and soon after start): the full check of every Tenant.
+        var nextFull = time.GetUtcNow().AddMinutes(1);
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), time);
+        while (await timer.WaitForNextTickAsync(stoppingToken))
         {
-            await RunAllAsync(stoppingToken);
-            await Task.Delay(UntilNextRun(time.GetUtcNow()), time, stoppingToken);
+            if (time.GetUtcNow() >= nextFull)
+            {
+                await RunAllAsync(stoppingToken);
+                nextFull = time.GetUtcNow() + UntilNextRun(time.GetUtcNow());
+            }
+            else
+            {
+                await RunRequestedAsync(stoppingToken);
+            }
         }
+    }
+
+    /// <summary>The checks Users queued, in every Tenant.</summary>
+    public async Task RunRequestedAsync(CancellationToken ct)
+    {
+        foreach (var slug in await SlugsAsync(ct))
+        {
+            try
+            {
+                await using var scope = services.CreateTenantScope(slug);
+                await BillingModule.RunRequestedCoverageChecksAsync(scope.ServiceProvider, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogFailed(slug, e);
+            }
+        }
+    }
+
+    private async Task<List<string>> SlugsAsync(CancellationToken ct)
+    {
+        await using var scope = services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<TenancyDbContext>().Tenants.AsNoTracking().OrderBy(t => t.Slug).Select(t => t.Slug).ToListAsync(ct);
     }
 
     /// <summary>Time from <paramref name="now"/> to the next 02:00 in Brasília.</summary>
@@ -39,17 +72,12 @@ internal sealed partial class CoverageCheckJob(IServiceProvider services, ILogge
 
     public async Task RunAllAsync(CancellationToken ct)
     {
-        List<string> slugs;
-        await using (var scope = services.CreateAsyncScope())
-        {
-            slugs = await scope.ServiceProvider.GetRequiredService<TenancyDbContext>().Tenants.AsNoTracking().OrderBy(t => t.Slug).Select(t => t.Slug).ToListAsync(ct);
-        }
-
-        foreach (var slug in slugs)
+        foreach (var slug in await SlugsAsync(ct))
         {
             try
             {
                 await using var scope = services.CreateTenantScope(slug);
+                await BillingModule.RunRequestedCoverageChecksAsync(scope.ServiceProvider, ct);
                 var result = await BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
                 LogChecked(slug, result.OpenIssues, result.Matters);
             }

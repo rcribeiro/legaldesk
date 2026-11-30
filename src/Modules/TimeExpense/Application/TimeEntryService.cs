@@ -19,9 +19,9 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Permissions too (<c>time-entries.closed-matter</c>), and so is changing the billed-as Professional. The Matter's state is
 /// read through <see cref="IMatterDirectory"/> (ADR-0031 §4); this module never reads Legal's tables.
 /// </summary>
-internal sealed class TimeEntryService(
+internal sealed partial class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
-    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers)
+    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger)
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
     private readonly List<CutoffPass> _passes = [];
@@ -29,10 +29,16 @@ internal sealed class TimeEntryService(
     /// The entry's view, with the warnings of the module that bills it (ADR-0045 §2: "not covered by any Billing Arrangement").
     /// Saving never fails because of them.
     /// </summary>
-    private async Task<TimeEntryView> SavedViewAsync(TimeEntry entry, string user, CancellationToken ct)
+    private async Task<TimeEntryView> SavedViewAsync(TimeEntry entry, string user, CancellationToken ct, (Guid MatterId, DateOnly Day, bool Billable)? before = null)
     {
         var view = (await ViewsAsync([entry], ct))[0];
-        if (!entry.Billable || entry.BillingStatus != BillingStatus.Unbilled)
+        var billable = entry.Billable && entry.BillingStatus == BillingStatus.Unbilled;
+        if (before is { Billable: true } was && (!billable || was.MatterId != entry.MatterId || was.Day != entry.WorkedOn))
+        {
+            await WorkRemovedAsync(was.MatterId, was.Day, user, ct);
+        }
+
+        if (!billable)
         {
             return view;
         }
@@ -40,11 +46,37 @@ internal sealed class TimeEntryService(
         var warnings = new List<string>();
         foreach (var handler in workHandlers)
         {
-            warnings.AddRange(await handler.OnWorkRecordedAsync(entry.MatterId, WorkKinds.Fees, entry.WorkedOn, user, ct));
+            try
+            {
+                warnings.AddRange(await handler.OnWorkRecordedAsync(entry.MatterId, WorkKinds.Fees, entry.WorkedOn, user, ct));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // The entry is saved; a failure here must never turn that into an error (the nightly check finds it again).
+                LogHandlerFailed(logger, entry.Id, e);
+            }
         }
 
         return warnings.Count == 0 ? view : view with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
     }
+
+    private async Task WorkRemovedAsync(Guid matterId, DateOnly day, string user, CancellationToken ct)
+    {
+        foreach (var handler in workHandlers)
+        {
+            try
+            {
+                await handler.OnWorkRemovedAsync(matterId, WorkKinds.Fees, day, user, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogHandlerFailed(logger, matterId, e);
+            }
+        }
+    }
+
+    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "Billing's handler failed after time entry {Id} was saved; the entry stays saved")]
+    private static partial void LogHandlerFailed(Microsoft.Extensions.Logging.ILogger logger, Guid id, Exception exception);
 
     /// <summary>Days returned with their totals: a range longer than this returns the totals only.</summary>
     private const int MaxDays = 62;
@@ -228,6 +260,8 @@ internal sealed class TimeEntryService(
             return Outcome<TimeEntryView>.Conflict();
         }
 
+        var before = (entry.MatterId, entry.WorkedOn, entry.Billable && entry.BillingStatus == BillingStatus.Unbilled);
+
         // Only who it is billed as changes: a reviewer or the billing team may do that on entries they see, without the right
         // to record that Professional's time (ADR-0036 §8). The entry's other rules don't apply: nothing else changes.
         if (OnlyBilledAsChanges(entry, input))
@@ -272,7 +306,7 @@ internal sealed class TimeEntryService(
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
-        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct));
+        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct, before));
     }
 
     /// <summary>True when the request sends the entry's own values and a different billed-as Professional.</summary>
@@ -375,6 +409,11 @@ internal sealed class TimeEntryService(
         }
 
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
+        if (entry.Billable && entry.BillingStatus == BillingStatus.Unbilled)
+        {
+            await WorkRemovedAsync(entry.MatterId, entry.WorkedOn, actor.Login, ct);
+        }
+
         return Outcome<TimeEntryView>.Ok(view);
     }
 

@@ -31,4 +31,10 @@ public sealed record UnbilledMonth(Guid MatterId, string Kind, DateOnly Month, i
 public interface IWorkRecordedHandler
 {
     Task<IReadOnlyList<string>> OnWorkRecordedAsync(Guid matterId, string kind, DateOnly day, string user, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Billable work left a Matter, kind and day (deleted, moved to another Matter or day, or made non-billable): its "not
+    /// covered" issue there may be settled now.
+    /// </summary>
+    Task OnWorkRemovedAsync(Guid matterId, string kind, DateOnly day, string user, CancellationToken cancellationToken);
 }

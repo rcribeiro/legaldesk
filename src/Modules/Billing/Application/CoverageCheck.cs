@@ -1,47 +1,76 @@
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LegalDesk.Modules.Billing.Application;
 
 /// <summary>
 /// The Coverage Check (ADR-0045 §2, owner decision 2026-11-30: the firm must never lose billing because a Matter isn't
 /// covered): every Matter, kind and month with unbilled billable work that no Billing Arrangement covers gets an open
-/// <see cref="BillingIssue.NotCovered"/>; one whose work is now covered, or no longer unbilled, is resolved. Runs nightly in the
-/// Worker, on demand, and for one Matter whenever work is recorded on it.
+/// <see cref="BillingIssue.NotCovered"/>; one whose work is now covered, or no longer unbilled, is resolved. The full check (all
+/// Matters) also gives a Matter that never had coverage its own arrangement, with an issue saying so. Runs nightly in the Worker
+/// and on request (queued for the Worker), and for one Matter whenever work is recorded on it or leaves it.
 /// </summary>
-internal sealed class CoverageCheck(BillingDbContext db, IUnbilledWork work, BillingClock clock)
+internal sealed partial class CoverageCheck(
+    BillingDbContext db, IUnbilledWork work, IMatterDirectory matters, MatterBillingSetup setup, BillingClock clock, ILogger<CoverageCheck> logger)
 {
     public const string SystemUser = "coverage-check";
 
-    /// <summary>Checks these Matters (all when null); returns the open issues found.</summary>
+    /// <summary>Checks these Matters (all when null); returns the open issues found. Safe to run twice at once.</summary>
     public async Task<CoverageCheckResult> CheckAsync(IReadOnlyCollection<Guid>? matterIds, string user, CancellationToken ct)
     {
-        var unbilled = await work.UnbilledMonthsAsync(matterIds, ct);
-        var uncovered = await UncoveredAsync(unbilled, ct);
-        var now = clock.Now;
-
-        var open = new List<BillingIssue>();
-        IQueryable<BillingIssue> scope = db.Issues.Where(i => i.Code == BillingIssue.NotCovered);
-        var existing = new List<BillingIssue>();
         if (matterIds is null)
         {
-            existing.AddRange(await scope.ToListAsync(ct));
-        }
-        else
-        {
-            foreach (var chunk in matterIds.Distinct().Chunk(500))
-            {
-                existing.AddRange(await scope.Where(i => chunk.Contains(i.MatterId)).ToListAsync(ct));
-            }
+            await RepairMattersWithoutCoverageAsync(user, ct);
         }
 
-        var byKey = existing.ToDictionary(i => (i.MatterId, i.ItemKind, i.Month));
+        var unbilled = await work.UnbilledMonthsAsync(matterIds, ct);
+        var uncovered = await UncoveredAsync(unbilled, ct);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await RecordAsync(matterIds, uncovered, user, ct);
+            }
+            catch (DbUpdateException) when (attempt < 3)
+            {
+                // Another check (a save on the same Matter and month) inserted the same issue first: read again and update it.
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private async Task<CoverageCheckResult> RecordAsync(
+        IReadOnlyCollection<Guid>? matterIds, IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly Month, int Items)> uncovered, string user, CancellationToken ct)
+    {
+        var now = clock.Now;
+
+        // Only the issues that matter here: the open ones in scope, and those (of any state) for the months found uncovered.
+        var existing = new Dictionary<(Guid, ItemKind, DateOnly), BillingIssue>();
+        var open = db.Issues.Where(i => i.Code == BillingIssue.NotCovered && i.State == BillingIssueState.Open);
+        foreach (var chunk in (matterIds ?? []).Chunk(500))
+        {
+            Add(await open.Where(i => chunk.Contains(i.MatterId)).ToListAsync(ct));
+        }
+
+        if (matterIds is null)
+        {
+            Add(await open.ToListAsync(ct));
+        }
+
+        foreach (var chunk in uncovered.Select(u => u.MatterId).Distinct().Chunk(500))
+        {
+            Add(await db.Issues.Where(i => i.Code == BillingIssue.NotCovered && chunk.Contains(i.MatterId)).ToListAsync(ct));
+        }
+
+        var found = new List<BillingIssue>();
         foreach (var gap in uncovered)
         {
-            if (byKey.Remove((gap.MatterId, gap.Kind, gap.Month), out var issue))
+            if (existing.Remove((gap.MatterId, gap.Kind, gap.Month), out var issue))
             {
                 issue.StillOpen(gap.Items, now);
             }
@@ -51,17 +80,53 @@ internal sealed class CoverageCheck(BillingDbContext db, IUnbilledWork work, Bil
                 db.Issues.Add(issue);
             }
 
-            open.Add(issue);
+            found.Add(issue);
         }
 
         // Covered since, or billed: resolved (a dismissed one stays dismissed unless it comes back).
-        foreach (var gone in byKey.Values.Where(i => i.State == BillingIssueState.Open))
+        foreach (var gone in existing.Values.Where(i => i.State == BillingIssueState.Open))
         {
             gone.Resolve(user, now);
         }
 
         await db.SaveChangesAsync(ct);
-        return new CoverageCheckResult(open.Count, open.Select(i => i.MatterId).Distinct().Count());
+        db.ChangeTracker.Clear();
+        return new CoverageCheckResult(found.Count, found.Select(i => i.MatterId).Distinct().Count());
+
+        void Add(IEnumerable<BillingIssue> issues)
+        {
+            foreach (var i in issues)
+            {
+                existing.TryAdd((i.MatterId, i.ItemKind, i.Month), i);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A Matter that never had coverage (its creation saved the Matter but not its arrangement) gets its own arrangement, and an
+    /// issue <see cref="BillingIssue.ArrangementRepaired"/> tells the billing team. Removing a Matter's last coverage row is
+    /// refused, so "no coverage at all" can only mean that.
+    /// </summary>
+    private async Task RepairMattersWithoutCoverageAsync(string user, CancellationToken ct)
+    {
+        var all = await matters.AllIdsAsync(ct);
+        var covered = (await db.Coverage.AsNoTracking().Select(c => c.MatterId).Distinct().ToListAsync(ct)).ToHashSet();
+        foreach (var matterId in all.Where(id => !covered.Contains(id)))
+        {
+            if (await setup.EnsureOwnArrangementAsync(matterId, ct) is { } openedOn)
+            {
+                LogRepaired(logger, matterId);
+                db.Issues.Add(BillingIssue.Repaired(matterId, openedOn, user, clock.Now));
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException)
+                {
+                    db.ChangeTracker.Clear(); // already recorded by a check running at the same time
+                }
+            }
+        }
     }
 
     /// <summary>The months of unbilled work no coverage row includes.</summary>
@@ -97,15 +162,54 @@ internal sealed class CoverageCheck(BillingDbContext db, IUnbilledWork work, Bil
 
         return rows.GroupBy(r => (r.MatterId, r.ItemKind)).ToDictionary(g => g.Key, g => g.ToList());
     }
+
+    /// <summary>Runs the checks Users asked for (queued by <c>POST /api/billing-issues/coverage-check</c>), oldest first.</summary>
+    public async Task<int> RunRequestedAsync(CancellationToken ct)
+    {
+        var pending = await db.CoverageCheckRequests.Where(r => r.FinishedAt == null).OrderBy(r => r.RequestedAt).ToListAsync(ct);
+        if (pending.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var request in pending)
+        {
+            request.Start(clock.Now);
+        }
+
+        await db.SaveChangesAsync(ct);
+        var ids = pending.Select(p => p.Id).ToList();
+        try
+        {
+            var result = await CheckAsync(null, pending[0].RequestedBy, ct);
+            await db.CoverageCheckRequests.Where(r => ids.Contains(r.Id)).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.OpenIssues, result.OpenIssues).SetProperty(r => r.FinishedAt, clock.Now), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogRequestFailed(logger, e);
+            var failure = e.GetType().Name;
+            await db.CoverageCheckRequests.Where(r => ids.Contains(r.Id)).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Failure, failure).SetProperty(r => r.FinishedAt, clock.Now), ct);
+        }
+
+        return pending.Count;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Matter {MatterId} had no Billing Arrangement; its own one was created by the Coverage Check")]
+    private static partial void LogRepaired(ILogger logger, Guid matterId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A requested Coverage Check failed")]
+    private static partial void LogRequestFailed(ILogger logger, Exception exception);
 }
 
 public sealed record CoverageCheckResult(int OpenIssues, int Matters);
 
 /// <summary>
 /// Work was recorded (a Time Entry saved): if no arrangement covers its Matter, kind and month, the User is warned and the
-/// Matter's Coverage Check runs at once, opening the Billing Issue. Recording is never refused for it.
+/// Matter's Coverage Check runs at once, opening the Billing Issue. The warning never depends on the issue being saved.
 /// </summary>
-internal sealed class WorkRecordedHandler(BillingDbContext db, CoverageCheck check) : IWorkRecordedHandler
+internal sealed partial class WorkRecordedHandler(BillingDbContext db, CoverageCheck check, ILogger<WorkRecordedHandler> logger) : IWorkRecordedHandler
 {
     public const string NotCoveredWarning = "not-covered";
 
@@ -119,12 +223,38 @@ internal sealed class WorkRecordedHandler(BillingDbContext db, CoverageCheck che
         var month = Months.Start(day);
         var covered = await db.Coverage.AsNoTracking()
             .AnyAsync(c => c.MatterId == matterId && c.ItemKind == itemKind && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month), ct);
-        // Opens the issue, or closes one this save settled (e.g. the entry moved to a covered month).
-        if (!covered || await db.Issues.AnyAsync(i => i.MatterId == matterId && i.Code == BillingIssue.NotCovered && i.State == BillingIssueState.Open, ct))
+        if (!covered || await HasOpenIssuesAsync(matterId, ct))
         {
-            await check.CheckAsync([matterId], user, ct);
+            await CheckQuietlyAsync(matterId, user, ct);
         }
 
         return covered ? [] : [NotCoveredWarning];
     }
+
+    public async Task OnWorkRemovedAsync(Guid matterId, string kind, DateOnly day, string user, CancellationToken ct)
+    {
+        if (await HasOpenIssuesAsync(matterId, ct))
+        {
+            await CheckQuietlyAsync(matterId, user, ct);
+        }
+    }
+
+    private Task<bool> HasOpenIssuesAsync(Guid matterId, CancellationToken ct) =>
+        db.Issues.AnyAsync(i => i.MatterId == matterId && i.Code == BillingIssue.NotCovered && i.State == BillingIssueState.Open, ct);
+
+    /// <summary>The Matter's check; a failure is logged, never raised (the work is saved; the nightly check finds it again).</summary>
+    private async Task CheckQuietlyAsync(Guid matterId, string user, CancellationToken ct)
+    {
+        try
+        {
+            await check.CheckAsync([matterId], user, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogCheckFailed(logger, matterId, e);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The Coverage Check of Matter {MatterId} failed after work was saved")]
+    private static partial void LogCheckFailed(ILogger logger, Guid matterId, Exception exception);
 }

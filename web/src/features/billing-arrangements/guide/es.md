@@ -48,6 +48,7 @@ El estudio nunca debe perder facturación porque un asunto quedó sin acuerdo. P
 
 - **Al registrar horas** en un asunto, tipo y mes que ningún acuerdo cubre, el registro se guarda normalmente, pero la pantalla avisa que no se facturará hasta que un acuerdo lo cubra, y se abre al instante un **pendiente de facturación**. El recuadro **Facturación** del asunto lista esos meses.
 - **Cada noche**, el sistema revisa todos los asuntos y abre un pendiente por cada asunto, tipo de registro y mes con registros sin facturar que ningún acuerdo cubre. Cuando un acuerdo los cubre, o se facturan, el pendiente se resuelve solo.
+- Un asunto siempre mantiene al menos una fila de cobertura: se puede terminar, no borrar. Si un asunto queda sin acuerdo por una falla al crearlo, la revisión de la noche crea su acuerdo propio y abre un pendiente avisando.
 - **Terminar o quitar cobertura** (guardar la cobertura o desactivar el acuerdo) se rechaza si dejaría sin acuerdo registros todavía no facturados; el mensaje dice qué asuntos y meses. Primero pasa esos registros a otro acuerdo con **Cambiar acuerdo…** en el asunto, que hace ambas cosas en una sola acción.
 
 ## Desactivar un acuerdo

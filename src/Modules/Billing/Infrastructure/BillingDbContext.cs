@@ -19,6 +19,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ArrangementChange> ArrangementChanges => Set<ArrangementChange>();
     public DbSet<BillingCounter> Counters => Set<BillingCounter>();
     public DbSet<BillingIssue> Issues => Set<BillingIssue>();
+    public DbSet<CoverageCheckRequest> CoverageCheckRequests => Set<CoverageCheckRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -61,6 +62,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Property(a => a.InactiveReason).HasMaxLength(2000);
         arrangement.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
         arrangement.HasIndex(a => a.Status); // the list's status tabs count by it
+        arrangement.HasIndex(a => a.StatusMonth); // the list finds what the turn of the month left stale
         arrangement.HasIndex(a => a.ClientId);
         arrangement.Property(a => a.CreatedBy).HasMaxLength(200);
         arrangement.Property(a => a.UpdatedBy).HasMaxLength(200);
@@ -118,6 +120,13 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         issue.Property(i => i.ClosedBy).HasMaxLength(200);
         issue.HasIndex(i => new { i.Code, i.MatterId, i.ItemKind, i.Month }).IsUnique();
         issue.HasIndex(i => new { i.State, i.MatterId });
+
+        var request = modelBuilder.Entity<CoverageCheckRequest>();
+        request.ToTable(this.PortableTable("billing_coverage_check_request"));
+        request.Property(r => r.Id).ValueGeneratedNever();
+        request.Property(r => r.RequestedBy).HasMaxLength(200);
+        request.Property(r => r.Failure).HasMaxLength(2000);
+        request.HasIndex(r => r.FinishedAt);
 
         var counter = modelBuilder.Entity<BillingCounter>();
         counter.ToTable(this.PortableTable("billing_counter"));

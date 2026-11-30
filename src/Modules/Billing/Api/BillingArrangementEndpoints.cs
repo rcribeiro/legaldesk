@@ -82,9 +82,16 @@ internal static class BillingArrangementEndpoints
 
             return Results.Ok(await query.OrderByDescending(i => i.Month).ThenBy(i => i.MatterId).Take(500).ToListAsync(ct));
         });
-        issues.MapPost("/coverage-check", async (CoverageCheck check, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await check.CheckAsync(null, http.User.Identity?.Name ?? CoverageCheck.SystemUser, ct)))
-            .RequirePermission(Permissions.BillingArrangementsEdit);
+        // Queued for the Worker, which runs it within a minute: a full check reads every Matter and never runs in a request.
+        issues.MapPost("/coverage-check", async (BillingDbContext db, BillingClock clock, HttpContext http, CancellationToken ct) =>
+        {
+            var request = CoverageCheckRequest.Create(http.User.Identity?.Name ?? CoverageCheck.SystemUser, clock.Now);
+            db.CoverageCheckRequests.Add(request);
+            await db.SaveChangesAsync(ct);
+            return Results.Accepted($"/api/billing-issues/coverage-check/{request.Id}", request);
+        }).RequirePermission(Permissions.BillingArrangementsEdit);
+        issues.MapGet("/coverage-check/{id:guid}", async (Guid id, BillingDbContext db, CancellationToken ct) =>
+            await db.CoverageCheckRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } request ? Results.Ok(request) : Results.NotFound());
 
         matters.MapPost("/move", async (Guid matterId, MoveCoverage request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await service.MoveAsync(matterId, request, FeeTypeEndpoints.ActorOf(http), ct) switch

@@ -41,6 +41,10 @@ public static class BillingModule
     public static Task<CoverageCheckResult> RunCoverageCheckAsync(IServiceProvider tenantServices, CancellationToken ct) =>
         tenantServices.GetRequiredService<CoverageCheck>().CheckAsync(null, CoverageCheck.SystemUser, ct);
 
+    /// <summary>Runs the Coverage Checks Users asked for in the Tenant of this scope; how many requests it ran (the Worker's poll).</summary>
+    public static Task<int> RunRequestedCoverageChecksAsync(IServiceProvider tenantServices, CancellationToken ct) =>
+        tenantServices.GetRequiredService<CoverageCheck>().RunRequestedAsync(ct);
+
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         FeeTypeEndpoints.Map(endpoints);

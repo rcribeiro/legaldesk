@@ -211,6 +211,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_billing_arrangement_status");
 
+                    b.HasIndex("StatusMonth")
+                        .HasDatabaseName("ix_billing_arrangement_status_month");
+
                     b.HasIndex("ClientId", "NameKey")
                         .IsUnique()
                         .HasDatabaseName("ix_billing_arrangement_client_id_name_key");
@@ -354,6 +357,48 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_BILLING_ISSUE_STATE", "state IN ('Open', 'Resolved', 'Dismissed')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.CoverageCheckRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Failure")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("failure");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int?>("OpenIssues")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_issues");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_billing_coverage_check_request");
+
+                    b.HasIndex("FinishedAt")
+                        .HasDatabaseName("ix_billing_coverage_check_request_finished_at");
+
+                    b.ToTable("billing_coverage_check_request", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.FeeType", b =>

@@ -19,6 +19,14 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
 
     public async Task OnMatterCreatedAsync(NewMatter matter, string user, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.NextAsync(BillingArrangementService.LockKey(matter.MatterId), ct);
+        await CreateOwnAsync(matter, user, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task CreateOwnAsync(NewMatter matter, string user, CancellationToken ct)
+    {
         if (await db.Coverage.AnyAsync(c => c.MatterId == matter.MatterId, ct))
         {
             return; // already done (a repair or a retry got there first)
@@ -45,23 +53,26 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
     /// Repair (owner decision 2026-11-30: a Matter never stays without an arrangement): a Matter with no coverage at all, e.g.
     /// because its creation saved the Matter but failed before its arrangement, gets its own one now. True when it made one.
     /// </summary>
-    public async Task<bool> EnsureOwnArrangementAsync(Guid matterId, CancellationToken ct)
+    public async Task<DateOnly?> EnsureOwnArrangementAsync(Guid matterId, CancellationToken ct)
     {
-        if (await db.Coverage.AnyAsync(c => c.MatterId == matterId, ct)
-            || (await matters.GetAsync([matterId], ct)).GetValueOrDefault(matterId) is not { } matter)
+        if ((await matters.GetAsync([matterId], ct)).GetValueOrDefault(matterId) is not { } matter
+            || (await clients.GetAsync([matter.ClientId], ct)).GetValueOrDefault(matter.ClientId) is not { } client)
         {
-            return false;
+            return null;
         }
 
-        var client = (await clients.GetAsync([matter.ClientId], ct)).GetValueOrDefault(matter.ClientId);
-        if (client is null)
+        // Under the Matter's lock, so two checks at once never make two arrangements.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.NextAsync(BillingArrangementService.LockKey(matterId), ct);
+        if (await db.Coverage.AnyAsync(c => c.MatterId == matterId, ct))
         {
-            return false;
+            return null;
         }
 
         var main = (await persons.AddressesAsync([client.PersonId], ct)).GetValueOrDefault(client.PersonId)?.FirstOrDefault(a => a.Main)?.Id;
-        await OnMatterCreatedAsync(new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), "repair", ct);
-        return true;
+        await CreateOwnAsync(new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), "coverage-check", ct);
+        await transaction.CommitAsync(ct);
+        return matter.OpenedOn;
     }
 
     public async Task SyncMigratedMattersAsync(IReadOnlyList<MigratedMatter> migrated, CancellationToken ct)
@@ -81,7 +92,16 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
             var matterIds = missing.Select(m => m.MatterId).ToList();
             var covered = await db.Coverage.Where(c => matterIds.Contains(c.MatterId)).Select(c => new { c.MatterId, c.ArrangementId, c.ItemKind }).ToListAsync(ct);
             var ownIds = covered.Where(c => c.ItemKind == ItemKind.Fees).Select(c => c.ArrangementId).Distinct().ToList();
-            var own = await db.Arrangements.Where(a => (matterIds.Contains(a.Id) || ownIds.Contains(a.Id)) && a.LegacyId == null).ToDictionaryAsync(a => a.Id, ct);
+            // Only an arrangement that bills this Matter alone is its "own": one shared with other Matters is the Tenant's grouping.
+            var candidates = matterIds.Concat(ownIds).Distinct().ToList();
+            var shared = (await db.Coverage.Where(c => candidates.Contains(c.ArrangementId)).GroupBy(c => c.ArrangementId)
+                .Select(g => new { g.Key, Matters = g.Select(c => c.MatterId).Distinct().Count() }).ToListAsync(ct))
+                .Where(x => x.Matters > 1).Select(x => x.Key).ToHashSet();
+            var own = await db.Arrangements.Where(a => candidates.Contains(a.Id) && a.LegacyId == null).ToDictionaryAsync(a => a.Id, ct);
+            foreach (var id in shared)
+            {
+                own.Remove(id);
+            }
 
             var toCreate = new List<MigratedMatter>();
             foreach (var m in batch)

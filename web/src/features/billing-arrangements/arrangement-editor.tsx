@@ -112,16 +112,16 @@ export function ArrangementEditor() {
     p.code === "duplicate-name"
       ? m.duplicateName
       : p.code === "would-leave-items-uncovered"
-        ? p.message
+        ? `${pm[p.code]} (${p.message})`
         : p.code in pm
           ? pm[p.code as keyof typeof pm]
           : p.message;
   const fail = (status: number, problems: ApiProblem[], text: string) => {
     setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
-    const leaves = problems.find((p) => p.code === "would-leave-items-uncovered");
+    const leaves = problems.find((p) => p.code === "would-leave-items-uncovered" || p.code === "last-coverage");
     setBanner({
       kind: "error",
-      text: status === 409 ? pm.conflict : leaves ? leaves.message : problems.length ? pm.attention : text,
+      text: status === 409 ? pm.conflict : leaves ? message(leaves) : problems.length ? pm.attention : text,
     });
   };
 

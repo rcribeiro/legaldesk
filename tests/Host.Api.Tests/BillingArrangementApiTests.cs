@@ -239,6 +239,17 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
                 || duplicate.LegacyValue.Contains(Convert.ToHexString(ownPayor.ToByteArray()), StringComparison.OrdinalIgnoreCase), duplicate.LegacyValue);
         }
 
+        // A Pre-load run now leaves the migrated split as it is: those Payors weren't one Payor at 100%, so they count as the Tenant's.
+        await using (var scope = factory.Services.CreateTenantScope("ba_migrate"))
+        {
+            var setup = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Contracts.IMatterBillingSetup>();
+            await setup.SyncMigratedMattersAsync([new LegalDesk.Modules.Legal.Contracts.MigratedMatter(matterId, "1", "Antes da regra", new DateOnly(2025, 3, 17),
+                Guid.Parse((string)client["id"]!), "ldesk.cad_caso", "m-77", Guid.Parse((string)client["person"]!["id"]!), null)], ct);
+        }
+
+        var afterPreload = await api.OwnArrangementAsync(matterId.ToString(), ct);
+        Assert.Equal(2, afterPreload["payors"]!.AsArray().Count);
+
         // Saving refuses the duplicate until the Tenant fixes it; one Payor at 100% saves.
         Assert.Equal("payors[1].personId:payor-duplicate", Path(await ProblemAsync(await api.PutPayorsAsync(arrangement,
             [new { personId = (string)client["person"]!["id"]!, share = 60m }, new { personId = (string)client["person"]!["id"]!, share = 40m }], ct), ct)));
@@ -282,14 +293,31 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var type = (string)(await api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
         object Entry(string day) => new { professionalId = professional, matterId, activityTypeId = type, workedOn = day, minutes = 60, narrative = "Pesquisa fictícia", billable = true };
 
-        // Covered: no warning. Not covered (2026-10): saved, with a warning, and a Billing Issue opened at once.
+        // Covered: no warning. Not covered (2026-10), twice at once: both saved with a warning, and one Billing Issue opened.
         var covered = await api.PostAsJsonAsync("/api/time-entries", Entry("2026-11-10"), ct).OkAsync(ct, HttpStatusCode.Created);
         Assert.True(covered["warnings"] is null || covered["warnings"]!.AsArray().Count == 0);
-        var uncovered = await api.PostAsJsonAsync("/api/time-entries", Entry("2026-10-15"), ct).OkAsync(ct, HttpStatusCode.Created);
-        Assert.Equal(["not-covered"], uncovered["warnings"]!.AsArray().Select(w => (string)w!).ToArray());
+        var both = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
+            factory.CreateClient().As("ana.admin", "ba_safety", "tenant-admin", "user").PostAsJsonAsync("/api/time-entries", Entry("2026-10-15"), ct).OkAsync(ct, HttpStatusCode.Created)));
+        Assert.All(both, saved => Assert.Equal(["not-covered"], saved["warnings"]!.AsArray().Select(w => (string)w!).ToArray()));
+        var uncovered = both[0];
         var issues = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!;
         var issue = Assert.Single(issues)!;
-        Assert.Equal(("not-covered", "Fees", "2026-10-01", 1), ((string)issue["code"]!, (string)issue["itemKind"]!, (string)issue["month"]!, (int)issue["items"]!));
+        Assert.Equal(("not-covered", "Fees", "2026-10-01"), ((string)issue["code"]!, (string)issue["itemKind"]!, (string)issue["month"]!));
+
+        // The second entry leaves October (moved to a covered day): the issue counts one item, then none when the other moves too.
+        var moved = await api.PutAsJsonAsync($"/api/time-entries/{both[1]["id"]}", new
+        {
+            version = (int)both[1]["version"]!,
+            professionalId = professional,
+            matterId,
+            activityTypeId = type,
+            workedOn = "2026-11-12",
+            minutes = 60,
+            narrative = "Pesquisa fictícia",
+            billable = true,
+        }, ct).OkAsync(ct);
+        Assert.True(moved["warnings"] is null || moved["warnings"]!.AsArray().Count == 0);
+        Assert.Equal(1, (int)(await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}&state=Open", ct))![0]!["items"]!);
         var card = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matterId}/billing-coverage", ct))!;
         Assert.Single(card["uncovered"]!.AsArray());
 
@@ -311,9 +339,16 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         await api.PostAsJsonAsync($"/api/matters/{matterId}/billing-coverage/move", new { itemKind = "Fees", arrangementId = (string)other["id"]!, fromMonth = "2026-10-01", reason = "Mensal" }, ct).OkAsync(ct);
         Assert.Empty((await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!);
 
-        // The nightly check (on demand here) finds nothing left uncovered.
-        var check = await api.PostAsJsonAsync("/api/billing-issues/coverage-check", new { }, ct).OkAsync(ct);
-        Assert.Equal(0, (int)check["openIssues"]!);
+        // A check asked for on screen is queued for the Worker, which finds nothing left uncovered.
+        var request = await api.PostAsJsonAsync("/api/billing-issues/coverage-check", new { }, ct).OkAsync(ct, HttpStatusCode.Accepted);
+        await using (var scope = factory.Services.CreateTenantScope("ba_safety"))
+        {
+            Assert.Equal(1, await LegalDesk.Modules.Billing.BillingModule.RunRequestedCoverageChecksAsync(scope.ServiceProvider, ct));
+        }
+
+        var done = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues/coverage-check/{request["id"]}", ct))!;
+        Assert.Equal(0, (int)done["openIssues"]!);
+        Assert.NotNull((string?)done["finishedAt"]);
     }
 
     [Fact]
@@ -325,15 +360,32 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var matter = await MatterAsync(api, client, "Consultoria", ct);
         var matterId = Guid.Parse((string)matter["id"]!);
 
-        // As if the Matter's creation had failed after saving the Matter: the Billing card makes its arrangement again.
+        // A Matter's last coverage row can't be removed (it can be ended).
+        var own = await api.OwnArrangementAsync(matterId.ToString(), ct);
+        var emptied = await api.PutAsJsonAsync($"/api/billing-arrangements/{own["id"]}/coverage", new { version = (int)own["version"]!, coverage = Array.Empty<object>() }, ct);
+        Assert.Equal("coverage:last-coverage", Path(await ProblemAsync(emptied, ct)));
+
+        // As if the Matter's creation had failed after saving the Matter: reading its Billing card changes nothing, and the
+        // Coverage Check makes its own arrangement again, with an issue saying so.
         await using (var scope = factory.Services.CreateTenantScope("ba_repair"))
         {
             var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
             await db.Coverage.Where(c => c.MatterId == matterId).ExecuteDeleteAsync(ct);
         }
 
+        Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matterId}/billing-coverage", ct))!["rows"]!.AsArray());
+        await using (var scope = factory.Services.CreateTenantScope("ba_repair"))
+        {
+            await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+            {
+                await using var parallel = factory.Services.CreateTenantScope("ba_repair");
+                await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(parallel.ServiceProvider, ct);
+            }));
+        }
+
         var repaired = await api.OwnArrangementAsync(matterId.ToString(), ct);
         Assert.Equal(4, repaired["coverage"]!.AsArray().Count);
+        Assert.Single((await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}", ct))!, i => (string)i!["code"]! == "arrangement-repaired");
 
         // Two Users move the Matter's expenses to two arrangements at once: one wins, and coverage never overlaps.
         var targets = new List<string>();
@@ -403,6 +455,45 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         // The built-in Faturista edits arrangements too (owner decision 2026-11-30).
         var clerk = profiles.Single(p => (string?)p!["builtInKey"] == "billing-clerk")!;
         Assert.Contains("billing-arrangements.edit", clerk["permissions"]!.AsArray().Select(p => (string)p!));
+    }
+
+    [Fact]
+    public async Task The_data_migration_runs_again_after_failing_at_any_step()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_rerun");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var matter = await MatterAsync(api, client, "Consultoria", ct, openedOn: "2025-03-17");
+        var matterId = matter["id"]!.ToString();
+        var payorId = (string)(await api.OwnArrangementAsync(matterId, ct))["payors"]![0]!["id"]!;
+        await using var scope = factory.Services.CreateTenantScope("ba_rerun");
+        var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+        var oracle = db.IsOracle();
+        var statements = LegalDesk.Modules.Billing.Infrastructure.Migrations.PayorsToArrangementsSql.UpStatements(oracle);
+
+        // A run that stopped after k statements (committed, as Oracle commits DDL), then the migration run again from the start.
+        foreach (var k in new[] { 1, 4, 6, 8, statements.Count - 1, statements.Count })
+        {
+            await db.GetService<IMigrator>().MigrateAsync("BillingArrangements", ct);
+            foreach (var statement in statements.Take(k))
+            {
+                await db.Database.ExecuteSqlRawAsync(statement, ct); // the migration's own frozen SQL
+            }
+
+            await db.GetService<IMigrator>().MigrateAsync(null, ct);
+            db.ChangeTracker.Clear();
+            var arrangement = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).SingleAsync(a => a.Id == Guid.Parse(matterId), ct);
+            Assert.Equal((4, payorId), (arrangement.Coverage.Count, Assert.Single(arrangement.Payors).Id.ToString()));
+        }
+
+        // The Oracle schema statements are guarded too: run again over the finished schema, they change nothing.
+        if (oracle)
+        {
+            foreach (var statement in LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle.OracleBillingArrangementsDdl.Statements)
+            {
+                await db.Database.ExecuteSqlRawAsync(LegalDesk.Modules.Billing.Infrastructure.Migrations.PayorsToArrangementsSql.Guarded(statement, -955, -2260, -2261, -2264, -2275, -1408), ct);
+            }
+        }
     }
 
     private static async Task<string> OwnProfessionalAsync(HttpClient api, CancellationToken ct)

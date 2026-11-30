@@ -21,6 +21,9 @@ public sealed class BillingIssue
 {
     public const string NotCovered = "not-covered";
 
+    /// <summary>A Matter had no Billing Arrangement at all (its creation failed part-way); the Coverage Check made its own one.</summary>
+    public const string ArrangementRepaired = "arrangement-repaired";
+
     private BillingIssue()
     {
         Code = OpenedBy = "";
@@ -56,6 +59,19 @@ public sealed class BillingIssue
         CheckedAt = now,
     };
 
+    public static BillingIssue Repaired(Guid matterId, DateOnly openedOn, string user, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        Code = ArrangementRepaired,
+        MatterId = matterId,
+        ItemKind = ItemKind.Fees,
+        Month = Months.Start(openedOn),
+        State = BillingIssueState.Open,
+        OpenedBy = user,
+        OpenedAt = now,
+        CheckedAt = now,
+    };
+
     /// <summary>Still uncovered: counted again, and reopened if it had been closed.</summary>
     internal void StillOpen(int items, DateTimeOffset now)
     {
@@ -75,5 +91,41 @@ public sealed class BillingIssue
         ClosedAt = now;
         ClosedBy = user;
         CheckedAt = now;
+    }
+}
+
+/// <summary>
+/// A Coverage Check someone asked for (<c>POST /api/billing-issues/coverage-check</c>): the Worker runs it, not the request
+/// (ADR-0045 §2), and stores what it found.
+/// </summary>
+public sealed class CoverageCheckRequest
+{
+    private CoverageCheckRequest()
+    {
+        RequestedBy = "";
+    }
+
+    public Guid Id { get; private set; }
+    public string RequestedBy { get; private set; }
+    public DateTimeOffset RequestedAt { get; private set; }
+    public DateTimeOffset? StartedAt { get; private set; }
+    public DateTimeOffset? FinishedAt { get; private set; }
+    public int? OpenIssues { get; private set; }
+    public string? Failure { get; private set; }
+
+    public static CoverageCheckRequest Create(string user, DateTimeOffset now) => new() { Id = Guid.CreateVersion7(now), RequestedBy = user, RequestedAt = now };
+
+    internal void Start(DateTimeOffset now) => StartedAt = now;
+
+    internal void Finish(int openIssues, DateTimeOffset now)
+    {
+        OpenIssues = openIssues;
+        FinishedAt = now;
+    }
+
+    internal void Fail(string failure, DateTimeOffset now)
+    {
+        Failure = failure.Length > 2000 ? failure[..2000] : failure;
+        FinishedAt = now;
     }
 }
