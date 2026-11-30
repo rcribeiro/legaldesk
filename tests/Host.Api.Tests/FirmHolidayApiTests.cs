@@ -47,7 +47,7 @@ public sealed class FirmHolidayApiTests(DatabaseFixture database)
         Assert.Equal(["2026-12-24", "2027-01-01"], days["holidays"]!.AsArray().Select(h => (string)h!["date"]!));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await lawyer.GetAsync("/api/business-days?from=2026-01-01&to=2028-01-01", ct)).StatusCode);
 
-        // The contract already takes an Office; until Offices exist every Office has the Tenant's calendar (ADR-0042).
+        // An unknown Office gets the Tenant calendar (ADR-0054 §3).
         await using (var tenantScope = factory.Services.CreateTenantScope("cal_holidays"))
         {
             var businessDays = tenantScope.ServiceProvider.GetRequiredService<IBusinessDays>();
@@ -63,6 +63,55 @@ public sealed class FirmHolidayApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/firm-holidays/{id}?version={(int)moved["version"]!}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/firm-holidays/{id}", ct)).StatusCode);
         Assert.Equal((string)newYear["id"]!, (string)(await lawyer.GetFromJsonAsync<JsonArray>("/api/firm-holidays", ct))!.Single()!["id"]!);
+    }
+
+    [Fact]
+    public async Task Each_Office_has_the_holidays_of_its_scopes_and_the_Tenant_calendar_the_whole_firm_and_national_ones()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("cal_scopes", "Synthetic Firm cal_scopes", ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", "cal_scopes", "tenant-admin", "user");
+        var sp = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/reference-lists/offices",
+            new { code = "SP", name = "Paulista", countryCode = "BR", municipalityCode = "3550308" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var rj = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/reference-lists/offices",
+            new { code = "RJ", name = "Carioca", countryCode = "BR", municipalityCode = "3304557" }, ct), ct, HttpStatusCode.Created))["id"]!;
+
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-12-25", everyYear = true, name = "Natal", scope = "National" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-07-09", everyYear = true, name = "Revolução Constitucionalista", scope = "State", uf = "SP" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-01-20", everyYear = true, name = "São Sebastião", scope = "Municipality", municipalityCode = "3304557" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-12-24", name = "Véspera de Natal", hoursOff = 4, countsForDeadlines = true, code = "VESP" }, ct), ct, HttpStatusCode.Created);
+        // The same day in another scope is fine; the same day and scope is a duplicate; each scope needs its key.
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-12-25", everyYear = true, name = "Natal (RJ)", scope = "Office", officeId = rj }, ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2030-07-09", everyYear = true, name = "X", scope = "State", uf = "SP" }, ct), "duplicate-holiday", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-03-01", name = "X", scope = "State" }, ct), "required", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-03-01", name = "X", scope = "Office", officeId = Guid.NewGuid() }, ct), "not-found", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-03-01", name = "X", hoursOff = 24 }, ct), "invalid-hours", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-03-02", name = "X", code = "VESP" }, ct), "duplicate-code", ct);
+
+        await using var tenant = factory.Services.CreateTenantScope("cal_scopes");
+        var calendars = await tenant.ServiceProvider.GetRequiredService<IBusinessDays>().GetAllAsync(ct);
+        var july9 = new DateOnly(2027, 7, 9);
+        var jan20 = new DateOnly(2027, 1, 20);
+        Assert.False(calendars.For(Guid.Parse(sp)).IsBusinessDay(july9));
+        Assert.True(calendars.For(Guid.Parse(rj)).IsBusinessDay(july9));
+        Assert.False(calendars.For(Guid.Parse(rj)).IsBusinessDay(jan20));
+        Assert.True(calendars.For(Guid.Parse(sp)).IsBusinessDay(jan20));
+        Assert.True(calendars.Tenant.IsBusinessDay(july9));
+        Assert.Equal(4m, calendars.Tenant.PartialHoursOff(new DateOnly(2027, 12, 24)));
+        Assert.Equal("Paulista", calendars.Names[Guid.Parse(sp)]);
+
+        // An Office's calendar lists its own holidays and every one it inherits; a scope lists only its own.
+        var spList = (await admin.GetFromJsonAsync<JsonArray>($"/api/firm-holidays?year=2027&officeId={sp}", ct))!;
+        Assert.Equal(["Revolução Constitucionalista", "Véspera de Natal", "Natal"], spList.Select(h => (string)h!["name"]!));
+        var offices = (await admin.GetFromJsonAsync<JsonArray>("/api/firm-holidays?scope=Office", ct))!;
+        Assert.Equal([("Natal (RJ)", rj)], offices.Select(h => ((string)h!["name"]!, (string)h["officeId"]!)));
+        var days = await JsonAsync(await admin.GetAsync($"/api/business-days?from=2027-07-08&to=2027-07-09&officeId={sp}", ct), ct);
+        Assert.Equal(["2027-07-08"], days["businessDays"]!.AsArray().Select(d => (string)d!));
     }
 
     /// <summary>Refuses any change that touches a day on or before 2026-11-30, as the Cut-off does for days it closed.</summary>

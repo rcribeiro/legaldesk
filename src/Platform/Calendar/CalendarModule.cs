@@ -13,7 +13,8 @@ namespace LegalDesk.Platform.Calendar;
 
 /// <summary>
 /// Registers the Calendar module: Firm Holidays and the business days other modules count with (<see cref="IBusinessDays"/>,
-/// ADR-0042). The Court Holiday Calendar (national, state and municipal holidays, court suspensions) will join it.
+/// ADR-0042, ADR-0054). Registered after Legal: holidays of one Office reference Legal's office table (ADR-0031). The Court
+/// Holiday Calendar (court recess and suspensions) will join it.
 /// </summary>
 public static class CalendarModule
 {
@@ -27,6 +28,7 @@ public static class CalendarModule
         services.AddMemoryCache();
         services.AddScoped<FirmHolidayService>();
         services.AddScoped<IBusinessDays>(sp => sp.GetRequiredService<FirmHolidayService>());
+        services.AddScoped<IOfficeCalendarGuard>(sp => sp.GetRequiredService<FirmHolidayService>());
         services.AddScoped<IPreloadStep, FirmHolidaysPreload>();
         return services;
     }

@@ -1,10 +1,12 @@
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Localities.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.Legal.Application;
 
@@ -47,7 +49,8 @@ internal static class ReferenceListFields<T>
 /// Reads and changes the Reference Lists. Changes need <c>configuration.manage</c> (the endpoints check it). Entries are never
 /// deleted: deactivate instead.
 /// </summary>
-internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock, ILocalities localities, IDataIssues dataIssues)
+internal sealed class ReferenceListService(
+    LegalDbContext db, LegalClock clock, ILocalities localities, IDataIssues dataIssues, IServiceProvider services)
 {
     public async Task<ReferenceEntryPage> ListAsync<T>(ReferenceEntryQuery q, ListCriteria<T> criteria, CancellationToken ct)
         where T : ReferenceListEntry
@@ -207,10 +210,18 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock, 
             return Outcome<ReferenceEntryView>.Invalid(problems);
         }
 
-        entry.Update(data, actor.Login, clock.Now);
-        if (entry is Office office && place is { } p && !office.IsAt(p.CountryCode!, p.MunicipalityCode))
+        var moved = entry is Office office && place is { } p && !office.IsAt(p.CountryCode!, p.MunicipalityCode);
+        if (moved && services.GetService<IOfficeCalendarGuard>() is { } guard
+            && await guard.CheckMoveAsync(entry.Id, place!.CountryCode!, place.MunicipalityCode, ct) is { } refusal)
         {
-            office.SetLocation(p.CountryCode!, p.MunicipalityCode, actor.Login, clock.Now);
+            // Its calendar there would move or reopen a closed Cut-off period (ADR-0054 §6).
+            return Outcome<ReferenceEntryView>.Invalid([new FieldProblem("municipalityCode", refusal.Code, refusal.Message, refusal.Params)]);
+        }
+
+        entry.Update(data, actor.Login, clock.Now);
+        if (moved)
+        {
+            ((Office)(ReferenceListEntry)entry).SetLocation(place!.CountryCode!, place.MunicipalityCode, actor.Login, clock.Now);
         }
 
         try
@@ -229,6 +240,11 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock, 
         if (entry is Office saved && place is not null)
         {
             await LegalDataIssues.ResolveAfterOfficeSaveAsync(dataIssues, saved, actor.Login, ct);
+        }
+
+        if (moved)
+        {
+            services.GetService<IBusinessDays>()?.Forget(); // its calendar changes at once on this instance
         }
 
         return Outcome<ReferenceEntryView>.Ok((await ViewsAsync([entry], ct))[0]);

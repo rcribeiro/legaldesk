@@ -1,7 +1,7 @@
 namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>A problem with what the User sent, located by field path (<c>person.taxId</c>, <c>custom.courtRegion</c>).</summary>
-public sealed record FieldProblem(string Path, string Code, string Message);
+public sealed record FieldProblem(string Path, string Code, string Message, IReadOnlyDictionary<string, string>? Params = null);
 
 /// <summary>The result of a command: a value, problems (422), not found (404) or a stale version (409).</summary>
 public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, bool NotFound = false, bool Stale = false)

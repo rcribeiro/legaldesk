@@ -22,8 +22,9 @@ internal static class CalendarEndpoints
         var read = endpoints.MapGroup("/api/firm-holidays").RequireAuthorization().WithTags("Calendar");
         var admin = endpoints.MapGroup("/api/firm-holidays").RequirePermission(Permissions.ConfigurationManage).WithTags("Calendar");
 
-        read.MapGet("/", async (int? year, FirmHolidayService service, CancellationToken ct) =>
-            Results.Ok((await service.ListAsync(year, ct)).Select(FirmHolidayResponse.From)));
+        // scope: one Holiday Scope; officeId: that Office's calendar (its own holidays and every one it inherits, ADR-0054 §3).
+        read.MapGet("/", async (int? year, HolidayScope? scope, Guid? officeId, FirmHolidayService service, CancellationToken ct) =>
+            Results.Ok((await service.ListAsync(year, scope, officeId, ct)).Select(FirmHolidayResponse.From)));
 
         read.MapGet("/{id:guid}", async (Guid id, FirmHolidayService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } h ? Results.Ok(FirmHolidayResponse.From(h)) : Results.NotFound());
@@ -41,7 +42,7 @@ internal static class CalendarEndpoints
         });
 
         // The business days of a range and the holidays in it, for screens that count them (the Hours Target, the Timesheet).
-        endpoints.MapGet("/api/business-days", async (DateOnly from, DateOnly to, IBusinessDays businessDays, CancellationToken ct) =>
+        endpoints.MapGet("/api/business-days", async (DateOnly from, DateOnly to, Guid? officeId, IBusinessDays businessDays, CancellationToken ct) =>
         {
             if (to < from || to.DayNumber - from.DayNumber > MaxDays)
             {
@@ -52,13 +53,13 @@ internal static class CalendarEndpoints
                 });
             }
 
-            var calendar = await businessDays.GetAsync(ct);
+            var calendar = await businessDays.GetAsync(officeId, ct);
             var holidays = new List<BusinessDayHoliday>();
             for (var day = from; day <= to; day = day.AddDays(1))
             {
                 if (calendar.HolidayOn(day) is { } name)
                 {
-                    holidays.Add(new(day, name));
+                    holidays.Add(new(day, name, calendar.PartialHoursOff(day)));
                 }
             }
 
@@ -77,17 +78,25 @@ internal static class CalendarEndpoints
     };
 }
 
-internal sealed record FirmHolidayRequest(int? Version, DateOnly? Date, bool? EveryYear, string? Name)
+/// <summary>A holiday as sent: its scope (default the whole firm) and the scope's key; hours off empty for the whole day.</summary>
+internal sealed record FirmHolidayRequest(
+    int? Version, DateOnly? Date, bool? EveryYear, string? Name, HolidayScope? Scope = null, string? CountryCode = null, string? Uf = null,
+    string? MunicipalityCode = null, Guid? OfficeId = null, decimal? HoursOff = null, bool? CountsForDeadlines = null, string? Code = null)
 {
-    public FirmHolidayInput ToInput() => new(Date, EveryYear, Name);
+    public FirmHolidayInput ToInput() => new(Date, EveryYear, Name, Scope, CountryCode, Uf, MunicipalityCode, OfficeId, HoursOff, CountsForDeadlines, Code);
 }
 
-internal sealed record FirmHolidayResponse(Guid Id, int Version, DateOnly Date, bool EveryYear, string Name, string? LegacyId)
+internal sealed record FirmHolidayResponse(
+    Guid Id, int Version, DateOnly Date, bool EveryYear, string Name, string? LegacyId, HolidayScope Scope, string? CountryCode, string? Uf,
+    string? MunicipalityCode, Guid? OfficeId, decimal? HoursOff, bool CountsForDeadlines, string? Code, HolidaySource Source)
 {
-    public static FirmHolidayResponse From(FirmHoliday h) => new(h.Id, h.Version, h.Date, h.EveryYear, h.Name, h.LegacyId);
+    public static FirmHolidayResponse From(FirmHoliday h) => new(
+        h.Id, h.Version, h.Date, h.EveryYear, h.Name, h.LegacyId, h.Scope, h.CountryCode, h.Uf, h.MunicipalityCode, h.OfficeId, h.HoursOff,
+        h.CountsForDeadlines, h.Code, h.Source);
 }
 
-internal sealed record BusinessDayHoliday(DateOnly Date, string Name);
+/// <summary>A holiday in the range; <paramref name="HoursOff"/> when it is a partial day.</summary>
+internal sealed record BusinessDayHoliday(DateOnly Date, string Name, decimal? HoursOff);
 
 /// <summary>The business days of the range in order, the holidays that fall in it, and the calendar's time zone.</summary>
 internal sealed record BusinessDaysResponse(IReadOnlyList<DateOnly> BusinessDays, IReadOnlyList<BusinessDayHoliday> Holidays, string TimeZone);

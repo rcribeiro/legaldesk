@@ -21,6 +21,6 @@ The list shows one year at a time, with each holiday's day of the week; use the 
 
 Every user can see the holidays. Adding, changing and deleting them takes a role allowed to change settings (out of the box, **Administrador**).
 
-When migrating from LegalDesk 12, holidays come from its holiday list: those without a year repeat every year; an office's holidays apply to the whole firm; and when two offices had a holiday on the same day, one is kept.
+When migrating from LegalDesk 12, holidays come from its holiday list: those without a year repeat every year; an office's holidays stay that office's, and those without an office apply to the whole firm; the number of hours becomes a partial day's hours off, and "counts for legal deadlines" and the code are kept.
 
-For now, holidays apply to the whole firm. When LegalDesk has offices, each office will have its own.
+For now, the timesheet cut-off and the hours target count whole-firm and national holidays; an office's holidays are kept with that office.
