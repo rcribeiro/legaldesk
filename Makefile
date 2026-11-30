@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-.PHONY: help up down logs build test lint format seed migrate e2e reset legacy
+.PHONY: help up down logs build test lint format seed migrate e2e reset legacy legacy-structure
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -85,6 +85,9 @@ preload-check: $(ENV_FILE) ## Readiness Scan of the legacy copy in .env.legacy (
 
 preload: $(ENV_FILE) ## Pre-load the legacy copy in .env.legacy into the local Tenant (re-runnable)
 	@bash scripts/preload.sh load
+
+legacy-structure: ## Print the code/DDL (never rows) of legacy objects: make legacy-structure OBJECTS="SSJR.CAD_PK_HISTORICO,FAT_CORRECAOINDICE"
+	@bash scripts/preload.sh structure "$(OBJECTS)"
 
 reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 	$(COMPOSE) down -v --remove-orphans
