@@ -3,12 +3,18 @@ import { expect, type Page, test } from "@playwright/test";
 import { randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /**
+ * A past day, so the approved entry this spec leaves (approved entries can't be deleted) never changes the current week other
+ * specs total. The demo Tenant has no Cut-off, so the day stays open.
+ */
+const DAY = "2025-06-02";
+
+/**
  * Calls the API with the page's own token (the demo Tenant's data is set up this way, so the spec runs again on the same stack).
  * Returns the JSON of each response, or throws with the status.
  */
 async function setUp(page: Page, stamp: number, cpf: string, cnpj: string) {
   return page.evaluate(
-    async ({ stamp, cpf, cnpj }) => {
+    async ({ stamp, cpf, cnpj, DAY }) => {
       const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
       const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
       const call = async (method: string, path: string, body?: unknown) => {
@@ -32,11 +38,16 @@ async function setUp(page: Page, stamp: number, cpf: string, cnpj: string) {
           name: `Ana Admin RV ${stamp}`,
           taxId: cpf,
         });
-        await call("POST", "/api/professionals", {
-          personId: person!.id,
-          initials: `R${stamp}`.slice(0, 10),
-          login: "ana.admin",
-          period: { categoryId: category!.id, partner: false, dailyHours: 8 },
+        // Another spec may create it at the same moment (one Professional per login): then use theirs.
+        await fetch("/api/professionals", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            personId: person!.id,
+            initials: `R${stamp}`.slice(0, 10),
+            login: "ana.admin",
+            period: { categoryId: category!.id, partner: false, dailyHours: 8 },
+          }),
         });
         me = await fetch("/api/professionals/me", { headers: { Authorization: `Bearer ${token}` } });
       }
@@ -55,17 +66,16 @@ async function setUp(page: Page, stamp: number, cpf: string, cnpj: string) {
         title: `Caso RV ${stamp}`,
         openedOn: "2024-01-02",
       });
-      const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
       await call("POST", "/api/time-entries", {
         professionalId: professional.id,
         matterId: matter!.id,
         activityTypeId: activity!.id,
-        workedOn: today,
+        workedOn: DAY,
         minutes: 30,
         narrative: `Revisão E2E ${stamp}`,
       });
     },
-    { stamp, cpf, cnpj },
+    { stamp, cpf, cnpj, DAY },
   );
 }
 
@@ -88,6 +98,7 @@ test("an Administrator rejects with a reason, undoes and approves time on Revis�
   // Tempo › Revisão de horas: the entry is pending.
   await page.getByRole("link", { name: "Revisão de horas" }).click();
   await expect(page.getByRole("heading", { name: "Revisão de horas", level: 1 })).toBeVisible();
+  await page.goto("/time-entries/review?from=2025-06-01&to=2025-06-30");
   const row = page.getByRole("row").filter({ hasText: `Revisão E2E ${stamp}` });
   await expect(row).toBeVisible();
 
@@ -116,7 +127,7 @@ test("an Administrator rejects with a reason, undoes and approves time on Revis�
   await expect(page.getByText("1 lançamento(s) aprovado(s).")).toBeVisible();
 
   // The Timesheet shows it approved, and editing says why it can't.
-  await page.goto("/time-entries");
+  await page.goto(`/time-entries?from=${DAY}`);
   const entry = page.getByRole("row").filter({ hasText: `Revisão E2E ${stamp}` });
   await expect(entry.getByText("Aprovado")).toBeVisible();
   await entry.getByRole("button", { name: "Ações" }).click();
