@@ -113,7 +113,7 @@ internal sealed class TimeEntriesDataset(
             // "My …" Widgets) needs no team: it reads none, which keeps those Widgets at their query budget.
             entries = OwnOnly(query)
                 ? entries.Where(e => mine.Contains(e.ProfessionalId))
-                : await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
+                : await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct, logger) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)

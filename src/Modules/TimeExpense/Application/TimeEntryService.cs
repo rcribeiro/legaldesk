@@ -176,7 +176,7 @@ internal sealed partial class TimeEntryService(
             // Without view-all: the User's own time and their team's (Work Groups with the time-entries purpose, ADR-0043).
             // "Minha equipe" (team) narrows anyone's view to the same set.
             // Each entry is checked against its own day: a Leader sees a member's days while both were in the group.
-            if (await TimeEntryScope.VisibleAsync(db, directory, actor.Login, ct) is not { } visible)
+            if (await TimeEntryScope.VisibleAsync(source, directory, actor.Login, ct, logger) is not { } visible)
             {
                 return null;
             }

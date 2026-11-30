@@ -235,6 +235,50 @@ public sealed class WorkGroupTimeEntryTests(DatabaseFixture database)
         Assert.DoesNotContain("worked_on", Where(db.TimeEntries.Where(nobody!).ToQueryString()), StringComparison.OrdinalIgnoreCase); // own time only
     }
 
+    [Fact]
+    public async Task Past_the_range_cap_the_filter_stays_exact_and_a_day_between_memberships_stays_hidden()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        const string tenant = "wg_cap";
+        var team = await WorkGroupTeam.CreateAsync(factory, tenant, ct);
+        var carla = factory.CreateClient().As("carla.lider", tenant, "user");
+        var group = await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Muitos períodos",
+            purposes = new[] { "TimeEntries" },
+            leadersOverMembers = new[] { "Record", "Change" },
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" } },
+        }, ct), ct, HttpStatusCode.Created);
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            // Carla leads Bruno on every other day, more ranges than the cap; she led throughout.
+            var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
+            var tracked = await db.WorkGroups.SingleAsync(g => g.Id == Guid.Parse((string)group["id"]!), ct);
+            tracked.Memberships.Single().SetJoinedOn(new DateOnly(2024, 1, 2));
+            var first = new DateOnly(2024, 2, 1);
+            for (var k = 0; k <= LegalDesk.Modules.TimeExpense.Application.TimeEntryScope.MaxRanges; k++)
+            {
+                tracked.AddEndedMembership(Guid.Parse(team.Bruno), LegalDesk.Modules.TimeExpense.Contracts.WorkGroupRole.Member, first.AddDays(2 * k), first.AddDays((2 * k) + 1), DateTimeOffset.UtcNow);
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        object Entry(string day) => new { professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = day, minutes = 30, narrative = "Pesquisa fictícia" };
+        await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync("/api/time-entries", Entry("2024-02-01"), ct), ct, HttpStatusCode.Created); // a covered day
+        await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync("/api/time-entries", Entry("2024-02-02"), ct), ct, HttpStatusCode.Created); // a gap
+
+        var list = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries?from=2024-01-01&to=2024-03-31", ct), ct);
+        Assert.Equal(["2024-02-01"], list["items"]!.AsArray().Select(e => (string)e!["workedOn"]!));
+
+        await using var check = factory.Services.CreateTenantScope(tenant);
+        var context = check.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
+        var directory = check.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Application.WorkGroupDirectory>();
+        var visible = await LegalDesk.Modules.TimeExpense.Application.TimeEntryScope.VisibleAsync(context, directory, "carla.lider", ct);
+        Assert.Contains("work_group", context.TimeEntries.Where(visible!).ToQueryString(), StringComparison.OrdinalIgnoreCase); // the exact subquery
+    }
+
     /// <summary>A clock the test moves.</summary>
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
