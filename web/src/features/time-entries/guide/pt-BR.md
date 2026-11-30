@@ -81,6 +81,8 @@ Os tipos de corte, que podem estar ligados juntos (um dia fica fechado quando qu
 
 A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os feriados do escritório) depois do último dia do período, até o horário informado; sem horário, até o fim do dia. Com tolerância 0, o período fecha no fim do seu último dia (o aviso mostra, por exemplo, _30/11, fim do dia_). Por isso, um feriado na tolerância adia o fechamento: se 1º de janeiro é feriado numa sexta-feira, a segunda quinzena de dezembro com 1 dia útil de tolerância fecha só na segunda-feira, 04/01.
 
+**Cada unidade tem seus dias úteis.** Os dias de um profissional são contados no calendário da **unidade do escritório** em que ele estava naquele mês (a unidade do seu período no cadastro de profissionais): os feriados de todo o escritório, os nacionais, os do estado e do município da unidade e os da própria unidade. Assim, o mesmo período pode fechar num dia em São Paulo e em outro no Rio de Janeiro, e um feriado estadual de São Paulo só adia o corte de quem é de lá. Quem não tem unidade no mês usa os feriados de todo o escritório e os nacionais. O aviso do Timesheet diz qual calendário vale para você. A tolerância de lançamentos recusados, os desbloqueios e as janelas de reclassificação seguem a mesma regra.
+
 Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte. Para lançar ou reclassificar num período fechado sem essa exceção, peça um **desbloqueio** ou uma **janela de reclassificação** (abaixo).
 
 ## Desbloqueios e reclassificações

@@ -580,6 +580,10 @@ function CutoffBanner({ status }: { status: CutoffStatus }) {
     );
   }
   if (status.exempt) parts.push(m.cutoffExempt);
+  if (status.closedThrough || status.next)
+    parts.push(
+      status.officeName ? format(m.cutoffOfficeCalendar, { office: status.officeName }) : m.cutoffFirmCalendar,
+    );
   return (
     <p role="note" data-tour="cutoff-banner" className="flex items-start gap-2 rounded-lg border bg-muted p-3 text-sm">
       <Icon name="lock_clock" className="mt-0.5 shrink-0" />

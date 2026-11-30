@@ -18,7 +18,7 @@ La sigla y el nombre no se repiten en la misma lista (mayúsculas y acentos no c
 
 ## Ubicación de la oficina
 
-Cada **oficina** tiene una **ubicación**: el país y, en Brasil, el **municipio** (de la lista del IBGE; el estado viene del municipio).
+Cada **oficina** tiene una **ubicación**: el país y, en Brasil, el **municipio** (de la lista del IBGE; el estado viene del municipio). La ubicación decide qué feriados valen para la oficina: los nacionales del país, los del estado, los del municipio, los de todo el estudio y los de la propia oficina; sin municipio, solo los nacionales y los de todo el estudio. Cambiar la ubicación se rechaza cuando cambiaría días de un período que el cierre de horas ya cerró.
 
 Para indicarla, edita la oficina y elige el país, el estado y el municipio en **Ubicación**. La columna **Municipio** muestra dónde está cada oficina; el **Filtro avanzado** filtra por país y por el código IBGE del municipio. Activar o desactivar la oficina no cambia su ubicación.
 

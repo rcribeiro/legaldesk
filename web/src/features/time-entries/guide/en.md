@@ -81,6 +81,8 @@ The kinds of close, which can be on together (a day is closed once any of them h
 
 The **grace period** counts **business days** (Monday to Friday, except the firm's holidays) after the period's last day, until the time set; without a time, until the end of that day. With a grace period of 0, the period closes at the end of its last day (the notice shows, for example, _11/30, end of day_). So a holiday within the grace period delays the close: if January 1 is a holiday on a Friday, December's second half with 1 business day of grace closes only on Monday, 1/4.
 
+**Each office has its own business days.** A timekeeper's days are counted on the calendar of the **office** they belonged to that month (the office of their period in the professionals' records): whole-firm holidays, national ones, those of the office's state and municipality, and the office's own. So the same period may close on one day in São Paulo and another in Rio de Janeiro, and a São Paulo state holiday delays only the cut-off of the people there. Someone with no office that month gets the whole-firm and national holidays. The Timesheet notice says which calendar applies to you. The time to fix rejected entries, unlocks and reclassification windows follow the same rule.
+
 Roles with the exception **May record time in a closed period** (Administrador and Faturista, out of the box) aren't bound by it; the notice tells them so. Correcting only an entry's billed-as timekeeper doesn't depend on the cut-off either. To record or reclassify in a closed period without that exception, ask for an **unlock** or a **reclassification window** (below).
 
 ## Unlocks and reclassification

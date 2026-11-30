@@ -132,7 +132,8 @@ internal sealed class CutoffExceptionService(
             return new(default, [new("professionalId", "not-your-team", "You can unlock only the days of the members of your Work Groups whose time you may change.")], Forbidden: true);
         }
 
-        await CheckRangeAsync(input.From, input.To, CutoffUnlock.MaxDays, calendar, now, problems, ct);
+        // The Professional's days are closed on the calendar of their Office in the last day's month (ADR-0054 §5).
+        await CheckRangeAsync(input.From, input.To, CutoffUnlock.MaxDays, await CalendarsOfAsync(input.ProfessionalId, input.To, ct), now, problems, ct);
         var until = ParseUntil(input.Until, calendar);
         if (input.Until is null)
         {
@@ -248,7 +249,8 @@ internal sealed class CutoffExceptionService(
             problems.Add(new("professionalId", "professional-not-found", "This Professional doesn't exist."));
         }
 
-        await CheckRangeAsync(input.From, input.To, MaxWindowDays, calendar, now, problems, ct);
+        // One Professional's calendar, or, for a window over everyone, days closed on any Office's calendar (ADR-0054 §5).
+        await CheckRangeAsync(input.From, input.To, MaxWindowDays, await CalendarsOfAsync(input.ProfessionalId, input.To, ct), now, problems, ct);
         var until = ParseUntil(input.Until, calendar);
         if (input.Until is null)
         {
@@ -338,7 +340,8 @@ internal sealed class CutoffExceptionService(
     /// <summary>
     /// The days must be closed now (an unlock or window for open days does nothing) and span at most <paramref name="maxDays"/>.
     /// </summary>
-    private async Task CheckRangeAsync(DateOnly? from, DateOnly? to, int maxDays, BusinessCalendar calendar, DateTimeOffset now, List<FieldProblem> problems, CancellationToken ct)
+    private async Task CheckRangeAsync(
+        DateOnly? from, DateOnly? to, int maxDays, IReadOnlyList<BusinessCalendar> calendars, DateTimeOffset now, List<FieldProblem> problems, CancellationToken ct)
     {
         CheckRange(from, to, problems);
         if (from is not { } f || to is not { } t || t < f)
@@ -352,13 +355,29 @@ internal sealed class CutoffExceptionService(
             return;
         }
 
-        var closedThrough = CutoffRules.ClosedThrough(await CutoffPolicy.ReadAsync(settings, ct), now, calendar);
+        var rules = await CutoffPolicy.ReadAsync(settings, ct);
+        var closedThrough = calendars.Select(c => CutoffRules.ClosedThrough(rules, now, c)).Max();
         if (closedThrough is null || t > closedThrough)
         {
             problems.Add(closedThrough is { } c
                 ? new("to", "range-not-closed", $"Only closed days can be chosen: up to {c:yyyy-MM-dd}.", new Dictionary<string, string> { ["date"] = c.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) })
                 : new("to", "nothing-closed", "No day is closed: the timesheet cut-off is off or hasn't closed anything yet."));
         }
+    }
+
+    /// <summary>
+    /// The calendar <paramref name="professionalId"/>'s <paramref name="day"/> is counted on (the Office of that month's
+    /// Professional Period); without a Professional, every calendar of the Tenant.
+    /// </summary>
+    private async Task<IReadOnlyList<BusinessCalendar>> CalendarsOfAsync(Guid? professionalId, DateOnly? day, CancellationToken ct)
+    {
+        var calendars = await businessDays.GetAllAsync(ct);
+        if (professionalId is { } id && day is { } d && await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } professional)
+        {
+            return [calendars.For(professional.PeriodFor(d).OfficeId)];
+        }
+
+        return [calendars.Tenant, .. calendars.Offices.Select(id => calendars.For(id))];
     }
 
     private async Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct)

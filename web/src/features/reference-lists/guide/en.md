@@ -18,7 +18,7 @@ Codes and names don't repeat within a list (case and accents don't count). Two d
 
 ## Office location
 
-Each **office** has a **location**: its country and, in Brazil, its **municipality** (from IBGE's list; the state comes from the municipality).
+Each **office** has a **location**: its country and, in Brazil, its **municipality** (from IBGE's list; the state comes from the municipality). The location decides which holidays apply to the office: its country's national holidays, its state's, its municipality's, the whole firm's and the office's own; without a municipality, only national and whole-firm ones. Changing the location is refused when it would change days of a period the timesheet cut-off has already closed.
 
 To set it, edit the office and choose the country, state and municipality under **Location**. The **Municipality** column shows where each office is; **Advanced filter** filters by country and by the municipality's IBGE code. Activating or deactivating an office doesn't change its location.
 

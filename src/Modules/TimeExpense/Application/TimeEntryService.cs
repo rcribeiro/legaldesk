@@ -394,7 +394,7 @@ internal sealed partial class TimeEntryService(
             : null;
         var billable = Billable(input, entry, actor, copied: false, await OwnProfessionalIdAsync(actor, ct) == entry.ProfessionalId, problems);
         _passes.Clear();
-        if (billable != entry.Billable && await CutoffAsync(actor, ct) is { } cutoff
+        if (billable != entry.Billable && await CutoffAsync(actor, [entry.ProfessionalId], ct) is { } cutoff
             && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, pass) && closed is not null)
         {
             if (pass is null)
@@ -406,7 +406,7 @@ internal sealed partial class TimeEntryService(
 
             if (pass is null)
             {
-                problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: true));
+                problems.Add(ClosedProblem(closed, cutoff.Calendars.Tenant, stored: true));
             }
             else
             {
@@ -472,7 +472,7 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid("id", EntryApproved, EntryApprovedMessage);
         }
 
-        if (await CutoffAsync(actor, ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, found) && closed is not null)
+        if (await CutoffAsync(actor, [entry.ProfessionalId], ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, found) && closed is not null)
         {
             var pass = found;
             if (pass is null && cutoff.InGrace(entry))
@@ -488,7 +488,7 @@ internal sealed partial class TimeEntryService(
 
             if (pass is null)
             {
-                return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendar, stored: true)]);
+                return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendars.Tenant, stored: true)]);
             }
 
             _passes.Add(pass);
@@ -596,7 +596,7 @@ internal sealed partial class TimeEntryService(
         // a Professional's days; a Reclassification Window lets a closed entry change Matter, Activity Type, Narrative, note and
         // billable flag only (ADR-0042 §4).
         _passes.Clear();
-        if (await CutoffAsync(actor, ct) is { } cutoff)
+        if (await CutoffAsync(actor, [existing?.ProfessionalId, input.ProfessionalId], ct) is { } cutoff)
         {
             var storedClosed = false;
             if (existing is not null && cutoff.Check(existing.ProfessionalId, existing.WorkedOn) is var (stored, storedPass) && stored is not null)
@@ -625,7 +625,7 @@ internal sealed partial class TimeEntryService(
                 pass ??= window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason);
                 if (pass is null)
                 {
-                    problems.Add(graceRefusal ?? ClosedProblem(stored, cutoff.Calendar, stored: true));
+                    problems.Add(graceRefusal ?? ClosedProblem(stored, cutoff.Calendars.Tenant, stored: true));
                 }
                 else
                 {
@@ -639,7 +639,7 @@ internal sealed partial class TimeEntryService(
             {
                 if (newPass is null)
                 {
-                    problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: false));
+                    problems.Add(ClosedProblem(closed, cutoff.Calendars.Tenant, stored: false));
                 }
                 else if (!_passes.Contains(newPass))
                 {
@@ -830,11 +830,11 @@ internal sealed partial class TimeEntryService(
     }
 
     /// <summary>
-    /// The Cut-off in force, with the Tenant's calendar, now, the Unlocks and Windows in force, and whether the actor's Active
-    /// Profile grants <c>time-entries.closed-period</c>; null when no period kind is on. Until offices exist, every Professional
-    /// has the Tenant's calendar.
+    /// The Cut-off in force, with every calendar, the Professional Periods of <paramref name="professionalIds"/> (whose Office
+    /// gives each day its calendar, ADR-0054 §4), now, the Unlocks and Windows in force, and whether the actor's Active Profile
+    /// grants <c>time-entries.closed-period</c>; null when no period kind is on.
     /// </summary>
-    private async Task<CutoffCheck?> CutoffAsync(Actor actor, CancellationToken ct)
+    private async Task<CutoffCheck?> CutoffAsync(Actor actor, IEnumerable<Guid?> professionalIds, CancellationToken ct)
     {
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
         if (rules.Count == 0)
@@ -845,7 +845,9 @@ internal sealed partial class TimeEntryService(
         var now = clock.Now;
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now).ToListAsync(ct);
         var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
-        return new CutoffCheck(rules, await businessDays.GetAsync(ct), now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod),
+        var ids = professionalIds.OfType<Guid>().Distinct().ToList();
+        var professionals = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        return new CutoffCheck(rules, await businessDays.GetAllAsync(ct), professionals, now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod),
             await GraceWindow.DaysAsync(settings, ct));
     }
 
@@ -883,13 +885,22 @@ internal sealed partial class TimeEntryService(
             });
     }
 
-    /// <summary>The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt.</summary>
+    /// <summary>
+    /// The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt,
+    /// on the calendar of the actor's own Professional's Office this month (ADR-0054 §4), or the Tenant calendar when they have
+    /// none; the Office is named.
+    /// </summary>
     public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, CancellationToken ct)
     {
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
-        var calendar = await businessDays.GetAsync(ct);
+        var calendars = await businessDays.GetAllAsync(ct);
         var now = clock.Now;
-        var own = SeesAll(actor) ? null : await OwnProfessionalIdAsync(actor, ct);
+        var me = await OwnProfessionalIdAsync(actor, ct);
+        var professional = me is { } meId ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == meId, ct) : null;
+        var officeId = professional?.PeriodFor(calendars.Tenant.DayOf(now)).OfficeId;
+        var calendar = calendars.For(officeId);
+        var officeName = officeId is { } oid ? calendars.Names.GetValueOrDefault(oid) : null;
+        var own = SeesAll(actor) ? null : me;
         var team = SeesAll(actor) ? null : await directory.AuthorityAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct);
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now)
             .Select(u => new CutoffUnlockRef(u.ProfessionalId, u.From, u.To, u.Until)).ToListAsync(ct);
@@ -904,7 +915,7 @@ internal sealed partial class TimeEntryService(
         var login = actor.Login.Trim().ToLowerInvariant();
         return new CutoffStatus(rules.Count > 0, actor.Can(Permissions.TimeEntriesClosedPeriod), CutoffRules.ClosedThrough(rules, now, calendar),
             CutoffRules.LastClosedPeriod(rules, now, calendar), CutoffRules.NextClose(rules, now, calendar), rules.Select(r => r.Kind).ToList(),
-            unlocks, windows.Any(w => w.AppliesTo(login)));
+            unlocks, windows.Any(w => w.AppliesTo(login)), officeName is null ? null : officeId, officeName);
     }
 
     /// <summary>Whether the actor is the reviewer who rejected the entry (ADR-0042 §5 amendment: the Grace Window isn't theirs).</summary>
@@ -982,11 +993,15 @@ internal sealed partial class TimeEntryService(
             : await db.TimeEntryRejectionReasons.AsNoTracking().WhereIn(r => r.TimeEntryId, withReasons)
                 .Join(db.RejectionReasons, l => l.RejectionReasonId, r => r.Id, (l, r) => new { l.TimeEntryId, r.Id, r.Name }).ToListAsync(ct);
         var reasonsOf = reasons.ToLookup(r => r.TimeEntryId, r => new RejectionReasonRef(r.Id, r.Name));
-        var calendar = entries.Any(e => e.ApprovalStatus == ApprovalStatus.Rejected) ? await businessDays.GetAsync(ct) : null;
-        var graceDays = calendar is null ? 0 : await GraceWindow.DaysAsync(settings, ct);
+        var rejected = entries.Where(e => e.ApprovalStatus == ApprovalStatus.Rejected).Select(e => e.ProfessionalId).Distinct().ToList();
+        var calendars = rejected.Count > 0 ? await businessDays.GetAllAsync(ct) : null;
+        var workers = rejected.Count > 0 ? await db.Professionals.AsNoTracking().Where(p => rejected.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct) : new Dictionary<Guid, Professional>();
+        var graceDays = calendars is null ? 0 : await GraceWindow.DaysAsync(settings, ct);
+        // The Grace Window counts the worker's business days: the Office of the entry's month (ADR-0054 §5).
+        BusinessCalendar GraceCalendar(TimeEntry e) => calendars!.For(workers.TryGetValue(e.ProfessionalId, out var w) ? w.PeriodFor(e.WorkedOn).OfficeId : null);
         ApprovalView Approval(TimeEntry e) => new(e.ApprovalStatus, e.ApprovedBy, e.ApprovedAt, e.RejectedBy, e.RejectedAt,
             reasonsOf[e.Id].OrderBy(r => r.Name, StringComparer.CurrentCulture).ToList(), e.RejectionNote, e.ResubmittedAt, e.ApprovalResponse,
-            e.ApprovalStatus == ApprovalStatus.Rejected && e.RejectedAt is { } at ? GraceWindow.Ends(at, graceDays, calendar!) : null);
+            e.ApprovalStatus == ApprovalStatus.Rejected && e.RejectedAt is { } at ? GraceWindow.Ends(at, graceDays, GraceCalendar(e)) : null);
 
         var professionalIds = entries.SelectMany(e => new[] { e.ProfessionalId, e.BilledAsProfessionalId }).Distinct().ToList();
         var professionals = await db.Professionals.AsNoTracking().Where(p => professionalIds.Contains(p.Id))
@@ -1067,17 +1082,26 @@ public sealed record TimeEntryDay(DateOnly Date, long Minutes);
 public sealed record TimeEntryPage(
     IReadOnlyList<TimeEntryView> Items, int Total, int Page, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
 
-/// <summary>The Cut-off rules with the calendar and the instant a save is checked at.</summary>
+/// <summary>
+/// The Cut-off rules with every calendar, the Professionals whose days are checked and the instant a save is checked at. A
+/// Professional's day is counted on the calendar of the Office of that month's Professional Period; with none (or an unknown
+/// Professional), on the Tenant calendar (ADR-0054 §4).
+/// </summary>
 internal sealed record CutoffCheck(
-    IReadOnlyList<CutoffRule> Rules, BusinessCalendar Calendar, DateTimeOffset Now, IReadOnlyList<CutoffUnlock> Unlocks,
-    IReadOnlyList<ReclassificationWindow> Windows, bool Exempt, int GraceDays)
+    IReadOnlyList<CutoffRule> Rules, BusinessCalendars Calendars, IReadOnlyDictionary<Guid, Professional> Professionals, DateTimeOffset Now,
+    IReadOnlyList<CutoffUnlock> Unlocks, IReadOnlyList<ReclassificationWindow> Windows, bool Exempt, int GraceDays)
 {
+    /// <summary>The calendar <paramref name="professionalId"/>'s <paramref name="day"/> is counted on.</summary>
+    public BusinessCalendar CalendarOf(Guid professionalId, DateOnly day) =>
+        Calendars.For(Professionals.TryGetValue(professionalId, out var p) ? p.PeriodFor(day).OfficeId : null);
+
     /// <summary>The way through a closed day a Rejected entry's Grace Window gives (ADR-0042 §4), audited like the others.</summary>
     public static readonly CutoffPass GracePass = new(CutoffBypass.GraceWindow, null, null, null);
 
     /// <summary>Whether a Rejected entry's Grace Window still lasts (ADR-0042 §4).</summary>
     public bool InGrace(TimeEntry entry) =>
-        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at && Now < GraceWindow.Ends(at, GraceDays, Calendar);
+        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at
+        && Now < GraceWindow.Ends(at, GraceDays, CalendarOf(entry.ProfessionalId, entry.WorkedOn));
 
     /// <summary>
     /// The period that closed <paramref name="day"/> (null while open) and, when closed, the way through it: a Cut-off Unlock
@@ -1085,7 +1109,7 @@ internal sealed record CutoffCheck(
     /// </summary>
     public (CutoffPeriod? Closed, CutoffPass? Pass) Check(Guid professionalId, DateOnly day)
     {
-        if (CutoffRules.ClosedPeriodOf(Rules, day, Now, Calendar) is not { } closed)
+        if (CutoffRules.ClosedPeriodOf(Rules, day, Now, CalendarOf(professionalId, day)) is not { } closed)
         {
             return (null, null);
         }
@@ -1110,6 +1134,7 @@ public sealed record CutoffUnlockRef(Guid ProfessionalId, DateOnly From, DateOnl
 /// closed it, and the next period to close (ADR-0042; docs/specs/timesheet-policies.md, "Checks").
 /// </summary>
 /// <remarks><see cref="Unlocks"/> are the Cut-off Unlocks in force; <see cref="Reclassification"/> says a Reclassification Window lets the User reclassify some closed entries.</remarks>
+/// <remarks><see cref="OfficeId"/> and <see cref="OfficeName"/>: the Office whose calendar the dates are on; null for the Tenant calendar (whole-firm and national holidays).</remarks>
 public sealed record CutoffStatus(
     bool Enabled, bool Exempt, DateOnly? ClosedThrough, CutoffPeriod? LastClosed, CutoffPeriod? Next, IReadOnlyList<CutoffKind> Kinds,
-    IReadOnlyList<CutoffUnlockRef> Unlocks, bool Reclassification);
+    IReadOnlyList<CutoffUnlockRef> Unlocks, bool Reclassification, Guid? OfficeId = null, string? OfficeName = null);

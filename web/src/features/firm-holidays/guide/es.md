@@ -23,4 +23,4 @@ Todos los usuarios consultan los feriados. Registrarlos, cambiarlos y eliminarlo
 
 En la migración desde LegalDesk 12, los feriados vienen de su lista de feriados: los que no tienen año se repiten cada año; los de una oficina siguen siendo solo de esa oficina, y los sin oficina valen para todo el estudio; la cantidad de horas pasa a ser las horas sin actividad de un feriado de medio día, y se mantienen "cuenta para plazos" y el código.
 
-Por ahora, el cierre de horas y la meta de horas cuentan los feriados de todo el estudio y los nacionales; los feriados de una oficina se guardan con ella.
+El cierre de horas y la meta de horas de cada profesional cuentan los feriados de la oficina en la que estaba ese mes: los de todo el estudio, los nacionales, los del estado y del municipio de la oficina (mira su ubicación en Listas de referencia) y los de la propia oficina.
