@@ -101,7 +101,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         var reasons = await db.RejectionReasons.AsNoTracking().ToDictionaryAsync(r => r.LegacyId!, ct);
         Assert.Equal((("Descrição insuficiente", true), ("Caso errado", false)), ((reasons["mr-1"].Name, reasons["mr-1"].Active), (reasons["mr-2"].Name, reasons["mr-2"].Active)));
         var links = await db.TimeEntryRejectionReasons.AsNoTracking().ToListAsync(ct);
-        Assert.Equal([reasons["mr-1"].Id, reasons["mr-2"].Id], links.Where(l => l.TimeEntryId == ts1.Id).Select(l => l.RejectionReasonId).Order());
+        Assert.Equal(new HashSet<Guid> { reasons["mr-1"].Id, reasons["mr-2"].Id }, links.Where(l => l.TimeEntryId == ts1.Id).Select(l => l.RejectionReasonId).ToHashSet());
         Assert.Equal([reasons["mr-1"].Id], links.Where(l => l.TimeEntryId == entries["ts-4"].Id).Select(l => l.RejectionReasonId));
         Assert.Equal(3, links.Count); // a rerun writes them again, never twice
     }
