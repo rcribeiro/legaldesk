@@ -11,7 +11,9 @@ async function createClient(page: Page, name: string) {
 }
 
 // Matter Acceptance Example 8 (docs/specs/clients-and-matters.md), and its own Billing Arrangement (ADR-0045). Synthetic data only.
-test("a billing user opens a matter, which gets its own billing arrangement, and blocks its time entries", async ({ page }) => {
+test("a billing user opens a matter, which gets its own billing arrangement, and blocks its time entries", async ({
+  page,
+}) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
   const client = `Cliente E2E ${stamp}`;
