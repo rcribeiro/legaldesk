@@ -1,0 +1,333 @@
+/*
+ * LegalDesk sign-in pages (ADR-0050): keycloak.v2 (PatternFly 5) restyled with juriTIs DS Core, like the app shell.
+ * Colours come only from tokens.css (generated from web/src/theme/tokens.css, light and dark), so the WCAG 2.2 AA
+ * pairs checked by web/scripts/check-contrast.mjs are the pairs used here: foreground/background, card, primary
+ * button, muted text, links (foreground-emphasis), danger, the header and the input border (3:1).
+ * Dark mode follows the system: tokens.css switches on prefers-color-scheme, and keycloak.v2 adds pf-v5-theme-dark.
+ */
+
+/* Open Sans, bundled with the theme (SIL OFL 1.1, fonts/OFL.txt): the app's own files, no third-party request. */
+@font-face {
+  font-family: "Open Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 800;
+  src: url(../fonts/open-sans-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Open Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 800;
+  src: url(../fonts/open-sans-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/*
+ * PatternFly globals mapped onto DS tokens. PatternFly declares its dark values under :where(.pf-v5-theme-dark),
+ * which has no specificity, so this :root block wins in both themes and the tokens decide the colour.
+ */
+:root {
+  --pf-v5-global--FontFamily--text: var(--ds-font-family-body);
+  --pf-v5-global--FontFamily--heading: var(--ds-font-family-body);
+  --pf-v5-global--FontFamily--redhat-updatedfont--text: var(--ds-font-family-body);
+  --pf-v5-global--FontFamily--redhat-updatedfont--heading: var(--ds-font-family-body);
+  --pf-v5-global--FontSize--md: 0.875rem; /* DS Body/md 14 px */
+  --pf-v5-global--FontSize--sm: 0.75rem; /* DS Body/sm 12 px */
+  --pf-v5-global--BorderRadius--sm: var(--ds-radius-sm);
+
+  --pf-v5-global--Color--100: var(--foreground);
+  --pf-v5-global--Color--200: var(--muted-foreground);
+  --pf-v5-global--Color--dark-100: var(--foreground);
+  --pf-v5-global--Color--dark-200: var(--muted-foreground);
+  --pf-v5-global--Color--light-100: var(--primary-foreground);
+  --pf-v5-global--BackgroundColor--100: var(--card);
+  --pf-v5-global--BackgroundColor--200: var(--muted);
+  --pf-v5-global--BackgroundColor--300: var(--card);
+  --pf-v5-global--BackgroundColor--400: var(--card);
+  --pf-v5-global--BackgroundColor--light-100: var(--card);
+  --pf-v5-global--BorderColor--100: var(--border);
+  --pf-v5-global--BorderColor--200: var(--input);
+  --pf-v5-global--BorderColor--300: var(--input);
+  --pf-v5-global--BorderColor--400: var(--input);
+
+  --pf-v5-global--primary-color--100: var(--primary);
+  --pf-v5-global--primary-color--200: var(--primary-hover);
+  --pf-v5-global--primary-color--300: var(--primary);
+  --pf-v5-global--primary-color--400: var(--primary-foreground);
+  --pf-v5-global--active-color--100: var(--primary);
+  --pf-v5-global--link--Color: var(--ds-foreground-emphasis);
+  --pf-v5-global--link--Color--hover: var(--ds-foreground-emphasis);
+  --pf-v5-global--link--Color--visited: var(--ds-foreground-emphasis);
+  --pf-v5-global--danger-color--100: var(--ds-foreground-danger);
+  --pf-v5-global--danger-color--200: var(--ds-foreground-danger);
+  --pf-v5-global--warning-color--100: var(--warning);
+  --pf-v5-global--success-color--100: var(--success);
+  --pf-v5-global--info-color--100: var(--ds-foreground-emphasis);
+  --pf-v5-global--disabled-color--100: var(--muted-foreground);
+  --pf-v5-global--disabled-color--200: var(--accent);
+  --pf-v5-global--disabled-color--300: var(--muted);
+
+  /* keycloak.v2's own variables: no Keycloak artwork. */
+  --keycloak-bg-logo-url: none;
+  --keycloak-card-top-color: transparent;
+}
+
+html.login-pf,
+.login-pf body {
+  background: var(--surface);
+  color: var(--foreground);
+  font-family: var(--ds-font-family-body);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  min-height: 100%;
+}
+
+/* The app shell's header (DS "Workarea" header-banner): 50 px brand band with the uppercase wordmark. */
+.ld-header {
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding-inline: 16px;
+  background: var(--header);
+  color: var(--header-foreground);
+}
+.ld-wordmark {
+  padding-inline: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+/* One centred card, 448 px wide, full width (16 px gutters) on a phone. */
+.pf-v5-c-login {
+  --pf-v5-c-login--PaddingTop: 48px;
+  --pf-v5-c-login--PaddingBottom: 48px;
+  min-height: calc(100vh - 50px);
+  align-items: flex-start;
+}
+.pf-v5-c-login__container,
+.pf-v5-c-login__container.pf-v5-c-login__container {
+  grid-template-columns: minmax(0, 28rem);
+  grid-template-areas: "main";
+  justify-content: center;
+  max-width: none;
+  padding-inline: 16px;
+}
+.pf-v5-c-login__main {
+  --pf-v5-c-login__main--BoxShadow: var(--ds-elevation-sm);
+  --pf-v5-c-login__main--BackgroundColor: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--ds-radius-sm);
+  overflow: hidden;
+}
+.pf-v5-c-login__main-header {
+  border-top: 0;
+  --pf-v5-c-login__main-header--PaddingTop: 24px;
+  --pf-v5-c-login__main-header--PaddingBottom: 8px;
+}
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body {
+  --pf-v5-c-login__main-header--PaddingLeft: 24px;
+  --pf-v5-c-login__main-header--PaddingRight: 24px;
+  --pf-v5-c-login__main-header--md--PaddingLeft: 32px;
+  --pf-v5-c-login__main-header--md--PaddingRight: 32px;
+  --pf-v5-c-login__main-body--PaddingLeft: 24px;
+  --pf-v5-c-login__main-body--PaddingRight: 24px;
+  --pf-v5-c-login__main-body--md--PaddingLeft: 32px;
+  --pf-v5-c-login__main-body--md--PaddingRight: 32px;
+  --pf-v5-c-login__main-body--PaddingBottom: 24px;
+}
+.pf-v5-c-login__main-footer {
+  --pf-v5-c-login__main-footer--PaddingBottom: 0;
+}
+
+/* Page title: DS Heading/h1, 20 px semibold, letter-spacing 0.2 px. */
+#kc-page-title,
+.pf-v5-c-login__main-header .pf-v5-c-title {
+  color: var(--foreground);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.4;
+}
+
+/* Field labels: DS Body/sm sbold, 12 px with letter-spacing (like the app's forms). */
+.pf-v5-c-form__label,
+.pf-v5-c-form__label-text {
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.pf-v5-c-form__label-required {
+  color: var(--ds-foreground-danger);
+}
+
+/* Inputs: 1 px border/primary on all sides (3:1), DS radius, brand bottom on hover, a visible focus ring. */
+html .pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: var(--card);
+  --pf-v5-c-form-control--Color: var(--foreground);
+  --pf-v5-c-form-control--before--BorderTopColor: var(--input);
+  --pf-v5-c-form-control--before--BorderRightColor: var(--input);
+  --pf-v5-c-form-control--before--BorderLeftColor: var(--input);
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--input);
+  --pf-v5-c-form-control--hover--after--BorderBottomColor: var(--primary);
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--primary);
+  --pf-v5-c-form-control--m-readonly--BackgroundColor: var(--muted);
+  --pf-v5-c-form-control--m-disabled--BackgroundColor: var(--muted);
+  border-radius: var(--ds-radius-sm);
+  min-height: 36px;
+  align-items: center;
+}
+html .pf-v5-c-form-control::before,
+html .pf-v5-c-form-control::after {
+  border-radius: var(--ds-radius-sm);
+}
+html .pf-v5-c-form-control:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+html .pf-v5-c-form-control > :is(input, select, textarea):focus-visible {
+  outline: none;
+}
+
+/* Buttons: DS 34 px, radius/sm; primary brand-base; secondary outlined (brand border and text). */
+html .pf-v5-c-button {
+  --pf-v5-c-button--BorderRadius: var(--ds-radius-sm);
+  --pf-v5-c-button--after--BorderRadius: var(--ds-radius-sm);
+  --pf-v5-c-button--FontSize: 0.875rem;
+  --pf-v5-c-button--PaddingTop: 6px;
+  --pf-v5-c-button--PaddingBottom: 6px;
+  font-weight: 600;
+  min-height: 34px;
+}
+html .pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--primary);
+  --pf-v5-c-button--m-primary--Color: var(--primary-foreground);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--primary-hover);
+  --pf-v5-c-button--m-primary--hover--Color: var(--primary-foreground);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--primary-hover);
+  --pf-v5-c-button--m-primary--focus--Color: var(--primary-foreground);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--primary-active);
+  --pf-v5-c-button--m-primary--active--Color: var(--primary-foreground);
+}
+html .pf-v5-c-button.pf-m-secondary {
+  --pf-v5-c-button--m-secondary--BackgroundColor: transparent;
+  --pf-v5-c-button--m-secondary--Color: var(--ds-foreground-brand);
+  --pf-v5-c-button--m-secondary--after--BorderColor: var(--ds-border-brand-base);
+  --pf-v5-c-button--m-secondary--hover--BackgroundColor: var(--secondary);
+  --pf-v5-c-button--m-secondary--hover--Color: var(--ds-foreground-brand);
+  --pf-v5-c-button--m-secondary--hover--after--BorderColor: var(--ds-border-brand-base);
+  --pf-v5-c-button--m-secondary--focus--BackgroundColor: var(--secondary);
+  --pf-v5-c-button--m-secondary--focus--Color: var(--ds-foreground-brand);
+  --pf-v5-c-button--m-secondary--focus--after--BorderColor: var(--ds-border-brand-base);
+  --pf-v5-c-button--m-secondary--active--BackgroundColor: var(--secondary-hover);
+  --pf-v5-c-button--m-secondary--active--Color: var(--ds-foreground-brand);
+}
+html .pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: var(--card);
+  --pf-v5-c-button--m-control--Color: var(--muted-foreground);
+  --pf-v5-c-button--m-control--after--BorderTopColor: var(--input);
+  --pf-v5-c-button--m-control--after--BorderRightColor: var(--input);
+  --pf-v5-c-button--m-control--after--BorderBottomColor: var(--input);
+  --pf-v5-c-button--m-control--after--BorderLeftColor: var(--input);
+}
+html .pf-v5-c-button:focus-visible,
+html a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Links: DS foreground/emphasis, underlined on hover. */
+.login-pf a:not(.pf-v5-c-button),
+html .pf-v5-c-button.pf-m-link {
+  color: var(--ds-foreground-emphasis);
+}
+.login-pf a:not(.pf-v5-c-button):hover {
+  text-decoration: underline;
+}
+
+/* Checkboxes (Keep me signed in, sign out of other devices) in the brand colour. */
+.pf-v5-c-check__input {
+  accent-color: var(--primary);
+}
+
+/* Alerts: DS support colours, flat, left accent like the app's notices. */
+html .pf-v5-c-alert {
+  --pf-v5-c-alert--BoxShadow: none;
+  --pf-v5-c-alert--BackgroundColor: var(--muted);
+  --pf-v5-c-alert--BorderTopWidth: 0;
+  border-inline-start: 4px solid var(--ds-foreground-emphasis);
+  border-radius: var(--ds-radius-sm);
+}
+html .pf-v5-c-alert.pf-m-danger {
+  --pf-v5-c-alert--BackgroundColor: var(--card);
+  border-inline-start-color: var(--ds-foreground-danger);
+}
+html .pf-v5-c-alert.pf-m-warning {
+  --pf-v5-c-alert--BackgroundColor: var(--warning-surface);
+  border-inline-start-color: var(--warning);
+}
+html .pf-v5-c-alert.pf-m-success {
+  border-inline-start-color: var(--success);
+}
+html .pf-v5-c-alert .pf-v5-c-alert__title {
+  color: var(--foreground);
+  font-weight: 400;
+}
+html .pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__icon {
+  color: var(--ds-foreground-danger);
+}
+html .pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__icon {
+  color: var(--warning);
+}
+html .pf-v5-c-alert.pf-m-success .pf-v5-c-alert__icon {
+  color: var(--success);
+}
+html .pf-v5-c-alert.pf-m-info .pf-v5-c-alert__icon {
+  color: var(--ds-foreground-emphasis);
+}
+.pf-v5-c-helper-text__item.pf-m-error,
+.kc-feedback-text.pf-m-error {
+  color: var(--ds-foreground-danger);
+}
+
+/* Language select in the card header: as wide as its longest name, beside the title. */
+.pf-v5-c-login__main-header-utilities .pf-v5-c-form-control {
+  min-height: 34px;
+}
+@media (min-width: 768px) {
+  div.pf-v5-c-login__main-header:has(.pf-v5-c-login__main-header-utilities) {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+/* Footer band (Forgot password? and other links below the form). */
+.pf-v5-c-login__main-footer-band {
+  --pf-v5-c-login__main-footer-band--BorderTopColor: var(--border);
+}
+
+/* QR code for two-step verification: keep it legible in dark mode. */
+.kc-qr-code img,
+#kc-totp-secret-qr-code {
+  background: var(--ds-foreground-light); /* white in both themes: a QR code needs a light quiet zone */
+  border-color: var(--border);
+}
+
+@media (max-width: 480px) {
+  .pf-v5-c-login {
+    --pf-v5-c-login--PaddingTop: 16px;
+  }
+  .pf-v5-c-login__main-header,
+  .pf-v5-c-login__main-body {
+    --pf-v5-c-login__main-header--PaddingLeft: 16px;
+    --pf-v5-c-login__main-header--PaddingRight: 16px;
+    --pf-v5-c-login__main-body--PaddingLeft: 16px;
+    --pf-v5-c-login__main-body--PaddingRight: 16px;
+  }
+}

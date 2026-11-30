@@ -32,7 +32,10 @@ services:
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
       WEB_ORIGIN: ${WEB_ORIGIN}
     ports: ["8180:8080"]
-    volumes: [./infra/keycloak/realm-dev.json:/opt/keycloak/data/import/realm-dev.json:ro]
+    volumes:
+      - ./infra/keycloak/realm-dev.json:/opt/keycloak/data/import/realm-dev.json:ro
+      # The sign-in pages' theme (ADR-0050). start-dev doesn't cache themes, so edits show on reload.
+      - ./infra/keycloak/themes/legaldesk:/opt/keycloak/themes/legaldesk:ro
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
       interval: 5s
