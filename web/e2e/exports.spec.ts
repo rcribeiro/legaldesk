@@ -51,6 +51,10 @@ test("a large export runs in the background, shows progress, notifies and downlo
   await page.goto(`/clients?search=${encodeURIComponent(prefix)}`);
   await expect(page.getByTestId("result-count")).toHaveText("6 registros");
   await page.getByRole("button", { name: "Exportar" }).click();
+  // Above the server's inline limit the button asks first, with the row count (a DS dialog).
+  const dialog = page.getByRole("alertdialog", { name: "Exportar em segundo plano" });
+  await expect(dialog).toContainText("Esta lista tem 6 linhas.");
+  await dialog.getByRole("button", { name: "Exportar" }).click();
   await expect(page.getByText("Exportação iniciada.")).toBeVisible();
   const toast = page.getByTestId("export-toast").last();
   await expect(toast).toContainText(/Exportando Clientes|está pronta/);

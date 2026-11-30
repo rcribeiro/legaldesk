@@ -42,7 +42,11 @@ test("a list sorts by its columns, combines advanced filters in a shareable URL 
 
   // Export writes what the list shows: at once, or in the background for a larger list (exports.spec.ts covers both).
   await page.getByRole("button", { name: "Exportar" }).click();
-  await expect(page.getByText(/^(Arquivo exportado\.|Exportação iniciada\.)$/)).toBeVisible();
+  const background = page.getByRole("alertdialog", { name: "Exportar em segundo plano" });
+  const done = page.getByText(/^(Arquivo exportado\.|Exportação iniciada\.)$/);
+  await expect(done.or(background)).toBeVisible();
+  if (await background.isVisible()) await background.getByRole("button", { name: "Exportar" }).click();
+  await expect(done).toBeVisible();
 
   // A chip removes its condition; "Limpar filtros" removes the rest.
   await page.getByRole("button", { name: /Remover filtro Etapa é Efetivo/ }).click();
