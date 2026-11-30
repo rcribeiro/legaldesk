@@ -325,7 +325,8 @@ A "discount spread" answers one question: when a Matter or Billing Arrangement g
 - Both shapes are supported: **per line** or **once**.
 - Each E-billing Vendor sets the default, and **per line** is the default when nothing else applies.
 - The Client's E-billing Profile or the Billing Arrangement's override can change it.
-- Still for the Domain Expert (question 1): how the residue is chosen when lines are in different currencies, and how carried balances appear.
+- **Decided (product owner, 2026-11-30, decision 35):** per line, each share is pro rata at full precision, rounded to cents, and the leftover cent goes to the largest line **after conversion to the invoice currency**, ties to the earliest line (lowest date, then id). An Intentional Divergence from SISJURI, which picks the largest line in its own currency, before conversion.
+- Still for the Domain Expert (question 1 (c)): how carried balances appear.
 
 ## Brazilian taxes in LEDES (decided from primary legislation, 2026-11-29)
 
@@ -454,17 +455,16 @@ Each one was researched first.
      - the residue is not only rounding: it also absorbs carried balances (`saldofatproxfat`, `fatsaldoant`) and anything else that makes the lines differ from the Matter's fee total, all onto one line;
      - the "largest" line is chosen before conversion;
      - LEDES offers a transparent alternative: an `IF`/`IE` invoice-level adjustment line, or XML's `matter_disc_cred`.
-   - *Question:*
-     - (a) For the per-line shape: is SISJURI's pro-rata share with the residue on the largest line the rule (a tie goes to the first line)?
-     - (b) Should the largest line be chosen after conversion to the invoice currency?
-     - (c) How should carried balances (`saldofatproxfat`, `fatsaldoant`) appear on an e-bill?
+   - *Settled since:* (a) and (b) were decided by the product owner on 2026-11-30 (decision 35, "Discounts on e-billing lines"). The printed SISJURI code (2026-11-30, `docs/legacy/billing-open-points-research.md` §f) **confirms the sign error**: the target adds the deferred per-invoice-cap excess and subtracts the balance used, the opposite of the invoice, so SISJURI's e-billing total differs from the invoice by twice the net balance. The platform won't reproduce it.
+   - *Question (left):*
+     - (c) How should carried balances of the per-invoice cap appear on an e-bill? *Recommended:* bill only what the invoice charges, trimming the lines over the cap with negative line adjustments, and send the deferred time entries when the balance is billed later (research §f, option 1).
 2. *(Decided by the product owner, 2026-11-29: units are Decimal Hours, the line total stays the minutes-based value, and the adjustment carries the difference; a 6-minute increment is recommended; ADR-0038 §8.)*
 3. *(Decided from primary legislation, 2026-11-29: see "Brazilian taxes in LEDES". The amounts are gross and contain no ISS/PIS/COFINS lines; withholdings are the payer's, shown on the NFS-e and optional in the file; IBS/CBS are tax lines from 2027; exports carry no Brazilian tax. What remains open (export classification per engagement, municipal ISS withholding, 2027 rate values) is a fact or configuration, not a rule.)*
 4. *(Decided by the product owner, 2026-11-29: the default and options in "Fixed fees and success fees in LEDES". Nothing in this question is left to the Domain Expert.)*
    - *Checked:* SISJURI's procedures cover only time and expense lines (`cTimeSheet`, `cDespesa`). Fixed fees get no e-billing line. LEDES offers `IF` lines, XML `charge_type = "F"` and the classification `FLTFEE`.
    - *Question:* How must a fixed or success fee appear on an e-bill: one `IF` line, or `F` lines with `charge_type F`?
 5. **Expense conversion date.**
-   - *Checked:* preference `DTCONVDESP` ('D' = expense date, otherwise issue date), `SJ-SQL:8920-8934`.
+   - *Checked:* preference `DTCONVDESP` ('D' = expense date, otherwise issue date), `SJ-SQL:8920-8934`; the printed `SSJR.FAT_FN_INDICE_FATURAMENTO` (2026-11-30) shows the same preference decides the Invoice's own conversion, but when it is not 'D' the Invoice uses the rate frozen on the print queue while the e-billing lines use the issue-date rate, so the two can differ. The platform converts both with the rate frozen on the Pre-bill (`docs/legacy/billing-open-points-research.md` §b, conversion item 5 and "Our single Exchange Rate rule").
    - *Question:* Confirm this is per Tenant (a Tenant Setting) and applies to e-billing exactly as to the Invoice itself.
 
 # Questions for the product owner (not business rules)
