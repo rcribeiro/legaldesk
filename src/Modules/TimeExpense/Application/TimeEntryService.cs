@@ -6,8 +6,10 @@ using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
 
@@ -20,7 +22,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// </summary>
 internal sealed class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
-    IBusinessDays businessDays)
+    IBusinessDays businessDays, ITenantScopeFactory scopes, ITenantContext tenant)
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
     private readonly List<CutoffPass> _passes = [];
@@ -76,36 +78,40 @@ internal sealed class TimeEntryService(
     public async Task<ListExport> ExportAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
     {
         var query = await FilteredAsync(q, criteria, actor, ct);
-        return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(criteria.Order(query, db.Database), ct), [
+        return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(q, criteria, actor, ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
-            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)]);
+            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)],
+            limit: ListCsv.MaxRows);
     }
 
-    /// <summary>The entries a page at a time (the order is unique, so pages never overlap), each with its Matter and Professionals.</summary>
-    private async IAsyncEnumerable<TimeEntryView> StreamAsync(IOrderedQueryable<TimeEntry> ordered, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    /// <summary>
+    /// The entries from one ordered query, read forward-only in pages (ADR-0048 §5; never OFFSET), each page described with its
+    /// Matter and Professionals. The query runs on a context of its own: describing a page reads this service's context while the
+    /// reader is still open, and a connection runs one command at a time.
+    /// </summary>
+    private async IAsyncEnumerable<TimeEntryView> StreamAsync(
+        TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        const int Batch = 1000;
-        for (var skip = 0; ; skip += Batch)
+        await using var scope = scopes.CreateTenantScope(tenant.Slug ?? throw new InvalidOperationException("No Tenant is set."));
+        var reader = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+        if (await FilteredAsync(q, criteria, actor, ct, reader.TimeEntries.AsNoTracking()) is not { } query)
         {
-            var entries = await ordered.Skip(skip).Take(Batch).ToListAsync(ct);
-            foreach (var view in await ViewsAsync(entries, ct))
-            {
-                yield return view;
-            }
+            yield break;
+        }
 
-            if (entries.Count < Batch)
-            {
-                yield break;
-            }
+        await foreach (var view in ListPages.DescribeAsync<TimeEntry, TimeEntryView>(criteria.Order(query, reader.Database).AsAsyncEnumerable(), ViewsAsync, cancellationToken: ct))
+        {
+            yield return view;
         }
     }
 
     /// <summary>The list's filters; null when the actor may see none of the entries asked for.</summary>
-    private async Task<IQueryable<TimeEntry>?> FilteredAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
+    private async Task<IQueryable<TimeEntry>?> FilteredAsync(
+        TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct, IQueryable<TimeEntry>? source = null)
     {
-        var query = db.TimeEntries.AsNoTracking();
+        var query = source ?? db.TimeEntries.AsNoTracking();
         var professionalId = q.ProfessionalId;
         if (!SeesAll(actor))
         {

@@ -112,34 +112,18 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     }
 
     /// <summary>
-    /// Every issue matching the filter, as CSV, with no row limit (a Cutover's clean-up needs all of them), streamed a page at a
-    /// time through ListCsv, which neutralises formula-like cells.
+    /// Every issue matching the filter, as CSV, up to the safety limit (<see cref="ListCsv.SafetyLimit"/>; a Cutover's clean-up
+    /// needs all of them, and no spreadsheet opens more), streamed through ListCsv, which neutralises formula-like cells. One
+    /// ordered query, read forward-only and described a page at a time (ADR-0048 §5): never OFFSET. The descriptions come from the
+    /// owning modules' own contexts, so this context's reader can stay open meanwhile.
     /// </summary>
     public async Task<ListExport> ExportAsync(DataIssueQuery q, CancellationToken ct)
     {
         var query = Ordered(q, Filtered(q));
-        return ListExport.Of(await query.CountAsync(ct), () => StreamAsync(query, ct), [
+        return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<DataIssue, DataIssueItem>(query.AsAsyncEnumerable(), DescribeAsync, cancellationToken: ct), [
             ("entity", i => i.Issue.Entity), ("code", i => i.Issue.Code), ("status", i => i.Issue.Status.ToString()), ("record", i => i.Record?.Label),
             ("link", i => i.Record?.Link), ("legacy_id", i => i.Issue.LegacyId), ("legacy_value", i => i.Issue.LegacyValue), ("raised_at", i => i.Issue.RaisedAt),
-            ("closed_at", i => i.Issue.ClosedAt), ("closed_by", i => i.Issue.ClosedBy), ("note", i => i.Issue.Note)], limit: null);
-    }
-
-    private async IAsyncEnumerable<DataIssueItem> StreamAsync(IOrderedQueryable<DataIssue> ordered, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
-    {
-        const int Batch = 500;
-        for (var skip = 0; ; skip += Batch)
-        {
-            var issues = await ordered.Skip(skip).Take(Batch).ToListAsync(ct);
-            foreach (var item in await DescribeAsync(issues, ct))
-            {
-                yield return item;
-            }
-
-            if (issues.Count < Batch)
-            {
-                yield break;
-            }
-        }
+            ("closed_at", i => i.Issue.ClosedAt), ("closed_by", i => i.Issue.ClosedBy), ("note", i => i.Issue.Note)], limit: ListCsv.SafetyLimit);
     }
 
     public async Task<AcceptResult> AcceptAsync(Guid id, string? reason, string user, CancellationToken ct)
@@ -220,7 +204,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         return q.Criteria?.Filter(query) ?? query;
     }
 
-    private async Task<IReadOnlyList<DataIssueItem>> DescribeAsync(IReadOnlyCollection<DataIssue> issues, CancellationToken ct)
+    private async Task<IReadOnlyList<DataIssueItem>> DescribeAsync(IReadOnlyList<DataIssue> issues, CancellationToken ct)
     {
         var described = new Dictionary<(string, Guid), DataIssueRecord>();
         foreach (var group in issues.GroupBy(i => i.Entity))
