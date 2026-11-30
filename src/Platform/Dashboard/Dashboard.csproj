@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Home Dashboard (ADR-0040): layouts per User and Active Profile, the Widget Catalogue and the batched data request. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Dashboard</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Dashboard</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
+    <ProjectReference Include="../Dashboard.Contracts/Dashboard.Contracts.csproj" />
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

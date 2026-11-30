@@ -1,5 +1,5 @@
 {
-  "feature": "home",
+  "feature": "home-dashboard",
   "pages": ["/"],
   "tours": [
     {
@@ -8,7 +8,11 @@
       "steps": [
         {
           "target": "[data-tour='menu-search']",
-          "title": { "pt-BR": "Encontre qualquer tela", "en": "Find any screen", "es": "Encuentra cualquier pantalla" },
+          "title": {
+            "pt-BR": "Encontre qualquer tela",
+            "en": "Find any screen",
+            "es": "Encuentra cualquier pantalla"
+          },
           "body": {
             "pt-BR": "Digite parte do nome de uma tela, sem se preocupar com acentos, e tecle Enter. Em qualquer página, Ctrl+K ou / leva você direto para cá.",
             "en": "Type part of a screen's name and press Enter. From any page, Ctrl+K or / brings you straight here.",
@@ -17,7 +21,11 @@
         },
         {
           "target": "[data-tour='menu-toggle']",
-          "title": { "pt-BR": "Mais espaço", "en": "More room", "es": "Más espacio" },
+          "title": {
+            "pt-BR": "Mais espaço",
+            "en": "More room",
+            "es": "Más espacio"
+          },
           "body": {
             "pt-BR": "Recolha o menu para ver só os ícones e ganhar espaço. O LegalDesk lembra a sua escolha em qualquer navegador.",
             "en": "Collapse the menu to icons only for more room. LegalDesk remembers your choice in every browser.",
@@ -25,8 +33,39 @@
           }
         },
         {
+          "target": "[data-tour='dashboard-widget']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Suas widgets",
+            "en": "Your widgets",
+            "es": "Tus widgets"
+          },
+          "body": {
+            "pt-BR": "Cada widget mostra o que você acompanha e quando os dados foram calculados. No menu ⋮: ver todos, ver como tabela e atualizar.",
+            "en": "Each widget shows what you follow and when its data was computed. Its ⋮ menu has View all, View as table and Refresh.",
+            "es": "Cada widget muestra lo que sigues y cuándo se calcularon los datos. En el menú ⋮: ver todos, ver como tabla y actualizar."
+          }
+        },
+        {
+          "target": "[data-tour='dashboard-customize']",
+          "title": {
+            "pt-BR": "Personalize a sua área de trabalho",
+            "en": "Customize your dashboard",
+            "es": "Personaliza tu panel de inicio"
+          },
+          "body": {
+            "pt-BR": "Adicione e remova widgets, mude a ordem, o tamanho e o período. Cada perfil tem a sua área de trabalho.",
+            "en": "Add and remove widgets, and change their order, size and period. Each profile has its own dashboard.",
+            "es": "Agrega y quita widgets, y cambia su orden, tamaño y período. Cada perfil tiene su propio panel de inicio."
+          }
+        },
+        {
           "target": "[data-tour='new-anything']",
-          "title": { "pt-BR": "Novo", "en": "New", "es": "Nuevo" },
+          "title": {
+            "pt-BR": "Novo",
+            "en": "New",
+            "es": "Nuevo"
+          },
           "body": {
             "pt-BR": "Cadastre um cliente, um caso ou um lançamento de horas de qualquer página.",
             "en": "Add a client, a matter or a time entry from any page.",
@@ -35,7 +74,11 @@
         },
         {
           "target": "[data-tour='help-button']",
-          "title": { "pt-BR": "Ajuda", "en": "Help", "es": "Ayuda" },
+          "title": {
+            "pt-BR": "Ajuda",
+            "en": "Help",
+            "es": "Ayuda"
+          },
           "body": {
             "pt-BR": "Cada página mostra um tour na primeira visita. Aqui você revê o tour, lê o guia da página e a ajuda de cada campo.",
             "en": "Each page shows a tour on your first visit. Here you can replay it and read the page's guide and each field's help.",

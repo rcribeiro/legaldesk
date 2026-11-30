@@ -203,6 +203,17 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
     public async Task<IReadOnlyList<Guid>> IdsOfClientAsync(Guid clientId, CancellationToken ct) =>
         await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId).Select(m => m.Id).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> IdsOfClientsAsync(IReadOnlyCollection<Guid> clientIds, CancellationToken ct)
+    {
+        var ids = new List<Guid>();
+        foreach (var chunk in clientIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            ids.AddRange(await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.ClientId)).Select(m => m.Id).ToListAsync(ct));
+        }
+
+        return ids;
+    }
+
     public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken ct)
     {
         var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
