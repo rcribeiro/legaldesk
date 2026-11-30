@@ -114,7 +114,10 @@ export function ReviewPage() {
     // Only Pending entries carry a response: choosing the filter opens the Pending tab.
     go({ after: "", ...changes, ...(changes.withResponse === "true" ? { status: "Pending" } : {}) });
   };
-  const responses = list.status === "ok" ? list.data.counts.withResponse : undefined;
+  const withResponseLabel =
+    list.status === "ok"
+      ? format(m.withResponseCount, { count: count(list.data.counts.withResponse) })
+      : m.withResponse;
   const chosen = items?.filter((e) => selected.has(e.id)) ?? [];
   const reasonFor = (code: string | null) => (code ? ((m as Record<string, string>)[`code.${code}`] ?? code) : "");
 
@@ -246,8 +249,7 @@ export function ReviewPage() {
           data-tour="review-with-response"
           onClick={() => change({ withResponse: withResponse ? "" : "true" })}
         >
-          <Icon name="forum" />{" "}
-          {responses === undefined ? m.withResponse : format(m.withResponseCount, { count: count(responses) })}
+          <Icon name="forum" /> {withResponseLabel}
         </Button>
       </div>
       <FilterBar

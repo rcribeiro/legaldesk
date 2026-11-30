@@ -174,7 +174,10 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           result.problems.map((p) => {
             // members[2].joinedOn → the row's field; other member problems above the list.
             const row = /^members\[(\d+)\]\.(joinedOn|leftOn)$/.exec(p.path);
-            return [row ? `members.${row[1]}.${row[2]}` : p.path.startsWith("members[") ? "members" : p.path, problemText(p)];
+            return [
+              row ? `members.${row[1]}.${row[2]}` : p.path.startsWith("members[") ? "members" : p.path,
+              problemText(p),
+            ];
           }),
         ),
       );
@@ -423,9 +426,8 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                       </Select>
                     </Td>
                     <Td className="whitespace-nowrap tabular-nums">
-                      {readOnly ? (
-                        x.joinedOn && date(x.joinedOn)
-                      ) : (
+                      {readOnly && x.joinedOn && date(x.joinedOn)}
+                      {!readOnly && (
                         <DateCell
                           id={`member-${i}-joinedOn`}
                           label={format(m.sinceOf, { name: who(x.professional) })}
@@ -476,7 +478,11 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
         </fieldset>
 
         {existing && existing.pastMembers.length > 0 && (
-          <section className="flex flex-col gap-2" aria-labelledby="work-group-past" data-tour="work-group-past-members">
+          <section
+            className="flex flex-col gap-2"
+            aria-labelledby="work-group-past"
+            data-tour="work-group-past-members"
+          >
             <h2 id="work-group-past" className="text-base font-semibold">
               {m.pastMembers}
             </h2>

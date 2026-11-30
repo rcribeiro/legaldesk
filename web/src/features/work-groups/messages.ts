@@ -70,16 +70,19 @@ export const workGroupMessages = defineMessages({
     memberSinceHelp:
       "O primeiro dia no grupo (hoje, se não mudar). Pode ser no passado: um responsável só vê, lança e revisa as horas de um integrante nos dias em que os dois estavam no grupo.",
     memberEnds: "Saída em",
-    memberEndsHelp: "Para encerrar a participação: a partir deste dia o grupo não vale mais para o profissional. Deixe vazio enquanto ele continua.",
+    memberEndsHelp:
+      "Para encerrar a participação: a partir deste dia o grupo não vale mais para o profissional. Deixe vazio enquanto ele continua.",
     sinceOf: "Desde: {name}",
     endsOf: "Saída em: {name}",
     pastMembers: "Participações encerradas",
-    pastMembersHelp: "Quem já saiu do grupo ou mudou de função, com o período em que participou. Esses dias continuam valendo para quem os viu e revisou.",
+    pastMembersHelp:
+      "Quem já saiu do grupo ou mudou de função, com o período em que participou. Esses dias continuam valendo para quem os viu e revisou.",
     leftOn: "Saída em",
     joinedInFuture: "O primeiro dia não pode ser depois de hoje.",
     leftInFuture: "A saída não pode ser depois de hoje. Remova o profissional no dia em que ele sair.",
     leftBeforeJoined: "A saída precisa ser depois do primeiro dia.",
-    roleChangeBeforeStart: "A nova função não pode começar antes da atual. Para isso, mude o primeiro dia da participação.",
+    roleChangeBeforeStart:
+      "A nova função não pode começar antes da atual. Para isso, mude o primeiro dia da participação.",
     overlappingMembership: "Este profissional já estava no grupo em alguns desses dias.",
     changedAt: "Quando",
     changedBy: "Quem",
@@ -157,16 +160,19 @@ export const workGroupMessages = defineMessages({
     memberSinceHelp:
       "The first day in the group (today unless you change it). It may be in the past: a leader sees, records and approves a member's time only on the days both were in the group.",
     memberEnds: "Left on",
-    memberEndsHelp: "To end the membership: from this day on the group no longer applies to the timekeeper. Leave it empty while they stay.",
+    memberEndsHelp:
+      "To end the membership: from this day on the group no longer applies to the timekeeper. Leave it empty while they stay.",
     sinceOf: "Since: {name}",
     endsOf: "Left on: {name}",
     pastMembers: "Past memberships",
-    pastMembersHelp: "Who left the group or changed role, with the period they were in it. Those days still count for whoever saw and approved them.",
+    pastMembersHelp:
+      "Who left the group or changed role, with the period they were in it. Those days still count for whoever saw and approved them.",
     leftOn: "Left on",
     joinedInFuture: "The first day can't be after today.",
     leftInFuture: "The membership can't end after today. Remove the timekeeper on the day they leave.",
     leftBeforeJoined: "The membership must end after its first day.",
-    roleChangeBeforeStart: "The new role can't start before the current one did. To do that, change the membership's first day.",
+    roleChangeBeforeStart:
+      "The new role can't start before the current one did. To do that, change the membership's first day.",
     overlappingMembership: "This timekeeper was already in the group on some of these days.",
     changedAt: "When",
     changedBy: "Who",
@@ -248,16 +254,19 @@ export const workGroupMessages = defineMessages({
     memberSinceHelp:
       "El primer día en el grupo (hoy, si no lo cambias). Puede ser en el pasado: un responsable ve, registra y aprueba las horas de un integrante solo en los días en que ambos estaban en el grupo.",
     memberEnds: "Salida el",
-    memberEndsHelp: "Para terminar la participación: desde este día el grupo ya no vale para el profesional. Déjalo vacío mientras sigue.",
+    memberEndsHelp:
+      "Para terminar la participación: desde este día el grupo ya no vale para el profesional. Déjalo vacío mientras sigue.",
     sinceOf: "Desde: {name}",
     endsOf: "Salida el: {name}",
     pastMembers: "Participaciones terminadas",
-    pastMembersHelp: "Quién salió del grupo o cambió de función, con el período en que participó. Esos días siguen valiendo para quien los vio y aprobó.",
+    pastMembersHelp:
+      "Quién salió del grupo o cambió de función, con el período en que participó. Esos días siguen valiendo para quien los vio y aprobó.",
     leftOn: "Salida el",
     joinedInFuture: "El primer día no puede ser después de hoy.",
     leftInFuture: "La salida no puede ser después de hoy. Quita al profesional el día en que salga.",
     leftBeforeJoined: "La salida debe ser después del primer día.",
-    roleChangeBeforeStart: "La nueva función no puede empezar antes que la actual. Para eso, cambia el primer día de la participación.",
+    roleChangeBeforeStart:
+      "La nueva función no puede empezar antes que la actual. Para eso, cambia el primer día de la participación.",
     overlappingMembership: "Este profesional ya estaba en el grupo en algunos de esos días.",
     changedAt: "Cuándo",
     changedBy: "Quién",

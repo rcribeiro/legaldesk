@@ -154,7 +154,12 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         var carla = factory.CreateClient().As("carla.lider", tenant, "user");
         var entry = await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", new
         {
-            professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = "2026-11-05", minutes = 60, narrative = "Pesquisa fictícia",
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = "2026-11-05",
+            minutes = 60,
+            narrative = "Pesquisa fictícia",
         }, ct), ct, HttpStatusCode.Created);
         Task<HttpResponseMessage> ApproveAsync() =>
             carla.PostAsJsonAsync($"/api/time-entries/{(string)entry["id"]!}/approval", new { action = "Approve", version = (int)entry["version"]! }, ct);
@@ -162,12 +167,14 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         // A first day may be in the past, never after today; Carla, added today, leads Bruno only from today.
         await WorkGroupTeam.AssertProblemAsync(admin.PostAsJsonAsync("/api/work-groups", new
         {
-            name = "Tributário", purposes = new[] { "TimeEntries" },
+            name = "Tributário",
+            purposes = new[] { "TimeEntries" },
             members = new object[] { new { professionalId = team.Carla, role = "Leader", joinedOn = "2026-11-21" } },
         }, ct), "joined-in-future", ct);
         var group = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/work-groups", new
         {
-            name = "Tributário", purposes = new[] { "TimeEntries" },
+            name = "Tributário",
+            purposes = new[] { "TimeEntries" },
             members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Member", joinedOn = "2026-11-01" } },
         }, ct), ct, HttpStatusCode.Created);
         var id = (string)group["id"]!;
