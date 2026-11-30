@@ -81,6 +81,8 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   // A second arrangement for the client's expenses, then the matter's expenses move to it from next month.
   await page.goto("/billing-arrangements");
   await page.getByRole("link", { name: "Nova regra de faturamento" }).click();
+  // The list has a "Cliente" filter too: wait for the editor, or the fill lands on the list just before it unmounts.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nova regra de faturamento");
   await page.getByRole("searchbox", { name: "Cliente" }).fill(client);
   await page.getByRole("option", { name: new RegExp(client) }).click();
   await page.getByRole("textbox", { name: "Nome" }).fill(`Despesas ${stamp}`);

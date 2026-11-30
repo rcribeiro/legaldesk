@@ -23,14 +23,19 @@ export function ClientPicker({
 
   useEffect(() => {
     if (!searching) return;
+    // A slower answer to an earlier search must not replace the results of what the User typed since.
+    let current = true;
     const timer = setTimeout(() => {
       void api
         .get<{ items: PickedClient[] }>(`/api/clients?pageSize=8&search=${encodeURIComponent(search.trim())}`)
         .then((r) => {
-          if (r.ok) setResults(r.data.items);
+          if (current && r.ok) setResults(r.data.items);
         });
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
   }, [api, search, searching]);
 
   const shown = searching ? results : [];
