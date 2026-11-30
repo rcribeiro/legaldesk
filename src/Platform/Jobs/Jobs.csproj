@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Jobs: the worker's durable queue and lease-based runner (ADR-0047 §4, ADR-0048 §5), shared by every job type. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Jobs</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Jobs</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
+    <InternalsVisibleTo Include="LegalDesk.Host.Worker" />
+    <ProjectReference Include="../Jobs.Contracts/Jobs.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -21,6 +21,8 @@
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
     <!-- Object storage client (Apache-2.0), for S3 and SeaweedFS (ADR-0012). -->
     <PackageVersion Include="AWSSDK.S3" Version="4.0.104.12" />
+    <!-- SMTP for notification e-mails (MIT; confirmed by the product owner 2026-11-30, ADR-0047 §10). -->
+    <PackageVersion Include="MailKit" Version="4.18.2" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.Oracle" Version="4.17.0" />
   </ItemGroup>

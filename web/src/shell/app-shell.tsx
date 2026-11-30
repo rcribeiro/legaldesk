@@ -14,6 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
+import { NotificationBell } from "@/features/notifications/notification-bell";
+import { notificationMessages } from "@/features/notifications/messages";
 import { ProfileSwitcher } from "@/features/profiles/profile-switcher";
 import { AssistanceProvider } from "@/help/assistance";
 import { useAssistance } from "@/help/assistance-context";
@@ -176,6 +178,12 @@ function Header({
 }) {
   const { m } = useI18n(appMessages);
   const { m: hm } = useI18n(helpMessages);
+  const { m: nm, locale } = useI18n(notificationMessages);
+  const preferences = usePreferences();
+  // The language also goes to the User's preferences, so e-mails the worker sends them are in it (ADR-0047 §10).
+  useEffect(() => {
+    if (preferences.loaded && preferences.values.locale !== locale) preferences.set("locale", locale);
+  }, [preferences, locale]);
   const navigate = useNavigate();
   const { user } = useCurrentUser();
   const { setHelpOpen } = useAssistance();
@@ -246,6 +254,8 @@ function Header({
           <ProfileSwitcher />
         </div>
 
+        <NotificationBell />
+
         <Button
           variant="header"
           className="h-[50px] w-[50px] p-0"
@@ -276,6 +286,9 @@ function Header({
                 <span className="truncate font-semibold">{user.login}</span>
               </div>
               <LanguageSelect className="self-start" />
+              <Link to="/preferences/notifications" className="text-primary underline-offset-2 hover:underline">
+                {nm.preferencesLink}
+              </Link>
               <ThemeToggle className="self-start" />
               <Button variant="outline" onClick={onSignOut}>
                 <Icon name="logout" /> {m.signOut}

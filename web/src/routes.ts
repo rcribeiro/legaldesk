@@ -27,6 +27,7 @@ export const PAGES = {
   "/profiles/:id": "features/profiles/profile-editor",
   "/settings": "features/tenant-settings/settings-page",
   "/firm-holidays": "features/firm-holidays/firm-holidays-page",
+  "/preferences/notifications": "features/notifications/notification-preferences-page",
 } as const;
 
 export type PagePath = keyof typeof PAGES;

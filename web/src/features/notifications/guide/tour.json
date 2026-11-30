@@ -1,0 +1,31 @@
+{
+  "feature": "notifications",
+  "pages": ["/preferences/notifications"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/preferences/notifications"],
+      "steps": [
+        {
+          "target": "[data-tour='notification-bell']",
+          "title": { "pt-BR": "O sino", "en": "The bell", "es": "La campana" },
+          "body": {
+            "pt-BR": "Mostra quantas notificações você ainda não leu. Clique para ver as últimas e abrir a página de cada uma.",
+            "en": "Shows how many notifications you haven't read. Click it to see the latest ones and open the page each one links to.",
+            "es": "Muestra cuántas notificaciones no has leído. Haz clic para ver las últimas y abrir la página de cada una."
+          }
+        },
+        {
+          "target": "[data-tour='notification-preferences']",
+          "title": { "pt-BR": "Como ser avisado", "en": "How to hear about it", "es": "Cómo enterarte" },
+          "body": {
+            "pt-BR": "Para cada evento, marque se quer o aviso no sino, por e-mail, nos dois ou em nenhum. A escolha é salva na hora.",
+            "en": "For each event, check whether you want it in the bell, by email, both or neither. Your choice is saved right away.",
+            "es": "Para cada evento, marca si quieres el aviso en la campana, por correo, en ambos o en ninguno. La elección se guarda al instante."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

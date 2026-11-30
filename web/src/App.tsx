@@ -14,6 +14,7 @@ import { AppShell } from "@/shell/app-shell";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
 import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
+import { NotificationPreferencesPage } from "@/features/notifications/notification-preferences-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
@@ -57,6 +58,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/profiles/:id": <ProfileEditor />,
   "/settings": <SettingsPage />,
   "/firm-holidays": <FirmHolidaysPage />,
+  "/preferences/notifications": <NotificationPreferencesPage />,
 };
 
 export default function App() {

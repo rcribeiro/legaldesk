@@ -60,4 +60,9 @@ public interface IUserDirectory
 {
     /// <summary>Which of <paramref name="logins"/> are known Users, as stored (trimmed, lower case).</summary>
     Task<IReadOnlySet<string>> KnownAsync(IReadOnlyCollection<string> logins, CancellationToken cancellationToken);
+
+    /// <summary>The name and e-mail address in the User's last token (null until they sign in), e.g. to send a notification.</summary>
+    Task<UserContact?> ContactAsync(string login, CancellationToken cancellationToken);
 }
+
+public sealed record UserContact(string Login, string? Name, string? Email);

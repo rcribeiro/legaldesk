@@ -1,0 +1,45 @@
+# Spec: Notifications and the worker's job runner (shared by Exports and Pre-bill Batches)
+
+**Status:** Implementation notes for ADR-0047 §4, §5, §10 and ADR-0048 §5-7 (both Accepted). This Spec only adds what those ADRs leave to the implementation: where the queue lives, its states and limits, and the numbers. Behaviour Users see is in the Feature Guide `web/src/features/notifications/guide/`.
+
+**It covers** `src/Platform/Jobs` (the durable queue `worker_job` and the lease-based runner in `Host.Worker`) and `src/Platform/Notifications` (the bell, Preferências › Notificações, e-mail through MailKit). **It does not cover** the job queue screen for Tenant Admins (prebill-batches Spec §17 step 14, later).
+
+## 1. Job runner
+
+- **One queue table per Tenant schema**, `worker_job`: kind, subject (the record that holds the work's own state, e.g. the Export), requester, state (`Queued`, `Running`, `Succeeded`, `Failed`, `Canceled`; CHECK constraint), attempts, next attempt, lease owner and expiry, cancel requested, error code. The lease columns ADR-0047 §4 and the exports Spec §5 place on each job type's table live here once, for every kind; the Export (or a batch unit) links to its job. A later queue screen lists one table.
+- **Kinds** register an `IJobHandler` (`Jobs.Contracts`): `RunAsync` does the work; `EndedAsync` records a final failure, timeout or cancel on the subject. Limits per kind: running per Tenant (soft cap across workers), timeout, attempts.
+- **Claim:** a conditional `UPDATE` (queued and due, or running with an expired lease → running with this worker's lease), counting affected rows: the same statement on PostgreSQL and Oracle. Lease 60 s, renewed every 15 s; cancel requests are read every 3 s.
+- **Outcome:** success; a technical exception retried after 5 s, 30 s, 2 min, then Failed; `JobFailedException(code)` fails at once; a timeout fails with `timeout`; a cancel ends Canceled; a worker that stops puts its job back in the queue without counting the attempt; a worker that dies lets the lease expire and another claims it (counted; after the last attempt it fails with `too-many-attempts`).
+- **Fairness:** each pass visits the Tenants round-robin, starting one job per Tenant per round, until the worker's slots (8, `Jobs:WorkerConcurrency`) are full.
+- **Periodic jobs** (`IPeriodicJob`): clean-up work run for each Tenant at an interval, idempotent (several workers may run it).
+
+## 2. Notifications
+
+- `INotifications.NotifyAsync(recipient, kind, values, link)`. A kind (`NotificationKind`) is registered by the module that raises it, with its e-mail default and its e-mail text in pt-BR, en and es; the web holds the in-app text (`features/notifications/kinds.ts`).
+- Each User chooses per kind **in the bell** (default on) and **by e-mail** (the kind's default), stored in `notification_preference`; no row means the defaults.
+- `notification`: recipient, kind, values (JSON), link (a page of the app), in-app or not, created, read, e-mailed. Kept **90 days** (daily clean-up job).
+- **E-mail** is a job of kind `notification-email` (5 attempts): the address and name of the User's last sign-in (Identity), the language of their `locale` preference (the web saves it when the language changes; pt-BR otherwise), the app link (`Email:AppUrl`). SMTP settings `Email:*`; Mailpit locally. An e-mail never carries files, download links or record data (ADR-0048 §7).
+
+## 3. Volumes and performance
+
+**Expected volumes per Tenant** (assumptions; ADR-0048 §3 and ADR-0047 §8 give the job counts):
+
+| Table | Typical now | Largest now | Largest in 5 years |
+|---|---|---|---|
+| `worker_job` | 3,000 a year (Exports, e-mails) | 60,000 a year (+ batch units when they use it) | 1,000,000 rows (kept; a retention job is planned with the queue screen) |
+| `notification` | 5,000 a year | 100,000 a year | 25,000 rows at any time per 100 Users (90-day retention) |
+| `notification_preference` | Users × kinds (hundreds) | thousands | thousands |
+
+**Queries and indexes.**
+- Claim candidates: `state, next_attempt_at` (`IX_worker_job_state_next_attempt_at`), at most 20 rows; per-Tenant running count: `kind, state`; per-User active count: `requested_by, kind, state`; subject lookup: `subject_id`.
+- Bell: `recipient, created_at` (newest 50; unread count on the same index). Clean-up: `created_at`.
+
+**Pagination.** The bell shows the newest 50 only. The queue is read 20 candidates at a time.
+
+**Memory.** Runner: one row per claim; the job's own work keeps its own budget (Exports: about 20 MB). Bell response under 20 KB; the unread count under 100 bytes, polled every 60 s while the page is visible.
+
+**Time and timeouts.** A pass costs one candidate query per Tenant with work (two when a job starts), every 2 s per worker; 100 Tenants ≈ 50 small indexed queries a second per worker. E-mail jobs time out after 2 min. The web's polling is a normal request under 50 ms.
+
+**Load on others.** One connection per running job plus one per pass; leases renewed every 15 s by a single-row update.
+
+**How it is tested.** `JobRunnerTests` (claim, retry, permanent failure, timeout, cancel queued and running, per-Tenant cap with another Tenant not held up, expired lease reclaimed) and `NotificationApiTests` (bell isolation, read, preferences, e-mail through the worker in the User's language), on PostgreSQL and Oracle in CI; e2e `notifications.spec.ts`.
