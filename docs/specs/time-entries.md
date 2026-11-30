@@ -1,5 +1,7 @@
 # Spec: Time Entries (Time & Expense, slice 2: recording)
 
+> **Changed by ADR-0053** (`docs/specs/time-review-by-matter.md`): the billable flag and the billed-as Professional are no longer set on the Timesheet or by `PUT`; entries gain Billable Time and a Billing Review; `reviewed` below is LegalDesk 12's fixed-fee review lock.
+
 This slice lets a Professional record time: **Time Entries** and the **Activity Types** they use, the **Timesheet** screen, and the Pre-load of LegalDesk 12's entries. ADR-0034 decides how time and days are stored; ADR-0033 how a month's work is classified; ADR-0044 the Tenant Settings (Billing Increment, Complementary Time Client), the Daily Hour Limit and Decimal Hours. Wording follows `GLOSSARY.md` and `docs/terminology.md`. The legacy research is `docs/legacy/professionals-time-mapping.md` (§2.3, §2.4, §3, §5).
 
 **Out of this slice:** valuing entries (rates, ADR-0033 §1), review and approval (`FLUXO_APROVACAO`, rejection reasons), reviewed and productive time, write-offs, pre-bills, shared entries (`FAT_TIMESHEETVINCULADO`), timers, cut-off periods, e-billing codes, practice groups, vacation scheduling, exemptions from the Daily Hour Limit by permission (with profiles). Each is either another slice or an open question below.

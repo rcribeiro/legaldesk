@@ -440,11 +440,31 @@ _Avoid_: Tolerance (that belongs to the **Cut-off**), fluxo de revisão
 
 **Time Approval** (pt-BR UI: Revisão — Pendente / Aprovado / Recusado; es: Aprobación de horas):
 A reviewer's approval or rejection, with reasons, of a **Time Entry**. Approved entries are frozen; rejected ones go back to the worker (ADR-0042).
-_Avoid_: Review (unqualified: billing's "reviewed" flag is part of **Pre-bill** review), fluxo de aprovação, sign-off
+_Avoid_: Review (unqualified: **Billing Review** is the Matter route's check of what an entry bills, and **Pre-bill** review is another), fluxo de aprovação, sign-off
 
 **Rejection Reason** (pt-BR: Motivo de recusa; es: Motivo de rechazo):
 A Tenant Admin's named reason a reviewer picks, one or more, when rejecting a **Time Entry** in **Time Approval** (LegalDesk 12 `CAD_MOTIVO_REPROVACAO`).
 _Avoid_: Motivo de reprovação (in the UI), justification (that is the worker's response on resubmitting)
+
+**Worked Time** (pt-BR: Tempo trabalhado; es: Tiempo trabajado):
+The minutes a **Time Entry** says the **Professional** worked, as they recorded them (LegalDesk 12 `HORA_TRABALHADA`). Only the worker, or whoever records for them, changes it; no review does. Daily rules and **Hours Targets** count it (ADR-0053).
+_Avoid_: Time (unqualified, when Billable Time is also meant), real time, TEMPO_REAL
+
+**Billable Time** (pt-BR: Tempo revisado; es: Tiempo facturable; English UI: Billable time):
+The minutes of a **Time Entry** that billing values and bills. It equals the **Worked Time** until a reviewer on the **Matter**'s route sets it, lower or higher, rounded up to the **Billing Increment** (LegalDesk 12 `HORA_REVISADA`; SISJURI v11 `TEMPO_FATU`; ADR-0053).
+_Avoid_: Revised time, reviewed time, adjusted time, billed time (that is what an **Invoice** shows), tiempo revisado
+
+**Billing Review** (pt-BR UI: Revisão por caso — Pendente / Revisado; es: Revisión por asunto; English UI: Matter review — Not reviewed / Reviewed):
+The check, by the **Responsible Partner**, the **Matter Reviewer** or the **Other Reviewers** of a **Matter**, of what a **Time Entry** will bill: its **Billable Time** and billable flag. Independent of **Time Approval**; a Reviewed entry's billing fields are frozen until the review is undone, and a change to the entry's record sends it back to Pending (ADR-0053).
+_Avoid_: Review (unqualified), Time Approval (that is the quality review), Pre-bill review (that reviews a **Pre-bill**), REVISAO_FATURAMENTO (LegalDesk 12's fixed-fee review flag)
+
+**Matter Reviewer** (pt-BR: Revisor do caso; es: Revisor del asunto; English UI: Matter reviewer):
+The **Professional** named on a **Matter** to review its time before billing: a partner or a Professional flagged reviewer (ADR-0051). With the **Responsible Partner** and the **Other Reviewers**, the Matter's route for **Billing Review**.
+_Avoid_: Billing reviewer, ID_PROFISSIONAL_REVISOR
+
+**Other Reviewers** (pt-BR: Outros revisores; es: Otros revisores; English UI: Additional reviewers):
+Further **Professionals** listed on a **Matter**, besides the **Responsible Partner** and the **Matter Reviewer**, who review its time (LegalDesk 12 "Revisores do Caso", `CAD_CASO_REVISORES`; ADR-0053).
+_Avoid_: Revisores do caso (in the UI: it reads as the Matter Reviewer), co-reviewers
 
 **Work Group** (pt-BR: Grupo de trabalho; es: Grupo de trabajo):
 A set of **Professionals**, each a Leader or a Member, with purposes (time entries, expenses, agenda, deadlines, vacation, HR, legal team) that decide what its Leaders may see and do for its Members and for each other (ADR-0043).

@@ -1,5 +1,7 @@
 # Time Entries: whole minutes rounded up to the billing increment, on a calendar day
 
+> **§1 amended by ADR-0053:** an entry keeps its Worked Time (`duration_minutes`) and a Billable Time (`billable_minutes`, null while it follows the Worked Time), set only by the Matter route's billing review, rounded up to the Billing Increment and allowed above the Worked Time.
+
 > **§2 amended by ADR-0044:** the Billing Increment is the Tenant Setting `timeExpense.billingIncrementMinutes` (default 10), and time is always rounded up, with no "fractional hours" exception. Decimal Hours have one shared rule. The rest of this ADR still applies.
 
 A Time Entry says that a Professional worked some time on a Matter on some day. The legacy systems store both facts awkwardly (`docs/legacy/professionals-time-mapping.md` §3.3, §3.6):
