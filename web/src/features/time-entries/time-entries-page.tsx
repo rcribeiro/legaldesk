@@ -99,6 +99,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
   // Billable Time is read-only here; shown to everyone only when the Tenant turns it on (docs/specs/time-review-by-matter.md §3.2).
+  // TODO: time-entries.view-billing (permissions audit) replaces view-all here once it ships.
   const showBillable = !!settings.showBillableTime || can("time-entries.view-all");
   const cutoffResult = useApi<CutoffStatus>("/api/time-entries/cutoff/status");
   const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
