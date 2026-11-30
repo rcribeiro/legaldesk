@@ -141,41 +141,49 @@ async function call(page: Page, method: string, path: string, body?: unknown) {
 /** Ana must be a Professional for the time Widgets to be offered (idempotent; the time entries spec does the same). */
 async function ensureAnaIsAProfessional(page: Page) {
   if ((await call(page, "GET", "/api/professionals/me")).ok) return;
-  const stamp = Date.now() % 1_000_000;
-  const outcome = await page.evaluate(async (stamp) => {
-    const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
-    const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
-    const post = (path: string, body: unknown) =>
-      fetch(path, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    const digits = Array.from({ length: 9 }, (_, i) => (stamp + i * 7) % 10);
-    const dv = (d: number[]) => ((d.reduce((s, x, i) => s + x * (d.length + 1 - i), 0) * 10) % 11) % 10;
-    const cpf = [...digits, dv(digits), dv([...digits, dv(digits)])].join("");
-    const category = await post("/api/professional-categories", {
-      code: `D${stamp}`.slice(0, 10),
-      name: `Categoria D ${stamp}`,
-    });
-    const person = await post("/api/persons", { kind: "Individual", name: `Ana Admin Painel ${stamp}`, taxId: cpf });
-    if (!category.ok || !person.ok) return "setup failed";
-    const professional = await post("/api/professionals", {
-      personId: ((await person.json()) as { id: string }).id,
-      initials: `D${stamp}`.slice(0, 10),
-      login: "ana.admin",
-      period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
-    });
-    return professional.ok || professional.status === 422 ? "ok" : `professional failed: ${professional.status}`;
-  }, stamp);
-  expect(outcome).toBe("ok");
+  await ensureProfessional(page, "ana.admin");
   // Another spec may have linked Ana meanwhile (422 duplicate login): either way she is a Professional now.
   expect((await call(page, "GET", "/api/professionals/me")).ok).toBe(true);
 }
 
+/** Links a sign-in to a new synthetic Professional, signed in as Ana; a 422 means it is linked already. */
+async function ensureProfessional(page: Page, login: "ana.admin" | "bruno.lawyer") {
+  const stamp = Date.now() % 1_000_000;
+  const prefix = login === "ana.admin" ? "D" : "B";
+  const outcome = await page.evaluate(
+    async ({ stamp, login, prefix }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const post = (path: string, body: unknown) =>
+        fetch(path, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const digits = Array.from({ length: 9 }, (_, i) => (stamp + i * 7 + (prefix === "B" ? 3 : 0)) % 10);
+      const dv = (d: number[]) => ((d.reduce((s, x, i) => s + x * (d.length + 1 - i), 0) * 10) % 11) % 10;
+      const cpf = [...digits, dv(digits), dv([...digits, dv(digits)])].join("");
+      const category = await post("/api/professional-categories", {
+        code: `${prefix}${stamp}`.slice(0, 10),
+        name: `Categoria ${prefix} ${stamp}`,
+      });
+      const person = await post("/api/persons", { kind: "Individual", name: `Painel ${login} ${stamp}`, taxId: cpf });
+      if (!category.ok || !person.ok) return "setup failed";
+      const professional = await post("/api/professionals", {
+        personId: ((await person.json()) as { id: string }).id,
+        initials: `${prefix}${stamp}`.slice(0, 10),
+        login,
+        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+      });
+      return professional.ok || professional.status === 422 ? "ok" : `professional failed: ${professional.status}`;
+    },
+    { stamp, login, prefix },
+  );
+  expect(outcome).toBe("ok");
+}
+
 // Examples 11, 12, 16 and 21 through the screen: add, reorder by keyboard, table view, save, reload with one batch, reset.
 test("Ana arranges her Home Dashboard with the keyboard and it loads in one batch", async ({ page }) => {
-  page.on("dialog", (dialog) => void dialog.accept());
   await signIn(page, "ana.admin");
   await ensureAnaIsAProfessional(page);
   expect((await call(page, "DELETE", "/api/dashboard")).ok).toBe(true);
@@ -235,6 +243,60 @@ test("Ana arranges her Home Dashboard with the keyboard and it loads in one batc
   // Example 12: back to the Profile's default.
   await page.getByRole("button", { name: "Personalizar" }).click();
   await page.getByRole("button", { name: "Restaurar padrão do perfil" }).click();
-  await expect(page.getByTestId("dashboard-banner")).toHaveText("Área de trabalho padrão do perfil restaurada");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Restaurar padrão" }).click();
+  // Administrador's default Widgets (data issues, migration) aren't built yet, so its default is empty for now.
+  await expect(page.getByTestId("dashboard-banner")).toContainText("Área de trabalho padrão do perfil restaurada");
   await expect(page.getByTestId("widget-time.my-hours-target")).toHaveCount(0);
+});
+
+// Example 12 for a Profile with a default (PO feedback 2026-11-30): add Widgets, save, reset, reload: Advogado's default.
+test("Bruno adds Widgets, saves, and restores the Advogado default, which stays after a reload", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await ensureProfessional(page, "bruno.lawyer");
+  await page.context().clearCookies();
+  await page.evaluate(() => sessionStorage.clear());
+  await signIn(page, "bruno.lawyer");
+  expect((await call(page, "GET", "/api/professionals/me")).ok).toBe(true);
+  // Start from a stored arrangement with one Widget.
+  expect((await call(page, "DELETE", "/api/dashboard")).ok).toBe(true);
+  expect(
+    (await call(page, "PUT", "/api/dashboard", { version: 0, widgets: [{ key: "time.my-hours-target", size: "S" }] }))
+      .ok,
+  ).toBe(true);
+  await page.reload();
+  const headings = page.getByTestId("dashboard-grid").getByRole("heading", { level: 2 });
+  await expect(headings).toHaveText(["Minhas horas x meta"]);
+
+  await page.getByRole("button", { name: "Personalizar" }).click();
+  await page.getByTestId("add-widgets").click();
+  const catalogue = page.getByTestId("widget-catalogue");
+  await catalogue.getByTestId("catalogue-time.my-hours-by-matter").getByRole("button", { name: "Adicionar" }).click();
+  await catalogue.getByTestId("catalogue-time.missing-time").getByRole("button", { name: "Adicionar" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("dashboard-done").click();
+  await expect(page.getByTestId("dashboard-banner")).toHaveText("Área de trabalho salva");
+  const saved = ["Minhas horas x meta", "Minhas horas por caso", "Timesheets atrasados"];
+  await expect(headings).toHaveText(saved);
+
+  // Esc on the confirmation cancels: still editing, nothing changed.
+  await page.getByRole("button", { name: "Personalizar" }).click();
+  const reset = page.getByTestId("dashboard-reset");
+  await reset.click();
+  const confirm = page.getByRole("alertdialog", { name: "Voltar à área de trabalho padrão do perfil Advogado?" });
+  await expect(confirm).toContainText("A sua organização atual será descartada.");
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  await expect(reset).toBeFocused();
+  await expect(page.getByTestId("dashboard-edit-bar")).toBeVisible();
+  await expect(headings).toHaveText(saved);
+
+  await reset.click();
+  await confirm.getByRole("button", { name: "Restaurar padrão" }).click();
+  await expect(page.getByTestId("dashboard-banner")).toHaveText("Área de trabalho padrão do perfil restaurada");
+  await expect(page.getByTestId("dashboard-edit-bar")).toBeHidden();
+  const advogadoDefault = ["Minhas horas x meta", "Timesheets atrasados", "Minhas horas por caso"];
+  await expect(headings).toHaveText(advogadoDefault);
+
+  await page.reload();
+  await expect(headings).toHaveText(advogadoDefault);
 });

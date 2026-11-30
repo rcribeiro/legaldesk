@@ -8,6 +8,7 @@ import { EmptyState, FilterBar, Pagination, RowActionsTrigger, SkeletonRows } fr
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Checkbox, Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -82,8 +83,16 @@ function ProfilesTab({ saved }: { saved: string | null }) {
     saved ? { kind: "ok", text: format(m.profileSaved, { name: saved }) } : null,
   );
 
+  const { confirm, dialog } = useConfirm();
+
   async function remove(p: Profile) {
-    if (!window.confirm(format(m.deleteConfirm, { name: p.name }))) return;
+    const confirmed = await confirm({
+      title: format(m.deleteConfirm, { name: p.name }),
+      description: m.deleteConfirmBody,
+      confirmLabel: m.deleteProfile,
+      destructive: true,
+    });
+    if (!confirmed) return;
     const r = await api.del(`/api/access/profiles/${p.id}?version=${p.version}`);
     if (r.ok) {
       setBanner({ kind: "ok", text: format(m.profileDeleted, { name: p.name }) });
@@ -99,6 +108,7 @@ function ProfilesTab({ saved }: { saved: string | null }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {dialog}
       <div className="flex flex-wrap items-center gap-2">
         {banner && (
           <p
