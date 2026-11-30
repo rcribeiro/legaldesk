@@ -433,12 +433,28 @@ The steps that produced a **Valuation**: the table rate, the Matter's tariff, ea
 _Avoid_: Log, audit (the audit trail records who changed inputs), explanation (in code)
 
 **Billing Issue** (pt-BR: Pendência de faturamento; es: Pendiente de facturación):
-A condition that stopped one **Billing Arrangement**'s **Pre-bill** from being generated, such as a **Category** with no rate in the **Rate Table** for the month, a missing **Exchange Rate** or discounts above the amount they apply to. It names the cause and links to where to fix it; the rest of the run proceeds, and it is resolved when re-processing generates the Pre-bill (ADR-0045).
+A condition that stopped one **Billing Arrangement**'s **Pre-bill** from being generated, such as a **Category** with no rate in the **Rate Table** for the month, a missing **Exchange Rate** or discounts above the amount they apply to. It names the cause and links to where to fix it; the rest of the **Pre-bill Batch** proceeds, and it is resolved when re-processing generates the Pre-bill (ADR-0045, ADR-0047).
 _Avoid_: Data Issue (a flag on a migrated record that blocks nothing), problema de emissão (LegalDesk 12 BackOffice), error, exception, crítica, warning
+
+**Pre-bill Batch** (pt-BR: Lote de pré-faturas; es: Lote de prefacturas):
+One generation of **Pre-bills**, for every **Billing Arrangement** its filter matches (one or thousands), run in the background with one independent unit per arrangement: a **Billing Issue** or a failure ends only that arrangement's unit, and the batch shows its progress, outcomes and the Pre-bills and Billing Issues it produced. It keeps the parameters it was started with, so its failures can be re-run (ADR-0047).
+_Avoid_: Run (in UI), job, emissão (unqualified), lote (unqualified: an LD12 BackOffice "lote" is also a bulk review action), processamento lote (SISJURI's PDF export option)
+
+**Batch Filter** (pt-BR: Filtro de lote; es: Filtro de lote):
+A named, saved set of criteria (billing attorney, Client, Billing Currency, Fee Type, office and more), Item Kinds and relative periods, owned by one operator and optionally shared, used to start or schedule **Pre-bill Batches**. Firms split billing work among operators by giving each one a filter (ADR-0047).
+_Avoid_: Saved search, view, preset, perfil de emissão
+
+**Batch Schedule** (pt-BR: Agendamento de lote; es: Programación de lote):
+When a **Batch Filter** runs by itself: once at a date and time, or monthly on a day or a number of business days after the month's **Cut-off** closes; it runs as its owner with the Profile it was saved with (ADR-0047).
+_Avoid_: Job, cron, rotina, recurring batch
 
 **Pre-bill** (pt-BR: Pré-fatura):
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
+
+**Draft Invoice** (pt-BR: Minuta; es: Borrador de factura):
+The draft of an **Invoice**, laid out with its number, due date, withheld taxes and net amount, sent to the **Client** to approve before the Invoice is issued. A **Pre-bill** is forwarded either for a Draft Invoice or straight for the Invoice; a **Billing Arrangement** can require the draft (SISJURI `RCR.FATURAMINUTA`; LegalDesk 12 `EM`/`ME`; ADR-0047).
+_Avoid_: Pre-bill (reviewed inside the firm; the Draft Invoice is approved by the Client), pro-forma, prévia, rascunho
 
 **Invoice** (pt-BR: Fatura):
 The amount a **Tenant** bills a **Client**, issued from an approved **Pre-bill**, which becomes a receivable.

@@ -315,7 +315,7 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 |---|---|---|---|---|
 | type | Tipo | Type | Tipo | Code from the table below |
 | arrangement, client | Regra, cliente | Arrangement, client | Acuerdo, cliente | |
-| run | Emissão | Run | Emisión | The generation run and its parameters (period, Item Kinds, filters), stored for re-processing |
+| batch | Lote | Batch | Lote | The **Pre-bill Batch** that raised or last met it, with its parameters (period, Item Kinds, filters), stored for re-processing (ADR-0047) |
 | cause | Causa | Cause | Causa | Generated text naming the root cause and each record to fix, with counts (never personal data beyond names already on the record) |
 | fixLinks | Onde corrigir | Where to fix | Dónde corregir | Links to the records |
 | state | Situação | Status | Estado | Open / Resolved / Dismissed |
@@ -331,16 +331,17 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 | `discounts-exceed-amount` | The arrangement's discounts exceed the amount they apply to (§3 step 8) | Arrangement, Discounts tab |
 | `arrangement-not-ready` | The arrangement is not ready to bill (§2 rule 7) | Arrangement, with the missing fields |
 | `fixed-fee-incomplete` | A fixed-fee instalment is due but the terms it needs are missing | Arrangement, Fixed fee tab |
+| `missing-correction-index` | A fixed amount must be corrected (index or conversion table, at its correction periodicity) and the index has no value for a month it needs (ADR-0047 §13c) | The index's values |
 
 More codes are added by each method's Spec; every code has a message in pt-BR, en and es and a fix link.
 
 - **Unit:** the arrangement (confirmed by the product owner 2026-11-29). Its whole Pre-bill is not generated, not just the affected Matter's part; every other arrangement of the run proceeds. A run with Issues ends as "concluded with Billing Issues", listing generated Pre-bills and Issues.
 - **One Issue per cause.** An arrangement with three Categories missing in a Rate Table gets one `missing-rate` Issue listing the three; another cause gets another Issue. A later run that meets the same open Issue increases its attempts instead of creating a new one (LegalDesk 12 BO:10658).
 - **Lifecycle.** *Open* → **Resolved** automatically when a re-process generates the arrangement's Pre-bill, or finds nothing left to bill (LegalDesk 12 `SEM_ITENS`); → **Dismissed** by a User with a reason, for example "Cliente pediu para não faturar este mês". A dismissed Issue reopens if a later run meets the same cause.
-- **Re-process** from the list, for one or several Issues: re-runs generation of those arrangements with the stored parameters. Issues whose cause is still there stay Open with the attempt counted; the screen says so per Issue.
-- **Who sees it:** Users whose Active Profile has the Permission **Billing Issues: view** (pt-BR *Pendências de faturamento: consultar*); **re-process** needs the Pre-bill generation Permission; **dismiss** needs **Billing Issues: dismiss**. The default filter is "opened by me"; the arrangement's billing attorney sees them on the arrangement and the Home Dashboard counts open ones.
+- **Re-process** from the list, for one or several Issues: re-runs generation of those arrangements with the stored parameters, as a successor Pre-bill Batch (ADR-0047 §12). Issues whose cause is still there stay Open with the attempt counted; the screen says so per Issue.
+- **Who sees it:** Users whose Active Profile has the Permission **Billing Issues: view** (pt-BR *Pendências de faturamento: consultar*); **re-process** needs the Pre-bill generation Permission (`prebill-batches.run`, ADR-0047 §14); **dismiss** needs **Billing Issues: dismiss**. The default filter is "opened by me"; the arrangement's billing attorney sees them on the arrangement and the Home Dashboard counts open ones.
 - **Not Data Issues.** A Data Issue (ADR-0028) flags a migrated record with imperfect legacy data, never blocks, and is resolved by fixing or accepting the record. A Billing Issue is raised by Pre-bill generation, blocks one arrangement's Pre-bill, and is resolved by re-processing. A Billing Issue can point at a record that also has a Data Issue, and links to it.
-- **Technical failures** (timeout, lost connection) are not Billing Issues: the run reports them and is retried as a whole.
+- **Technical failures** (timeout, lost connection) are not Billing Issues: the arrangement's unit is retried, then reported as failed, and "Reprocessar falhas" re-runs only the failed arrangements (ADR-0047 §5, §12; `docs/specs/prebill-batches.md`).
 - API: `GET /api/billing-issues?state=&arrangement=`, `POST /api/billing-issues/reprocess` (ids), `POST /api/billing-issues/{id}/dismiss` (reason). Web: `features/billing-issues` with its Feature Guide; list per `docs/ux/reference-patterns.md` (status tabs Open / Resolved / Dismissed with counts, row actions "Corrigir", "Reprocessar", "Descartar").
 
 **Acceptance Examples**
