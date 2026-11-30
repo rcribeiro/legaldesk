@@ -36,7 +36,7 @@ Cada widget carrega por conta própria: uma lenta ou com problema não atrasa as
 Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste mês, contra a sua **meta de horas**.
 
 - A meta de cada dia útil são as **horas por dia** do seu cadastro de profissional naquele mês. Se as horas por dia mudaram de um mês para o outro, cada mês usa as suas.
-- Por enquanto, dia útil é de **segunda a sexta, sem descontar feriados**. Os feriados do escritório entram quando o calendário de feriados estiver disponível.
+- Dia útil é um dia útil do escritório: de segunda a sexta, sem os **feriados do escritório** (Administração › Feriados do escritório).
 - Contam todas as horas lançadas, faturáveis ou não, inclusive em fins de semana.
 - A marca na barra é a **meta até hoje**: os dias úteis até hoje, inclusive. Você está **Na meta** quando o lançado chega a ela; senão, aparece **Abaixo do esperado** e quanto falta.
 - Escolha **Esta semana** ou **Este mês** em **Personalizar**.
@@ -45,8 +45,10 @@ Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste m
 
 Lista os dias úteis que já passaram e ainda têm **horas faltando**: um dia com menos horas lançadas do que as horas por dia, ou sem nenhum lançamento.
 
-- Olha o **período em aberto**: o mês de ontem, do dia 1º até ontem. No dia 1º, mostra o mês anterior inteiro.
-- O dia de hoje nunca aparece, nem os fins de semana.
+- Olha o **período em aberto** até ontem: desde o primeiro dia do seu período de timesheet mais antigo que ainda não fechou pelo **corte de timesheet**. Dias já fechados ficam de fora, porque não podem mais ser corrigidos. Se um **desbloqueio de período** reabriu dias seus, eles voltam a contar enquanto o desbloqueio valer.
+- Sem corte configurado, o período em aberto é o mês de ontem, do dia 1º até ontem; no dia 1º, o mês anterior inteiro.
+- Nunca começa antes do seu primeiro período de profissional.
+- O dia de hoje nunca aparece, nem os fins de semana e os feriados do escritório.
 - Mostra os 8 dias mais recentes e quantos mais existem. Clique num dia para abrir o timesheet nele.
 
 ## Minhas horas por caso

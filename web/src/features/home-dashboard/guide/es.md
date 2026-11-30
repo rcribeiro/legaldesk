@@ -36,7 +36,7 @@ Cada widget carga por su cuenta: uno lento o con problemas no retrasa a los dem�
 Muestra las horas que registraste esta semana (de lunes a domingo) o este mes frente a tu **meta de horas**.
 
 - La meta de cada día hábil son las **horas por día** de tu registro de profesional en ese mes. Si tus horas por día cambiaron de un mes a otro, cada mes usa las suyas.
-- Por ahora, los días hábiles son **de lunes a viernes, sin descontar feriados**. Los feriados del estudio contarán cuando el calendario de feriados esté disponible.
+- Los días hábiles son los del estudio: de lunes a viernes, sin los **feriados del estudio** (Administración › Feriados del estudio).
 - Cuentan todas las horas registradas, facturables o no, incluso en fines de semana.
 - La marca en la barra es la **meta a la fecha**: los días hábiles hasta hoy, inclusive. Estás **En la meta** cuando lo registrado la alcanza; si no, aparece **Por debajo de lo esperado** y cuánto falta.
 - Elige **Esta semana** o **Este mes** en **Personalizar**.
@@ -45,8 +45,10 @@ Muestra las horas que registraste esta semana (de lunes a domingo) o este mes fr
 
 Lista los días hábiles ya pasados a los que aún les **faltan horas**: un día con menos horas registradas que tus horas por día, o sin ningún registro.
 
-- Mira el **período abierto**: el mes de ayer, del día 1 hasta ayer. El día 1 muestra todo el mes anterior.
-- El día de hoy nunca aparece, ni los fines de semana.
+- Mira el **período abierto** hasta ayer: desde el primer día de tu período más antiguo que el **cierre de horas** aún no cerró. Los días ya cerrados quedan fuera, porque ya no se pueden corregir. Si un **desbloqueo de período** reabrió días tuyos, vuelven a contar mientras dure el desbloqueo.
+- Sin cierre de horas configurado, el período abierto es el mes de ayer, del día 1 hasta ayer; el día 1, todo el mes anterior.
+- Nunca empieza antes de tu primer período de profesional.
+- El día de hoy nunca aparece, ni los fines de semana ni los feriados del estudio.
 - Muestra los 8 días más recientes y cuántos más hay. Haz clic en un día para abrir tu registro de horas en él.
 
 ## Mis horas por asunto
