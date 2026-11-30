@@ -27,10 +27,8 @@ internal sealed class FavoriteMattersPreload(TimeExpenseDbContext db, TimeExpens
     public IReadOnlyCollection<string> MappedColumns { get; } =
         ["FAT_CASO_FAVORITO.ID_CASO_FAVORITO", "FAT_CASO_FAVORITO.ID_CASO", "FAT_CASO_FAVORITO.ID_PROFISSIONAL", "FAT_CASO_FAVORITO.DATA_INCLUSAO"];
 
-    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
-    [
-        new("favorite-matter-not-mapped", "spec:matter-search"), // its Matter or Professional wasn't migrated: the favourite is left out
-    ];
+    /// <summary>None: a favourite whose Matter or Professional wasn't migrated is a problem, like that Matter's own.</summary>
+    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } = [];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
@@ -42,7 +40,7 @@ internal sealed class FavoriteMattersPreload(TimeExpenseDbContext db, TimeExpens
             report.CountRead();
             DateTimeOffset? at = values.GetValueOrDefault("DATA_INCLUSAO") switch
             {
-                DateTimeOffset d => d,
+                DateTimeOffset d => d.ToUniversalTime(),
                 DateTime d => new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)),
                 _ => null,
             };
@@ -67,7 +65,7 @@ internal sealed class FavoriteMattersPreload(TimeExpenseDbContext db, TimeExpens
             {
                 if (!professionals.TryGetValue(row.Professional, out var professionalId) || !matterIds.TryGetValue(row.Matter, out var matterId))
                 {
-                    report.Warning("favorite-matter-not-mapped", row.Id);
+                    report.Problem("favorite-matter-not-migrated", row.Id); // follows the Matter's or Professional's own problem
                     continue;
                 }
 

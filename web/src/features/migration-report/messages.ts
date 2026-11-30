@@ -39,7 +39,6 @@ export const migrationReportMessages = defineMessages({
     "status:archive-only": "Só contagens do arquivo",
     status: "Situação",
     "decision:spec:clients-matters": "especificação de migração de Clientes e Casos",
-    "decision:spec:matter-search": "especificação da busca de casos",
     "decision:spec:professionals": "especificação de migração de Profissionais",
     "decision:adr-0030": "decisão de arquitetura ADR-0030 (escopo do arquivo do sistema anterior)",
     "blocked:run-in-progress":
@@ -125,6 +124,7 @@ export const migrationReportMessages = defineMessages({
     legacyIds: "Códigos no sistema anterior",
     andMore: "e mais {count}",
     "problem:category-not-migrated": "Categoria do profissional não foi trazida",
+    "problem:favorite-matter-not-migrated": "Caso favorito sem o caso ou o profissional trazido",
     "problem:matter-not-migrated": "Caso do lançamento não foi trazido",
     "problem:professional-not-migrated": "Profissional do lançamento não foi trazido",
     "problem:billed-as-professional-not-migrated": "Profissional revisado do lançamento não foi trazido",
@@ -161,9 +161,6 @@ export const migrationReportMessages = defineMessages({
     noDivergences: "Nenhuma divergência intencional nesta execução.",
     decidedIn: "Decisão: {reference}",
     notCatalogued: "Sem explicação cadastrada: fale com a equipe de migração.",
-    "divergence:favorite-matter-not-mapped": "Caso favorito não trazido",
-    "divergence:favorite-matter-not-mapped.help":
-      "O caso ou o profissional deste favorito não foi trazido para o LegalDesk, então o favorito ficou de fora. O profissional pode marcar o caso de novo com a estrela no campo Caso.",
     "divergence:initials-taken": "Sigla do profissional já usada",
     "divergence:initials-taken.help":
       "A sigla do profissional já estava em uso no LegalDesk (por um profissional cadastrado antes da virada, ou por outra sigla que só difere em maiúsculas e minúsculas). Como a sigla é única, recebeu um sufixo, por exemplo ABC~2.",
@@ -264,7 +261,6 @@ export const migrationReportMessages = defineMessages({
     "status:archive-only": "Archive counts only",
     status: "Status",
     "decision:spec:clients-matters": "Clients and Matters migration spec",
-    "decision:spec:matter-search": "Matter search spec",
     "decision:spec:professionals": "Timekeepers migration spec",
     "decision:adr-0030": "architecture decision ADR-0030 (legacy archive scope)",
     "blocked:run-in-progress":
@@ -351,6 +347,7 @@ export const migrationReportMessages = defineMessages({
     legacyIds: "IDs in the legacy system",
     andMore: "and {count} more",
     "problem:category-not-migrated": "The timekeeper's classification wasn't brought over",
+    "problem:favorite-matter-not-migrated": "Favorite matter whose matter or timekeeper wasn't brought over",
     "problem:matter-not-migrated": "The time entry's matter wasn't brought over",
     "problem:professional-not-migrated": "The time entry's timekeeper wasn't brought over",
     "problem:billed-as-professional-not-migrated": "The time entry's billed-as timekeeper wasn't brought over",
@@ -387,9 +384,6 @@ export const migrationReportMessages = defineMessages({
     noDivergences: "No intentional divergences in this run.",
     decidedIn: "Decided in: {reference}",
     notCatalogued: "No explanation on file: talk to the migration team.",
-    "divergence:favorite-matter-not-mapped": "Favorite matter not migrated",
-    "divergence:favorite-matter-not-mapped.help":
-      "The matter or the timekeeper of this favorite wasn't migrated, so the favorite was left out. The timekeeper can star the matter again in the Matter field.",
     "divergence:initials-taken": "Timekeeper initials already in use",
     "divergence:initials-taken.help":
       "The timekeeper's initials were already in use in LegalDesk (by a timekeeper added before the cutover, or by other initials differing only in case). Initials are unique, so a suffix was added, for example ABC~2.",
@@ -493,7 +487,6 @@ export const migrationReportMessages = defineMessages({
     "status:archive-only": "Solo conteos del archivo",
     status: "Estado",
     "decision:spec:clients-matters": "especificación de migración de Clientes y Asuntos",
-    "decision:spec:matter-search": "especificación de la búsqueda de asuntos",
     "decision:spec:professionals": "especificación de migración de Profesionales",
     "decision:adr-0030": "decisión de arquitectura ADR-0030 (alcance del archivo del sistema anterior)",
     "blocked:run-in-progress":
@@ -579,6 +572,7 @@ export const migrationReportMessages = defineMessages({
     legacyIds: "Códigos en el sistema anterior",
     andMore: "y {count} más",
     "problem:category-not-migrated": "No se trajo la categoría del profesional",
+    "problem:favorite-matter-not-migrated": "Asunto favorito sin el asunto o el profesional traído",
     "problem:matter-not-migrated": "No se trajo el asunto del registro de horas",
     "problem:professional-not-migrated": "No se trajo el profesional del registro de horas",
     "problem:billed-as-professional-not-migrated": "No se trajo el profesional facturado del registro de horas",
@@ -615,9 +609,6 @@ export const migrationReportMessages = defineMessages({
     noDivergences: "No hay divergencias intencionales en esta ejecución.",
     decidedIn: "Decisión: {reference}",
     notCatalogued: "Sin explicación registrada: habla con el equipo de migración.",
-    "divergence:favorite-matter-not-mapped": "Asunto favorito no migrado",
-    "divergence:favorite-matter-not-mapped.help":
-      "El asunto o el profesional de este favorito no se migró, por lo que el favorito quedó fuera. El profesional puede marcar el asunto de nuevo con la estrella en el campo Asunto.",
     "divergence:initials-taken": "Sigla del profesional ya usada",
     "divergence:initials-taken.help":
       "La sigla del profesional ya estaba en uso en LegalDesk (por un profesional registrado antes del paso a producción, o por otra sigla que solo difiere en mayúsculas y minúsculas). Como la sigla es única, recibió un sufijo, por ejemplo ABC~2.",

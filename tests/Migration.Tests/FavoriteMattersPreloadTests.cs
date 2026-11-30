@@ -30,7 +30,7 @@ public sealed class FavoriteMattersPreloadTests(DatabaseFixture database, Legacy
         var first = await PreloadRunner.RunAsync(services, "fav_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var report = first.For("favorite-matter");
         Assert.Equal((2L, 1L), (report.Read, report.Created));
-        Assert.Contains(report.Warnings, w => w.Code == "favorite-matter-not-mapped");
+        Assert.Contains(report.Problems, w => w.Code == "favorite-matter-not-migrated");
 
         var second = await PreloadRunner.RunAsync(services, "fav_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Assert.Equal((0L, 1L), (second.For("favorite-matter").Created, second.For("favorite-matter").Updated));
