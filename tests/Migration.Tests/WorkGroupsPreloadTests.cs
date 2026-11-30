@@ -79,11 +79,11 @@ public sealed class WorkGroupsPreloadTests(DatabaseFixture database, LegacyOracl
         Assert.Empty(saved[2].Purposes);
         Assert.Equal([WorkGroupPurpose.Expenses], saved[3].Purposes);
         Assert.Equal(["BFA:Member", "CFO:Leader"], saved[3].Members.Select(m => $"{initials[m.ProfessionalId]}:{m.Role}").Order(StringComparer.Ordinal));
-        Assert.Equal(new DateOnly(2022, 5, 2), saved[3].Members.Single(m => initials[m.ProfessionalId] == "CFO").JoinedOn); // the earlier row's date
 
-        // Memberships start on LegalDesk 12's creation date, or the floor when it has none (ADR-0043 amendment).
-        Assert.Equal(new DateOnly(2021, 3, 15), contencioso.Members.Single(m => initials[m.ProfessionalId] == "AFA").JoinedOn);
-        Assert.Equal(new DateOnly(1900, 1, 1), contencioso.Members.Single(m => initials[m.ProfessionalId] == "BFA").JoinedOn);
+        // Every migrated membership covers all migrated days, as in LegalDesk 12; its own date stays in the history row.
+        Assert.All(saved.SelectMany(g => g.Members), m => Assert.Equal(new DateOnly(1900, 1, 1), m.JoinedOn));
+        var createdRow = Assert.Single(await db.WorkGroupChanges.AsNoTracking().Where(c => c.WorkGroupId == contencioso.Id).ToListAsync(ct));
+        Assert.Contains("gtsp-1 2021-03-15", createdRow.Change, StringComparison.Ordinal);
 
         // Each unknown Professional or role is a Data Issue on the group, with the legacy value.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()

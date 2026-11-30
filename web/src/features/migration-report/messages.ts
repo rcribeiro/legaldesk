@@ -195,7 +195,7 @@ export const migrationReportMessages = defineMessages({
       "No sistema anterior, os responsáveis deste grupo de despesas também podiam lançar, alterar ou excluir as horas dos integrantes. No LegalDesk, um grupo só de despesas não dá acesso às horas. Se o escritório quer manter esse acesso, marque Timesheet (horas) no grupo.",
     "divergence:work-group-duplicate-member": "Profissional repetido no grupo",
     "divergence:work-group-duplicate-member.help":
-      "O mesmo profissional aparecia mais de uma vez neste grupo no sistema anterior. Ele ficou uma vez só, como Responsável se uma das linhas era, desde a data mais antiga. Confira a função dele no grupo.",
+      "O mesmo profissional aparecia mais de uma vez neste grupo no sistema anterior. Ele ficou uma vez só, como Responsável se uma das linhas era. Confira a função dele no grupo.",
     "divergence:work-group-deleted-in-source": "Grupo excluído no sistema anterior",
     "divergence:work-group-deleted-in-source.help":
       "Este grupo veio numa carga anterior, mas não existe mais no sistema anterior. Ele foi inativado (não excluído) e deixa de dar direitos; o histórico dele continua guardado.",
@@ -434,7 +434,7 @@ export const migrationReportMessages = defineMessages({
       "In the previous system, this expenses group's leaders could also record, change or delete their members' time. In LegalDesk, an expenses-only group gives no access to time. If the firm wants to keep that access, check Time entries on the group.",
     "divergence:work-group-duplicate-member": "Timekeeper twice in the group",
     "divergence:work-group-duplicate-member.help":
-      "The same timekeeper was in this group more than once in the previous system. They're in it once, as a Leader if either row was, from the earliest date. Check their role in the group.",
+      "The same timekeeper was in this group more than once in the previous system. They're in it once, as a Leader if either row was. Check their role in the group.",
     "divergence:work-group-deleted-in-source": "Group deleted in the previous system",
     "divergence:work-group-deleted-in-source.help":
       "This group came over in an earlier load, but the previous system no longer has it. It was deactivated (not deleted) and gives no rights; its history is kept.",
@@ -675,7 +675,7 @@ export const migrationReportMessages = defineMessages({
       "En el sistema anterior, los responsables de este grupo de gastos también podían registrar, modificar o eliminar las horas de los integrantes. En LegalDesk, un grupo solo de gastos no da acceso a las horas. Si el estudio quiere mantener ese acceso, marca Registro de horas en el grupo.",
     "divergence:work-group-duplicate-member": "Profesional repetido en el grupo",
     "divergence:work-group-duplicate-member.help":
-      "El mismo profesional aparecía más de una vez en este grupo en el sistema anterior. Quedó una sola vez, como Responsable si alguna de las filas lo era, desde la fecha más antigua. Revisa su función en el grupo.",
+      "El mismo profesional aparecía más de una vez en este grupo en el sistema anterior. Quedó una sola vez, como Responsable si alguna de las filas lo era. Revisa su función en el grupo.",
     "divergence:work-group-deleted-in-source": "Grupo eliminado en el sistema anterior",
     "divergence:work-group-deleted-in-source.help":
       "Este grupo vino en una carga anterior, pero el sistema anterior ya no lo tiene. Se inactivó (no se eliminó) y deja de dar derechos; su historial se conserva.",

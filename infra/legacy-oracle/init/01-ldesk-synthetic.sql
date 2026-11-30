@@ -470,7 +470,7 @@ UPDATE ldesk.cad_resumohistorico SET id_escritorio = 'esc-inexistente' WHERE id_
 -- Work Groups (LDESK.CAD_GRUPOTS 01:5625-5690 and CAD_GRUPOTSPROFISSIONAL 01:6115-6129, without tablespaces). gts-1: a
 -- time-entries group with two leaders, two members, a member of unknown type (X) and one whose Professional doesn't exist.
 -- gts-2: an agenda-only group whose member rights LegalDesk 12 applied to time anyway (the ADR-0043 fix). gts-3: only the
--- flags no LegalDesk 12 code reads (opportunities, legal matters). gtsp-1 has its creation date; the others take the floor.
+-- flags no LegalDesk 12 code reads (opportunities, legal matters). gtsp-1 has its creation date (kept in the history row; every membership starts on the floor).
 CREATE TABLE ldesk.cad_grupots (
   id_grupots VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
   resp_inclui VARCHAR2(1) DEFAULT 'S' NOT NULL, resp_altera VARCHAR2(1) DEFAULT 'S' NOT NULL, resp_exclui VARCHAR2(1) DEFAULT 'S' NOT NULL,

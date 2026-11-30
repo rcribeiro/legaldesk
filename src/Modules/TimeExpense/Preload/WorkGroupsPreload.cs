@@ -55,8 +55,9 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
     ];
 
     /// <summary>
-    /// The first day of a membership whose legacy row has no creation date: early enough that, as in LegalDesk 12, the
-    /// membership covers every migrated day (docs/specs/work-groups.md, "Pre-load").
+    /// The first day of every migrated membership: in LegalDesk 12 a membership covered all time, so a migrated one covers
+    /// every migrated day (docs/specs/work-groups.md, "Pre-load"). LegalDesk 12's own date (<c>DATA_INCLUSAO</c>) stays in the
+    /// group's history row and in the Legacy Archive.
     /// </summary>
     internal static readonly DateOnly JoinedFloor = new(1900, 1, 1);
 
@@ -117,6 +118,7 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
 
             var wanted = new List<(Guid Professional, WorkGroupRole Role, DateOnly Since)>();
             var groupIssues = new List<(string Code, string LegacyId, string Value)>();
+            var legacyDates = new List<string>();
             var duplicated = false;
             foreach (var (memberId, professionalLegacyId, type, since) in members.GetValueOrDefault(legacy.Id) ?? [])
             {
@@ -139,12 +141,15 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                     // Twice in one group: one membership, Leader if either row was, from the earlier date.
                     duplicated = true;
                     var was = wanted[index];
-                    wanted[index] = (professionalId, was.Role == WorkGroupRole.Leader || role == WorkGroupRole.Leader ? WorkGroupRole.Leader : WorkGroupRole.Member,
-                        Min(was.Since, since ?? JoinedFloor));
+                    wanted[index] = (professionalId, was.Role == WorkGroupRole.Leader || role == WorkGroupRole.Leader ? WorkGroupRole.Leader : WorkGroupRole.Member, JoinedFloor);
                     continue;
                 }
 
-                wanted.Add((professionalId, role, since ?? JoinedFloor));
+                wanted.Add((professionalId, role, JoinedFloor));
+                if (since is { } added)
+                {
+                    legacyDates.Add($"{memberId} {added:yyyy-MM-dd}");
+                }
             }
 
             if (duplicated)
@@ -177,7 +182,8 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 }
 
                 db.WorkGroups.Add(group);
-                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, "Pre-load: created from LegalDesk 12", Migration, now));
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id,
+                    "Pre-load: created from LegalDesk 12" + (legacyDates.Count > 0 ? $"; added there on: {string.Join(", ", legacyDates)}" : ""), Migration, now));
                 report.CountCreated();
             }
             else
@@ -191,11 +197,12 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                     group.Update(target, Migration, now);
                 }
 
-                var known = group.Memberships.Select(m => m.Id).ToHashSet();
+                // Current memberships only: one the source dropped earlier and adds again starts over from the floor.
+                var known = group.Memberships.Where(m => m.LeftOn is null).Select(m => m.Id).ToHashSet();
                 group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
                 foreach (var membership in group.Memberships.Where(m => !known.Contains(m.Id)))
                 {
-                    // A membership new to this Tenant takes LegalDesk 12's date; a role change starts today.
+                    // A membership new to the group covers all migrated days; a role change starts today.
                     if (!group.Memberships.Any(m => known.Contains(m.Id) && m.ProfessionalId == membership.ProfessionalId))
                     {
                         membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
@@ -251,8 +258,6 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
         report.Totals["active"] = await db.WorkGroups.LongCountAsync(g => g.LegacySource == GroupSource && g.Active, ct);
     }
 
-    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
-
     private static string Settings(WorkGroup g) =>
         $"{g.Name}|{g.Active}|{string.Join(' ', g.Purposes.Order())}|{string.Join(' ', g.LeadersOverMembers.Order())}|{g.LeadersSeeLeaders}|{string.Join(' ', g.LeadersOverLeaders.Order())}";
 
@@ -274,7 +279,8 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
         {
             bool Flag(string column) => string.Equals(Text(row[column]), "S", StringComparison.OrdinalIgnoreCase);
             var name = Text(row["NOME"]) ?? "";
-            return new(Text(row["ID_GRUPOTS"])!, name.Length > WorkGroup.NameMaxLength ? name[..WorkGroup.NameMaxLength] : name,
+            // Cut to the column and trimmed as saving trims, so an unchanged legacy name compares equal on the next run.
+            return new(Text(row["ID_GRUPOTS"])!, (name.Length > WorkGroup.NameMaxLength ? name[..WorkGroup.NameMaxLength] : name).Trim(),
                 Flag("RESP_INCLUI"), Flag("RESP_ALTERA"), Flag("RESP_EXCLUI"), Flag("RESP_VISUAL"), Flag("GRUPO_INCLUI"), Flag("GRUPO_ALTERA"), Flag("GRUPO_EXCLUI"),
                 Flag("GRUPO_TIMESHEET"), Flag("GRUPO_DESPESA"), Flag("GRUPO_AGENDA"), Flag("GRUPO_AGEND_FERIAS"), Flag("RH"), Flag("CONTROLE_PRAZO"), Flag("EQUIPE_JURIDICA"));
         }
