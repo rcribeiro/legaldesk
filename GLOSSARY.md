@@ -415,11 +415,15 @@ The **Matter** of the **Complementary Time Client** where vacation time is recor
 _Avoid_: CASO_FERIAS, holiday matter
 
 **Firm Holiday** (pt-BR: Feriado do escritório; es: Feriado del estudio):
-A day the **Tenant**'s firm doesn't work, on one date or on the same day and month every year, kept by its administrators (LegalDesk 12 `CAD_FERIADO`). Until offices exist, it is the whole Tenant's; then it will be national, state, municipal or the firm's own, and an Office's calendar the union of those that apply to it (ADR-0042). Part of the **Court Holiday Calendar**.
+A day the **Tenant**'s firm doesn't work, on one date or on the same day and month every year, kept by its administrators (LegalDesk 12 `CAD_FERIADO`). Each has a **Holiday Scope**; an **Office**'s calendar is every Firm Holiday that applies to it (ADR-0054). It may give only some hours off (a partial day). Part of the **Court Holiday Calendar**.
 _Avoid_: Feriado (unqualified), holiday table, office closure
 
+**Holiday Scope** (pt-BR: Abrangência; es: Alcance; English UI: Applies to):
+Where a **Firm Holiday** applies: the whole firm, the country (national), a state (UF), a municipality (IBGE code) or one **Office** (ADR-0054).
+_Avoid_: Holiday type (LegalDesk 12 `TIPO` means yearly or dated), holiday set, calendário (unqualified)
+
 **Business Day** (pt-BR: Dia útil; es: Día hábil):
-Monday to Friday, except **Firm Holidays**. The **Cut-off**'s tolerance and rolling close count business days; so will the **Hours Target** (ADR-0042).
+Monday to Friday, except the **Firm Holidays** of the **Office** whose calendar applies: for a **Professional**'s day, the Office of that month's Professional Period, or the whole-firm and national holidays when there is none (ADR-0054). The **Cut-off**'s tolerance and rolling close count business days, and so does the **Hours Target**.
 _Avoid_: Working day (in code), weekday (includes holidays), dia útil forense (counted on the Court Holiday Calendar)
 
 **Cut-off** (pt-BR: Corte de timesheet; es: Cierre de horas):
