@@ -20,7 +20,7 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
   await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill(office);
   await dialog.getByRole("textbox", { name: "Nome em inglês" }).fill(`E2E office ${suffix}`);
   await dialog.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("status")).toContainText("Item salvo.");
+  await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
   await expect(dialog).toHaveCount(0);
 
   // The same name again is refused, ignoring case.
@@ -36,7 +36,7 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
   await expect(row).toContainText(`E2E office ${suffix}`);
   await row.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Desativar" }).click();
-  await expect(page.getByRole("status")).toContainText("Item desativado.");
+  await expect(page.getByRole("status").filter({ hasText: "Item desativado." })).toBeVisible();
   await expect(row).toContainText("Inativo");
 
   // A sub-area belongs to an area chosen in the dialog.
@@ -44,13 +44,13 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
   await page.getByRole("button", { name: "Novo item" }).first().click();
   await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill(`Área E2E ${suffix}`);
   await dialog.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("status")).toContainText("Item salvo.");
+  await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
   await page.getByRole("tab", { name: "Subáreas jurídicas" }).click();
   await page.getByRole("button", { name: "Novo item" }).first().click();
   await dialog.getByRole("combobox", { name: "Área jurídica" }).selectOption({ label: `Área E2E ${suffix}` });
   await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill(`Subárea E2E ${suffix}`);
   await dialog.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("status")).toContainText("Item salvo.");
+  await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(`Subárea E2E ${suffix}`) })).toContainText(
     `Área E2E ${suffix}`,
   );
