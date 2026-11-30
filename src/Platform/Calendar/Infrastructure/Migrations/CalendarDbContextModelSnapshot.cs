@@ -28,6 +28,20 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("country_code");
+
+                    b.Property<bool>("CountsForDeadlines")
+                        .HasColumnType("boolean")
+                        .HasColumnName("counts_for_deadlines");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -46,6 +60,11 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("every_year");
 
+                    b.Property<decimal?>("HoursOff")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("hours_off");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -56,11 +75,49 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
 
+                    b.Property<string>("MunicipalityCode")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("municipality_code");
+
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<Guid?>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Firm")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("ScopeKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("firm")
+                        .HasColumnName("scope_key");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Manual")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Uf")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("uf");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -80,15 +137,37 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_firm_holiday");
 
-                    b.HasIndex("Date", "EveryYear")
+                    b.HasIndex("Code")
                         .IsUnique()
-                        .HasDatabaseName("ix_firm_holiday_holiday_date_every_year");
+                        .HasDatabaseName("ix_firm_holiday_code");
+
+                    b.HasIndex("Date")
+                        .HasDatabaseName("ix_firm_holiday_holiday_date");
+
+                    b.HasIndex("MunicipalityCode")
+                        .HasDatabaseName("ix_firm_holiday_municipality_code");
+
+                    b.HasIndex("OfficeId")
+                        .HasDatabaseName("ix_firm_holiday_office_id");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
                         .HasDatabaseName("ix_firm_holiday_legacy_source_legacy_id");
 
-                    b.ToTable("firm_holiday", (string)null);
+                    b.HasIndex("ScopeKey", "Date", "EveryYear")
+                        .IsUnique()
+                        .HasDatabaseName("ix_firm_holiday_scope_key_holiday_date_every_year");
+
+                    b.ToTable("firm_holiday", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FIRM_HOLIDAY_HOURS_OFF", "hours_off BETWEEN 0.01 AND 23.99");
+
+                            t.HasCheckConstraint("CK_FIRM_HOLIDAY_SCOPE", "scope IN ('Firm', 'National', 'State', 'Municipality', 'Office')");
+
+                            t.HasCheckConstraint("CK_FIRM_HOLIDAY_SCOPE_KEY", "(scope = 'Firm' AND country_code IS NULL AND uf IS NULL AND municipality_code IS NULL AND office_id IS NULL) OR (scope = 'National' AND country_code IS NOT NULL AND uf IS NULL AND municipality_code IS NULL AND office_id IS NULL) OR (scope = 'State' AND country_code IS NULL AND uf IS NOT NULL AND municipality_code IS NULL AND office_id IS NULL) OR (scope = 'Municipality' AND country_code IS NULL AND uf IS NULL AND municipality_code IS NOT NULL AND office_id IS NULL) OR (scope = 'Office' AND country_code IS NULL AND uf IS NULL AND municipality_code IS NULL AND office_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_FIRM_HOLIDAY_SOURCE", "source IN ('Manual', 'Law', 'Curated', 'Import', 'Preload')");
+                        });
                 });
 #pragma warning restore 612, 618
         }

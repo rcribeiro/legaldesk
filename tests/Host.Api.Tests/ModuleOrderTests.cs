@@ -49,6 +49,17 @@ public sealed partial class ModuleOrderTests
     }
 
     [Fact]
+    public void Holidays_reference_Offices_and_Municipalities_so_Calendar_comes_after_Legal_and_Localities()
+    {
+        var modules = RegisteredModules().Select(m => Read(m.Module, m.Context)).ToList();
+        var calendar = modules.Single(m => m.Module == "calendar");
+        Assert.Contains("office", calendar.References); // ADR-0054 §12: firm_holiday.office_id, raw SQL on both providers
+        Assert.Contains("municipality", calendar.References); // firm_holiday.municipality_code
+        Assert.True(modules.FindIndex(m => m.Module == "legal") < modules.IndexOf(calendar));
+        Assert.True(modules.FindIndex(m => m.Module == "localities") < modules.IndexOf(calendar));
+    }
+
+    [Fact]
     public void A_module_registered_before_the_module_it_references_is_reported()
     {
         var localities = new ModuleTables("localities", ["municipality"], []);

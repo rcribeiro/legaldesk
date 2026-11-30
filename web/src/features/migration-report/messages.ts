@@ -135,6 +135,8 @@ export const migrationReportMessages = defineMessages({
     "problem:settings-changed-during-run": "Configurações alteradas durante a pré-carga: execute de novo",
     "problem:settings-invalid": "Configuração do sistema anterior não pôde ser trazida",
     "problem:holiday-invalid-date": "Feriado com data inexistente: corrija no sistema anterior",
+    "problem:holiday-office-not-found":
+      "Feriado de uma unidade que não foi trazida: rode de novo depois das tabelas de apoio",
     "problem:subarea-without-area": "Subárea sem área jurídica: corrija no sistema anterior",
     "problem:client-not-found": "Cliente de tempo complementar não encontrado",
     "problem:matter-not-found": "Caso de férias não encontrado",
@@ -182,13 +184,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Caso de férias não trazido",
     "divergence:vacation-matter-not-mapped.help":
       "O caso de férias não foi trazido ou não é um caso do cliente de tempo complementar. O administrador pode escolhê-lo em Configurações.",
-    "divergence:office-holiday-tenant-wide": "Feriado de uma unidade vale para todo o escritório",
-    "divergence:office-holiday-tenant-wide.help":
-      "No sistema anterior, este feriado era de uma unidade (escritório). Enquanto o LegalDesk não tiver unidades, ele vale para todos os profissionais.",
     "divergence:holiday-same-day": "Feriado repetido no mesmo dia",
     "divergence:holiday-same-day.help":
-      "Havia outro feriado no mesmo dia (em geral a cópia de outra unidade). O LegalDesk guarda um feriado por dia; este registro fica no arquivo do sistema anterior.",
+      "Havia outro feriado no mesmo dia para a mesma abrangência (todo o escritório ou a mesma unidade). O LegalDesk guarda um feriado por dia em cada abrangência; este registro fica no arquivo do sistema anterior.",
+    "divergence:holiday-type-mismatch": "Tipo do feriado diferente do ano",
+    "divergence:holiday-type-mismatch.help":
+      "O tipo (fixo ou variável) não combinava com o ano do feriado. Valeu o ano, como o sistema anterior o lia: sem ano, o feriado se repete todo ano.",
+    "divergence:holiday-hours-invalid": "Horas do feriado inválidas",
+    "divergence:holiday-hours-invalid.help":
+      "A quantidade de horas não estava entre 0 e 24. O feriado ficou como dia inteiro.",
+    "divergence:holiday-code-repeated": "Código de feriado repetido",
+    "divergence:holiday-code-repeated.help": "Outro feriado já tinha este código de integração; este ficou sem código.",
     "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
+    "decision:adr-0054": "decisão de arquitetura ADR-0054 (feriados por abrangência e calendário de cada unidade)",
     "decision:adr-0043": "decisão de arquitetura ADR-0043 (grupos de trabalho)",
     "divergence:work-group-member-rights-purpose": "Direitos sobre a equipe só nos módulos do grupo",
     "divergence:work-group-member-rights-purpose.help":
@@ -409,6 +417,8 @@ export const migrationReportMessages = defineMessages({
     "problem:settings-changed-during-run": "Settings changed during the pre-load: run it again",
     "problem:settings-invalid": "A legacy setting couldn't be brought over",
     "problem:holiday-invalid-date": "Holiday with a date that doesn't exist: fix it in the legacy system",
+    "problem:holiday-office-not-found":
+      "Holiday of an office that wasn't brought over: run again after the reference lists",
     "problem:subarea-without-area": "Sub-area without a practice area: fix it in the legacy system",
     "problem:client-not-found": "Complementary time client not found",
     "problem:matter-not-found": "Vacation matter not found",
@@ -456,13 +466,20 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Vacation matter not brought over",
     "divergence:vacation-matter-not-mapped.help":
       "The vacation matter wasn't brought over, or isn't a matter of the complementary time client. An administrator can choose it under Settings.",
-    "divergence:office-holiday-tenant-wide": "An office's holiday applies to the whole firm",
-    "divergence:office-holiday-tenant-wide.help":
-      "In the legacy system, this holiday belonged to one office. Until LegalDesk has offices, it applies to every timekeeper.",
     "divergence:holiday-same-day": "Holiday repeated on the same day",
     "divergence:holiday-same-day.help":
-      "Another holiday fell on the same day (usually another office's copy). LegalDesk keeps one holiday per day; this row stays in the legacy archive.",
+      "Another holiday fell on the same day for the same scope (the whole firm or the same office). LegalDesk keeps one holiday per day in each scope; this row stays in the legacy archive.",
+    "divergence:holiday-type-mismatch": "Holiday type doesn't match its year",
+    "divergence:holiday-type-mismatch.help":
+      "The type (fixed or variable) didn't match the holiday's year. The year was kept, as the legacy system read it: without a year, the holiday repeats every year.",
+    "divergence:holiday-hours-invalid": "Invalid holiday hours",
+    "divergence:holiday-hours-invalid.help":
+      "The number of hours wasn't between 0 and 24. The holiday was kept as a whole day.",
+    "divergence:holiday-code-repeated": "Repeated holiday code",
+    "divergence:holiday-code-repeated.help":
+      "Another holiday already had this integration code; this one was left without a code.",
     "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
+    "decision:adr-0054": "architecture decision ADR-0054 (holidays by scope and each office's calendar)",
     "decision:adr-0043": "architecture decision ADR-0043 (work groups)",
     "divergence:work-group-member-rights-purpose": "Leader rights apply only to what the group is used for",
     "divergence:work-group-member-rights-purpose.help":
@@ -685,6 +702,8 @@ export const migrationReportMessages = defineMessages({
     "problem:settings-changed-during-run": "La configuración cambió durante la precarga: ejecútala de nuevo",
     "problem:settings-invalid": "Una configuración del sistema anterior no se pudo traer",
     "problem:holiday-invalid-date": "Feriado con una fecha inexistente: corrígelo en el sistema anterior",
+    "problem:holiday-office-not-found":
+      "Feriado de una oficina que no se trajo: vuelve a ejecutar después de las listas de referencia",
     "problem:subarea-without-area": "Subárea sin área de práctica: corrígela en el sistema anterior",
     "problem:client-not-found": "Cliente de tiempo complementario no encontrado",
     "problem:matter-not-found": "Asunto de vacaciones no encontrado",
@@ -732,13 +751,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Asunto de vacaciones no traído",
     "divergence:vacation-matter-not-mapped.help":
       "El asunto de vacaciones no se trajo o no es un asunto del cliente de tiempo complementario. El administrador puede elegirlo en Configuración.",
-    "divergence:office-holiday-tenant-wide": "El feriado de una sede vale para todo el estudio",
-    "divergence:office-holiday-tenant-wide.help":
-      "En el sistema anterior, este feriado era de una sede. Mientras LegalDesk no tenga sedes, vale para todos los profesionales.",
     "divergence:holiday-same-day": "Feriado repetido el mismo día",
     "divergence:holiday-same-day.help":
-      "Había otro feriado el mismo día (en general la copia de otra sede). LegalDesk guarda un feriado por día; este registro queda en el archivo del sistema anterior.",
+      "Había otro feriado el mismo día para el mismo alcance (todo el estudio o la misma oficina). LegalDesk guarda un feriado por día en cada alcance; este registro queda en el archivo del sistema anterior.",
+    "divergence:holiday-type-mismatch": "Tipo del feriado distinto del año",
+    "divergence:holiday-type-mismatch.help":
+      "El tipo (fijo o variable) no coincidía con el año del feriado. Se mantuvo el año, como lo leía el sistema anterior: sin año, el feriado se repite cada año.",
+    "divergence:holiday-hours-invalid": "Horas del feriado inválidas",
+    "divergence:holiday-hours-invalid.help":
+      "La cantidad de horas no estaba entre 0 y 24. El feriado quedó como día completo.",
+    "divergence:holiday-code-repeated": "Código de feriado repetido",
+    "divergence:holiday-code-repeated.help": "Otro feriado ya tenía este código de integración; este quedó sin código.",
     "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
+    "decision:adr-0054": "decisión de arquitectura ADR-0054 (feriados por alcance y calendario de cada oficina)",
     "decision:adr-0043": "decisión de arquitectura ADR-0043 (grupos de trabajo)",
     "divergence:work-group-member-rights-purpose": "Derechos sobre los integrantes solo en los usos del grupo",
     "divergence:work-group-member-rights-purpose.help":
