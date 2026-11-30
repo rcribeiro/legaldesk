@@ -1,6 +1,7 @@
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,6 +25,11 @@ internal static class FeeTypeEndpoints
                 ? Results.Ok((await service.ListAsync(active, criteria, ct)).Select(FeeTypeResponse.From))
                 : ListResults.Problems(problems));
 
+        types.MapGet("/export", async (bool? active, string? sort, string[]? f, FeeTypeService service, BillingClock clock, CancellationToken ct) =>
+            FeeTypeService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? ListResults.Export(await service.ExportAsync(active, criteria, ct), ListCsv.FileName("tipos-de-honorario", clock.Today), ct)
+                : ListResults.Problems(problems));
+
         types.MapGet("/{id:guid}", async (Guid id, FeeTypeService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } type ? Results.Ok(FeeTypeResponse.From(type)) : Results.NotFound());
 
@@ -45,10 +51,15 @@ internal static class FeeTypeEndpoints
     };
 }
 
-/// <summary>A Fee Type as sent. <see cref="Method"/> is one of the platform's billing methods, e.g. <c>Hourly</c>, <c>Mixed</c>.</summary>
-internal sealed record FeeTypeRequest(int? Version, string? Code, string? Name, string? NameEn, string? NameEs, BillingMethod? Method, bool? Active)
+/// <summary>
+/// A Fee Type as sent. <see cref="Method"/> is one of the platform's billing methods, e.g. <c>Hourly</c>, <c>Mixed</c>; any other
+/// text is answered with 422 <c>invalid-method</c>, like every other field problem.
+/// </summary>
+internal sealed record FeeTypeRequest(int? Version, string? Code, string? Name, string? NameEn, string? NameEs, string? Method, bool? Active)
 {
-    public FeeTypeData ToData() => new(Code ?? "", Name ?? "", NameEn, NameEs, Method ?? (BillingMethod)(-1), Active ?? true);
+    public FeeTypeData ToData() => new(Code ?? "", Name ?? "", NameEn, NameEs,
+        Enum.TryParse<BillingMethod>(Method, ignoreCase: false, out var method) && Enum.IsDefined(method) && !int.TryParse(Method, out _) ? method : (BillingMethod)(-1),
+        Active ?? true);
 }
 
 internal sealed record FeeTypeResponse(

@@ -12,7 +12,7 @@ import {
 } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
-import { SortableTh } from "@/components/list/sort-filter";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -203,6 +203,10 @@ export function FeeTypesPage() {
         <h1 id="fee-types-heading" className="mr-auto text-xl font-semibold">
           {m.feeTypes}
         </h1>
+        <ExportButton
+          path={`/api/fee-types/export?${listParams.replace(/^&/, "")}`}
+          fileName="tipos-de-honorario.csv"
+        />
         <Button onClick={() => setEditing({ ...EMPTY })} data-tour="new-fee-type">
           <Icon name="add" /> {m.newFeeType}
         </Button>
