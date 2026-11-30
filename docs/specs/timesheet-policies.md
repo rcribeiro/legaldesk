@@ -1,5 +1,7 @@
 # Spec: Timesheet Cut-off, Time Approval and exemptions (Time & Expense, slice 3)
 
+> **Holidays per Office: ADR-0054** (`docs/specs/firm-holidays-per-office.md`) replaces the interim Tenant-wide calendar and the BrasilAPI import of plan step 1.
+>
 > **Extended by ADR-0053** (`docs/specs/time-review-by-matter.md`): Time Approval on the Matter route, the Billing Review, Billable Time and what each state freezes; billable changes are no longer Cut-off checked.
 
 ADR-0042 decides the model and ADR-0043 the Work Groups it relies on (`docs/specs/work-groups.md`). Legacy research: `docs/legacy/timesheet-policies-research.md` (LegalDesk 12 profiles, cut-off, review, Work Groups, Daily Hour Limits) and `docs/specs/time-entries.md` open questions 1 and 4, which this slice answers.
