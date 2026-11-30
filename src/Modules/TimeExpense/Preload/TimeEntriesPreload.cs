@@ -143,6 +143,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
         report.Totals["legacyMinutes"] = (long)Math.Ceiling(legacyMinutes);
         report.Totals["legacyBillableMinutes"] = (long)Math.Ceiling(legacyBillableMinutes);
+        report.Totals["billableZeroWithWork"] = _billedNothing; // also in a Readiness Scan (dry run)
         if (!context.DryRun)
         {
             await TotalsAsync(report, ct);
@@ -471,6 +472,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         billableMinutes = null;
         if (row.Decimal("HORA_REVISADA") is { } revised && revised != legacy)
         {
+            if (revised == 0m && legacy > 0m)
+            {
+                _billedNothing++; // bills nothing: counted for the Readiness Scan, so the firm can confirm it before the Cutover
+            }
+
             billableMinutes = WholeBillableMinutes(revised, found);
             _billableSet = true;
         }
@@ -508,6 +514,9 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
     /// <summary>Whether any legacy entry had a revised time other than its worked time (a reviewer changed what is billed).</summary>
     private bool _billableSet;
+
+    /// <summary>Legacy entries with worked time whose revised time is zero: they migrate billing nothing.</summary>
+    private long _billedNothing;
 
     /// <summary>
     /// A legacy revised time as whole minutes: a fraction rounded up (never re-rounded to the increment), below 0 kept as 0 and

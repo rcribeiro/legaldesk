@@ -5,50 +5,29 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle;
 
 /// <summary>
-/// Billable Time (ADR-0053 §1). The nullable column and its CHECK are metadata-only. The unbilled-time index is rebuilt ONLINE,
-/// so saves go on while it builds (docs/specs/time-review-by-matter.md §4); an edition without online index builds (ORA-00439,
-/// Standard Edition) builds it the plain way. The old index is dropped once the new one exists.
+/// Billable Time (ADR-0053 §1): the nullable column and its CHECK. Safe to run again after a partial apply (Oracle DDL commits
+/// each statement): an existing column (ORA-01430) or constraint (ORA-02264) is left as it is. The constraint is added ENABLE
+/// NOVALIDATE (new rows checked at once, no scan under lock) and then validated, which reads the table while saves go on
+/// (docs/specs/time-review-by-matter.md §4). The unbilled-time index follows in <see cref="UnbilledTimeIndexWithBillableTime"/>.
 /// </summary>
 public partial class BillableMinutes : Migration
 {
-    private const string OldIndex = "IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_MINUTES";
-    private const string NewIndex = "IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_WORKED_MINUTES_BILLABLE_MINUTES_SET";
-
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<int>(
-            name: "BILLABLE_MINUTES",
-            table: "TIME_ENTRY",
-            type: "NUMBER(10)",
-            nullable: true);
-
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_TIME_ENTRY_BILLABLE_MINUTES",
-            table: "TIME_ENTRY",
-            sql: "BILLABLE_MINUTES BETWEEN 0 AND 1440");
-
-        migrationBuilder.Sql(OnlineOrPlain(
-            $"CREATE INDEX {NewIndex} ON TIME_ENTRY (BILLING_STATUS, BILLABLE, ON_PRE_BILL, MATTER_ID, DURATION_MINUTES, BILLABLE_MINUTES)"));
-        migrationBuilder.DropIndex(name: OldIndex, table: "TIME_ENTRY");
+        migrationBuilder.Sql(
+            "BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY ADD (BILLABLE_MINUTES NUMBER(10))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1430 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql(
+            "BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY ADD CONSTRAINT CK_TIME_ENTRY_BILLABLE_MINUTES CHECK (BILLABLE_MINUTES BETWEEN 0 AND 1440) ENABLE NOVALIDATE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2264 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("ALTER TABLE TIME_ENTRY MODIFY CONSTRAINT CK_TIME_ENTRY_BILLABLE_MINUTES VALIDATE");
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.Sql(OnlineOrPlain($"CREATE INDEX {OldIndex} ON TIME_ENTRY (BILLING_STATUS, BILLABLE, ON_PRE_BILL, MATTER_ID, DURATION_MINUTES)"));
-        migrationBuilder.DropIndex(name: NewIndex, table: "TIME_ENTRY");
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_TIME_ENTRY_BILLABLE_MINUTES",
-            table: "TIME_ENTRY");
-
-        migrationBuilder.DropColumn(
-            name: "BILLABLE_MINUTES",
-            table: "TIME_ENTRY");
+        migrationBuilder.Sql(
+            "BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY DROP CONSTRAINT CK_TIME_ENTRY_BILLABLE_MINUTES'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql(
+            "BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY DROP COLUMN BILLABLE_MINUTES'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -904 THEN RAISE; END IF; END;");
     }
-
-    /// <summary>The statement with ONLINE; where the edition lacks online index builds (ORA-00439), without it.</summary>
-    private static string OnlineOrPlain(string createIndex) =>
-        $"BEGIN EXECUTE IMMEDIATE '{createIndex} ONLINE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE = -439 THEN EXECUTE IMMEDIATE '{createIndex}'; ELSE RAISE; END IF; END;";
 }

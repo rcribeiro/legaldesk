@@ -66,6 +66,19 @@ public sealed class BillableTimeTests
     }
 
     [Fact]
+    public void A_move_to_another_Matter_clears_it_and_a_new_day_keeps_it() // owner, 2026-12-01
+    {
+        var entry = TimeEntry.Create(Data(120), "bruno.lawyer", Now);
+        entry.SetBillableMinutes(90, Increment, "carla.partner", Now);
+
+        entry.Update(Data(120) with { WorkedOn = new DateOnly(2026, 11, 21) }, "bruno.lawyer", Now);
+        Assert.Equal(90, entry.BillableMinutesSet);
+
+        entry.Update(Data(120) with { MatterId = Guid.CreateVersion7() }, "bruno.lawyer", Now);
+        Assert.Equal(((int?)null, 120), (entry.BillableMinutesSet, entry.BillableMinutes));
+    }
+
+    [Fact]
     public void A_locked_entry_keeps_its_billable_time()
     {
         var entry = TimeEntry.FromLegacy("ldesk.fat_timesheet", "ts-1", Now);

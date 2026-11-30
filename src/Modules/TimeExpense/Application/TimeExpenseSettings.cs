@@ -219,3 +219,16 @@ internal sealed record TimeEntryPolicy(int IncrementMinutes, Guid? Complementary
 
     public int RoundUp(int minutes) => TimeEntryRules.RoundUp(minutes, IncrementMinutes);
 }
+
+/// <summary>
+/// Who sees Billable Time (docs/specs/time-review-by-matter.md §3.2 rule 7): Profiles that see everyone's time
+/// (<c>time-entries.view-all</c>), or everyone when the Tenant turns on <c>timeExpense.showBillableTimeOnTimesheet</c>. The one
+/// predicate for entry views, totals, list filters and sort, exports and the <c>time-entries</c> Dataset. TODO: the permissions
+/// audit's <c>time-entries.view-billing</c> replaces view-all here once it ships; the Matter route joins it in plan step 3.
+/// </summary>
+internal static class BillableTimeVisibility
+{
+    public static bool Sees(IReadOnlySet<string>? permissions, TenantSettingValues settings) =>
+        permissions?.Contains(LegalDesk.Platform.Identity.Contracts.Permissions.TimeEntriesViewAll) == true
+        || settings.Boolean(TimeExpenseSettings.ShowBillableTimeOnTimesheet);
+}

@@ -30,7 +30,7 @@ export function WeekNavigator({
   day: string;
   allDates?: boolean;
   days: { date: string; minutes: number }[] | null;
-  totals: { minutes: number; billableMinutes: number } | null;
+  totals: { minutes: number; billableMinutes: number | null } | null;
   /** Whether the User sees the billable total (Tenant Setting, or a Profile that sees everyone's time). */
   showBillable: boolean;
   onWeek: (start: string) => void;
@@ -83,7 +83,7 @@ export function WeekNavigator({
                   ),
                 })}
               </span>
-              {showBillable && (
+              {showBillable && totals.billableMinutes !== null && (
                 <>
                   {" "}
                   · {m.billableTotal}{" "}

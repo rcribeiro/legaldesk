@@ -104,6 +104,10 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
             Assert.Equal((40, (int?)26, 26), (entry.WorkedMinutes, entry.BillableMinutesSet, entry.BillableMinutes));
         }
 
+        source.Revised = 0m; // billed nothing though worked: counted for the Readiness Scan
+        var zero = await RunAsync(factory, tenant, source, ct);
+        Assert.Equal(1L, zero.Totals["billableZeroWithWork"]);
+
         source.Revised = 2000m;
         Assert.Equal(["billable-minutes-out-of-range:ts-1"], (await RunAsync(factory, tenant, source, ct)).Issues.Select(f => $"{f.Code}:{f.LegacyId}"));
 

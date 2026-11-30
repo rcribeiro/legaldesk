@@ -200,8 +200,8 @@ export function TimeEntriesTable({
                         className="text-right whitespace-nowrap tabular-nums"
                         title={x.billableMinutesSet ? undefined : m.billableFollows}
                       >
-                        {formatDuration(x.billableMinutes)}
-                        {x.billableMinutes > x.minutes && (
+                        {x.billableMinutes !== null && formatDuration(x.billableMinutes)}
+                        {x.billableMinutes !== null && x.billableMinutes > x.minutes && (
                           <span className="block text-xs text-muted-foreground">{m.aboveWorked}</span>
                         )}
                       </Td>

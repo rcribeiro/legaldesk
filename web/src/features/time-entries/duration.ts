@@ -66,6 +66,7 @@ export function roundUp(minutes: number, increment: number): number {
  * Mirrors `Durations.BillableMinutes`.
  */
 export function billableMinutes(minutes: number, increment: number): number | null {
+  if (!Number.isInteger(minutes)) return null;
   const rounded = roundUp(minutes, increment);
   return rounded >= 0 && rounded <= MAX_MINUTES ? rounded : null;
 }

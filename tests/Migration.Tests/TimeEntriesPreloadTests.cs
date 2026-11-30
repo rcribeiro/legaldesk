@@ -152,5 +152,6 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(90 + 40 + 46 + 0 + 1440 + 1440 + 50 + 30L * Bulk, r.Totals["billableMinutes"]);
         Assert.Equal(40 + 1440L, r.Totals["billableMinutes:Billed"]); // ts-2 and ts-7
         Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
+        Assert.Equal(0L, r.Totals["billableZeroWithWork"]);
     }
 }

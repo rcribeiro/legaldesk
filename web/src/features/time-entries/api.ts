@@ -55,9 +55,12 @@ export type TimeEntry = {
   workedOn: string;
   /** Worked Time: what the Professional recorded (ADR-0053 §1). */
   minutes: number;
-  /** Billable Time: what billing reads; equals `minutes` while it follows the worked time (`billableMinutesSet` false). */
-  billableMinutes: number;
-  billableMinutesSet: boolean;
+  /**
+   * Billable Time: what billing reads; equals `minutes` while it follows the worked time (`billableMinutesSet` false). Null for
+   * Users who don't see Billable Time (the server's rule: everyone's time, or the Tenant Setting).
+   */
+  billableMinutes: number | null;
+  billableMinutesSet: boolean | null;
   /** Null only on migrated entries that had none (they carry a Data Issue); saving requires one. */
   narrative: string | null;
   note: string | null;
@@ -80,7 +83,7 @@ export type TimeEntryPage = {
   page: number;
   pageSize: number;
   /** Worked Time of every entry, and Billable Time of the billable ones. */
-  totals: { minutes: number; billableMinutes: number };
+  totals: { minutes: number; billableMinutes: number | null };
   days?: { date: string; minutes: number }[];
 };
 

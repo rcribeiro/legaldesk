@@ -23,9 +23,17 @@ internal static class TimeEntryEndpoints
         // team=true: the User's own time and their Work Groups' (ADR-0043), even for Profiles that see everyone's.
         entries.MapGet("/", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues, bool? team, int? page, int? pageSize,
             string? sort, string[]? f, TimeEntryService service, HttpContext http, CancellationToken ct) =>
-            TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50, team), criteria, await ActorOfAsync(http), ct))
-                : ListResults.Problems(problems));
+        {
+            if (!TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems))
+            {
+                return ListResults.Problems(problems);
+            }
+
+            var actor = await ActorOfAsync(http);
+            return await service.BillableFieldProblemsAsync(criteria, actor, ct) is { Count: > 0 } hidden
+                ? ListResults.Problems(hidden)
+                : Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50, team), criteria, actor, ct));
+        });
 
         // What the screen needs to enter durations and days (ADR-0034, ADR-0044), from the Tenant Settings; any User reads it.
         entries.MapGet("/settings", async (ITenantSettings settings, CancellationToken ct) =>

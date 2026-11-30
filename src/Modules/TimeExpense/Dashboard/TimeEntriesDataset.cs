@@ -3,6 +3,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,8 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
 internal sealed class TimeEntriesDataset(
-    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
+    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory, ITenantSettings settings,
+    ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "time-entries";
 
@@ -55,6 +57,12 @@ internal sealed class TimeEntriesDataset(
         if (query.GroupBy.Count > 1)
         {
             throw new DatasetQueryException("time-entries groups by one dimension until Custom Widgets (slice 2).");
+        }
+
+        // Billable Time only for those who see it, the list's own rule (docs/specs/time-review-by-matter.md §3.2 rule 7).
+        if (query.Measures.Any(m => m.Field == "billableMinutes") && !BillableTimeVisibility.Sees(access.Permissions, await settings.GetAsync(ct)))
+        {
+            throw new DatasetQueryException("The 'billableMinutes' measure is shown only to Profiles that see billable time.");
         }
 
         var entries = await ScopedAsync(query, access, ct);

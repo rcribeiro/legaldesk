@@ -39,6 +39,10 @@ for (const c of conformance.billableMinutes) {
   test(`conformance: billable time ${c.minutes} with ${c.increment}`, () =>
     assert.equal(billableMinutes(c.minutes, c.increment), c.expected));
 }
+test("billable time is whole minutes only", () => {
+  assert.equal(billableMinutes(1.5, 10), null);
+  assert.equal(billableMinutes(Number.NaN, 10), null);
+});
 for (const c of conformance.toDecimalHours) {
   test(`conformance: ${c.minutes} minutes in decimal hours`, () => assert.equal(toDecimalHours(c.minutes), c.expected));
 }

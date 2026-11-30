@@ -198,6 +198,13 @@ public sealed class TimeEntry : IVersioned
             throw new DomainException("entry-approved", "This time entry is approved and can't be changed. Ask its reviewer to undo the approval.");
         }
 
+        if (data.MatterId != MatterId)
+        {
+            // A Billable Time set by a reviewer was a decision about the old Matter's bill: on another Matter it follows the
+            // Worked Time again (owner, 2026-12-01; docs/specs/time-review-by-matter.md §3.2 rule 4). A new day keeps it.
+            BillableMinutesSet = null;
+        }
+
         if (data.BilledAsProfessionalId is { } billedAs)
         {
             BilledAsProfessionalId = billedAs;
