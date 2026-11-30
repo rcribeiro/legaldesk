@@ -5,8 +5,7 @@
 //   - colour-vision deficiency: adjacent slots stay apart under simulated protanopia and deuteranopia
 //     (Machado, Oliveira & Fernandes 2009, severity 1.0): OKLab ΔE×100 >= 8;
 //   - normal vision: adjacent slots ΔE×100 >= 15;
-//   - contrast with the card surface: >= 3:1 (WCAG 1.4.11) is reported; below it the chart must carry visible labels or
-//     its table view, which every Widget has ("Ver como tabela"), so it warns instead of failing.
+//   - contrast with the card surface: >= 3:1 (WCAG 1.4.11, non-text contrast) for every slot, so any slot can fill a bar.
 // The sequential ramp (--chart-seq-1..5) must step lighter to darker in L. Runs in `npm run lint`.
 import { readFileSync } from "node:fs";
 
@@ -93,9 +92,7 @@ for (const [theme, vars] of Object.entries(themes)) {
     if (C < CHROMA_FLOOR) fail(`${theme} --chart-${i + 1} ${hex}: OKLCH C ${C.toFixed(3)} < ${CHROMA_FLOOR}`);
     const r = ratio(hex, surface);
     if (r < CONTRAST_MIN)
-      console.warn(
-        `warn  ${theme} --chart-${i + 1} ${hex}: ${r.toFixed(2)}:1 on the card (labels or table view required)`,
-      );
+      fail(`${theme} --chart-${i + 1} ${hex}: ${r.toFixed(2)}:1 on the card < ${CONTRAST_MIN}:1 (WCAG 1.4.11)`);
   });
   for (let i = 0; i + 1 < slots.length; i++) {
     const [x, y] = [linear(slots[i]), linear(slots[i + 1])];
@@ -118,5 +115,5 @@ for (const [theme, vars] of Object.entries(themes)) {
 
 if (failures) process.exit(1);
 console.log(
-  "Chart palette: --chart-1..8 pass the lightness, chroma, colour-vision and normal-vision checks in both themes.",
+  "Chart palette: --chart-1..8 pass the lightness, chroma, colour-vision, normal-vision and 3:1 contrast checks in both themes.",
 );

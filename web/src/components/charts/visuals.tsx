@@ -143,7 +143,7 @@ export function ProgressTarget({ data, view, title }: { data: ProgressData; view
 }
 
 /**
- * Horizontal bars, largest first, at most 7 plus "Outros", one colour (a single series: the bars are told apart by their
+ * A figure named by the title and described by the summary (not role="img": the chart inside takes focus). Horizontal bars, largest first, at most 7 plus "Outros", one colour (a single series: the bars are told apart by their
  * labels, ADR-0040 §6), values labelled at the end of each bar. Keyboard: Tab into the chart, then the arrow keys move the
  * tooltip across the bars (Recharts accessibilityLayer).
  */
@@ -204,7 +204,7 @@ export function BarWidget({
   }
 
   return (
-    <div role="img" aria-label={summary} aria-describedby={summaryId} data-testid="bar-chart">
+    <div role="figure" aria-label={title} aria-describedby={summaryId} data-testid="bar-chart">
       <p id={summaryId} className="sr-only">
         {summary}
       </p>

@@ -73,16 +73,16 @@
    * Charts (ADR-0040 §6). Categorical slots in a fixed order, assigned by category key, never by rank; slot 1 is the DS
    * emphasis blue. The DS has no chart palette, so slots 2-8 are a validated categorical set added here (hand to the
    * designer). scripts/check-chart-palette.mjs checks lightness, chroma and adjacent separation under protanopia,
-   * deuteranopia and normal vision in both themes. Status colours stay the DS success/warning/danger, with icon and label.
+   * deuteranopia and normal vision in both themes, and 3:1 against the card (WCAG 1.4.11) for every slot. Status colours stay the DS success/warning/danger, with icon and label.
    */
   --chart-1: #0646ce; /* foreground/emphasis */
-  --chart-2: #f47230;
-  --chart-3: #00b894;
-  --chart-4: #f2a600;
-  --chart-5: #ee7fac;
-  --chart-6: #008a17;
+  --chart-2: #c4520e;
+  --chart-3: #00826a;
+  --chart-4: #9a6b00;
+  --chart-5: #c2306f;
+  --chart-6: #00801a;
   --chart-7: #6a4ce2;
-  --chart-8: #ec4647;
+  --chart-8: #d1302f;
   /* Sequential (one blue ramp), lightest to darkest. */
   --chart-seq-1: #b6d5f8;
   --chart-seq-2: #6aabf1;

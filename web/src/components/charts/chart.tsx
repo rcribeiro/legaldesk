@@ -32,10 +32,17 @@ export function ChartContainer({
   );
 }
 
-/** Tooltip body: the category and its formatted value, in text tokens (never the series colour). */
+/**
+ * Tooltip body: the category and its formatted value, in text tokens (never the series colour). A polite live region, so
+ * the bar reached with the arrow keys (Recharts accessibilityLayer) is read out.
+ */
 export function ChartTooltipBox({ title, value }: { title: string; value: string }) {
   return (
-    <div className="rounded-sm border bg-card px-2.5 py-1.5 text-xs text-card-foreground shadow-xs">
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-sm border bg-card px-2.5 py-1.5 text-xs text-card-foreground shadow-xs"
+    >
       <div className="font-semibold">{title}</div>
       <div className="tabular-nums">{value}</div>
     </div>
