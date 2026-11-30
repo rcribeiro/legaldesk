@@ -41,15 +41,15 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal(
             [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
-        // Which arrangements bill each Matter (billing-arrangements.md §7.1): the billing Profiles and the reviewing partner only.
+        // billing-arrangements.view (access-by-permission.md §3.2): the billing and finance Profiles and the reviewing partner only.
         string[] PermissionsOf(string key) => profiles.Single(p => (string)p!["builtInKey"]! == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToArray();
-        Assert.All([BuiltInProfiles.Partner, BuiltInProfiles.BillingClerk, BuiltInProfiles.BillingAdmin],
+        Assert.All([BuiltInProfiles.Partner, BuiltInProfiles.BillingClerk, BuiltInProfiles.BillingAdmin, BuiltInProfiles.FinanceAdmin],
             key => Assert.Contains(Permissions.BillingArrangementsView, PermissionsOf(key)));
-        Assert.All([BuiltInProfiles.Lawyer, BuiltInProfiles.Paralegal, BuiltInProfiles.Trainee, BuiltInProfiles.Secretary, BuiltInProfiles.ReadOnly, BuiltInProfiles.FinanceAdmin],
+        Assert.All([BuiltInProfiles.Lawyer, BuiltInProfiles.Paralegal, BuiltInProfiles.Trainee, BuiltInProfiles.Secretary, BuiltInProfiles.ReadOnly],
             key => Assert.DoesNotContain(Permissions.BillingArrangementsView, PermissionsOf(key)));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
-        Assert.Empty(financeAdmin["permissions"]!.AsArray());
+        Assert.Equal([Permissions.BillingArrangementsView], financeAdmin["permissions"]!.AsArray().Select(p => (string)p!));
 
         // The Keycloak tenant-admin realm role always holds the Administrator Profile (the bootstrap), active by default.
         var mine = (await admin.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;

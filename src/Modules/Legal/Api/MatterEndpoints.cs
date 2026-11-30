@@ -31,7 +31,10 @@ internal static class MatterEndpoints
             var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(f, arrangements, ct);
             if (idProblems.Count > 0)
             {
-                return ListResults.Problems(idProblems);
+                // A gated field's filter is 422 field-not-permitted (access-by-permission.md §4); a malformed one 400.
+                return idProblems.Any(p => p.Code == "field-not-permitted")
+                    ? Results.UnprocessableEntity(new { message = "Your profile can't filter by this field.", problems = idProblems })
+                    : ListResults.Problems(idProblems);
             }
 
             return MatterService.Fields.TryParse(sort, rest, out var criteria, out var problems)

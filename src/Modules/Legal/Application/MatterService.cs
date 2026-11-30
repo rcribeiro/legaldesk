@@ -142,7 +142,7 @@ internal sealed partial class MatterService(
         var rest = filters!.Where(f => !f.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
         if (!permitted)
         {
-            return (rest, [], [new("f", "billing-arrangements-not-permitted", "Your profile can't see billing arrangements.")]);
+            return (rest, [], [new("f", "field-not-permitted", "Your profile can't see billing arrangements (billing-arrangements.view).")]);
         }
 
         var result = new List<MatterIdFilter>();

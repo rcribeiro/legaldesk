@@ -24,7 +24,7 @@ A troca fica gravada no histórico e vale também nas suas outras abas e disposi
 | **Administrador de faturamento** | Mantém os cadastros do faturamento: cadastra clientes e casos, unifica pessoas duplicadas, cadastra tipos de atividade e tipos de honorário, altera regras de faturamento e define se as horas são cobráveis, cadastra os códigos de e-billing e o e-billing dos clientes; exporta CPFs completos. Receberá as tabelas de honorários quando chegarem. Não lança nem revisa horas de outros. |
 | **Administrador financeiro**     | Manterá os cadastros do financeiro (contas bancárias, contas financeiras, formas de pagamento, contas a pagar e a receber) quando chegarem; por enquanto só consulta.                                                                                                                                                                                                                       |
 
-Só **Administrador**, **Sócio revisor**, **Faturista** e **Administrador de faturamento** veem, na lista de casos, que regra de faturamento fatura cada caso (permissão **Ver as regras de faturamento de cada caso**).
+Só **Administrador**, **Sócio revisor**, **Faturista**, **Administrador de faturamento** e **Administrador financeiro** veem, na lista de casos, que regra de faturamento fatura cada caso (permissão **Ver regras de faturamento**).
 
 Advogado, Paralegal, Estagiário, Secretariado, Sócio revisor e os administradores de faturamento e financeiro estão **sujeitos às regras** de lançamento de horas. Você pode renomear, alterar ou excluir qualquer perfil, menos o Administrador.
 

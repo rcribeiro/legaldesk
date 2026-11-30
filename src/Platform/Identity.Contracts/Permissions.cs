@@ -37,8 +37,9 @@ public static class Permissions
     public const string BillingArrangementsEdit = "billing-arrangements.edit";
 
     /// <summary>
-    /// See which Billing Arrangements bill each Matter on the Matters list, its filter and its export (billing-arrangements.md §7.1).
-    /// The built-in Sócio revisor, Faturista and Administrador de faturamento have it.
+    /// Read Billing Arrangements (ADR-0036 §11; docs/specs/access-by-permission.md §3-4). Gates the Matters list's arrangements column,
+    /// filter and export (billing-arrangements.md §7.1); the other reads it gates follow. The built-in Sócio revisor, Faturista,
+    /// Administrador de faturamento and Administrador financeiro have it, and every Profile that edits arrangements or Fee Types.
     /// </summary>
     public const string BillingArrangementsView = "billing-arrangements.view";
     public const string BillingArrangementsFeeTypes = "billing-arrangements.fee-types";

@@ -580,8 +580,8 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         Assert.Equal(2, theirs.Count);
         Assert.All(theirs, i => Assert.Null(i!["billingArrangements"]));
         var refused = await lawyer.GetAsync($"/api/matters?f=billingArrangementId:in:{shared["id"]}", ct);
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("billing-arrangements-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Contains("field-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         Assert.DoesNotContain("billing_arrangements", await CsvAsync(), StringComparison.Ordinal);
     }
 

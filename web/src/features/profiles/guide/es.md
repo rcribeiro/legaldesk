@@ -26,7 +26,7 @@ Tu estudio empieza con estos perfiles. Sus nombres están en portugués, como el
 | **Administrador de faturamento** (administrador de facturación) | Mantiene los registros de facturación: registra y modifica clientes y asuntos, unifica personas duplicadas, registra tipos de actividad y tipos de honorario, modifica acuerdos de facturación y define si las horas son facturables, gestiona los códigos LEDES y la facturación electrónica LEDES de los clientes; exporta CPF completos. Recibirá los tarifarios cuando lleguen. No registra ni revisa horas de otros. |
 | **Administrador financeiro** (administrador financiero)         | Mantendrá los registros financieros (cuentas bancarias, cuentas financieras, formas de pago, cuentas por pagar y por cobrar) cuando lleguen; por ahora solo consulta.                                                                                                                                                                                                                                                     |
 
-Solo **Administrador**, **Sócio revisor**, **Faturista** y **Administrador de faturamento** ven, en la lista de asuntos, qué acuerdo de facturación factura cada asunto (permiso **Ver qué acuerdos de facturación facturan cada asunto**).
+Solo **Administrador**, **Sócio revisor**, **Faturista**, **Administrador de faturamento** y **Administrador financeiro** ven, en la lista de asuntos, qué acuerdo de facturación factura cada asunto (permiso **Ver acuerdos de facturación**).
 
 Advogado, Paralegal, Estagiário, Secretariado, Sócio revisor y los administradores de facturación y financiero están **sujetos a las reglas** de registro de horas. Puedes renombrar, modificar o eliminar cualquier perfil, menos Administrador.
 
