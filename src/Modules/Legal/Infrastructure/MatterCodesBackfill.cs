@@ -14,14 +14,38 @@ public static class MatterCodesBackfill
         [
             "UPDATE MATTER m SET CODE = (SELECT c.CODE || '/' || m.MATTER_NUMBER FROM CLIENT c WHERE c.ID = m.CLIENT_ID)",
             $"UPDATE MATTER SET CODE_KEY = TRIM(BOTH '/' FROM REGEXP_REPLACE(UPPER(CODE), '[^A-Z0-9]+', '/')), CODE_FORMAT = '{MatterCodeFormat.Default}'",
+            DisambiguateSql(oracle),
             TermsSql(oracle),
         ]
         :
         [
             "UPDATE matter m SET code = c.code || '/' || m.matter_number FROM client c WHERE c.id = m.client_id",
             $"UPDATE matter SET code_key = trim(both '/' from regexp_replace(upper(code), '[^A-Z0-9]+', '/', 'g')), code_format = '{MatterCodeFormat.Default}'",
+            DisambiguateSql(oracle),
             TermsSql(oracle),
         ];
+
+    /// <summary>
+    /// The format marker of a Matter whose key had to be set apart: never a valid pattern, so the background rewrite picks it
+    /// up, keeps it apart and raises the Data Issue <c>matter-code-collision</c> (MatterCodeRewrite).
+    /// </summary>
+    public const string CollisionMarker = "-";
+
+    /// <summary>
+    /// Keys two Matters share (client codes differing only in case, separators inside codes) must not stop a Tenant's
+    /// migration at the unique index: every Matter after the first (by id) gets its id appended to its key and the
+    /// <see cref="CollisionMarker"/> format.
+    /// </summary>
+    public static string DisambiguateSql(bool oracle) => oracle
+        ? $"""
+          UPDATE MATTER SET CODE_KEY = SUBSTR(CODE_KEY, 1, 80) || '~' || RAWTOHEX(ID), CODE_FORMAT = '{CollisionMarker}'
+          WHERE ROWID IN (SELECT RID FROM (SELECT ROWID RID, ROW_NUMBER() OVER (PARTITION BY CODE_KEY ORDER BY ID) RN FROM MATTER) WHERE RN > 1)
+          """
+        : $"""
+          UPDATE matter m SET code_key = left(m.code_key, 80) || '~' || replace(m.id::text, '-', ''), code_format = '{CollisionMarker}'
+          FROM (SELECT id, row_number() OVER (PARTITION BY code_key ORDER BY id) AS rn FROM matter) d
+          WHERE d.id = m.id AND d.rn > 1
+          """;
 
     /// <summary>Each Matter's code as one search term without separators, unless the Matter already has that term.</summary>
     public static string TermsSql(bool oracle) => oracle

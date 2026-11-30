@@ -188,7 +188,8 @@ internal sealed class ClientService(
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.IsUniqueViolation(e))
+        catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.UniqueIndexOf(e) is { } index
+            && index.Contains("CLIENT_CODE", StringComparison.Ordinal))
         {
             return Outcome<Client>.Invalid("code", "client-code-taken", "Another Client took this code a moment ago.");
         }

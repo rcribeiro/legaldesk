@@ -204,10 +204,13 @@ internal sealed partial class MatterService(
             {
                 await db.SaveChangesAsync(ct);
             }
-            catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.IsUniqueViolation(e))
+            catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.UniqueIndexOf(e) is { } index
+                && (index.Contains("CODE_KEY", StringComparison.Ordinal) || index.Contains("MATTER_NUMBER", StringComparison.Ordinal)))
             {
-                // The counter lock serialises numbering; this is the unique indexes' last guard (a Matter saved outside it).
-                return Outcome<Matter>.Invalid("number", "number-taken", "Another Matter took this number a moment ago.");
+                // The counter lock serialises numbering; these are the unique indexes' last guard (a Matter saved outside it).
+                return index.Contains("CODE_KEY", StringComparison.Ordinal)
+                    ? Outcome<Matter>.Invalid("number", "code-taken", "Another Matter took this code a moment ago.")
+                    : Outcome<Matter>.Invalid("number", "number-taken", "Another Matter took this number a moment ago.");
             }
 
             await transaction.CommitAsync(ct);

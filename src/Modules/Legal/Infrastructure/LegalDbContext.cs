@@ -233,6 +233,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             // the locale's ordering of ':' after '9').
             person.Property(p => p.TaxId).UseCollation("C");
             matter.Property(m => m.NumberSort).UseCollation("C"); // byte order, as Oracle
+            matter.Property(m => m.CodeKey).UseCollation("C"); // prefix range scans (a Client's codes), byte order as Oracle
         }
 
         modelBuilder.Entity<Counter>(counter =>

@@ -555,9 +555,16 @@ internal sealed class ClientsAndMattersPreload(
         var migrated = new Dictionary<string, (Matter Matter, string? Parent)>(StringComparer.Ordinal);
         // The Matter Code format the numbering step set (ADR-0049 §6); legacy numbers are kept as they are (ADR-0016).
         var format = (await NumberingPolicy.ReadAsync(settings, ct)).Format;
-        // Which Matter holds each Matter Code key, so a migrated code another Matter has is flagged, not a failed save.
-        var codeKeys = (await db.Matters.AsNoTracking().Select(m => new { m.Id, m.CodeKey }).ToListAsync(ct))
-            .GroupBy(m => m.CodeKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
+        // The Matter Code keys already taken, so a migrated code another Matter has is flagged, not a failed save: the keys of
+        // the Matters created in the platform (few before the Cutover) and those this run writes, as 64-bit hashes (8 bytes
+        // each, never every key's text in memory; a false match among 3 million keys is far below one in a million).
+        var codeKeys = new HashSet<ulong>();
+        await foreach (var key in db.Matters.AsNoTracking().Where(m => m.LegacySource != MatterSource || m.LegacySource == null)
+            .Select(m => m.CodeKey).AsAsyncEnumerable().WithCancellation(ct))
+        {
+            codeKeys.Add(KeyHash(key));
+        }
+
 
         foreach (var row in await ReadAsync(context, $"""
             SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
@@ -654,13 +661,12 @@ internal sealed class ClientsAndMattersPreload(
                 report.CountCreated();
                 AddHistory(matter, closed, closedOn, row.Text("MOTIVO_ENCERRAMENTO"), timeBlocked, expensesBlocked);
             }
-            if (codeKeys.TryGetValue(matter.CodeKey, out var holder) && holder != matter.Id)
+            if (!codeKeys.Add(KeyHash(matter.CodeKey)))
             {
                 found.Add((LegalDataIssues.CodeCollision, legacyId, matter.Code));
                 matter.DisambiguateCode(legacyId);
+                codeKeys.Add(KeyHash(matter.CodeKey));
             }
-
-            codeKeys[matter.CodeKey] = matter.Id;
             matter.ApplyLegacyState(closed ? OpenStatus.Closed : OpenStatus.Open, closedOn, timeBlocked, expensesBlocked, active: true);
             migrated[legacyId] = (matter, row.Text("ID_CASO_MAE"));
             matterPayors.Add((matter, legacyId, payor));
@@ -793,6 +799,18 @@ internal sealed class ClientsAndMattersPreload(
 
         // Numbering for the whole firm continues after the highest number of any Client (ADR-0049 §6); harmless otherwise.
         await db.SetCounterAtLeastAsync("matter", highest.Select(h => h.Value).DefaultIfEmpty(0).Max(), ct);
+    }
+
+    /// <summary>FNV-1a, 64 bits: a stable hash of a code key (string.GetHashCode is 32 bits and changes per process).</summary>
+    private static ulong KeyHash(string key)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var c in key)
+        {
+            hash = (hash ^ c) * 1099511628211UL;
+        }
+
+        return hash;
     }
 
     private static long Leading(string code) =>

@@ -345,7 +345,8 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
-                        .HasColumnName("code_key");
+                        .HasColumnName("code_key")
+                        .UseCollation("C");
 
                     b.Property<bool>("Confidential")
                         .HasColumnType("boolean")

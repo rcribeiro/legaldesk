@@ -68,14 +68,21 @@ internal sealed partial class MatterNumbering(LegalDbContext db)
         for (var i = 0; i < MaxSkips; i++)
         {
             var number = (await db.NextAsync(key, ct)).ToString(CultureInfo.InvariantCulture);
-            if (await HolderOfNumberAsync(client.Id, number, policy, ct) is null
-                && await HolderOfCodeAsync(MatterCodeFormat.Key(policy.Format.Format(client.Code, number)), ct) is null)
+            if (await HolderOfNumberAsync(client.Id, number, policy, ct) is not null)
+            {
+                // The counter is behind this scope's numbers (a scope change, or numbers typed or migrated above it).
+                await db.SetCounterAtLeastAsync(key, await HighestNumberAsync(client.Id, policy, ct), ct);
+                continue;
+            }
+
+            if (await HolderOfCodeAsync(MatterCodeFormat.Key(policy.Format.Format(client.Code, number)), ct) is null)
             {
                 return (number, null);
             }
 
-            // Taken: the counter is behind this scope's numbers (a scope change, or numbers typed or migrated above it).
-            await db.SetCounterAtLeastAsync(key, await HighestNumberAsync(client.Id, policy, ct), ct);
+            // The code is another Client's (client codes differing only in case or separators, e.g. "ab" and "AB"): continue
+            // after the highest number written under this code prefix, whichever Client holds it.
+            await db.SetCounterAtLeastAsync(key, await HighestUnderPrefixAsync(client, policy, ct), ct);
         }
 
         return (null, new("number", "numbers-exhausted", "The next numbers are all taken; type a free number or ask the Tenant Admin."));
@@ -99,7 +106,8 @@ internal sealed partial class MatterNumbering(LegalDbContext db)
             }
 
             await db.SetCounterAtLeastAsync("client", 0, ct); // lock the Client counter before checking, as for Matters
-            if (await db.Clients.AsNoTracking().AnyAsync(c => c.Code == code, ct))
+            // Whatever the case of a migrated code ("ab" and "AB" would read the same): a read of client codes, typed codes only.
+            if (await db.Clients.AsNoTracking().AnyAsync(c => c.Code.ToUpper() == code, ct))
             {
                 return (null, new("code", "client-code-taken", "Another Client already has this code."));
             }
@@ -177,6 +185,27 @@ internal sealed partial class MatterNumbering(LegalDbContext db)
         var numbers = await scope.Where(m => m.Number.Length <= 18).OrderByDescending(m => m.Number.Length).ThenByDescending(m => m.Number)
             .Select(m => m.Number).Take(50).ToListAsync(ct);
         return numbers.Select(MatterCodeFormat.Leading).DefaultIfEmpty(0).Max();
+    }
+
+    /// <summary>
+    /// The highest number written under this Client's code prefix (the code with an empty number, e.g. "AB/"), from the code
+    /// keys: a range scan of the unique code_key index, whichever Client holds them. 0 when the format puts nothing before the
+    /// number.
+    /// </summary>
+    private async Task<long> HighestUnderPrefixAsync(Client client, NumberingPolicy policy, CancellationToken ct)
+    {
+        var sample = MatterCodeFormat.Key(policy.Format.Format(client.Code, "0"));
+        var prefix = sample.TrimEnd('0');
+        if (!prefix.EndsWith('/'))
+        {
+            return 0;
+        }
+
+        var upper = SearchTerms.UpperBound(prefix);
+        var keys = await db.Matters.AsNoTracking()
+            .Where(m => string.Compare(m.CodeKey, prefix) >= 0 && string.Compare(m.CodeKey, upper) < 0 && m.CodeKey.Length <= prefix.Length + 18)
+            .OrderByDescending(m => m.CodeKey.Length).ThenByDescending(m => m.CodeKey).Select(m => m.CodeKey).Take(50).ToListAsync(ct);
+        return keys.Select(k => MatterCodeFormat.Leading(k[prefix.Length..])).DefaultIfEmpty(0).Max();
     }
 
     private sealed record Holder(string Code, string Title);

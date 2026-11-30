@@ -2,6 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Contracts;
+using Microsoft.EntityFrameworkCore;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
@@ -146,6 +150,59 @@ public sealed class MatterNumberingApiTests(DatabaseFixture database)
 
         Assert.Equal(created.Count, created.Distinct(StringComparer.Ordinal).Count()); // no number twice
         Assert.True(created.Count >= 10); // every automatic save succeeded
+    }
+
+    [Fact]
+    public async Task Codes_two_Clients_share_never_stop_the_migration_or_numbering_and_are_flagged()
+    {
+        var (factory, api, ct) = await StartAsync("num_clash");
+        await using var _ = factory;
+        Guid first, second;
+        string secondClient;
+        await using (var scope = factory.Services.CreateTenantScope("num_clash"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var oracle = db.Database.ProviderName!.Contains("Oracle", StringComparison.Ordinal);
+            // As a Tenant migrated before codes existed: client codes "ab" and "AB" (legacy codes differ only in case), Matter 1
+            // each, so both codes have the key AB/1. The unique index is dropped to load them, as the migration finds them.
+            await db.Database.ExecuteSqlRawAsync(oracle ? "DROP INDEX IX_MATTER_CODE_KEY" : "DROP INDEX ix_matter_code_key", ct);
+            var now = DateTimeOffset.UtcNow;
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            Matter NewMatter(string code)
+            {
+                var person = Person.Create(new PersonData(PersonKind.Company, $"Empresa {code}"), "test", now);
+                var client = Client.Create(code, person, new ClientData(ClientStage.Active, today, true, false, null, null), "test", now);
+                db.AddRange(person, client);
+                var matter = Matter.Create(client, "1", MatterCodeFormat.Standard, new MatterData($"Caso {code}", null, null, today, false, null), "test", now);
+                db.Matters.Add(matter);
+                return matter;
+            }
+
+            first = NewMatter("ab").Id;
+            var clash = NewMatter("AB");
+            await db.SaveChangesAsync(ct);
+            (second, secondClient) = (clash.Id, clash.ClientId.ToString());
+            await db.SetCounterAtLeastAsync($"matter:{clash.ClientId}", 1, ct);
+
+            // The migration's step: later rows set apart, then the unique index is created without failing.
+            await db.Database.ExecuteSqlRawAsync(MatterCodesBackfill.DisambiguateSql(oracle), ct);
+            await db.Database.ExecuteSqlRawAsync(oracle ? "CREATE UNIQUE INDEX IX_MATTER_CODE_KEY ON MATTER (CODE_KEY)" : "CREATE UNIQUE INDEX ix_matter_code_key ON matter (code_key)", ct);
+
+            // The background rewrite keeps the later one apart and flags it.
+            var rewrite = scope.ServiceProvider.GetRequiredService<IMatterCodeRewrite>();
+            while (await rewrite.RunBatchAsync(ct) > 0)
+            {
+            }
+
+            var issues = await scope.ServiceProvider.GetRequiredService<IDataIssues>().ForRecordAsync("matter", second, ct);
+            Assert.Contains(issues, i => i.Code == "matter-code-collision");
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<IDataIssues>().ForRecordAsync("matter", first, ct));
+            var status = await rewrite.StatusAsync(ct);
+            Assert.Equal(status.Total, status.Rewritten); // set apart, the rewrite still ends
+        }
+
+        // A new Matter of "AB": number 2, as the code AB/1 is taken by the other Client (never "numbers exhausted").
+        Assert.Equal("AB/2", (string)(await CreateMatterAsync(api, secondClient, "Novo caso AB", ct))["code"]!);
     }
 
     private static object ClientBody(string name, string? code) => new

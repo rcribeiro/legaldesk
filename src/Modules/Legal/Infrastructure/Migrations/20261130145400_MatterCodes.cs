@@ -29,9 +29,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                 table: "matter",
                 type: "character varying(120)",
                 maxLength: 120,
-                nullable: true);
+                nullable: true,
+                collation: "C");
 
-            // The codes of the Matters already here, in the default format (set-based); the application writes them from now on.
+            // The codes of the Matters already here, in the default format (set-based); keys two Matters share are set apart
+            // for the background rewrite, so the unique index never stops the migration (ADR-0052).
             foreach (var sql in LegalDesk.Modules.Legal.Infrastructure.MatterCodesBackfill.Sql(oracle: false))
             {
                 migrationBuilder.Sql(sql);

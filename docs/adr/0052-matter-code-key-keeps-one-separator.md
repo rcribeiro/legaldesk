@@ -1,6 +1,6 @@
 # The Matter Code key keeps one separator, and the format needs one between client and number
 
-**Status:** Proposed on 2026-11-30, for the product owner. Amends ADR-0049 §3 (the definition of `matter.code_key`) and the format rules of `docs/specs/matter-numbering.md`.
+**Status:** Accepted on 2026-11-30 by the coordinator under the product owner's delegation; the owner to confirm. Amends ADR-0049 §3 (the definition of `matter.code_key`) and the format rules of `docs/specs/matter-numbering.md`.
 
 ## The problem
 
@@ -15,4 +15,4 @@ ADR-0049 §3 defines `matter.code_key` as the Matter Code's search key **without
 ## Consequences
 
 - The migration that adds the column computes the key with the same rule in SQL on PostgreSQL and Oracle (`MatterCodesBackfill`).
-- Legacy codes with separators inside the client code or number (rare) could still collide under the default format; the unique index would then stop the migration, which the Readiness Scan should report before the Cutover.
+- Codes that still share a key (client codes differing only in case, separators inside a client code or number) never stop a migration: the schema migration gives the later rows a key with their id appended and marks them for the background rewrite, which keeps them apart and raises the Data Issue `matter-code-collision`; the Pre-load appends the legacy id the same way.

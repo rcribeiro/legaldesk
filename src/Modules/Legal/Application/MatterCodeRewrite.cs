@@ -33,9 +33,24 @@ internal sealed class MatterCodeRewrite(LegalDbContext db, ITenantSettings setti
         var batch = await Pending(format.Pattern, tracked: true).Include(m => m.Client).Take(BatchSize).ToListAsync(ct);
         if (batch.Count == 0)
         {
+            // Nothing left in another format: try the Matters set apart again (another Matter's code may have moved since).
+            await RetrySetApartAsync(format, ct);
             return 0;
         }
 
+        await WriteAsync(batch, format, ct);
+        return batch.Count;
+    }
+
+    /// <summary>
+    /// Writes a batch; when a new code is another Matter's, writes them one by one: one whose code would collide keeps its code,
+    /// is set apart (<see cref="SetApart"/>, so the rewrite still reaches 100%) and gets the Data Issue
+    /// <c>matter-code-collision</c> (flag, don't stop); one that is written at last has that Data Issue resolved.
+    /// </summary>
+    private async Task WriteAsync(List<Matter> batch, MatterCodeFormat format, CancellationToken ct)
+    {
+        var wasApart = batch.Where(m => m.CodeFormat == SetApart(format.Pattern) || m.CodeFormat == MatterCodesBackfill.CollisionMarker)
+            .Select(m => m.Id).ToList();
         foreach (var matter in batch)
         {
             matter.ApplyCode(format, matter.Client.Code);
@@ -44,20 +59,32 @@ internal sealed class MatterCodeRewrite(LegalDbContext db, ITenantSettings setti
         try
         {
             await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+            foreach (var id in wasApart)
+            {
+                await dataIssues.ResolveAsync(LegalDataIssues.Matter, id, [LegalDataIssues.CodeCollision], "system", ct);
+            }
         }
         catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
         {
-            // Some new code is another Matter's: write them one by one; a Matter whose code would collide keeps its code, is
-            // marked as done so the rewrite reaches 100%, and gets a Data Issue for the Tenant Admin (flag, don't stop).
             db.ChangeTracker.Clear();
-            await OneByOneAsync(batch.Select(m => m.Id).ToList(), format, ct);
+            await OneByOneAsync(batch.Select(m => m.Id).ToList(), wasApart.ToHashSet(), format, ct);
         }
 
         db.ChangeTracker.Clear();
-        return batch.Count;
     }
 
-    private async Task OneByOneAsync(IReadOnlyList<Guid> ids, MatterCodeFormat format, CancellationToken ct)
+    private async Task RetrySetApartAsync(MatterCodeFormat format, CancellationToken ct)
+    {
+        var apart = SetApart(format.Pattern);
+        var batch = await db.Matters.Include(m => m.Client).Where(m => m.CodeFormat == apart).Take(BatchSize).ToListAsync(ct);
+        if (batch.Count > 0)
+        {
+            await WriteAsync(batch, format, ct);
+        }
+    }
+
+    private async Task OneByOneAsync(IReadOnlyList<Guid> ids, IReadOnlySet<Guid> wasApart, MatterCodeFormat format, CancellationToken ct)
     {
         foreach (var id in ids)
         {
@@ -67,22 +94,38 @@ internal sealed class MatterCodeRewrite(LegalDbContext db, ITenantSettings setti
             try
             {
                 await db.SaveChangesAsync(ct);
+                if (wasApart.Contains(id))
+                {
+                    await dataIssues.ResolveAsync(LegalDataIssues.Matter, id, [LegalDataIssues.CodeCollision], "system", ct);
+                }
             }
             catch (DbUpdateException e) when (DbErrors.IsUniqueViolation(e))
             {
                 db.ChangeTracker.Clear();
                 matter = await db.Matters.FirstAsync(m => m.Id == id, ct);
-                matter.MarkCodeFormat(format.Pattern);
-                await db.SaveChangesAsync(ct);
-                await dataIssues.RaiseMigrationIssueAsync(new DataIssueInput(LegalDataIssues.Matter, id, LegalDataIssues.CodeCollision, null, intended), ct);
+                if (matter.CodeFormat != SetApart(format.Pattern))
+                {
+                    matter.MarkCodeFormat(SetApart(format.Pattern));
+                    await db.SaveChangesAsync(ct);
+                    await dataIssues.RaiseMigrationIssueAsync(new DataIssueInput(LegalDataIssues.Matter, id, LegalDataIssues.CodeCollision, null, intended), ct);
+                }
             }
 
             db.ChangeTracker.Clear();
         }
     }
 
-    /// <summary>The Matters written with another format (code_format &lt; or &gt; the pattern: index range scans, no sort).</summary>
-    private IQueryable<Matter> Pending(string pattern, bool tracked = false) =>
-        (tracked ? db.Matters : db.Matters.AsNoTracking())
-            .Where(m => string.Compare(m.CodeFormat, pattern) < 0 || string.Compare(m.CodeFormat, pattern) > 0);
+    /// <summary>
+    /// The format marker of a Matter the rewrite set apart: the pattern and "*". It sorts right after the pattern, so the
+    /// pending range (&lt; pattern, &gt; pattern*) leaves it out and the progress reaches 100%; the retry reads it by equality.
+    /// </summary>
+    internal static string SetApart(string pattern) => pattern + "*";
+
+    /// <summary>The Matters written with another format (code_format outside [pattern, pattern*]: index range scans, no sort).</summary>
+    private IQueryable<Matter> Pending(string pattern, bool tracked = false)
+    {
+        var apart = SetApart(pattern);
+        return (tracked ? db.Matters : db.Matters.AsNoTracking())
+            .Where(m => string.Compare(m.CodeFormat, pattern) < 0 || string.Compare(m.CodeFormat, apart) > 0);
+    }
 }
