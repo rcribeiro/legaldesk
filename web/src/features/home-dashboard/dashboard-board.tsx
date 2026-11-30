@@ -142,6 +142,15 @@ export default function DashboardBoard({
   const shown = widgets.filter((w) => states[w.key]?.status !== "hidden");
 
   /**
+   * A Widget came near the viewport: it loads, and so does every Widget before it. A fast scroll (End, a long wheel turn)
+   * can jump over Widgets without them ever crossing the viewport; they go in the same batch instead of never loading.
+   */
+  const wantThrough = (key: string) => {
+    const at = shown.findIndex((w) => w.key === key);
+    shown.slice(0, at + 1).forEach((w) => want(w.key));
+  };
+
+  /**
    * Moves a Widget to a position among the Widgets on screen, by keys: Widgets hidden because their data is no longer
    * available keep their place in the arrangement and never shift a move.
    */
@@ -224,7 +233,7 @@ export default function DashboardBoard({
               state={states[w.key]}
               editing={editing}
               title={titleOf(w.key)}
-              want={want}
+              want={wantThrough}
               onRetry={() => load([w.key])}
               onRefresh={() => load([w.key], true)}
               onMove={(to, announce) => moveTo(w.key, to, announce)}
