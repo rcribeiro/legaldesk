@@ -24,6 +24,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     private const string ActivityTypeSource = "ldesk.cad_tipoatividade";
     private const string TimeEntrySource = "ldesk.fat_timesheet";
     private const string ProfessionalSource = "ldesk.cad_profissional";
+    private const string RejectionReasonSource = "ldesk.cad_motivo_reprovacao";
 
     public string Name => "time-expense.time-entries";
 
@@ -35,7 +36,20 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     [
         .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO"),
         .. Columns("FAT_TIMESHEET", "ID_TIMESHEET", "ID_CASO", "DATA", "ID_PROFISSIONAL_TRAB", "ID_PROFISSIONAL_REV", "ID_TIPOATIVIDADE",
-            "HORA_TRABALHADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO"),
+            "HORA_TRABALHADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
+            "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL"),
+        .. Columns("CAD_MOTIVO_REPROVACAO", "ID_MOTIVO_REPROVACAO", "DESCRICAO", "ATIVO"),
+        .. Columns("FAT_TIMESHEET_FLUXO_APROV", "ID_TIMESHEET", "ID_MOTIVO_REPROVACAO"),
+    ];
+
+    /// <summary>
+    /// Time Approval's Intentional Divergences (docs/specs/timesheet-policies.md, "Pre-load"): approval is never Cut-off checked,
+    /// self-approval needs a Permission, and the Grace Window applies with the monthly close too (reported by the Cut-off step).
+    /// </summary>
+    public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
+    [
+        new("approval-not-cutoff", "adr-0042"),
+        new("self-approval", "adr-0042"),
     ];
 
     /// <summary>
@@ -59,14 +73,18 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     {
         var s = context.Source.Schema;
         var activityTypes = await LoadActivityTypesAsync(context, s, ct);
+        var reasons = await LoadRejectionReasonsAsync(context, s, ct);
         if (!context.DryRun)
         {
             await db.SaveChangesAsync(ct);
         }
 
         // Professionals are few (thousands) and migrated by the previous step: one map for the whole run.
-        var professionals = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
-            .Select(p => new { p.LegacyId, p.Id }).ToDictionaryAsync(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal, ct);
+        var known = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
+            .Select(p => new { p.LegacyId, p.Id, p.Login, p.Initials }).ToListAsync(ct);
+        var professionals = known.ToDictionary(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal);
+        // Who rejected, as this platform names a User: the reviewer's sign-in; without one, ldesk:<legacy id> (see Approval).
+        var reviewers = known.Where(p => p.Login is not null).ToDictionary(p => p.LegacyId!, p => p.Login!, StringComparer.Ordinal);
         db.ChangeTracker.Clear();
 
         var report = context.Report.For("time-entry");
@@ -75,7 +93,9 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         await foreach (var values in context.Source.QueryAsync($"""
             SELECT t.id_timesheet, t.id_caso, TO_CHAR(t.data, 'YYYY-MM-DD') AS dia, t.id_profissional_trab, t.id_profissional_rev,
                    t.id_tipoatividade, t.hora_trabalhada, t.descricao, t.observacao, t.cobravel, t.situacao, t.revisao_faturamento,
-                   t.id_prefatura, t.id_revisao_fixo,
+                   t.id_prefatura, t.id_revisao_fixo, t.fluxo_aprovacao, t.motivo_reprovacao, t.id_profissional_reprovacao,
+                   TO_CHAR(t.data_reprovacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reprovado_em,
+                   TO_CHAR(t.data_reenvio_revisao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reenviado_em, t.justificativa_profissional,
                    c.id_caso AS caso_legado, pt.id_profissional AS trab_legado, pr.id_profissional AS rev_legado
             FROM {s}.fat_timesheet t
             LEFT JOIN {s}.cad_caso c ON c.id_caso = t.id_caso
@@ -89,15 +109,23 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             batch.Add(row);
             if (batch.Count == BatchSize)
             {
-                await LoadBatchAsync(context, report, batch, professionals, activityTypes, ct);
+                await LoadBatchAsync(context, report, batch, professionals, reviewers, activityTypes, ct);
                 batch.Clear();
             }
         }
 
         if (batch.Count > 0)
         {
-            await LoadBatchAsync(context, report, batch, professionals, activityTypes, ct);
+            await LoadBatchAsync(context, report, batch, professionals, reviewers, activityTypes, ct);
         }
+
+        if (_reviewed)
+        {
+            // LegalDesk 12 reviewed time, so its Tenant meets the new rules: approval is not Cut-off checked (ADR-0042 §3).
+            report.Warning("approval-not-cutoff", "FAT_TIMESHEET.FLUXO_APROVACAO");
+        }
+
+        await LoadEntryReasonsAsync(context, s, reasons, ct);
 
         report.Totals["legacyMinutes"] = (long)Math.Ceiling(legacyMinutes);
         if (!context.DryRun)
@@ -137,8 +165,122 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         return result;
     }
 
+    /// <summary>Whether any legacy entry was approved or rejected (the Tenant used LegalDesk 12's review).</summary>
+    private bool _reviewed;
+
+    /// <summary>Rejection Reasons (<c>CAD_MOTIVO_REPROVACAO</c>), matched by legacy key; legacy id → id here.</summary>
+    private async Task<Dictionary<string, Guid>> LoadRejectionReasonsAsync(PreloadContext context, string s, CancellationToken ct)
+    {
+        var report = context.Report.For("rejection-reason");
+        var existing = context.DryRun
+            ? new Dictionary<string, RejectionReason>(StringComparer.Ordinal)
+            : await db.RejectionReasons.Where(r => r.LegacySource == RejectionReasonSource).ToDictionaryAsync(r => r.LegacyId!, StringComparer.Ordinal, ct);
+        var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        await foreach (var values in context.Source.QueryAsync(
+            $"SELECT r.id_motivo_reprovacao, r.descricao, r.ativo FROM {s}.cad_motivo_reprovacao r ORDER BY r.id_motivo_reprovacao", ct))
+        {
+            var row = new Row(values);
+            report.CountRead();
+            var legacyId = row.Text("ID_MOTIVO_REPROVACAO")!;
+            // DESCRICAO is NOT NULL VARCHAR2(200) in LegalDesk 12, as long as the name here.
+            var name = row.Text("DESCRICAO") ?? legacyId[..Math.Min(legacyId.Length, RejectionReason.NameMaxLength)];
+            var active = row.Text("ATIVO") != "N";
+            if (existing.TryGetValue(legacyId, out var reason))
+            {
+                if (reason.Name != name || reason.Active != active)
+                {
+                    reason.Update(name, active, Actor, clock.Now);
+                }
+
+                report.CountUpdated();
+            }
+            else
+            {
+                reason = RejectionReason.Create(name, active, Actor, clock.Now);
+                reason.SetLegacyKey(RejectionReasonSource, legacyId);
+                if (!context.DryRun)
+                {
+                    db.RejectionReasons.Add(reason);
+                }
+
+                report.CountCreated();
+            }
+
+            result[legacyId] = reason.Id;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The current reasons of rejected entries (<c>FAT_TIMESHEET_FLUXO_APROV</c>), streamed in key order and written per batch:
+    /// each batch's entries get exactly the legacy reasons (the entry pass cleared every migrated entry's reasons first).
+    /// </summary>
+    private async Task LoadEntryReasonsAsync(PreloadContext context, string s, Dictionary<string, Guid> reasons, CancellationToken ct)
+    {
+        var report = context.Report.For("time-entry-rejection-reason");
+        var batch = new List<(string Entry, string Reason)>(BatchSize);
+        async Task FlushAsync()
+        {
+            if (context.DryRun)
+            {
+                report.AddCreated(batch.Count);
+                batch.Clear();
+                return;
+            }
+
+            var keys = batch.Select(b => b.Entry).Distinct().ToList();
+            var entries = new Dictionary<string, Guid>(StringComparer.Ordinal);
+            foreach (var chunk in keys.Chunk(500))
+            {
+                foreach (var e in await db.TimeEntries.AsNoTracking().Where(e => e.LegacySource == TimeEntrySource && chunk.Contains(e.LegacyId!))
+                    .Select(e => new { e.LegacyId, e.Id }).ToListAsync(ct))
+                {
+                    entries[e.LegacyId!] = e.Id;
+                }
+            }
+
+            foreach (var (entry, reason) in batch.Distinct())
+            {
+                // An entry its own pass left out already has its problem; a reason LegalDesk 12's foreign key guarantees.
+                if (entries.TryGetValue(entry, out var entryId) && reasons.TryGetValue(reason, out var reasonId))
+                {
+                    db.TimeEntryRejectionReasons.Add(TimeEntryRejectionReason.Of(entryId, reasonId));
+                    report.CountCreated();
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+            batch.Clear();
+        }
+
+        await foreach (var values in context.Source.QueryAsync($"""
+            SELECT DISTINCT f.id_timesheet, f.id_motivo_reprovacao
+            FROM {s}.fat_timesheet_fluxo_aprov f
+            JOIN {s}.fat_timesheet x ON x.id_timesheet = f.id_timesheet
+            WHERE x.fluxo_aprovacao = 'R'
+            ORDER BY f.id_timesheet, f.id_motivo_reprovacao
+            """, ct))
+        {
+            var row = new Row(values);
+            report.CountRead();
+            batch.Add((row.Text("ID_TIMESHEET")!, row.Text("ID_MOTIVO_REPROVACAO")!));
+            if (batch.Count == BatchSize)
+            {
+                await FlushAsync();
+            }
+        }
+
+        if (batch.Count > 0)
+        {
+            await FlushAsync();
+        }
+    }
+
     private async Task LoadBatchAsync(
-        PreloadContext context, EntityReport report, List<Row> rows, Dictionary<string, Guid> professionals, Dictionary<string, Guid> activityTypes, CancellationToken ct)
+        PreloadContext context, EntityReport report, List<Row> rows, Dictionary<string, Guid> professionals, Dictionary<string, string> reviewers,
+        Dictionary<string, Guid> activityTypes, CancellationToken ct)
     {
         var keys = rows.Select(r => r.Text("ID_TIMESHEET")!).ToList();
         var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, rows.Select(r => r.Text("ID_CASO")).OfType<string>().ToList(), ct);
@@ -186,10 +328,17 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                     report.Issue(code.Code, legacyId);
                 }
 
+                Approval(row, legacyId, report, reviewers, out _);
                 continue;
             }
 
             var found = Findings(row, out var minutes, out var narrative, out var status);
+            var approval = Approval(row, legacyId, report, reviewers, out var approvalIssue);
+            if (approvalIssue is { } unknown)
+            {
+                found.Add(unknown);
+            }
+
             var worker = professionals[row.Text("ID_PROFISSIONAL_TRAB")!];
             var data = new TimeEntryData(worker, matterIds[row.Text("ID_CASO")!], activityTypes[row.Text("ID_TIPOATIVIDADE")!], workedOn, minutes, narrative,
                 row.Text("OBSERVACAO"), row.Text("COBRAVEL") != "N");
@@ -203,12 +352,18 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                     entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now);
                 }
 
+                if (!SameApproval(entry, approval))
+                {
+                    entry.ApplyLegacyApproval(approval.Status, approval.RejectedBy, approval.RejectedAt, approval.Note, approval.ResubmittedAt, approval.Response);
+                }
+
                 report.CountUpdated();
             }
             else
             {
                 entry = TimeEntry.FromLegacy(TimeEntrySource, legacyId, clock.Now);
                 entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now);
+                entry.ApplyLegacyApproval(approval.Status, approval.RejectedBy, approval.RejectedAt, approval.Note, approval.ResubmittedAt, approval.Response);
                 db.TimeEntries.Add(entry);
                 report.CountCreated();
             }
@@ -223,7 +378,20 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
         if (!context.DryRun)
         {
-            await db.SaveChangesAsync(ct);
+            // The current rejection reasons follow the legacy rows: cleared here, in the batch's transaction, and written again
+            // by LoadEntryReasonsAsync.
+            var existingIds = existing.Values.Select(e => e.Id).ToList();
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                if (existingIds.Count > 0)
+                {
+                    await db.TimeEntryRejectionReasons.WhereIn(r => r.TimeEntryId, existingIds).ExecuteDeleteAsync(ct);
+                }
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+
             // Data Issues for the Tenant (ADR-0028), per batch: issues no longer raised for these entries were fixed in the legacy.
             await dataIssues.SyncMigrationIssuesAsync(TimeExpenseDataIssues.TimeEntry, migrated, issues, ct);
             db.ChangeTracker.Clear();
@@ -314,6 +482,53 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         return found;
     }
 
+    /// <summary>An entry's approval as LegalDesk 12 has it (<c>FLUXO_APROVACAO</c> P / A / R).</summary>
+    private sealed record LegacyApproval(ApprovalStatus Status, string? RejectedBy, DateTimeOffset? RejectedAt, string? Note, DateTimeOffset? ResubmittedAt, string? Response);
+
+    /// <summary>
+    /// The approval state (docs/specs/timesheet-policies.md, "Pre-load"): P (or none) Pending, A Approved, R Rejected with the
+    /// reviewer, when, the reviewer's note (<c>MOTIVO_REPROVACAO</c>); <c>DATA_REENVIO_REVISAO</c> is the resubmission and
+    /// <c>JUSTIFICATIVA_PROFISSIONAL</c> the worker's response. Anything else is Pending with a Data Issue. A rejection by the
+    /// entry's own worker is reported (<c>self-approval</c>): here it needs <c>time-entries.approve-any</c>. LegalDesk 12 keeps
+    /// no approver, so a migrated approval has none.
+    /// </summary>
+    private LegacyApproval Approval(Row row, string legacyId, EntityReport report, Dictionary<string, string> reviewers, out (string Code, string? Value)? issue)
+    {
+        issue = null;
+        var resubmitted = row.Instant("REENVIADO_EM");
+        var response = Clip(row.Text("JUSTIFICATIVA_PROFISSIONAL"));
+        var code = row.Text("FLUXO_APROVACAO");
+        switch (code)
+        {
+            case null or "P":
+                return new(ApprovalStatus.Pending, null, null, null, resubmitted, response);
+            case "A":
+                _reviewed = true;
+                return new(ApprovalStatus.Approved, null, null, null, null, null);
+            case "R":
+                _reviewed = true;
+                var reviewer = row.Text("ID_PROFISSIONAL_REPROVACAO");
+                if (reviewer is not null && reviewer == row.Text("ID_PROFISSIONAL_TRAB"))
+                {
+                    report.Warning("self-approval", legacyId);
+                }
+
+                return new(ApprovalStatus.Rejected, reviewer is null ? null : reviewers.GetValueOrDefault(reviewer) ?? $"ldesk:{reviewer}",
+                    row.Instant("REPROVADO_EM"), Clip(row.Text("MOTIVO_REPROVACAO")), resubmitted, response);
+            default:
+                issue = (TimeExpenseDataIssues.UnknownApprovalStatus, code);
+                return new(ApprovalStatus.Pending, null, null, null, resubmitted, response);
+        }
+    }
+
+    private static string? Clip(string? text) =>
+        text is { Length: > TimeEntryApprovalChange.TextMaxLength } ? text[..TimeEntryApprovalChange.TextMaxLength] : text;
+
+    private static bool SameApproval(TimeEntry e, LegacyApproval a) =>
+        e.ApprovalStatus == a.Status && e.ApprovedBy is null && e.RejectedBy == a.RejectedBy && e.RejectedAt == a.RejectedAt
+        && e.RejectionNote == (string.IsNullOrWhiteSpace(a.Note) ? null : a.Note.Trim()) && e.ResubmittedAt == a.ResubmittedAt
+        && e.ApprovalResponse == (string.IsNullOrWhiteSpace(a.Response) ? null : a.Response.Trim());
+
     private static bool Same(TimeEntry e, TimeEntryData d, Guid billedAs, BillingStatus status, bool reviewed, bool onPreBill) =>
         e.ProfessionalId == d.ProfessionalId && e.MatterId == d.MatterId && e.ActivityTypeId == d.ActivityTypeId && e.WorkedOn == d.WorkedOn
         && e.Minutes == d.Minutes && e.Narrative == (string.IsNullOrWhiteSpace(d.Narrative) ? null : d.Narrative.Trim()) && e.Note == (string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim())
@@ -340,6 +555,13 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
         public decimal? Decimal(string column) =>
             Values.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : null;
+
+        /// <summary>
+        /// An instant sent as ISO 8601 with its offset (<c>TO_CHAR(…, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM')</c>), in UTC: the same
+        /// instant, as both databases store it (Npgsql writes only UTC offsets).
+        /// </summary>
+        public DateTimeOffset? Instant(string column) =>
+            Text(column) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToUniversalTime() : null;
 
         public DateOnly? Date(string column) =>
             Text(column) is { } s && DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
