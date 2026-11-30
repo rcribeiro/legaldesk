@@ -10,7 +10,10 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
 
   await page.getByRole("link", { name: "Tabelas de apoio", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tabelas de apoio" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Unidades do escritório", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Unidades do escritório", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 
   await page.getByRole("button", { name: "Novo item" }).first().click();
   const dialog = page.getByRole("dialog");
