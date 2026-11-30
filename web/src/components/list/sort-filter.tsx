@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
 import { useApiClient } from "@/api/http";
+import { RecordPicker } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -192,6 +193,13 @@ export function AdvancedFilterPanel({
                 <option value="true">{m.yes}</option>
                 <option value="false">{m.no}</option>
               </Select>
+            ) : field.search ? (
+              <SearchedValues
+                field={field}
+                values={values.filter(Boolean)}
+                label={label(m.value)}
+                onChange={(next) => update(i, { value: next.join(",") })}
+              />
             ) : field.options ? (
               <div
                 role="group"
@@ -344,5 +352,49 @@ export function ExportButton({
       </Button>
       {dialog}
     </span>
+  );
+}
+
+/**
+ * The values of a searched reference field (`FilterField.search`): the chosen ones as checkboxes (uncheck to remove) and a
+ * search box that adds one more. Labels come from the field's resolved options, or from the search that found them.
+ */
+function SearchedValues({
+  field,
+  values,
+  label,
+  onChange,
+}: {
+  field: FilterField;
+  values: string[];
+  label: string;
+  onChange: (values: string[]) => void;
+}) {
+  const { m } = useI18n(listMessages);
+  const [found, setFound] = useState<Record<string, string>>({});
+  const baseId = useId();
+  const text = (value: string) => found[value] ?? field.options?.find((o) => o.value === value)?.label ?? "…";
+  const search = async (typed: string) =>
+    (await field.search!(typed)).filter((o) => !values.includes(o.value)).map((o) => ({ id: o.value, label: o.label }));
+  return (
+    <div role="group" aria-label={label} className="flex max-w-xl flex-col gap-1 rounded-sm border px-2 py-1">
+      {values.map((v) => (
+        <label key={v} className="flex items-center gap-1 text-sm" htmlFor={`${baseId}-${v}`}>
+          <Checkbox id={`${baseId}-${v}`} checked onChange={() => onChange(values.filter((x) => x !== v))} />
+          {text(v)}
+        </label>
+      ))}
+      <RecordPicker
+        value={null}
+        search={search}
+        placeholder={m.searchToAdd}
+        clearLabel={m.clear}
+        onChange={(o) => {
+          if (!o) return;
+          setFound((f) => ({ ...f, [o.id]: o.label }));
+          onChange([...values, o.id]);
+        }}
+      />
+    </div>
   );
 }

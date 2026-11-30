@@ -27,6 +27,10 @@ import { dataIssueMessages } from "@/features/data-issues/messages";
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
 import type { CategoryOption } from "./fields";
+import type { EntryRef } from "@/features/reference-lists/entry-ref";
+import { entryName } from "@/features/reference-lists/reference-lists";
+import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
+
 import { professionalMessages } from "./messages";
 
 type ProfessionalPage = {
@@ -43,6 +47,8 @@ type ProfessionalPage = {
     startedOn: string;
     leftOn: string | null;
     openIssues: number;
+    office: EntryRef | null;
+    practiceGroup: EntryRef | null;
   }[];
   total: number;
   page: number;
@@ -54,12 +60,14 @@ const FILTER_KEYS = ["search", "status", "categoryId", "partner", "withLogin", "
 
 /** Professionals list, following docs/ux/reference-patterns.md (List pages), like Clients. */
 export function ProfessionalsPage() {
-  const { m, date } = useI18n(professionalMessages);
+  const { m, date, locale } = useI18n(professionalMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const isAdmin = useAccess().can("professionals.manage");
   const navigate = useNavigate();
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name");
+  const officeFilter = useEntryFilter("offices", "officeId", m.office, conditions);
+  const practiceGroupFilter = useEntryFilter("practice-groups", "practiceGroupId", m.practiceGroup, conditions);
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
@@ -80,6 +88,8 @@ export function ProfessionalsPage() {
     { key: "partner", label: m.partner, type: "boolean" },
     { key: "reviewer", label: m.reviewer, type: "boolean" },
     { key: "dailyHours", label: m.dailyHours, type: "number" },
+    officeFilter,
+    practiceGroupFilter,
     { key: "startedOn", label: m.startedOn, type: "date" },
     { key: "leftOn", label: m.leftOn, type: "date", nullable: true },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
@@ -178,6 +188,8 @@ export function ProfessionalsPage() {
                 {th("initials", m.initials)}
                 {th("name", m.name)}
                 {th("category", m.category)}
+                {th("officeId", m.office)}
+                {th("practiceGroupId", m.practiceGroup)}
                 {th("barNumber", m.barNumber)}
                 {th("login", m.login)}
                 {th("status", m.status)}
@@ -189,7 +201,7 @@ export function ProfessionalsPage() {
             </thead>
             <tbody>
               {result.status !== "ok" ? (
-                <SkeletonRows columns={8} />
+                <SkeletonRows columns={10} />
               ) : (
                 result.data.items.map((p) => (
                   <tr key={p.id} className="hover:bg-muted">
@@ -212,6 +224,8 @@ export function ProfessionalsPage() {
                         </Badge>
                       )}
                     </Td>
+                    <Td>{p.office ? entryName(p.office, locale) : ""}</Td>
+                    <Td>{p.practiceGroup ? entryName(p.practiceGroup, locale) : ""}</Td>
                     <Td>{p.barNumber}</Td>
                     <Td>{p.login}</Td>
                     <Td>

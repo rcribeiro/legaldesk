@@ -117,7 +117,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry").ToListAsync(ct);
         Assert.Equal(
-            ["client:close-date-inferred", "matter:close-date-inferred", "matter:duplicate-title", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
+            ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
+             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
             issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
@@ -178,8 +179,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal((2L, 1L, 3L, 2L),
             (totals["municipality:by-ibge-code"], totals["municipality:by-legacy-code"], totals["municipality:by-name"], totals["municipality:unmatched"]));
         Assert.Equal((3L, 1L), (totals["cities:matched"], totals["cities:unmatched"]));
-        Assert.Equal(["close-date-inferred:c-dormant"], Findings(report.For("client").Issues));
-        Assert.Equal(["close-date-inferred:m-13", "duplicate-title:m-4"], Findings(report.For("matter").Issues));
+        Assert.Equal(["client-group-not-found:c-maria", "close-date-inferred:c-dormant"], Findings(report.For("client").Issues));
+        Assert.Equal(["close-date-inferred:m-13", "duplicate-title:m-4", "office-not-found:m-2"], Findings(report.For("matter").Issues));
         Assert.Equal(["branch-code:c-acme-01", "branch-code:c-acme-02"], Findings(report.For("client").Warnings));
         Assert.Equal(["tariffed-block-dropped:m-9"], Findings(report.For("matter").Warnings));
         Assert.Equal(5, report.For("client").Totals["status:Open"]);
@@ -209,7 +210,10 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // Rows read = migrated + not migrated, per entity.
         var reconciliation = latest.Reconciliation.ToDictionary(r => r.Entity);
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
-        Assert.All(reconciliation.Values.Where(r => r.Entity != "professional-period"), r => Assert.True(r.Balanced, r.Entity));
+        // Periods and the Professional references (fields of migrated rows, step 205) are not one record per legacy row.
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals"];
+        Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
+        Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))
         {
             Assert.Null(periods.Balanced); // rebuilt from the monthly history, not one per legacy row
@@ -223,7 +227,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.All(tables.Values, t => Assert.True(t.Balanced, t.Table));
         Assert.Equal((13L, 13L), (tables["LDESK.CAD_CASO"].Rows, tables["LDESK.CAD_CASO"].Unchanged));
         Assert.Contains("CODIGO", tables["LDESK.CAD_CLIENTE"].MappedColumns);
-        Assert.Contains("ID_PROFISSIONAL_RESP", tables["LDESK.CAD_CLIENTE"].ArchivedOnlyColumns);
+        Assert.Contains("ID_PROFISSIONAL_RESP", tables["LDESK.CAD_CLIENTE"].MappedColumns); // step 205
+        Assert.Contains("ID_MOEDA", tables["LDESK.CAD_CLIENTE"].ArchivedOnlyColumns);
 
         // Problems with their legacy IDs, Data Issues and Intentional Divergences by code: no names, no values (ADR-0025).
         // Legal's own problems; m-8's time entry is refused by the Time Entries step for the same reason (time-entry:matter-not-migrated).

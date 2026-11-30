@@ -3,7 +3,6 @@ using LegalDesk.Platform.Exports.Domain;
 using LegalDesk.Platform.Exports.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Jobs.Contracts;
-using LegalDesk.Platform.Notifications.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Platform.Exports.Application;
@@ -14,7 +13,7 @@ namespace LegalDesk.Platform.Exports.Application;
 /// (the worker died, a technical failure) writes from the first row into a new upload: no partial file is ever offered.
 /// </summary>
 internal sealed class ExportJob(
-    ExportsDbContext db, IEnumerable<IListExportSource> sources, IAccess access, ExportWriter writer, INotifications notifications,
+    ExportsDbContext db, IEnumerable<IListExportSource> sources, IAccess access, ExportWriter writer,
     ExportService exports, ExportsOptions options, TimeProvider clock) : IJobHandler
 {
     public const string Kind = "export";
@@ -52,30 +51,38 @@ internal sealed class ExportJob(
         }
 
         await writer.WriteAsync(export, rows, cancellationToken);
-        await notifications.NotifyAsync(ExportNotifications.Of(export.RequestedBy, export.Id, export.ListKey, source.Names, "ready", export.RowsWritten), CancellationToken.None);
+        try
+        {
+            await exports.NotifyEndedAsync(export.Id);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The file is Ready; the notifier announces it a minute later (never written again for a notice).
+        }
     }
 
     public async Task EndedAsync(JobEnd end, CancellationToken cancellationToken)
     {
+        // The run's own copy is stale (a cancel recorded who asked meanwhile): read the Export afresh.
+        db.ChangeTracker.Clear();
         var export = await db.Exports.FirstOrDefaultAsync(e => e.Id == end.SubjectId, cancellationToken);
         if (export is null || export.State is not (ExportState.Queued or ExportState.Running))
         {
             return;
         }
 
-        var names = sources.FirstOrDefault(s => s.Key == export.ListKey)?.Names ?? new Dictionary<string, string>();
         if (end.Outcome == JobOutcome.Canceled)
         {
             export.Cancel(export.CanceledBy ?? export.RequestedBy, clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
             await exports.ClearFilesAsync(export.Id);
-            await exports.NotifyCanceledAsync(export, cancellationToken);
+            await exports.NotifyEndedAsync(export.Id);
             return;
         }
 
         export.Fail(end.Outcome == JobOutcome.TimedOut ? "export-timeout" : end.ErrorCode, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
         await exports.ClearFilesAsync(export.Id);
-        await notifications.NotifyAsync(ExportNotifications.Of(export.RequestedBy, export.Id, export.ListKey, names, "failed", 0), cancellationToken);
+        await exports.NotifyEndedAsync(export.Id);
     }
 }

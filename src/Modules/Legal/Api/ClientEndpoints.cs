@@ -28,22 +28,22 @@ internal static class ClientEndpoints
                 : ListResults.Problems(problems));
 
         clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, CancellationToken ct) =>
-            await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, localities, ct)) : Results.NotFound());
+            await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, service, localities, ct)) : Results.NotFound());
 
         clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), localities, ct, created: true))
+            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), service, localities, ct, created: true))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData()), ActorOf(http), ct), localities, ct))
+            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData(), request.Keep()), ActorOf(http), ct), service, localities, ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/close", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), localities, ct))
+            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), service, localities, ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/reopen", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), localities, ct))
+            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), service, localities, ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapGet("/{id:guid}/history", async (Guid id, ClientService service, CancellationToken ct) =>
@@ -92,28 +92,37 @@ internal static class ClientEndpoints
     internal static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
 
-    private static async Task<IResult> ToHttpAsync(Outcome<Client> outcome, ILocalities localities, CancellationToken ct, bool created = false) => outcome switch
+    private static async Task<IResult> ToHttpAsync(Outcome<Client> outcome, ClientService service, ILocalities localities, CancellationToken ct, bool created = false) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
         { Stale: true } => Results.Conflict(new { message = "This Client changed since you loaded it. Reload it and try again." }),
         { Value: { } client } => created
-            ? Results.Created($"/api/clients/{client.Id}", await ClientResponse.FromAsync(client, localities, ct))
-            : Results.Ok(await ClientResponse.FromAsync(client, localities, ct)),
+            ? Results.Created($"/api/clients/{client.Id}", await ClientResponse.FromAsync(client, service, localities, ct))
+            : Results.Ok(await ClientResponse.FromAsync(client, service, localities, ct)),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 }
 
 internal sealed record CreateClientRequest(
-    PersonData? Person, Guid? PersonId, ClientStage? Stage, DateOnly? OpenedOn, bool? AcceptsNewMatters, bool? Confidential, string? Notes, JsonObject? Custom)
+    PersonData? Person, Guid? PersonId, ClientStage? Stage, DateOnly? OpenedOn, bool? AcceptsNewMatters, bool? Confidential, string? Notes, JsonObject? Custom,
+    Guid? ResponsiblePartnerId = null, Guid? ClientGroupId = null)
 {
     public ClientData ToData(DateOnly today) =>
-        new(Stage ?? ClientStage.Active, OpenedOn ?? today, AcceptsNewMatters ?? true, Confidential ?? false, Notes, Custom);
+        new(Stage ?? ClientStage.Active, OpenedOn ?? today, AcceptsNewMatters ?? true, Confidential ?? false, Notes, Custom, ResponsiblePartnerId, ClientGroupId);
 }
 
 internal sealed record UpdateClientRequest(
-    int Version, int PersonVersion, PersonData Person, ClientStage Stage, DateOnly OpenedOn, bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject? Custom)
+    int Version, int PersonVersion, PersonData Person, ClientStage Stage, DateOnly OpenedOn, bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject? Custom,
+    Optional<Guid?> ResponsiblePartnerId = default, Optional<Guid?> ClientGroupId = default)
 {
-    public ClientData ToData() => new(Stage, OpenedOn, AcceptsNewMatters, Confidential, Notes, Custom);
+    public ClientData ToData() => new(Stage, OpenedOn, AcceptsNewMatters, Confidential, Notes, Custom, ResponsiblePartnerId.Value, ClientGroupId.Value);
+
+    /// <summary>The reference fields left out (absent means unchanged; null clears).</summary>
+    public IReadOnlySet<string> Keep() => new HashSet<string>(StringComparer.Ordinal)
+    {
+        ResponsiblePartnerId.IsSet ? "" : "responsiblePartnerId",
+        ClientGroupId.IsSet ? "" : "clientGroupId",
+    };
 }
 
 internal sealed record StatusRequest(string? Reason, DateOnly? On);
@@ -124,12 +133,17 @@ internal sealed record MergeRequest(Guid KeepId, IReadOnlyList<Guid> MergeIds, P
 internal sealed record ClientResponse(
     Guid Id, string Code, int Version, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, DateOnly? ClosedOn,
     bool AcceptsNewMatters, bool Confidential, string? Notes, JsonObject Custom, PersonResponse Person,
+    ProfessionalRef? ResponsiblePartner, EntryRef? ClientGroup,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    public static async Task<ClientResponse> FromAsync(Client c, ILocalities localities, CancellationToken ct) => new(
-        c.Id, c.Code, c.Version, c.Stage, c.Status, c.OpenedOn, c.ClosedOn, c.AcceptsNewMatters, c.Confidential, c.Notes,
-        c.CustomFields, PersonResponse.From(c.Person, await AddressRules.MunicipalitiesOfAsync(localities, c.Person.Addresses, ct)),
-        c.CreatedBy, c.CreatedAt, c.UpdatedBy, c.UpdatedAt);
+    public static async Task<ClientResponse> FromAsync(Client c, ClientService service, ILocalities localities, CancellationToken ct)
+    {
+        var group = c.ClientGroupId is { } g ? await service.ClientGroupAsync(g, ct) : null;
+        return new(
+            c.Id, c.Code, c.Version, c.Stage, c.Status, c.OpenedOn, c.ClosedOn, c.AcceptsNewMatters, c.Confidential, c.Notes,
+            c.CustomFields, PersonResponse.From(c.Person, await AddressRules.MunicipalitiesOfAsync(localities, c.Person.Addresses, ct)),
+            await service.ResponsiblePartnerAsync(c, ct), group, c.CreatedBy, c.CreatedAt, c.UpdatedBy, c.UpdatedAt);
+    }
 }
 
 internal sealed record PersonResponse(

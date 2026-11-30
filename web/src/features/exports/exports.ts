@@ -67,6 +67,7 @@ export const LIST_NAMES: Record<string, Record<Locale, string>> = {
     en: "Records left behind",
     es: "Registros que quedaron atrás",
   },
+  "reference-lists": { "pt-BR": "Tabelas de apoio", en: "Reference lists", es: "Listas de referencia" },
   exports: { "pt-BR": "Exportações", en: "Exports", es: "Exportaciones" },
 };
 

@@ -1,4 +1,4 @@
-import type { StandardField } from "@/configuration/layout-form";
+import type { ReferenceControl, StandardField } from "@/configuration/layout-form";
 import type { Layout } from "@/configuration/types";
 import type { LocalizedText } from "@/i18n/locale";
 
@@ -15,6 +15,7 @@ export function professionalFields(
   categories: CategoryOption[],
   currentCategory: string | undefined,
   canEdit: boolean,
+  pickers?: { officeId?: ReferenceControl; practiceGroupId?: ReferenceControl },
 ): StandardField[] {
   const editable = (field: StandardField): StandardField => (canEdit ? field : { ...field, readOnly: true });
   return [
@@ -42,6 +43,20 @@ export function professionalFields(
     editable({ name: "partner", kind: "boolean", label: m.partner, required: true }),
     editable({ name: "reviewer", kind: "boolean", label: m.reviewer, required: true, help: m.reviewerHelp }),
     editable({ name: "dailyHours", kind: "number", label: m.dailyHours, required: true, help: m.dailyHoursHelp }),
+    editable({
+      name: "officeId",
+      kind: "reference",
+      label: m.office,
+      help: m.officeHelp,
+      reference: pickers?.officeId,
+    }),
+    editable({
+      name: "practiceGroupId",
+      kind: "reference",
+      label: m.practiceGroup,
+      help: m.practiceGroupHelp,
+      reference: pickers?.practiceGroupId,
+    }),
     editable({ name: "startedOn", kind: "date", label: m.startedOn, required: true }),
     { name: "leftOn", kind: "date", label: m.leftOn, readOnly: true },
     {
@@ -79,7 +94,9 @@ export const defaultProfessionalLayout: Layout = {
     {
       key: "classification",
       label: text("classification"),
-      fields: ["category", "partner", "reviewer", "dailyHours"].map((field) => ({ field })),
+      fields: ["category", "partner", "reviewer", "dailyHours", "officeId", "practiceGroupId"].map((field) => ({
+        field,
+      })),
     },
     {
       key: "work",

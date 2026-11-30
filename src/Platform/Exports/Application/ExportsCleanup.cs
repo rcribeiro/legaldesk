@@ -13,7 +13,8 @@ namespace LegalDesk.Platform.Exports.Application;
 /// Exports, and deletes the records older than 5 years with their downloads. Each Export is handled on its own (one that fails is
 /// logged and tried again next hour) with conditional updates, so several workers running it at once do no harm.
 /// </summary>
-internal sealed partial class ExportsCleanup(ExportsDbContext db, ExportService exports, IFileStore files, TimeProvider clock, ILogger<ExportsCleanup> logger)
+internal sealed partial class ExportsCleanup(
+    ExportsDbContext db, ExportService exports, IFileStore files, TimeProvider clock, ILogger<ExportsCleanup> logger)
     : IPeriodicJob
 {
     private const int Batch = 200;

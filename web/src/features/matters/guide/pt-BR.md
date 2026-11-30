@@ -12,6 +12,21 @@ Só perfis com a permissão **Cadastrar e alterar casos** abrem e alteram casos;
 
 Clientes encerrados, ou que não aceitam novos casos, não podem receber casos novos.
 
+## Responsáveis e classificação
+
+Em **Responsáveis e classificação**:
+
+- **Sócio responsável:** um sócio ativo, ou um profissional ativo marcado como **revisor**. Um caso novo começa com o sócio responsável do cliente; você pode trocá-lo.
+- **Solicitante** (quem pediu a abertura do caso) e **originador** (quem trouxe o trabalho): qualquer profissional ativo.
+- **Revisor do caso:** revisa os lançamentos do caso antes do faturamento; um sócio, ou um profissional marcado como revisor.
+- **Unidade do escritório**, **área jurídica** e **subárea:** vêm de **Administração › Tabelas de apoio**. Escolha antes a área: a subárea pertence a ela.
+
+O caso mantém esses valores quando um profissional depois sai ou deixa de ser sócio, ou quando um item é desativado; para escolhê-los de novo, eles precisam estar ativos. Todos os campos são opcionais; o escritório pode torná-los obrigatórios no layout da tela.
+
+Na lista, o **Filtro avançado** oferece cada um deles; a lista ordena pelos nomes da unidade, da área e da subárea, mas não pelo nome de um profissional. A exportação traz todos, com siglas e nomes.
+
+Na migração do LegalDesk 12, esses campos vêm da unidade, da área e da subárea jurídica do caso e dos profissionais responsável, solicitante, originador e revisor. Um valor que a migração não encontra deixa o campo vazio e aparece como **pendência de cadastro** com o valor anterior: escolha o certo e salve.
+
 ## Faturamento e pagadores
 
 Ao salvar um caso novo, ele recebe a sua própria **regra de faturamento**: ela fatura honorários, tabelado, despesas e êxito do caso a partir do mês de abertura, com o cliente pagando 100% no endereço principal. Os **pagadores** e seus percentuais ficam na regra, não no caso: veja o guia de Regras de faturamento.

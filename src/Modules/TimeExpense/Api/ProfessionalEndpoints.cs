@@ -20,10 +20,11 @@ internal static class ProfessionalEndpoints
         var admin = endpoints.MapGroup("/api/professionals").RequirePermission(Permissions.ProfessionalsManage).WithTags("Professionals");
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).
+        // ids: these Professionals (the labels of chosen filter values, at most 100). responsible=true: only who may be a Responsible Partner or Matter Reviewer (pickers, ADR-0051 §4).
         read.MapGet("/", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues, int? page, int? pageSize,
-            string? sort, string[]? f, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            string? sort, string[]? f, bool? responsible, Guid[]? ids, ProfessionalService service, HttpContext http, CancellationToken ct) =>
             ProfessionalService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25), criteria, await SeesTaxIdsAsync(http), ct))
+                ? Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25, responsible, ids?.Take(100).ToList()), criteria, await SeesTaxIdsAsync(http), ct))
                 : ListResults.Problems(problems));
 
         // The signed-in User's Professional (404 when the User is none: such a User can't record time).

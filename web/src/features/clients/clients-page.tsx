@@ -27,6 +27,11 @@ import { useApi } from "@/useApi";
 import { dataIssueMessages } from "@/features/data-issues/messages";
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
+import { useProfessionalFilter, type ProfessionalRef } from "@/features/professionals/professional-ref";
+import { entryName } from "@/features/reference-lists/reference-lists";
+import type { EntryRef } from "@/features/reference-lists/entry-ref";
+import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
+
 import { formatTaxId } from "./fields";
 import { clientMessages } from "./messages";
 
@@ -41,6 +46,8 @@ type ClientPage = {
     status: string;
     openedOn: string;
     openIssues: number;
+    responsiblePartner: ProfessionalRef | null;
+    clientGroup: EntryRef | null;
   }[];
   total: number;
   page: number;
@@ -54,11 +61,13 @@ const FILTER_KEYS = ["search", "status", "stage", "kind", "withIssues"] as const
 export function ClientsPage() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
-  const { m, date } = useI18n(clientMessages);
+  const { m, date, locale } = useI18n(clientMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const navigate = useNavigate();
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } = useListUrl("name,code");
+  const partnerFilter = useProfessionalFilter("responsiblePartnerId", m.responsiblePartner, conditions);
+  const groupFilter = useEntryFilter("client-groups", "clientGroupId", m.clientGroup, conditions);
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
@@ -85,6 +94,8 @@ export function ClientsPage() {
     { key: "confidential", label: m.confidential, type: "boolean" },
     { key: "acceptsNewMatters", label: m.acceptsNewMatters, type: "boolean" },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
+    partnerFilter,
+    groupFilter,
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
@@ -170,6 +181,8 @@ export function ClientsPage() {
                 {th("code", m.code)}
                 {th("name", m.legalName)}
                 {th("taxId", m.taxId)}
+                <Th>{m.responsiblePartner}</Th>
+                {th("clientGroupId", m.clientGroup)}
                 {th("stage", m.stage)}
                 {th("status", m.status)}
                 {th("openedOn", m.openedOn)}
@@ -180,7 +193,7 @@ export function ClientsPage() {
             </thead>
             <tbody>
               {result.status !== "ok" ? (
-                <SkeletonRows columns={7} />
+                <SkeletonRows columns={9} />
               ) : (
                 result.data.items.map((c) => (
                   <tr key={c.id} className="hover:bg-muted">
@@ -196,6 +209,8 @@ export function ClientsPage() {
                       <IssuesBadge count={c.openIssues} />
                     </Td>
                     <Td className="tabular-nums">{formatTaxId(c.taxId)}</Td>
+                    <Td title={c.responsiblePartner?.name}>{c.responsiblePartner?.initials}</Td>
+                    <Td>{c.clientGroup ? entryName(c.clientGroup, locale) : ""}</Td>
                     <Td>{stageLabel(c.stage)}</Td>
                     <Td>
                       <Badge tone={c.status === "Closed" ? "neutral" : "success"}>

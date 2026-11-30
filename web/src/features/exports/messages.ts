@@ -9,6 +9,9 @@ export const exportMessages = defineMessages({
       "As listas que você exportou. Os arquivos ficam disponíveis por alguns dias; depois, exporte de novo para gerar um arquivo atualizado.",
     allExportsIntro:
       "O registro de todas as exportações do escritório: quem exportou qual lista, com quais filtros, quando e quantas linhas. Os arquivos só podem ser baixados por quem os pediu.",
+    pages: "Páginas de exportações",
+    newer: "Mais recentes",
+    older: "Mais antigas",
     tabRunning: "Em andamento",
     tabReady: "Prontas",
     tabAll: "Todas",
@@ -95,6 +98,9 @@ export const exportMessages = defineMessages({
       "The lists you exported. Files are available for a few days; after that, export again to get an up-to-date file.",
     allExportsIntro:
       "The record of every export in the firm: who exported which list, with which filters, when and how many rows. Only the person who asked for a file can download it.",
+    pages: "Export pages",
+    newer: "Newer",
+    older: "Older",
     tabRunning: "In progress",
     tabReady: "Ready",
     tabAll: "All",
@@ -181,6 +187,9 @@ export const exportMessages = defineMessages({
       "Las listas que exportaste. Los archivos quedan disponibles algunos días; después, exporta de nuevo para tener un archivo actualizado.",
     allExportsIntro:
       "El registro de todas las exportaciones del estudio: quién exportó qué lista, con qué filtros, cuándo y cuántas filas. Solo quien pidió un archivo puede descargarlo.",
+    pages: "Páginas de exportaciones",
+    newer: "Más recientes",
+    older: "Más antiguas",
     tabRunning: "En curso",
     tabReady: "Listas",
     tabAll: "Todas",

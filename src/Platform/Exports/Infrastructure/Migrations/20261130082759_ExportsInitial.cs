@@ -41,6 +41,7 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                     download_token_expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     download_token_for = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     files_cleared = table.Column<bool>(type: "boolean", nullable: false),
+                    notified_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     version = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
@@ -71,6 +72,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
                 });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_export_notified_at_finished_at",
+                table: "export",
+                columns: new[] { "notified_at", "finished_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_export_requested_at",

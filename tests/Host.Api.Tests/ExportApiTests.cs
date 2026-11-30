@@ -243,9 +243,99 @@ public sealed class ExportApiTests(DatabaseFixture database)
         Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/exports/limits", ct))!["inlineRowLimit"]!);
     }
 
+    [Fact]
+    public async Task An_administrator_cancels_a_running_export_and_its_requester_is_told()
+    {
+        await using var s = await StartAsync("exp_admin_cancel");
+        var ct = TestContext.Current.CancellationToken;
+        s.Options.InlineRowLimit = 1;
+        var id = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = SlowSource.ListKey, query = "" }, ct), ct, HttpStatusCode.Accepted))["id"]!;
+        await s.Runner.StartDueAsync([s.Tenant], ct);
+        for (var i = 0; i < 100 && (string)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/exports/{id}", ct))!["state"]! != "Running"; i++)
+        {
+            await Task.Delay(100, ct);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Admin.PostAsync($"/api/exports/{id}/cancel", null, ct)).StatusCode);
+        await s.Runner.DrainAsync().WaitAsync(TimeSpan.FromSeconds(60), ct);
+
+        var canceled = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/exports/{id}", ct))!;
+        Assert.Equal("Canceled", (string)canceled["state"]!);
+        Assert.Equal("ana.admin", (string)canceled["canceledBy"]!);
+        var bell = (await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/notifications", ct))!["items"]!.AsArray();
+        Assert.Single(bell, n => (string)n!["values"]!["outcome"]! == "canceled");
+        Assert.DoesNotContain(InMemoryFileStore.Files.Keys, k => k.StartsWith("tenants/exp_admin_cancel/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_background_export_left_without_a_job_or_a_notice_is_recovered_and_the_audit_pages_by_keyset()
+    {
+        await using var s = await StartAsync("exp_recover");
+        var ct = TestContext.Current.CancellationToken;
+        await s.ClientsAsync(3);
+        s.Options.InlineRowLimit = 1;
+
+        // Saved, but the request died before its job was queued.
+        var orphan = await s.DbAsync(async db =>
+        {
+            var e = Export.Request("clients", "", "csv", "bruno.lawyer", Guid.NewGuid(), false, false, 3, "clientes.csv", inline: false, DateTimeOffset.UtcNow.AddMinutes(-10));
+            db.Exports.Add(e);
+            await db.SaveChangesAsync(ct);
+            return e.Id;
+        });
+        await s.DbAsync(db => db.Exports.Where(e => e.Id == orphan).ExecuteUpdateAsync(u => u.SetProperty(e => e.ProfileId, s.LawyerProfile), ct));
+        await s.NotifierAsync();
+        Assert.NotNull(await s.DbAsync(db => db.Exports.Where(e => e.Id == orphan).Select(e => e.JobId).SingleAsync(ct)));
+        Assert.Equal(1, await s.PassAsync());
+        Assert.Equal(ExportState.Ready, await s.DbAsync(db => db.Exports.Where(e => e.Id == orphan).Select(e => e.State).SingleAsync(ct)));
+
+        // Its notice was lost (as if the notification failed): the notifier announces it once.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Notifications.Infrastructure.NotificationsDbContext>().Notifications.ExecuteDeleteAsync(ct);
+        }
+
+        await s.DbAsync(db => db.Exports.Where(e => e.Id == orphan).ExecuteUpdateAsync(u => u
+            .SetProperty(e => e.NotifiedAt, (DateTimeOffset?)null).SetProperty(e => e.FinishedAt, DateTimeOffset.UtcNow.AddMinutes(-5)), ct));
+        await s.NotifierAsync();
+        await s.NotifierAsync();
+        Assert.Single((await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/notifications", ct))!["items"]!.AsArray(), n => (string)n!["values"]!["outcome"]! == "ready");
+
+        // The audit, newest first, in keyset pages of 2.
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await s.Admin.PostAsJsonAsync("/api/exports", new { list = "clients", query = $"sort=name&n={i}" }, ct)).StatusCode);
+        }
+
+        var seen = new List<string>();
+        string? after = null;
+        do
+        {
+            var page = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/exports?scope=all&pageSize=2{(after is null ? "" : $"&after={after}")}", ct))!;
+            seen.AddRange(page["items"]!.AsArray().Select(e => (string)e!["id"]!));
+            after = (string?)page["next"];
+        }
+        while (after is not null && seen.Count < 20);
+
+        Assert.Equal(4, seen.Count);
+        Assert.Equal(4, seen.Distinct().Count());
+        Assert.Equal(orphan.ToString(), seen[^1]); // the oldest last
+    }
+
     private sealed record Setup(ApiFactory Base, WebApplicationFactory<Program> Factory, string Tenant, HttpClient Admin, HttpClient Lawyer) : IAsyncDisposable
     {
         public ExportsOptions Options => Factory.Services.GetRequiredService<ExportsOptions>();
+
+        public JobRunner Runner => Factory.Services.GetRequiredService<JobRunner>();
+
+        /// <summary>The lawyer's Active Profile (the Tenant's default), as an Export stores it.</summary>
+        public Guid LawyerProfile { get; init; }
+
+        public async Task NotifierAsync()
+        {
+            await using var scope = Factory.Services.CreateTenantScope(Tenant);
+            await ActivatorUtilities.CreateInstance<ExportsNotifier>(scope.ServiceProvider).RunAsync(TestContext.Current.CancellationToken);
+        }
 
         public async Task ClientsAsync(int count)
         {
@@ -301,6 +391,7 @@ public sealed class ExportApiTests(DatabaseFixture database)
         {
             services.AddSingleton(TestJob.Options);
             services.AddListExportSource<BrokenSource>();
+            services.AddListExportSource<SlowSource>();
         }));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -315,7 +406,34 @@ public sealed class ExportApiTests(DatabaseFixture database)
             Assert.Equal(HttpStatusCode.OK, (await user.GetAsync("/api/me/access", TestContext.Current.CancellationToken)).StatusCode);
         }
 
-        return new Setup(baseFactory, factory, tenant, admin, lawyer);
+        var access = (await lawyer.GetFromJsonAsync<JsonObject>("/api/me/access", TestContext.Current.CancellationToken))!;
+        return new Setup(baseFactory, factory, tenant, admin, lawyer) { LawyerProfile = Guid.Parse((string)access["activeProfile"]!["id"]!) };
+    }
+
+    /// <summary>A long list: a row every 20 ms, so a test can cancel it while it runs.</summary>
+    private sealed class SlowSource : IListExportSource
+    {
+        public const string ListKey = "slow-test-list";
+
+        public string Key => ListKey;
+
+        public string FileStem => "lenta";
+
+        public IReadOnlyDictionary<string, string> Names { get; } = new Dictionary<string, string> { ["pt-BR"] = "Lenta" };
+
+        public IReadOnlyList<string> Permissions => [];
+
+        public Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken) =>
+            Task.FromResult(new ListExportPlan(ListExport.Of(5_000, () => RowsAsync(cancellationToken), [("n", (int n) => n)]), []));
+
+        private static async IAsyncEnumerable<int> RowsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            for (var i = 0; i < 5_000; i++)
+            {
+                await Task.Delay(20, ct);
+                yield return i;
+            }
+        }
     }
 
     /// <summary>A list whose rows fail after the first one, as a database error half-way would.</summary>

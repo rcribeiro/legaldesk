@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
@@ -16,7 +17,7 @@ namespace LegalDesk.Modules.Legal.Application;
 /// </summary>
 internal sealed partial class MatterService(
     LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing,
-    Microsoft.Extensions.Logging.ILogger<MatterService> logger)
+    Microsoft.Extensions.Logging.ILogger<MatterService> logger, RecordReferences references, IProfessionalDirectory professionals)
 {
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
@@ -33,6 +34,14 @@ internal sealed partial class MatterService(
         .Date("openedOn", m => m.OpenedOn)
         .Date("closedOn", m => m.ClosedOn)
         .Number("openIssues", m => m.OpenDataIssues)
+        // Professionals filter only: no sort by a Professional's name (ADR-0051 §5). Reference Lists sort by the entry's name.
+        .Reference("responsiblePartnerId", m => m.ResponsiblePartnerId)
+        .Reference("requestingProfessionalId", m => m.RequestingProfessionalId)
+        .Reference("originatingProfessionalId", m => m.OriginatingProfessionalId)
+        .Reference("reviewerProfessionalId", m => m.ReviewerProfessionalId)
+        .Reference("officeId", m => m.OfficeId, sortKey: m => m.Office!.NameSearch)
+        .Reference("practiceAreaId", m => m.PracticeAreaId, sortKey: m => m.PracticeArea!.NameSearch)
+        .Reference("practiceSubareaId", m => m.PracticeSubareaId, sortKey: m => m.PracticeSubarea!.NameSearch)
         .ThenBy(m => m.Id)
         .SortByDefault("clientName,clientCode,number");
 
@@ -53,6 +62,9 @@ internal sealed partial class MatterService(
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(ToListItem)
             .ToListAsync(ct);
+        // The Professionals' names, one directory call per page (ADR-0051 §5).
+        var people = await professionals.GetAsync(items.SelectMany(i => i.ProfessionalIds).ToList(), clock.Today, ct);
+        items = items.Select(i => i.WithNames(people)).ToList();
         return new MatterPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
@@ -64,15 +76,38 @@ internal sealed partial class MatterService(
         {
             query = query.Where(m => m.Status == status);
         }
+        // The Professionals of the whole export in one query (the four columns' union, distinct: at most one row per
+        // Professional), then one directory call (Spec §4).
+        var ids = await query.Select(m => m.ResponsiblePartnerId)
+            .Concat(query.Select(m => m.RequestingProfessionalId))
+            .Concat(query.Select(m => m.OriginatingProfessionalId))
+            .Concat(query.Select(m => m.ReviewerProfessionalId))
+            .Where(id => id != null).Distinct().Select(id => id!.Value).ToListAsync(ct);
+
+        var people = await professionals.GetAsync(ids, clock.Today, ct);
+        string? Initials(Guid? id) => ProfessionalRef.Of(id, people)?.Initials;
+        string? Name(Guid? id) => ProfessionalRef.Of(id, people)?.Name;
         return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
             ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
             ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
-            ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);
+            ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
+            ("responsible_partner_initials", r => Initials(r.Ids.Responsible)), ("responsible_partner", r => Name(r.Ids.Responsible)),
+            ("requesting_professional_initials", r => Initials(r.Ids.Requesting)), ("requesting_professional", r => Name(r.Ids.Requesting)),
+            ("originating_professional_initials", r => Initials(r.Ids.Originating)), ("originating_professional", r => Name(r.Ids.Originating)),
+            ("reviewer_initials", r => Initials(r.Ids.Reviewer)), ("reviewer", r => Name(r.Ids.Reviewer)),
+            ("office_code", r => r.Office?.Code), ("office", r => r.Office?.Name),
+            ("practice_area_code", r => r.PracticeArea?.Code), ("practice_area", r => r.PracticeArea?.Name),
+            ("practice_subarea_code", r => r.PracticeSubarea?.Code), ("practice_subarea", r => r.PracticeSubarea?.Name)]);
     }
 
     private static readonly Expression<Func<Matter, MatterListItem>> ToListItem = m => new MatterListItem(
         m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status, m.Active,
-        m.TimeEntriesBlocked, m.ExpensesBlocked, m.OpenedOn, m.OpenDataIssues);
+        m.TimeEntriesBlocked, m.ExpensesBlocked, m.OpenedOn, m.OpenDataIssues,
+        new MatterProfessionalIds(m.ResponsiblePartnerId, m.RequestingProfessionalId, m.OriginatingProfessionalId, m.ReviewerProfessionalId),
+        null, null, null, null,
+        m.Office == null ? null : new EntryRef(m.Office.Id, m.Office.Code, m.Office.Name, m.Office.NameEn, m.Office.NameEs),
+        m.PracticeArea == null ? null : new EntryRef(m.PracticeArea.Id, m.PracticeArea.Code, m.PracticeArea.Name, m.PracticeArea.NameEn, m.PracticeArea.NameEs),
+        m.PracticeSubarea == null ? null : new EntryRef(m.PracticeSubarea.Id, m.PracticeSubarea.Code, m.PracticeSubarea.Name, m.PracticeSubarea.NameEn, m.PracticeSubarea.NameEs));
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
     private IQueryable<Matter> Filtered(MatterQuery q, ListCriteria<Matter> criteria)
@@ -111,6 +146,21 @@ internal sealed partial class MatterService(
     public async Task<Matter?> GetAsync(Guid id, CancellationToken ct) =>
         await db.Matters.AsNoTracking().Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
 
+    /// <summary>The Professionals and Reference List entries a Matter shows (docs/specs/pilot-fields.md §2).</summary>
+    public async Task<MatterReferenceViews> ReferencesAsync(Matter m, CancellationToken ct)
+    {
+        var people = await professionals.GetAsync(
+            new[] { m.ResponsiblePartnerId, m.RequestingProfessionalId, m.OriginatingProfessionalId, m.ReviewerProfessionalId }.OfType<Guid>().ToList(), clock.Today, ct);
+        async Task<EntryRef?> Entry(ReferenceList list, Guid? id) => id is { } i
+            ? await ReferenceListDirectory.Entries(db, list).Where(e => e.Id == i).Select(e => new EntryRef(e.Id, e.Code, e.Name, e.NameEn, e.NameEs)).FirstOrDefaultAsync(ct)
+            : null;
+        return new MatterReferenceViews(
+            ProfessionalRef.Of(m.ResponsiblePartnerId, people), ProfessionalRef.Of(m.RequestingProfessionalId, people),
+            ProfessionalRef.Of(m.OriginatingProfessionalId, people), ProfessionalRef.Of(m.ReviewerProfessionalId, people),
+            await Entry(ReferenceList.Office, m.OfficeId), await Entry(ReferenceList.PracticeArea, m.PracticeAreaId),
+            await Entry(ReferenceList.PracticeSubarea, m.PracticeSubareaId));
+    }
+
     public async Task<Outcome<Matter>> CreateAsync(Guid clientId, MatterData data, Actor actor, CancellationToken ct)
     {
         var client = await db.Clients.Include(c => c.Person).ThenInclude(p => p.Addresses).FirstOrDefaultAsync(c => c.Id == clientId, ct);
@@ -130,6 +180,7 @@ internal sealed partial class MatterService(
         }
 
         var problems = await ValidateAsync(client, matterId: null, data, OpenStatus.Open, closedOn: null, number: "", actor, ct);
+        problems.AddRange(await CheckReferencesAsync(data, saved: null, ct));
         if (problems.Count > 0)
         {
             return Outcome<Matter>.Invalid(problems);
@@ -160,7 +211,8 @@ internal sealed partial class MatterService(
         return Outcome<Matter>.Ok(matter);
     }
 
-    public async Task<Outcome<Matter>> UpdateAsync(Guid id, int version, MatterData data, Actor actor, CancellationToken ct)
+    /// <param name="keep">Reference fields the request left out: they keep their saved values (docs/specs/pilot-fields.md §2).</param>
+    public async Task<Outcome<Matter>> UpdateAsync(Guid id, int version, MatterData data, Actor actor, CancellationToken ct, IReadOnlySet<string>? keep = null)
     {
         var matter = await db.Matters.Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
         if (matter is null)
@@ -168,12 +220,25 @@ internal sealed partial class MatterService(
             return Outcome<Matter>.Missing();
         }
 
+        Guid? Kept(string field, Guid? sent, Guid? saved) => keep?.Contains(field) == true ? saved : sent;
+        data = data with
+        {
+            ResponsiblePartnerId = Kept("responsiblePartnerId", data.ResponsiblePartnerId, matter.ResponsiblePartnerId),
+            RequestingProfessionalId = Kept("requestingProfessionalId", data.RequestingProfessionalId, matter.RequestingProfessionalId),
+            OriginatingProfessionalId = Kept("originatingProfessionalId", data.OriginatingProfessionalId, matter.OriginatingProfessionalId),
+            ReviewerProfessionalId = Kept("reviewerProfessionalId", data.ReviewerProfessionalId, matter.ReviewerProfessionalId),
+            OfficeId = Kept("officeId", data.OfficeId, matter.OfficeId),
+            PracticeAreaId = Kept("practiceAreaId", data.PracticeAreaId, matter.PracticeAreaId),
+            PracticeSubareaId = Kept("practiceSubareaId", data.PracticeSubareaId, matter.PracticeSubareaId),
+        };
+
         if (matter.Version != version)
         {
             return Outcome<Matter>.Conflict();
         }
 
         var problems = await ValidateAsync(matter.Client, matter.Id, data, matter.Status, matter.ClosedOn, matter.Number, actor, ct);
+        problems.AddRange(await CheckReferencesAsync(data, matter, ct));
         if (problems.Count > 0)
         {
             return Outcome<Matter>.Invalid(problems);
@@ -247,6 +312,31 @@ internal sealed partial class MatterService(
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
         await db.MatterStatusChanges.AsNoTracking().Where(s => s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
 
+    /// <summary>The Professionals and Reference List entries, when new or changed (docs/specs/pilot-fields.md §2).</summary>
+    private async Task<List<FieldProblem>> CheckReferencesAsync(MatterData data, Matter? saved, CancellationToken ct)
+    {
+        var problems = await references.CheckAsync(
+        [
+            new("responsiblePartnerId", data.ResponsiblePartnerId, saved?.ResponsiblePartnerId, Responsible: true),
+            new("requestingProfessionalId", data.RequestingProfessionalId, saved?.RequestingProfessionalId, Responsible: false),
+            new("originatingProfessionalId", data.OriginatingProfessionalId, saved?.OriginatingProfessionalId, Responsible: false),
+            new("reviewerProfessionalId", data.ReviewerProfessionalId, saved?.ReviewerProfessionalId, Responsible: true),
+        ],
+        [
+            new("officeId", ReferenceList.Office, data.OfficeId, saved?.OfficeId),
+            new("practiceAreaId", ReferenceList.PracticeArea, data.PracticeAreaId, saved?.PracticeAreaId),
+            new("practiceSubareaId", ReferenceList.PracticeSubarea, data.PracticeSubareaId, saved?.PracticeSubareaId),
+        ],
+        ct);
+        if ((data.PracticeAreaId != saved?.PracticeAreaId || data.PracticeSubareaId != saved?.PracticeSubareaId)
+            && await references.CheckSubareaAsync(data.PracticeAreaId, data.PracticeSubareaId, ct) is { } subarea)
+        {
+            problems.Add(subarea);
+        }
+
+        return problems;
+    }
+
     private async Task<List<FieldProblem>> ValidateAsync(
         Client client, Guid? matterId, MatterData data, OpenStatus status, DateOnly? closedOn, string number, Actor actor, CancellationToken ct)
     {
@@ -304,6 +394,13 @@ internal sealed partial class MatterService(
             ["openedOn"] = data.OpenedOn,
             ["closedOn"] = closedOn,
             ["confidential"] = data.Confidential,
+            ["responsiblePartnerId"] = data.ResponsiblePartnerId?.ToString(),
+            ["requestingProfessionalId"] = data.RequestingProfessionalId?.ToString(),
+            ["originatingProfessionalId"] = data.OriginatingProfessionalId?.ToString(),
+            ["reviewerProfessionalId"] = data.ReviewerProfessionalId?.ToString(),
+            ["officeId"] = data.OfficeId?.ToString(),
+            ["practiceAreaId"] = data.PracticeAreaId?.ToString(),
+            ["practiceSubareaId"] = data.PracticeSubareaId?.ToString(),
             ["client"] = new Dictionary<string, object?>
             {
                 ["code"] = client.Code,
@@ -342,6 +439,28 @@ public sealed record MatterQuery(
 
 public sealed record MatterListItem(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, OpenStatus Status, bool Active,
-    bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn, int OpenIssues);
+    bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn, int OpenIssues,
+    [property: System.Text.Json.Serialization.JsonIgnore] MatterProfessionalIds Ids,
+    ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
+    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea)
+{
+    internal IEnumerable<Guid> ProfessionalIds => new[] { Ids.Responsible, Ids.Requesting, Ids.Originating, Ids.Reviewer }.OfType<Guid>();
+
+    internal MatterListItem WithNames(IReadOnlyDictionary<Guid, ProfessionalSummary> people) => this with
+    {
+        ResponsiblePartner = ProfessionalRef.Of(Ids.Responsible, people),
+        RequestingProfessional = ProfessionalRef.Of(Ids.Requesting, people),
+        OriginatingProfessional = ProfessionalRef.Of(Ids.Originating, people),
+        ReviewerProfessional = ProfessionalRef.Of(Ids.Reviewer, people),
+    };
+}
+
+/// <summary>A Matter's Professional ids, as the list reads them before their names (ADR-0051 §5).</summary>
+public sealed record MatterProfessionalIds(Guid? Responsible, Guid? Requesting, Guid? Originating, Guid? Reviewer);
+
+/// <summary>The Professionals and entries a Matter shows.</summary>
+public sealed record MatterReferenceViews(
+    ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
+    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea);
 
 public sealed record MatterPage(IReadOnlyList<MatterListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);

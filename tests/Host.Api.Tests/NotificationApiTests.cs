@@ -88,7 +88,19 @@ public sealed class NotificationApiTests(DatabaseFixture database)
             await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs.ExecuteDeleteAsync(ct);
             await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Notifications.ExecuteUpdateAsync(u => u
                 .SetProperty(n => n.EmailQueuedAt, (DateTimeOffset?)null).SetProperty(n => n.CreatedAt, DateTimeOffset.UtcNow.AddMinutes(-2)), ct);
+        }
+
+        // Two workers' outboxes at the same moment: one queues it, the other finds it claimed.
+        async Task OutboxAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
             await ActivatorUtilities.CreateInstance<NotificationsOutbox>(scope.ServiceProvider).RunAsync(ct);
+        }
+
+        await Task.WhenAll(OutboxAsync(), OutboxAsync(), OutboxAsync());
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs.CountAsync(ct));
         }
 
         Assert.Equal(1, await s.PassAsync());

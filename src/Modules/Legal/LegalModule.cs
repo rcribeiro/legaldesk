@@ -33,10 +33,15 @@ public static class LegalModule
         services.AddScoped<MatterService>();
         services.AddScoped<PersonMergeService>();
         services.AddScoped<PersonService>();
+        services.AddScoped<ReferenceListService>();
+        services.AddScoped<RecordReferences>();
+        services.AddScoped<IReferenceLists, ReferenceListDirectory>();
         services.AddScoped<IPersonDirectory, PersonDirectory>();
         services.AddScoped<IMatterDirectory, MatterDirectory>();
         services.AddScoped<IClientDirectory, ClientDirectory>();
+        services.AddScoped<IPreloadStep, ReferenceListsPreload>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
+        services.AddScoped<IPreloadStep, ProfessionalReferencesPreload>();
         services.AddScoped<IDataIssueRecords, LegalDataIssueRecords>();
 
         // CNPJ lookup (ADR-0027): CompanyRegistry:Enabled / CompanyRegistry:BaseUrl.
@@ -55,6 +60,7 @@ public static class LegalModule
         });
         services.AddListExportSource<ClientExportSource>();
         services.AddListExportSource<MatterExportSource>();
+        services.AddListExportSource<ReferenceListExportSource>();
         return services;
     }
 
@@ -63,6 +69,7 @@ public static class LegalModule
         ClientEndpoints.Map(endpoints);
         MatterEndpoints.Map(endpoints);
         PersonEndpoints.Map(endpoints);
+        ReferenceListEndpoints.Map(endpoints);
         return endpoints;
     }
 }

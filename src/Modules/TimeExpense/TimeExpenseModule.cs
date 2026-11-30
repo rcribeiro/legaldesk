@@ -31,6 +31,7 @@ public static class TimeExpenseModule
         services.AddSingleton<IConfigurableEntity, ProfessionalEntity>();
         services.AddScoped<ProfessionalService>();
         services.AddScoped<CategoryService>();
+        services.AddScoped<LegalDesk.Modules.TimeExpense.Contracts.IProfessionalDirectory, ProfessionalDirectory>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();

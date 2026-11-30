@@ -1,4 +1,5 @@
 using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
@@ -59,5 +60,51 @@ internal sealed class MatterExportSource(MatterService service) : IListExportSou
         }
 
         return new(await service.ExportAsync(matterQuery, criteria, cancellationToken), []);
+    }
+}
+
+/// <summary>
+/// A reference list (Escritórios, Áreas de atuação…) as an Export: <c>list=&lt;slug&gt;</c> plus the query string of
+/// <c>GET /api/reference-lists/{list}</c>. A reference list holds a few hundred entries, so it is read whole.
+/// </summary>
+internal sealed class ReferenceListExportSource(ReferenceListService service) : IListExportSource
+{
+    public string Key => "reference-lists";
+
+    public string FileStem => "tabelas-de-apoio";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Tabelas de apoio", ["en"] = "Reference lists", ["es"] = "Listas de referencia" };
+
+    public IReadOnlyList<string> Permissions => [];
+
+    public Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        if (!ReferenceLists.BySlug.TryGetValue(q.Text("list") ?? "", out var kind))
+        {
+            return Task.FromResult(ListExportPlan.Invalid([new ListProblem("list", "unknown-list", "There is no such reference list.")]));
+        }
+
+        var entries = new ReferenceEntryQuery(q.Text("search"), q.Boolean("active"), q.Id("practiceAreaId"), 1, 1);
+        return kind switch
+        {
+            ReferenceList.Office => PrepareAsync<Office>(q, entries, cancellationToken),
+            ReferenceList.PracticeArea => PrepareAsync<PracticeArea>(q, entries, cancellationToken),
+            ReferenceList.PracticeSubarea => PrepareAsync<PracticeSubarea>(q, entries, cancellationToken),
+            ReferenceList.PracticeGroup => PrepareAsync<PracticeGroup>(q, entries, cancellationToken),
+            _ => PrepareAsync<ClientGroup>(q, entries, cancellationToken),
+        };
+    }
+
+    private async Task<ListExportPlan> PrepareAsync<T>(ListQueryString q, ReferenceEntryQuery entries, CancellationToken ct)
+        where T : ReferenceListEntry, new()
+    {
+        if (!ReferenceListFields<T>.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(entries, criteria, ct), []);
     }
 }

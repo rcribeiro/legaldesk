@@ -185,6 +185,40 @@ public sealed class JobRunnerTests(DatabaseFixture database)
         Assert.Equal(2, job.Attempts);
     }
 
+    [Fact]
+    public async Task A_light_job_runs_in_a_reserved_slot_while_long_jobs_fill_the_worker_and_crowd_the_queue()
+    {
+        var options = new JobsOptions
+        {
+            WorkerConcurrency = 1,
+            ReservedConcurrency = 1,
+            Backoff = TestJob.Options.Backoff,
+            CancelCheck = TestJob.Options.CancelCheck,
+            LeaseRenewal = TestJob.Options.LeaseRenewal,
+            LeaseDuration = TestJob.Options.LeaseDuration,
+        };
+        await using var s = await StartAsync(options, "jobs_reserved");
+        var ct = TestContext.Current.CancellationToken;
+        var release = new TaskCompletionSource();
+        for (var i = 0; i < 25; i++)
+        {
+            await s.EnqueueAsync(Guid.NewGuid(), (_, token) => release.Task.WaitAsync(token)); // 25 long jobs, queued first
+        }
+
+        var light = Guid.NewGuid();
+        var ran = new TaskCompletionSource();
+        await s.EnqueueAsync(light, (_, _) =>
+        {
+            ran.TrySetResult();
+            return Task.CompletedTask;
+        }, kind: LightTestJob.LightKind);
+
+        Assert.Equal(2, await s.StartOnlyAsync()); // one long job fills the only general slot; the e-mail-like job gets the reserved one
+        await ran.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        release.SetResult();
+        await s.Runner.DrainAsync().WaitAsync(TimeSpan.FromSeconds(30), ct);
+    }
+
     internal sealed record Setup(ApiFactory Base, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory, string Tenant) : IAsyncDisposable
     {
         public JobRunner Runner => Factory.Services.GetRequiredService<JobRunner>();
@@ -230,14 +264,17 @@ public sealed class JobRunnerTests(DatabaseFixture database)
         }
     }
 
-    private async Task<Setup> StartAsync(params string[] tenants)
+    private Task<Setup> StartAsync(params string[] tenants) => StartAsync(TestJob.Options, tenants);
+
+    private async Task<Setup> StartAsync(JobsOptions options, params string[] tenants)
     {
         var baseFactory = new ApiFactory(database);
         var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
         {
             services.AddJobHandler<TestJob>();
             services.AddJobHandler<ShortTestJob>();
-            services.AddSingleton(TestJob.Options);
+            services.AddJobHandler<LightTestJob>();
+            services.AddSingleton(options);
         }));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -296,4 +333,14 @@ internal sealed class ShortTestJob : TestJob
     public override string Kind => ShortKind;
 
     public override JobLimits Limits { get; } = new(PerTenant: 2, Timeout: TimeSpan.FromMilliseconds(300), MaxAttempts: 3);
+}
+
+/// <summary>A light kind (like notification e-mails): it may use the worker's reserved slots.</summary>
+internal sealed class LightTestJob : TestJob
+{
+    public const string LightKind = "test-job-light";
+
+    public override string Kind => LightKind;
+
+    public override JobLimits Limits { get; } = new(PerTenant: 4, Timeout: TimeSpan.FromMinutes(1), MaxAttempts: 3, Light: true);
 }

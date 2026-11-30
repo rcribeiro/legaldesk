@@ -138,6 +138,13 @@ public sealed class ListFields<T>
     public ListFields<T> Reference(string name, Expression<Func<T, Guid?>> value, bool filterable = true) =>
         Add(new(name, ListFieldKind.Reference, value, false, filterable));
 
+    /// <summary>
+    /// A reference sorted by the referenced record's name: <paramref name="sortKey"/> is that name's search key in the same module
+    /// (a join, ADR-0007), e.g. a Matter's Office; a null reference sorts last.
+    /// </summary>
+    public ListFields<T> Reference(string name, Expression<Func<T, Guid?>> value, Expression<Func<T, string?>> sortKey, bool filterable = true) =>
+        Add(new(name, ListFieldKind.Reference, value, true, filterable, sortKey));
+
     public ListFields<T> Instant(string name, Expression<Func<T, DateTimeOffset>> value) =>
         Add(new(name, ListFieldKind.Instant, value, true, false));
 

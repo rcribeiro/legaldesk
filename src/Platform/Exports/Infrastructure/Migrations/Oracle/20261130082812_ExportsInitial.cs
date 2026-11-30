@@ -40,6 +40,7 @@ public partial class ExportsInitial : Migration
                 DOWNLOAD_TOKEN_EXPIRES_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
                 DOWNLOAD_TOKEN_FOR = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: true),
                 FILES_CLEARED = table.Column<bool>(type: "NUMBER(1)", nullable: false),
+                NOTIFIED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
                 VERSION = table.Column<int>(type: "NUMBER(10)", nullable: false)
             },
             constraints: table =>
@@ -70,6 +71,11 @@ public partial class ExportsInitial : Migration
                     principalColumn: "ID",
                     onDelete: ReferentialAction.Cascade);
             });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_EXPORT_NOTIFIED_AT_FINISHED_AT",
+            table: "EXPORT",
+            columns: new[] { "NOTIFIED_AT", "FINISHED_AT" });
 
         migrationBuilder.CreateIndex(
             name: "IX_EXPORT_REQUESTED_AT",

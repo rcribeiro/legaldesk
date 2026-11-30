@@ -36,6 +36,7 @@ public class ExportsDbContext(DbContextOptions options) : DbContext(options)
         export.HasIndex(e => new { e.RequestedBy, e.RequestedAt }); // My Exports, newest first; the per-User limit
         export.HasIndex(e => new { e.State, e.ExpiresAt }); // the clean-up job: Ready files past their retention
         export.HasIndex(e => new { e.State, e.FilesCleared }); // the clean-up job: parts left by Failed or Canceled Exports
+        export.HasIndex(e => new { e.NotifiedAt, e.FinishedAt }); // the notifier: ended Exports not yet announced
         export.HasIndex(e => e.RequestedAt); // Administração › Exportações; records past 5 years
 
         var download = modelBuilder.Entity<ExportDownload>();

@@ -79,11 +79,11 @@ internal sealed class ExportService(
         db.Exports.Add(export);
         await db.SaveChangesAsync(ct);
 
-        // The count before was a quick refusal; this is the check that holds when two requests race: among the User's active
-        // Exports in request order, one past the limit gives way (both may, never both pass).
-        var ahead = await db.Exports.CountAsync(e => e.RequestedBy == access.Login && (e.State == ExportState.Queued || e.State == ExportState.Running)
-            && e.RequestedAt <= export.RequestedAt && e.Id != export.Id, ct);
-        if (ahead >= options.PerUser)
+        // The count before was a quick refusal; this one holds when requests race: each counts every other active Export of the
+        // User, its own saved, so of two racing requests both may give way, never both pass.
+        var others = await db.Exports.CountAsync(e => e.RequestedBy == access.Login && (e.State == ExportState.Queued || e.State == ExportState.Running)
+            && e.Id != export.Id, ct);
+        if (others >= options.PerUser)
         {
             db.Exports.Remove(export);
             await db.SaveChangesAsync(CancellationToken.None);
@@ -106,8 +106,11 @@ internal sealed class ExportService(
             return new StartOutcome(201, View(export, source), []);
         }
 
-        export.Queued(await jobs.EnqueueAsync(ExportJob.Kind, export.Id, access.Login, ct));
-        await db.SaveChangesAsync(ct);
+        // Saved: from here the request must finish even if the User leaves, or the Export would wait with no job (the clean-up
+        // queues one for an Export left so after a few minutes). The job id is written without the version, so the worker's own
+        // save of the Export never conflicts with it.
+        var jobId = await jobs.EnqueueAsync(ExportJob.Kind, export.Id, access.Login, CancellationToken.None);
+        await db.Exports.Where(e => e.Id == export.Id && e.JobId == null).ExecuteUpdateAsync(s => s.SetProperty(e => e.JobId, jobId), CancellationToken.None);
         return new StartOutcome(202, View(export, source), []);
     }
 
@@ -148,12 +151,13 @@ internal sealed class ExportService(
             ? View(export, Source(export.ListKey))
             : null;
 
+    /// <summary>The Exports lists' filters; they are read newest first only (keyset pages), so no other sort is offered.</summary>
     public static readonly ListFields<Export> Fields = new ListFields<Export>()
-        .Text("requestedBy", e => e.RequestedBy)
-        .Text("list", e => e.ListKey)
-        .Enum("state", e => e.State)
-        .Boolean("fullTaxIds", e => e.FullTaxIds)
-        .Number("rows", e => e.RowsExpected)
+        .Text("requestedBy", e => e.RequestedBy, sortable: false)
+        .Text("list", e => e.ListKey, sortable: false)
+        .Enum("state", e => e.State, sortable: false)
+        .Boolean("fullTaxIds", e => e.FullTaxIds, sortable: false)
+        .Number("rows", e => e.RowsExpected, sortable: false)
         .Instant("requestedAt", e => e.RequestedAt)
         .ThenBy(e => e.Id)
         .SortByDefault("-requestedAt");
@@ -161,7 +165,6 @@ internal sealed class ExportService(
     /// <summary>My Exports (the User's own) or, with <paramref name="all"/>, every User's; status tabs Em andamento, Prontas, Todas.</summary>
     public async Task<ExportPage> ListAsync(ExportListQuery q, AccessSnapshot access, CancellationToken ct)
     {
-        var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var query = Filtered(q, access, all: q.All);
         var counts = await query.GroupBy(e => e.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
@@ -172,9 +175,28 @@ internal sealed class ExportService(
             _ => query,
         };
         var total = await query.CountAsync(ct);
-        var items = await q.Criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+
+        // Keyset pages, newest first (ADR-0048; the audit grows for 5 years): the page after a cursor starts at its moment, skipping
+        // the rows of that same moment already shown (a handful at most), so no page re-reads what came before.
+        var cursor = ExportCursor.Parse(q.After);
+        if (cursor is { } c)
+        {
+            query = query.Where(e => e.RequestedAt <= c.At);
+        }
+
+        var rows = await query.OrderByDescending(e => e.RequestedAt).ThenByDescending(e => e.Id)
+            .Skip(cursor?.SeenAtSameMoment ?? 0).Take(pageSize + 1).ToListAsync(ct);
+        var items = rows.Take(pageSize).ToList();
+        string? next = null;
+        if (rows.Count > pageSize)
+        {
+            var last = items[^1].RequestedAt;
+            var seen = items.Count(e => e.RequestedAt == last) + (cursor is { } before && before.At == last ? before.SeenAtSameMoment : 0);
+            next = new ExportCursor(last, seen).ToString();
+        }
+
         return new ExportPage(
-            items.Select(e => View(e, Source(e.ListKey))).ToList(), total, page, pageSize,
+            items.Select(e => View(e, Source(e.ListKey))).ToList(), total, next, pageSize,
             new ExportTabCounts(
                 counts.Where(c => c.Key is ExportState.Queued or ExportState.Running).Sum(c => c.Count),
                 counts.Where(c => c.Key == ExportState.Ready).Sum(c => c.Count),
@@ -216,25 +238,51 @@ internal sealed class ExportService(
             case JobCancel.Canceled:
                 export.Cancel(access.Login, clock.GetUtcNow());
                 await db.SaveChangesAsync(ct);
-                await NotifyCanceledAsync(export, ct);
+                await NotifyEndedAsync(export.Id);
                 return ActionOutcome.Done;
             case JobCancel.Requested:
                 // The worker stops after the current page and the job's end marks it Canceled; written without the version, so the
                 // worker's own save doesn't conflict (a cancel after the last page leaves it Ready, without CanceledBy).
                 var by = access.Login;
-                await db.Exports.Where(e => e.Id == id && e.State == ExportState.Running)
-                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.CanceledBy, by), ct);
+                await db.Exports.Where(e => e.Id == id && (e.State == ExportState.Queued || e.State == ExportState.Running))
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.CanceledBy, by), ct); // Queued too: the worker may not have started it yet
                 return ActionOutcome.Done;
             default:
                 return ActionOutcome.Conflict("export-not-running"); // it ended meanwhile
         }
     }
 
-    public async Task NotifyCanceledAsync(Export export, CancellationToken ct)
+    /// <summary>
+    /// Tells the requester an Export ended, at most once (ADR-0048 §7): Ready or Failed in the worker, or canceled by someone else.
+    /// It claims the Export first (<c>notified_at</c> from null); a notification that then fails gives the claim back, and
+    /// <see cref="ExportsNotifier"/> tries again a minute later, so an Export that ended is never left unannounced.
+    /// </summary>
+    public async Task NotifyEndedAsync(Guid id)
     {
-        if (export.CanceledBy is { } by && by != export.RequestedBy)
+        var e = await db.Exports.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, CancellationToken.None);
+        var outcome = e switch
         {
-            await notifications.NotifyAsync(ExportNotifications.Of(export.RequestedBy, export.Id, export.ListKey, Source(export.ListKey)?.Names ?? new Dictionary<string, string>(), "canceled", 0), ct);
+            { Mode: ExportMode.Background, State: ExportState.Ready } => "ready",
+            { Mode: ExportMode.Background, State: ExportState.Failed } => "failed",
+            { State: ExportState.Canceled } when e.CanceledBy is { } by && by != e.RequestedBy => "canceled",
+            _ => null,
+        };
+        var now = clock.GetUtcNow();
+        if (e is null || outcome is null
+            || await db.Exports.Where(x => x.Id == id && x.NotifiedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.NotifiedAt, now), CancellationToken.None) == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await notifications.NotifyAsync(ExportNotifications.Of(e.RequestedBy, e.Id, e.ListKey, Source(e.ListKey)?.Names ?? new Dictionary<string, string>(),
+                outcome, outcome == "ready" ? e.RowsWritten : 0), CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            await db.Exports.Where(x => x.Id == id && x.NotifiedAt == now).ExecuteUpdateAsync(s => s.SetProperty(x => x.NotifiedAt, (DateTimeOffset?)null), CancellationToken.None);
+            throw;
         }
     }
 
@@ -380,7 +428,22 @@ internal sealed record ActionOutcome(int Status, string? Code)
 
 internal sealed record DownloadOutcome(int Status, string? Code, string? Url);
 
-internal sealed record ExportListQuery(bool All, string? Tab, ListCriteria<Export> Criteria, int Page = 1, int PageSize = 50);
+internal sealed record ExportListQuery(bool All, string? Tab, ListCriteria<Export> Criteria, string? After = null, int PageSize = 50);
+
+/// <summary>Where a keyset page of Exports starts: the moment of the last row shown, and how many rows of that moment were shown.</summary>
+internal readonly record struct ExportCursor(DateTimeOffset At, int SeenAtSameMoment)
+{
+    public override string ToString() => $"{At.UtcTicks}.{SeenAtSameMoment}";
+
+    public static ExportCursor? Parse(string? text)
+    {
+        var parts = (text ?? "").Split('.');
+        return parts.Length == 2 && long.TryParse(parts[0], out var ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks
+            && int.TryParse(parts[1], out var seen) && seen is >= 0 and < 10_000
+            ? new ExportCursor(new DateTimeOffset(ticks, TimeSpan.Zero), seen)
+            : null;
+    }
+}
 
 internal sealed record ExportView(
     Guid Id, string List, IReadOnlyDictionary<string, string> ListNames, string Query, string Format, string Mode, string RequestedBy, bool FullTaxIds,
@@ -389,4 +452,4 @@ internal sealed record ExportView(
 
 internal sealed record ExportTabCounts(int Running, int Ready, int All);
 
-internal sealed record ExportPage(IReadOnlyList<ExportView> Items, int Total, int Page, int PageSize, ExportTabCounts Counts);
+internal sealed record ExportPage(IReadOnlyList<ExportView> Items, int Total, string? Next, int PageSize, ExportTabCounts Counts);

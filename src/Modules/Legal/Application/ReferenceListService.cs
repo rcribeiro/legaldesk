@@ -1,0 +1,318 @@
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Legal.Application;
+
+public static class ReferenceLists
+{
+    /// <summary>The URL name of each list (<c>/api/reference-lists/{list}</c>).</summary>
+    public static readonly IReadOnlyDictionary<string, ReferenceList> BySlug = new Dictionary<string, ReferenceList>(StringComparer.Ordinal)
+    {
+        ["offices"] = ReferenceList.Office,
+        ["practice-areas"] = ReferenceList.PracticeArea,
+        ["practice-subareas"] = ReferenceList.PracticeSubarea,
+        ["practice-groups"] = ReferenceList.PracticeGroup,
+        ["client-groups"] = ReferenceList.ClientGroup,
+    };
+}
+
+/// <summary>The fields every Reference List screen may be sorted and filtered by (docs/ux/list-parity.md).</summary>
+internal static class ReferenceListFields<T>
+    where T : ReferenceListEntry
+{
+    public static readonly ListFields<T> Fields = new ListFields<T>()
+        .Code("code", e => e.Code)
+        .Text("name", e => e.Name, key: e => e.NameSearch)
+        .Text("nameEn", e => e.NameEn)
+        .Text("nameEs", e => e.NameEs)
+        .Boolean("active", e => e.Active)
+        .ThenBy(e => e.Id)
+        .SortByDefault("name");
+}
+
+/// <summary>
+/// Reads and changes the Reference Lists. Changes need <c>configuration.manage</c> (the endpoints check it). Entries are never
+/// deleted: deactivate instead.
+/// </summary>
+internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
+{
+    public async Task<ReferenceEntryPage> ListAsync<T>(ReferenceEntryQuery q, ListCriteria<T> criteria, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var page = Math.Max(q.Page, 1);
+        var pageSize = Math.Clamp(q.PageSize, 1, 100);
+        var query = Filtered(q, criteria);
+        var total = await query.CountAsync(ct);
+        var items = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new ReferenceEntryPage(await ViewsAsync(items, ct), total, page, pageSize);
+    }
+
+    /// <summary>The list's entries with these filters, in its order, as a CSV export (a few thousand rows at most).</summary>
+    public async Task<ListExport> ExportAsync<T>(ReferenceEntryQuery q, ListCriteria<T> criteria, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var query = Filtered(q, criteria);
+        var rows = await ViewsAsync(await criteria.Order(query, db.Database).ToListAsync(ct), ct);
+        return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
+            ("code", r => r.Code), ("name", r => r.Name), ("name_en", r => r.NameEn), ("name_es", r => r.NameEs), ("active", r => r.Active),
+            ("practice_area", r => r.PracticeArea?.Name)]);
+    }
+
+    /// <summary>Views of entries; a sub-area carries its Practice Area's names (screens show "Área › Subárea").</summary>
+    private async Task<IReadOnlyList<ReferenceEntryView>> ViewsAsync<T>(IReadOnlyList<T> entries, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var areaIds = entries.OfType<PracticeSubarea>().Select(s => s.PracticeAreaId).Distinct().ToList();
+        var areas = areaIds.Count == 0
+            ? new Dictionary<Guid, AreaNames>()
+            : await db.PracticeAreas.AsNoTracking().Where(a => areaIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => new AreaNames(a.Name, a.NameEn, a.NameEs), ct);
+        return entries.Select(e => ReferenceEntryView.From(e, e is PracticeSubarea sub ? areas.GetValueOrDefault(sub.PracticeAreaId) : null)).ToList();
+    }
+
+    private IQueryable<T> Filtered<T>(ReferenceEntryQuery q, ListCriteria<T> criteria)
+        where T : ReferenceListEntry
+    {
+        var query = db.Set<T>().AsNoTracking();
+        if (q.Active is { } active)
+        {
+            query = query.Where(e => e.Active == active);
+        }
+
+        if (q.Ids is { Count: > 0 } ids)
+        {
+            query = query.Where(e => ids.Contains(e.Id)); // the labels of chosen filter values (at most 100)
+        }
+
+        if (q.PracticeAreaId is { } areaId)
+        {
+            query = InArea(query, areaId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            // Typed % and _ match literally; upper-case LIKE works on PostgreSQL and Oracle (ADR-0026).
+            var key = ListText.Contains(ListText.SearchKey(q.Search) ?? "");
+            var code = ListText.Contains(q.Search.Trim().ToUpperInvariant());
+            query = query.Where(e => EF.Functions.Like(e.NameSearch, key, ListText.LikeEscape)
+                || (e.Code != null && EF.Functions.Like(e.Code.ToUpper(), code, ListText.LikeEscape)));
+        }
+
+        return criteria.Filter(query);
+    }
+
+    /// <summary>Sub-areas of one Practice Area; other lists have no area and are returned as they are.</summary>
+    private static IQueryable<T> InArea<T>(IQueryable<T> query, Guid areaId)
+        where T : ReferenceListEntry =>
+        query is IQueryable<PracticeSubarea> subareas ? (IQueryable<T>)subareas.Where(s => s.PracticeAreaId == areaId) : query;
+
+    public async Task<ReferenceEntryView?> GetAsync<T>(Guid id, CancellationToken ct)
+        where T : ReferenceListEntry =>
+        await db.Set<T>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct) is { } entry ? ReferenceEntryView.From(entry) : null;
+
+    public async Task<Outcome<ReferenceEntryView>> CreateAsync<T>(ReferenceEntryData data, Guid? practiceAreaId, Actor actor, CancellationToken ct)
+        where T : ReferenceListEntry, new()
+    {
+        var problems = await ValidateAsync<T>(data, exceptId: null, practiceAreaId, current: null, ct);
+        if (typeof(T) == typeof(PracticeSubarea))
+        {
+            if (practiceAreaId is null)
+            {
+                problems.Insert(0, new("practiceAreaId", "required", "Choose the Practice Area this sub-area belongs to."));
+            }
+            else if (!await db.PracticeAreas.AnyAsync(a => a.Id == practiceAreaId, ct))
+            {
+                problems.Insert(0, new("practiceAreaId", "not-found", "This Practice Area does not exist."));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            return Outcome<ReferenceEntryView>.Invalid(problems);
+        }
+
+        var entry = new T();
+        entry.Initialize(actor.Login, clock.Now);
+        if (entry is PracticeSubarea subarea)
+        {
+            subarea.PracticeAreaId = practiceAreaId!.Value;
+        }
+
+        entry.Update(data, actor.Login, clock.Now);
+        db.Set<T>().Add(entry);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return Duplicate(); // another User saved the same code or name in between (the unique indexes, ADR-0003: integrity)
+        }
+
+        return Outcome<ReferenceEntryView>.Ok(ReferenceEntryView.From(entry));
+    }
+
+    public async Task<Outcome<ReferenceEntryView>> UpdateAsync<T>(Guid id, int version, ReferenceEntryData data, Actor actor, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var entry = await db.Set<T>().FirstOrDefaultAsync(e => e.Id == id, ct);
+        if (entry is null)
+        {
+            return Outcome<ReferenceEntryView>.Missing();
+        }
+
+        if (entry.Version != version)
+        {
+            return Outcome<ReferenceEntryView>.Conflict();
+        }
+
+        var problems = await ValidateAsync<T>(data, id, (entry as PracticeSubarea)?.PracticeAreaId, entry, ct);
+        if (problems.Count > 0)
+        {
+            return Outcome<ReferenceEntryView>.Invalid(problems);
+        }
+
+        entry.Update(data, actor.Login, clock.Now);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<ReferenceEntryView>.Conflict();
+        }
+        catch (DbUpdateException)
+        {
+            return Duplicate();
+        }
+
+        return Outcome<ReferenceEntryView>.Ok(ReferenceEntryView.From(entry));
+    }
+
+    private static Outcome<ReferenceEntryView> Duplicate() =>
+        Outcome<ReferenceEntryView>.Invalid("name", "duplicate-name", "Another entry of this list already has this code or name.");
+
+
+    /// <summary>
+    /// Lengths, and uniqueness of the code and name in the list (a sub-area's name within its Practice Area), checked only when
+    /// they are new or changed: migrated duplicates stay editable until renamed (ADR-0028).
+    /// </summary>
+    private async Task<List<FieldProblem>> ValidateAsync<T>(ReferenceEntryData data, Guid? exceptId, Guid? practiceAreaId, T? current, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var problems = new List<FieldProblem>();
+        var code = data.Code?.Trim() ?? "";
+        var name = data.Name?.Trim() ?? "";
+        if (code.Length > ReferenceListEntry.CodeMaxLength)
+        {
+            problems.Add(new("code", "too-long", $"At most {ReferenceListEntry.CodeMaxLength} characters."));
+        }
+        else if (code.Length > 0 && !string.Equals(code, current?.Code, StringComparison.OrdinalIgnoreCase))
+        {
+            var upper = code.ToUpperInvariant();
+            if (await db.Set<T>().AnyAsync(e => e.Id != exceptId && e.Code != null && e.Code.ToUpper() == upper, ct))
+            {
+                problems.Add(new("code", "duplicate-code", "Another entry of this list already has this code."));
+            }
+        }
+
+        if (name.Length == 0)
+        {
+            problems.Add(new("name", "required", "The name is required."));
+        }
+        else if (name.Length > ReferenceListEntry.NameMaxLength)
+        {
+            problems.Add(new("name", "too-long", $"At most {ReferenceListEntry.NameMaxLength} characters."));
+        }
+        else
+        {
+            var key = ListText.SearchKey(name) ?? "";
+            if (key != current?.NameSearch)
+            {
+                var same = db.Set<T>().Where(e => e.Id != exceptId && e.NameSearch == key);
+                if (practiceAreaId is { } areaId)
+                {
+                    same = InArea(same, areaId);
+                }
+
+                if (await same.AnyAsync(ct))
+                {
+                    problems.Add(new("name", "duplicate-name", "Another entry of this list already has this name."));
+                }
+            }
+        }
+
+        foreach (var (path, value) in new[] { ("nameEn", data.NameEn), ("nameEs", data.NameEs) })
+        {
+            if (value?.Trim().Length > ReferenceListEntry.NameMaxLength)
+            {
+                problems.Add(new(path, "too-long", $"At most {ReferenceListEntry.NameMaxLength} characters."));
+            }
+        }
+
+        return problems;
+    }
+}
+
+public sealed record ReferenceEntryQuery(string? Search, bool? Active, Guid? PracticeAreaId, int Page, int PageSize, IReadOnlyList<Guid>? Ids = null);
+
+/// <summary>A Practice Area's names, as a sub-area shows them.</summary>
+public sealed record AreaNames(string Name, string? NameEn, string? NameEs);
+
+/// <summary>An entry as the API returns it; <paramref name="PracticeAreaId"/> only for sub-areas.</summary>
+public sealed record ReferenceEntryView(
+    Guid Id, int Version, string? Code, string Name, string? NameEn, string? NameEs, bool Active, Guid? PracticeAreaId, string? LegacyId,
+    AreaNames? PracticeArea = null)
+{
+    public static ReferenceEntryView From(ReferenceListEntry e, AreaNames? area = null) =>
+        new(e.Id, e.Version, e.Code, e.Name, e.NameEn, e.NameEs, e.Active, (e as PracticeSubarea)?.PracticeAreaId, e.LegacyId, area);
+}
+
+public sealed record ReferenceEntryPage(IReadOnlyList<ReferenceEntryView> Items, int Total, int Page, int PageSize);
+
+/// <summary>Legal's <see cref="IReferenceLists"/>: the Reference Lists for other modules, read-only.</summary>
+internal sealed class ReferenceListDirectory(LegalDbContext db) : IReferenceLists
+{
+    public async Task<IReadOnlyDictionary<Guid, ReferenceEntrySummary>> GetAsync(ReferenceList list, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, ReferenceEntrySummary>();
+        foreach (var chunk in ids.Distinct().Chunk(500))
+        {
+            var entries = await Entries(db, list).Where(e => chunk.Contains(e.Id)).ToListAsync(cancellationToken);
+            foreach (var e in entries)
+            {
+                result[e.Id] = new ReferenceEntrySummary(e.Id, e.Code, e.Name, e.NameEn, e.NameEs, e.Active);
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(
+        ReferenceList list, string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var chunk in legacyIds.Distinct().Chunk(500))
+        {
+            var found = await Entries(db, list).Where(e => e.LegacySource == legacySource && chunk.Contains(e.LegacyId!))
+                .Select(e => new { e.LegacyId, e.Id }).ToListAsync(cancellationToken);
+            foreach (var f in found)
+            {
+                result[f.LegacyId!] = f.Id;
+            }
+        }
+
+        return result;
+    }
+
+    internal static IQueryable<ReferenceListEntry> Entries(LegalDbContext db, ReferenceList list) => list switch
+    {
+        ReferenceList.Office => db.Offices.AsNoTracking(),
+        ReferenceList.PracticeArea => db.PracticeAreas.AsNoTracking(),
+        ReferenceList.PracticeSubarea => db.PracticeSubareas.AsNoTracking(),
+        ReferenceList.PracticeGroup => db.PracticeGroups.AsNoTracking(),
+        _ => db.ClientGroups.AsNoTracking(),
+    };
+}

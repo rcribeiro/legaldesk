@@ -35,20 +35,35 @@ internal sealed class NotificationService(NotificationsDbContext db, IEnumerable
     }
 
     /// <summary>
-    /// Queues a notification's e-mail and records it. A failure leaves it for the outbox, which queues it again a minute later;
-    /// the e-mail job sends a notification's e-mail once (it checks <c>EmailedAt</c>), so a duplicate queue sends nothing twice.
+    /// Queues a notification's e-mail, once: it first claims the notification (a conditional update of <c>EmailQueuedAt</c> from
+    /// null), so two workers' outboxes can't both queue it; a queue that then fails gives the claim back for the outbox to retry.
+    /// The e-mail job also checks <c>EmailedAt</c> before sending. Returns whether this call queued it.
     /// </summary>
-    public async Task QueueEmailAsync(Guid notificationId, string recipient, CancellationToken ct)
+    public async Task<bool> QueueEmailAsync(Guid notificationId, string recipient, CancellationToken ct)
     {
+        var now = clock.GetUtcNow();
+        if (await db.Notifications.Where(n => n.Id == notificationId && n.EmailQueuedAt == null && n.EmailedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.EmailQueuedAt, now), ct) == 0)
+        {
+            return false; // queued by someone else
+        }
+
         try
         {
             await jobs.EnqueueAsync(EmailJob.Kind, notificationId, recipient, ct);
-            var now = clock.GetUtcNow();
-            await db.Notifications.Where(n => n.Id == notificationId).ExecuteUpdateAsync(s => s.SetProperty(n => n.EmailQueuedAt, now), ct);
+            return true;
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (Exception)
         {
-            // Left for the outbox (NotificationsOutbox).
+            // Left for the outbox (NotificationsOutbox): give the claim back.
+            await db.Notifications.Where(n => n.Id == notificationId && n.EmailQueuedAt == now)
+                .ExecuteUpdateAsync(s => s.SetProperty(n => n.EmailQueuedAt, (DateTimeOffset?)null), CancellationToken.None);
+            if (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            return false;
         }
     }
 

@@ -105,6 +105,10 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("export_mode");
 
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notified_at");
+
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("uuid")
                         .HasColumnName("profile_id");
@@ -156,6 +160,9 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
 
                     b.HasIndex("RequestedAt")
                         .HasDatabaseName("ix_export_requested_at");
+
+                    b.HasIndex("NotifiedAt", "FinishedAt")
+                        .HasDatabaseName("ix_export_notified_at_finished_at");
 
                     b.HasIndex("RequestedBy", "RequestedAt")
                         .HasDatabaseName("ix_export_requested_by_requested_at");

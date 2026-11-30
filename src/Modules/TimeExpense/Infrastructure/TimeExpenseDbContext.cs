@@ -69,6 +69,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
             period.HasOne<Category>().WithMany().HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
             period.HasIndex("ProfessionalId", nameof(ProfessionalPeriod.StartsOn)).IsUnique(); // one period per month start
             period.Ignore(p => p.Values);
+            // Legal's Office and Practice Group (Reference Lists): foreign keys in the migration PeriodOfficeAndPracticeGroup (ADR-0031).
+            period.HasIndex(p => p.OfficeId);
+            period.HasIndex(p => p.PracticeGroupId);
         });
         professional.Navigation(p => p.Periods).HasField("_periods");
 

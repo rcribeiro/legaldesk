@@ -35,8 +35,9 @@ internal static class ExportEndpoints
         signedIn.MapGet("/limits", (ExportsOptions options) =>
             Results.Ok(new { inlineRowLimit = options.InlineRowLimit, safetyLimit = options.SafetyLimit, perUser = options.PerUser }));
 
-        // My Exports; ?scope=all for every User's (exports.view-all). tab: running, ready, all. sort and f as in the other lists.
-        signedIn.MapGet("/", async (string? scope, string? tab, int? page, int? pageSize, string? sort, string[]? f, ExportService service, HttpContext http, CancellationToken ct) =>
+        // My Exports; ?scope=all for every User's (exports.view-all). tab: running, ready, all; f as in the other lists. Newest first,
+        // in keyset pages: pass the answer's `next` as `after` for the following page.
+        signedIn.MapGet("/", async (string? scope, string? tab, string? after, int? pageSize, string[]? f, ExportService service, HttpContext http, CancellationToken ct) =>
         {
             var access = await http.AccessAsync();
             var all = scope == "all";
@@ -45,8 +46,8 @@ internal static class ExportEndpoints
                 return Results.Forbid();
             }
 
-            return ExportService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new ExportListQuery(all, tab, criteria, page ?? 1, pageSize ?? 50), access, ct))
+            return ExportService.Fields.TryParse(null, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new ExportListQuery(all, tab, criteria, after, pageSize ?? 50), access, ct))
                 : Results.BadRequest(new { message = "Some list filters or sort keys are not valid.", problems });
         });
 

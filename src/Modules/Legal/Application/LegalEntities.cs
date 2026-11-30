@@ -30,6 +30,8 @@ internal sealed class ClientEntity : IConfigurableEntity
         new("acceptsNewMatters", ExpressionType.Boolean),
         new("confidential", ExpressionType.Boolean),
         new("notes", ExpressionType.Text),
+        new("responsiblePartnerId", ExpressionType.Text),
+        new("clientGroupId", ExpressionType.Text),
     ];
 }
 
@@ -51,6 +53,13 @@ internal sealed class MatterEntity : IConfigurableEntity
         new("openedOn", ExpressionType.Date),
         new("closedOn", ExpressionType.Date),
         new("confidential", ExpressionType.Boolean),
+        new("responsiblePartnerId", ExpressionType.Text),
+        new("requestingProfessionalId", ExpressionType.Text),
+        new("originatingProfessionalId", ExpressionType.Text),
+        new("reviewerProfessionalId", ExpressionType.Text),
+        new("officeId", ExpressionType.Text),
+        new("practiceAreaId", ExpressionType.Text),
+        new("practiceSubareaId", ExpressionType.Text),
         ExpressionField.Record("client",
             new ExpressionField("code", ExpressionType.Text),
             new ExpressionField("name", ExpressionType.Text),

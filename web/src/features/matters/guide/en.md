@@ -12,6 +12,21 @@ Only roles with the permission **Add and change matters** open and change matter
 
 Closed clients, and clients that don't accept new matters, can't get new matters.
 
+## People and classification
+
+Under **People and classification**:
+
+- **Responsible attorney:** an active partner, or an active professional flagged **reviewer**. A new matter starts with its client's responsible attorney; you can change it.
+- **Requesting attorney** (who asked for the matter to be opened) and **originating attorney** (who brought in the work): any active professional.
+- **Matter reviewer:** reviews the matter's time entries before billing; a partner, or a professional flagged reviewer.
+- **Office**, **practice area** and **sub-area:** from **Administration › Reference lists**. Choose the area first: the sub-area belongs to it.
+
+A matter keeps these values when an attorney later leaves or stops being a partner, or an entry is deactivated; to choose them again, they must be active. Every field is optional; your firm can make them required in the screen layout.
+
+In the list, the **Advanced filter** offers each of them; the list sorts by office, practice area and sub-area names, but not by an attorney's name. The export includes all of them, with codes and names.
+
+When migrating from LegalDesk 12, these fields come from the matter's office, practice area and sub-area, and its responsible, requesting, originating and reviewing professionals. A value the migration can't find leaves the field empty and shows a **Data Issue** with the previous value: choose the right one and save.
+
 ## Billing and payors
 
 When you save a new matter, it gets its own **billing arrangement**: it bills the matter's fees, flat-fee services, expenses and success fees from the opening month, with the client paying 100% at its main address. The **payors** and their shares are on the arrangement, not on the matter: see the Billing arrangements guide.

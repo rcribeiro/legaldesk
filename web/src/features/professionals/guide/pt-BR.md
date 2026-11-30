@@ -22,6 +22,12 @@ Os dados da pessoa (nome, CPF, e-mail) valem para todos os seus cadastros: se el
 
 A categoria, o sócio e as horas por dia têm **vigência mensal**: as horas de cada mês são classificadas pelos valores daquele mês. Ao alterar um desses campos, escolha **Vigência a partir de** (o mês atual, um mês passado para corrigir, ou um mês futuro para agendar uma promoção). A alteração vale desse mês em diante e substitui as mudanças posteriores do histórico, o que a tela avisa antes de salvar. O **Histórico mensal** mostra cada período, o vigente e os agendados.
 
+## Unidade do escritório e grupo jurídico
+
+Cada profissional tem uma **unidade do escritório** (onde trabalha) e um **grupo jurídico** (sua equipe), escolhidos em **Administração › Tabelas de apoio**. Como a categoria, os dois valem por mês: uma mudança vale a partir do mês em **Vigência a partir de**, e os meses anteriores mantêm a unidade e o grupo que tinham. Só itens ativos podem ser escolhidos; o profissional mantém um item desativado depois. A lista filtra por unidade e grupo jurídico e ordena pelos nomes deles, e a exportação traz os dois.
+
+Na migração do LegalDesk 12, a unidade e o grupo jurídico de cada mês vêm do histórico mensal do profissional; um que não foi migrado deixa o campo vazio com uma **pendência de cadastro**.
+
 ## Inativar ou reativar
 
 Abra o profissional e clique em **Inativar**: informe o motivo e a data de saída (hoje ou antes). Para desfazer, clique em **Reativar** e informe o motivo. Tudo fica no histórico de situação, com quem e quando. Profissionais não são excluídos.

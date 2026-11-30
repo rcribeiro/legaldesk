@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleExportsDbContext))]
-    [Migration("20261130063202_ExportsInitial")]
+    [Migration("20261130082812_ExportsInitial")]
     partial class ExportsInitial
     {
         /// <inheritdoc />
@@ -108,6 +108,10 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("EXPORT_MODE");
 
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("NOTIFIED_AT");
+
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("PROFILE_ID");
@@ -159,6 +163,9 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("RequestedAt")
                         .HasDatabaseName("IX_EXPORT_REQUESTED_AT");
+
+                    b.HasIndex("NotifiedAt", "FinishedAt")
+                        .HasDatabaseName("IX_EXPORT_NOTIFIED_AT_FINISHED_AT");
 
                     b.HasIndex("RequestedBy", "RequestedAt")
                         .HasDatabaseName("IX_EXPORT_REQUESTED_BY_REQUESTED_AT");

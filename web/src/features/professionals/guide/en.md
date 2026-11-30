@@ -22,6 +22,12 @@ A person's details (name, CPF, email) apply to every role they have: if they're 
 
 The classification, partner flag and hours per day are **effective by month**: each month's time is classified by that month's values. When you change one of them, pick **Effective from** (this month, a past month to correct, or a future month to schedule a promotion). The change applies from that month on and replaces later changes in the history; the page warns you before you save. **Monthly history** lists each period, the current one and any scheduled ones.
 
+## Office and practice group
+
+Each timekeeper has an **office** (where they work from) and a **practice group** (their team), chosen from **Administration › Reference lists**. Like the classification, both are kept by month: a change takes effect from the month in **Effective from**, so earlier months keep the office and group they had. Only active entries can be chosen; a timekeeper keeps an entry that is later deactivated. The list filters by office and practice group and sorts by their names, and the export includes both.
+
+When migrating from LegalDesk 12, each month's office and legal group come from the timekeeper's monthly history; one that wasn't migrated leaves the field empty with a **Data Issue**.
+
 ## Deactivate or reactivate
 
 Open the timekeeper and click **Deactivate**: enter a reason and the end date (today or earlier). To undo it, click **Reactivate** and enter a reason. Both go to the status history, with who and when. Timekeepers are never deleted.

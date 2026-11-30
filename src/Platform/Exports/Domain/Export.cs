@@ -93,6 +93,9 @@ public sealed class Export : IVersioned
     /// </summary>
     public bool FilesCleared { get; private set; }
 
+    /// <summary>When the requester was told it ended (null while not yet, or when there is nothing to tell).</summary>
+    public DateTimeOffset? NotifiedAt { get; private set; }
+
     public int Version { get; private set; }
 
     void IVersioned.IncrementVersion() => Version++;
@@ -117,8 +120,6 @@ public sealed class Export : IVersioned
         };
 
     public string FileKeyFor() => $"exports/{Id:N}/{FileName}";
-
-    public void Queued(Guid jobId) => JobId = jobId;
 
     public void Start(int rows, DateTimeOffset now)
     {

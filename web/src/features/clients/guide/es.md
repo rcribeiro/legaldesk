@@ -19,6 +19,15 @@ Una dirección traída del sistema anterior cuya ciudad no se reconoció aparece
 
 Si el CNPJ/CPF ya está registrado, el sistema te avisará. Para registrar una **sucursal** de la misma empresa, usa la persona ya registrada.
 
+## Socio responsable y grupo económico
+
+- **Socio responsable:** el profesional que responde por el cliente y su facturación. Puede ser un socio activo, o un profesional activo marcado como **revisor**, como en LegalDesk 12. Los asuntos nuevos del cliente empiezan con ese socio, y puedes cambiarlo en el asunto.
+- **Grupo económico:** el grupo de empresas al que pertenece el cliente. El administrador del estudio mantiene los grupos en **Administración › Listas de referencia**.
+
+El cliente conserva el socio y el grupo cuando el profesional luego deja el estudio o deja de ser socio, o cuando el grupo se desactiva; para elegirlos de nuevo, deben estar activos. Los dos campos son opcionales; el estudio puede volverlos obligatorios en el diseño de la pantalla.
+
+En la lista, filtra por **Socio responsable** y **Grupo económico** en el **Filtro avanzado**; la lista ordena por el nombre del grupo económico. La exportación incluye ambos.
+
 ## Buscar un cliente
 
 Busca por nombre, nombre comercial, código o CNPJ/CPF. Filtra por estado.

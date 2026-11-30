@@ -5,13 +5,13 @@ import {
   EmptyState,
   FilterBar,
   ListError,
-  Pagination,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
-import { ExportButton, SortableTh } from "@/components/list/sort-filter";
+import { ExportButton } from "@/components/list/sort-filter";
+import { Button } from "@/components/ui/button";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -38,7 +38,7 @@ import { ProgressBar } from "./progress-bar";
 type ExportPage = {
   items: ExportView[];
   total: number;
-  page: number;
+  next: string | null;
   pageSize: number;
   counts: { running: number; ready: number; all: number };
 };
@@ -51,21 +51,20 @@ type ExportPage = {
 export function ExportsList({ scope }: { scope: "mine" | "all" }) {
   const api = useApiClient();
   const { m, format, count, dateTime, date, locale } = useI18n(exportMessages);
-  const {
-    params,
-    sort,
-    conditions,
-    go,
-    setSort,
-    isDefaultSort,
-    clearAll,
-    api: listParams,
-  } = useListUrl("-requestedAt");
+  const { params, conditions, go, clearAll, api: listParams } = useListUrl("-requestedAt");
   const tab = params.get("tab") ?? "";
-  const page = Number(params.get("page") ?? "1");
-  const pageSize = Number(params.get("pageSize") ?? "25");
+  const pageSize = 25;
+  // Keyset pages, newest first (ADR-0048): the cursors of the pages before this one, to go back.
+  const [cursors, setCursors] = useState<string[]>([]);
+  const after = cursors.at(-1);
+  const filterKey = `${scope}|${tab}|${listParams}`;
+  const [shownFor, setShownFor] = useState(filterKey);
+  if (shownFor !== filterKey) {
+    setShownFor(filterKey);
+    setCursors([]);
+  }
   const [tick, setTick] = useState(0);
-  const base = `scope=${scope}&tab=${tab}&page=${page}&pageSize=${pageSize}${listParams}`;
+  const base = `scope=${scope}&tab=${tab}&pageSize=${pageSize}${after ? `&after=${after}` : ""}${listParams.replace(/&sort=[^&]*/, "")}`;
   const result = useApi<ExportPage>(`/api/exports?${base}&r=${tick}`);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -169,9 +168,7 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
     { key: "fullTaxIds", label: m.fullTaxIds, type: "boolean" },
     { key: "rows", label: m.rows, type: "number" },
   ];
-  const th = (field: string, label: string) => (
-    <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
-  );
+  const th = (_field: string, label: string) => <Th>{label}</Th>; // newest first only: the list reads in keyset pages
   const counts = result.status === "ok" ? result.data.counts : undefined;
   const columns = scope === "all" ? 8 : 7;
 
@@ -322,8 +319,25 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
           </tbody>
         </Table>
       )}
-      {result.status === "ok" && result.data.total > pageSize && (
-        <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
+      {result.status === "ok" && (cursors.length > 0 || result.data.next) && (
+        <nav className="flex items-center justify-end gap-2 text-sm" aria-label={m.pages}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={cursors.length === 0}
+            onClick={() => setCursors((c) => c.slice(0, -1))}
+          >
+            {m.newer}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!result.data.next}
+            onClick={() => result.data.next && setCursors((c) => [...c, result.data.next!])}
+          >
+            {m.older}
+          </Button>
+        </nav>
       )}
       {dialog}
     </section>

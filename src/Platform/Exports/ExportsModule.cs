@@ -33,6 +33,7 @@ public static class ExportsModule
         services.AddScoped<ITenantSettingsProvider, ExportSettings>();
         services.AddJobHandler<ExportJob>();
         services.AddPeriodicJob<ExportsCleanup>();
+        services.AddPeriodicJob<ExportsNotifier>();
         services.AddNotificationKind(ExportNotifications.Definition);
         services.AddListExportSource<ExportsListSource>();
         return services;

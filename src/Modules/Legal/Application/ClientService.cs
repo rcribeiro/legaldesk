@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Localities.Contracts;
@@ -13,7 +14,8 @@ namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
 internal sealed class ClientService(
-    LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IPersonRoleReferences> roles)
+    LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IPersonRoleReferences> roles,
+    RecordReferences references, IProfessionalDirectory professionals)
 {
     /// <summary>The fields the Clients list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Client> Fields = new ListFields<Client>()
@@ -30,6 +32,8 @@ internal sealed class ClientService(
         .Boolean("confidential", c => c.Confidential)
         .Boolean("acceptsNewMatters", c => c.AcceptsNewMatters)
         .Number("openIssues", c => c.OpenDataIssues + c.Person.OpenDataIssues)
+        .Reference("responsiblePartnerId", c => c.ResponsiblePartnerId) // no sort by a Professional's name (ADR-0051 §5)
+        .Reference("clientGroupId", c => c.ClientGroupId, sortKey: c => c.ClientGroup!.NameSearch)
         .ThenBy(c => c.Id)
         .SortByDefault("name,code");
 
@@ -50,6 +54,9 @@ internal sealed class ClientService(
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(ToListItem)
             .ToListAsync(ct);
+        // The Responsible Partners' names, one directory call per page (ADR-0051 §5).
+        var people = await professionals.GetAsync(items.Select(i => i.ResponsiblePartnerId).OfType<Guid>().ToList(), clock.Today, ct);
+        items = items.Select(i => i with { ResponsiblePartner = ProfessionalRef.Of(i.ResponsiblePartnerId, people) }).ToList();
         return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
@@ -64,13 +71,21 @@ internal sealed class ClientService(
         {
             query = query.Where(c => c.Status == status);
         }
+        // The Responsible Partners of the whole export: at most one per Professional (docs/specs/pilot-fields.md §4).
+        var partnerIds = await query.Where(c => c.ResponsiblePartnerId != null).Select(c => c.ResponsiblePartnerId!.Value).Distinct().ToListAsync(ct);
+        var people = await professionals.GetAsync(partnerIds, clock.Today, ct);
         return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
             ("code", r => r.Code), ("name", r => r.Name), ("trade_name", r => r.TradeName), ("tax_id", r => fullTaxIds ? r.TaxId : TaxId.MaskCpf(r.TaxId)),
-            ("stage", r => r.Stage.ToString()), ("status", r => r.Status.ToString()), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);
+            ("stage", r => r.Stage.ToString()), ("status", r => r.Status.ToString()), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
+            ("responsible_partner_initials", r => ProfessionalRef.Of(r.ResponsiblePartnerId, people)?.Initials),
+            ("responsible_partner", r => ProfessionalRef.Of(r.ResponsiblePartnerId, people)?.Name),
+            ("client_group_code", r => r.ClientGroup?.Code), ("client_group", r => r.ClientGroup?.Name)]);
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<Client, ClientListItem>> ToListItem = c => new ClientListItem(
-        c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn, c.OpenDataIssues + c.Person.OpenDataIssues);
+        c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn, c.OpenDataIssues + c.Person.OpenDataIssues,
+        c.ResponsiblePartnerId, null,
+        c.ClientGroup == null ? null : new EntryRef(c.ClientGroup.Id, c.ClientGroup.Code, c.ClientGroup.Name, c.ClientGroup.NameEn, c.ClientGroup.NameEs));
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
     private IQueryable<Client> Filtered(ClientQuery q, ListCriteria<Client> criteria)
@@ -103,6 +118,14 @@ internal sealed class ClientService(
     public async Task<Client?> GetAsync(Guid id, CancellationToken ct) =>
         await db.Clients.AsNoTracking().Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
 
+    /// <summary>A Client Group as a Client shows it.</summary>
+    public async Task<EntryRef?> ClientGroupAsync(Guid id, CancellationToken ct) =>
+        await db.ClientGroups.AsNoTracking().Where(g => g.Id == id).Select(g => new EntryRef(g.Id, g.Code, g.Name, g.NameEn, g.NameEs)).FirstOrDefaultAsync(ct);
+
+    /// <summary>The Client's Responsible Partner, as screens show it (null when none or not found).</summary>
+    public async Task<ProfessionalRef?> ResponsiblePartnerAsync(Client client, CancellationToken ct) =>
+        client.ResponsiblePartnerId is { } id ? ProfessionalRef.Of(id, await professionals.GetAsync([id], clock.Today, ct)) : null;
+
     public async Task<Outcome<Client>> CreateAsync(CreateClient command, Actor actor, CancellationToken ct)
     {
         var problems = new List<FieldProblem>();
@@ -133,6 +156,7 @@ internal sealed class ClientService(
 
         var clientData = command.Data with { CustomFields = command.Data.CustomFields ?? [] };
         problems.AddRange(ValidateDates(clientData.OpenedOn, closedOn: null));
+        problems.AddRange(await CheckReferencesAsync(clientData, saved: null, ct));
         if (person is not null)
         {
             problems.AddRange(await ValidateRecordAsync(person, clientData, code: "", OpenStatus.Open, closedOn: null, actor, ct));
@@ -163,6 +187,16 @@ internal sealed class ClientService(
             return Outcome<Client>.Missing();
         }
 
+        // Reference fields left out of the request keep their saved values (docs/specs/pilot-fields.md §2, API).
+        command = command with
+        {
+            Data = command.Data with
+            {
+                ResponsiblePartnerId = command.Keep?.Contains("responsiblePartnerId") == true ? client.ResponsiblePartnerId : command.Data.ResponsiblePartnerId,
+                ClientGroupId = command.Keep?.Contains("clientGroupId") == true ? client.ClientGroupId : command.Data.ClientGroupId,
+            },
+        };
+
         if (client.Version != command.Version || client.Person.Version != command.PersonVersion)
         {
             return Outcome<Client>.Conflict();
@@ -180,6 +214,7 @@ internal sealed class ClientService(
         }
 
         problems.AddRange(ValidateDates(command.Data.OpenedOn, client.ClosedOn));
+        problems.AddRange(await CheckReferencesAsync(command.Data, client, ct));
         if (problems.Count == 0 && await AddressInUseAsync(client.Person, command.Person, ct) is { } inUse)
         {
             problems.Add(inUse);
@@ -206,7 +241,9 @@ internal sealed class ClientService(
             return Outcome<Client>.Conflict();
         }
         await LegalDataIssues.ResolveAfterPersonSaveAsync(dataIssues, db, client.Person, previousTaxId, actor.Login, ct);
-        await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id, [LegalDataIssues.OpenDateInferred], actor.Login, ct); // the open date was saved
+        // The open date, the Client Group and the Responsible Partner were saved as the User sees them.
+        await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id,
+            [LegalDataIssues.OpenDateInferred, LegalDataIssues.ClientGroupNotFound, LegalDataIssues.ResponsiblePartnerNotFound], actor.Login, ct);
         return Outcome<Client>.Ok(client);
     }
 
@@ -302,6 +339,12 @@ internal sealed class ClientService(
             : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.");
     }
 
+    /// <summary>The Responsible Partner and Client Group, when new or changed (docs/specs/pilot-fields.md §2).</summary>
+    private Task<List<FieldProblem>> CheckReferencesAsync(ClientData data, Client? saved, CancellationToken ct) => references.CheckAsync(
+        [new("responsiblePartnerId", data.ResponsiblePartnerId, saved?.ResponsiblePartnerId, Responsible: true)],
+        [new("clientGroupId", ReferenceList.ClientGroup, data.ClientGroupId, saved?.ClientGroupId)],
+        ct);
+
     private List<FieldProblem> ValidateDates(DateOnly openedOn, DateOnly? closedOn)
     {
         var problems = new List<FieldProblem>();
@@ -345,6 +388,8 @@ internal sealed class ClientService(
             ["acceptsNewMatters"] = data.AcceptsNewMatters,
             ["confidential"] = data.Confidential,
             ["notes"] = data.Notes,
+            ["responsiblePartnerId"] = data.ResponsiblePartnerId?.ToString(),
+            ["clientGroupId"] = data.ClientGroupId?.ToString(),
             ["custom"] = JsonPlain.ToDictionary(data.CustomFields),
         };
         var problems = await records.ValidateAsync(ClientEntity.EntityName, record, actor.ToLayoutUser(), clock.Today, ct);
@@ -354,10 +399,24 @@ internal sealed class ClientService(
 
 public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData Data);
 
-public sealed record UpdateClient(int Version, int PersonVersion, PersonData Person, ClientData Data);
+/// <param name="Keep">Reference fields the request left out: they keep their saved values.</param>
+public sealed record UpdateClient(int Version, int PersonVersion, PersonData Person, ClientData Data, IReadOnlySet<string>? Keep = null);
 
 public sealed record ClientListItem(
-    Guid Id, string Code, Guid PersonId, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, int OpenIssues);
+    Guid Id, string Code, Guid PersonId, string Name, string? TradeName, string? TaxId, ClientStage Stage, OpenStatus Status, DateOnly OpenedOn, int OpenIssues,
+    [property: System.Text.Json.Serialization.JsonIgnore] Guid? ResponsiblePartnerId, ProfessionalRef? ResponsiblePartner, EntryRef? ClientGroup);
+
+/// <summary>A Reference List entry as a record shows it (e.g. a Client's Client Group): the screens pick the name by language.</summary>
+public sealed record EntryRef(Guid Id, string? Code, string Name, string? NameEn, string? NameEs);
+
+/// <summary>A Professional as a Client or Matter shows it, read through <see cref="IProfessionalDirectory"/> (ADR-0051).</summary>
+public sealed record ProfessionalRef(Guid Id, string Initials, string Name)
+{
+    /// <summary>The Professional <paramref name="id"/> from a directory answer; a missing one shows its id only.</summary>
+    public static ProfessionalRef? Of(Guid? id, IReadOnlyDictionary<Guid, ProfessionalSummary> found) => id is not { } i
+        ? null
+        : found.TryGetValue(i, out var p) ? new ProfessionalRef(i, p.Initials, p.Name) : new ProfessionalRef(i, "?", "");
+}
 
 public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
 
