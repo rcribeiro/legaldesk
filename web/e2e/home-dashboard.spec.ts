@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { signIn } from "./sign-in";
+import { randomCpf, signIn } from "./sign-in";
 
 // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md). The Widgets' data is covered by the API tests; this checks the
 // screen end to end: the layout, edit mode and the catalogue, and that loading never sends a request per Widget.
@@ -79,11 +79,14 @@ test("24 Widgets load in one batch above the fold and a few lazy batches below i
   expect(batches).toHaveLength(1);
   expect(batches[0]!.length).toBeLessThan(24);
 
-  // Scroll to the end: the rest arrive in a few batches, each Widget once.
-  for (let i = 0; i < 12 && batches.flat().length < 24; i++) {
+  // Scroll to the end: the rest arrive in a few batches, each Widget once. The wheel scrolls what is under the pointer, so
+  // the pointer goes over the grid first (after sign-in it may rest on the header or the menu, which don't scroll the page).
+  await page.getByTestId(`widget-${keys[0]}`).hover();
+  for (let i = 0; i < 20 && batches.flat().length < 24; i++) {
     await page.mouse.wheel(0, 1500);
     await page.waitForTimeout(300);
   }
+  await page.getByTestId(`widget-${keys[23]}`).scrollIntoViewIfNeeded();
   await expect(page.getByTestId(`widget-${keys[23]}`).getByTestId("kpi-value")).toBeVisible();
   expect(batches.flat().sort()).toEqual(keys);
   expect(batches.length).toBeLessThanOrEqual(4);
@@ -146,12 +149,18 @@ async function ensureAnaIsAProfessional(page: Page) {
   expect((await call(page, "GET", "/api/professionals/me")).ok).toBe(true);
 }
 
-/** Links a sign-in to a new synthetic Professional, signed in as Ana; a 422 means it is linked already. */
+/**
+ * Links a sign-in to a new synthetic Professional, signed in as Ana; a 422 on the Professional means it is linked already.
+ * Every call uses its own random CPF and codes, so parallel tests and earlier runs never collide (a CPF made from the clock
+ * repeated every ten milliseconds and failed as a duplicate tax ID).
+ */
 async function ensureProfessional(page: Page, login: "ana.admin" | "bruno.lawyer") {
-  const stamp = Date.now() % 1_000_000;
-  const prefix = login === "ana.admin" ? "D" : "B";
+  const unique = `${login === "ana.admin" ? "D" : "B"}${Math.random().toString(36).slice(2, 11).toUpperCase()}`.slice(
+    0,
+    10,
+  );
   const outcome = await page.evaluate(
-    async ({ stamp, login, prefix }) => {
+    async ({ unique, login, cpf }) => {
       const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
       const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
       const post = (path: string, body: unknown) =>
@@ -160,24 +169,19 @@ async function ensureProfessional(page: Page, login: "ana.admin" | "bruno.lawyer
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-      const digits = Array.from({ length: 9 }, (_, i) => (stamp + i * 7 + (prefix === "B" ? 3 : 0)) % 10);
-      const dv = (d: number[]) => ((d.reduce((s, x, i) => s + x * (d.length + 1 - i), 0) * 10) % 11) % 10;
-      const cpf = [...digits, dv(digits), dv([...digits, dv(digits)])].join("");
-      const category = await post("/api/professional-categories", {
-        code: `${prefix}${stamp}`.slice(0, 10),
-        name: `Categoria ${prefix} ${stamp}`,
-      });
-      const person = await post("/api/persons", { kind: "Individual", name: `Painel ${login} ${stamp}`, taxId: cpf });
-      if (!category.ok || !person.ok) return "setup failed";
+      const category = await post("/api/professional-categories", { code: unique, name: `Categoria ${unique}` });
+      if (!category.ok) return `category failed: ${category.status} ${await category.text()}`;
+      const person = await post("/api/persons", { kind: "Individual", name: `Painel ${login} ${unique}`, taxId: cpf });
+      if (!person.ok) return `person failed: ${person.status} ${await person.text()}`;
       const professional = await post("/api/professionals", {
         personId: ((await person.json()) as { id: string }).id,
-        initials: `${prefix}${stamp}`.slice(0, 10),
+        initials: unique,
         login,
         period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
       });
       return professional.ok || professional.status === 422 ? "ok" : `professional failed: ${professional.status}`;
     },
-    { stamp, login, prefix },
+    { unique, login, cpf: randomCpf() },
   );
   expect(outcome).toBe("ok");
 }
