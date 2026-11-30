@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
 import {
+  DEFAULT_BILLABLE,
   loadMatter,
   professionalLabel,
   type ActivityType,
@@ -36,6 +37,7 @@ const FIELDS = [
   "minutes",
   "narrative",
   "note",
+  "billable",
 ];
 
 /**
@@ -62,7 +64,10 @@ export function TimeEntryForm({
   initialMatterId?: string;
   /** The Active Profile records anyone's time (time-entries.record-for-others): the Professional is a picker. */
   recordsForOthers: boolean;
-  /** Editing someone else's entry with only the right to change who it is billed as: every other field is read-only. */
+  /**
+   * Editing someone else's entry with only the right to change who it is billed as (and, with time-entries.set-billable,
+   * whether it is billable): every other field is read-only.
+   */
   billedAsOnly?: boolean;
   me: MyProfessional | null;
   settings: TimeEntrySettings;
@@ -105,7 +110,10 @@ export function TimeEntryForm({
   const [narrative, setNarrative] = useState(entry?.narrative ?? "");
   const [note, setNote] = useState(entry?.note ?? "");
   const [showNote, setShowNote] = useState(!!entry?.note);
-  const [billable, setBillable] = useState(entry?.billable ?? true);
+  // Billable (ADR-0036 §8 amendment): only with time-entries.set-billable; otherwise a new entry takes the default and an edit
+  // keeps the stored value, and the field is not sent.
+  const setsBillable = can("time-entries.set-billable");
+  const [billable, setBillable] = useState(entry?.billable ?? DEFAULT_BILLABLE);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -208,7 +216,7 @@ export function TimeEntryForm({
       minutes: rounded,
       narrative: narrative.trim(),
       note: note.trim() || null,
-      billable,
+      ...(setsBillable ? { billable } : {}),
       // Sent only when this User may change it; otherwise the server keeps the default (the worker, or the current one).
       ...(changesBilledAs ? { billedAsProfessionalId: billedAs?.id ?? professionalId } : {}),
     };
@@ -254,7 +262,7 @@ export function TimeEntryForm({
     setNarrative("");
     setNote("");
     setShowNote(false);
-    setBillable(true);
+    setBillable(DEFAULT_BILLABLE);
     setTimeout(() => (initialMatterId ? activityRef.current : matterRef.current)?.focus(), 0);
   }
 
@@ -476,10 +484,32 @@ export function TimeEntryForm({
         )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="mr-auto flex items-center gap-2 text-sm">
-          <Checkbox disabled={billedAsOnly} checked={billable} onChange={(e) => setBillable(e.target.checked)} />
-          {m.billable}
-        </label>
+        <div className="mr-auto flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              name="billable"
+              disabled={!setsBillable}
+              checked={billable}
+              aria-describedby={!setsBillable ? "billable-locked" : undefined}
+              aria-invalid={errors.billable ? true : undefined}
+              onChange={(e) => {
+                setBillable(e.target.checked);
+                clear("billable");
+              }}
+            />
+            {m.billable}
+          </label>
+          {!setsBillable && (
+            <p id="billable-locked" className="text-xs text-muted-foreground">
+              {m.billableLocked}
+            </p>
+          )}
+          {errors.billable && (
+            <p role="alert" className="text-xs text-destructive">
+              {errors.billable}
+            </p>
+          )}
+        </div>
         {onCancel && (
           <Button type="button" variant="ghost" onClick={onCancel}>
             {m.cancel}

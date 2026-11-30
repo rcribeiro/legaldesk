@@ -45,6 +45,10 @@ export const profileMessages = defineMessages({
     "area.Registers": "Cadastros",
     "area.Time": "Horas",
     "area.TimeExemptions": "Exceções às regras de lançamento de horas",
+    areaRegistersHelp:
+      "Quem não tem Cadastrar e alterar clientes ou casos só os consulta. Nos perfis que já vêm prontos, só o Faturista e o Administrador de faturamento os cadastram.",
+    areaTimeHelp:
+      "Sem Definir se as horas são cobráveis, o lançamento novo fica cobrável e a alteração mantém o que estava gravado.",
     areaExemptionsHelp:
       "Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a quem corrige lançamentos, como o faturista.",
     // Permissions
@@ -64,6 +68,7 @@ export const profileMessages = defineMessages({
     "permission.time-entries.change-billed-as": "Alterar o profissional revisado (nunca nas próprias horas)",
     "permission.time-entries.unlock-periods": "Desbloquear períodos fechados do timesheet",
     "permission.time-entries.manage-reclassification": "Abrir janelas de reclassificação de horas",
+    "permission.time-entries.set-billable": "Definir se as horas são cobráveis",
     "permission.time-entries.closed-matter": "Pode lançar em caso encerrado",
     "permission.time-entries.closed-period": "Pode lançar em período fechado",
     "permission.time-entries.over-daily-cap": "Pode exceder o limite diário da categoria",
@@ -154,6 +159,10 @@ export const profileMessages = defineMessages({
     "area.Registers": "Records",
     "area.Time": "Time",
     "area.TimeExemptions": "Exceptions to time entry rules",
+    areaRegistersHelp:
+      "Users without Add and change clients or matters can only view them. Among the built-in roles, only Faturista and Administrador de faturamento add them.",
+    areaTimeHelp:
+      "Without Mark time as billable or non-billable, new time is billable and an edit keeps the stored value.",
     areaExemptionsHelp:
       "Users with these permissions aren't bound by the matching rule. Give them to whoever corrects time entries, such as the billing team.",
     "permission.profiles.manage": "Manage roles and users' roles",
@@ -172,6 +181,7 @@ export const profileMessages = defineMessages({
     "permission.time-entries.change-billed-as": "Change the billed-as timekeeper (never on their own time)",
     "permission.time-entries.unlock-periods": "Unlock closed timesheet periods",
     "permission.time-entries.manage-reclassification": "Open time reclassification windows",
+    "permission.time-entries.set-billable": "Mark time as billable or non-billable",
     "permission.time-entries.closed-matter": "May record time in a closed matter",
     "permission.time-entries.closed-period": "May record time in a closed period",
     "permission.time-entries.over-daily-cap": "May exceed the classification's daily limit",
@@ -259,6 +269,10 @@ export const profileMessages = defineMessages({
     "area.Registers": "Registros",
     "area.Time": "Horas",
     "area.TimeExemptions": "Excepciones a las reglas de registro de horas",
+    areaRegistersHelp:
+      "Quien no tiene Registrar y modificar clientes o asuntos solo los consulta. Entre los perfiles del sistema, solo Faturista y Administrador de faturamento los registran.",
+    areaTimeHelp:
+      "Sin Definir si las horas son facturables, el registro nuevo queda facturable y la modificación mantiene lo guardado.",
     areaExemptionsHelp:
       "Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos a quien corrige registros, como el equipo de facturación.",
     "permission.profiles.manage": "Gestionar perfiles y los perfiles de los usuarios",
@@ -277,6 +291,7 @@ export const profileMessages = defineMessages({
     "permission.time-entries.change-billed-as": "Cambiar el profesional facturado (nunca en sus propias horas)",
     "permission.time-entries.unlock-periods": "Desbloquear períodos cerrados de la hoja de tiempo",
     "permission.time-entries.manage-reclassification": "Abrir ventanas de reclasificación de horas",
+    "permission.time-entries.set-billable": "Definir si las horas son facturables",
     "permission.time-entries.closed-matter": "Puede registrar en un asunto cerrado",
     "permission.time-entries.closed-period": "Puede registrar en un período cerrado",
     "permission.time-entries.over-daily-cap": "Puede superar el límite diario de la categoría",

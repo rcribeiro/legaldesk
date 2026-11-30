@@ -133,15 +133,19 @@ public sealed class TimeEntry : IVersioned
         Apply(data, user, now);
     }
 
-    /// <summary>Changes only who the time is billed as (a reviewer's or the billing team's correction, ADR-0036 §8).</summary>
-    public void ChangeBilledAs(Guid professionalId, string user, DateTimeOffset now)
+    /// <summary>
+    /// Changes only who the time is billed as and whether it is billable (a reviewer's or the billing team's correction, ADR-0036
+    /// §8 and its 2026-11-30 amendment).
+    /// </summary>
+    public void Review(Guid billedAsProfessionalId, bool billable, string user, DateTimeOffset now)
     {
         if (Locked)
         {
             throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
         }
 
-        BilledAsProfessionalId = professionalId;
+        BilledAsProfessionalId = billedAsProfessionalId;
+        Billable = billable;
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -194,6 +198,14 @@ public static class TimeEntryRules
 {
     /// <summary>A day has 24 hours: no Professional records more on one calendar day (LegalDesk 12 RN-187).</summary>
     public const int MinutesPerDay = 24 * 60;
+
+    /// <summary>
+    /// Whether a new Time Entry is billable when the User may not choose (no <c>time-entries.set-billable</c>) or doesn't send it:
+    /// yes, as LegalDesk 12, whose entry screen never sets the flag (<c>Timesheet.cs:128-134</c> default 'S', DDL
+    /// <c>FAT_TIMESHEET.COBRAVEL DEFAULT 'S'</c>). Billing decides later whether the time is charged, from the Activity Type and
+    /// the Matter (<c>fat_fn_tempocob_flag</c>), not by changing this flag. DEFAULT_BILLABLE in the browser.
+    /// </summary>
+    public const bool DefaultBillable = true;
 
     /// <summary>
     /// Rounds up to the Tenant's Billing Increment (Tenant Setting <c>timeExpense.billingIncrementMinutes</c>,

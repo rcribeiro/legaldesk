@@ -12,6 +12,12 @@ test("a lawyer acts with their Profile and has no Tenant Admin areas", async ({ 
   await page.getByTestId("profile-switcher").getByRole("button").click();
   await expect(page.getByRole("menuitem", { name: "Advogado" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Gerenciar perfis" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // By default only the billing Profiles register Clients and Matters (ADR-0036 §8 amendment): the lawyer consults them.
+  await page.getByRole("link", { name: "Clientes" }).click();
+  await expect(page.getByRole("heading", { name: "Clientes", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Novo cliente" })).toHaveCount(0);
 });
 
 test("a Tenant Admin keeps Profiles and their Permissions, and every change shows in the history", async ({ page }) => {

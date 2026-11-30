@@ -67,6 +67,7 @@ export const problemMessages = defineMessages({
     "not-your-professional": "Você só pode lançar horas para o seu próprio profissional.",
     "time-entries-not-permitted": "Seu perfil não permite lançar ou alterar estas horas.",
     "billed-as-not-permitted": "Seu perfil não permite alterar o profissional revisado.",
+    "billable-not-permitted": "Seu perfil não permite definir se as horas são cobráveis.",
     "billed-as-own-time":
       "Você não pode alterar o profissional revisado das suas próprias horas. Peça a um revisor ou ao faturamento.",
     "profile-locked": "O perfil Administrador não pode ser alterado nem excluído.",
@@ -159,6 +160,7 @@ export const problemMessages = defineMessages({
     "not-your-professional": "You can only record time for your own timekeeper.",
     "time-entries-not-permitted": "Your role doesn't allow recording or changing this time.",
     "billed-as-not-permitted": "Your role doesn't allow changing the billed-as timekeeper.",
+    "billable-not-permitted": "Your role doesn't allow marking time as billable or non-billable.",
     "billed-as-own-time": "You can't change who your own time is billed as. Ask a reviewer or the billing team.",
     "profile-locked": "The Administrator role can't be changed or deleted.",
     "profile-in-use": "Some users hold this role. Take it away from them before deleting it.",
@@ -253,6 +255,7 @@ export const problemMessages = defineMessages({
     "not-your-professional": "Solo se pueden registrar horas del propio profesional.",
     "time-entries-not-permitted": "Tu perfil no permite registrar ni modificar estas horas.",
     "billed-as-not-permitted": "Tu perfil no permite cambiar el profesional facturado.",
+    "billable-not-permitted": "Tu perfil no permite definir si las horas son facturables.",
     "billed-as-own-time":
       "No puedes cambiar el profesional facturado de tus propias horas. Pídeselo a un revisor o a facturación.",
     "profile-locked": "El perfil Administrador no se puede modificar ni eliminar.",
