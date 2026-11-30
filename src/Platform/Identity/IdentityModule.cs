@@ -56,6 +56,7 @@ public static class IdentityModule
         services.AddScoped<ProfileService>();
         services.AddScoped<UserProfileService>();
         services.AddScoped<IProfileAssignments>(sp => sp.GetRequiredService<UserProfileService>());
+        services.AddScoped<IUserDirectory, UserDirectory>();
         return services;
     }
 

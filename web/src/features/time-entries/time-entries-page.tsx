@@ -33,6 +33,7 @@ import {
   type PickedMatter,
   type ProfessionalOption,
   isDayClosed,
+  minOpenDay,
   type CutoffStatus,
   type TimeEntry,
   type TimeEntryPage,
@@ -309,6 +310,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               today={today}
               closedThrough={closedThrough}
               isClosed={isClosed}
+              minDay={(p) => minOpenDay(cutoff, p)}
               autoFocus
               onSaved={() => {
                 setBanner({ kind: "ok", text: m.entryUpdated });
@@ -332,6 +334,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             today={today}
             closedThrough={closedThrough}
             isClosed={isClosed}
+            minDay={(p) => minOpenDay(cutoff, p)}
             autoFocus
             onSaved={() => setRefresh((x) => x + 1)}
             onCancel={closeQuickAdd}

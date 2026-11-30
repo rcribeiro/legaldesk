@@ -25,7 +25,9 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("DELETE FROM profile_permission WHERE permission IN ('time-entries.unlock-periods', 'time-entries.manage-reclassification')");
+            // Only the grants Up added: built-in Profiles. Grants a Tenant Admin gave other Profiles stay.
+            migrationBuilder.Sql("DELETE FROM profile_permission WHERE permission IN ('time-entries.unlock-periods', 'time-entries.manage-reclassification') " +
+                "AND profile_id IN (SELECT id FROM profile WHERE built_in_key IN ('partner', 'billing-clerk'))");
 
         }
     }

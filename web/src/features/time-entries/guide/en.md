@@ -58,10 +58,10 @@ Roles with the exception **May record time in a closed period** (Administrador a
 
 Under **Time › Unlocks and reclassification**, users with the permissions **Unlock closed timesheet periods** or **Open time reclassification windows** (Sócio revisor, Faturista and Administrador, out of the box) open exceptions to the cut-off, always with a **deadline** and a **reason**:
 
-- **Period unlock:** reopens the days you choose (for example, all of November) for **one timekeeper** until the date and time set, at most 30 days ahead. While it lasts, they record, change and delete time on those days as if they were open; the Timesheet no longer marks them as closed.
-- **Reclassification window:** lets closed-day entries **move** to another **matter** or **activity type**, or have their **narrative**, **note** and **billable** flag fixed, until the deadline. The **date**, the **time** and the timekeeper **never** change, and nothing can be deleted through it. It can apply to anyone or only to the users listed (sign-in names separated by commas), and be limited to a client, a matter, a timekeeper and a range of entry dates.
+- **Period unlock:** reopens the days you choose (for example, all of November) for **one timekeeper** until the date and time set, at most 30 days ahead (in the firm's time). Only days already closed can be chosen, up to 92 days per unlock, and nobody unlocks their own days unless acting as Administrador. While it lasts, they record, change and delete time on those days as if they were open; the Timesheet no longer marks them as closed.
+- **Reclassification window:** lets closed-day entries **move** to another **matter** or **activity type**, or have their **narrative**, **note** and **billable** flag fixed, until the deadline. The **date**, the **time** and the timekeeper **never** change, and nothing can be deleted through it. It can apply to anyone or only to the users listed (sign-in names separated by commas; each must have signed in to LegalDesk before), and be limited to a client, a matter, a timekeeper and a range of entry dates.
 
-Each list shows the exceptions **In effect** and the **Ended** ones. **End** stops an exception before its deadline, with a confirmation on the row itself; it stays on the list, with who ended it and when.
+Each list shows the exceptions **In effect** and the **Ended** ones. **End** stops an exception before its deadline, with a confirmation on the row itself; it stays on the list, with who ended it and when. Every entry saved through an unlock, a window or the exception **May record time in a closed period** is recorded with who saved it, when, which exception and its reason.
 
 ## Who records time for whom
 

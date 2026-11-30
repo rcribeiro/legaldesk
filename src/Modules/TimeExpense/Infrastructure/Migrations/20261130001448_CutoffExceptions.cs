@@ -45,7 +45,6 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
-                    user_logins = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: false),
                     client_id = table.Column<Guid>(type: "uuid", nullable: true),
                     matter_id = table.Column<Guid>(type: "uuid", nullable: true),
                     professional_id = table.Column<Guid>(type: "uuid", nullable: true),
@@ -70,6 +69,44 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         principalTable: "professional",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Restrict);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "time_entry_cutoff_use",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    time_entry_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    action = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    bypass = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
+                    exception_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    permission = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                    reason = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    used_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    used_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_time_entry_cutoff_use", x => x.id);
+                    table.CheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "bypass IN ('Unlock', 'ReclassificationWindow', 'Permission')");
+                });
+
+            migrationBuilder.CreateTable(
+                name: "reclassification_window_user",
+                columns: table => new
+                {
+                    login = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    window_id = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_reclassification_window_user", x => new { x.window_id, x.login });
+                    table.ForeignKey(
+                        name: "fk_reclassification_window_user_reclassification_window_window",
+                        column: x => x.window_id,
+                        principalTable: "reclassification_window",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateIndex(
@@ -98,6 +135,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 name: "ix_reclassification_window_until",
                 table: "reclassification_window",
                 column: "valid_until");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_time_entry_cutoff_use_time_entry_id_used_at",
+                table: "time_entry_cutoff_use",
+                columns: new[] { "time_entry_id", "used_at" });
         }
 
         /// <inheritdoc />
@@ -105,6 +147,12 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "cutoff_unlock");
+
+            migrationBuilder.DropTable(
+                name: "reclassification_window_user");
+
+            migrationBuilder.DropTable(
+                name: "time_entry_cutoff_use");
 
             migrationBuilder.DropTable(
                 name: "reclassification_window");

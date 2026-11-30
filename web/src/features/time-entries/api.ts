@@ -79,6 +79,18 @@ export type CutoffStatus = {
   reclassification: boolean;
 };
 
+/**
+ * The first day the date field offers for `professionalId`: the day after the last closed one, or none when the User is
+ * exempt or an unlock reopens some of that Professional's older days (validation then checks each day).
+ */
+export function minOpenDay(status: CutoffStatus | null, professionalId: string | null | undefined): string | undefined {
+  if (!status || status.exempt || !status.closedThrough) return undefined;
+  if (status.unlocks.some((u) => u.professionalId === professionalId)) return undefined;
+  const d = new Date(`${status.closedThrough}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 /** Whether `day` is closed for `professionalId`: on or before the last closed day, and not reopened by an unlock. */
 export function isDayClosed(
   status: CutoffStatus | null,

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe, wallClock } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { EmptyState, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import { ProfessionalPicker } from "./professional-picker";
 type Who = { id: string; initials: string; name: string };
 type Common = {
   id: string;
+  version: number;
   from: string;
   to: string;
   until: string;
@@ -69,7 +71,8 @@ export function CutoffExceptionsPage() {
 }
 
 /** "2026-12-10T18:00" typed in the browser, as an instant the API stores. */
-const toInstant = (local: string) => (local ? new Date(local).toISOString() : null);
+/** "2026-12-10T18:00" as typed: the API reads it in the firm's time zone, whatever the browser's. */
+const toLocal = (local: string) => local || null;
 
 function useBanner() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -155,9 +158,17 @@ function EndAction({
             size="sm"
             autoFocus
             onClick={() =>
-              void api.post(`${path}/${item.id}/end`).then((r) => {
+              void api.post(`${path}/${item.id}/end`, { version: item.version }).then((r) => {
                 setConfirming(false);
-                onEnded(r.ok, r.ok ? m.endedOk : r.problems[0]?.code === "already-ended" ? pm.conflict : r.message);
+                // Changed or ended by someone else since the list loaded: say so; the list reloads.
+                onEnded(
+                  r.ok,
+                  r.ok
+                    ? m.endedOk
+                    : r.status === 409 || r.problems[0]?.code === "already-ended"
+                      ? pm.conflict
+                      : r.message,
+                );
               })
             }
           >
@@ -182,7 +193,7 @@ function EndAction({
 
 function UnlocksSection() {
   const api = useApiClient();
-  const { m, date, dateTime } = useI18n(cutoffExceptionMessages);
+  const { m, date } = useI18n(cutoffExceptionMessages);
   const { m: pm } = useI18n(problemMessages);
   const [tab, setTab] = useState("true");
   const [refresh, setRefresh] = useState(0);
@@ -197,7 +208,7 @@ function UnlocksSection() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const { setBanner, view } = useBanner();
-  const text = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const text = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
 
   async function save() {
     if (!form) return;
@@ -207,7 +218,7 @@ function UnlocksSection() {
       professionalId: form.professional?.id ?? null,
       from: form.from || null,
       to: form.to || null,
-      until: toInstant(form.until),
+      until: toLocal(form.until),
       reason: form.reason,
     });
     setBusy(false);
@@ -320,7 +331,7 @@ function UnlocksSection() {
                     <Td className="tabular-nums">
                       {date(u.from)} – {date(u.to)}
                     </Td>
-                    <Td className="tabular-nums">{dateTime(u.until)}</Td>
+                    <Td className="tabular-nums">{wallClock(u.until, date)}</Td>
                     <Td className="max-w-72 truncate" title={u.reason}>
                       {u.reason}
                     </Td>
@@ -350,7 +361,7 @@ function UnlocksSection() {
 
 function WindowsSection() {
   const api = useApiClient();
-  const { m, date, dateTime } = useI18n(cutoffExceptionMessages);
+  const { m, date } = useI18n(cutoffExceptionMessages);
   const { m: pm } = useI18n(problemMessages);
   const [tab, setTab] = useState("true");
   const [refresh, setRefresh] = useState(0);
@@ -379,7 +390,7 @@ function WindowsSection() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const { setBanner, view } = useBanner();
-  const text = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const text = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
 
   async function save() {
     if (!form) return;
@@ -395,7 +406,7 @@ function WindowsSection() {
       professionalId: form.professional?.id ?? null,
       from: form.from || null,
       to: form.to || null,
-      until: toInstant(form.until),
+      until: toLocal(form.until),
       reason: form.reason,
     });
     setBusy(false);
@@ -548,7 +559,7 @@ function WindowsSection() {
                         .join(" / ")}
                     </Td>
                     <Td>{w.users.length ? w.users.join(", ") : m.anyone}</Td>
-                    <Td className="tabular-nums">{dateTime(w.until)}</Td>
+                    <Td className="tabular-nums">{wallClock(w.until, date)}</Td>
                     <Td className="max-w-72 truncate" title={w.reason}>
                       {w.reason}
                     </Td>

@@ -2,33 +2,32 @@ import { expect, test } from "@playwright/test";
 
 import { signIn } from "./sign-in";
 
-// Reclassification Windows (ADR-0042 §4) on the shared demo Tenant: with no Cut-off on, a window changes nothing for other specs.
-test("a Tenant Admin opens a reclassification window and ends it early", async ({ page }) => {
+// Reclassification Windows (ADR-0042 §4) on the shared demo Tenant, where the cut-off is off: the screen explains that only
+// closed days can be chosen. Creating and ending windows and unlocks is covered by the API tests (CutoffApiTests), which
+// control the clock and the cut-off without touching other specs.
+test("a Tenant Admin opens Desbloqueios e reclassificações and is told why a window needs closed days", async ({
+  page,
+}) => {
   await signIn(page, "ana.admin");
-  const reason = `Reclassificação E2E ${Date.now() % 100_000_000}`;
 
   await page.getByRole("link", { name: "Desbloqueios e reclassificações", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Desbloqueios e reclassificações", level: 1 })).toBeVisible();
+  await expect(
+    page.locator("[data-tour='cutoff-unlocks']").getByRole("heading", { name: "Desbloqueios de período" }),
+  ).toBeVisible();
   const windows = page.locator("[data-tour='reclassification-windows']");
 
   await windows.getByRole("button", { name: "Nova janela" }).click();
-  await windows.locator("#window-from").fill("2026-10-01");
-  await windows.locator("#window-to").fill("2026-10-31");
+  await windows.locator("#window-from").fill("2020-01-01");
+  await windows.locator("#window-to").fill("2020-01-31");
   await windows.locator("#window-until").fill("2099-12-31T18:00");
   await windows.getByRole("button", { name: "Salvar" }).click();
   await expect(windows.getByText("Informe o motivo.")).toBeVisible();
 
-  await windows.locator("#window-reason").fill(reason);
+  await windows.locator("#window-reason").fill("Reclassificação E2E");
   await windows.getByRole("button", { name: "Salvar" }).click();
-  await expect(windows.getByRole("status")).toContainText("Janela de reclassificação criada.");
-  const row = windows.getByRole("row", { name: new RegExp(reason) });
-  await expect(row).toContainText("Qualquer pessoa");
-  await expect(row).toContainText("Em vigor");
-
-  // "Encerrar" sits on the row under the window's row; it asks to confirm on the row itself.
-  await row.locator("xpath=following-sibling::tr[1]").getByRole("button", { name: "Encerrar" }).click();
-  await windows.getByRole("group", { name: "Encerrar" }).getByRole("button", { name: "Encerrar" }).click();
-  await expect(windows.getByRole("status")).toContainText("Exceção encerrada.");
+  await expect(windows.getByText(/Nenhum dia está fechado|Escolha só dias fechados/)).toBeVisible();
+  await windows.getByRole("button", { name: "Cancelar" }).click();
   await windows.getByRole("tab", { name: "Encerrados" }).click();
-  await expect(windows.getByRole("row", { name: new RegExp(reason) })).toContainText("Encerrado por ana.admin");
+  await expect(windows.getByRole("tab", { name: "Encerrados" })).toHaveAttribute("aria-selected", "true");
 });

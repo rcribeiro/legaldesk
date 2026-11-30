@@ -19,6 +19,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<CutoffUnlock> CutoffUnlocks => Set<CutoffUnlock>();
     public DbSet<ReclassificationWindow> ReclassificationWindows => Set<ReclassificationWindow>();
+    public DbSet<TimeEntryCutoffUse> TimeEntryCutoffUses => Set<TimeEntryCutoffUse>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -140,7 +141,16 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         window.ToTable(this.PortableTable("reclassification_window"));
         window.Property(w => w.Id).ValueGeneratedNever();
         window.Ignore(w => w.Users);
-        window.Property(w => w.UserLogins).HasMaxLength(ReclassificationWindow.UsersMaxLength);
+        // The Users it names, one row each: "anyone" is no row (Oracle reads an empty text as NULL, ADR-0026).
+        window.OwnsMany(w => w.UserLogins, user =>
+        {
+            user.ToTable(this.PortableTable("reclassification_window_user"));
+            user.WithOwner().HasForeignKey("WindowId");
+            user.Property<Guid>("WindowId").HasPortableName(this, "window_id");
+            user.Property(u => u.Login).HasPortableName(this, "login").HasMaxLength(200);
+            user.HasKey("WindowId", nameof(ReclassificationWindowUser.Login));
+        });
+        window.Navigation(w => w.UserLogins).HasField("_users");
         // client_id and matter_id are filters on Legal's records, checked when the window is created; no foreign key, so a
         // window never blocks Legal (a merged Client keeps its id, ADR-0028).
         window.HasOne<Professional>().WithMany().HasForeignKey(w => w.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
@@ -155,6 +165,16 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         window.Property(w => w.LegacyId).HasMaxLength(100);
         window.HasIndex(w => new { w.LegacySource, w.LegacyId }).IsUnique();
         window.Property(w => w.Version).IsConcurrencyToken();
+
+        var use = modelBuilder.Entity<TimeEntryCutoffUse>();
+        use.ToTable(this.PortableTable("time_entry_cutoff_use"), t => t.HasAllowedValues<CutoffBypass>(this, "bypass"));
+        use.Property(u => u.Id).ValueGeneratedNever();
+        use.HasIndex(u => new { u.TimeEntryId, u.UsedAt }); // no foreign key: the audit outlives a deleted entry
+        use.Property(u => u.Action).HasMaxLength(20);
+        use.Property(u => u.Bypass).HasConversion<string>().HasMaxLength(30);
+        use.Property(u => u.Permission).HasMaxLength(100);
+        use.Property(u => u.Reason).HasMaxLength(TimeEntryCutoffUse.ReasonMaxLength);
+        use.Property(u => u.UsedBy).HasMaxLength(200);
     }
 }
 

@@ -44,7 +44,6 @@ public partial class CutoffExceptions : Migration
             columns: table => new
             {
                 ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
-                USER_LOGINS = table.Column<string>(type: "NCLOB", maxLength: 4000, nullable: false),
                 CLIENT_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
                 MATTER_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
                 PROFESSIONAL_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
@@ -69,6 +68,44 @@ public partial class CutoffExceptions : Migration
                     principalTable: "PROFESSIONAL",
                     principalColumn: "ID",
                     onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "TIME_ENTRY_CUTOFF_USE",
+            columns: table => new
+            {
+                ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
+                TIME_ENTRY_ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
+                ACTION = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false),
+                BYPASS = table.Column<string>(type: "NVARCHAR2(30)", maxLength: 30, nullable: false),
+                EXCEPTION_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
+                PERMISSION = table.Column<string>(type: "NVARCHAR2(100)", maxLength: 100, nullable: true),
+                REASON = table.Column<string>(type: "NVARCHAR2(2000)", maxLength: 2000, nullable: true),
+                USED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),
+                USED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_TIME_ENTRY_CUTOFF_USE", x => x.ID);
+                table.CheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "BYPASS IN ('Unlock', 'ReclassificationWindow', 'Permission')");
+            });
+
+        migrationBuilder.CreateTable(
+            name: "RECLASSIFICATION_WINDOW_USER",
+            columns: table => new
+            {
+                LOGIN = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),
+                WINDOW_ID = table.Column<Guid>(type: "RAW(16)", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_RECLASSIFICATION_WINDOW_USER", x => new { x.WINDOW_ID, x.LOGIN });
+                table.ForeignKey(
+                    name: "FK_RECLASSIFICATION_WINDOW_USER_RECLASSIFICATION_WINDOW_WINDOW_ID",
+                    column: x => x.WINDOW_ID,
+                    principalTable: "RECLASSIFICATION_WINDOW",
+                    principalColumn: "ID",
+                    onDelete: ReferentialAction.Cascade);
             });
 
         migrationBuilder.CreateIndex(
@@ -99,6 +136,11 @@ public partial class CutoffExceptions : Migration
             name: "IX_RECLASSIFICATION_WINDOW_UNTIL",
             table: "RECLASSIFICATION_WINDOW",
             column: "VALID_UNTIL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_TIME_ENTRY_CUTOFF_USE_TIME_ENTRY_ID_USED_AT",
+            table: "TIME_ENTRY_CUTOFF_USE",
+            columns: new[] { "TIME_ENTRY_ID", "USED_AT" });
     }
 
     /// <inheritdoc />
@@ -106,6 +148,12 @@ public partial class CutoffExceptions : Migration
     {
         migrationBuilder.DropTable(
             name: "CUTOFF_UNLOCK");
+
+        migrationBuilder.DropTable(
+            name: "RECLASSIFICATION_WINDOW_USER");
+
+        migrationBuilder.DropTable(
+            name: "TIME_ENTRY_CUTOFF_USE");
 
         migrationBuilder.DropTable(
             name: "RECLASSIFICATION_WINDOW");
