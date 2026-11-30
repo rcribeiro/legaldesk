@@ -181,7 +181,7 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
                 var client = Client.Create((code++).ToString(System.Globalization.CultureInfo.InvariantCulture), person,
                     new ClientData(ClientStage.Active, Today, true, false, null, null), "test", Now);
                 db.Clients.Add(client);
-                var matter = Matter.Create(client, "1", new MatterData($"Consultoria fiscal {code}", null, null, Today, false, null), "test", Now);
+                var matter = Matter.Create(client, "1", MatterCodeFormat.Standard, new MatterData($"Consultoria fiscal {code}", null, null, Today, false, null), "test", Now);
                 db.Matters.Add(matter);
                 matterOf[taxId] = matter.Id;
             }

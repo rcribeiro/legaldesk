@@ -555,6 +555,9 @@ internal sealed class ClientsAndMattersPreload(
         var migrated = new Dictionary<string, (Matter Matter, string? Parent)>(StringComparer.Ordinal);
         // The Matter Code format the numbering step set (ADR-0049 §6); legacy numbers are kept as they are (ADR-0016).
         var format = (await NumberingPolicy.ReadAsync(settings, ct)).Format;
+        // Which Matter holds each Matter Code key, so a migrated code another Matter has is flagged, not a failed save.
+        var codeKeys = (await db.Matters.AsNoTracking().Select(m => new { m.Id, m.CodeKey }).ToListAsync(ct))
+            .GroupBy(m => m.CodeKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
 
         foreach (var row in await ReadAsync(context, $"""
             SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
@@ -651,6 +654,13 @@ internal sealed class ClientsAndMattersPreload(
                 report.CountCreated();
                 AddHistory(matter, closed, closedOn, row.Text("MOTIVO_ENCERRAMENTO"), timeBlocked, expensesBlocked);
             }
+            if (codeKeys.TryGetValue(matter.CodeKey, out var holder) && holder != matter.Id)
+            {
+                found.Add((LegalDataIssues.CodeCollision, legacyId, matter.Code));
+                matter.DisambiguateCode(legacyId);
+            }
+
+            codeKeys[matter.CodeKey] = matter.Id;
             matter.ApplyLegacyState(closed ? OpenStatus.Closed : OpenStatus.Open, closedOn, timeBlocked, expensesBlocked, active: true);
             migrated[legacyId] = (matter, row.Text("ID_CASO_MAE"));
             matterPayors.Add((matter, legacyId, payor));
@@ -768,15 +778,21 @@ internal sealed class ClientsAndMattersPreload(
     {
         var all = clients.ToList();
         await db.SetCounterAtLeastAsync("client", all.Select(c => Leading(c.Code)).DefaultIfEmpty(0).Max(), ct);
-        foreach (var group in await db.Matters.Where(m => m.LegacySource == MatterSource).GroupBy(m => m.ClientId)
-            .Select(g => new { ClientId = g.Key, Numbers = g.Select(m => m.Number).ToList() }).ToListAsync(ct))
+        // Per Client, the greatest number among its longest ones ("15" > "9"): one grouped read, a few rows per Client,
+        // never every number in memory.
+        var highest = (await db.Matters.Where(m => m.LegacySource == MatterSource && m.Number.Length <= 18)
+                .GroupBy(m => new { m.ClientId, m.Number.Length })
+                .Select(g => new { g.Key.ClientId, g.Key.Length, Max = g.Max(m => m.Number) }).ToListAsync(ct))
+            .GroupBy(r => r.ClientId)
+            .Select(g => (ClientId: g.Key, Value: g.Select(r => Leading(r.Max ?? "")).Max()))
+            .ToList();
+        foreach (var (clientId, value) in highest)
         {
-            await db.SetCounterAtLeastAsync($"matter:{group.ClientId}", group.Numbers.Select(Leading).DefaultIfEmpty(0).Max(), ct);
+            await db.SetCounterAtLeastAsync($"matter:{clientId}", value, ct);
         }
 
         // Numbering for the whole firm continues after the highest number of any Client (ADR-0049 §6); harmless otherwise.
-        var highest = await db.Matters.Where(m => m.LegacySource == MatterSource).Select(m => m.Number).ToListAsync(ct);
-        await db.SetCounterAtLeastAsync("matter", highest.Select(Leading).DefaultIfEmpty(0).Max(), ct);
+        await db.SetCounterAtLeastAsync("matter", highest.Select(h => h.Value).DefaultIfEmpty(0).Max(), ct);
     }
 
     private static long Leading(string code) =>

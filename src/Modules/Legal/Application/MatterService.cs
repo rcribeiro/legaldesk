@@ -148,7 +148,7 @@ internal sealed partial class MatterService(
         await db.Matters.AsNoTracking().Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
 
     /// <summary>The Professionals and Reference List entries a Matter shows (docs/specs/pilot-fields.md §2).</summary>
-    public async Task<MatterReferenceViews> ReferencesAsync(Matter m, CancellationToken ct, string? typedNumber = null)
+    public async Task<MatterReferenceViews> ReferencesAsync(Matter m, CancellationToken ct)
     {
         var people = await professionals.GetAsync(
             new[] { m.ResponsiblePartnerId, m.RequestingProfessionalId, m.OriginatingProfessionalId, m.ReviewerProfessionalId }.OfType<Guid>().ToList(), clock.Today, ct);
@@ -204,9 +204,9 @@ internal sealed partial class MatterService(
             {
                 await db.SaveChangesAsync(ct);
             }
-            catch (DbUpdateException) when (typedNumber is not null)
+            catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.IsUniqueViolation(e))
             {
-                // Typed at the same moment by someone else: the unique indexes refused the second one.
+                // The counter lock serialises numbering; this is the unique indexes' last guard (a Matter saved outside it).
                 return Outcome<Matter>.Invalid("number", "number-taken", "Another Matter took this number a moment ago.");
             }
 

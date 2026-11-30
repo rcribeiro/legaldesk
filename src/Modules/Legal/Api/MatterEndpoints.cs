@@ -33,14 +33,15 @@ internal static class MatterEndpoints
             Results.Ok(MatterLookupResponse.From(await search.SearchAsync(new MatterSearch(q, clientId, limit ?? 20), ct))))
             .RequireRateLimiting(LookupRateLimit.Policy);
 
-        // How the firm numbers Matters (the forms show a typed-number field when allowed) and the rewrite's progress (ADR-0049).
-        matters.MapGet("/numbering", async (ITenantSettings settings, IMatterCodeRewrite rewrite, CancellationToken ct) =>
+        // How the firm numbers Matters, for the forms (a typed-number field when allowed): settings only, no table read (ADR-0049).
+        matters.MapGet("/numbering", async (ITenantSettings settings, CancellationToken ct) =>
         {
             var policy = await NumberingPolicy.ReadAsync(settings, ct);
-            var status = await rewrite.StatusAsync(ct);
-            return Results.Ok(new NumberingResponse(policy.TenantWide ? LegalSettings.ScopeTenant : LegalSettings.ScopeClient, status.Format,
-                policy.ManualAllowed, status.Total, status.Rewritten));
+            return Results.Ok(new NumberingResponse(policy.TenantWide ? LegalSettings.ScopeTenant : LegalSettings.ScopeClient, policy.Format.Pattern, policy.ManualAllowed));
         });
+
+        // The background rewrite's progress after a format change, for the settings screen.
+        matters.MapGet("/numbering/rewrite", async (IMatterCodeRewrite rewrite, CancellationToken ct) => Results.Ok(await rewrite.StatusAsync(ct)));
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
@@ -139,5 +140,5 @@ internal sealed record MatterLookupItem(
         new(m.Id, m.Code, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Closed, m.ClosedOn, m.TimeEntriesBlocked, exactCode);
 }
 
-/// <summary>The numbering in force: scope (client or tenant), format, whether codes may be typed, and Matters already in the format.</summary>
-internal sealed record NumberingResponse(string Scope, string Format, bool ManualNumbers, long Total, long Rewritten);
+/// <summary>The numbering in force: scope (client or tenant), format, and whether codes may be typed.</summary>
+internal sealed record NumberingResponse(string Scope, string Format, bool ManualNumbers);

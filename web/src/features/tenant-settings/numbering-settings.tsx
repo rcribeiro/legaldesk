@@ -4,6 +4,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
@@ -47,6 +48,7 @@ export function NumberingSettings({
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   if (settings && settings.version !== loadedVersion) {
     setLoadedVersion(settings.version);
@@ -58,7 +60,7 @@ export function NumberingSettings({
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = () =>
-      void api.get<Status>("/api/matters/numbering").then((r) => {
+      void api.get<Status>("/api/matters/numbering/rewrite").then((r) => {
         if (stop || !r.ok) return;
         setStatus(r.data);
         if (r.data.rewritten < r.data.total) timer = setTimeout(poll, 5000);
@@ -84,6 +86,21 @@ export function NumberingSettings({
     if (form.scope === "client" && !pattern.includes("{client}")) {
       setErrors({ [FORMAT]: m.needsClient });
       return setBanner({ kind: "error", text: pm.attention });
+    }
+    // A new format rewrites every Matter Code: say how many before going on.
+    const saved = fromValues(settings.values).format;
+    if (pattern !== saved) {
+      const all = await api.get<{ total: number }>("/api/matters?pageSize=1");
+      const total = all.ok ? all.data.total : 0;
+      if (
+        total > 0 &&
+        !(await confirm({
+          title: m.confirmTitle,
+          description: fill(m.confirmBody, { count: count(total), example: example ?? "" }),
+          confirmLabel: m.save,
+        }))
+      )
+        return;
     }
     setBusy(true);
     const result = await api.put<SettingsResponse>("/api/configuration/settings", {
@@ -186,6 +203,7 @@ export function NumberingSettings({
           </span>
         </span>
       </label>
+      {dialog}
       <div>
         <Button type="submit" disabled={busy || !form}>
           <Icon name="save" /> {m.save}

@@ -15,7 +15,7 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// Runs before the Clients and Matters step, which writes each Matter Code with it and raises the counters. Until the Cutover
 /// the legacy system is authoritative (ADR-0017): every run sets the three settings again. Reports carry preference names only.
 /// </summary>
-internal sealed class NumberingSettingsPreload(ITenantSettings settings) : IPreloadStep
+internal sealed class NumberingSettingsPreload(ITenantSettings settings, Microsoft.Extensions.Configuration.IConfiguration configuration) : IPreloadStep
 {
     private const string BackOffice = "LD_BACKOFFICE";
     private const string PerClientLd = "CODIGO_CASO_CLIENTE";
@@ -25,8 +25,11 @@ internal sealed class NumberingSettingsPreload(ITenantSettings settings) : IPrel
     private const string CustomFilter = "NUMCUSTOMCASO";
     private const string ClientBlocks = "UTILNUMESTRUTCLIENTE";
 
-    /// <summary>SISJURI's schema, where its preferences live (<c>SSJR.CAD_PREFERENCIA(NOME, VALOR)</c>, UsuarioFA.pas:169).</summary>
-    private const string SisjuriSchema = "SSJR";
+    /// <summary>
+    /// SISJURI's schema, where its preferences live (<c>CAD_PREFERENCIA(NOME, VALOR)</c>, UsuarioFA.pas:169): the setting
+    /// <c>Migration:SisjuriSchema</c>, <c>SSJR</c> when unset (SISJURI's own name).
+    /// </summary>
+    private string SisjuriSchema => configuration["Migration:SisjuriSchema"] is { Length: > 0 } schema && schema.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? schema : "SSJR";
 
     internal static readonly IReadOnlyList<string> ProblemCodes = ["settings-changed-during-run", "settings-invalid", "sisjuri-preferences-unreadable"];
 
@@ -66,7 +69,7 @@ internal sealed class NumberingSettingsPreload(ITenantSettings settings) : IPrel
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                report.Problem("sisjuri-preferences-unreadable", "SSJR.CAD_PREFERENCIA"); // the Pre-load login can't read SISJURI's preferences
+                report.Problem("sisjuri-preferences-unreadable", $"{SisjuriSchema}.CAD_PREFERENCIA"); // the Pre-load login can't read SISJURI's preferences
                 return;
             }
         }

@@ -132,6 +132,16 @@ public sealed class Matter : IVersioned
         return matter;
     }
 
+    /// <summary>The rewrite reached this Matter but its new code is another Matter's: it keeps its code (with a Data Issue).</summary>
+    internal void MarkCodeFormat(string pattern) => CodeFormat = pattern;
+
+    /// <summary>Pre-load: a migrated code another Matter already has gets the legacy id appended, so it stays unique (ADR-0028).</summary>
+    internal void DisambiguateCode(string legacyId)
+    {
+        Code = $"{Code}~{legacyId}";
+        CodeKey = MatterCodeFormat.Key(Code);
+    }
+
     /// <summary>Writes the Matter Code with a format (on creation, a migrated number, or the rewrite after a format change).</summary>
     internal bool ApplyCode(MatterCodeFormat format, string clientCode)
     {

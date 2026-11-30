@@ -188,7 +188,7 @@ internal sealed class ClientService(
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException) when (command.Code is not null)
+        catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.IsUniqueViolation(e))
         {
             return Outcome<Client>.Invalid("code", "client-code-taken", "Another Client took this code a moment ago.");
         }

@@ -272,17 +272,64 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     {
         if (this.IsOracle())
         {
-            await Database.ExecuteSqlAsync($"""
-                MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
-                WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = GREATEST(c.COUNTER_VALUE, s.V)
-                WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
-                """, cancellationToken);
+            // Two first MERGEs of a new key at once both insert; the loser sees the row on its second try (statement-level
+            // rollback in Oracle, the transaction goes on).
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await Database.ExecuteSqlAsync($"""
+                        MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
+                        WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = GREATEST(c.COUNTER_VALUE, s.V)
+                        WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
+                        """, cancellationToken);
+                    break;
+                }
+                catch (Oracle.ManagedDataAccess.Client.OracleException e) when (e.Number == 1 && attempt == 0)
+                {
+                }
+            }
+
             return;
         }
         await Database.ExecuteSqlAsync(
             $"INSERT INTO counter (counter_key, counter_value) VALUES ({key}, {value}) ON CONFLICT (counter_key) DO UPDATE SET counter_value = GREATEST(counter.counter_value, EXCLUDED.counter_value)",
             cancellationToken);
     }
+
+    /// <summary>Sets a counter to exactly <paramref name="value"/> (a marker, not a sequence), locking its row until the transaction ends.</summary>
+    public async Task SetCounterAsync(string key, long value, CancellationToken cancellationToken)
+    {
+        if (this.IsOracle())
+        {
+            // Two first MERGEs of a new key at once both insert; the loser sees the row on its second try (statement-level
+            // rollback in Oracle, the transaction goes on).
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await Database.ExecuteSqlAsync($"""
+                        MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
+                        WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = s.V
+                        WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
+                        """, cancellationToken);
+                    break;
+                }
+                catch (Oracle.ManagedDataAccess.Client.OracleException e) when (e.Number == 1 && attempt == 0)
+                {
+                }
+            }
+
+            return;
+        }
+        await Database.ExecuteSqlAsync(
+            $"INSERT INTO counter (counter_key, counter_value) VALUES ({key}, {value}) ON CONFLICT (counter_key) DO UPDATE SET counter_value = EXCLUDED.counter_value",
+            cancellationToken);
+    }
+
+    /// <summary>A counter's value, or null when it was never set.</summary>
+    public async Task<long?> CounterAsync(string key, CancellationToken cancellationToken) =>
+        await Set<Counter>().AsNoTracking().Where(c => c.Key == key).Select(c => (long?)c.Value).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Atomically returns the next number for a key (Client codes, Matter numbers per Client).</summary>
     public async Task<long> NextAsync(string key, CancellationToken cancellationToken)

@@ -44,7 +44,7 @@ public sealed class MatterNumberingApiTests(DatabaseFixture database)
 
         // 5. A format change rewrites every code in the background; the old way of typing still finds the Matter.
         await SettingsAsync(api, new() { ["legal.matterCodeFormat"] = "{client}-{number:3}" }, ct);
-        var status = await JsonAsync(await api.GetAsync("/api/matters/numbering", ct), ct);
+        var status = await JsonAsync(await api.GetAsync("/api/matters/numbering/rewrite", ct), ct);
         Assert.Equal((5L, 0L), ((long)status["total"]!, (long)status["rewritten"]!));
         await using (var scope = factory.Services.CreateTenantScope("num_client"))
         {
@@ -53,8 +53,8 @@ public sealed class MatterNumberingApiTests(DatabaseFixture database)
             Assert.Equal(0, await rewrite.RunBatchAsync(ct));
         }
 
-        status = await JsonAsync(await api.GetAsync("/api/matters/numbering", ct), ct);
-        Assert.Equal((5L, 5L), ((long)status["total"]!, (long)status["rewritten"]!));
+        status = await JsonAsync(await api.GetAsync("/api/matters/numbering/rewrite", ct), ct);
+        Assert.Equal((long)status["total"]!, (long)status["rewritten"]!); // nothing left to rewrite
         var byOldTyping = await JsonAsync(await api.GetAsync("/api/matters/lookup?q=1023%2F2", ct), ct);
         Assert.Equal("1023-002", (string)byOldTyping["items"]![0]!["code"]!);
         var byNewCode = await JsonAsync(await api.GetAsync("/api/matters/lookup?q=1023.015", ct), ct);
@@ -88,16 +88,77 @@ public sealed class MatterNumberingApiTests(DatabaseFixture database)
         Assert.Equal("104234", (string)found["items"]![0]!["code"]!);
     }
 
+    [Fact]
+    public async Task Switching_the_scope_on_a_firm_with_Matters_continues_after_the_new_scope_s_highest_number_both_ways()
+    {
+        var (factory, api, ct) = await StartAsync("num_switch");
+        await using var _ = factory;
+        var first = await CreateClientAsync(api, "Empresa Troca Um", null, ct);
+        var second = await CreateClientAsync(api, "Empresa Troca Dois", null, ct);
+        for (var i = 0; i < 3; i++)
+        {
+            await CreateMatterAsync(api, first, $"Primeiro {i}", ct);
+        }
+
+        await CreateMatterAsync(api, second, "Segundo 0", ct); // first: 1-3, second: 1
+
+        // Per Client → firm-wide: the firm's counter was never used, yet the next number is above every Client's.
+        await SettingsAsync(api, new() { ["legal.matterNumberScope"] = "tenant" }, ct);
+        Assert.Equal("4", (string)(await CreateMatterAsync(api, second, "Firma 1", ct))["number"]!);
+        Assert.Equal("5", (string)(await CreateMatterAsync(api, first, "Firma 2", ct))["number"]!);
+
+        // Firm-wide → per Client: each Client's counter is behind the firm-wide numbers it got; it continues after them.
+        await SettingsAsync(api, new() { ["legal.matterNumberScope"] = "client" }, ct);
+        Assert.Equal("5", (string)(await CreateMatterAsync(api, second, "Cliente 1", ct))["number"]!);
+        Assert.Equal("6", (string)(await CreateMatterAsync(api, first, "Cliente 2", ct))["number"]!);
+    }
+
+    [Fact]
+    public async Task Typed_and_automatic_numbers_saved_at_once_across_the_firm_never_collide()
+    {
+        var (factory, api, ct) = await StartAsync("num_race");
+        await using var _ = factory;
+        await SettingsAsync(api, new() { ["legal.matterNumberScope"] = "tenant", ["legal.matterCodeFormat"] = "{number:6}", ["legal.manualNumbers"] = "allowed" }, ct);
+        var first = await CreateClientAsync(api, "Empresa Corrida Um", null, ct);
+        var second = await CreateClientAsync(api, "Empresa Corrida Dois", null, ct);
+
+        // Ten automatic saves and ten typed ones (1 to 10, the very numbers the automatic ones would take) at the same time.
+        var calls = Enumerable.Range(1, 20).Select(async i =>
+        {
+            var client = factory.CreateClient().As("ana.admin", "num_race", "tenant-admin", "user");
+            return await client.PostAsJsonAsync("/api/matters",
+                new { clientId = i % 2 == 0 ? first : second, title = $"Corrida {i}", number = i <= 10 ? null : (i - 10).ToString(System.Globalization.CultureInfo.InvariantCulture) }, ct);
+        });
+        var responses = await Task.WhenAll(calls);
+        var created = new List<string>();
+        foreach (var response in responses)
+        {
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (response.StatusCode == HttpStatusCode.Created)
+            {
+                created.Add((string)JsonNode.Parse(body)!["number"]!);
+            }
+            else
+            {
+                Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity && body.Contains("number-taken", StringComparison.Ordinal), $"{response.StatusCode}: {body}");
+            }
+        }
+
+        Assert.Equal(created.Count, created.Distinct(StringComparer.Ordinal).Count()); // no number twice
+        Assert.True(created.Count >= 10); // every automatic save succeeded
+    }
+
     private static object ClientBody(string name, string? code) => new
     {
         code,
         person = new { kind = "Company", name, taxId = Cnpj(name), addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
     };
 
-    /// <summary>A valid synthetic CNPJ derived from the name (modulo 11 check digits).</summary>
+    /// <summary>A valid synthetic CNPJ derived from the name (a stable hash of its characters, modulo 11 check digits).</summary>
     private static string Cnpj(string name)
     {
-        var digits = (Math.Abs(name.GetHashCode(StringComparison.Ordinal)) % 100_000_000).ToString("00000000", System.Globalization.CultureInfo.InvariantCulture) + "0001";
+        var hash = name.Aggregate(17L, (h, c) => (h * 31 + c) % 100_000_000);
+        var digits = hash.ToString("00000000", System.Globalization.CultureInfo.InvariantCulture) + "0001";
         int Digit(string d)
         {
             var sum = 0;

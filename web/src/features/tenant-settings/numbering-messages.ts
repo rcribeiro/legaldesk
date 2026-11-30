@@ -19,6 +19,9 @@ export const numberingMessages = defineMessages({
     save: "Salvar numeração",
     saved: "Numeração salva (versão {version}). Os códigos dos casos existentes são atualizados em segundo plano.",
     needsClient: "O formato precisa identificar o cliente quando a numeração é por cliente.",
+    confirmTitle: "Mudar o formato do código do caso?",
+    confirmBody:
+      "Os códigos de {count} casos serão reescritos em segundo plano no novo formato (por exemplo, {example}). Os casos continuam sendo encontrados pelo código do cliente e o número.",
   },
   en: {
     title: "Numbering",
@@ -36,6 +39,9 @@ export const numberingMessages = defineMessages({
     save: "Save numbering",
     saved: "Numbering saved (version {version}). Existing matters' numbers are updated in the background.",
     needsClient: "With numbering per client, the format must identify the client.",
+    confirmTitle: "Change the matter number format?",
+    confirmBody:
+      "The numbers of {count} matters will be rewritten in the background in the new format (for example, {example}). Matters are still found by their client number and number.",
   },
   es: {
     title: "Numeración",
@@ -55,5 +61,8 @@ export const numberingMessages = defineMessages({
     saved:
       "Numeración guardada (versión {version}). Los códigos de los asuntos existentes se actualizan en segundo plano.",
     needsClient: "El formato debe identificar al cliente cuando la numeración es por cliente.",
+    confirmTitle: "¿Cambiar el formato del código del asunto?",
+    confirmBody:
+      "Los códigos de {count} asuntos se reescribirán en segundo plano en el nuevo formato (por ejemplo, {example}). Los asuntos se siguen encontrando por el código del cliente y el número.",
   },
 });
