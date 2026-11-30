@@ -126,9 +126,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       setBanner(pm.attention);
       return;
     }
-    const removed = (existing?.members ?? []).filter(
-      (was) => !draft.members.some((now) => keyOf(now) === keyOf(was)),
-    );
+    const removed = (existing?.members ?? []).filter((was) => !draft.members.some((now) => keyOf(now) === keyOf(was)));
     if (
       removed.length > 0 &&
       !(await confirm({
