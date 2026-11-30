@@ -5,7 +5,7 @@ export const mergeMessages = defineMessages({
   "pt-BR": {
     title: "Unificar cadastros",
     intro:
-      "Estes cadastros têm o mesmo CPF/CNPJ. Escolha qual manter e, campo a campo, qual valor fica. Os clientes, os casos em que são pagadores e todos os endereços passam para o cadastro mantido.",
+      "Estes cadastros têm o mesmo CPF/CNPJ. Escolha qual manter e, campo a campo, qual valor fica. Os clientes, as regras de faturamento em que são pagadores e todos os endereços passam para o cadastro mantido.",
     notUndoable: "A unificação não pode ser desfeita. O histórico guarda o que veio de cada cadastro.",
     loading: "Carregando…",
     none: "Não há outros cadastros com este CPF/CNPJ.",
@@ -15,13 +15,13 @@ export const mergeMessages = defineMessages({
     legacyId: "Código no sistema anterior",
     clients: "Clientes",
     noClients: "Nenhum cliente",
-    payorOf: "Pagador em {count} caso(s)",
+    payorOf: "Pagador em {count} regra(s) de faturamento",
     issues: "{count} pendência(s)",
     addresses: "Endereços (todos serão mantidos)",
     main: "principal",
     empty: "—",
     summary:
-      "{count} cadastro(s) serão unificados em “{name}”. Os clientes deles e os casos em que eram pagadores passam para este cadastro.",
+      "{count} cadastro(s) serão unificados em “{name}”. Os clientes deles e as regras de faturamento em que eram pagadores passam para este cadastro.",
     confirm: "Entendo que a unificação não pode ser desfeita.",
     merge: "Unificar",
     merged: "Cadastros unificados.",
@@ -42,7 +42,7 @@ export const mergeMessages = defineMessages({
   en: {
     title: "Merge records",
     intro:
-      "These records share a CPF/CNPJ. Choose which one to keep and, field by field, which value stays. Their clients, the matters they pay for and all addresses move to the record you keep.",
+      "These records share a CPF/CNPJ. Choose which one to keep and, field by field, which value stays. Their clients, the billing arrangements they pay and all addresses move to the record you keep.",
     notUndoable: "A merge can't be undone. The history keeps what came from each record.",
     loading: "Loading…",
     none: "No other records have this CPF/CNPJ.",
@@ -52,13 +52,13 @@ export const mergeMessages = defineMessages({
     legacyId: "Legacy system code",
     clients: "Clients",
     noClients: "No clients",
-    payorOf: "Payor on {count} matter(s)",
+    payorOf: "Payor on {count} billing arrangement(s)",
     issues: "{count} data issue(s)",
     addresses: "Addresses (all of them are kept)",
     main: "main",
     empty: "—",
     summary:
-      "{count} record(s) will be merged into “{name}”. Their clients and the matters they pay for move to this record.",
+      "{count} record(s) will be merged into “{name}”. Their clients and the billing arrangements they pay move to this record.",
     confirm: "I understand a merge can't be undone.",
     merge: "Merge",
     merged: "Records merged.",
@@ -79,7 +79,7 @@ export const mergeMessages = defineMessages({
   es: {
     title: "Unificar registros",
     intro:
-      "Estos registros tienen el mismo CPF/CNPJ. Elige cuál conservar y, campo por campo, qué valor queda. Sus clientes, los asuntos en que son pagadores y todas las direcciones pasan al registro conservado.",
+      "Estos registros tienen el mismo CPF/CNPJ. Elige cuál conservar y, campo por campo, qué valor queda. Sus clientes, los acuerdos de facturación en que son pagadores y todas las direcciones pasan al registro conservado.",
     notUndoable: "La unificación no se puede deshacer. El historial guarda lo que vino de cada registro.",
     loading: "Cargando…",
     none: "No hay otros registros con este CPF/CNPJ.",
@@ -89,13 +89,13 @@ export const mergeMessages = defineMessages({
     legacyId: "Código en el sistema anterior",
     clients: "Clientes",
     noClients: "Ningún cliente",
-    payorOf: "Pagador en {count} asunto(s)",
+    payorOf: "Pagador en {count} acuerdo(s) de facturación",
     issues: "{count} pendiente(s)",
     addresses: "Direcciones (se conservan todas)",
     main: "principal",
     empty: "—",
     summary:
-      "{count} registro(s) se unificarán en “{name}”. Sus clientes y los asuntos en que eran pagadores pasan a este registro.",
+      "{count} registro(s) se unificarán en “{name}”. Sus clientes y los acuerdos de facturación en que eran pagadores pasan a este registro.",
     confirm: "Entiendo que la unificación no se puede deshacer.",
     merge: "Unificar",
     merged: "Registros unificados.",

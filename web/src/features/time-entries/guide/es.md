@@ -9,7 +9,7 @@ Un **registro de horas** anota el tiempo que un profesional trabajó en un asunt
 3. Elige el **tipo de actividad**.
 4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo**.
 5. Escribe la **descripción**. Si quieres, haz clic en **Agregar nota interna** para una anotación que el cliente no ve.
-6. Desmarca **Facturable** si el tiempo no debe cobrarse al cliente.
+6. Desmarca **Facturable** si el tiempo no debe cobrarse al cliente. Solo los perfiles con el permiso **Definir si las horas son facturables** (entre los perfiles del sistema: Administrador, Administrador de faturamento, Faturista y Sócio revisor) cambian esta casilla. Para los demás, el registro nuevo queda facturable y, al modificar un registro, se mantiene lo guardado; la casilla aparece sin poder cambiarse, con el motivo. Nadie define si sus propias horas son facturables: pídeselo a un revisor o a facturación.
 7. Haz clic en **Guardar registro**.
 
 La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 100/0001 · Consultoría") y limpia el formulario, conservando el profesional y la fecha, para que registres el siguiente enseguida.
@@ -35,6 +35,7 @@ El tiempo se **redondea hacia arriba** en múltiplos de la **unidad de tiempo** 
 - **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Los perfiles con la excepción **Puede registrar en un asunto cerrado** (Administrador y Faturista, de inicio) no están sujetos a esto. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
 - La **descripción** es obligatoria (hasta 4.000 caracteres); la nota interna admite hasta 2.000.
 - El **tipo de actividad** debe estar activo.
+- **Asunto sin acuerdo de facturación:** si ningún acuerdo de facturación cubre los honorarios del asunto en el mes del registro, se guarda igual, pero la pantalla avisa que no se facturará hasta que un acuerdo lo cubra, y facturación recibe un pendiente (consulta la guía de Acuerdos de facturación).
 
 ## Cierre de horas
 
@@ -76,6 +77,8 @@ Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha;
 ## La semana
 
 La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana**, también en horas decimales (por ejemplo, 1:30 = 1,50 h, siempre con dos decimales, redondeadas a partir del total en minutos), y el total **facturable**.
+
+**Todo el período:** el widget **Horas no facturadas** del Inicio abre la Hoja de tiempo con todas las fechas, no una semana. El título dice **Todo el período**, el **Total** es el de toda la lista filtrada y los días de la semana no aparecen. **Esta semana** vuelve a la vista por semana.
 
 ## Editar, duplicar y eliminar
 

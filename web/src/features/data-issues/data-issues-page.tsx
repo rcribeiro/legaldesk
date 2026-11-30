@@ -25,7 +25,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import { dataIssueMessages, describeIssue, issueKey, type DataIssue } from "./messages";
+import { dataIssueMessages, describeIssue, entityLabel as entityOf, issueKey, type DataIssue } from "./messages";
 
 type Page = {
   items: { issue: DataIssue; record: { label: string; link: string | null } | null }[];
@@ -76,14 +76,12 @@ export function DataIssuesPage() {
   const advanced: FilterField[] = [
     { key: "legacyValue", label: m.legacyValue, type: "text" },
     { key: "legacyId", label: m.legacyId, type: "text" },
+    { key: "code", label: m.code, type: "text" },
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
   );
-  const entityLabel = (e: string) =>
-    ({ person: m.person, client: m.client, matter: m.matter, professional: m.professional, "time-entry": m.timeEntry })[
-      e
-    ] ?? e;
+  const entityLabel = (e: string) => entityOf(m, e);
   const statusLabel = (s: string) => ({ Open: m.open, Resolved: m.resolved, Accepted: m.accepted })[s] ?? s;
   // One chip per wording (the "truncated-*" codes share one), so the counts read as types of problem.
   const types =

@@ -31,6 +31,10 @@ services:
       # Substituted into realm-dev.json on import (synthetic test Users only).
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD}
       WEB_ORIGIN: ${WEB_ORIGIN}
+      # Sign-in page footer (ADR-0050). Placeholders locally; each deployment sets its own links and version.
+      LEGALDESK_HELP_URL: "#ajuda"
+      LEGALDESK_PRIVACY_URL: "#privacidade"
+      LEGALDESK_VERSION: dev
     ports: ["8180:8080"]
     volumes:
       - ./infra/keycloak/realm-dev.json:/opt/keycloak/data/import/realm-dev.json:ro
@@ -149,7 +153,8 @@ services:
     image: node:26.13.1-bookworm-slim
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: ${PWD}/web
-    command: ["sh", "-c", "[ -d node_modules ] || npm ci --no-audit --no-fund; exec npm run dev"]
+    # Reinstalls when package-lock.json changed since the last install (hash in node_modules/.lockhash).
+    command: ["sh", "-c", "sh ../scripts/web-deps.sh && exec npm run dev"]
     environment:
       HOME: /tmp
       API_PROXY_TARGET: http://api:5080

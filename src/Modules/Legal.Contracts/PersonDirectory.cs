@@ -20,7 +20,13 @@ public interface IPersonDirectory
     /// the Tenant merged resolves to the one it was merged into (ADR-0028).
     /// </summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
+
+    /// <summary>The addresses of these Persons, main first (e.g. to choose a Payor's billing address, ADR-0045 §4).</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<PersonAddressSummary>>> AddressesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken);
 }
+
+/// <summary>An address of a Person, as one line ("Rua Exemplo, 100 – São Paulo/SP").</summary>
+public sealed record PersonAddressSummary(Guid Id, Guid PersonId, string Label, bool Main);
 
 /// <summary>A Person as other modules see it. <paramref name="Kind"/> is Individual, Company or Foreign.</summary>
 public sealed record PersonSummary(Guid Id, string Kind, string Name, string? TaxId, string? Email, Guid? MergedIntoId);

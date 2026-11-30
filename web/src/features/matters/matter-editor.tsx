@@ -16,12 +16,12 @@ import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { MatterBillingCard } from "@/features/billing-arrangements/matter-billing-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 
 import { ClientPicker, type PickedClient } from "./client-picker";
 import { defaultMatterLayout, matterFields } from "./fields";
 import { matterMessages, type MatterMessages } from "./messages";
-import { PayorsEditor, type PayorRow } from "./payors-editor";
 
 type MatterResponse = {
   id: string;
@@ -37,7 +37,6 @@ type MatterResponse = {
   expensesBlocked: boolean;
   active: boolean;
   confidential: boolean;
-  payors: { personId: string; personName: string | null; share: number }[];
   custom: Record<string, unknown>;
   client: { id: string; code: string; name: string; personId: string };
 };
@@ -84,7 +83,7 @@ function actionsFor(x: MatterResponse, m: MatterMessages): { action: Action; lab
   ];
 }
 
-/** Create or edit a Matter, its Payors and its status (docs/specs/clients-and-matters.md). */
+/** Create or edit a Matter and its status (docs/specs/clients-and-matters.md); its Billing card shows the arrangements that bill it (ADR-0045). */
 export function MatterEditor() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
@@ -101,7 +100,6 @@ export function MatterEditor() {
   const [loaded, setLoaded] = useState<MatterResponse | null>(null);
   const [client, setClient] = useState<ClientSummary | null>(null);
   const [values, setValues] = useState<Values>({ openedOn: today, confidential: false, status: "Open", custom: {} });
-  const [payors, setPayors] = useState<PayorRow[]>([]);
   const [parentId, setParentId] = useState<string>("");
   const [siblings, setSiblings] = useState<{ id: string; number: string; title: string }[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -124,9 +122,6 @@ export function MatterEditor() {
       if (!r.ok) return setNotFound(true);
       setLoaded(r.data);
       setValues(toValues(r.data));
-      setPayors(
-        r.data.payors.map((p) => ({ personId: p.personId, personName: p.personName ?? p.personId, share: p.share })),
-      );
       setParentId(r.data.parentMatterId ?? "");
       loadClient(r.data.client.id);
     });
@@ -162,7 +157,6 @@ export function MatterEditor() {
       parentMatterId: parentId || null,
       openedOn: values.openedOn,
       confidential: values.confidential,
-      payors: payors.map((p) => ({ personId: p.personId, share: p.share ?? 0 })),
       custom: values.custom,
     };
     const result = await (
@@ -175,13 +169,7 @@ export function MatterEditor() {
       setBanner({ kind: "ok", text: m.saved });
       if (isNew) navigate(`/matters/${result.data.id}`, { replace: true });
       else {
-        setLoaded({
-          ...result.data,
-          payors: result.data.payors.map((p) => ({
-            ...p,
-            personName: payors.find((r) => r.personId === p.personId)?.personName ?? null,
-          })),
-        });
+        setLoaded(result.data);
         setValues(toValues(result.data));
       }
       return;
@@ -203,7 +191,7 @@ export function MatterEditor() {
       setBanner({ kind: "error", text: result.problems[0] ? message(result.problems[0]) : result.message });
       return;
     }
-    setLoaded({ ...loaded, ...result.data, payors: loaded.payors });
+    setLoaded({ ...loaded, ...result.data });
     setValues(toValues(result.data));
     setPending(null);
     setReason("");
@@ -353,7 +341,11 @@ export function MatterEditor() {
           }
         />
 
-        <PayorsEditor rows={payors} onChange={setPayors} errors={errors} />
+        {isNew && (
+          <p className="text-xs text-muted-foreground" data-tour="matter-billing-new">
+            {m.billingOnCreate}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -374,6 +366,12 @@ export function MatterEditor() {
           )}
         </div>
       </form>
+
+      {!isNew && loaded && (
+        <div data-tour="matter-billing">
+          <MatterBillingCard matterId={loaded.id} clientId={loaded.client.id} />
+        </div>
+      )}
     </section>
   );
 }

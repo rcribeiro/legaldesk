@@ -4,15 +4,19 @@ El asunto es la unidad de trabajo y de facturación de un cliente: en él se reg
 
 ## Abrir un asunto
 
+Solo los perfiles con el permiso **Registrar y modificar asuntos** abren y modifican asuntos; entre los perfiles del sistema, Faturista, Administrador de faturamento y Administrador. Los demás consultan los asuntos.
+
 1. En **Asuntos**, haz clic en **Nuevo asunto** (o en **Nuevo asunto** en la pantalla del cliente).
 2. Elige el **cliente** e ingresa el **título**. Si quieres, indica el **asunto principal**.
 3. Haz clic en **Guardar**. El número se asigna automáticamente.
 
 Los clientes cerrados, o que no aceptan nuevos asuntos, no pueden recibir asuntos nuevos.
 
-## Pagadores
+## Facturación y pagadores
 
-Sin pagadores, el propio cliente paga el 100 %. Para dividir la facturación, agrega **pagadores** e indica el porcentaje de cada uno: la suma debe ser exactamente 100 %. Cada persona aparece una sola vez.
+Al guardar un asunto nuevo, recibe su propio **acuerdo de facturación**: factura los honorarios, servicios tarifados, gastos y honorarios de éxito del asunto desde el mes de apertura, con el cliente pagando el 100 % en su dirección principal. Los **pagadores** y sus porcentajes están en el acuerdo, no en el asunto: consulta la guía de Acuerdos de facturación.
+
+El recuadro **Facturación**, en la pantalla del asunto, muestra qué acuerdo factura cada tipo de registro este mes. Un tipo sin acuerdo aparece como **Sin cobertura** y no se facturará. Usa **Cambiar acuerdo…** para pasar un tipo de registro a otro acuerdo del mismo cliente desde un mes, por ejemplo para facturar juntos los gastos de varios asuntos.
 
 ## Cerrar, bloquear y desactivar
 

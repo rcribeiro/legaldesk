@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { useApiClient } from "@/api/http";
 
 /** Shapes of the Time Entries API (src/Modules/TimeExpense/Api/TimeEntryEndpoints.cs). Dates are yyyy-MM-dd. */
+/** A new Time Entry's billable flag when the User may not choose it (TimeEntryRules.DefaultBillable on the server). */
+export const DEFAULT_BILLABLE = true;
+
 export type BillingStatus = "Unbilled" | "Billed" | "WrittenOff";
 
 export type TimeEntryMatter = {
@@ -35,6 +38,8 @@ export type TimeEntry = {
   onPreBill: boolean;
   locked: boolean;
   openIssues: number;
+  /** "not-covered": no Billing Arrangement bills this Matter's fees in this month (ADR-0045); the entry is saved anyway. */
+  warnings?: string[] | null;
 };
 
 export type TimeEntryPage = {

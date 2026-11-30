@@ -1,19 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./sign-in";
-
-/** A valid CPF that no other run used (11 digits with check digits). */
-function randomCpf(): string {
-  const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
-  if (base.every((d) => d === base[0])) base[0] = (base[0]! + 1) % 10;
-  const digit = (digits: number[]) => {
-    const sum = digits.reduce((s, d, i) => s + d * (digits.length + 1 - i), 0);
-    const rest = (sum * 10) % 11;
-    return rest === 10 ? 0 : rest;
-  };
-  const d1 = digit(base);
-  return [...base, d1, digit([...base, d1])].join("");
-}
+import { randomCpf, signIn } from "./sign-in";
 
 // Professionals Acceptance Examples 1, 2 and 6 (docs/specs/professionals.md), through the screens. Synthetic data only.
 test("a Tenant Admin adds a category, then a timekeeper for a new person, and deactivates it with a reason", async ({

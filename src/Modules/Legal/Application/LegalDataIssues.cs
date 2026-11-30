@@ -1,3 +1,4 @@
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
@@ -27,9 +28,9 @@ internal static class LegalDataIssues
     public const string OpenDateInferred = "open-date-inferred";
     public const string DuplicateTitle = "duplicate-title";
     public const string InvalidParent = "invalid-parent";
-    public const string PayorFallbackToClient = "payor-fallback-to-client";
-    public const string PayorContactAddressOfOtherPerson = "payor-contact-address-of-other-person";
-    public const string PayorAddressNotFound = "payor-address-not-found";
+    public const string PayorFallbackToClient = MatterPayorIssues.FallbackToClient;
+    public const string PayorContactAddressOfOtherPerson = MatterPayorIssues.ContactAddressOfOtherPerson;
+    public const string PayorAddressNotFound = MatterPayorIssues.AddressNotFound;
 
     /// <summary>The name given to a Person the legacy system had without one (with a <see cref="MissingName"/> issue).</summary>
     public const string NoNamePlaceholder = "(sem nome)";
@@ -63,12 +64,15 @@ internal static class LegalDataIssues
         }
     }
 
-    /// <summary>Saving a Matter validly settles its title, parent and Payor issues (the User has seen and confirmed them).</summary>
+    /// <summary>
+    /// Saving a Matter validly settles its title and parent issues (the User has seen and confirmed them). Its Payor issues are
+    /// settled by saving its Billing Arrangement's Payors (ADR-0045 §4).
+    /// </summary>
     /// <remarks>An inferred close date is settled by closing or reopening, not by saving (see <see cref="ResolveAfterStatusChangeAsync"/>).</remarks>
     public static async Task ResolveAfterMatterSaveAsync(IDataIssues issues, Guid matterId, string user, CancellationToken ct)
     {
         var open = (await issues.ForRecordAsync(Matter, matterId, ct)).Where(i => i.Status == DataIssueStatus.Open).Select(i => i.Code);
-        await issues.ResolveAsync(Matter, matterId, open.Where(c => c != CloseDateInferred).ToList(), user, ct);
+        await issues.ResolveAsync(Matter, matterId, open.Where(c => c != CloseDateInferred && !MatterPayorIssues.Codes.Contains(c)).ToList(), user, ct);
     }
 
     /// <summary>Closing or reopening sets the status explicitly, so an inferred close date no longer stands.</summary>

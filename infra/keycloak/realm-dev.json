@@ -5,6 +5,7 @@
   "sslRequired": "none",
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
+  "rememberMe": true,
   "loginTheme": "legaldesk",
   "loginWithEmailAllowed": true,
   "internationalizationEnabled": true,

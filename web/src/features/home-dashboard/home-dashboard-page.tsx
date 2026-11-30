@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { NavLink } from "react-router";
 import { useAuth } from "react-oidc-context";
 
 import { type ApiResult, useApiClient } from "@/api/http";
@@ -7,7 +6,6 @@ import { appMessages } from "@/app-messages";
 import { useAccess } from "@/auth/access";
 import { WidgetSkeleton } from "@/components/charts/visuals-skeleton";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -58,7 +56,7 @@ function HomeDashboard() {
   const api = useApiClient();
   const { m, format } = useI18n(dashboardMessages);
   const app = useI18n(appMessages);
-  const { access, can } = useAccess();
+  const { access } = useAccess();
   const [layout, setLayout] = useState<Layout | null>(null);
   const [catalogue, setCatalogue] = useState<CatalogueItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -66,7 +64,6 @@ function HomeDashboard() {
   const [refreshAll, setRefreshAll] = useState(0);
   const health = useApi<Health>("/health");
   const me = useApi<Me>("/api/me");
-  const issues = useApi<{ total: number }>(can("data-issues.manage") ? "/api/data-issues?pageSize=1" : null);
 
   const fetchAll = useCallback(
     () => Promise.all([api.get<Layout>("/api/dashboard"), api.get<CatalogueItem[]>("/api/dashboard/catalogue")]),
@@ -130,24 +127,6 @@ function HomeDashboard() {
           </>
         )}
       </div>
-
-      {issues.status === "ok" && issues.data.total > 0 && (
-        <Card data-testid="home-data-issues">
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardDescription>{app.m.dataIssues}</CardDescription>
-              <CardTitle className="text-warning">
-                {app.count(issues.data.total)} {app.m.openDataIssues}
-              </CardTitle>
-            </div>
-            <Button asChild variant="outline">
-              <NavLink to="/data-issues">
-                <Icon name="report" /> {app.m.reviewDataIssues}
-              </NavLink>
-            </Button>
-          </CardHeader>
-        </Card>
-      )}
 
       {failed ? (
         <div role="alert" className="flex flex-col items-start gap-2">
