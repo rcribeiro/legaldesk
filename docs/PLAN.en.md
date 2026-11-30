@@ -91,7 +91,7 @@ In month 2 a new firm runs its whole revenue cycle and legal core alone, guided 
 | Master data | Clients, Matters, professionals, offices/companies, currencies, fee tables | Adjustments from the pilots' real use | — |
 | Legal | Dossiers with 6 standard Dossier Types (Cível, Trabalhista, Tributário, Consultivo, Contratos, Atos Societários), Lawsuits and Instances, parties, Deadlines on the Court Holiday Calendar, agenda, case events, Publications via LegalData + manual triage, Automation "case event creates deadline" | Claims, Provisions and monetary correction by official indices, contingency report, full Automation, AI Publication triage | More providers |
 | Time & expense | Timesheet, expenses, advances | Outlook add-in (before most Cutovers) | — |
-| Billing | Pre-bill → Invoice → NFS-e Nacional (+ SP) → boleto/PIX → settlement; multi-payer, write-off, multi-currency, IBS/CBS | Parity Run passed on the pilots' data | Other municipalities on demand |
+| Billing | Pre-bill → Draft Invoice (minuta) → Invoice → NFS-e Nacional (+ SP) → boleto/PIX → settlement; multi-payer, write-off, multi-currency, IBS/CBS | Parity Run passed on the pilots' data | Other municipalities on demand |
 | Finance | Basic receivables and payables, cash, bank reconciliation | DDA, CNAB for the pilots' banks | — |
 | Accounting | Export of entries to the firm's accounting system | — | SPED/EFD/REINF/DIRF, Controllership, management KPIs |
 | Other modules | — | As the pilots use them | Budget control, CRM, physical archive, document management, Protheus |
