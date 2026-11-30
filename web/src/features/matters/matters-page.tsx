@@ -27,6 +27,11 @@ import { useApi } from "@/useApi";
 import { dataIssueMessages } from "@/features/data-issues/messages";
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
+import { useProfessionalFilter, type ProfessionalRef } from "@/features/professionals/professional-ref";
+import { entryName } from "@/features/reference-lists/reference-lists";
+import type { EntryRef } from "@/features/reference-lists/entry-ref";
+import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
+
 import { matterMessages } from "./messages";
 
 type MatterPage = {
@@ -43,6 +48,13 @@ type MatterPage = {
     expensesBlocked: boolean;
     openedOn: string;
     openIssues: number;
+    responsiblePartner: ProfessionalRef | null;
+    requestingProfessional: ProfessionalRef | null;
+    originatingProfessional: ProfessionalRef | null;
+    reviewerProfessional: ProfessionalRef | null;
+    office: EntryRef | null;
+    practiceArea: EntryRef | null;
+    practiceSubarea: EntryRef | null;
   }[];
   total: number;
   pageSize: number;
@@ -56,12 +68,26 @@ export function MattersPage() {
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
   const records = can("time-entries.record") || can("time-entries.record-for-others");
-  const { m, date } = useI18n(matterMessages);
+  const { m, date, locale } = useI18n(matterMessages);
+  const name = (entry: EntryRef | null) => (entry ? entryName(entry, locale) : "");
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
   const navigate = useNavigate();
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } =
     useListUrl("clientName,clientCode,number");
+  const referenceFilters = {
+    responsiblePartnerId: useProfessionalFilter("responsiblePartnerId", m.responsiblePartner, conditions),
+    requestingProfessionalId: useProfessionalFilter("requestingProfessionalId", m.requestingProfessional, conditions),
+    originatingProfessionalId: useProfessionalFilter(
+      "originatingProfessionalId",
+      m.originatingProfessional,
+      conditions,
+    ),
+    reviewerProfessionalId: useProfessionalFilter("reviewerProfessionalId", m.reviewerProfessional, conditions),
+    officeId: useEntryFilter("offices", "officeId", m.office, conditions),
+    practiceAreaId: useEntryFilter("practice-areas", "practiceAreaId", m.practiceArea, conditions),
+    practiceSubareaId: useEntryFilter("practice-subareas", "practiceSubareaId", m.practiceSubarea, conditions),
+  };
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
@@ -85,6 +111,7 @@ export function MattersPage() {
     { key: "expensesBlocked", label: m.expensesBlocked, type: "boolean" },
     { key: "confidential", label: m.confidential, type: "boolean" },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
+    ...Object.values(referenceFilters),
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
@@ -173,6 +200,9 @@ export function MattersPage() {
                 {th("clientName", m.client)}
                 {th("number", m.number)}
                 {th("title", m.title)}
+                <Th>{m.responsiblePartner}</Th>
+                {th("officeId", m.office)}
+                {th("practiceAreaId", m.practiceArea)}
                 {th("status", m.status)}
                 {th("openedOn", m.openedOn)}
                 <Th>
@@ -182,7 +212,7 @@ export function MattersPage() {
             </thead>
             <tbody>
               {result.status !== "ok" ? (
-                <SkeletonRows columns={6} />
+                <SkeletonRows columns={9} />
               ) : (
                 result.data.items.map((x) => (
                   <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
@@ -198,6 +228,14 @@ export function MattersPage() {
                         {x.title}
                       </Link>
                       <IssuesBadge count={x.openIssues} />
+                    </Td>
+                    <Td title={x.responsiblePartner?.name}>{x.responsiblePartner?.initials}</Td>
+                    <Td>{name(x.office)}</Td>
+                    <Td>
+                      {name(x.practiceArea)}
+                      {x.practiceSubarea && (
+                        <span className="block text-xs text-muted-foreground">{name(x.practiceSubarea)}</span>
+                      )}
                     </Td>
                     <Td>
                       <span className="flex flex-wrap gap-1">

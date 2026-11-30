@@ -124,6 +124,17 @@ internal sealed partial class ProfessionalService(
             rows = rows.Where(r => r.Partner == partner);
         }
 
+        if (q.Ids is { Count: > 0 } ids)
+        {
+            rows = rows.Where(r => ids.Contains(r.Id)); // the labels of chosen filter values
+        }
+
+        if (q.Responsible == true)
+        {
+            // Who may be a Responsible Partner or Matter Reviewer (ADR-0051 §4): a partner this month, or flagged Reviewer.
+            rows = rows.Where(r => r.Partner || r.Reviewer);
+        }
+
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var text = q.Search.Trim();
@@ -470,7 +481,8 @@ public sealed record CreateProfessional(Guid PersonId, ProfessionalData Data, Pe
 public sealed record UpdateProfessional(int Version, ProfessionalData Data, PeriodInput? Period);
 
 public sealed record ProfessionalQuery(
-    string? Search, ProfessionalStatus? Status, Guid? CategoryId, bool? Partner, bool? WithLogin, bool? WithIssues, int Page, int PageSize);
+    string? Search, ProfessionalStatus? Status, Guid? CategoryId, bool? Partner, bool? WithLogin, bool? WithIssues, int Page, int PageSize,
+    bool? Responsible = null, IReadOnlyList<Guid>? Ids = null);
 
 public sealed record CategoryRef(Guid Id, string Code, string Name);
 

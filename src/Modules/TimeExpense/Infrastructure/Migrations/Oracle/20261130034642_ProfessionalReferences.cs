@@ -1,0 +1,33 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+
+#nullable disable
+
+namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle;
+
+/// <inheritdoc />
+public partial class ProfessionalReferences : Migration
+{
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        // ADR-0051: Legal's columns that reference a Professional (Legal's migration PilotFields) get their foreign keys here,
+        // since Time & Expense is migrated after Legal. Professionals are never deleted, so the restriction never blocks.
+        migrationBuilder.Sql("ALTER TABLE CLIENT ADD CONSTRAINT FK_CLIENT_RESPONSIBLE_PROFESSIONAL FOREIGN KEY (RESPONSIBLE_PROFESSIONAL_ID) REFERENCES PROFESSIONAL (ID)");
+        migrationBuilder.Sql("ALTER TABLE MATTER ADD CONSTRAINT FK_MATTER_RESPONSIBLE_PROFESSIONAL FOREIGN KEY (RESPONSIBLE_PROFESSIONAL_ID) REFERENCES PROFESSIONAL (ID)");
+        migrationBuilder.Sql("ALTER TABLE MATTER ADD CONSTRAINT FK_MATTER_REQUESTING_PROFESSIONAL FOREIGN KEY (REQUESTING_PROFESSIONAL_ID) REFERENCES PROFESSIONAL (ID)");
+        migrationBuilder.Sql("ALTER TABLE MATTER ADD CONSTRAINT FK_MATTER_ORIGINATING_PROFESSIONAL FOREIGN KEY (ORIGINATING_PROFESSIONAL_ID) REFERENCES PROFESSIONAL (ID)");
+        migrationBuilder.Sql("ALTER TABLE MATTER ADD CONSTRAINT FK_MATTER_REVIEWER_PROFESSIONAL FOREIGN KEY (REVIEWER_PROFESSIONAL_ID) REFERENCES PROFESSIONAL (ID)");
+    }
+
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        // Guarded: Legal's PilotFields rollback may have dropped them already (either order works).
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE CLIENT DROP CONSTRAINT FK_CLIENT_RESPONSIBLE_PROFESSIONAL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE MATTER DROP CONSTRAINT FK_MATTER_RESPONSIBLE_PROFESSIONAL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE MATTER DROP CONSTRAINT FK_MATTER_REQUESTING_PROFESSIONAL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE MATTER DROP CONSTRAINT FK_MATTER_ORIGINATING_PROFESSIONAL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE MATTER DROP CONSTRAINT FK_MATTER_REVIEWER_PROFESSIONAL'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+
+    }
+}

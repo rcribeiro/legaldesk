@@ -12,6 +12,21 @@ Solo los perfiles con el permiso **Registrar y modificar asuntos** abren y modif
 
 Los clientes cerrados, o que no aceptan nuevos asuntos, no pueden recibir asuntos nuevos.
 
+## Responsables y clasificación
+
+En **Responsables y clasificación**:
+
+- **Socio responsable:** un socio activo, o un profesional activo marcado como **revisor**. Un asunto nuevo empieza con el socio responsable del cliente; puedes cambiarlo.
+- **Solicitante** (quien pidió abrir el asunto) y **originador** (quien trajo el trabajo): cualquier profesional activo.
+- **Revisor del asunto:** revisa las horas del asunto antes de facturar; un socio, o un profesional marcado como revisor.
+- **Oficina**, **área de práctica** y **subárea:** vienen de **Administración › Listas de referencia**. Elige primero el área: la subárea pertenece a ella.
+
+El asunto conserva estos valores cuando un profesional luego se va o deja de ser socio, o cuando un elemento se desactiva; para elegirlos de nuevo, deben estar activos. Todos los campos son opcionales; el estudio puede volverlos obligatorios en el diseño de la pantalla.
+
+En la lista, el **Filtro avanzado** ofrece cada uno; la lista ordena por los nombres de la oficina, el área y la subárea, pero no por el nombre de un profesional. La exportación incluye todos, con siglas y nombres.
+
+En la migración desde LegalDesk 12, estos campos vienen de la oficina, el área y la subárea del asunto y de sus profesionales responsable, solicitante, originador y revisor. Un valor que la migración no encuentra deja el campo vacío y aparece como **pendiente de registro** con el valor anterior: elige el correcto y guarda.
+
 ## Facturación y pagadores
 
 Al guardar un asunto nuevo, recibe su propio **acuerdo de facturación**: factura los honorarios, servicios tarifados, gastos y honorarios de éxito del asunto desde el mes de apertura, con el cliente pagando el 100 % en su dirección principal. Los **pagadores** y sus porcentajes están en el acuerdo, no en el asunto: consulta la guía de Acuerdos de facturación.

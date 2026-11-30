@@ -1,0 +1,61 @@
+using LegalDesk.Host.Migration;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.DataIssues.Infrastructure;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Migration.Tests;
+
+/// <summary>
+/// The pilot fields of Clients and Matters from the synthetic legacy database (docs/specs/pilot-fields.md §5): Reference List
+/// entries in step 100, Professionals in step 205, Data Issues for legacy values with no migrated row. Runs when
+/// LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
+/// </summary>
+public sealed class ProfessionalReferencesPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
+{
+    [Fact]
+    public async Task Pre_load_maps_the_pilot_fields_and_flags_what_it_cannot_find_and_can_run_again()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
+            ["Database:Provider"] = database.Provider.ToString(),
+        }.Concat(storage.Settings)).Build();
+        await using var services = PreloadRunner.BuildServices(configuration);
+
+        foreach (var run in new[] { 1, 2 })
+        {
+            var report = await PreloadRunner.RunAsync(services, "pilot_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            Assert.Equal(["responsible-partner-not-found:c-globex"], report.For("client-professionals").Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
+            Assert.Equal(["reviewer-not-found:m-1"], report.For("matter-professionals").Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
+        }
+
+        await using var tenant = services.CreateTenantScope("pilot_preload");
+        var legal = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
+        var professionals = await tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking()
+            .ToDictionaryAsync(p => p.Id, p => p.LegacyId!, ct);
+        var acme = await legal.Clients.AsNoTracking().Include(c => c.ClientGroup).SingleAsync(c => c.LegacyId == "c-acme-01", ct);
+        Assert.Equal(("prof-1", "ge-1"), (professionals[acme.ResponsiblePartnerId!.Value], acme.ClientGroup!.LegacyId));
+        Assert.Null((await legal.Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-globex", ct)).ResponsiblePartnerId);
+
+        var matter = await legal.Matters.AsNoTracking().Include(m => m.Office).Include(m => m.PracticeArea).Include(m => m.PracticeSubarea)
+            .SingleAsync(m => m.LegacyId == "m-1", ct);
+        Assert.Equal(("prof-1", "prof-2", "prof-3"), (professionals[matter.ResponsiblePartnerId!.Value], professionals[matter.RequestingProfessionalId!.Value],
+            professionals[matter.OriginatingProfessionalId!.Value])); // prof-3 left the firm: kept as the legacy has it
+        Assert.Null(matter.ReviewerProfessionalId);
+        Assert.Equal(("esc-sp", "area-trab", "sub-trab-cons"), (matter.Office!.LegacyId, matter.PracticeArea!.LegacyId, matter.PracticeSubarea!.LegacyId));
+
+        // Each step keeps its own Data Issues open: step 100's are not resolved by step 205 and the other way round.
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+            .Where(i => i.Entity == "client" || i.Entity == "matter").ToListAsync(ct);
+        Assert.All(issues, i => Assert.Equal(LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open, i.Status));
+        Assert.Equal("prof-inexistente", issues.Single(i => i.Code == "reviewer-not-found").LegacyValue);
+        Assert.Equal("esc-inexistente", issues.Single(i => i.Code == "office-not-found").LegacyValue);
+    }
+}

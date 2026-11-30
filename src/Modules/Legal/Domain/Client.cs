@@ -42,6 +42,18 @@ public sealed class Client : IVersioned
     public bool Confidential { get; private set; }
     public string? Notes { get; private set; }
 
+    /// <summary>
+    /// The Professional answerable for the Client (glossary: Responsible Partner), the default for its new Matters. A plain id:
+    /// its foreign key to Time &amp; Expense's <c>professional</c> is added by that module's migration <c>ProfessionalReferences</c>
+    /// (ADR-0051).
+    /// </summary>
+    public Guid? ResponsiblePartnerId { get; private set; }
+
+    /// <summary>The Client Group the Client belongs to (a Reference List).</summary>
+    public Guid? ClientGroupId { get; private set; }
+
+    public ClientGroup? ClientGroup { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_cliente</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
 
@@ -62,6 +74,9 @@ public sealed class Client : IVersioned
         LegacySource = source;
         LegacyId = id;
     }
+
+    /// <summary>Pre-load only: the Responsible Partner as the legacy system has it (ADR-0017), whatever its role today.</summary>
+    internal void ApplyLegacyResponsiblePartner(Guid? professionalId) => ResponsiblePartnerId = professionalId;
 
     /// <summary>Custom Field values by key (jsonb), validated against the published configuration.</summary>
     public JsonObject CustomFields { get; private set; }
@@ -101,6 +116,8 @@ public sealed class Client : IVersioned
         AcceptsNewMatters = data.AcceptsNewMatters;
         Confidential = data.Confidential;
         Notes = string.IsNullOrWhiteSpace(data.Notes) ? null : data.Notes.Trim();
+        ResponsiblePartnerId = data.ResponsiblePartnerId;
+        ClientGroupId = data.ClientGroupId;
         CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
         UpdatedBy = user;
         UpdatedAt = now;
@@ -145,4 +162,6 @@ public sealed record ClientData(
     bool AcceptsNewMatters,
     bool Confidential,
     string? Notes,
-    JsonObject? CustomFields);
+    JsonObject? CustomFields,
+    Guid? ResponsiblePartnerId = null,
+    Guid? ClientGroupId = null);

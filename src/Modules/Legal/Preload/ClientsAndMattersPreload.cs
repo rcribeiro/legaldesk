@@ -25,6 +25,14 @@ internal sealed class ClientsAndMattersPreload(
     private readonly HashSet<string> unmatchedCities = new(StringComparer.Ordinal);
     private MunicipalityMatcher municipalities = new([]);
     private HashSet<string> countries = new(StringComparer.Ordinal);
+    private Dictionary<string, Guid> offices = [];
+    private Dictionary<string, Guid> practiceAreas = [];
+    private Dictionary<string, Guid> practiceSubareas = [];
+    private Dictionary<string, Guid> clientGroups = [];
+
+    private static async Task<Dictionary<string, Guid>> LegacyIdsAsync<T>(DbSet<T> set, string source, CancellationToken ct)
+        where T : ReferenceListEntry =>
+        await set.AsNoTracking().Where(e => e.LegacySource == source).ToDictionaryAsync(e => e.LegacyId!, e => e.Id, StringComparer.Ordinal, ct);
 
     private const string Actor = "migration";
     private const string PersonSource = "ldesk.cad_pessoa";
@@ -44,10 +52,11 @@ internal sealed class ClientsAndMattersPreload(
         .. Columns("CAD_ESTADO", "ID_ESTADO", "SIGLA"),
         .. Columns("CAD_PAIS", "ID_PAIS", "SIGLA"),
         .. Columns("CAD_CLIENTE", "ID_CLIENTE", "ID_PESSOA", "CODIGO", "LOJA", "TIPO_CLIENTE", "SITUACAO", "NOVOS_CASOS", "CONFIDENCIAL", "OBSERVACAO_CAD",
-            "ID_PESSOAENDERECO_PRINCIPAL", "DATA_ABERTURA", "DATA_ENCERRAMENTO"),
+            "ID_PESSOAENDERECO_PRINCIPAL", "DATA_ABERTURA", "DATA_ENCERRAMENTO", "ID_GRUPOEMPRESA"),
         .. Columns("CAD_CLIENTEPAGADOR", "ID_CLIENTEPAGADOR", "ID_CLIENTE", "ID_PESSOA_PAGADOR", "ID_PESSOAEND_CONTATO"),
         .. Columns("CAD_CASO", "ID_CASO", "ID_CLIENTE", "CODIGO", "ASSUNTO", "OBSERVACAO_CADASTRO", "ID_CASO_MAE", "SITUACAO_JURIDICA", "MOTIVO_ENCERRAMENTO",
-            "BLOQUEIA_TIMESHEET", "BLOQUEIA_DESPESA", "BLOQUEIA_TABELADO", "CONFIDENCIAL", "ID_CLIENTEPAGADOR", "DATA_ABERTURA", "DATA_ENCERRAMENTO"),
+            "BLOQUEIA_TIMESHEET", "BLOQUEIA_DESPESA", "BLOQUEIA_TABELADO", "CONFIDENCIAL", "ID_CLIENTEPAGADOR", "DATA_ABERTURA", "DATA_ENCERRAMENTO",
+            "ID_ESCRITORIO", "ID_AREAJURIDICA", "ID_SUBAREAJURIDICA"),
     ];
 
     /// <summary>
@@ -123,7 +132,8 @@ internal sealed class ClientsAndMattersPreload(
             """, ct)).Where(a => have.Add((a.Text("ID_PESSOA"), a.Text("ID_PESSOAENDERECO")))));
         var clientRows = await ReadAsync(context, $"""
             SELECT c.id_cliente, c.id_pessoa, c.codigo, c.loja, c.tipo_cliente, c.situacao, c.novos_casos, c.confidencial, c.observacao_cad,
-                   c.id_pessoaendereco_principal,
+                   c.id_pessoaendereco_principal, c.id_grupoempresa,
+                   (SELECT g.id_grupoempresa FROM {s}.cad_grupoempresa g WHERE g.id_grupoempresa = c.id_grupoempresa) AS grupoempresa_existe,
                    TO_CHAR(c.data_abertura AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS aberto_em,
                    TO_CHAR(c.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em,
                    (SELECT TO_CHAR(MAX(m.data_encerramento) AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')
@@ -135,6 +145,11 @@ internal sealed class ClientsAndMattersPreload(
             ORDER BY c.id_cliente
             """, ct);
 
+        // The Reference Lists migrated by step 90 (ReferenceListsPreload), by legacy key.
+        offices = await LegacyIdsAsync(db.Offices, ReferenceListsPreload.OfficeSource, ct);
+        practiceAreas = await LegacyIdsAsync(db.PracticeAreas, ReferenceListsPreload.PracticeAreaSource, ct);
+        practiceSubareas = await LegacyIdsAsync(db.PracticeSubareas, ReferenceListsPreload.PracticeSubareaSource, ct);
+        clientGroups = await LegacyIdsAsync(db.ClientGroups, ReferenceListsPreload.ClientGroupSource, ct);
         var persons = await LoadPersonsAsync(context, s, used, addresses, clientRows, ct);
         // How many legacy cities (CAD_CIDADE rows used by migrated addresses) matched an IBGE Municipality, also in a dry run.
         var personTotals = context.Report.For("person").Totals;
@@ -159,7 +174,9 @@ internal sealed class ClientsAndMattersPreload(
             // Data Issues for the Tenant (ADR-0028); issues no longer raised for a migrated record were fixed in the legacy.
             foreach (var (entity, ids) in migratedIds)
             {
-                await dataIssues.SyncMigrationIssuesAsync(entity, ids, issues.Where(i => i.Entity == entity).ToList(), ct);
+                // The Professional references' issues belong to step 205 (ProfessionalReferencesPreload): never resolved here.
+                await dataIssues.SyncMigrationIssuesAsync(entity, ids, issues.Where(i => i.Entity == entity).ToList(), ct,
+                    owns: code => !ProfessionalReferencesPreload.Codes.Contains(code));
             }
         }
         await TotalsAsync(context, ct);
@@ -484,11 +501,14 @@ internal sealed class ClientsAndMattersPreload(
                 closedOn = row.Date("ULTIMO_ENCERRAMENTO_CASO") is { } last && last > openedOn ? last : openedOn;
             }
             var stage = row.Text("TIPO_CLIENTE") switch { "S" => ClientStage.Lead, "P" => ClientStage.Prospect, _ => ClientStage.Active };
-            var data = new ClientData(stage, openedOn, row.Text("NOVOS_CASOS") != "N", row.Text("CONFIDENCIAL") == "S", row.Text("OBSERVACAO_CAD"), null);
+            var group = Entry(context, clientGroups, row.Text("ID_GRUPOEMPRESA"), row.Text("GRUPOEMPRESA_EXISTE"), LegalDataIssues.ClientGroupNotFound, out var groupIssue);
+            var data = new ClientData(stage, openedOn, row.Text("NOVOS_CASOS") != "N", row.Text("CONFIDENCIAL") == "S", row.Text("OBSERVACAO_CAD"), null,
+                ClientGroupId: group);
 
             if (existing.TryGetValue(legacyId, out var client))
             {
-                client.Update(data with { CustomFields = client.CustomFields }, Actor, clock.Now); // keep values set in the new platform
+                // Keep values set in the new platform, and the Responsible Partner (step 205 maps it).
+                client.Update(data with { CustomFields = client.CustomFields, ResponsiblePartnerId = client.ResponsiblePartnerId }, Actor, clock.Now);
                 report.CountUpdated();
             }
             else
@@ -501,6 +521,10 @@ internal sealed class ClientsAndMattersPreload(
             client.ApplyLegacyState(code, closed ? OpenStatus.Closed : OpenStatus.Open, closedOn);
             result[legacyId] = client;
             Track(LegalDataIssues.Client, client.Id);
+            if (groupIssue is { } gi)
+            {
+                Raise(report, LegalDataIssues.Client, client.Id, gi.Code, legacyId, gi.Value);
+            }
             if (openDateInferred)
             {
                 Raise(report, LegalDataIssues.Client, client.Id, LegalDataIssues.OpenDateInferred, legacyId, openedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -532,6 +556,10 @@ internal sealed class ClientsAndMattersPreload(
         foreach (var row in await ReadAsync(context, $"""
             SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
                    m.bloqueia_timesheet, m.bloqueia_despesa, m.bloqueia_tabelado, m.confidencial, m.id_clientepagador,
+                   m.id_escritorio, m.id_areajuridica, m.id_subareajuridica,
+                   (SELECT e.id_escritorio FROM {s}.cad_escritorio e WHERE e.id_escritorio = m.id_escritorio) AS escritorio_existe,
+                   (SELECT a.id_areajuridica FROM {s}.cad_areajuridica a WHERE a.id_areajuridica = m.id_areajuridica) AS area_existe,
+                   (SELECT u.id_subareajuridica FROM {s}.cad_subareajuridica u WHERE u.id_subareajuridica = m.id_subareajuridica) AS subarea_existe,
                    TO_CHAR(m.data_abertura AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS aberto_em,
                    TO_CHAR(m.data_encerramento AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS encerrado_em,
                    TO_CHAR(m.data_alteracao AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS alterado_em
@@ -584,13 +612,31 @@ internal sealed class ClientsAndMattersPreload(
             }
 
             var payor = Payor(row.Text("ID_CLIENTEPAGADOR"), payors, addressOwners, persons, client, found, legacyId);
-            var data = new MatterData(title, row.Text("OBSERVACAO_CADASTRO"), null, openedOn, row.Text("CONFIDENCIAL") == "S", null);
+            // Office, Practice Area and sub-area by legacy key; one the Pre-load can't find leaves the field empty (Data Issue).
+            var office = Entry(context, offices, row.Text("ID_ESCRITORIO"), row.Text("ESCRITORIO_EXISTE"), LegalDataIssues.OfficeNotFound, out var officeIssue);
+            var area = Entry(context, practiceAreas, row.Text("ID_AREAJURIDICA"), row.Text("AREA_EXISTE"), LegalDataIssues.PracticeAreaNotFound, out var areaIssue);
+            var subarea = Entry(context, practiceSubareas, row.Text("ID_SUBAREAJURIDICA"), row.Text("SUBAREA_EXISTE"), LegalDataIssues.PracticeSubareaNotFound, out var subareaIssue);
+            foreach (var issue in new[] { officeIssue, areaIssue, subareaIssue }.OfType<(string Code, string Value)>())
+            {
+                found.Add((issue.Code, legacyId, issue.Value));
+            }
+
+            var data = new MatterData(title, row.Text("OBSERVACAO_CADASTRO"), null, openedOn, row.Text("CONFIDENCIAL") == "S", null,
+                OfficeId: office, PracticeAreaId: area, PracticeSubareaId: subarea);
             var timeBlocked = row.Text("BLOQUEIA_TIMESHEET") == "S";
             var expensesBlocked = row.Text("BLOQUEIA_DESPESA") == "S";
 
             if (existing.TryGetValue(legacyId, out var matter))
             {
-                matter.Update(data with { CustomFields = matter.CustomFields }, Actor, clock.Now); // keep values set in the new platform
+                // Keep values set in the new platform, and the Professionals (step 205 maps them).
+                matter.Update(data with
+                {
+                    CustomFields = matter.CustomFields,
+                    ResponsiblePartnerId = matter.ResponsiblePartnerId,
+                    RequestingProfessionalId = matter.RequestingProfessionalId,
+                    OriginatingProfessionalId = matter.OriginatingProfessionalId,
+                    ReviewerProfessionalId = matter.ReviewerProfessionalId,
+                }, Actor, clock.Now);
                 report.CountUpdated();
             }
             else
@@ -654,6 +700,33 @@ internal sealed class ClientsAndMattersPreload(
         }
         found.Add((LegalDataIssues.PayorFallbackToClient, legacyId, payorId));
         return new PayorChoice(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id);
+    }
+
+    /// <summary>
+    /// The Reference List entry migrated from <paramref name="legacyId"/>; when there is none, a Data Issue with the legacy value.
+    /// In a dry run nothing was written by step 90, so the legacy row's existence (<paramref name="legacyRow"/>) decides.
+    /// </summary>
+    private static Guid? Entry(
+        PreloadContext context, IReadOnlyDictionary<string, Guid> entries, string? legacyId, string? legacyRow, string code, out (string Code, string Value)? issue)
+    {
+        issue = null;
+        if (legacyId is null)
+        {
+            return null;
+        }
+
+        if (entries.TryGetValue(legacyId, out var id))
+        {
+            return id;
+        }
+
+        if (context.DryRun && legacyRow is not null)
+        {
+            return null;
+        }
+
+        issue = (code, legacyId);
+        return null;
     }
 
     private void Track(string entity, Guid id) =>

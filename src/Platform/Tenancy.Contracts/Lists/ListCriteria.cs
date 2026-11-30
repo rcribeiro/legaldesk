@@ -132,6 +132,9 @@ public sealed class ListCriteria<T>
                 case ListFieldKind.Enum:
                     yield return (Of(EnumRank(value.Body)), descending);
                     continue;
+                case ListFieldKind.Reference when field.Key is { } name:
+                    yield return (Expression.Lambda(Rebind(name, value.Parameters[0]), value.Parameters), descending); // by the name
+                    break;
             }
 
             yield return (value, descending);

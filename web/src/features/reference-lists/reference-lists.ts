@@ -34,8 +34,13 @@ export function entryName(entry: Pick<ReferenceEntry, "name" | "nameEn" | "nameE
 }
 
 /** "SP · São Paulo", or the name alone when the entry has no code. */
-export function entryLabel(entry: Pick<ReferenceEntry, "code" | "name" | "nameEn" | "nameEs">, locale: string): string {
-  const name = entryName(entry, locale);
+export function entryLabel(
+  entry: Pick<ReferenceEntry, "code" | "name" | "nameEn" | "nameEs"> & Partial<Pick<ReferenceEntry, "practiceArea">>,
+  locale: string,
+): string {
+  const name = entry.practiceArea
+    ? `${entryName(entry.practiceArea, locale)} › ${entryName(entry, locale)}`
+    : entryName(entry, locale);
   return entry.code ? `${entry.code} · ${name}` : name;
 }
 

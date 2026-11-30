@@ -89,6 +89,10 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         client.Property(c => c.Stage).HasConversion<string>().HasMaxLength(20);
         client.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
         client.Property(c => c.Notes).HasMaxLength(10_000);
+        // Professional references (ADR-0051): their foreign keys are added by Time & Expense's migration ProfessionalReferences.
+        client.Property(c => c.ResponsiblePartnerId).HasPortableName(this, "responsible_professional_id").ReferencesProfessional();
+        client.HasIndex(c => c.ResponsiblePartnerId); // a list filter (docs/specs/pilot-fields.md §4)
+        client.HasOne(c => c.ClientGroup).WithMany().HasForeignKey(c => c.ClientGroupId).OnDelete(DeleteBehavior.Restrict);
         client.Property(c => c.CreatedBy).HasMaxLength(200);
         client.Property(c => c.LegacySource).HasMaxLength(60);
         client.Property(c => c.LegacyId).HasMaxLength(100);
@@ -110,6 +114,18 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Property(m => m.TitleSearch).HasMaxLength(200); // search key (ListText.SearchKey), written by the application
         matter.HasIndex(m => m.TitleSearch); // a list sort key (docs/ux/list-parity.md)
         matter.Property(m => m.Description).HasMaxLength(10_000);
+        // Professional references (ADR-0051): their foreign keys are added by Time & Expense's migration ProfessionalReferences.
+        matter.Property(m => m.ResponsiblePartnerId).HasPortableName(this, "responsible_professional_id").ReferencesProfessional();
+        matter.Property(m => m.RequestingProfessionalId).ReferencesProfessional();
+        matter.Property(m => m.OriginatingProfessionalId).ReferencesProfessional();
+        matter.Property(m => m.ReviewerProfessionalId).ReferencesProfessional();
+        matter.HasIndex(m => m.ResponsiblePartnerId); // list filters (docs/specs/pilot-fields.md §4)
+        matter.HasIndex(m => m.RequestingProfessionalId);
+        matter.HasIndex(m => m.OriginatingProfessionalId);
+        matter.HasIndex(m => m.ReviewerProfessionalId);
+        matter.HasOne(m => m.Office).WithMany().HasForeignKey(m => m.OfficeId).OnDelete(DeleteBehavior.Restrict);
+        matter.HasOne(m => m.PracticeArea).WithMany().HasForeignKey(m => m.PracticeAreaId).OnDelete(DeleteBehavior.Restrict);
+        matter.HasOne(m => m.PracticeSubarea).WithMany().HasForeignKey(m => m.PracticeSubareaId).OnDelete(DeleteBehavior.Restrict);
         matter.Property(m => m.Status).HasConversion<string>().HasMaxLength(20);
         matter.Property(m => m.CreatedBy).HasMaxLength(200);
         matter.Property(m => m.LegacySource).HasMaxLength(60);
@@ -265,6 +281,20 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         await command.ExecuteNonQueryAsync(cancellationToken);
         return Convert.ToInt64(valueParameter.Value, System.Globalization.CultureInfo.InvariantCulture);
     }
+}
+
+/// <summary>The explicit registry of Legal's columns that reference Time &amp; Expense's Professional (ADR-0051).</summary>
+public static class ProfessionalReferences
+{
+    /// <summary>The model annotation that marks a column referencing <c>professional</c>; <c>ModuleOrderTests</c> reads it.</summary>
+    public const string Annotation = "LegalDesk:References";
+
+    /// <summary>
+    /// Marks a column whose foreign key to <c>professional</c> is added by a Time &amp; Expense migration (migrated after Legal).
+    /// <c>ModuleOrderTests</c> fails while any marked column lacks it, on either provider.
+    /// </summary>
+    public static Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<T> ReferencesProfessional<T>(
+        this Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<T> property) => property.HasAnnotation(Annotation, "professional");
 }
 
 /// <summary>A per-Tenant sequence used for business numbers.</summary>

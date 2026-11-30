@@ -3,6 +3,15 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { useI18n } from "@/i18n/i18n";
+import { cn } from "@/lib/utils";
+import { defineMessages } from "@/i18n/locale";
+
+const messages = defineMessages({
+  "pt-BR": { noResults: "Nenhum resultado.", failed: "Não foi possível buscar. Tente de novo." },
+  en: { noResults: "No results.", failed: "The search failed. Try again." },
+  es: { noResults: "Sin resultados.", failed: "No se pudo buscar. Inténtalo de nuevo." },
+});
 
 export type PickerOption = { id: string; label: string; detail?: string };
 
@@ -32,8 +41,12 @@ export function RecordPicker({
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
 }) {
+  const { m } = useI18n(messages);
   const [text, setText] = useState("");
   const [results, setResults] = useState<PickerOption[]>([]);
+  // "done" once the latest search answered (to say "no results"); "failed" when it couldn't.
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const [active, setActive] = useState(-1);
   const listId = useId();
   const searching = text.trim().length >= 1;
 
@@ -41,9 +54,15 @@ export function RecordPicker({
     if (!searching) return;
     let current = true;
     const timer = setTimeout(() => {
-      void search(text.trim()).then((found) => {
-        if (current) setResults(found);
-      });
+      search(text.trim()).then(
+        (found) => {
+          if (!current) return;
+          setResults(found);
+          setActive(found.length ? 0 : -1);
+          setState("done");
+        },
+        () => current && setState("failed"),
+      );
     }, 250);
     return () => {
       current = false;
@@ -78,6 +97,13 @@ export function RecordPicker({
   }
 
   const shown = searching ? results : [];
+  const pick = (o: PickerOption) => {
+    onChange(o);
+    setText("");
+    setResults([]);
+    setState("idle");
+    setActive(-1);
+  };
   return (
     <div className="flex flex-col gap-1">
       <Input
@@ -85,6 +111,7 @@ export function RecordPicker({
         type="search"
         role="combobox"
         aria-expanded={shown.length > 0}
+        aria-activedescendant={active >= 0 && shown[active] ? `${listId}-${active}` : undefined}
         aria-controls={listId}
         aria-autocomplete="list"
         aria-invalid={invalid}
@@ -93,8 +120,38 @@ export function RecordPicker({
         value={text}
         readOnly={readOnly}
         autoComplete="off"
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setState("idle");
+        }}
+        onKeyDown={(e) => {
+          // Arrow keys move through the results, Enter picks one, Escape closes them (WAI-ARIA combobox pattern).
+          if (e.key === "ArrowDown" && shown.length) {
+            e.preventDefault();
+            setActive((a) => (a + 1) % shown.length);
+          } else if (e.key === "ArrowUp" && shown.length) {
+            e.preventDefault();
+            setActive((a) => (a <= 0 ? shown.length - 1 : a - 1));
+          } else if (e.key === "Enter" && active >= 0 && shown[active]) {
+            e.preventDefault();
+            pick(shown[active]);
+          } else if (e.key === "Escape" && shown.length) {
+            e.stopPropagation();
+            setResults([]);
+            setActive(-1);
+          }
+        }}
       />
+      {searching && state === "done" && shown.length === 0 && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {m.noResults}
+        </p>
+      )}
+      {searching && state === "failed" && (
+        <p role="alert" className="text-xs text-destructive">
+          {m.failed}
+        </p>
+      )}
       {shown.length > 0 && (
         <ul
           id={listId}
@@ -102,18 +159,20 @@ export function RecordPicker({
           role="listbox"
           aria-label={placeholder}
         >
-          {shown.map((o) => (
+          {shown.map((o, i) => (
             <li key={o.id} role="presentation">
               <button
+                id={`${listId}-${i}`}
                 type="button"
                 role="option"
-                aria-selected={false}
-                className="w-full px-3 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-                onClick={() => {
-                  onChange(o);
-                  setText("");
-                  setResults([]);
-                }}
+                tabIndex={-1}
+                aria-selected={i === active}
+                className={cn(
+                  "w-full px-3 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+                  i === active && "bg-accent",
+                )}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(o)}
               >
                 {o.label}
                 {o.detail && <span className="text-muted-foreground"> · {o.detail}</span>}
