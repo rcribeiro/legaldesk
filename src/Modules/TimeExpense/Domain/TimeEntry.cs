@@ -65,6 +65,21 @@ public sealed class TimeEntry : IVersioned
 
     public bool Billable { get; private set; }
 
+    /// <summary>
+    /// The e-billing codes, copied as text (ADR-0037 §4): the Code Set's key and the phase, task and activity codes, set when
+    /// the Matter's effective E-billing Profile is enabled and empty otherwise. A later change to the set never changes them.
+    /// </summary>
+    public string? EbillingCodeSet { get; private set; }
+
+    public string? EbillingPhase { get; private set; }
+
+    public string? EbillingTask { get; private set; }
+
+    public string? EbillingActivity { get; private set; }
+
+    /// <summary>The codes as one value, or null when the entry has none.</summary>
+    public EbillingCodes? Ebilling => EbillingCodeSet is null ? null : new(EbillingCodeSet, EbillingPhase, EbillingTask, EbillingActivity);
+
     public BillingStatus BillingStatus { get; private set; }
 
     /// <summary>Marked reviewed in the legacy billing review (<c>REVISAO_FATURAMENTO</c>): locked (LegalDesk 12 RN-157).</summary>
@@ -293,6 +308,10 @@ public sealed class TimeEntry : IVersioned
         NarrativeSearch = ListText.SearchKey(Narrative);
         Note = string.IsNullOrWhiteSpace(data.Note) ? null : data.Note.Trim();
         Billable = data.Billable;
+        EbillingCodeSet = data.Ebilling?.CodeSet;
+        EbillingPhase = data.Ebilling?.Phase;
+        EbillingTask = data.Ebilling?.Task;
+        EbillingActivity = data.Ebilling?.Activity;
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -300,11 +319,12 @@ public sealed class TimeEntry : IVersioned
 
 /// <summary>
 /// A Time Entry's fields as the User sends them; <see cref="Minutes"/> is already rounded (<see cref="TimeEntryRules"/>).
-/// <see cref="BilledAsProfessionalId"/> is null unless a permitted User changes who the time is billed as.
+/// <see cref="BilledAsProfessionalId"/> is null unless a permitted User changes who the time is billed as. <see cref="Ebilling"/>
+/// holds the validated codes, or null when the Matter is not e-billed (ADR-0037 §5).
 /// </summary>
 public sealed record TimeEntryData(
     Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable,
-    Guid? BilledAsProfessionalId = null);
+    Guid? BilledAsProfessionalId = null, EbillingCodes? Ebilling = null);
 
 /// <summary>Durations (ADR-0034, ADR-0044). The arithmetic itself is <see cref="Durations"/>, shared with other modules and the browser.</summary>
 public static class TimeEntryRules

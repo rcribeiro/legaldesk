@@ -42,6 +42,12 @@ public static class TimeExpenseModule
         services.AddScoped<WorkGroupService>();
         services.AddScoped<WorkGroupDirectory>();
         services.AddScoped<IWorkGroupDirectory>(sp => sp.GetRequiredService<WorkGroupDirectory>());
+        // E-billing codes (ADR-0037): Code Sets here, the Profiles in Billing (registered later, replacing the fallback).
+        services.AddMemoryCache();
+        services.AddScoped<EbillingCodeSetService>();
+        services.AddScoped<EbillingCodeCheck>();
+        services.AddScoped<IEbillingCodeSets, EbillingCodeSetDirectory>();
+        services.TryAddScoped<LegalDesk.Modules.Billing.Contracts.IEbillingProfiles, NoEbillingProfiles>();
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
@@ -80,6 +86,7 @@ public static class TimeExpenseModule
         CutoffExceptionEndpoints.Map(endpoints);
         TimeApprovalEndpoints.Map(endpoints);
         WorkGroupEndpoints.Map(endpoints);
+        EbillingEndpoints.Map(endpoints);
         return endpoints;
     }
 }

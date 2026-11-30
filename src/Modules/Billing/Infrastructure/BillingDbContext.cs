@@ -20,9 +20,22 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<BillingCounter> Counters => Set<BillingCounter>();
     public DbSet<BillingIssue> Issues => Set<BillingIssue>();
     public DbSet<CoverageCheckRequest> CoverageCheckRequests => Set<CoverageCheckRequest>();
+    public DbSet<EbillingProfile> EbillingProfiles => Set<EbillingProfile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // A Client's E-billing Profile (ADR-0037 §2). client_id references Legal's client and code_set_id Time & Expense's
+        // ebilling_code_set: cross-module foreign keys written as SQL in the migration (ADR-0031).
+        var ebilling = modelBuilder.Entity<EbillingProfile>();
+        ebilling.ToTable(this.PortableTable("ebilling_profile"), t => t.HasAllowedValues<LedesFormat>(this, "ledes_format"));
+        ebilling.HasKey(p => p.ClientId);
+        ebilling.Property(p => p.ClientId).ValueGeneratedNever();
+        ebilling.HasIndex(p => p.CodeSetId);
+        ebilling.Property(p => p.Format).HasPortableName(this, "ledes_format").HasConversion<string>().HasMaxLength(20);
+        ebilling.Property(p => p.CreatedBy).HasMaxLength(200);
+        ebilling.Property(p => p.UpdatedBy).HasMaxLength(200);
+        ebilling.Property(p => p.Version).IsConcurrencyToken();
+
         var feeType = modelBuilder.Entity<FeeType>();
         feeType.ToTable(this.PortableTable("fee_type"), t => t.HasAllowedValues<BillingMethod>(this, "method"));
         feeType.Property(t => t.Id).ValueGeneratedNever();

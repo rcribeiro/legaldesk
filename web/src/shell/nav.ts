@@ -126,6 +126,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "billing-arrangements.fee-types",
       },
       {
+        to: "/ebilling/code-sets",
+        label: "ebillingCodeSets",
+        icon: "qr_code_2",
+        tour: "nav-ebilling-code-sets",
+        permission: "ebilling.manage",
+      },
+      {
         to: "/data-issues",
         label: "dataIssues",
         icon: "report",

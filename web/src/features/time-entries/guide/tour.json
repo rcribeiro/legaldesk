@@ -55,6 +55,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='time-entry-ebilling']",
+          "title": {
+            "pt-BR": "Códigos de e-billing",
+            "en": "E-billing codes",
+            "es": "Códigos LEDES"
+          },
+          "body": {
+            "pt-BR": "Em casos de clientes com e-billing, escolha a fase, a tarefa e a atividade. Escolher a tarefa preenche a fase.",
+            "en": "On matters of e-billing clients, choose the phase, task and activity. Choosing the task fills in its phase.",
+            "es": "En asuntos de clientes con facturación electrónica LEDES, elige la fase, la tarea y la actividad. Elegir la tarea completa su fase."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='matter-picker']",
           "title": {
             "pt-BR": "Encontrar o caso",

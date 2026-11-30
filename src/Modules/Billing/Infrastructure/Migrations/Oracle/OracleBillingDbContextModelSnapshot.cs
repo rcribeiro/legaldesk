@@ -405,6 +405,74 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("BILLING_COVERAGE_CHECK_REQUEST", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.EbillingProfile", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<Guid?>("CodeSetId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CODE_SET_ID");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ENABLED");
+
+                    b.Property<string>("Format")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("LEDES_FORMAT");
+
+                    b.Property<bool>("RequiresActivity")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("REQUIRES_ACTIVITY");
+
+                    b.Property<bool>("RequiresExpense")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("REQUIRES_EXPENSE");
+
+                    b.Property<bool>("RequiresTask")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("REQUIRES_TASK");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("ClientId")
+                        .HasName("PK_EBILLING_PROFILE");
+
+                    b.HasIndex("CodeSetId")
+                        .HasDatabaseName("IX_EBILLING_PROFILE_CODE_SET_ID");
+
+                    b.ToTable("EBILLING_PROFILE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EBILLING_PROFILE_LEDES_FORMAT", "LEDES_FORMAT IN ('Ledes1998B', 'Ledes1998BIV2', 'Ledes1998BIV5', 'LedesXml20', 'LedesXml21', 'LedesXml22')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.FeeType", b =>
                 {
                     b.Property<Guid>("Id")

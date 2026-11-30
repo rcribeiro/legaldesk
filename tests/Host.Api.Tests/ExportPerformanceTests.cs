@@ -61,6 +61,14 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
         Assert.True(all.Elapsed < tenth.Elapsed * 12, $"{Rows} rows took {all.Elapsed}; a tenth took {tenth.Elapsed}: not linear");
         Assert.True(all.PeakBytes < 64L * 1024 * 1024, $"Held up to {all.PeakBytes / 1024 / 1024} MB while exporting");
         Assert.DoesNotContain(commands, c => c.Contains(" OFFSET ", StringComparison.OrdinalIgnoreCase));
+
+        // E-billing codes (docs/specs/ebilling.md, Volumes and performance): a Tenant-wide filter by task code, with no date range,
+        // scans time_entry (no index on the codes, on purpose) and must stay within 5 s per million entries.
+        var filter = System.Diagnostics.Stopwatch.StartNew();
+        var coded = await admin.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("/api/time-entries?f=ebillingTask:eq:L110", ct);
+        filter.Stop();
+        Assert.Equal((Rows + 2) / 3, (int)coded!["total"]!);
+        Assert.InRange(filter.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(5 * Math.Max(1, Rows / 1_000_000.0)));
     }
 
     private static async Task<(int Rows, TimeSpan Elapsed, long PeakBytes)> ExportAsync(
@@ -123,8 +131,10 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
             var batch = Math.Min(10_000, Rows - done);
             for (var i = 0; i < batch; i++, done++)
             {
+                // A third of the entries carry e-billing codes (ADR-0037 §4), for the code filter's budget below.
                 db.TimeEntries.Add(TimeEntry.Create(new TimeEntryData(professional, matter, type, first.AddDays(done / 8), 30 + done % 7 * 10,
-                    $"Atividade sintética número {done:D7}: análise de documentos e preparação de minuta para o caso de teste", null, done % 5 != 0), "perf", now));
+                    $"Atividade sintética número {done:D7}: análise de documentos e preparação de minuta para o caso de teste", null, done % 5 != 0,
+                    Ebilling: done % 3 == 0 ? new EbillingCodes("UTBMS-LIT-1997", "L100", "L110", "A102") : null), "perf", now));
             }
 
             await db.SaveChangesAsync(ct);

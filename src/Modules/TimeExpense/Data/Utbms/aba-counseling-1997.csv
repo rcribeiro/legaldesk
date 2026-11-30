@@ -1,0 +1,5 @@
+type,code,name,phase
+Task,C100,"Fact Gathering",
+Task,C200,"Researching Law",
+Task,C300,"Analysis and Advice",
+Task,C400,"Third Party Communication",

@@ -25,7 +25,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 internal sealed partial class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
     IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, IWorkGroupDirectory workGroups, WorkGroupDirectory directory,
-    Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger, ITenantScopeFactory scopes, ITenantContext tenant)
+    Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger, ITenantScopeFactory scopes, ITenantContext tenant, EbillingCodeCheck ebillingCheck)
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
     private readonly List<CutoffPass> _passes = [];
@@ -102,6 +102,11 @@ internal sealed partial class TimeEntryService(
         .Reference("professionalId", e => e.ProfessionalId)
         .Reference("matterId", e => e.MatterId)
         .Number("openIssues", e => e.OpenDataIssues)
+        // E-billing codes (ADR-0037 §4): filters only; no index, the list is always narrowed first (docs/specs/ebilling.md, Volumes).
+        .Code("ebillingCodeSet", e => e.EbillingCodeSet, sortable: false)
+        .Code("ebillingPhase", e => e.EbillingPhase, sortable: false)
+        .Code("ebillingTask", e => e.EbillingTask, sortable: false)
+        .Code("ebillingActivity", e => e.EbillingActivity, sortable: false)
         .Instant("createdAt", e => e.CreatedAt)
         .ThenBy(e => e.Id)
         .SortByDefault("-workedOn,-createdAt");
@@ -141,7 +146,9 @@ internal sealed partial class TimeEntryService(
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
             ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed),
             ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
-            ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt)]);
+            ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt),
+            ("ebilling_code_set", r => r.Ebilling?.CodeSet), ("ebilling_phase", r => r.Ebilling?.Phase), ("ebilling_task", r => r.Ebilling?.Task),
+            ("ebilling_activity", r => r.Ebilling?.Activity)]);
     }
 
     /// <summary>
@@ -359,7 +366,12 @@ internal sealed partial class TimeEntryService(
         ((input.BilledAsProfessionalId is { } asked && asked != entry.BilledAsProfessionalId) || (input.Billable is { } billable && billable != entry.Billable))
         && input.ProfessionalId == entry.ProfessionalId && input.MatterId == entry.MatterId && input.ActivityTypeId == entry.ActivityTypeId
         && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.Minutes
-        && Same(input.Narrative, entry.Narrative) && Same(input.Note, entry.Note);
+        && Same(input.Narrative, entry.Narrative) && Same(input.Note, entry.Note) && SameCodes(input.Ebilling, entry);
+
+    /// <summary>The codes sent are the stored ones (not sent counts as unchanged).</summary>
+    private static bool SameCodes(EbillingInput? sent, TimeEntry entry) =>
+        sent is null || (Same(sent.Phase?.ToUpperInvariant(), entry.EbillingPhase) && Same(sent.Task?.ToUpperInvariant(), entry.EbillingTask)
+            && Same(sent.Activity?.ToUpperInvariant(), entry.EbillingActivity));
 
     private static bool Same(string? sent, string? stored) =>
         string.Equals(string.IsNullOrWhiteSpace(sent) ? null : sent.Trim(), stored, StringComparison.Ordinal);
@@ -522,7 +534,7 @@ internal sealed partial class TimeEntryService(
         }
 
         return await CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn ?? clock.Today,
-            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null), actor, billableCopied: true, ct);
+            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct);
     }
 
     private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(
@@ -703,9 +715,13 @@ internal sealed partial class TimeEntryService(
         var ownTime = professional is not null && await OwnProfessionalIdAsync(actor, ct) == professional.Id;
         var billable = Billable(input, existing, actor, billableCopied, ownTime, problems);
 
+        // E-billing codes against the Matter's effective Profile (ADR-0037 §5); not sent on an edit keeps the stored ones.
+        var ebilling = matter is null ? null
+            : await ebillingCheck.CheckAsync(matter.Id, input.Ebilling ?? (existing is null ? null : EbillingInput.Of(existing.Ebilling)), problems, ct);
+
         return problems.Count > 0
             ? (null, problems)
-            : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, billable, billedAs), problems);
+            : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, billable, billedAs, ebilling), problems);
     }
 
     /// <summary>
@@ -993,7 +1009,7 @@ internal sealed partial class TimeEntryService(
                     m?.Closed ?? false, m?.ClosedOn, m?.TimeEntriesBlocked ?? false, m?.Code ?? ""),
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
                 e.WorkedOn, e.Minutes, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
-                e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e));
+                e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e), Ebilling: e.Ebilling);
         }).ToList();
     }
 }
@@ -1013,7 +1029,7 @@ internal static class TimeEntryQueries
 /// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry (it resubmits it).</remarks>
 public sealed record TimeEntryInput(
     Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
-    Guid? BilledAsProfessionalId = null, string? Response = null);
+    Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null);
 
 public sealed record TimeEntryQuery(
     Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize, bool? Team = null);
@@ -1030,7 +1046,7 @@ public sealed record ActivityTypeRef(Guid Id, string Name);
 public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
     int Minutes, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
-    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null);
+    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null, EbillingCodes? Ebilling = null);
 
 public sealed record RejectionReasonRef(Guid Id, string Name);
 

@@ -1,0 +1,12 @@
+type,code,name,phase
+Activity,A101,"Plan and prepare for",
+Activity,A102,"Research",
+Activity,A103,"Draft/revise",
+Activity,A104,"Review/analyze",
+Activity,A105,"Communicate (in firm)",
+Activity,A106,"Communicate (with client)",
+Activity,A107,"Communicate (other outside counsel)",
+Activity,A108,"Communicate (other external)",
+Activity,A109,"Appear for/attend",
+Activity,A110,"Manage data/files",
+Activity,A111,"Other",

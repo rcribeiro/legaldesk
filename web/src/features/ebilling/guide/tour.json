@@ -1,0 +1,78 @@
+{
+  "feature": "ebilling",
+  "pages": ["/ebilling/code-sets"],
+  "tours": [
+    {
+      "id": "code-sets",
+      "routes": ["/ebilling/code-sets"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-ebilling-code-sets']",
+          "title": {
+            "pt-BR": "Códigos de e-billing",
+            "en": "E-billing codes",
+            "es": "Códigos LEDES"
+          },
+          "body": {
+            "pt-BR": "Os códigos LEDES que os clientes com e-billing exigem nos lançamentos de horas.",
+            "en": "The LEDES codes e-billing clients require on time entries.",
+            "es": "Los códigos LEDES que exigen los clientes con facturación electrónica LEDES en los registros de horas."
+          }
+        },
+        {
+          "target": "[data-tour='official-sets']",
+          "title": {
+            "pt-BR": "Conjuntos oficiais",
+            "en": "Official sets",
+            "es": "Conjuntos oficiales"
+          },
+          "body": {
+            "pt-BR": "Ative os códigos UTBMS publicados: o conjunto é copiado para o escritório com a origem e o aviso de direitos.",
+            "en": "Activate the published UTBMS codes: the set is copied into your firm with its source and copyright notice.",
+            "es": "Activa los códigos UTBMS publicados: el conjunto se copia a tu estudio con su origen y aviso de derechos."
+          }
+        },
+        {
+          "target": "[data-tour='new-code-set']",
+          "title": {
+            "pt-BR": "Conjunto próprio",
+            "en": "Your own set",
+            "es": "Conjunto propio"
+          },
+          "body": {
+            "pt-BR": "Crie um conjunto para os códigos que um cliente definiu.",
+            "en": "Create a set for codes a client defined.",
+            "es": "Crea un conjunto para los códigos que definió un cliente."
+          }
+        },
+        {
+          "target": "[data-tour='code-sets-list']",
+          "title": {
+            "pt-BR": "Conjuntos do escritório",
+            "en": "Your firm's sets",
+            "es": "Conjuntos del estudio"
+          },
+          "body": {
+            "pt-BR": "Veja os códigos de um conjunto, adicione ou desative códigos. Nada é excluído: os lançamentos guardam o texto dos códigos.",
+            "en": "View a set's codes, add or deactivate codes. Nothing is deleted: entries keep the codes' text.",
+            "es": "Mira los códigos de un conjunto, agrega o desactiva códigos. Nada se elimina: los registros guardan el texto de los códigos."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='increment-advice']",
+          "title": {
+            "pt-BR": "Unidade de 6 minutos",
+            "en": "6-minute increment",
+            "es": "Unidad de 6 minutos"
+          },
+          "body": {
+            "pt-BR": "Com unidade de tempo de 6 minutos, as horas do arquivo LEDES fecham com o valor da fatura.",
+            "en": "With a 6-minute billing increment, the LEDES file's hours match the invoice amounts.",
+            "es": "Con una unidad de tiempo de 6 minutos, las horas del archivo LEDES coinciden con el monto de la factura."
+          }
+        }
+      ]
+    }
+  ]
+}

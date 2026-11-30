@@ -25,6 +25,7 @@ export const PAGES = {
   "/billing-arrangements/new": "features/billing-arrangements/arrangement-editor",
   "/billing-arrangements/fee-types": "features/billing-arrangements/fee-types-page",
   "/billing-arrangements/:id": "features/billing-arrangements/arrangement-editor",
+  "/ebilling/code-sets": "features/ebilling/code-sets-page",
   "/data-issues": "features/data-issues/data-issues-page",
   "/persons/merge": "features/person-merge/person-merge-page",
   "/migration-report": "features/migration-report/migration-report-page",

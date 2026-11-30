@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
     <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
+    <ProjectReference Include="../Billing.Contracts/Billing.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Calendar.Contracts/Calendar.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Dashboard.Contracts/Dashboard.Contracts.csproj" />
@@ -18,5 +19,9 @@
     <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Exports.Contracts/Exports.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Notifications.Contracts/Notifications.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The official UTBMS Code Sets (ADR-0037 §1), dated files that are never edited once released. -->
+    <EmbeddedResource Include="Data/Utbms/*" LogicalName="Utbms.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

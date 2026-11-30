@@ -35,6 +35,24 @@ internal static class TimeEntryEndpoints
                 await GraceWindow.DaysAsync(settings, ct)));
         });
 
+        // What the entry form needs for a Matter's e-billing codes (ADR-0037; docs/specs/ebilling.md): any User reads it.
+        entries.MapGet("/ebilling-context", async (Guid matterId, LegalDesk.Modules.Billing.Contracts.IEbillingProfiles profiles, EbillingCodeSetService sets,
+            HttpContext http, CancellationToken ct) =>
+        {
+            // Like recording time: only a User who may record (their own or others') reads it.
+            var actor = await ActorOfAsync(http);
+            if (!actor.Can(Permissions.TimeEntriesRecord) && !actor.Can(Permissions.TimeEntriesRecordForOthers))
+            {
+                return Results.Json(new { message = "Your profile doesn't allow recording time." }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var profile = await profiles.EffectiveForMatterAsync(matterId, ct);
+            var codes = profile.Enabled && profile.CodeSetId is { } setId ? await sets.ActiveCodesAsync(setId, ct) : null;
+            return Results.Ok(codes is null
+                ? new EbillingContext(false, null, false, false, [], [], [])
+                : new EbillingContext(true, new CodeSetKeyRef(codes.Id, codes.Key), profile.RequiresTask, profile.RequiresActivity, codes.Phases, codes.Tasks, codes.Activities));
+        });
+
         // The Cut-off for the Timesheet's banner and date checks (ADR-0042): any User reads it.
         entries.MapGet("/cutoff/status", async (TimeEntryService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), ct)));
@@ -128,12 +146,20 @@ internal static class TimeEntryEndpoints
 /// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry, which resubmits it (ADR-0042 §5).</remarks>
 internal sealed record TimeEntryRequest(
     int? Version, Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
-    Guid? BilledAsProfessionalId = null, string? Response = null)
+    Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null)
 {
-    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable, BilledAsProfessionalId, Response);
+    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable, BilledAsProfessionalId, Response, Ebilling);
 }
 
 internal sealed record DuplicateRequest(DateOnly? WorkedOn);
+
+/// <summary>
+/// A Matter's e-billing for the entry form: whether its effective Profile is on, the Code Set, which codes are required and the
+/// active codes for the pickers. The mapping's suggestion joins with the Mappings slice.
+/// </summary>
+internal sealed record EbillingContext(
+    bool Enabled, CodeSetKeyRef? CodeSet, bool RequiresTask, bool RequiresActivity,
+    IReadOnlyList<CodeOption> Phases, IReadOnlyList<CodeOption> Tasks, IReadOnlyList<CodeOption> Activities);
 
 /// <summary>
 /// Duration entry settings: the Billing Increment in minutes, the display format (HM), the daily maximum, and the Complementary

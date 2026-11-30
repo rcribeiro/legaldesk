@@ -24,6 +24,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
 import { dataIssueMessages } from "@/features/data-issues/messages";
+import { ebillingMessages } from "@/features/ebilling/messages";
 
 import {
   loadMatter,
@@ -89,6 +90,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const recordsForSomeone = recordsForOthers || recordsForTeam;
   const seesOthers = seesAll || hasTeam;
   const { m, date: dateOf } = useI18n(timeEntryMessages);
+  const { m: em } = useI18n(ebillingMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
@@ -200,6 +202,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     },
     { key: "reviewed", label: m.reviewed, type: "boolean" },
     { key: "onPreBill", label: m.onPreBill, type: "boolean" },
+    // E-billing codes copied onto the entry (ADR-0037 §4).
+    { key: "ebillingCodeSet", label: em.codeSet, type: "text" },
+    { key: "ebillingPhase", label: em.entryPhase, type: "text" },
+    { key: "ebillingTask", label: em.entryTask, type: "text" },
+    { key: "ebillingActivity", label: em.entryActivity, type: "text" },
   ];
 
   const query = (range: { from: string; to: string }, size: number, at: number) =>

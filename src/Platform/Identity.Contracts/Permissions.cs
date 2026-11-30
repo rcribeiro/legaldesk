@@ -37,6 +37,9 @@ public static class Permissions
     public const string BillingArrangementsEdit = "billing-arrangements.edit";
     public const string BillingArrangementsFeeTypes = "billing-arrangements.fee-types";
 
+    /// <summary>Code Sets and E-billing Profiles (ADR-0037; the ebilling.* family goes to the Administrador de faturamento, ADR-0036 §10).</summary>
+    public const string EbillingManage = "ebilling.manage";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
@@ -81,6 +84,7 @@ public static class Permissions
         new(WorkGroupsManage, PermissionArea.Registers),
         new(BillingArrangementsEdit, PermissionArea.Billing),
         new(BillingArrangementsFeeTypes, PermissionArea.Billing),
+        new(EbillingManage, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),

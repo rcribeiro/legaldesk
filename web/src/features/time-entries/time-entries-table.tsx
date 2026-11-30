@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { ebillingMessages } from "@/features/ebilling/messages";
 import { useCurrentUser } from "@/auth/current-user";
 import { useI18n } from "@/i18n/i18n";
 
@@ -86,7 +87,10 @@ export function TimeEntriesTable({
   const { m: lm } = useI18n(listMessages);
   const { m: am } = useI18n(accessMessages);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const columns = showProfessional ? 10 : 9;
+  const { m: em } = useI18n(ebillingMessages);
+  // The e-billing codes column shows only when some listed entry has codes (ADR-0037), so firms without e-billing never see it.
+  const showCodes = !!entries?.some((x) => x.ebilling);
+  const columns = (showProfessional ? 10 : 9) + (showCodes ? 1 : 0);
 
   return (
     <div data-tour="time-entries-list">
@@ -97,6 +101,7 @@ export function TimeEntriesTable({
             {showProfessional && <Th>{m.professional}</Th>}
             <Th>{m.matter}</Th>
             <Th>{m.activityType}</Th>
+            {showCodes && <Th>{em.codesColumn}</Th>}
             <SortableTh
               field="minutes"
               label={m.time}
@@ -171,6 +176,11 @@ export function TimeEntriesTable({
                       </span>
                     </Td>
                     <Td>{x.activityType.name}</Td>
+                    {showCodes && (
+                      <Td className="font-mono text-xs whitespace-nowrap" title={x.ebilling?.codeSet ?? ""}>
+                        {x.ebilling ? [x.ebilling.task, x.ebilling.activity].filter(Boolean).join(" · ") : ""}
+                      </Td>
+                    )}
                     <Td className="text-right font-semibold tabular-nums">{formatDuration(x.minutes)}</Td>
                     <Td className="max-w-xs">
                       <span className="block truncate" title={x.narrative ?? ""}>

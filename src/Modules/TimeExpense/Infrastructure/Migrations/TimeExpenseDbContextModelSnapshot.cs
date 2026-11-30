@@ -241,6 +241,140 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.ToTable("cutoff_unlock", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.EbillingCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("code_text");
+
+                    b.Property<Guid>("CodeSetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("code_set_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("PhaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("phase_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("code_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ebilling_code");
+
+                    b.HasIndex("PhaseId")
+                        .HasDatabaseName("ix_ebilling_code_phase_id");
+
+                    b.HasIndex("CodeSetId", "Type", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ebilling_code_code_set_id_code_type_code_text");
+
+                    b.ToTable("ebilling_code", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EBILLING_CODE_CODE_TYPE", "code_type IN ('Phase', 'Task', 'Activity', 'Expense')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.EbillingCodeSet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("set_key");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notice")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notice");
+
+                    b.Property<string>("SeedKey")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("seed_key");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("SourceVersion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("source_version");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ebilling_code_set");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ebilling_code_set_set_key");
+
+                    b.ToTable("ebilling_code_set", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.FavoriteMatter", b =>
                 {
                     b.Property<Guid>("ProfessionalId")
@@ -649,6 +783,26 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("created_by");
+
+                    b.Property<string>("EbillingActivity")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("ebilling_activity");
+
+                    b.Property<string>("EbillingCodeSet")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("ebilling_code_set");
+
+                    b.Property<string>("EbillingPhase")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("ebilling_phase");
+
+                    b.Property<string>("EbillingTask")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("ebilling_task");
 
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
@@ -1072,6 +1226,22 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasConstraintName("fk_cutoff_unlock_professional_professional_id");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.EbillingCode", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.EbillingCodeSet", null)
+                        .WithMany("Codes")
+                        .HasForeignKey("CodeSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ebilling_code_ebilling_code_set_code_set_id");
+
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.EbillingCode", null)
+                        .WithMany()
+                        .HasForeignKey("PhaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ebilling_code_ebilling_code_phase_id");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.FavoriteMatter", b =>
                 {
                     b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
@@ -1305,6 +1475,11 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_work_group_history_work_group_work_group_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.EbillingCodeSet", b =>
+                {
+                    b.Navigation("Codes");
                 });
 #pragma warning restore 612, 618
         }

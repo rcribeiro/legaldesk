@@ -1,0 +1,35 @@
+type,code,name,phase
+Phase,L100,"Case Assessment, Development and Administration",
+Task,L110,"Fact Investigation/Development",L100
+Task,L120,"Analysis/Strategy",L100
+Task,L130,"Experts/Consultants",L100
+Task,L140,"Document/File Management",L100
+Task,L150,"Budgeting",L100
+Task,L160,"Settlement/Non-Binding ADR",L100
+Task,L190,"Other Case Assessment, Development and Administration",L100
+Phase,L200,"Pre-Trial Pleadings and Motions",
+Task,L210,"Pleadings",L200
+Task,L220,"Preliminary Injunctions/Provisional Remedies",L200
+Task,L230,"Court Mandated Conferences",L200
+Task,L240,"Dispositive Motions",L200
+Task,L250,"Other Written Motions and Submissions",L200
+Task,L260,"Class Action Certification and Notice",L200
+Phase,L300,"Discovery",
+Task,L310,"Written Discovery",L300
+Task,L320,"Document Production",L300
+Task,L330,"Depositions",L300
+Task,L340,"Expert Discovery",L300
+Task,L350,"Discovery Motions",L300
+Task,L390,"Other Discovery",L300
+Phase,L400,"Trial Preparation and Trial",
+Task,L410,"Fact Witnesses",L400
+Task,L420,"Expert Witnesses",L400
+Task,L430,"Written Motions and Submissions",L400
+Task,L440,"Other Trial Preparation and Support",L400
+Task,L450,"Trial and Hearing Attendance",L400
+Task,L460,"Post-Trial Motions and Submissions",L400
+Task,L470,"Enforcement",L400
+Phase,L500,"Appeal",
+Task,L510,"Appellate Motions and Submissions",L500
+Task,L520,"Appellate Briefs",L500
+Task,L530,"Oral Argument",L500

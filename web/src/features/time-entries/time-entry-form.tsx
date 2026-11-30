@@ -25,6 +25,9 @@ import {
   type TimeEntrySettings,
 } from "./api";
 import { RejectionDetails } from "./approval-badge";
+import { EBILLING_FIELDS, NO_CODES, type EntryCodeValues } from "@/features/ebilling/api";
+
+import { EbillingFields } from "./ebilling-fields";
 import { decimalAsClock, formatDuration, MAX_MINUTES, minutesToSave, parseDuration } from "./duration";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
@@ -41,6 +44,7 @@ const FIELDS = [
   "note",
   "billable",
   "response",
+  ...EBILLING_FIELDS,
 ];
 
 /**
@@ -112,6 +116,12 @@ export function TimeEntryForm({
   const changesBilledAs = can("time-entries.change-billed-as") && !!professionalId && professionalId !== me?.id;
   const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
   const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
+  // E-billing codes (ADR-0037): shown and sent for the Matter's effective Profile; the server ignores them when it is off.
+  const [codes, setCodes] = useState<EntryCodeValues>(
+    entry?.ebilling
+      ? { phase: entry.ebilling.phase, task: entry.ebilling.task, activity: entry.ebilling.activity }
+      : NO_CODES,
+  );
   const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? today);
   const [timeText, setTimeText] = useState(entry ? formatDuration(entry.minutes) : "");
   const [timeTouched, setTimeTouched] = useState(false);
@@ -231,6 +241,7 @@ export function TimeEntryForm({
       narrative: narrative.trim(),
       note: note.trim() || null,
       ...(rejected ? { response: response.trim() || null } : {}),
+      ebilling: codes,
       ...(setsBillable ? { billable } : {}),
       // Sent only when this User may change it; otherwise the server keeps the default (the worker, or the current one).
       ...(changesBilledAs ? { billedAsProfessionalId: billedAs?.id ?? professionalId } : {}),
@@ -279,6 +290,7 @@ export function TimeEntryForm({
     setNote("");
     setShowNote(false);
     setBillable(DEFAULT_BILLABLE);
+    setCodes(NO_CODES);
     setTimeout(() => (initialMatterId ? activityRef.current : matterRef.current)?.focus(), 0);
   }
 
@@ -394,12 +406,23 @@ export function TimeEntryForm({
             inputRef={matterRef}
             forTime={{ professionalId: professionalId || undefined, workedOn: workedOn || undefined }}
             onChange={(picked) => {
+              // Another Matter may use another Code Set, or none: its codes are chosen again.
+              if (picked?.id !== matter?.id) setCodes(NO_CODES);
               setMatter(picked);
               clear("matterId");
               if (!picked) setTimeout(() => matterRef.current?.focus(), 0);
             }}
           />
         </Field>
+        <EbillingFields
+          matterId={matter?.id ?? null}
+          value={codes}
+          onChange={(next) => {
+            setCodes(next);
+            EBILLING_FIELDS.forEach(clear);
+          }}
+          errors={errors}
+        />
         {blocked && (
           <p role="alert" className="text-sm text-destructive sm:col-span-2 lg:col-span-6">
             <Icon name="block" className="mr-1 align-[-2px]" />

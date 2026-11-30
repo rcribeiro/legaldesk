@@ -160,6 +160,21 @@
           },
           "optional": true,
           "only": ["/clients/:id"]
+        },
+        {
+          "target": "[data-tour='client-ebilling']",
+          "title": {
+            "pt-BR": "E-billing",
+            "en": "E-billing",
+            "es": "Facturación electrónica LEDES"
+          },
+          "body": {
+            "pt-BR": "Ligue o e-billing do cliente: o conjunto de códigos, o formato LEDES e os códigos que ele exige nos lançamentos.",
+            "en": "Turn on the client's e-billing: the code set, the LEDES format and the codes it requires on time entries.",
+            "es": "Activa la facturación electrónica LEDES del cliente: el conjunto de códigos, el formato LEDES y los códigos que exige en los registros."
+          },
+          "optional": true,
+          "only": ["/clients/:id"]
         }
       ]
     }

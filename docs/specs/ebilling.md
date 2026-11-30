@@ -147,6 +147,48 @@ Locked entries can't be edited, as today.
 - Required fields carry the usual mark. The section's help explains what the Client's e-billing requires.
 - The Timesheet list shows the codes as a compact column, filterable by "missing e-billing codes" (entries on enabled Matters without the required codes, such as migrated ones).
 
+## Volumes and performance (Part A)
+
+**Expected volumes per Tenant** (assumptions, to be confirmed by each Pilot's Readiness Scan, which counts `CAD_EBILLING*` rows and Clients with `UTILIZA_EBILLING = 'S'`):
+
+| Table | Typical firm now | Largest firm now | Largest in 5 years |
+|---|---|---|---|
+| `ebilling_code_set` | 3 (official sets activated) | 50 (Client subsets) | 300 |
+| `ebilling_code` | 150 (Litigation 34 + Counseling 4 + Activity 11, a few times) | 5,000 | 30,000 |
+| `ebilling_profile` (Billing, one per Client that has one) | 20 | 2,000 | 5,000 |
+| `time_entry` (four new nullable columns) | 350,000 a year | 1.8 million a year | 9 million (20 million kept) |
+
+A Code Set holds at most **2,000 codes** (`code-set-full`): the official UTBMS sets have under 100, and the largest Client sets seen in vendor guides a few hundred. The cap keeps the pickers' payload bounded.
+
+**Queries and indexes:**
+- Save of a Time Entry (create, edit, duplicate): one read of the Matter's effective Profile (the Matter's Client through `IMatterDirectory`, then `ebilling_profile` by its primary key `client_id`) through `IEbillingProfiles.EffectiveForMatterAsync`, and, when it is enabled, one read of at most three codes by `(code_set_id, code_type, code_text)` (unique index `ix_ebilling_code_code_set_id_code_type_code_text`). The Profile is read by Billing's own context, outside the save's transaction (a Profile changed at the same instant applies from the next save); the code read runs inside it. No lock is added. Nothing else is read when the Profile is disabled.
+- `GET /api/time-entries/ebilling-context`: the effective Profile, then the active codes of one Code Set (`ebilling_code` by `code_set_id`, same index; at most 2,000 rows, about 120 KB of JSON), **cached per Tenant and Code Set for 60 s** in memory and cleared when the set or one of its codes changes on this node (another node sees a change within 60 s, which only delays a picker: the save always validates against the database).
+- Code Sets list: all sets of the Tenant (≤ 300), ordered by key; a set's codes: one set's codes (≤ 2,000), ordered by type and code. No paging needed at these sizes; both return only the columns shown.
+- Activating an official set inserts its codes (≤ 100) in one transaction, under 100 ms.
+- Time Entries list: the new filters (`ebillingTask`, `ebillingActivity`, `ebillingPhase`, text equal/contains/empty) are applied **after** the existing ones; the screens always narrow by Professional or date range, which the existing `(professional_id, worked_on)` and `(worked_on, created_at)` indexes serve. **No index is added on the code columns**: a Tenant-wide filter by code alone scans `time_entry` (about 2 s per million rows on PostgreSQL), acceptable for an occasional billing check and noted for the performance suite; an index would cost every save of 20 million rows for a rare query. The sort keys are not new (codes are not sortable keys, see below).
+- The CSV export adds four columns to the existing Time Entries export (ADR-0048), read from the same rows: no extra query.
+
+**Pagination:** unchanged for Time Entries (pages of 50, at most 200; the export reads forward-only, ADR-0048). Code Sets and codes are bounded lists (above) returned whole.
+
+**Memory per request:** server: one Code Set's codes at most (≤ 2,000 rows, under 1 MB) for the context and the cache entry (≤ 300 sets × 1 MB worst case per Tenant, typically under 50 KB); a save holds three codes. Browser: one Code Set's active codes for the pickers (≤ 2,000 options, filtered in memory as the User types, rendering at most 50 at a time).
+
+**Time and timeouts:** every request here runs in the request, under 50 ms at the largest volumes except the Tenant-wide code filter above (≤ 40 s on 20 million rows, under the 60 s proxy idle timeout; the screen always sends a date range). No background job.
+
+**Load on others:** no new locks. The save's Professional row lock (time-entries spec, 24-hour rule) already serialises one Professional's saves; the code read adds under 1 ms to it. The screens' p95 < 300 ms is unaffected.
+
+**How it is tested:** `tests/Host.Api.Tests/EbillingApiTests.cs` runs Acceptance Examples 1–4, 7, 8 and 9 (permissions) on PostgreSQL and, in CI, Oracle (`make test-oracle`); seed-set files are parsed by a unit test (counts per type, every task's phase exists, codes ≤ 10 characters, notices present); the performance suite (`ExportPerformanceTests`, exports spec §3) seeds a third of its 1 million entries with codes and asserts that a Tenant-wide filter by task code, without a date range, answers within 5 s.
+
+## What the first implementation slice delivers
+
+Delivery plan rows 2, 3 and 5, cut to what recording codes needs (PR `time/ebilling-codes`):
+- **Code Sets** in Time & Expense with the official sets shipped as dated files (`src/Modules/TimeExpense/Data/Utbms/`): ABA UTBMS Litigation Codes 1997 and ABA UTBMS Counseling Codes 1997, each with the ABA UTBMS Activity Codes 1997, with their source, version and the ABA notice verbatim. Activate, rename, deactivate a set or a code, add a code. The Counseling set has phase codes only, written to LEDES `LINE_ITEM_TASK_CODE`, so its C100–C400 are stored as **tasks without a phase** (§E-billing Code: "a Task of a set without phases has none").
+- **Client E-billing Profile** in Billing: enabled, Code Set, required codes, LEDES Format. The other fields (vendor, IDs, tax IDs, account type, vendor settings, discount shape), the Matter's client matter ID and the Matters chip filter come with the rest of row 3; the arrangement override with row 3b.
+- **Codes on Time Entries**: columns, the rules above except step 1 (mappings are row 4, so nothing is filled from an Activity Type yet), the context endpoint, the pickers, the list column, filters and export columns. The "missing e-billing codes" filter needs the Profiles of every Matter in the list and comes with row 4.
+- Permission **`ebilling.manage`** (ADR-0036 §10, family `ebilling.*`) changes Code Sets and Profiles; the built-in Administrador de faturamento gets it, and the Administrator has it as always.
+- A phase and its tasks stay consistent: a phase with active tasks can't be deactivated (`phase-has-active-tasks`), a task of an inactive phase can't be reactivated (`phase-inactive`) or added, and a phase sent without a task is refused (`ebilling-phase-without-task`).
+- **Licence of the shipped code lists:** the ABA UTBMS code sets carry the ABA's notice ("This is the intellectual property of the American Bar Association. Reproduced by … with the permission of the ABA."), listed in `THIRD-PARTY-NOTICES.md`. The product owner approved shipping them (2026-11-29); the redistribution terms were **confirmed by the owner 2026-11-30**.
+- Not in this slice: CSV import and export of codes, copying a set, the LOC 2013 revised Activity and Expense codes (published only as PDF; added as their own dated files with the next row), the Pre-load (row 6).
+
 ## Acceptance Examples (Part A)
 
 Synthetic Tenant, extending the time-entries examples:
