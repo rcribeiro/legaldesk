@@ -31,7 +31,7 @@ const admin = defineMessages({
     migrationDescription:
       "A última varredura de prontidão e a última pré-carga: quando rodaram, quantos registros foram migrados, quantos ficaram para trás e se o relatório foi aceito.",
     migrationNone: "Nenhuma varredura ou pré-carga foi executada ainda. A equipe de migração as executa.",
-    migrationOpen: "Abrir o relatório de migração",
+    migrationOpen: "Abrir o relatório",
     "kind:readiness-scan": "Varredura de prontidão",
     "kind:pre-load": "Pré-carga",
     "kind:delta": "Delta",
@@ -62,7 +62,7 @@ const admin = defineMessages({
     migrationDescription:
       "The latest readiness scan and the latest pre-load: when they ran, how many records were migrated, how many were left behind, and whether the report was accepted.",
     migrationNone: "No readiness scan or pre-load has run yet. The migration team runs them.",
-    migrationOpen: "Open the migration report",
+    migrationOpen: "Open the report",
     "kind:readiness-scan": "Readiness scan",
     "kind:pre-load": "Pre-load",
     "kind:delta": "Delta",
@@ -93,7 +93,7 @@ const admin = defineMessages({
     migrationDescription:
       "El último análisis de preparación y la última precarga: cuándo se ejecutaron, cuántos registros se migraron, cuántos quedaron pendientes y si se aceptó el informe.",
     migrationNone: "Aún no se ejecutó ningún análisis de preparación ni precarga. Los ejecuta el equipo de migración.",
-    migrationOpen: "Abrir el informe de migración",
+    migrationOpen: "Abrir el informe",
     "kind:readiness-scan": "Análisis de preparación",
     "kind:pre-load": "Precarga",
     "kind:delta": "Delta",
