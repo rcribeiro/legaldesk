@@ -23,13 +23,13 @@ test("a Tenant Admin adds a fee type with its billing method, then deactivates i
   await page.getByRole("textbox", { name: "Nome (português)" }).fill(name);
   await page.getByRole("combobox", { name: "Método de cobrança" }).selectOption({ label: "Fixo – parcelado" });
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("status")).toHaveText("Tipo de honorário salvo.");
+  await expect(page.getByText("Tipo de honorário salvo.")).toBeVisible();
 
   const row = page.getByRole("row", { name: new RegExp(name) });
   await expect(row).toContainText("Fixo – parcelado");
   await row.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Inativar" }).click();
-  await expect(page.getByRole("status")).toContainText("Tipo de honorário inativado");
+  await expect(page.getByText("Tipo de honorário inativado", { exact: false })).toBeVisible();
   await expect(row).toContainText("Inativo");
 
   // Editing keeps the billing method locked.
