@@ -7,78 +7,129 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>
+/// The days one Leader may act for one Professional through one group, with what they may do: the overlap of the Leader's
+/// and the other's memberships (ADR-0043 amendment). <see cref="To"/> is the first day no longer covered; null while open.
+/// </summary>
+internal sealed record TeamPeriod(DateOnly From, DateOnly? To, IReadOnlySet<WorkGroupRight> Rights, bool LeadsAsMember)
+{
+    public bool Covers(DateOnly day) => From <= day && (To is null || day < To);
+
+    /// <summary>Whether the period covers every day from <paramref name="first"/> to <paramref name="last"/>.</summary>
+    public bool CoversAll(DateOnly first, DateOnly last) => From <= first && (To is null || last < To);
+}
+
+/// <summary>A User's Work Group authority for one purpose: their Professional, and the periods per Professional they lead.</summary>
+internal sealed record TeamAuthority(Guid? Own, IReadOnlyDictionary<Guid, IReadOnlyList<TeamPeriod>> Periods)
+{
+    public static readonly TeamAuthority None = new(null, new Dictionary<Guid, IReadOnlyList<TeamPeriod>>());
+
+    /// <summary>The rights over <paramref name="professionalId"/> on <paramref name="day"/> (none when no period covers it).</summary>
+    public WorkGroupAuthority? On(Guid professionalId, DateOnly day)
+    {
+        var covering = Periods.GetValueOrDefault(professionalId)?.Where(p => p.Covers(day)).ToList();
+        return covering is { Count: > 0 }
+            ? new WorkGroupAuthority(covering.SelectMany(p => p.Rights).ToHashSet(), covering.Any(p => p.LeadsAsMember))
+            : null;
+    }
+
+    /// <summary>
+    /// True when, on every day from <paramref name="first"/> to <paramref name="last"/>, the User leads
+    /// <paramref name="professionalId"/> as a Member with <paramref name="right"/> (one period must cover the whole range).
+    /// </summary>
+    public bool LeadsMemberThroughout(Guid professionalId, DateOnly first, DateOnly last, WorkGroupRight right) =>
+        Periods.GetValueOrDefault(professionalId)?.Any(p => p.LeadsAsMember && p.Rights.Contains(right) && p.CoversAll(first, last)) == true;
+}
+
+/// <summary>
 /// <see cref="IWorkGroupDirectory"/> over this module's Work Groups (docs/specs/work-groups.md, "Rights"). Scoped to the
 /// request: the actor's Professional is read once, and the active groups they ever led for a purpose once, with every
-/// membership (two indexed queries: <c>work_group_member (professional_id)</c> and the group's memberships), so a list asking
-/// for 200 entries reads the database at most twice. A right on a day needs the Leader's and the other's memberships to
-/// cover that day (ADR-0043 amendment); an inactive Professional leads no one.
+/// membership (two indexed queries), from which it works out, in memory, the periods in which they lead each Professional.
+/// An inactive Professional leads no one.
 /// </summary>
 internal sealed class WorkGroupDirectory(TimeExpenseDbContext db, TimeExpenseClock clock) : IWorkGroupDirectory
 {
     private readonly Dictionary<string, (Guid Id, bool Active)?> _own = new(StringComparer.Ordinal);
-    private readonly Dictionary<(Guid, WorkGroupPurpose), IReadOnlyList<WorkGroup>> _led = [];
+    private readonly Dictionary<(string, WorkGroupPurpose), TeamAuthority> _authority = [];
 
     public async Task<bool> CanAsync(string login, WorkGroupRight right, Guid professionalId, WorkGroupPurpose purpose, DateOnly? on, CancellationToken cancellationToken)
     {
-        if (await OwnAsync(login, cancellationToken) is not { } own)
+        var authority = await AuthorityAsync(login, purpose, cancellationToken);
+        if (authority.Own is null && await OwnAsync(login, cancellationToken) is { } own)
         {
-            return false;
+            return own.Id == professionalId; // an inactive Professional acts on their own records only
         }
 
-        if (own.Id == professionalId)
-        {
-            return true;
-        }
-
-        return (await ManagedAsync(login, purpose, on, cancellationToken)).TryGetValue(professionalId, out var authority) && authority.Rights.Contains(right);
+        return authority.Own == professionalId || authority.On(professionalId, on ?? clock.Today)?.Rights.Contains(right) == true;
     }
 
     public async Task<IReadOnlyDictionary<Guid, WorkGroupAuthority>> ManagedAsync(string login, WorkGroupPurpose purpose, DateOnly? on, CancellationToken cancellationToken)
     {
+        var authority = await AuthorityAsync(login, purpose, cancellationToken);
         var day = on ?? clock.Today;
-        if (await OwnAsync(login, cancellationToken) is not { Active: true } own)
+        var result = new Dictionary<Guid, WorkGroupAuthority>();
+        foreach (var professionalId in authority.Periods.Keys)
         {
-            return new Dictionary<Guid, WorkGroupAuthority>();
-        }
-
-        var rights = new Dictionary<Guid, (HashSet<WorkGroupRight> Rights, bool Leads)>();
-        foreach (var group in await LedAsync(own.Id, purpose, cancellationToken))
-        {
-            if (!group.Memberships.Any(m => m.ProfessionalId == own.Id && m.Role == WorkGroupRole.Leader && m.Covers(day)))
+            if (authority.On(professionalId, day) is { } found)
             {
-                continue;
-            }
-
-            foreach (var member in group.Memberships.Where(m => m.ProfessionalId != own.Id && m.Covers(day)))
-            {
-                var over = group.RightsOver(member.Role);
-                if (over.Count == 0)
-                {
-                    continue;
-                }
-
-                var current = rights.TryGetValue(member.ProfessionalId, out var found) ? found : ([], false);
-                current.Rights.UnionWith(over);
-                rights[member.ProfessionalId] = (current.Rights, current.Leads || member.Role == WorkGroupRole.Member);
+                result[professionalId] = found;
             }
         }
 
-        return rights.ToDictionary(r => r.Key, r => new WorkGroupAuthority(r.Value.Rights, r.Value.Leads));
+        return result;
     }
 
-    /// <summary>The active groups with the purpose where the Professional ever led, with every membership (one query, cached).</summary>
-    private async Task<IReadOnlyList<WorkGroup>> LedAsync(Guid own, WorkGroupPurpose purpose, CancellationToken ct)
+    /// <summary>The User's Professional (null when they have none or it is inactive) and every period in which they lead someone.</summary>
+    public async Task<TeamAuthority> AuthorityAsync(string login, WorkGroupPurpose purpose, CancellationToken ct)
     {
-        if (!_led.TryGetValue((own, purpose), out var groups))
+        if (_authority.TryGetValue((login, purpose), out var cached))
         {
-            // Active groups with the purpose (LegalDesk 12 skipped the purpose for members; ADR-0043 §4).
-            groups = await db.WorkGroups.AsNoTracking().Where(Serves(purpose)).Where(g => g.Active)
-                .Where(g => g.Memberships.Any(m => m.ProfessionalId == own && m.Role == WorkGroupRole.Leader))
-                .ToListAsync(ct);
-            _led[(own, purpose)] = groups;
+            return cached;
         }
 
-        return groups;
+        var authority = TeamAuthority.None;
+        if (await OwnAsync(login, ct) is { Active: true } own)
+        {
+            var id = own.Id;
+            // Active groups with the purpose where the actor ever led (LegalDesk 12 skipped the purpose for members; ADR-0043 §4).
+            var groups = await db.WorkGroups.AsNoTracking().Where(Serves(purpose)).Where(g => g.Active)
+                .Where(g => g.Memberships.Any(m => m.ProfessionalId == id && m.Role == WorkGroupRole.Leader))
+                .ToListAsync(ct);
+            authority = new TeamAuthority(id, Periods(groups, id));
+        }
+
+        _authority[(login, purpose)] = authority;
+        return authority;
+    }
+
+    /// <summary>For each Professional, the overlaps of the Leader's and their memberships, with the rights each one gives.</summary>
+    internal static Dictionary<Guid, IReadOnlyList<TeamPeriod>> Periods(IEnumerable<WorkGroup> groups, Guid leaderId)
+    {
+        var periods = new Dictionary<Guid, List<TeamPeriod>>();
+        foreach (var group in groups)
+        {
+            foreach (var leading in group.Memberships.Where(m => m.ProfessionalId == leaderId && m.Role == WorkGroupRole.Leader))
+            {
+                foreach (var other in group.Memberships.Where(m => m.ProfessionalId != leaderId))
+                {
+                    var rights = group.RightsOver(other.Role);
+                    var from = leading.JoinedOn > other.JoinedOn ? leading.JoinedOn : other.JoinedOn;
+                    var to = leading.LeftOn is null ? other.LeftOn : other.LeftOn is null ? leading.LeftOn : leading.LeftOn < other.LeftOn ? leading.LeftOn : other.LeftOn;
+                    if (rights.Count == 0 || (to is { } end && end <= from))
+                    {
+                        continue;
+                    }
+
+                    if (!periods.TryGetValue(other.ProfessionalId, out var list))
+                    {
+                        periods[other.ProfessionalId] = list = [];
+                    }
+
+                    list.Add(new TeamPeriod(from, to, rights, other.Role == WorkGroupRole.Member));
+                }
+            }
+        }
+
+        return periods.ToDictionary(p => p.Key, p => (IReadOnlyList<TeamPeriod>)p.Value);
     }
 
     private async Task<(Guid Id, bool Active)?> OwnAsync(string login, CancellationToken ct)

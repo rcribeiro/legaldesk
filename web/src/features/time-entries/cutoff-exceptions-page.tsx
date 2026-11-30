@@ -52,7 +52,8 @@ export function CutoffExceptionsPage() {
   const { m } = useI18n(cutoffExceptionMessages);
   const { m: tm } = useI18n(timeEntryMessages);
   const anyone = can("time-entries.unlock-periods");
-  const team = useApi<{ total: number }>(anyone ? null : TEAM_UNLOCK_COUNT_PATH);
+  // A Leader unlocks only with a Profile that records time (ADR-0042 §4 amendment); otherwise the page says why.
+  const team = useApi<{ total: number }>(anyone || !can("time-entries.record") ? null : TEAM_UNLOCK_COUNT_PATH);
   const leads = team.status === "ok" && team.data.total > 0;
   const unlocks = anyone || leads;
   const windows = can("time-entries.manage-reclassification");

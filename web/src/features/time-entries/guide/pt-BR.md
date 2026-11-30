@@ -84,7 +84,7 @@ Sem essas permissões, os [grupos de trabalho](/work-groups) dizem por quem mais
 - você **lança**, **altera** ou **exclui** as horas deles conforme os direitos marcados no grupo: por exemplo, um grupo com Incluir e Alterar deixa você lançar e corrigir as horas do integrante, mas não excluí-las;
 - no formulário, o campo **Profissional** busca entre você e a sua equipe; no Timesheet, **Minha equipe** mostra as suas horas e as da equipe juntas, e o filtro por profissional busca entre eles.
 
-Os direitos valem só em grupos usados para Timesheet: um grupo só de agenda não dá acesso às horas. Integrantes não lançam por ninguém. Para lançar você precisa, além do grupo, poder lançar as próprias horas no seu perfil. Um grupo inativado deixa de valer na hora, e um responsável inativo deixa de agir pela equipe. Quem entra hoje como responsável não ganha acesso às horas de dias anteriores.
+Os direitos valem só em grupos usados para Timesheet: um grupo só de agenda não dá acesso às horas. Integrantes não lançam por ninguém. Para lançar você precisa, além do grupo, poder lançar as próprias horas no seu perfil. Um grupo inativado deixa de valer na hora, e um responsável inativo deixa de agir pela equipe. Quem entra hoje como responsável não ganha acesso às horas de dias anteriores; quando um integrante sai do grupo, o responsável continua com as horas dele até a véspera da saída (o dia da saída já não conta).
 
 O Início segue a mesma regra: os seus indicadores de horas contam as horas que o Timesheet mostra a você.
 

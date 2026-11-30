@@ -120,7 +120,18 @@ export type ManagedProfessional = {
   own: boolean;
   rights: ("See" | "Record" | "Change" | "Delete")[];
   leadsAsMember: boolean;
+  /** Every period in which the User leads them, with what it allows; `to` is the first day no longer covered. */
+  periods: { from: string; to: string | null; rights: ("See" | "Record" | "Change" | "Delete")[] }[];
 };
+
+/** Whether `p`'s periods give `right` on `day` (ISO dates compare as text). */
+export function rightOn(
+  p: ManagedProfessional | undefined,
+  right: "See" | "Record" | "Change" | "Delete",
+  day: string,
+): boolean {
+  return !!p?.periods.some((x) => x.from <= day && (x.to === null || day < x.to) && x.rights.includes(right));
+}
 
 /**
  * The User's team for time entries (`GET /api/professionals/managed`): `total` counts the User's own Professional too, so a

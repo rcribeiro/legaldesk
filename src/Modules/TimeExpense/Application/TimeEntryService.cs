@@ -24,7 +24,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// </summary>
 internal sealed partial class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
-    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, IWorkGroupDirectory workGroups,
+    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, IWorkGroupDirectory workGroups, WorkGroupDirectory directory,
     Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger, ITenantScopeFactory scopes, ITenantContext tenant)
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
@@ -176,7 +176,7 @@ internal sealed partial class TimeEntryService(
             // Without view-all: the User's own time and their team's (Work Groups with the time-entries purpose, ADR-0043).
             // "Minha equipe" (team) narrows anyone's view to the same set.
             // Each entry is checked against its own day: a Leader sees a member's days while both were in the group.
-            if (await TimeEntryScope.VisibleAsync(source, actor.Login, ct) is not { } visible)
+            if (await TimeEntryScope.VisibleAsync(db, directory, actor.Login, ct) is not { } visible)
             {
                 return null;
             }
@@ -813,12 +813,15 @@ internal sealed partial class TimeEntryService(
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
         var calendar = await businessDays.GetAsync(ct);
         var now = clock.Now;
-        var visible = SeesAll(actor) ? null : await VisibleProfessionalsAsync(actor, ct); // today's team, for the Timesheet's dates
+        var own = SeesAll(actor) ? null : await OwnProfessionalIdAsync(actor, ct);
+        var team = SeesAll(actor) ? null : await directory.AuthorityAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct);
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now)
             .Select(u => new CutoffUnlockRef(u.ProfessionalId, u.From, u.To, u.Until)).ToListAsync(ct);
         if (!SeesAll(actor))
         {
-            unlocks = unlocks.Where(u => visible!.Contains(u.ProfessionalId)).ToList(); // the User's own and their team's, unless they see everyone's time
+            // The User's own, and their team's where they see some of the unlocked days (ADR-0043 amendment).
+            unlocks = unlocks.Where(u => u.ProfessionalId == own
+                || team!.Periods.GetValueOrDefault(u.ProfessionalId)?.Any(p => p.From <= u.To && (p.To is null || u.From < p.To)) == true).ToList();
         }
 
         var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
@@ -862,11 +865,6 @@ internal sealed partial class TimeEntryService(
     }
 
     /// <summary>The User's own Professional and the team they lead for time entries (empty when they are no Professional).</summary>
-    private async Task<IReadOnlyCollection<Guid>> VisibleProfessionalsAsync(Actor actor, CancellationToken ct) =>
-        await OwnProfessionalIdAsync(actor, ct) is { } own
-            ? [own, .. (await workGroups.ManagedAsync(actor.Login, WorkGroupPurpose.TimeEntries, null, ct)).Keys]
-            : [];
-
     /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.record-for-others</c>.</summary>
     private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 

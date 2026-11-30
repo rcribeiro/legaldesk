@@ -18,35 +18,75 @@ internal static class TimeEntryScope
     public static bool SeesAll(IReadOnlySet<string>? permissions) =>
         permissions is not null && (permissions.Contains(Permissions.TimeEntriesViewAll) || permissions.Contains(Permissions.TimeEntriesRecordForOthers));
 
+    /// <summary>At most this many (Professional, days) ranges in one visibility filter; beyond it the filter matches by Professional.</summary>
+    public const int MaxRanges = 1_000;
+
     /// <summary>
-    /// The entries the User sees without view-all, as one filter the database runs (no list of ids, so no Oracle IN limit):
-    /// their own Professional's, and those of a day on which, in an active time-entries group, the User led and the entry's
-    /// Professional was a member (or a fellow leader, when the group's leaders see each other), both memberships covering the
-    /// day (ADR-0043 amendment). An inactive Professional sees only their own. Null when the User is no Professional.
+    /// The entries the User sees without view-all, as a filter of plain ranges the database serves from the index
+    /// <c>time_entry (professional_id, worked_on)</c>: their own Professional's, and, for each Professional they lead, the days
+    /// of each period in which they did (ADR-0043 amendment; <see cref="WorkGroupDirectory"/> reads the groups once). A User
+    /// who leads no one gets <c>professional_id = me</c> alone. Ranges of one Professional that touch are merged; past
+    /// <see cref="MaxRanges"/> (a team far beyond the spec's volumes) each Professional's ranges collapse to its first and last
+    /// day, which may show a few extra days and is documented in the spec. Null when the User is no Professional.
     /// </summary>
-    public static async Task<Expression<Func<TimeEntry, bool>>?> VisibleAsync(TimeExpenseDbContext db, string login, CancellationToken ct)
+    public static async Task<Expression<Func<TimeEntry, bool>>?> VisibleAsync(TimeExpenseDbContext db, WorkGroupDirectory directory, string login, CancellationToken ct)
     {
-        var normalized = Professional.NormalizeLogin(login);
-        var own = normalized is null
-            ? null
-            : await db.Professionals.AsNoTracking().Where(p => p.Login == normalized).Select(p => new { p.Id, p.Status }).FirstOrDefaultAsync(ct);
-        if (own is null)
+        var authority = await directory.AuthorityAsync(login, WorkGroupPurpose.TimeEntries, ct);
+        var own = authority.Own ?? await OwnProfessionalIdAsync(db, login, ct);
+        if (own is not { } id)
         {
             return null;
         }
 
-        var id = own.Id;
-        if (own.Status != ProfessionalStatus.Active)
+        var ranges = authority.Periods.SelectMany(p => Merge(p.Value).Select(r => (Professional: p.Key, r.From, r.To))).ToList();
+        if (ranges.Count > MaxRanges)
         {
-            return e => e.ProfessionalId == id;
+            ranges = [.. ranges.GroupBy(r => r.Professional).Select(g => (g.Key, g.Min(r => r.From), g.Any(r => r.To is null) ? null : g.Max(r => r.To)))];
         }
 
-        var groups = db.WorkGroups;
-        return e => e.ProfessionalId == id
-            || groups.Any(g => g.Active && g.ForTimeEntries
-                && g.Memberships.Any(l => l.ProfessionalId == id && l.Role == WorkGroupRole.Leader && l.JoinedOn <= e.WorkedOn && (l.LeftOn == null || e.WorkedOn < l.LeftOn))
-                && g.Memberships.Any(m => m.ProfessionalId == e.ProfessionalId && m.JoinedOn <= e.WorkedOn && (m.LeftOn == null || e.WorkedOn < m.LeftOn)
-                    && (m.Role == WorkGroupRole.Member || g.LeadersSeeLeaders)));
+        var entry = Expression.Parameter(typeof(TimeEntry), "e");
+        var professional = Expression.Property(entry, nameof(TimeEntry.ProfessionalId));
+        var day = Expression.Property(entry, nameof(TimeEntry.WorkedOn));
+        Expression body = Expression.Equal(professional, Parameter(id));
+        foreach (var (who, from, to) in ranges)
+        {
+            Expression range = Expression.AndAlso(Expression.Equal(professional, Parameter(who)), Expression.GreaterThanOrEqual(day, Parameter(from)));
+            if (to is { } end)
+            {
+                range = Expression.AndAlso(range, Expression.LessThan(day, Parameter(end)));
+            }
+
+            body = Expression.OrElse(body, range);
+        }
+
+        return Expression.Lambda<Func<TimeEntry, bool>>(body, entry);
+    }
+
+    /// <summary>A value EF sends as a query parameter (a captured field, as a closure would be), never as SQL text.</summary>
+    private static MemberExpression Parameter<T>(T value) => Expression.Field(Expression.Constant(new Captured<T>(value)), nameof(Captured<T>.Value));
+
+    private sealed class Captured<T>(T value)
+    {
+        public readonly T Value = value;
+    }
+
+    /// <summary>Overlapping or touching periods as fewer ranges.</summary>
+    private static List<(DateOnly From, DateOnly? To)> Merge(IEnumerable<TeamPeriod> periods)
+    {
+        var merged = new List<(DateOnly From, DateOnly? To)>();
+        foreach (var p in periods.OrderBy(p => p.From))
+        {
+            if (merged.Count > 0 && merged[^1] is var (from, to) && (to is null || p.From <= to))
+            {
+                merged[^1] = (from, to is null || p.To is null ? null : (p.To > to ? p.To : to));
+            }
+            else
+            {
+                merged.Add((p.From, p.To));
+            }
+        }
+
+        return merged;
     }
 
     /// <summary>The Professional whose sign-in is <paramref name="login"/>, if any.</summary>

@@ -84,7 +84,7 @@ Without those permissions, [work groups](/work-groups) say for whom else you rec
 - you **record**, **change** or **delete** their time as the group's rights allow: for example, a group with Record and Change lets you enter and correct a member's time, but not delete it;
 - on the form, **Timekeeper** searches you and your team; on the Timesheet, **My team** shows your time and your team's together, and the timekeeper filter searches among them.
 
-Rights apply only in groups used for time entries: a calendar-only group gives no access to time. Members record for no one. To record, besides the group, your role must let you record your own time. A deactivated group stops applying right away, and an inactive leader no longer acts for the team. Someone who becomes a leader today gets no access to earlier days' time.
+Rights apply only in groups used for time entries: a calendar-only group gives no access to time. Members record for no one. To record, besides the group, your role must let you record your own time. A deactivated group stops applying right away, and an inactive leader no longer acts for the team. Someone who becomes a leader today gets no access to earlier days' time; when a member leaves the group, the leader keeps their time up to the day before they left (the day they leave no longer counts).
 
 Home follows the same rule: your time indicators count the time the Timesheet shows you.
 

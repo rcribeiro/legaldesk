@@ -15,7 +15,7 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// minute counts towards the target. Same Permission and row scope as <c>time-entries</c>; a period is required. Two queries:
 /// the Professionals with their periods, and the minutes per Professional and day.
 /// </summary>
-internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingDays workingDays, TimeExpenseClock clock, IWorkGroupDirectory workGroups) : IDataset, IDatasetKey
+internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingDays workingDays, TimeExpenseClock clock, IWorkGroupDirectory workGroups, WorkGroupDirectory directory) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "professional-days";
 
@@ -64,7 +64,7 @@ internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingD
             var teamDay = period.To < clock.Today ? period.To : clock.Today;
             var team = own is null ? [] : (await workGroups.ManagedAsync(access.Login, WorkGroupPurpose.TimeEntries, teamDay, ct)).Keys.Append(own.Value).ToList();
             professionals = professionals.WhereIn(p => p.Id, team);
-            entries = await TimeEntryScope.VisibleAsync(db, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
+            entries = await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)

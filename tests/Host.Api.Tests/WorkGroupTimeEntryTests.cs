@@ -173,9 +173,73 @@ public sealed class WorkGroupTimeEntryTests(DatabaseFixture database)
         Assert.Equal(0, await LegalDesk.Modules.TimeExpense.Application.QueryableIn.WhereIn(db.Professionals.AsNoTracking(), p => p.Id, ids).CountAsync(ct));
     }
 
-    /// <summary>A clock fixed at one instant.</summary>
+    [Fact]
+    public async Task A_removed_member_stays_with_the_old_leader_for_earlier_days_and_a_role_change_counts_from_its_day()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.FromHours(-3)));
+        await using var factory = new ApiFactory(database).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock)));
+        const string tenant = "wg_periods";
+        var team = await WorkGroupTeam.CreateAsync(factory, tenant, ct);
+        var carla = factory.CreateClient().As("carla.lider", tenant, "user");
+        object Entry(string day, int? version = null, int minutes = 60) =>
+            new { version, professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = day, minutes, narrative = "Pesquisa fictícia" };
+        var group = await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Contencioso",
+            purposes = new[] { "TimeEntries" },
+            leadersOverMembers = new[] { "Record", "Change" },
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Member" } },
+        }, ct), ct, HttpStatusCode.Created);
+        var early = await WorkGroupTeam.JsonAsync(await carla.PostAsJsonAsync("/api/time-entries", Entry("2026-12-10"), ct), ct, HttpStatusCode.Created);
+
+        // Two days later Bruno becomes a Leader of the group (leaders don't see each other here): a new membership from that day.
+        clock.Now = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.FromHours(-3));
+        group = await WorkGroupTeam.JsonAsync(await team.Admin.PutAsJsonAsync($"/api/work-groups/{(string)group["id"]!}/members", new
+        {
+            version = (int)group["version"]!,
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Bruno, role = "Leader" } },
+        }, ct), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await carla.PostAsJsonAsync("/api/time-entries", Entry("2026-12-12"), ct)).StatusCode);
+        // His days as a Member stay hers: she still sees and changes the entry of 10/12.
+        var changed = await WorkGroupTeam.JsonAsync(await carla.PutAsJsonAsync($"/api/time-entries/{(string)early["id"]!}", Entry("2026-12-10", (int)early["version"]!, 90), ct), ct);
+        Assert.Equal(90, (int)changed["minutes"]!);
+
+        // Then he leaves the group: the day he leaves is no longer covered, the earlier ones still are.
+        clock.Now = new DateTimeOffset(2026, 12, 14, 10, 0, 0, TimeSpan.FromHours(-3));
+        await WorkGroupTeam.JsonAsync(await team.Admin.PutAsJsonAsync($"/api/work-groups/{(string)group["id"]!}/members", new
+        {
+            version = (int)group["version"]!,
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" } },
+        }, ct), ct);
+        await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", Entry("2026-12-14", minutes: 30), ct), ct, HttpStatusCode.Created);
+        var list = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries?from=2026-12-01&to=2026-12-31&team=true", ct), ct);
+        Assert.Equal(["2026-12-10"], list["items"]!.AsArray().Select(e => (string)e!["workedOn"]!));
+        Assert.Equal(HttpStatusCode.OK, (await carla.GetAsync($"/api/time-entries/{(string)early["id"]!}", ct)).StatusCode);
+
+        // The picker still lists him for those days, with the period that allows it.
+        var managed = await WorkGroupTeam.JsonAsync(await carla.GetAsync($"/api/professionals/managed?right=Change&ids={team.Bruno}", ct), ct);
+        var period = managed["items"]![0]!["periods"]![0]!;
+        Assert.Equal(("2026-12-10", "2026-12-12"), ((string)period["from"]!, (string)period["to"]!));
+
+        // The filter is plain ranges on the index (professional_id, worked_on): no subquery over the groups.
+        await using var scope = factory.Services.CreateTenantScope(tenant);
+        var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
+        var directory = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Application.WorkGroupDirectory>();
+        var visible = await LegalDesk.Modules.TimeExpense.Application.TimeEntryScope.VisibleAsync(db, directory, "carla.lider", ct);
+        static string Where(string sql) => sql[sql.LastIndexOf("WHERE", StringComparison.OrdinalIgnoreCase)..];
+        var sql = Where(db.TimeEntries.Where(visible!).ToQueryString());
+        Assert.DoesNotContain("work_group", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("worked_on", sql, StringComparison.OrdinalIgnoreCase);
+        var nobody = await LegalDesk.Modules.TimeExpense.Application.TimeEntryScope.VisibleAsync(db, directory, "bruno.lawyer", ct);
+        Assert.DoesNotContain("worked_on", Where(db.TimeEntries.Where(nobody!).ToQueryString()), StringComparison.OrdinalIgnoreCase); // own time only
+    }
+
+    /// <summary>A clock the test moves.</summary>
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
     }
 }

@@ -84,7 +84,7 @@ Sin esos permisos, los [grupos de trabajo](/work-groups) indican para quién má
 - **registras**, **modificas** o **eliminas** sus horas según los derechos del grupo: por ejemplo, un grupo con Registrar y Modificar te deja ingresar y corregir las horas del integrante, pero no eliminarlas;
 - en el formulario, **Profesional** busca entre tú y tu equipo; en la Hoja de tiempo, **Mi equipo** muestra tus horas y las del equipo juntas, y el filtro por profesional busca entre ellos.
 
-Los derechos valen solo en grupos que se usan para el registro de horas: un grupo solo de agenda no da acceso a las horas. Los integrantes no registran por nadie. Para registrar, además del grupo, tu perfil debe permitirte registrar tus propias horas. Un grupo inactivado deja de valer al instante, y un responsable inactivo deja de actuar por el equipo. Quien entra hoy como responsable no tiene acceso a las horas de días anteriores.
+Los derechos valen solo en grupos que se usan para el registro de horas: un grupo solo de agenda no da acceso a las horas. Los integrantes no registran por nadie. Para registrar, además del grupo, tu perfil debe permitirte registrar tus propias horas. Un grupo inactivado deja de valer al instante, y un responsable inactivo deja de actuar por el equipo. Quien entra hoy como responsable no tiene acceso a las horas de días anteriores; cuando un integrante sale del grupo, el responsable conserva sus horas hasta el día anterior a la salida (el día de la salida ya no cuenta).
 
 El Inicio sigue la misma regla: tus indicadores de horas cuentan las horas que la Hoja de tiempo te muestra.
 

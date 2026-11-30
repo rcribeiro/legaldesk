@@ -18,7 +18,7 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
 internal sealed class TimeEntriesDataset(
-    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
+    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "time-entries";
 
@@ -113,7 +113,7 @@ internal sealed class TimeEntriesDataset(
             // "My …" Widgets) needs no team: it reads none, which keeps those Widgets at their query budget.
             entries = OwnOnly(query)
                 ? entries.Where(e => mine.Contains(e.ProfessionalId))
-                : await TimeEntryScope.VisibleAsync(db, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
+                : await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)

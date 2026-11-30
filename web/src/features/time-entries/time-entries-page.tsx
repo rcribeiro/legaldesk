@@ -35,6 +35,7 @@ import {
   TEAM_SEE_SEARCH,
   TEAM_UNLOCK_COUNT_PATH,
   teamRightsPath,
+  rightOn,
   useMyProfessional,
   type ManagedProfessional,
   type PickedMatter,
@@ -76,7 +77,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // Counts only (the User's own Professional included in each total); the rights come for the rows shown, below.
   const teamCount = useApi<{ total: number }>(TEAM_COUNT_PATH);
   const recordCount = useApi<{ total: number }>(can("time-entries.record") ? TEAM_RECORD_COUNT_PATH : null);
-  const unlockCount = useApi<{ total: number }>(can("time-entries.unlock-periods") ? null : TEAM_UNLOCK_COUNT_PATH);
+  // Leaders unlock their Members' days only when their Profile records time (ADR-0042 §4 amendment).
+  const unlockCount = useApi<{ total: number }>(
+    !can("time-entries.unlock-periods") && can("time-entries.record") ? TEAM_UNLOCK_COUNT_PATH : null,
+  );
   const hasTeam = teamCount.status === "ok" && teamCount.data.total > 1;
   const recordsForTeam = recordCount.status === "ok" && recordCount.data.total > 1;
   const leadsMembers = unlockCount.status === "ok" && unlockCount.data.total > 0;
@@ -143,10 +147,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         ? rawProfessional
         : (me?.id ?? "");
   const canRecord = recordsForSomeone || (can("time-entries.record") && !!me);
+  // On the entry's own day: a Leader acts on the days they led the Professional (ADR-0043 amendment).
   const may = (entry: TimeEntry, right: "Record" | "Change" | "Delete") =>
     recordsForOthers ||
     (can("time-entries.record") &&
-      (entry.professional.id === me?.id || teamRights(entry.professional.id).includes(right)));
+      (entry.professional.id === me?.id || rightOn(teamMember(entry.professional.id), right, entry.workedOn)));
   const mayChange = (entry: TimeEntry) => may(entry, "Change");
   const ready = me !== undefined && (seesAll || !!me);
 
@@ -205,8 +210,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const rightsResult = useApi<{ items: ManagedProfessional[] }>(
     shownOthers.length ? teamRightsPath(shownOthers) : null,
   );
-  const teamRights = (id: string) =>
-    (rightsResult.status === "ok" ? rightsResult.data.items.find((p) => p.id === id)?.rights : undefined) ?? [];
+  const teamMember = (id: string) =>
+    rightsResult.status === "ok" ? rightsResult.data.items.find((p) => p.id === id) : undefined;
   // With a day chosen, the tiles and totals still show the whole week.
   const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
   const summary = day ? week : list;
