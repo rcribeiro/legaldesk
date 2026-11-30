@@ -10,7 +10,7 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
 
   await page.getByRole("link", { name: "Tabelas de apoio", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tabelas de apoio" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Unidades do escritório" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Unidades do escritório", exact: true })).toHaveAttribute("aria-selected", "true");
 
   await page.getByRole("button", { name: "Novo item" }).first().click();
   const dialog = page.getByRole("dialog");
@@ -40,12 +40,12 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
   await expect(row).toContainText("Inativo");
 
   // A sub-area belongs to an area chosen in the dialog.
-  await page.getByRole("tab", { name: "Áreas jurídicas" }).click();
+  await page.getByRole("tab", { name: "Áreas jurídicas", exact: true }).click();
   await page.getByRole("button", { name: "Novo item" }).first().click();
   await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill(`Área E2E ${suffix}`);
   await dialog.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Item salvo." })).toBeVisible();
-  await page.getByRole("tab", { name: "Subáreas jurídicas" }).click();
+  await page.getByRole("tab", { name: "Subáreas jurídicas", exact: true }).click();
   await page.getByRole("button", { name: "Novo item" }).first().click();
   await dialog.getByRole("combobox", { name: "Área jurídica" }).selectOption({ label: `Área E2E ${suffix}` });
   await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill(`Subárea E2E ${suffix}`);
