@@ -1,0 +1,47 @@
+# Home
+
+Home shows your **dashboard**: widgets for what you follow day to day, such as your hours, and the system's status. Each profile has its own dashboard: when you switch profile, at the top right, it changes too.
+
+## Your dashboard
+
+- Each **widget** shows a number, a chart or a short list, and says when its data was computed ("Updated at 2:05 PM").
+- You only see data you would see on the screen it comes from. An hours widget shows your own hours, unless your profile sees everyone's.
+- Until you arrange your dashboard, you see **your profile's default**. A profile without a default starts empty, with **Add widgets**.
+- If your profile loses the permission a widget needs, the widget disappears from the screen. It stays saved and comes back in the same place when the permission returns.
+- Each widget's **⋮** menu has **View all** (the full list, with the same filter), **View as table** and **Refresh**.
+
+## Customize
+
+1. Click **Customize**.
+2. **Add widgets** opens the widget catalog. Search by name; only the widgets your profile allows are listed, and the ones already on your dashboard show "Added". A dashboard holds up to 24 widgets.
+3. To change the order, drag a widget by its handle. With the keyboard, focus the handle, press **Space**, use the **arrow keys** and press **Space** again to drop it (**Esc** cancels). The ⋮ menu also has **Move up** and **Move down**.
+4. Choose each widget's **size** (small, medium or large) and, where it has one, its **period**.
+5. Click **Done** to save. **Reset to profile default** discards your arrangement and goes back to the profile's.
+
+If you save in two tabs at once, the second one tells you the dashboard changed and loads the saved version.
+
+## Charts and tables
+
+- **View as table** swaps the chart for a table with the same values; the choice is saved with the widget.
+- A chart shows at most 7 items; the rest are added up under **Other**, so the total doesn't change.
+- Hours show as h:mm: 16:30 is sixteen hours and thirty minutes.
+- **Refresh all** recomputes every widget right away. Otherwise the data can be up to a minute old. Each widget can be refreshed again after a few seconds.
+
+## When a widget doesn't load
+
+Each widget loads on its own: a slow or failing one never holds up the others. If you see "This took too long" or "This widget couldn't load", click **Try again**.
+
+## Get around
+
+- The **menu** on the left groups screens by area: Legal, Time and Administration. Click an area's name to show or hide its items.
+- To find a screen, type part of its name in **Search the menu** and press **Enter**. From any page, **Ctrl+K** or **/** takes you straight to the search.
+- The button in the top-left corner **collapses the menu** to icons only. LegalDesk remembers your choice in every browser. On small screens, the same button opens and closes the menu.
+- **New**, at the top, adds a client, a matter or a time entry from any page.
+
+## Help
+
+The first time you open a page, a **guided tour** shows what's on it. Skip it whenever you like; it won't show again. The **Help** (?) button at the top replays the tour and shows the page's guide and each field's help. **Show the tours again** makes every page show its tour on your next visit.
+
+## Your account
+
+Your account icon, in the top-right corner, changes the language and the theme (light, dark or system) and signs you out.

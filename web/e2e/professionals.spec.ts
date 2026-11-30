@@ -28,7 +28,8 @@ test("a Tenant Admin adds a category, then a timekeeper for a new person, and de
 
   // Categories: Administração › Categorias.
   await page.getByRole("link", { name: "Categorias", exact: true }).click();
-  await page.getByRole("button", { name: "Nova categoria" }).click();
+  // .first(): with no Categories yet, the empty state offers the same button.
+  await page.getByRole("button", { name: "Nova categoria" }).first().click();
   await page.getByRole("textbox", { name: "Sigla", exact: true }).fill(code);
   await page.getByRole("textbox", { name: "Nome", exact: true }).fill(categoryName);
   await page.getByRole("button", { name: "Salvar" }).click();
