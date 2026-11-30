@@ -20,6 +20,10 @@ export const cutoffMessages = defineMessages({
     rollingHelp:
       "Um dia fecha quando fica este número de dias úteis no passado. Por exemplo, com 3, numa quarta-feira já não se lança na sexta-feira anterior. Em branco, desligado.",
     rollingInvalid: "Informe um número inteiro de 1 a 60, ou deixe em branco.",
+    grace: "Prazo para corrigir recusados (dias úteis)",
+    graceHelp:
+      "Por quantos dias úteis depois da recusa o profissional pode corrigir um lançamento recusado, mesmo em período fechado. Com 0, até o fim do dia da recusa.",
+    graceInvalid: "Informe um número inteiro de 0 a 30.",
     toleranceDays: "Tolerância (dias úteis)",
     toleranceDaysHelp:
       "Quantos dias úteis o período fica aberto depois do seu último dia. 0 fecha no fim do último dia.",
@@ -58,6 +62,10 @@ export const cutoffMessages = defineMessages({
     rollingHelp:
       "A day closes once it is this many business days in the past. For example, with 3, on a Wednesday you can no longer record the Friday before. Leave it empty to turn it off.",
     rollingInvalid: "Enter a whole number from 1 to 60, or leave it empty.",
+    grace: "Days to fix rejected entries (business days)",
+    graceHelp:
+      "For how many business days after a rejection the timekeeper can fix a rejected entry, even in a closed period. With 0, until the end of the rejection day.",
+    graceInvalid: "Enter a whole number from 0 to 30.",
     toleranceDays: "Grace period (business days)",
     toleranceDaysHelp:
       "How many business days the period stays open after its last day. 0 closes it at the end of its last day.",
@@ -96,6 +104,10 @@ export const cutoffMessages = defineMessages({
     rollingHelp:
       "Un día cierra cuando queda esta cantidad de días hábiles en el pasado. Por ejemplo, con 3, un miércoles ya no se registra el viernes anterior. Vacío, desactivado.",
     rollingInvalid: "Ingresa un número entero de 1 a 60, o déjalo vacío.",
+    grace: "Días para corregir rechazados (días hábiles)",
+    graceHelp:
+      "Durante cuántos días hábiles después del rechazo el profesional puede corregir un registro rechazado, incluso en un período cerrado. Con 0, hasta el fin del día del rechazo.",
+    graceInvalid: "Ingresa un número entero de 0 a 30.",
     toleranceDays: "Tolerancia (días hábiles)",
     toleranceDaysHelp:
       "Cuántos días hábiles el período sigue abierto después de su último día. 0 lo cierra al final del último día.",

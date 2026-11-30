@@ -40,7 +40,10 @@ async function ensureOwnProfessional(page: Page, stamp: number, cpf: string) {
         login: "ana.admin",
         period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
       });
-      return professional.ok ? "created" : `professional failed: ${professional.status} ${await professional.text()}`;
+      if (professional.ok) return "created";
+      // Another spec created it at the same moment (one Professional per login).
+      if ((await call("GET", "/api/professionals/me")).ok) return "exists";
+      return `professional failed: ${professional.status} ${await professional.text()}`;
     },
     { stamp, cpf },
   );

@@ -33,6 +33,8 @@ import { ProfessionalEditor } from "@/features/professionals/professional-editor
 import { ProfessionalsPage } from "@/features/professionals/professionals-page";
 import { CutoffExceptionsPage } from "@/features/time-entries/cutoff-exceptions-page";
 import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
+import { RejectionReasonsPage } from "@/features/time-entries/rejection-reasons-page";
+import { ReviewPage } from "@/features/time-entries/review-page";
 import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
 import { WorkGroupEditor } from "@/features/work-groups/work-group-editor";
 import { WorkGroupsPage } from "@/features/work-groups/work-groups-page";
@@ -53,6 +55,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries/new": <TimeEntriesPage key="new" quickAdd />,
   "/time-entries/activity-types": <ActivityTypesPage />,
   "/time-entries/cutoff-exceptions": <CutoffExceptionsPage />,
+  "/time-entries/review": <ReviewPage />,
+  "/time-entries/rejection-reasons": <RejectionReasonsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,

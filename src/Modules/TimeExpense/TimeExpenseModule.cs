@@ -10,6 +10,7 @@ using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Notifications.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,9 @@ public static class TimeExpenseModule
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
+        services.AddScoped<TimeApprovalService>();
+        services.AddScoped<RejectionReasonService>();
+        services.AddNotificationKind(TimeApprovalNotifications.Definition);
         services.AddScoped<WorkGroupService>();
         services.AddScoped<WorkGroupDirectory>();
         services.AddScoped<IWorkGroupDirectory>(sp => sp.GetRequiredService<WorkGroupDirectory>());
@@ -74,6 +78,7 @@ public static class TimeExpenseModule
         ProfessionalEndpoints.Map(endpoints);
         TimeEntryEndpoints.Map(endpoints);
         CutoffExceptionEndpoints.Map(endpoints);
+        TimeApprovalEndpoints.Map(endpoints);
         WorkGroupEndpoints.Map(endpoints);
         return endpoints;
     }

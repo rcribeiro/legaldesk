@@ -73,8 +73,33 @@ public sealed class TimeEntry : IVersioned
     /// <summary>On a legacy pre-bill or fixed-fee review (<c>ID_PREFATURA</c>, <c>ID_REVISAO_FIXO</c>): locked (RN-159, RN-195).</summary>
     public bool OnPreBill { get; private set; }
 
-    /// <summary>A billed, written-off, reviewed or pre-billed entry can't be changed or deleted here.</summary>
+    /// <summary>
+    /// A billed, written-off, reviewed or pre-billed entry can't be changed or deleted here, nor change approval. The one seam
+    /// Billing's states reach: when Pre-bills and write-offs are built, they set these fields and every rule follows.
+    /// </summary>
     public bool Locked => BillingStatus != BillingStatus.Unbilled || Reviewed || OnPreBill;
+
+    /// <summary>Time Approval (ADR-0042 §5): Pending, Approved (frozen) or Rejected (back to the worker).</summary>
+    public ApprovalStatus ApprovalStatus { get; private set; }
+
+    public string? ApprovedBy { get; private set; }
+    public DateTimeOffset? ApprovedAt { get; private set; }
+
+    /// <summary>Who rejected it (the User's sign-in; a migrated rejection: <c>ldesk:</c> and the reviewer's legacy Professional id).</summary>
+    public string? RejectedBy { get; private set; }
+    public DateTimeOffset? RejectedAt { get; private set; }
+
+    /// <summary>The reviewer's note on rejecting (LegalDesk 12 <c>MOTIVO_REPROVACAO</c>).</summary>
+    public string? RejectionNote { get; private set; }
+
+    /// <summary>When the worker saved the Rejected entry, which made it Pending again (LegalDesk 12 <c>DATA_REENVIO_REVISAO</c>).</summary>
+    public DateTimeOffset? ResubmittedAt { get; private set; }
+
+    /// <summary>The worker's response on resubmitting.</summary>
+    public string? ApprovalResponse { get; private set; }
+
+    /// <summary>Approved entries are frozen for everyone except a reviewer's undo (ADR-0042 §5).</summary>
+    public bool Approved => ApprovalStatus == ApprovalStatus.Approved;
 
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.fat_timesheet</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
@@ -101,6 +126,7 @@ public sealed class TimeEntry : IVersioned
         {
             Id = Guid.CreateVersion7(now),
             BillingStatus = BillingStatus.Unbilled,
+            ApprovalStatus = ApprovalStatus.Pending,
             BilledAsProfessionalId = data.BilledAsProfessionalId ?? data.ProfessionalId,
             CreatedBy = user,
             CreatedAt = now,
@@ -119,6 +145,11 @@ public sealed class TimeEntry : IVersioned
         if (Locked)
         {
             throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
+        }
+
+        if (Approved)
+        {
+            throw new DomainException("entry-approved", "This time entry is approved and can't be changed. Ask its reviewer to undo the approval.");
         }
 
         if (data.BilledAsProfessionalId is { } billedAs)
@@ -144,10 +175,92 @@ public sealed class TimeEntry : IVersioned
             throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
         }
 
+        if (Approved)
+        {
+            throw new DomainException("entry-approved", "This time entry is approved and can't be changed. Ask its reviewer to undo the approval.");
+        }
+
         BilledAsProfessionalId = billedAsProfessionalId;
         Billable = billable;
         UpdatedBy = user;
         UpdatedAt = now;
+    }
+
+    /// <summary>Approves a Pending entry (ADR-0042 §5); the caller has checked who may and that it isn't locked.</summary>
+    public void Approve(string user, DateTimeOffset now)
+    {
+        Require(ApprovalStatus.Pending);
+        ApprovalStatus = ApprovalStatus.Approved;
+        ApprovedBy = user;
+        ApprovedAt = now;
+        ClearRejection();
+    }
+
+    /// <summary>Rejects a Pending entry with a note (its reasons are rows of their own); the worker gets the Grace Window.</summary>
+    public void Reject(string? note, string user, DateTimeOffset now)
+    {
+        Require(ApprovalStatus.Pending);
+        ApprovalStatus = ApprovalStatus.Rejected;
+        ApprovedBy = null;
+        ApprovedAt = null;
+        RejectedBy = user;
+        RejectedAt = now;
+        RejectionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        ResubmittedAt = null;
+        ApprovalResponse = null;
+    }
+
+    /// <summary>Back to Pending from Approved or Rejected (a reviewer's undo).</summary>
+    public void Undo()
+    {
+        if (ApprovalStatus == ApprovalStatus.Pending)
+        {
+            throw new DomainException("invalid-approval-status", "This time entry is already pending.");
+        }
+
+        ApprovalStatus = ApprovalStatus.Pending;
+        ApprovedBy = null;
+        ApprovedAt = null;
+        ClearRejection();
+    }
+
+    /// <summary>A saved Rejected entry goes back to its reviewer: Pending, with when and the worker's response.</summary>
+    public void Resubmit(string? response, DateTimeOffset now)
+    {
+        Require(ApprovalStatus.Rejected);
+        ApprovalStatus = ApprovalStatus.Pending;
+        ResubmittedAt = now;
+        ApprovalResponse = string.IsNullOrWhiteSpace(response) ? null : response.Trim();
+    }
+
+    private void Require(ApprovalStatus status)
+    {
+        if (ApprovalStatus != status)
+        {
+            throw new DomainException("invalid-approval-status", $"This time entry is {ApprovalStatus.ToString().ToLowerInvariant()}.");
+        }
+    }
+
+    private void ClearRejection()
+    {
+        RejectedBy = null;
+        RejectedAt = null;
+        RejectionNote = null;
+        ResubmittedAt = null;
+        ApprovalResponse = null;
+    }
+
+    /// <summary>Pre-load only: the approval state as the legacy system has it (ADR-0017).</summary>
+    internal void ApplyLegacyApproval(ApprovalStatus status, string? rejectedBy, DateTimeOffset? rejectedAt, string? note, DateTimeOffset? resubmittedAt, string? response)
+    {
+        ApprovalStatus = status;
+        ApprovedBy = null;
+        ApprovedAt = null;
+        RejectedBy = rejectedBy;
+        RejectedAt = rejectedAt;
+        RejectionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        ResubmittedAt = resubmittedAt;
+        ApprovalResponse = string.IsNullOrWhiteSpace(response) ? null : response.Trim();
     }
 
     /// <summary>Pre-load only: every field as the legacy system has it, including the billing state (ADR-0017).</summary>

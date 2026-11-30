@@ -49,6 +49,7 @@ import {
 } from "./api";
 import { addDays, weekStart } from "./duration";
 import { useMatterFilter } from "./matter-filter";
+import { approvalMessages } from "./approval-messages";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
@@ -91,6 +92,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
+  const { m: am } = useI18n(approvalMessages);
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
@@ -184,6 +186,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         { value: "Unbilled", label: m.unbilled },
         { value: "Billed", label: m.billed },
         { value: "WrittenOff", label: m.writtenOff },
+      ],
+    },
+    {
+      key: "approvalStatus",
+      label: m.approval,
+      type: "enum",
+      options: [
+        { value: "Pending", label: am.pending },
+        { value: "Approved", label: am.approved },
+        { value: "Rejected", label: am.rejected },
       ],
     },
     { key: "reviewed", label: m.reviewed, type: "boolean" },

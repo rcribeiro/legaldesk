@@ -15,6 +15,8 @@ export const PAGES = {
   "/time-entries/new": "features/time-entries/time-entries-page",
   "/time-entries/activity-types": "features/time-entries/activity-types-page",
   "/time-entries/cutoff-exceptions": "features/time-entries/cutoff-exceptions-page",
+  "/time-entries/review": "features/time-entries/review-page",
+  "/time-entries/rejection-reasons": "features/time-entries/rejection-reasons-page",
   "/professionals": "features/professionals/professionals-page",
   "/professionals/new": "features/professionals/professional-editor",
   "/professionals/categories": "features/professionals/categories-page",

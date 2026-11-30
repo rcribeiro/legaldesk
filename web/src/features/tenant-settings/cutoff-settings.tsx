@@ -19,6 +19,8 @@ const SEMI_MONTHLY = `${KEY}semiMonthly`;
 const DAY_OF_MONTH = `${KEY}dayOfMonth`;
 const WEEKLY = `${KEY}weekly`;
 const ROLLING = `${KEY}rollingBusinessDays`;
+/** The Grace Window of Rejected entries (ADR-0042 §4), business days: shown with the Cut-off it opens. */
+const GRACE = "timeExpense.rejectedGraceDays";
 const WITH_TOLERANCE = [MONTHLY, SEMI_MONTHLY, DAY_OF_MONTH, WEEKLY] as const;
 const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 
@@ -29,6 +31,7 @@ type Form = {
   dayOfMonth: string;
   weekly: string;
   rolling: string;
+  grace: string;
   tolerance: Record<(typeof WITH_TOLERANCE)[number], Tolerance>;
 };
 
@@ -40,6 +43,7 @@ function fromValues(values: Record<string, unknown>): Form {
     dayOfMonth: text(DAY_OF_MONTH),
     weekly: text(WEEKLY),
     rolling: text(ROLLING),
+    grace: text(GRACE) || "2",
     tolerance: Object.fromEntries(
       WITH_TOLERANCE.map((k) => [k, { days: text(`${k}ToleranceDays`) || "0", time: text(`${k}ToleranceTime`) }]),
     ) as Form["tolerance"],
@@ -87,6 +91,7 @@ export function CutoffSettings({
     const found: Record<string, string> = {};
     if (f.rolling && !(/^\d{1,2}$/.test(f.rolling) && +f.rolling >= 1 && +f.rolling <= 60))
       found[ROLLING] = m.rollingInvalid;
+    if (!/^\d{1,2}$/.test(f.grace) || +f.grace > 30) found[GRACE] = m.graceInvalid;
     for (const k of WITH_TOLERANCE) {
       if (!kindOn(f, k)) continue;
       const t = f.tolerance[k];
@@ -108,6 +113,7 @@ export function CutoffSettings({
       [DAY_OF_MONTH]: form.dayOfMonth ? Number(form.dayOfMonth) : null,
       [WEEKLY]: form.weekly || null,
       [ROLLING]: form.rolling ? Number(form.rolling) : null,
+      [GRACE]: Number(form.grace),
     };
     // A kind that is off keeps no tolerance, so turning it on later starts from the defaults.
     for (const k of WITH_TOLERANCE) {
@@ -252,6 +258,9 @@ export function CutoffSettings({
               placeholder={m.off}
               onChange={(e) => edit({ ...form, rolling: e.target.value })}
             />
+          </Field>
+          <Field id="cutoff-grace" label={m.grace} help={m.graceHelp} error={errors[GRACE]} className="w-64">
+            <Input inputMode="numeric" value={form.grace} onChange={(e) => edit({ ...form, grace: e.target.value })} />
           </Field>
         </>
       )}

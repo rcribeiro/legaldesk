@@ -1,4 +1,5 @@
 import { exportMessages } from "@/features/exports/messages";
+import { approvalNotificationMessages } from "@/features/time-entries/approval-notification-messages";
 import { interpolate, type Locale } from "@/i18n/locale";
 
 /** A notification as the API returns it. */
@@ -37,6 +38,22 @@ export const NOTIFICATION_KINDS: Record<string, KindText> = {
       const template =
         values.outcome === "ready" ? m.notifyReady : values.outcome === "canceled" ? m.notifyCanceled : m.notifyFailed;
       return interpolate(template, { list, count: count(Number(values.rows ?? 0)) });
+    },
+  },
+  // A reviewer rejected some of the User's time entries (ADR-0042 §5): how many and the last day to fix them.
+  "time-entries.rejected": {
+    label: {
+      "pt-BR": approvalNotificationMessages["pt-BR"].kindLabel,
+      en: approvalNotificationMessages.en.kindLabel,
+      es: approvalNotificationMessages.es.kindLabel,
+    },
+    text: (values, locale, count) => {
+      const m = approvalNotificationMessages[locale];
+      const n = Number(values.count ?? 0);
+      const fixBy = /^\d{4}-\d{2}-\d{2}$/.test(values.fixBy ?? "")
+        ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${values.fixBy}T00:00:00Z`))
+        : "";
+      return interpolate(n === 1 ? m.notifyOne : m.notifyMany, { count: count(n), date: fixBy });
     },
   },
 };

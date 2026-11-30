@@ -16,7 +16,8 @@ import { useI18n } from "@/i18n/i18n";
 
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
-import { matterCode, type TimeEntry } from "./api";
+import { inGraceWindow, matterCode, type TimeEntry } from "./api";
+import { ApprovalBadge, RejectionDetails } from "./approval-badge";
 import { formatDuration } from "./duration";
 import { timeEntryMessages } from "./messages";
 
@@ -85,7 +86,7 @@ export function TimeEntriesTable({
   const { m: lm } = useI18n(listMessages);
   const { m: am } = useI18n(accessMessages);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const columns = showProfessional ? 9 : 8;
+  const columns = showProfessional ? 10 : 9;
 
   return (
     <div data-tour="time-entries-list">
@@ -106,6 +107,13 @@ export function TimeEntriesTable({
             />
             <Th>{m.narrative}</Th>
             <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
+            <SortableTh
+              field="approvalStatus"
+              label={m.approval}
+              sort={sort}
+              onSort={onSort}
+              isDefault={isDefaultSort}
+            />
             <SortableTh field="billingStatus" label={m.status} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
             <Th>
               <span className="sr-only">{lm.actions}</span>
@@ -120,16 +128,22 @@ export function TimeEntriesTable({
               const blocked = x.matter.timeEntriesBlocked ? m.matterBlocked : null;
               const permitted = mayChange(x);
               const notPermitted = permitted ? null : am.notPermitted;
-              const periodClosed = isClosed(x) ? m.periodClosedShort : null;
+              // A Rejected entry's Grace Window opens its own closed day (ADR-0042 §4).
+              const periodClosed = isClosed(x) && !inGraceWindow(x.approval) ? m.periodClosedShort : null;
               const deleteNotPermitted = mayDelete(x) ? null : am.notPermitted;
-              const changeReason = x.locked ? m.lockedShort : (blocked ?? deleteNotPermitted ?? periodClosed);
+              const approved = x.approval?.status === "Approved" ? m.approvedShort : null;
+              const changeReason = x.locked
+                ? m.lockedShort
+                : (approved ?? blocked ?? deleteNotPermitted ?? periodClosed);
               const editReason = x.locked
                 ? m.lockedShort
-                : permitted
-                  ? (blocked ?? (reclassification ? null : periodClosed))
-                  : mayChangeBilledAs(x)
-                    ? null
-                    : notPermitted;
+                : approved
+                  ? approved
+                  : permitted
+                    ? (blocked ?? (reclassification ? null : periodClosed))
+                    : mayChangeBilledAs(x)
+                      ? null
+                      : notPermitted;
               // Duplicating dates the copy today, which a Matter closed before today refuses.
               const closedBeforeToday = x.matter.closed && x.matter.closedOn && x.matter.closedOn < today;
               const duplicateReason =
@@ -162,8 +176,10 @@ export function TimeEntriesTable({
                       <span className="block truncate" title={x.narrative ?? ""}>
                         {x.narrative ?? ""}
                       </span>
+                      {x.approval?.status === "Rejected" && <RejectionDetails approval={x.approval} compact />}
                     </Td>
                     <Td>{x.billable ? m.yes : m.no}</Td>
+                    <Td>{x.approval && <ApprovalBadge approval={x.approval} />}</Td>
                     <Td>
                       <span className="flex flex-wrap gap-1">
                         {x.locked && (

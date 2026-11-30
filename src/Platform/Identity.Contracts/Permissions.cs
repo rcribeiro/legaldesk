@@ -54,6 +54,12 @@ public static class Permissions
     /// <summary>Create and end Reclassification Windows (ADR-0042 §4, §6).</summary>
     public const string TimeEntriesManageReclassification = "time-entries.manage-reclassification";
 
+    /// <summary>
+    /// Approve, reject and undo anyone's Time Entries, own included (ADR-0042 §5); without it only the worker's Work Group Leaders
+    /// approve, never their own. The built-in Sócio revisor has it.
+    /// </summary>
+    public const string TimeEntriesApproveAny = "time-entries.approve-any";
+
     /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -77,6 +83,7 @@ public static class Permissions
         new(TimeEntriesChangeBilledAs, PermissionArea.Time),
         new(TimeEntriesUnlockPeriods, PermissionArea.Time),
         new(TimeEntriesManageReclassification, PermissionArea.Time),
+        new(TimeEntriesApproveAny, PermissionArea.Time),
         new(TimeEntriesSetBillable, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),

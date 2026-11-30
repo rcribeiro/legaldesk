@@ -31,7 +31,8 @@ internal static class TimeEntryEndpoints
         entries.MapGet("/settings", async (ITenantSettings settings, CancellationToken ct) =>
         {
             var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
-            return Results.Ok(new TimeEntrySettings(policy.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay, policy.ComplementaryTimeClientId, policy.VacationMatterId));
+            return Results.Ok(new TimeEntrySettings(policy.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay, policy.ComplementaryTimeClientId, policy.VacationMatterId,
+                await GraceWindow.DaysAsync(settings, ct)));
         });
 
         // The Cut-off for the Timesheet's banner and date checks (ADR-0042): any User reads it.
@@ -124,11 +125,12 @@ internal static class TimeEntryEndpoints
 
 /// <summary>A Time Entry as sent: <see cref="Minutes"/> is the time worked in minutes, rounded up to the billing increment on save.</summary>
 /// <remarks><see cref="BilledAsProfessionalId"/>: optional; a different value than the current one needs <c>time-entries.change-billed-as</c>.</remarks>
+/// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry, which resubmits it (ADR-0042 §5).</remarks>
 internal sealed record TimeEntryRequest(
     int? Version, Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
-    Guid? BilledAsProfessionalId = null)
+    Guid? BilledAsProfessionalId = null, string? Response = null)
 {
-    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable, BilledAsProfessionalId);
+    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable, BilledAsProfessionalId, Response);
 }
 
 internal sealed record DuplicateRequest(DateOnly? WorkedOn);
@@ -137,7 +139,8 @@ internal sealed record DuplicateRequest(DateOnly? WorkedOn);
 /// Duration entry settings: the Billing Increment in minutes, the display format (HM), the daily maximum, and the Complementary
 /// Time Client (whose Matters accept future days) and its Vacation Matter.
 /// </summary>
-internal sealed record TimeEntrySettings(int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId);
+/// <remarks><see cref="RejectedGraceDays"/>: the Grace Window of Rejected entries, in business days (ADR-0042 §4).</remarks>
+internal sealed record TimeEntrySettings(int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays);
 
 internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active)
 {

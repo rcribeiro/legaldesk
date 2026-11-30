@@ -26,6 +26,7 @@ export const PERMISSIONS = [
   "time-entries.change-billed-as",
   "time-entries.unlock-periods",
   "time-entries.manage-reclassification",
+  "time-entries.approve-any",
   "time-entries.set-billable",
   "time-entries.closed-matter",
   "time-entries.closed-period",

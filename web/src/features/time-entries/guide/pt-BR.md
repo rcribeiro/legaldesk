@@ -94,6 +94,23 @@ Os **responsáveis** de um grupo de trabalho usado para Timesheet também desblo
 
 Cada lista mostra as exceções **Em vigor** e as **Encerradas**. **Encerrar** termina uma exceção antes do prazo, com confirmação na própria linha; ela continua na lista, com quem a encerrou e quando. Cada lançamento salvo por meio de um desbloqueio, de uma janela ou da exceção **Pode lançar em período fechado** fica registrado com quem salvou, quando, qual exceção e o motivo.
 
+## Revisão de horas
+
+Os lançamentos passam por uma **revisão**: cada um fica **Pendente**, **Aprovado** ou **Recusado**, e o Timesheet mostra essa situação na coluna **Revisão**. Todo lançamento novo começa pendente.
+
+**Quem revisa:** os **responsáveis** de um grupo de trabalho ativo usado para Timesheet revisam as horas dos **integrantes** do grupo, nos dias em que os dois estavam no grupo (quem entrou hoje como responsável não revisa dias anteriores). Responsáveis não revisam uns aos outros, e integrantes não revisam ninguém. Perfis com a permissão **Aprovar e recusar as horas de qualquer profissional, inclusive as próprias (e ver as horas de todos)** (o Sócio revisor e o Administrador, por padrão) revisam e veem as horas de todos. Para revisar como responsável, seu perfil também precisa permitir lançar as próprias horas. Sem essa permissão, **ninguém aprova as próprias horas**.
+
+Em [Tempo › Revisão de horas](/time-entries/review) você vê os lançamentos que pode revisar num **período** (de no máximo um ano; a tela abre do primeiro dia do mês passado até hoje), filtra por profissional e por caso, e alterna entre **Pendentes**, **Recusados** e **Aprovados**, cada aba com a sua quantidade. Marque os lançamentos (ou todos os da página) e use **Aprovar** ou **Recusar**; no menu **Ações** de cada linha há também **Desfazer** e o **Histórico** da revisão. Se algum lançamento não puder ser revisado (por exemplo, porque o profissional o alterou nesse meio-tempo), a tela diz quantos e por quê, e os demais são revisados.
+
+- **Aprovar** bloqueia o lançamento: ninguém mais o altera nem o exclui, nem o profissional revisado e o faturável. Para corrigir, o revisor usa **Desfazer**, e o lançamento volta a pendente.
+- **Recusar** pede pelo menos um **motivo** da lista do escritório e, se quiser, uma observação. O profissional é avisado no sino e por e-mail (ele pode desligar o e-mail em **Preferências › Notificações**).
+- A revisão **não depende do corte de timesheet**: aprovar, recusar e desfazer valem também em períodos fechados, porque não mudam o que foi lançado.
+- Lançamentos **faturados**, em **write-off**, **revisados pelo faturamento** ou em **pré-fatura** não mudam de revisão.
+
+**Lançamento recusado:** no Timesheet ele mostra os motivos, a observação e o prazo **Corrigir até**. Dentro desse prazo você (ou quem lança por você) pode corrigir ou excluir o lançamento **mesmo que o dia já esteja fechado pelo corte**; o prazo abre só o dia do próprio lançamento, sem permitir movê-lo para outro dia fechado. Esse prazo é do profissional (e de quem lança por ele), não de quem recusou: o revisor não usa o prazo para alterar ou excluir o lançamento num dia fechado. Ao salvar, o lançamento **volta para revisão** (pendente, marcado como **Reenviado**), com a **Justificativa** que você escrever, se quiser. Passado o prazo, valem as regras do corte, como para qualquer lançamento.
+
+O prazo é de **2 dias úteis** depois do dia da recusa, por padrão (o escritório muda em **Administração › Configurações**, **Prazo para corrigir recusados**; com 0, vale até o fim do dia da recusa). Conta em dias úteis do escritório: uma recusa numa quinta-feira, com 2 dias úteis, pode ser corrigida até o fim da segunda-feira seguinte.
+
 ## Quem lança para quem
 
 Cada usuário lança horas para o **seu próprio profissional** e vê os seus lançamentos (e os da sua equipe, se você é responsável num grupo de trabalho; veja abaixo). Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.
@@ -135,6 +152,10 @@ Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura*
 ## Tipos de atividade (administradores)
 
 Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.
+
+## Motivos de recusa (administradores)
+
+Em [Administração › Motivos de recusa](/time-entries/rejection-reasons), quem pode alterar a configuração do escritório cadastra os motivos que os revisores escolhem ao recusar horas (por exemplo, _Descrição insuficiente_ ou _Caso errado_). Edite o nome na própria lista. Um motivo **inativo** não aparece mais para os revisores, mas continua nas recusas já feitas. Não há exclusão. Sem nenhum motivo ativo, não é possível recusar horas.
 
 ## Ordenar, filtrar e exportar
 

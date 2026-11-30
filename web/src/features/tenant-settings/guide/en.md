@@ -31,6 +31,8 @@ Sets when past days **close to time entry** (see the Timesheet guide). Turn on o
 
 Business days are Monday to Friday, except the **firm holidays** (Administration › Firm holidays). Click **Save cut-off**: the page confirms with the new version number. The cut-off applies from then on to every user, except roles with the exception **May record time in a closed period**.
 
+**Days to fix rejected entries (business days)**, 0 to 30 (2 by default): when a reviewer rejects a time entry, the timekeeper can fix or delete it until the end of that business day after the rejection, even if the entry's day is already closed by the cut-off; with 0, until the end of the rejection day. See **Time approval** in the Timesheet guide.
+
 When migrating from LegalDesk 12, the cut-off comes from the general preferences _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ and their grace periods (_days/hh:mm_). Grace periods come over as they are. The semi-monthly close is new.
 
 ## Numbering

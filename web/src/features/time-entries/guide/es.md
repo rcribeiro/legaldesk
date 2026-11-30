@@ -94,6 +94,23 @@ Los **responsables** de un grupo de trabajo que se usa para el registro de horas
 
 Cada lista muestra las excepciones **Vigentes** y las **Terminadas**. **Terminar** cierra una excepción antes del plazo, con confirmación en la misma fila; sigue en la lista, con quién la terminó y cuándo. Cada registro guardado mediante un desbloqueo, una ventana o la excepción **Puede registrar en un período cerrado** queda registrado con quién lo guardó, cuándo, qué excepción y su motivo.
 
+## Aprobación de horas
+
+Los registros pasan por una **aprobación**: cada uno queda **Pendiente**, **Aprobado** o **Rechazado**, y la hoja de tiempo lo muestra en la columna **Aprobación**. Todo registro nuevo empieza pendiente.
+
+**Quién aprueba:** los **responsables** de un grupo de trabajo activo usado para la hoja de tiempo aprueban las horas de los **integrantes** del grupo, en los días en que ambos estaban en el grupo (quien entró hoy como responsable no aprueba días anteriores). Los responsables no se aprueban entre sí, y los integrantes no aprueban a nadie. Los perfiles con el permiso **Aprobar y rechazar las horas de cualquier profesional, incluidas las tuyas (y ver las horas de todos)** (el socio revisor y el Administrador, por defecto) aprueban y ven las horas de todos. Para aprobar como responsable, tu perfil también debe permitirte registrar tus propias horas. Sin ese permiso, **nadie aprueba sus propias horas**.
+
+En [Tiempo › Aprobación de horas](/time-entries/review) ves los registros que puedes aprobar en un **período** (de como máximo un año; la pantalla abre desde el primer día del mes pasado hasta hoy), filtras por profesional y por asunto, y cambias entre **Pendientes**, **Rechazados** y **Aprobados**, cada pestaña con su cantidad. Marca los registros (o todos los de la página) y usa **Aprobar** o **Rechazar**; en el menú **Acciones** de cada fila también están **Deshacer** y el **Historial** de la aprobación. Si algún registro no se puede revisar (por ejemplo, porque el profesional lo modificó mientras tanto), la pantalla dice cuántos y por qué, y los demás se revisan.
+
+- **Aprobar** bloquea el registro: nadie más lo modifica ni lo elimina, ni siquiera el profesional facturado ni si es facturable. Para corregirlo, el revisor usa **Deshacer** y el registro vuelve a pendiente.
+- **Rechazar** pide al menos un **motivo** de la lista del estudio y, si quieres, una nota. El profesional recibe un aviso en la campana y por correo (puede desactivar el correo en **Preferencias › Notificaciones**).
+- La aprobación **no depende del cierre de horas**: aprobar, rechazar y deshacer valen también en períodos cerrados, porque no cambian lo registrado.
+- Los registros **facturados**, **castigados**, **revisados por facturación** o en una **prefactura** no cambian de aprobación.
+
+**Registro rechazado:** en la hoja de tiempo muestra los motivos, la nota y el plazo **Corregir hasta**. Dentro de ese plazo tú (o quien registra por ti) puedes corregir o eliminar el registro **aunque su día ya esté cerrado por el cierre**; el plazo abre solo el día del propio registro, sin permitir moverlo a otro día cerrado. Ese plazo es del profesional (y de quien registra por él), no de quien lo rechazó: el revisor no lo usa para modificar o eliminar el registro en un día cerrado. Al guardarlo, el registro **vuelve a revisión** (pendiente, marcado como **Reenviado**), con la **Respuesta** que escribas, si quieres. Pasado el plazo, rigen las reglas del cierre, como para cualquier registro.
+
+El plazo es de **2 días hábiles** después del día del rechazo por defecto (el estudio lo cambia en **Administración › Configuración**, **Días para corregir rechazados**; con 0, vale hasta el fin del día del rechazo). Cuenta días hábiles del estudio: un registro rechazado un jueves, con 2 días hábiles, se puede corregir hasta el fin del lunes siguiente.
+
 ## Quién registra para quién
 
 Cada usuario registra horas para **su propio profesional** y ve sus registros (y los de su equipo, si es responsable en un grupo de trabajo; mira abajo). Para eso, un administrador debe ingresar el usuario de acceso en la ficha del profesional; mientras tanto, la pantalla explica que todavía no puedes registrar horas.
@@ -135,6 +152,10 @@ Los registros **facturados**, **castigados**, **revisados** o **en una prefactur
 ## Tipos de actividad (administradores)
 
 En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.
+
+## Motivos de rechazo (administradores)
+
+En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), quienes pueden cambiar la configuración del estudio registran los motivos que los revisores eligen al rechazar horas (por ejemplo, _Descripción insuficiente_ o _Asunto equivocado_). Edita el nombre en la propia lista. Un motivo **inactivo** ya no aparece para los revisores, pero queda en los rechazos anteriores. No hay eliminación. Sin ningún motivo activo, no se pueden rechazar horas.
 
 ## Ordenar, filtrar y exportar
 

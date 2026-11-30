@@ -24,6 +24,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
     public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
     public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
+    public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
+    public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
+    public DbSet<TimeEntryApprovalChange> TimeEntryApprovalChanges => Set<TimeEntryApprovalChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -104,6 +107,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.ToTable(this.PortableTable("time_entry"), t =>
         {
             t.HasAllowedValues<BillingStatus>(this, "billing_status");
+            t.HasAllowedValues<ApprovalStatus>(this, "approval_status");
             t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
         });
         entry.Property(e => e.Id).ValueGeneratedNever();
@@ -117,6 +121,14 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         // index only.
         entry.HasIndex(e => new { e.BillingStatus, e.Billable, e.OnPreBill, e.MatterId, e.Minutes });
         entry.HasIndex(e => new { e.WorkedOn, e.CreatedAt }); // everyone's time (Tenant Admins), newest first: the list's default sort (docs/ux/list-parity.md)
+        // Time Approval's review list for approve-any: one status in a period, newest first, by keyset (docs/specs/timesheet-policies.md).
+        entry.HasIndex(e => new { e.ApprovalStatus, e.WorkedOn, e.CreatedAt, e.Id });
+        entry.Property(e => e.ApprovalStatus).HasConversion<string>().HasMaxLength(10); // existing rows become Pending in the migration
+        entry.Property(e => e.ApprovedBy).HasMaxLength(200);
+        entry.Property(e => e.RejectedBy).HasMaxLength(200);
+        entry.Property(e => e.RejectionNote).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
+        entry.Property(e => e.ApprovalResponse).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
+        entry.Ignore(e => e.Approved);
         entry.Property(e => e.Minutes).HasPortableName(this, "duration_minutes");
         entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
         entry.Property(e => e.NarrativeSearch).HasMaxLength(TimeEntry.NarrativeMaxLength); // search key (ListText.SearchKey)
@@ -129,6 +141,36 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.LegacyId).HasMaxLength(100);
         entry.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         entry.Property(e => e.Version).IsConcurrencyToken();
+
+        // Time Approval (ADR-0042 §5): Rejection Reasons, the current reasons of an entry, and its approval history.
+        var reason = modelBuilder.Entity<RejectionReason>();
+        reason.ToTable(this.PortableTable("rejection_reason"));
+        reason.Property(r => r.Id).ValueGeneratedNever();
+        reason.Property(r => r.Name).HasMaxLength(RejectionReason.NameMaxLength); // unique ignoring case in the app only: legacy names are kept
+        reason.Property(r => r.NameSearch).HasMaxLength(RejectionReason.NameMaxLength);
+        reason.Property(r => r.CreatedBy).HasMaxLength(200);
+        reason.Property(r => r.UpdatedBy).HasMaxLength(200);
+        reason.Property(r => r.LegacySource).HasMaxLength(60);
+        reason.Property(r => r.LegacyId).HasMaxLength(100);
+        reason.HasIndex(r => new { r.LegacySource, r.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        reason.Property(r => r.Version).IsConcurrencyToken();
+
+        var entryReason = modelBuilder.Entity<TimeEntryRejectionReason>();
+        entryReason.ToTable(this.PortableTable("time_entry_rejection_reason"));
+        entryReason.HasKey(r => new { r.TimeEntryId, r.RejectionReasonId });
+        entryReason.HasOne<TimeEntry>().WithMany().HasForeignKey(r => r.TimeEntryId).OnDelete(DeleteBehavior.Cascade); // deleting an entry is physical
+        entryReason.HasOne<RejectionReason>().WithMany().HasForeignKey(r => r.RejectionReasonId).OnDelete(DeleteBehavior.Restrict);
+        entryReason.HasIndex(r => r.RejectionReasonId);
+
+        var approvalChange = modelBuilder.Entity<TimeEntryApprovalChange>();
+        approvalChange.ToTable(this.PortableTable("time_entry_approval_history"), t => t.HasAllowedValues<ApprovalStatus>(this, "status"));
+        approvalChange.Property(c => c.Id).ValueGeneratedNever();
+        approvalChange.HasIndex(c => new { c.TimeEntryId, c.ChangedAt }); // no foreign key: the history outlives a deleted entry
+        approvalChange.Property(c => c.Action).HasMaxLength(20);
+        approvalChange.Property(c => c.Status).HasConversion<string>().HasMaxLength(10);
+        approvalChange.Property(c => c.Reasons).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
+        approvalChange.Property(c => c.Text).HasPortableName(this, "change_text").HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
+        approvalChange.Property(c => c.ChangedBy).HasMaxLength(200);
 
         // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
         var favorite = modelBuilder.Entity<FavoriteMatter>();

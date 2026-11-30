@@ -24,6 +24,7 @@ import {
   type TimeEntry,
   type TimeEntrySettings,
 } from "./api";
+import { RejectionDetails } from "./approval-badge";
 import { decimalAsClock, formatDuration, MAX_MINUTES, minutesToSave, parseDuration } from "./duration";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
@@ -39,6 +40,7 @@ const FIELDS = [
   "narrative",
   "note",
   "billable",
+  "response",
 ];
 
 /**
@@ -116,6 +118,9 @@ export function TimeEntryForm({
   const [narrative, setNarrative] = useState(entry?.narrative ?? "");
   const [note, setNote] = useState(entry?.note ?? "");
   const [showNote, setShowNote] = useState(!!entry?.note);
+  // A Rejected entry: saving it resubmits it, with the worker's optional response (ADR-0042 §5).
+  const rejected = entry?.approval?.status === "Rejected";
+  const [response, setResponse] = useState("");
   // Billable (ADR-0036 §8 amendment): only with time-entries.set-billable and never on the User's own time; otherwise a new
   // entry takes the default and an edit keeps the stored value, and the field is not sent.
   const ownTime = !!professionalId && professionalId === me?.id;
@@ -201,6 +206,7 @@ export function TimeEntryForm({
     if (!narrative.trim()) found.narrative = pm.required;
     else if (narrative.length > 4000) found.narrative = pm["too-long"];
     if (note.length > 2000) found.note = pm["too-long"];
+    if (response.length > 2000) found.response = pm["too-long"];
     return found;
   }
 
@@ -224,6 +230,7 @@ export function TimeEntryForm({
       minutes: rounded,
       narrative: narrative.trim(),
       note: note.trim() || null,
+      ...(rejected ? { response: response.trim() || null } : {}),
       ...(setsBillable ? { billable } : {}),
       // Sent only when this User may change it; otherwise the server keeps the default (the worker, or the current one).
       ...(changesBilledAs ? { billedAsProfessionalId: billedAs?.id ?? professionalId } : {}),
@@ -342,6 +349,19 @@ export function TimeEntryForm({
           {banner.kind === "ok" && <Icon name="check_circle" className="mr-1 align-[-2px]" />}
           {banner.text}
         </p>
+      )}
+      {rejected && entry && (
+        <div
+          role="note"
+          className="flex flex-col gap-1 rounded-sm border border-warning p-2 text-sm"
+          data-testid="rejected-notice"
+        >
+          <p className="font-semibold">
+            <Icon name="undo" className="mr-1 align-[-2px]" />
+            {m.rejectedHeading}
+          </p>
+          <RejectionDetails approval={entry.approval} />
+        </div>
       )}
       {billedAsOnly && billedAsField}
       <fieldset disabled={billedAsOnly} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -498,6 +518,26 @@ export function TimeEntryForm({
               <Icon name="add" size="sm" /> {m.addNote}
             </Button>
           </div>
+        )}
+        {rejected && (
+          <Field
+            id="te-response"
+            label={m.response}
+            help={m.responseHelp}
+            error={errors.response}
+            className="sm:col-span-2 lg:col-span-6"
+          >
+            <Textarea
+              rows={2}
+              maxLength={2000}
+              className="min-h-14"
+              value={response}
+              onChange={(e) => {
+                setResponse(e.target.value);
+                clear("response");
+              }}
+            />
+          </Field>
         )}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
