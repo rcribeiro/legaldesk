@@ -23,7 +23,8 @@ internal static class ClientEndpoints
         // sort: "name" or "-openedOn" (several with commas); f: "field:operator:value", repeated, all must hold (docs/ux/list-parity.md).
         clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, int? page, int? pageSize,
             string? sort, string[]? f, ClientService service, CancellationToken ct) =>
-            ClientService.Fields.TryParse(sort, ClientService.PhoneFilterDigits(f), out var criteria, out var problems)
+            ClientService.PhoneFilterWithoutDigits(f) is { } noDigits ? ListResults.Problems([noDigits])
+            : ClientService.Fields.TryParse(sort, ClientService.PhoneFilterDigits(f), out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), criteria, ct))
                 : ListResults.Problems(problems));
 

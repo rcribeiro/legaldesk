@@ -197,7 +197,10 @@ public sealed class Person : IVersioned
         MirrorMainContacts();
     }
 
-    /// <summary>After a merge moved Contact Points here: the main ones are those chosen on the merge screen, when the Person has them.</summary>
+    /// <summary>
+    /// After a merge moved Contact Points here: the main e-mail and phone are those chosen on the merge screen, when the Person
+    /// has them (a value it doesn't have is ignored); otherwise each kind keeps its main one, or its first active one becomes main.
+    /// </summary>
     internal void ChooseMainContacts(string? email, string? phone)
     {
         var emails = _emails.Where(e => e.ArchivedAt is null).ToList();
@@ -219,6 +222,13 @@ public sealed class Person : IVersioned
         else if (phones.Count > 0 && !phones.Any(p => p.Main))
         {
             phones[0].SetMain(true);
+        }
+
+        // No choice on the merge screen for Social Profiles: the kept Person's main stays main, or the first active one becomes it.
+        var profiles = _socialProfiles.Where(p => p.ArchivedAt is null).OrderBy(p => p.Id).ToList();
+        if (profiles.Count > 0 && !profiles.Any(p => p.Main))
+        {
+            profiles[0].SetMain(true);
         }
 
         MirrorMainContacts();

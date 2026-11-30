@@ -46,6 +46,12 @@ internal sealed class ClientService(
     public static string[]? PhoneFilterDigits(string[]? filters) => filters?.Select(f =>
         f.StartsWith("phone:", StringComparison.Ordinal) && f.Split(':', 3) is [_, var op, var value] ? $"phone:{op}:{ContactText.Digits(value)}" : f).ToArray();
 
+    /// <summary>A phone filter whose value has no digit can match nothing: refused with its own problem rather than an empty list.</summary>
+    public static ListProblem? PhoneFilterWithoutDigits(string[]? filters) => filters?
+        .Where(f => f.StartsWith("phone:", StringComparison.Ordinal) && f.Split(':', 3) is [_, _, var value] && ContactText.Digits(value).Length == 0)
+        .Select(f => new ListProblem("f", "phone-filter-no-digits", "Type at least one digit of the phone number."))
+        .FirstOrDefault();
+
     public async Task<ClientPage> ListAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);

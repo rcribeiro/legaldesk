@@ -155,6 +155,8 @@ public sealed class PersonSocialProfile(Guid id) : IContactPoint
         Main = data.Main;
     }
 
+    internal void SetMain(bool main) => Main = main && ArchivedAt is null;
+
     public void Archive(DateTimeOffset now)
     {
         ArchivedAt ??= now;

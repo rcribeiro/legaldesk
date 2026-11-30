@@ -325,6 +325,65 @@ public sealed class ContactPointApiTests(DatabaseFixture database)
         Assert.True(OneMainContactPoint.Refused(error!), error!.ToString());
     }
 
+    [Fact]
+    public async Task After_a_merge_a_moved_Social_Profile_becomes_main_when_the_kept_Person_has_none_and_the_next_save_succeeds()
+    {
+        var factory = new ApiFactory(database);
+        var ct = TestContext.Current.CancellationToken;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("cp_merge_social", "Synthetic Firm cp_merge_social", ct);
+        }
+        var api = factory.CreateClient().As("ana.admin", "cp_merge_social", "tenant-admin", "user");
+        var client = await JsonAsync(await api.PostAsJsonAsync("/api/clients", new { person = Person() }, ct), ct);
+        var keptId = Guid.Parse((string)client["person"]!["id"]!);
+
+        Guid mergedId;
+        await using (var scope = factory.Services.CreateTenantScope("cp_merge_social"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var duplicate = LegalDesk.Modules.Legal.Domain.Person.Create(new PersonData(PersonKind.Company, "EMPRESA EXEMPLO", TaxId: Cnpj,
+                SocialProfiles: [new("https://www.linkedin.com/company/exemplo", Main: true)]), "migration", DateTimeOffset.UtcNow);
+            db.Persons.Add(duplicate);
+            await db.SaveChangesAsync(ct);
+            mergedId = duplicate.Id;
+        }
+
+        var merged = await JsonAsync(await api.PostAsJsonAsync("/api/persons/merge", new
+        {
+            keepId = keptId,
+            mergeIds = new[] { mergedId },
+            person = new { kind = "Company", name = "Empresa Exemplo Ltda", taxId = Cnpj, email = "nobody@nowhere.example" },
+        }, ct), ct);
+        var profile = Assert.Single(merged["socialProfiles"]!.AsArray())!;
+        Assert.True((bool)profile["main"]!);
+        Assert.Empty(merged["emails"]!.AsArray()); // a chosen e-mail neither Person has is ignored
+
+        var reloaded = (await api.GetFromJsonAsync<JsonObject>($"/api/clients/{client["id"]}", ct))!;
+        var person = reloaded["person"]!;
+        var saved = await api.PutAsJsonAsync($"/api/clients/{client["id"]}", Edit(reloaded, new
+        {
+            kind = "Company",
+            name = "Empresa Exemplo Ltda",
+            taxId = Cnpj,
+            addresses = person["addresses"],
+            emails = person["emails"],
+            phones = person["phones"],
+            socialProfiles = person["socialProfiles"],
+        }), ct);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_phone_filter_without_digits_is_refused_with_its_own_problem()
+    {
+        var api = await ClientAsync("cp_phone_nodigits");
+        var ct = TestContext.Current.CancellationToken;
+        var response = await api.GetAsync("/api/clients?f=phone:contains:abc", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["f:phone-filter-no-digits"], Problems(await JsonAsync(response, ct)));
+    }
+
     private static object Edit(JsonObject client, object person) => new
     {
         version = (int)client["version"]!,
