@@ -764,6 +764,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("billable");
 
+                    b.Property<int?>("BillableMinutesSet")
+                        .HasColumnType("integer")
+                        .HasColumnName("billable_minutes");
+
                     b.Property<Guid>("BilledAsProfessionalId")
                         .HasColumnType("uuid")
                         .HasColumnName("billed_as_professional_id");
@@ -821,10 +825,6 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.Property<Guid>("MatterId")
                         .HasColumnType("uuid")
                         .HasColumnName("matter_id");
-
-                    b.Property<int>("Minutes")
-                        .HasColumnType("integer")
-                        .HasColumnName("duration_minutes");
 
                     b.Property<string>("Narrative")
                         .HasMaxLength(4000)
@@ -890,6 +890,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("version");
 
+                    b.Property<int>("WorkedMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_minutes");
+
                     b.Property<DateOnly>("WorkedOn")
                         .HasColumnType("date")
                         .HasColumnName("worked_on");
@@ -922,12 +926,14 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasIndex("HasApprovalResponse", "WorkedOn", "CreatedAt", "Id")
                         .HasDatabaseName("ix_time_entry_has_approval_response_worked_on_created_at_id");
 
-                    b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
-                        .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_mi");
+                    b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "WorkedMinutes", "BillableMinutesSet")
+                        .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_wo");
 
                     b.ToTable("time_entry", null, t =>
                         {
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_STATUS", "approval_status IN ('Pending', 'Approved', 'Rejected')");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_BILLABLE_MINUTES", "billable_minutes BETWEEN 0 AND 1440");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "billing_status IN ('Unbilled', 'Billed', 'WrittenOff')");
 
