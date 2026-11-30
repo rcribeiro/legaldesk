@@ -41,6 +41,14 @@ internal static class WorkGroupEndpoints
         admin.MapPut("/{id:guid}/members", async (Guid id, WorkGroupMembersRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, request.Version, null, request.Members ?? [], ActorOf(http), ct)));
 
+        // The Professionals the User may act for through Work Groups, their own first (the Timesheet's picker and filter).
+        // ids: only these (the rights behind the rows a page shows); membersOnly: only the Members the User leads.
+        endpoints.MapGet("/api/professionals/managed", async (WorkGroupPurpose? purpose, WorkGroupRight? right, string? search, int? pageSize, Guid[]? ids,
+            bool? membersOnly, WorkGroupService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.ManagedAsync(ActorOf(http).Login, purpose ?? WorkGroupPurpose.TimeEntries, right ?? WorkGroupRight.See, search, pageSize ?? 20,
+                ids is { Length: > 0 } ? ids : null, membersOnly ?? false, ct)))
+            .RequireAuthorization().WithTags("Work groups");
+
         endpoints.MapGet("/api/professionals/{id:guid}/work-groups", async (Guid id, WorkGroupService service, CancellationToken ct) =>
             Results.Ok(await service.OfProfessionalAsync(id, ct))).RequireAuthorization().WithTags("Work groups");
     }

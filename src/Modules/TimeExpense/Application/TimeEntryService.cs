@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
@@ -17,14 +16,16 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <summary>
 /// Time Entries (docs/specs/time-entries.md, ADR-0034). Who may do what comes from the User's Active Profile (ADR-0036):
 /// <c>time-entries.record</c> records the time of the Professional linked to the User's sign-in;
-/// <c>time-entries.record-for-others</c> anyone's; <c>time-entries.view-all</c> sees anyone's. Exemptions from the rules are
+/// <c>time-entries.record-for-others</c> anyone's; <c>time-entries.view-all</c> sees anyone's. Without those, Work Groups with
+/// the time-entries purpose let a Leader see, record, change and delete their team's time as each group allows (ADR-0043,
+/// <see cref="IWorkGroupDirectory"/>); recording through a group still needs <c>time-entries.record</c>. Exemptions from the rules are
 /// Permissions too (<c>time-entries.closed-matter</c>), and so is changing the billed-as Professional. The Matter's state is
 /// read through <see cref="IMatterDirectory"/> (ADR-0031 §4); this module never reads Legal's tables.
 /// </summary>
 internal sealed partial class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
-    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger,
-    ITenantScopeFactory scopes, ITenantContext tenant)
+    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, IWorkGroupDirectory workGroups, WorkGroupDirectory directory,
+    Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger, ITenantScopeFactory scopes, ITenantContext tenant)
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
     private readonly List<CutoffPass> _passes = [];
@@ -150,7 +151,7 @@ internal sealed partial class TimeEntryService(
     {
         await using var scope = scopes.CreateTenantScope(tenant.Slug ?? throw new InvalidOperationException("No Tenant is set."));
         var reader = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-        if (await FilteredAsync(q, criteria, actor, ct, reader.TimeEntries.AsNoTracking()) is not { } query)
+        if (await FilteredAsync(q, criteria, actor, ct, reader) is not { } query)
         {
             yield break;
         }
@@ -164,20 +165,23 @@ internal sealed partial class TimeEntryService(
 
     /// <summary>The list's filters; null when the actor may see none of the entries asked for.</summary>
     private async Task<IQueryable<TimeEntry>?> FilteredAsync(
-        TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct, IQueryable<TimeEntry>? source = null)
+        TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct, TimeExpenseDbContext? context = null)
     {
-        var query = source ?? db.TimeEntries.AsNoTracking();
+        // One context for the whole query: the visibility filter's subquery reads Work Groups from the same one.
+        var source = context ?? db;
+        var query = source.TimeEntries.AsNoTracking();
         var professionalId = q.ProfessionalId;
-        if (!SeesAll(actor))
+        if (!SeesAll(actor) || q.Team == true)
         {
-            // Users see their own time only; who else may see whose (LegalDesk 12 Work Groups) is an open question.
-            var own = await OwnProfessionalIdAsync(actor, ct);
-            if (own is null || (professionalId is { } asked && asked != own))
+            // Without view-all: the User's own time and their team's (Work Groups with the time-entries purpose, ADR-0043).
+            // "Minha equipe" (team) narrows anyone's view to the same set.
+            // Each entry is checked against its own day: a Leader sees a member's days while both were in the group.
+            if (await TimeEntryScope.VisibleAsync(source, directory, actor.Login, ct, logger) is not { } visible)
             {
                 return null;
             }
 
-            professionalId = own;
+            query = query.Where(visible);
         }
 
         if (professionalId is { } p)
@@ -217,7 +221,7 @@ internal sealed partial class TimeEntryService(
     public async Task<TimeEntryView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, ct) ? (await ViewsAsync([entry], ct))[0] : null;
+        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct) ? (await ViewsAsync([entry], ct))[0] : null;
     }
 
     public async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, CancellationToken ct) =>
@@ -231,9 +235,9 @@ internal sealed partial class TimeEntryService(
             return NotPermitted();
         }
 
-        if (input.ProfessionalId is { } p && !await MayRecordForAsync(actor, p, ct))
+        if (input.ProfessionalId is { } p && await RefusalAsync(actor, WorkGroupRight.Record, p, input.WorkedOn, ct) is { } refused)
         {
-            return Forbidden();
+            return refused;
         }
 
         // The daily checks (24 hours, Daily Hour Limit) sum the day and then save: the Professional's row is locked first, so
@@ -262,7 +266,7 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, ct))
+        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct))
         {
             return Outcome<TimeEntryView>.Missing();
         }
@@ -282,14 +286,22 @@ internal sealed partial class TimeEntryService(
             return await ReviewAsync(entry, input, actor, ct, before);
         }
 
-        if (!await MayRecordForAsync(actor, entry.ProfessionalId, ct))
+        // Changing needs the right on the stored day and, when the day moves, on the new one too.
+        if (await RefusalAsync(actor, WorkGroupRight.Change, entry.ProfessionalId, entry.WorkedOn, ct) is { } refused)
         {
-            return NotPermitted();
+            return refused;
         }
 
-        if (input.ProfessionalId is { } p && !await MayRecordForAsync(actor, p, ct))
+        if (input.WorkedOn is { } newDay && newDay != entry.WorkedOn && (input.ProfessionalId ?? entry.ProfessionalId) == entry.ProfessionalId
+            && await RefusalAsync(actor, WorkGroupRight.Change, entry.ProfessionalId, newDay, ct) is { } refusedOn)
         {
-            return Forbidden();
+            return refusedOn;
+        }
+
+        // Moving an entry to another Professional records time for them.
+        if (input.ProfessionalId is { } p && p != entry.ProfessionalId && await RefusalAsync(actor, WorkGroupRight.Record, p, input.WorkedOn ?? entry.WorkedOn, ct) is { } refusedFor)
+        {
+            return refusedFor.Problems[0].Code == "time-entries-not-permitted" ? Forbidden() : refusedFor;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -398,14 +410,14 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> DeleteAsync(Guid id, int? version, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, ct))
+        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct))
         {
             return Outcome<TimeEntryView>.Missing();
         }
 
-        if (!await MayRecordForAsync(actor, entry.ProfessionalId, ct))
+        if (await RefusalAsync(actor, WorkGroupRight.Delete, entry.ProfessionalId, entry.WorkedOn, ct) is { } refused)
         {
-            return NotPermitted();
+            return refused;
         }
 
         if (version is null)
@@ -467,7 +479,7 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> DuplicateAsync(Guid id, DateOnly? workedOn, Actor actor, CancellationToken ct)
     {
         var source = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (source is null || !await MaySeeAsync(actor, source.ProfessionalId, ct))
+        if (source is null || !await MaySeeAsync(actor, source.ProfessionalId, source.WorkedOn, ct))
         {
             return Outcome<TimeEntryView>.Missing();
         }
@@ -802,11 +814,14 @@ internal sealed partial class TimeEntryService(
         var calendar = await businessDays.GetAsync(ct);
         var now = clock.Now;
         var own = SeesAll(actor) ? null : await OwnProfessionalIdAsync(actor, ct);
+        var team = SeesAll(actor) ? null : await directory.AuthorityAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct);
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now)
             .Select(u => new CutoffUnlockRef(u.ProfessionalId, u.From, u.To, u.Until)).ToListAsync(ct);
         if (!SeesAll(actor))
         {
-            unlocks = unlocks.Where(u => u.ProfessionalId == own).ToList(); // only the User's own, unless they see everyone's time
+            // The User's own, and their team's where they see some of the unlocked days (ADR-0043 amendment).
+            unlocks = unlocks.Where(u => u.ProfessionalId == own
+                || team!.Periods.GetValueOrDefault(u.ProfessionalId)?.Any(p => p.From <= u.To && (p.To is null || u.From < p.To)) == true).ToList();
         }
 
         var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
@@ -822,18 +837,39 @@ internal sealed partial class TimeEntryService(
     private const string BillableOwnTime = "billable-own-time";
 
     /// <summary>
-    /// <c>time-entries.record-for-others</c> records for anyone; <c>time-entries.record</c> only for the Professional linked to
-    /// the User's sign-in (ADR-0033 §3, ADR-0036). Work Groups will narrow "anyone" (docs/specs/time-entries.md, question 1).
+    /// Why the actor may not do <paramref name="right"/> (record, change, delete) with <paramref name="professionalId"/>'s time,
+    /// or null when they may: <c>time-entries.record-for-others</c> for anyone; with <c>time-entries.record</c>, their own
+    /// Professional, and their team's through Work Groups with the time-entries purpose and that right (ADR-0043). A Leader who
+    /// sees the time but lacks the right is told <c>not-your-professional</c>; anyone else <c>time-entries-not-permitted</c>.
     /// </summary>
-    private async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
-        actor.Can(Permissions.TimeEntriesRecordForOthers)
-        || (actor.Can(Permissions.TimeEntriesRecord) && await OwnProfessionalIdAsync(actor, ct) == professionalId);
+    private async Task<Outcome<TimeEntryView>?> RefusalAsync(Actor actor, WorkGroupRight right, Guid professionalId, DateOnly? day, CancellationToken ct)
+    {
+        if (actor.Can(Permissions.TimeEntriesRecordForOthers))
+        {
+            return null;
+        }
 
+        if (!actor.Can(Permissions.TimeEntriesRecord))
+        {
+            return NotPermitted();
+        }
+
+        if (await workGroups.CanAsync(actor.Login, right, professionalId, WorkGroupPurpose.TimeEntries, day, ct))
+        {
+            return null; // own time, or the team's with that right
+        }
+
+        return right == WorkGroupRight.Record || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct)
+            ? Forbidden()
+            : NotPermitted();
+    }
+
+    /// <summary>The User's own Professional and the team they lead for time entries (empty when they are no Professional).</summary>
     /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.record-for-others</c>.</summary>
     private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 
-    private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
-        SeesAll(actor) || await OwnProfessionalIdAsync(actor, ct) == professionalId;
+    private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
+        SeesAll(actor) || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct);
 
     private Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct) => TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
 
@@ -841,7 +877,7 @@ internal sealed partial class TimeEntryService(
         new(default, [new("professionalId", "time-entries-not-permitted", "Your profile doesn't allow recording or changing this time.")], Forbidden: true);
 
     private static Outcome<TimeEntryView> Forbidden() =>
-        new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in.")], Forbidden: true);
+        new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in, or for your team as your Work Groups allow.")], Forbidden: true);
 
     private async Task<IReadOnlyList<TimeEntryView>> ViewsAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct)
     {
@@ -878,26 +914,13 @@ internal sealed partial class TimeEntryService(
 
 internal static class TimeEntryQueries
 {
-    /// <summary>Entries on any of these Matters, as OR-ed IN lists of 500 (Oracle allows at most 1,000 values per list).</summary>
-    public static IQueryable<TimeEntry> WhereMatterIn(this IQueryable<TimeEntry> query, IReadOnlyCollection<Guid> matterIds)
-    {
-        if (matterIds.Count == 0)
-        {
-            return query.Where(_ => false);
-        }
+    /// <summary>Entries on any of these Matters (chunked for Oracle, <see cref="QueryableIn"/>).</summary>
+    public static IQueryable<TimeEntry> WhereMatterIn(this IQueryable<TimeEntry> query, IReadOnlyCollection<Guid> matterIds) =>
+        query.WhereIn(e => e.MatterId, matterIds);
 
-        var entry = Expression.Parameter(typeof(TimeEntry), "e");
-        var matter = Expression.Property(entry, nameof(TimeEntry.MatterId));
-        var contains = typeof(Enumerable).GetMethods().Single(m => m.Name == nameof(Enumerable.Contains) && m.GetParameters().Length == 2).MakeGenericMethod(typeof(Guid));
-        Expression? body = null;
-        foreach (var chunk in matterIds.Chunk(500))
-        {
-            Expression test = Expression.Call(contains, Expression.Constant(chunk.ToList()), matter);
-            body = body is null ? test : Expression.OrElse(body, test);
-        }
-
-        return query.Where(Expression.Lambda<Func<TimeEntry, bool>>(body!, entry));
-    }
+    /// <summary>Entries of any of these Professionals (chunked for Oracle, <see cref="QueryableIn"/>).</summary>
+    public static IQueryable<TimeEntry> WhereProfessionalIn(this IQueryable<TimeEntry> query, IReadOnlyCollection<Guid> professionalIds) =>
+        query.WhereIn(e => e.ProfessionalId, professionalIds);
 }
 
 /// <summary>What the User sends; null fields are reported as required.</summary>
@@ -906,7 +929,7 @@ public sealed record TimeEntryInput(
     Guid? BilledAsProfessionalId = null);
 
 public sealed record TimeEntryQuery(
-    Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize);
+    Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize, bool? Team = null);
 
 public sealed record ProfessionalRef(Guid Id, string Initials, string Name);
 

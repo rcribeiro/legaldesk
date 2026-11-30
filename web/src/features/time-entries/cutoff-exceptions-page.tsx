@@ -15,7 +15,7 @@ import { ClientPicker, type PickedClient } from "@/features/matters/client-picke
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import type { PickedMatter, ProfessionalOption } from "./api";
+import { TEAM_UNLOCK_COUNT_PATH, TEAM_UNLOCK_SEARCH, type PickedMatter, type ProfessionalOption } from "./api";
 import { cutoffExceptionMessages } from "./cutoff-exception-messages";
 import { MatterPicker } from "./matter-picker";
 import { timeEntryMessages } from "./messages";
@@ -44,13 +44,18 @@ type ReclassWindow = Common & {
 
 /**
  * Cut-off Unlocks and Reclassification Windows (ADR-0042 §4): Tempo › Desbloqueios e reclassificações. Each section shows to
- * Users whose Active Profile has its Permission (time-entries.unlock-periods, time-entries.manage-reclassification).
+ * Users whose Active Profile has its Permission (time-entries.unlock-periods, time-entries.manage-reclassification); the
+ * unlocks also to Work Group Leaders, for the Members they lead (ADR-0043 §5).
  */
 export function CutoffExceptionsPage() {
   const { can } = useAccess();
   const { m } = useI18n(cutoffExceptionMessages);
   const { m: tm } = useI18n(timeEntryMessages);
-  const unlocks = can("time-entries.unlock-periods");
+  const anyone = can("time-entries.unlock-periods");
+  // A Leader unlocks only with a Profile that records time (ADR-0042 §4 amendment); otherwise the page says why.
+  const team = useApi<{ total: number }>(anyone || !can("time-entries.record") ? null : TEAM_UNLOCK_COUNT_PATH);
+  const leads = team.status === "ok" && team.data.total > 0;
+  const unlocks = anyone || leads;
   const windows = can("time-entries.manage-reclassification");
   return (
     <section className="flex flex-col gap-6" aria-labelledby="cutoff-exceptions-heading">
@@ -64,7 +69,7 @@ export function CutoffExceptionsPage() {
         <p className="text-sm text-muted-foreground">{m.intro}</p>
       </div>
       {!unlocks && !windows && <p role="alert">{m.noPermission}</p>}
-      {unlocks && <UnlocksSection />}
+      {unlocks && <UnlocksSection teamOnly={!anyone} />}
       {windows && <WindowsSection />}
     </section>
   );
@@ -191,7 +196,8 @@ function EndAction({
   );
 }
 
-function UnlocksSection() {
+/** `teamOnly`: a Leader without time-entries.unlock-periods, who unlocks only the Members of their Work Groups. */
+function UnlocksSection({ teamOnly }: { teamOnly: boolean }) {
   const api = useApiClient();
   const { m, date } = useI18n(cutoffExceptionMessages);
   const { m: pm } = useI18n(problemMessages);
@@ -264,7 +270,11 @@ function UnlocksSection() {
             help={m.professionalHelp}
             error={errors.professionalId}
           >
-            <ProfessionalPicker value={form.professional} onChange={(p) => setForm({ ...form, professional: p })} />
+            <ProfessionalPicker
+              value={form.professional}
+              searchPath={teamOnly ? TEAM_UNLOCK_SEARCH : undefined}
+              onChange={(p) => setForm({ ...form, professional: p })}
+            />
           </Field>
           <Field id="unlock-until" label={m.until} required help={m.untilHelp} error={errors.until}>
             <Input

@@ -89,6 +89,20 @@
           }
         },
         {
+          "target": "[data-tour='team-filter']",
+          "title": {
+            "pt-BR": "Minha equipe",
+            "en": "My team",
+            "es": "Mi equipo"
+          },
+          "body": {
+            "pt-BR": "Se você é responsável num grupo de trabalho, veja as suas horas e as da sua equipe juntas.",
+            "en": "If you lead a work group, see your time and your team's together.",
+            "es": "Si eres responsable en un grupo de trabajo, ve tus horas y las de tu equipo juntas."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='time-entries-list']",
           "title": {
             "pt-BR": "Seus lançamentos",

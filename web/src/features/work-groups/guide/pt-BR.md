@@ -18,9 +18,15 @@ Os grupos ficam em [Administração › Grupos de trabalho](/work-groups). Todos
 
 Os direitos de um responsável sobre os integrantes valem **somente nos módulos marcados no grupo**. Um grupo feito só para a agenda não deixa o responsável lançar, alterar nem excluir as horas dos integrantes; para isso, o grupo precisa ter o módulo Timesheet. No LegalDesk 12, os direitos sobre os integrantes valiam em qualquer grupo, mesmo nos que não eram de timesheet; aqui não, para que ninguém ganhe acesso às horas de outra pessoa sem que o escritório tenha decidido isso.
 
+## O que os grupos mudam no Timesheet
+
+Num grupo ativo usado para **Timesheet (horas)**, cada responsável vê as horas dos integrantes, dos dias em que ambos estavam no grupo, e as lança, altera ou exclui conforme os direitos do grupo; no Timesheet, ele escolhe entre si e a sua equipe e usa o filtro **Minha equipe**. Os responsáveis também **desbloqueiam** os dias fechados dos integrantes quando podem alterar as horas deles (não os de outros responsáveis, nem os de quem é responsável por eles). Perfis com **Lançar e corrigir horas de outros profissionais** ou **Ver as horas de todos os profissionais** continuam valendo para qualquer profissional, com ou sem grupo. Veja o guia do [Timesheet](/time-entries).
+
+Por enquanto, os grupos valem no Timesheet; marcar os outros módulos registra para que o grupo serve.
+
 ## Alterar, inativar e remover
 
-Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grava tudo. Para tirar alguém do grupo, use o botão de remover na linha do profissional: ao salvar, a tela pede confirmação. Um profissional que foi inativado depois de entrar no grupo continua na lista, em cinza. A coluna **Desde** mostra o dia em que cada um entrou no grupo. Tirar alguém do grupo encerra a participação naquele dia, e mudar a função de alguém encerra a participação antiga e começa uma nova no mesmo dia; quem sai e volta começa de novo. Nada disso se perde: fica no histórico.
+Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grava tudo. Para tirar alguém do grupo, use o botão de remover na linha do profissional: ao salvar, a tela pede confirmação. Um profissional que foi inativado depois de entrar no grupo continua na lista, em cinza. A coluna **Desde** mostra o dia em que cada um entrou no grupo. Tirar alguém do grupo encerra a participação naquele dia (o próprio dia já não conta), e mudar a função de alguém encerra a participação antiga e começa uma nova no mesmo dia; quem sai e volta começa de novo. Nada disso se perde: fica no histórico.
 
 Grupos não são excluídos: desmarque **Ativo** para **inativar**. Um grupo inativo não dá direito nenhum aos responsáveis, na hora; a tela pede confirmação antes. Para voltar a usá-lo, marque Ativo de novo.
 

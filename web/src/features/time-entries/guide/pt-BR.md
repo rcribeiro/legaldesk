@@ -90,17 +90,31 @@ Em **Tempo › Desbloqueios e reclassificações**, quem tem as permissões **De
 - **Desbloqueio de período:** reabre os dias escolhidos (por exemplo, novembro inteiro) de **um profissional** até a data e hora informadas, no máximo 30 dias à frente (no horário do escritório). Só dias já fechados podem ser escolhidos, até 92 dias por desbloqueio, e ninguém desbloqueia os próprios dias, a não ser atuando como Administrador. Enquanto valer, ele lança, altera e exclui horas nesses dias como se estivessem abertos; o Timesheet deixa de marcá-los como fechados.
 - **Janela de reclassificação:** permite **mover** lançamentos de dias fechados para outro **caso** ou **tipo de atividade**, ou corrigir a **descrição**, a **observação** e o **faturável**, até o prazo. A **data**, o **tempo** e o profissional **nunca** mudam, e nada pode ser excluído por ela. Pode valer para todos ou só para os usuários informados (nomes de acesso separados por vírgula; cada um precisa já ter entrado no LegalDesk), e ser limitada a um cliente, um caso, um profissional e um intervalo de datas dos lançamentos.
 
+Os **responsáveis** de um grupo de trabalho usado para Timesheet também desbloqueiam os dias dos **integrantes** do grupo, mesmo sem a permissão, quando o grupo lhes dá o direito de **alterar** as horas deles e o perfil deles permite lançar horas; nunca os de outros responsáveis, nem os de quem é responsável por eles em outro grupo; o link **Desbloquear dias da equipe**, no fim do Timesheet, leva até aqui.
+
 Cada lista mostra as exceções **Em vigor** e as **Encerradas**. **Encerrar** termina uma exceção antes do prazo, com confirmação na própria linha; ela continua na lista, com quem a encerrou e quando. Cada lançamento salvo por meio de um desbloqueio, de uma janela ou da exceção **Pode lançar em período fechado** fica registrado com quem salvou, quando, qual exceção e o motivo.
 
 ## Quem lança para quem
 
-Cada usuário lança horas para o **seu próprio profissional** e vê somente os seus lançamentos. Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.
+Cada usuário lança horas para o **seu próprio profissional** e vê os seus lançamentos (e os da sua equipe, se você é responsável num grupo de trabalho; veja abaixo). Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.
 
 O que mais você pode fazer depende do seu **perfil ativo** (no canto superior direito; veja o guia de Perfis):
 
 - **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio).
 - **Ver as horas de todos os profissionais** (Sócio revisor, Faturista, Administrador): você filtra o Timesheet por profissional.
 - **Alterar o profissional revisado** (Sócio revisor, Faturista, Administrador): o formulário mostra **Profissional revisado**, em nome de quem as horas serão cobradas. Deixe vazio para cobrar em nome de quem trabalhou. Ninguém altera o das próprias horas: o campo não aparece nos seus lançamentos. Quem não pode lançar horas daquele profissional (como o sócio revisor) abre o lançamento com os demais campos bloqueados e altera só este. As ações sem permissão aparecem desabilitadas com o motivo.
+
+### Grupos de trabalho: a sua equipe
+
+Sem essas permissões, os [grupos de trabalho](/work-groups) dizem por quem mais você lança e vê horas. Se você é **responsável** num grupo ativo usado para **Timesheet (horas)**:
+
+- nos dias em que você e o integrante estavam no grupo, você **vê** as horas dele (e as dos outros responsáveis, se o grupo tiver **Visualizar responsáveis**);
+- você **lança**, **altera** ou **exclui** as horas deles conforme os direitos marcados no grupo: por exemplo, um grupo com Incluir e Alterar deixa você lançar e corrigir as horas do integrante, mas não excluí-las;
+- no formulário, o campo **Profissional** busca entre você e a sua equipe; no Timesheet, **Minha equipe** mostra as suas horas e as da equipe juntas, e o filtro por profissional busca entre eles.
+
+Os direitos valem só em grupos usados para Timesheet: um grupo só de agenda não dá acesso às horas. Integrantes não lançam por ninguém. Para lançar você precisa, além do grupo, poder lançar as próprias horas no seu perfil. Um grupo inativado deixa de valer na hora, e um responsável inativo deixa de agir pela equipe. Quem entra hoje como responsável não ganha acesso às horas de dias anteriores; quando um integrante sai do grupo, o responsável continua com as horas dele até a véspera da saída (o dia da saída já não conta).
+
+O Início segue a mesma regra: os seus indicadores de horas contam as horas que o Timesheet mostra a você.
 
 ## A semana
 

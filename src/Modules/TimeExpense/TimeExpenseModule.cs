@@ -36,6 +36,8 @@ public static class TimeExpenseModule
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<WorkGroupService>();
+        services.AddScoped<WorkGroupDirectory>();
+        services.AddScoped<IWorkGroupDirectory>(sp => sp.GetRequiredService<WorkGroupDirectory>());
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();

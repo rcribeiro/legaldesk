@@ -427,7 +427,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           </div>
         )}
       </form>
-      {existing && <History id={existing.id} version={existing.version} />}
+      {existing && <History key={existing.version} id={existing.id} version={existing.version} />}
     </section>
   );
 }

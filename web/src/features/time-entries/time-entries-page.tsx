@@ -29,7 +29,15 @@ import {
   loadMatter,
   matterLabel,
   professionalLabel,
+  TEAM_COUNT_PATH,
+  TEAM_RECORD_COUNT_PATH,
+  TEAM_RECORD_SEARCH,
+  TEAM_SEE_SEARCH,
+  TEAM_UNLOCK_COUNT_PATH,
+  teamRightsPath,
+  rightOn,
   useMyProfessional,
+  type ManagedProfessional,
   type PickedMatter,
   type ProfessionalOption,
   isDayClosed,
@@ -55,7 +63,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * (docs/ux/reference-patterns.md). `/time-entries/new` opens the quick add; `?matterId=` presets the Matter and filters
  * the list; `?entry=<id>` opens an entry for editing; `?range=all` lists every date (the Home Dashboard's "Horas não faturadas"
  * links there, so the list shows the Widget's total). The Active Profile's Permissions decide whose time the User sees and
- * records (ADR-0036).
+ * records (ADR-0036), and so do the User's Work Groups: a Leader sees and records their team's time as each group allows, and
+ * `?professionalId=team` ("Minha equipe") lists the User's own time and their team's (ADR-0043).
  */
 export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const api = useApiClient();
@@ -65,6 +74,19 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // Everyone's time: view-all or record-for-others (ADR-0036); recording for someone else: record-for-others.
   const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
   const recordsForOthers = can("time-entries.record-for-others");
+  // The User's team through Work Groups with the time-entries purpose, with what they may do for each (ADR-0043).
+  // Counts only (the User's own Professional included in each total); the rights come for the rows shown, below.
+  const teamCount = useApi<{ total: number }>(TEAM_COUNT_PATH);
+  const recordCount = useApi<{ total: number }>(can("time-entries.record") ? TEAM_RECORD_COUNT_PATH : null);
+  // Leaders unlock their Members' days only when their Profile records time (ADR-0042 §4 amendment).
+  const unlockCount = useApi<{ total: number }>(
+    !can("time-entries.unlock-periods") && can("time-entries.record") ? TEAM_UNLOCK_COUNT_PATH : null,
+  );
+  const hasTeam = teamCount.status === "ok" && teamCount.data.total > 1;
+  const recordsForTeam = recordCount.status === "ok" && recordCount.data.total > 1;
+  const leadsMembers = unlockCount.status === "ok" && unlockCount.data.total > 0;
+  const recordsForSomeone = recordsForOthers || recordsForTeam;
+  const seesOthers = seesAll || hasTeam;
   const { m, date: dateOf } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
@@ -115,19 +137,30 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "50");
   const rawProfessional = params.get("professionalId");
-  const professionalId = seesAll
-    ? rawProfessional === "all"
-      ? ""
-      : (rawProfessional ?? me?.id ?? "")
-    : (me?.id ?? "");
-  const canRecord = recordsForOthers || (can("time-entries.record") && !!me);
-  const mayChange = (entry: TimeEntry) =>
-    recordsForOthers || (can("time-entries.record") && entry.professional.id === me?.id);
+  const teamView = rawProfessional === "team" && seesOthers;
+  const professionalId = teamView
+    ? ""
+    : seesAll
+      ? rawProfessional === "all"
+        ? ""
+        : (rawProfessional ?? me?.id ?? "")
+      : hasTeam && rawProfessional && rawProfessional !== "all"
+        ? rawProfessional
+        : (me?.id ?? "");
+  const canRecord = recordsForSomeone || (can("time-entries.record") && !!me);
+  // On the entry's own day: a Leader acts on the days they led the Professional (ADR-0043 amendment).
+  const may = (entry: TimeEntry, right: "Record" | "Change" | "Delete") =>
+    recordsForOthers ||
+    (can("time-entries.record") &&
+      (entry.professional.id === me?.id || rightOn(teamMember(entry.professional.id), right, entry.workedOn)));
+  const mayChange = (entry: TimeEntry) => may(entry, "Change");
   const ready = me !== undefined && (seesAll || !!me);
 
   const go = (changes: Record<string, string>, next?: Condition[]) => {
-    // Removing the Professional chip shows everyone's time, not the default (the admin's own).
-    if (changes.professionalId === "") changes = { ...changes, professionalId: "all" };
+    // Removing the Professional chip shows everyone's time (or the team's), not the default (the User's own).
+    // Removing "Minha equipe" goes back to everyone's (or the User's own) time.
+    if (changes.professionalId === "")
+      changes = { ...changes, professionalId: seesAll ? "all" : teamView ? (me?.id ?? "") : "team" };
     goList(changes, next);
   };
   const matterFilter = useMatterFilter("matterId", m.matter, conditions);
@@ -162,6 +195,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       Object.entries({
         ...range,
         professionalId,
+        team: teamView ? "true" : "",
         matterId,
         withIssues,
         page: String(at),
@@ -171,6 +205,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     ).toString() + listParams;
   const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
   const list = useApi<TimeEntryPage>(ready ? `/api/time-entries?${query(range, pageSize, page)}` : null);
+  // What the User may do with the team's rows on screen (Work Groups, ADR-0043); the server checks each entry's day again.
+  const shownOthers =
+    hasTeam && !recordsForOthers && list.status === "ok"
+      ? [...new Set(list.data.items.map((e) => e.professional.id).filter((id) => id !== me?.id))].sort()
+      : [];
+  const rightsResult = useApi<{ items: ManagedProfessional[] }>(
+    shownOthers.length ? teamRightsPath(shownOthers) : null,
+  );
+  const teamMember = (id: string) =>
+    rightsResult.status === "ok" ? rightsResult.data.items.find((p) => p.id === id) : undefined;
   // With a day chosen, the tiles and totals still show the whole week.
   const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
   const summary = day ? week : list;
@@ -186,7 +230,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   }, [api, matterId]);
 
   // Label for the Professional chip when it isn't the admin's own (e.g. a shared link); loaded once per Professional.
-  const otherProfessional = seesAll && professionalId && professionalId !== me?.id ? professionalId : "";
+  const otherProfessional = seesOthers && professionalId && professionalId !== me?.id ? professionalId : "";
   useEffect(() => {
     if (!otherProfessional) return;
     let current = true;
@@ -231,7 +275,14 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   }
 
   const filters: FilterDefinition[] = [];
-  if (seesAll && professionalId) {
+  if (teamView) {
+    filters.push({
+      key: "professionalId",
+      label: m.professional,
+      chipOnly: true,
+      options: [{ value: "team", label: m.myTeam }],
+    });
+  } else if (seesOthers && professionalId) {
     const chosen =
       me?.id === professionalId
         ? professionalLabel({ ...me, name: me.person.name })
@@ -310,7 +361,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             <TimeEntryForm
               key={`${editEntry.id}-${editEntry.version}`}
               entry={editEntry}
-              recordsForOthers={recordsForOthers}
+              recordsForOthers={recordsForSomeone}
+              professionalSearchPath={recordsForOthers ? undefined : TEAM_RECORD_SEARCH}
               billedAsOnly={!mayChange(editEntry)}
               me={me}
               settings={settings}
@@ -340,7 +392,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntryForm
             key={`new-${matterId}`}
             initialMatterId={matterId || undefined}
-            recordsForOthers={recordsForOthers}
+            recordsForOthers={recordsForSomeone}
+            professionalSearchPath={recordsForOthers ? undefined : TEAM_RECORD_SEARCH}
             me={me}
             settings={settings}
             today={today}
@@ -367,13 +420,14 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
       />
 
-      {seesAll && (
+      {seesOthers && (
         <div className="flex flex-wrap items-center gap-2" data-tour="professional-filter">
           <div className="w-full max-w-xs">
             <ProfessionalPicker
               value={null}
               label={m.filterByProfessional}
               placeholder={m.filterByProfessional}
+              searchPath={seesAll ? undefined : TEAM_SEE_SEARCH}
               onChange={(picked) => {
                 if (!picked) return;
                 setFilterProfessional(picked);
@@ -381,9 +435,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               }}
             />
           </div>
-          {professionalId && (
-            <Button variant="ghost" size="sm" onClick={() => go({ professionalId: "", page: "1" })}>
+          {seesAll && (professionalId || teamView) && (
+            <Button variant="ghost" size="sm" onClick={() => go({ professionalId: "all", page: "1" })}>
               <Icon name="groups" size="sm" /> {m.allProfessionals}
+            </Button>
+          )}
+          {hasTeam && !teamView && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-tour="team-filter"
+              title={m.myTeamHelp}
+              onClick={() => go({ professionalId: "team", day: "", page: "1" })}
+            >
+              <Icon name="diversity_3" size="sm" /> {m.myTeam}
             </Button>
           )}
         </div>
@@ -391,7 +456,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
 
       <FilterBar
         filters={filters}
-        values={{ professionalId, withIssues, matterId }}
+        values={{ professionalId: teamView ? "team" : professionalId, withIssues, matterId }}
         onChange={go}
         advanced={{ fields: advanced, conditions }}
       />
@@ -426,7 +491,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         <>
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
-            showProfessional={seesAll && !professionalId}
+            showProfessional={(seesAll && !professionalId) || teamView}
             isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
             reclassification={!!cutoff?.reclassification}
             sort={sort}
@@ -444,6 +509,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             onDuplicate={(entry) => void duplicate(entry)}
             onDelete={(entry) => void remove(entry)}
             mayChange={mayChange}
+            mayDelete={(entry) => may(entry, "Delete")}
+            mayRecord={(entry) => may(entry, "Record")}
             mayChangeBilledAs={(entry) =>
               (can("time-entries.change-billed-as") || can("time-entries.set-billable")) &&
               entry.professional.id !== me?.id
@@ -453,6 +520,14 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
           )}
         </>
+      )}
+
+      {leadsMembers && (
+        <p className="text-xs text-muted-foreground">
+          <Link to="/time-entries/cutoff-exceptions" className="hover:underline" data-tour="team-unlocks">
+            {m.unlockTeamDays}
+          </Link>
+        </p>
       )}
 
       {can("activity-types.manage") && (

@@ -11,8 +11,60 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Work Groups (ADR-0043; docs/specs/work-groups.md): leaders and members, purposes and rights. Changed by Users with
 /// <c>work-groups.manage</c> (the endpoints check it); every change is a <see cref="WorkGroupChange"/> row.
 /// </summary>
-internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock)
+internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock, WorkGroupDirectory directory)
 {
+    /// <summary>
+    /// The Professionals the User may act for through Work Groups with <paramref name="purpose"/> and <paramref name="right"/>
+    /// on some day, their own first (the Timesheet picker, docs/specs/work-groups.md example 5), each with the periods in which
+    /// they may (ADR-0043 amendment: the screen checks a row's day against them; the server checks again). Active ones only
+    /// unless the right is <see cref="WorkGroupRight.See"/>. <paramref name="ids"/> keeps only those Professionals (the rows a
+    /// page shows); <paramref name="membersOnly"/> only the Members the User led (Cut-off Unlocks). A team is at most a few
+    /// hundred: filtered in memory, at most <paramref name="limit"/> returned, <c>Total</c> counting them all.
+    /// </summary>
+    public async Task<ManagedProfessionalPage> ManagedAsync(
+        string login, WorkGroupPurpose purpose, WorkGroupRight right, string? search, int limit, IReadOnlyCollection<Guid>? ids, bool membersOnly, CancellationToken ct)
+    {
+        var authority = await directory.AuthorityAsync(login, purpose, ct);
+        var own = authority.Own ?? await TimeEntryScope.OwnProfessionalIdAsync(db, login, ct);
+        if (own is null)
+        {
+            return new ManagedProfessionalPage([], 0);
+        }
+
+        var managed = authority.Periods
+            .Select(p => (Id: p.Key, Periods: p.Value.Where(x => x.Rights.Contains(right) && (!membersOnly || x.LeadsAsMember)).ToList()))
+            .Where(p => p.Periods.Count > 0 && (ids is null || ids.Contains(p.Id)))
+            .ToDictionary(p => p.Id, p => p.Periods);
+        var wanted = membersOnly || (ids is not null && !ids.Contains(own.Value)) ? managed.Keys.ToList() : managed.Keys.Append(own.Value).ToList();
+        var query = db.Professionals.AsNoTracking().WhereIn(p => p.Id, wanted);
+        if (right != WorkGroupRight.See)
+        {
+            query = query.Where(p => p.Status == ProfessionalStatus.Active);
+        }
+
+        var professionals = await query.Select(p => new { p.Id, p.PersonId, p.Initials, p.DisplayName, p.Status }).ToListAsync(ct);
+        var people = await persons.GetAsync(professionals.Select(p => p.PersonId).Distinct().ToList(), ct);
+        var all = new HashSet<WorkGroupRight> { WorkGroupRight.See, WorkGroupRight.Record, WorkGroupRight.Change, WorkGroupRight.Delete };
+        var today = clock.Today;
+        var rows = professionals.Select(p =>
+            {
+                var isOwn = p.Id == own;
+                var periods = isOwn ? [] : managed[p.Id].Select(x => new ManagedPeriod(x.From, x.To, x.Rights)).ToList();
+                var now = isOwn ? null : authority.On(p.Id, today);
+                return new ManagedProfessional(
+                    p.Id, p.Initials, people.GetValueOrDefault(p.PersonId)?.Name ?? "", p.DisplayName, p.Status, isOwn,
+                    isOwn ? all : now?.Rights ?? new HashSet<WorkGroupRight>(), !isOwn && managed[p.Id].Any(x => x.LeadsAsMember), periods);
+            })
+            .Where(r => string.IsNullOrWhiteSpace(search) || Matches(r, search.Trim()))
+            .OrderBy(r => !r.Own).ThenBy(r => r.DisplayName ?? r.Name, ListText.Comparer).ToList();
+        return new ManagedProfessionalPage(rows.Take(Math.Clamp(limit, 1, 500)).ToList(), rows.Count);
+    }
+
+    private static bool Matches(ManagedProfessional p, string text) =>
+        p.Initials.Contains(text, StringComparison.OrdinalIgnoreCase)
+        || (ListText.SearchKey(p.Name) ?? "").Contains(ListText.SearchKey(text) ?? "", StringComparison.Ordinal)
+        || (p.DisplayName is { } d && (ListText.SearchKey(d) ?? "").Contains(ListText.SearchKey(text) ?? "", StringComparison.Ordinal));
+
     /// <summary>The fields the Work Groups list may be sorted and filtered by (docs/ux/list-parity.md); filtered in memory, see ListAsync.</summary>
     public static readonly ListFields<WorkGroupListItem> Fields = new ListFields<WorkGroupListItem>()
         .Text("name", g => g.Name, key: g => g.NameSearch)
@@ -492,5 +544,15 @@ public sealed record WorkGroupView(
 public sealed record ProfessionalWorkGroup(Guid Id, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, WorkGroupRole Role);
 
 public sealed record WorkGroupHistoryPage(IReadOnlyList<WorkGroupChangeView> Items, Guid? Next);
+
+/// <summary>A Professional the User may act for: <see cref="Rights"/> through Work Groups (all of them for <see cref="Own"/>).</summary>
+/// <remarks><see cref="Rights"/> are today's; <see cref="Periods"/> every period with what it allows (To: first day no longer covered).</remarks>
+public sealed record ManagedProfessional(
+    Guid Id, string Initials, string Name, string? DisplayName, ProfessionalStatus Status, bool Own, IReadOnlySet<WorkGroupRight> Rights, bool LeadsAsMember,
+    IReadOnlyList<ManagedPeriod> Periods);
+
+public sealed record ManagedPeriod(DateOnly From, DateOnly? To, IReadOnlySet<WorkGroupRight> Rights);
+
+public sealed record ManagedProfessionalPage(IReadOnlyList<ManagedProfessional> Items, int Total);
 
 public sealed record WorkGroupChangeView(DateTimeOffset ChangedAt, string ChangedBy, string Change);

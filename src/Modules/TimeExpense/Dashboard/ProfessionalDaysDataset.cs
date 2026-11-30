@@ -1,4 +1,5 @@
 using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Dashboard.Contracts;
@@ -14,7 +15,7 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// minute counts towards the target. Same Permission and row scope as <c>time-entries</c>; a period is required. Two queries:
 /// the Professionals with their periods, and the minutes per Professional and day.
 /// </summary>
-internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingDays workingDays, TimeExpenseClock clock) : IDataset, IDatasetKey
+internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingDays workingDays, TimeExpenseClock clock, IWorkGroupDirectory workGroups, WorkGroupDirectory directory) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "professional-days";
 
@@ -49,10 +50,21 @@ internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingD
         var login = Professional.NormalizeLogin(access.Login) ?? "";
         var professionals = db.Professionals.AsNoTracking();
         var entries = db.TimeEntries.AsNoTracking().Where(e => e.WorkedOn >= period.From && e.WorkedOn <= period.To);
-        if (!TimeEntryScope.SeesAll(access.Permissions))
+        if (!TimeEntryScope.SeesAll(access.Permissions) && TimeEntriesDataset.OwnOnly(query))
         {
-            professionals = professionals.Where(p => p.Login == login);
+            professionals = professionals.Where(p => p.Login == login); // the "My …" Widgets: no team to read
             entries = entries.Where(e => db.Professionals.Any(p => p.Id == e.ProfessionalId && p.Login == login));
+        }
+        else if (!TimeEntryScope.SeesAll(access.Permissions))
+        {
+            // The list's rule: the User's own time and their Work Groups' (ADR-0043).
+            // Recorded time: each entry checked against its day. Expected time: the User and the team they lead at the period's
+            // end (today, if sooner); a member who joined or left mid-period is counted for the whole period (spec, "Volumes").
+            var own = await TimeEntryScope.OwnProfessionalIdAsync(db, login, ct);
+            var teamDay = period.To < clock.Today ? period.To : clock.Today;
+            var team = own is null ? [] : (await workGroups.ManagedAsync(access.Login, WorkGroupPurpose.TimeEntries, teamDay, ct)).Keys.Append(own.Value).ToList();
+            professionals = professionals.WhereIn(p => p.Id, team);
+            entries = await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)

@@ -112,6 +112,47 @@ export type ActivityType = { id: string; version: number; name: string; active: 
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };
 
+/** A Professional the User may act for through Work Groups (`GET /api/professionals/managed`, ADR-0043); their own first. */
+export type ManagedProfessional = {
+  id: string;
+  initials: string;
+  name: string;
+  displayName: string | null;
+  status: "Active" | "Inactive";
+  own: boolean;
+  rights: ("See" | "Record" | "Change" | "Delete")[];
+  leadsAsMember: boolean;
+  /** Every period in which the User leads them, with what it allows; `to` is the first day no longer covered. */
+  periods: { from: string; to: string | null; rights: ("See" | "Record" | "Change" | "Delete")[] }[];
+};
+
+/** Whether `p`'s periods give `right` on `day` (ISO dates compare as text). */
+export function rightOn(
+  p: ManagedProfessional | undefined,
+  right: "See" | "Record" | "Change" | "Delete",
+  day: string,
+): boolean {
+  return !!p?.periods.some((x) => x.from <= day && (x.to === null || day < x.to) && x.rights.includes(right));
+}
+
+/**
+ * The User's team for time entries (`GET /api/professionals/managed`): `total` counts the User's own Professional too, so a
+ * total above 1 means a team. Pages ask only for the count and for the rights behind the rows they show, never the whole team.
+ */
+const MANAGED = "/api/professionals/managed?purpose=TimeEntries";
+export const TEAM_COUNT_PATH = `${MANAGED}&right=See&pageSize=1`;
+export const TEAM_RECORD_COUNT_PATH = `${MANAGED}&right=Record&pageSize=1`;
+/** The Members the User leads with the right to change their time (Cut-off Unlocks); the User's own is not counted. */
+export const TEAM_UNLOCK_COUNT_PATH = `${MANAGED}&right=Change&membersOnly=true&pageSize=1`;
+export const TEAM_UNLOCK_SEARCH = `${MANAGED}&right=Change&membersOnly=true&pageSize=8`;
+/** The rights over these Professionals (the rows a page shows). */
+export const teamRightsPath = (ids: string[]) =>
+  `${MANAGED}&right=See&pageSize=500&${ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`;
+
+/** The team's Professionals the User may record for, for the pickers (search appended). */
+export const TEAM_RECORD_SEARCH = "/api/professionals/managed?purpose=TimeEntries&right=Record&pageSize=8";
+export const TEAM_SEE_SEARCH = "/api/professionals/managed?purpose=TimeEntries&right=See&pageSize=8";
+
 export type ProfessionalOption = { id: string; initials: string; name: string; displayName: string | null };
 
 /** A Matter as the picker and the form need it. */

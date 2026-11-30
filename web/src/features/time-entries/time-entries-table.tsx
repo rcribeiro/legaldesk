@@ -51,6 +51,8 @@ export function TimeEntriesTable({
   onDuplicate,
   onDelete,
   mayChange,
+  mayDelete = mayChange,
+  mayRecord = mayChange,
   mayChangeBilledAs,
   isClosed = () => false,
   reclassification = false,
@@ -65,6 +67,9 @@ export function TimeEntriesTable({
   showProfessional: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
   mayChange: (entry: TimeEntry) => boolean;
+  /** Whether the User may delete or duplicate the entry; `mayChange` when not given (Work Group rights differ, ADR-0043). */
+  mayDelete?: (entry: TimeEntry) => boolean;
+  mayRecord?: (entry: TimeEntry) => boolean;
   /** The Active Profile may change only who this entry is billed as or whether it is billable (a reviewer's correction). */
   mayChangeBilledAs: (entry: TimeEntry) => boolean;
   /** The entry's day is closed by the Cut-off for this User (ADR-0042). */
@@ -116,7 +121,8 @@ export function TimeEntriesTable({
               const permitted = mayChange(x);
               const notPermitted = permitted ? null : am.notPermitted;
               const periodClosed = isClosed(x) ? m.periodClosedShort : null;
-              const changeReason = x.locked ? m.lockedShort : (blocked ?? notPermitted ?? periodClosed);
+              const deleteNotPermitted = mayDelete(x) ? null : am.notPermitted;
+              const changeReason = x.locked ? m.lockedShort : (blocked ?? deleteNotPermitted ?? periodClosed);
               const editReason = x.locked
                 ? m.lockedShort
                 : permitted
@@ -127,7 +133,7 @@ export function TimeEntriesTable({
               // Duplicating dates the copy today, which a Matter closed before today refuses.
               const closedBeforeToday = x.matter.closed && x.matter.closedOn && x.matter.closedOn < today;
               const duplicateReason =
-                notPermitted ??
+                (mayRecord(x) ? null : am.notPermitted) ??
                 blocked ??
                 (closedBeforeToday ? format(m.matterClosedOn, { date: date(x.matter.closedOn!) }) : null);
               return (

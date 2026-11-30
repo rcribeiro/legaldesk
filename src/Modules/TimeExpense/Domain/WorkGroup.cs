@@ -149,6 +149,10 @@ public sealed class WorkGroup : IVersioned
         return changed;
     }
 
+    /// <summary>A membership that already ended (tests, and data set up outside the screens).</summary>
+    internal void AddEndedMembership(Guid professionalId, WorkGroupRole role, DateOnly joinedOn, DateOnly leftOn, DateTimeOffset now) =>
+        _members.Add(new WorkGroupMember(Guid.CreateVersion7(now), professionalId, role, joinedOn) { LeftOn = leftOn });
+
     /// <summary>What a Leader may do with a fellow member of the given role.</summary>
     public IReadOnlySet<WorkGroupRight> RightsOver(WorkGroupRole role)
     {

@@ -89,3 +89,76 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await page.getByRole("searchbox", { name: "Buscar por nome" }).press("Enter");
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Inativo");
 });
+
+// docs/specs/work-groups.md examples 1 and 5 through the Timesheet: Bruno leads a time-entries group, so "Minha equipe" shows
+// and the form's Professional searches his team. Synthetic data only.
+test("a leader records time for a member of their work group", async ({ page, browser }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  const [, member] = await createProfessionals(page, stamp);
+  const outcome = await page.evaluate(
+    async ({ stamp, cpf, member }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      type Page = { items: { id: string; initials: string; login: string | null }[] };
+      const find = async (search: string) =>
+        ((await (await call("GET", `/api/professionals?search=${search}&pageSize=50`)).json()) as Page).items;
+      // Bruno must be a Professional (idempotent, as in time-entries.spec.ts).
+      let bruno = (await find("bruno.lawyer")).find((p) => p.login === "bruno.lawyer");
+      if (!bruno) {
+        const category = await call("POST", "/api/professional-categories", {
+          code: `W${stamp}`.slice(0, 10),
+          name: `WG ${stamp}`,
+        });
+        const person = await call("POST", "/api/persons", {
+          kind: "Individual",
+          name: `Bruno WG ${stamp}`,
+          taxId: cpf,
+        });
+        const created = await call("POST", "/api/professionals", {
+          personId: ((await person.json()) as { id: string }).id,
+          initials: `B${stamp}`.slice(0, 10),
+          login: "bruno.lawyer",
+          period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+        });
+        if (!created.ok) return `professional failed: ${created.status}`;
+        bruno = (await created.json()) as { id: string; initials: string; login: string };
+      }
+      const memberId = (await find(member)).find((p) => p.initials === member)?.id;
+      await call("POST", "/api/activity-types", { name: `Atividade WG ${stamp}` });
+      const group = await call("POST", "/api/work-groups", {
+        name: `Equipe E2E ${stamp}`,
+        purposes: ["TimeEntries"],
+        leadersOverMembers: ["Record", "Change"],
+        members: [
+          { professionalId: bruno.id, role: "Leader" },
+          { professionalId: memberId, role: "Member" },
+        ],
+      });
+      return group.ok ? "ok" : `group failed: ${group.status} ${await group.text()}`;
+    },
+    { stamp, cpf: randomCpf(), member: member! },
+  );
+  expect(outcome).toBe("ok");
+
+  const context = await browser.newContext();
+  const lawyer = await context.newPage();
+  await signIn(lawyer, "bruno.lawyer");
+  await lawyer.goto("/time-entries");
+  await lawyer.getByRole("button", { name: "Minha equipe" }).click();
+  await expect(lawyer.getByRole("button", { name: "Minha equipe" })).toHaveCount(0);
+  await expect(lawyer.getByText("Minha equipe").first()).toBeVisible();
+
+  await lawyer.getByRole("button", { name: "Lançar horas" }).first().click();
+  const form = lawyer.locator("#quick-add-panel");
+  await form.getByRole("button", { name: "Trocar o profissional" }).click();
+  await form.getByRole("combobox").first().fill(member!);
+  await expect(form.getByRole("option", { name: new RegExp(member!) })).toBeVisible();
+  await context.close();
+});

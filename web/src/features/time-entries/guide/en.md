@@ -90,17 +90,31 @@ Under **Time › Unlocks and reclassification**, users with the permissions **Un
 - **Period unlock:** reopens the days you choose (for example, all of November) for **one timekeeper** until the date and time set, at most 30 days ahead (in the firm's time). Only days already closed can be chosen, up to 92 days per unlock, and nobody unlocks their own days unless acting as Administrador. While it lasts, they record, change and delete time on those days as if they were open; the Timesheet no longer marks them as closed.
 - **Reclassification window:** lets closed-day entries **move** to another **matter** or **activity type**, or have their **narrative**, **note** and **billable** flag fixed, until the deadline. The **date**, the **time** and the timekeeper **never** change, and nothing can be deleted through it. It can apply to anyone or only to the users listed (sign-in names separated by commas; each must have signed in to LegalDesk before), and be limited to a client, a matter, a timekeeper and a range of entry dates.
 
+**Leaders** of a work group used for time entries can also unlock the days of the group's **members**, even without the permission, when the group lets them **change** the members' time and their role lets them record time; never other leaders' days, nor those of someone who leads them in another group; the **Unlock your team's days** link at the bottom of the Timesheet brings you here.
+
 Each list shows the exceptions **In effect** and the **Ended** ones. **End** stops an exception before its deadline, with a confirmation on the row itself; it stays on the list, with who ended it and when. Every entry saved through an unlock, a window or the exception **May record time in a closed period** is recorded with who saved it, when, which exception and its reason.
 
 ## Who records time for whom
 
-Each user records time for **their own timekeeper** and sees only their own entries. For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.
+Each user records time for **their own timekeeper** and sees their own entries (and their team's, if they lead a work group; see below). For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.
 
 What else you can do depends on your **active role** (top right; see the Roles guide):
 
 - **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default).
 - **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
 - **Change the billed-as timekeeper** (Sócio revisor, Faturista, Administrador): the form shows **Billed as**, the timekeeper the time is billed under. Leave it empty to bill it as the timekeeper who did the work. Nobody changes it on their own time: the field doesn't show on your own entries. If you can't record that timekeeper's time (as a reviewing partner), the entry opens with every other field locked and you change only this one. Actions your role doesn't allow show disabled, with the reason.
+
+### Work groups: your team
+
+Without those permissions, [work groups](/work-groups) say for whom else you record and see time. If you're a **leader** in an active group used for **Time entries**:
+
+- on the days both you and the member were in the group, you **see** their time (and the other leaders', if the group has **Leaders see each other**);
+- you **record**, **change** or **delete** their time as the group's rights allow: for example, a group with Record and Change lets you enter and correct a member's time, but not delete it;
+- on the form, **Timekeeper** searches you and your team; on the Timesheet, **My team** shows your time and your team's together, and the timekeeper filter searches among them.
+
+Rights apply only in groups used for time entries: a calendar-only group gives no access to time. Members record for no one. To record, besides the group, your role must let you record your own time. A deactivated group stops applying right away, and an inactive leader no longer acts for the team. Someone who becomes a leader today gets no access to earlier days' time; when a member leaves the group, the leader keeps their time up to the day before they left (the day they leave no longer counts).
+
+Home follows the same rule: your time indicators count the time the Timesheet shows you.
 
 ## The week
 
