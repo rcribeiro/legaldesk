@@ -45,7 +45,7 @@ up: $(ENV_FILE) ## Start every service (PostgreSQL, Keycloak, Mailpit, SeaweedFS
 	@echo "  SeaweedFS   http://localhost:8888  (filer)  · S3 API http://localhost:8333"
 
 realm-sync: ## Apply infra/keycloak/realm-dev.json to the running Keycloak realm (keeps users and sessions)
-	@COMPOSE="$(COMPOSE)" scripts/realm-sync.sh
+	@COMPOSE="$(COMPOSE)" bash scripts/realm-sync.sh
 
 down: ## Stop every service (keeps data)
 	$(COMPOSE) down
