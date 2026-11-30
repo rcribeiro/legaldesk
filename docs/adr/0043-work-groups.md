@@ -28,3 +28,9 @@ LegalDesk 12's Work Groups (`CAD_GRUPOTS`, `CAD_GRUPOTSPROFISSIONAL`) decide who
 *Decided by the coordinator on the review of the first slice; to be confirmed by the product owner.*
 
 A membership has a **first day** and, once it ends, the **day it ended** (`joined_on`, `left_on`): removing a Professional ends it that day, adding them again starts a new one, and changing a role ends the old membership and starts one with the new role. Nothing is deleted, so the history of who led whom stays. A Leader's rights over a record of a given day (a Time Entry's day) need **both** memberships, the Leader's and the other's, to cover that day in the same active group with the purpose: a Leader added today gets no rights over days before they led, and a Leader who left keeps none over days after. Every check that uses Work Groups (the directory, seeing time, "Minha equipe", the time Datasets, Cut-off Unlocks) applies it. The Pre-load sets the first day from LegalDesk 12 when it has one (the membership's creation date), else a migration floor date (docs/specs/work-groups.md, "Pre-load").
+
+## Amendment (2026-11-30): Pre-load of duplicate and removed memberships
+
+*Decided by the coordinator on the review of the Pre-load; to be confirmed by the product owner.*
+
+When LegalDesk 12 lists the same Professional twice in one group, the Pre-load keeps one membership, as Leader if either row was, starting on the earlier row's date, and reports the group once in the Migration Report as the Intentional Divergence `work-group-duplicate-member`. Until the Cutover LegalDesk 12 is authoritative (ADR-0017): each load sets every migrated group's settings, active flag and members as LegalDesk 12 has them, replacing changes made here, and a group LegalDesk 12 no longer has is deactivated with a history row (`work-group-deleted-in-source`), never deleted.

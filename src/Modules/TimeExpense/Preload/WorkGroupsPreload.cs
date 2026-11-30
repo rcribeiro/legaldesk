@@ -44,9 +44,21 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
     [
         // Leaders' rights over members now apply only through the group's purpose (ADR-0043 §4).
         new("work-group-member-rights-purpose", "adr-0043"),
-        // A legacy group with no purpose at all (every flag N, or only the archived ones): kept with none, so it grants nothing.
+        // An expenses-only group with rights over members: LegalDesk 12 let its leaders change members' time too (§4).
+        new("work-group-member-rights-expenses-only", "adr-0043"),
+        // A legacy group with no purpose at all (only the archived flags): kept with none, so it grants nothing.
         new("work-group-no-purpose", "adr-0043"),
+        // A Professional twice in one legacy group: one membership, Leader if either row was (ADR-0043 amendment).
+        new("work-group-duplicate-member", "adr-0043"),
+        // A group migrated earlier that LegalDesk 12 no longer has: deactivated, never deleted.
+        new("work-group-deleted-in-source", "adr-0043"),
     ];
+
+    /// <summary>
+    /// The first day of a membership whose legacy row has no creation date: early enough that, as in LegalDesk 12, the
+    /// membership covers every migrated day (docs/specs/work-groups.md, "Pre-load").
+    /// </summary>
+    internal static readonly DateOnly JoinedFloor = new(1900, 1, 1);
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
@@ -62,9 +74,11 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
             legacyGroups.Add(LegacyGroup.Of(row));
         }
 
-        var members = new Dictionary<string, List<(string Id, string ProfessionalId, string? Type)>>(StringComparer.Ordinal);
+        var members = new Dictionary<string, List<(string Id, string ProfessionalId, string? Type, DateOnly? Since)>>(StringComparer.Ordinal);
         await foreach (var row in context.Source.QueryAsync(
-            $"SELECT m.id_grupotsprof, m.id_grupots, m.id_profissional, m.tipo FROM {schema}.cad_grupotsprofissional m ORDER BY m.id_grupots, m.id_grupotsprof", ct))
+            $"SELECT m.id_grupotsprof, m.id_grupots, m.id_profissional, m.tipo, " +
+            $"TO_CHAR(m.data_inclusao AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS desde " +
+            $"FROM {schema}.cad_grupotsprofissional m ORDER BY m.id_grupots, m.id_grupotsprof", ct))
         {
             var groupId = Text(row["ID_GRUPOTS"])!;
             if (!members.TryGetValue(groupId, out var list))
@@ -72,15 +86,17 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 members[groupId] = list = [];
             }
 
-            list.Add((Text(row["ID_GRUPOTSPROF"])!, Text(row["ID_PROFISSIONAL"])!, Text(row["TIPO"])?.ToUpperInvariant()));
+            var since = Text(row["DESDE"]) is { } d ? DateOnly.ParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture) : (DateOnly?)null;
+            list.Add((Text(row["ID_GRUPOTSPROF"])!, Text(row["ID_PROFISSIONAL"])!, Text(row["TIPO"])?.ToUpperInvariant(), since));
         }
 
         var professionals = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
             .Select(p => new { p.LegacyId, p.Id }).ToDictionaryAsync(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal, ct);
-        var existing = await db.WorkGroups.Where(g => g.LegacySource == GroupSource).ToDictionaryAsync(g => g.LegacyId!, StringComparer.Ordinal, ct);
+        var existingIds = await db.WorkGroups.AsNoTracking().Where(g => g.LegacySource == GroupSource)
+            .Select(g => new { g.LegacyId, g.Id }).ToDictionaryAsync(g => g.LegacyId!, g => g.Id, StringComparer.Ordinal, ct);
         var issues = new List<DataIssueInput>();
         var ids = new List<Guid>();
-        var now = clock.Now;
+        var today = clock.Today;
         foreach (var legacy in legacyGroups)
         {
             var data = legacy.ToData();
@@ -89,14 +105,20 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 report.Warning("work-group-member-rights-purpose", legacy.Id);
             }
 
+            if (legacy.MemberRightsExpensesOnly)
+            {
+                report.Warning("work-group-member-rights-expenses-only", legacy.Id);
+            }
+
             if (data.Purposes.Count == 0)
             {
                 report.Warning("work-group-no-purpose", legacy.Id);
             }
 
-            var wanted = new List<(Guid, WorkGroupRole)>();
+            var wanted = new List<(Guid Professional, WorkGroupRole Role, DateOnly Since)>();
             var groupIssues = new List<(string Code, string LegacyId, string Value)>();
-            foreach (var (memberId, professionalLegacyId, type) in members.GetValueOrDefault(legacy.Id) ?? [])
+            var duplicated = false;
+            foreach (var (memberId, professionalLegacyId, type, since) in members.GetValueOrDefault(legacy.Id) ?? [])
             {
                 if (!professionals.TryGetValue(professionalLegacyId, out var professionalId))
                 {
@@ -105,30 +127,34 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                     continue;
                 }
 
-                if (wanted.Any(w => w.Item1 == professionalId))
-                {
-                    // Twice in one group: the Leader row wins (it gives more), as LegalDesk 12 reads any R row as leading.
-                    if (type == "R")
-                    {
-                        wanted.RemoveAll(w => w.Item1 == professionalId);
-                        wanted.Add((professionalId, WorkGroupRole.Leader));
-                    }
-
-                    groupIssues.Add((TimeExpenseDataIssues.WorkGroupDuplicateMember, memberId, professionalLegacyId));
-                    continue;
-                }
-
                 if (type is not ("R" or "I"))
                 {
                     groupIssues.Add((TimeExpenseDataIssues.WorkGroupUnknownRole, memberId, type ?? ""));
                 }
 
-                wanted.Add((professionalId, type == "R" ? WorkGroupRole.Leader : WorkGroupRole.Member));
+                var role = type == "R" ? WorkGroupRole.Leader : WorkGroupRole.Member;
+                var index = wanted.FindIndex(w => w.Professional == professionalId);
+                if (index >= 0)
+                {
+                    // Twice in one group: one membership, Leader if either row was, from the earlier date.
+                    duplicated = true;
+                    var was = wanted[index];
+                    wanted[index] = (professionalId, was.Role == WorkGroupRole.Leader || role == WorkGroupRole.Leader ? WorkGroupRole.Leader : WorkGroupRole.Member,
+                        Min(was.Since, since ?? JoinedFloor));
+                    continue;
+                }
+
+                wanted.Add((professionalId, role, since ?? JoinedFloor));
+            }
+
+            if (duplicated)
+            {
+                report.Warning("work-group-duplicate-member", legacy.Id); // once per group
             }
 
             if (context.DryRun)
             {
-                (existing.ContainsKey(legacy.Id) ? (Action)report.CountUpdated : report.CountCreated)();
+                (existingIds.ContainsKey(legacy.Id) ? (Action)report.CountUpdated : report.CountCreated)();
                 foreach (var (code, legacyId, _) in groupIssues)
                 {
                     report.Issue(code, legacyId);
@@ -137,20 +163,45 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 continue;
             }
 
-            if (!existing.TryGetValue(legacy.Id, out var group))
+            // One transaction per group (its row, members and history), as the Spec says.
+            var group = existingIds.TryGetValue(legacy.Id, out var id) ? await db.WorkGroups.FirstAsync(g => g.Id == id, ct) : null;
+            var now = clock.Now;
+            if (group is null)
             {
                 group = WorkGroup.Create(data, Migration, now);
                 group.SetLegacyKey(GroupSource, legacy.Id);
-                group.SetMembers(wanted, Migration, now);
+                group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
+                foreach (var membership in group.Memberships)
+                {
+                    membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
+                }
+
                 db.WorkGroups.Add(group);
                 db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, "Pre-load: created from LegalDesk 12", Migration, now));
                 report.CountCreated();
             }
             else
             {
+                // Until the Cutover LegalDesk 12 is authoritative (ADR-0017): its settings and members replace the Tenant's edits,
+                // the active flag included. A run that changes nothing leaves the group, its version and its history alone.
                 var before = State(group);
-                group.Update(data with { Active = group.Active }, Migration, now); // LegalDesk 12 can only delete: the Tenant's active flag stays
-                group.SetMembers(wanted, Migration, now);
+                var target = data with { Active = true };
+                if (Settings(group) != Settings(target))
+                {
+                    group.Update(target, Migration, now);
+                }
+
+                var known = group.Memberships.Select(m => m.Id).ToHashSet();
+                group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
+                foreach (var membership in group.Memberships.Where(m => !known.Contains(m.Id)))
+                {
+                    // A membership new to this Tenant takes LegalDesk 12's date; a role change starts today.
+                    if (!group.Memberships.Any(m => known.Contains(m.Id) && m.ProfessionalId == membership.ProfessionalId))
+                    {
+                        membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
+                    }
+                }
+
                 if (before != State(group))
                 {
                     db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, "Pre-load: updated from LegalDesk 12", Migration, now));
@@ -159,6 +210,8 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 report.CountUpdated();
             }
 
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
             ids.Add(group.Id);
             foreach (var (code, legacyId, value) in groupIssues)
             {
@@ -167,20 +220,49 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
             }
         }
 
+        // Groups migrated earlier that LegalDesk 12 no longer has: deactivated with a history row, never deleted.
+        var inSource = legacyGroups.Select(g => g.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var (legacyId, groupId) in existingIds.Where(e => !inSource.Contains(e.Key)))
+        {
+            report.Warning("work-group-deleted-in-source", legacyId);
+            if (context.DryRun)
+            {
+                continue;
+            }
+
+            var gone = await db.WorkGroups.FirstAsync(g => g.Id == groupId, ct);
+            if (gone.Active)
+            {
+                var now = clock.Now;
+                gone.Update(new WorkGroupData(gone.Name, false, gone.Purposes, gone.LeadersOverMembers, gone.LeadersSeeLeaders, gone.LeadersOverLeaders), Migration, now);
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(gone.Id, "Pre-load: deactivated, no longer in LegalDesk 12", Migration, now));
+                await db.SaveChangesAsync(ct);
+            }
+
+            db.ChangeTracker.Clear();
+        }
+
         if (context.DryRun)
         {
             return;
         }
 
-        await db.SaveChangesAsync(ct);
         await dataIssues.SyncMigrationIssuesAsync(TimeExpenseDataIssues.WorkGroup, ids, issues, ct);
         report.Totals["active"] = await db.WorkGroups.LongCountAsync(g => g.LegacySource == GroupSource && g.Active, ct);
     }
 
+    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
+
+    private static string Settings(WorkGroup g) =>
+        $"{g.Name}|{g.Active}|{string.Join(' ', g.Purposes.Order())}|{string.Join(' ', g.LeadersOverMembers.Order())}|{g.LeadersSeeLeaders}|{string.Join(' ', g.LeadersOverLeaders.Order())}";
+
+    private static string Settings(WorkGroupData d) =>
+        $"{d.Name}|{d.Active}|{string.Join(' ', d.Purposes.Order())}|{string.Join(' ', d.LeadersOverMembers.Order())}|{d.LeadersSeeLeaders}|" +
+        $"{string.Join(' ', (d.LeadersSeeLeaders ? d.LeadersOverLeaders.Order() : Enumerable.Empty<WorkGroupRight>()))}";
+
     /// <summary>Everything a run may change, to tell whether it changed anything (and so needs a history row).</summary>
     private static string State(WorkGroup group) =>
-        $"{group.Name}|{string.Join(' ', group.Purposes.Order())}|{string.Join(' ', group.LeadersOverMembers.Order())}|{group.LeadersSeeLeaders}|" +
-        $"{string.Join(' ', group.LeadersOverLeaders.Order())}|{string.Join(' ', group.Members.OrderBy(m => m.ProfessionalId).Select(m => $"{m.ProfessionalId}:{m.Role}"))}";
+        $"{Settings(group)}|{string.Join(' ', group.Members.OrderBy(m => m.ProfessionalId).Select(m => $"{m.ProfessionalId}:{m.Role}"))}";
 
     private static string? Text(object? value) => value is null or DBNull ? null : Convert.ToString(value, CultureInfo.InvariantCulture)?.Trim();
 
@@ -199,6 +281,9 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
 
         /// <summary>Rights over members on, but neither the time-entries nor the expenses purpose: LegalDesk 12 applied them anyway.</summary>
         public bool MemberRightsWithoutPurpose => (GrupoInclui || GrupoAltera || GrupoExclui) && !Timesheet && !Despesa;
+
+        /// <summary>An expenses-only group with rights over members: LegalDesk 12 applied them to time entries too.</summary>
+        public bool MemberRightsExpensesOnly => (GrupoInclui || GrupoAltera || GrupoExclui) && !Timesheet && Despesa;
 
         public WorkGroupData ToData()
         {

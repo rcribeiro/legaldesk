@@ -121,9 +121,6 @@ export const dataIssueMessages = defineMessages({
     "work-group-unknown-role": "Função desconhecida no grupo",
     "work-group-unknown-role.help":
       "A função do profissional no grupo não era Responsável nem Integrante no sistema anterior; ele ficou como Integrante. Confira a função e salve o grupo.",
-    "work-group-duplicate-member": "Profissional repetido no grupo",
-    "work-group-duplicate-member.help":
-      "O profissional aparecia duas vezes no mesmo grupo no sistema anterior; ficou uma vez, como Responsável se uma das linhas era. Confira a função e salve o grupo.",
     "shared-person": "Pessoa com mais de um profissional",
     "shared-person.help":
       "Outro profissional é a mesma pessoa. Inative o cadastro que não é mais usado, ou aceite a pendência se os dois devem continuar.",
@@ -292,9 +289,6 @@ export const dataIssueMessages = defineMessages({
     "work-group-unknown-role": "Unknown role in the group",
     "work-group-unknown-role.help":
       "The timekeeper's role in the group was neither Leader nor Member in the previous system; they became a Member. Check the role and save the group.",
-    "work-group-duplicate-member": "Timekeeper twice in the group",
-    "work-group-duplicate-member.help":
-      "The timekeeper was in the same group twice in the previous system; they're in it once, as a Leader if either row was. Check the role and save the group.",
     "shared-person": "Person with more than one timekeeper",
     "shared-person.help":
       "Another timekeeper is the same person. Deactivate the record that's no longer used, or accept the issue if both should stay.",
@@ -463,9 +457,6 @@ export const dataIssueMessages = defineMessages({
     "work-group-unknown-role": "Función desconocida en el grupo",
     "work-group-unknown-role.help":
       "La función del profesional en el grupo no era Responsable ni Integrante en el sistema anterior; quedó como Integrante. Revisa la función y guarda el grupo.",
-    "work-group-duplicate-member": "Profesional repetido en el grupo",
-    "work-group-duplicate-member.help":
-      "El profesional aparecía dos veces en el mismo grupo en el sistema anterior; quedó una vez, como Responsable si alguna de las filas lo era. Revisa la función y guarda el grupo.",
     "shared-person": "Persona con más de un profesional",
     "shared-person.help":
       "Otro profesional es la misma persona. Inactiva el registro que ya no se usa, o acepta el pendiente si ambos deben seguir.",

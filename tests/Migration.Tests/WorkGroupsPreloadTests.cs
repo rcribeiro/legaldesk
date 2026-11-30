@@ -1,5 +1,6 @@
 using LegalDesk.Host.Migration;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.DataIssues.Infrastructure;
 using LegalDesk.Platform.Tenancy;
@@ -29,14 +30,29 @@ public sealed class WorkGroupsPreloadTests(DatabaseFixture database, LegacyOracl
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var first = await PreloadRunner.RunAsync(services, "wg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        int VersionOf(TimeExpenseDbContext db, string legacyId) => db.WorkGroups.AsNoTracking().Single(g => g.LegacyId == legacyId).Version;
+        int versionAfterFirst;
+        await using (var between = services.CreateTenantScope("wg_preload"))
+        {
+            // A group an earlier load brought that LegalDesk 12 no longer has.
+            var tenantDb = between.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            versionAfterFirst = VersionOf(tenantDb, "gts-1");
+            var gone = WorkGroup.Create(new WorkGroupData("Grupo Removido", true, new HashSet<WorkGroupPurpose> { WorkGroupPurpose.Agenda },
+                new HashSet<WorkGroupRight>(), false, new HashSet<WorkGroupRight>()), "migration", DateTimeOffset.UtcNow);
+            gone.SetLegacyKey("ldesk.cad_grupots", "gts-gone");
+            tenantDb.WorkGroups.Add(gone);
+            await tenantDb.SaveChangesAsync(ct);
+        }
+
         var second = await PreloadRunner.RunAsync(services, "wg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-        foreach (var (report, created, updated) in new[] { (first, 3L, 0L), (second, 0L, 3L) })
+        foreach (var (report, created, updated, gone) in new[] { (first, 4L, 0L, false), (second, 0L, 4L, true) })
         {
             var groups = report.For("work-group");
-            Assert.Equal((3L, created, updated), (groups.Read, groups.Created, groups.Updated));
+            Assert.Equal((4L, created, updated), (groups.Read, groups.Created, groups.Updated));
             Assert.Empty(groups.Problems);
+            string[] warnings = ["work-group-duplicate-member:gts-4", "work-group-member-rights-expenses-only:gts-4", "work-group-member-rights-purpose:gts-2", "work-group-no-purpose:gts-3"];
             Assert.Equal(
-                ["work-group-member-rights-purpose:gts-2", "work-group-no-purpose:gts-3"],
+                gone ? [.. warnings.Prepend("work-group-deleted-in-source:gts-gone").Order(StringComparer.Ordinal)] : warnings,
                 groups.Warnings.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
             Assert.Equal(
                 ["work-group-unknown-professional:gtsp-5", "work-group-unknown-role:gtsp-4"],
@@ -47,7 +63,9 @@ public sealed class WorkGroupsPreloadTests(DatabaseFixture database, LegacyOracl
         var db = tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
         var saved = await db.WorkGroups.AsNoTracking().OrderBy(g => g.LegacyId).ToListAsync(ct);
         var initials = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Initials, ct);
-        Assert.Equal(["gts-1", "gts-2", "gts-3"], saved.Select(g => g.LegacyId!));
+        Assert.Equal(["gts-1", "gts-2", "gts-3", "gts-4", "gts-gone"], saved.Select(g => g.LegacyId!));
+        Assert.Equal(versionAfterFirst, saved[0].Version); // a run that changes nothing leaves the group alone
+        Assert.False(saved[4].Active); // no longer in LegalDesk 12: deactivated, not deleted
         var contencioso = saved[0];
         Assert.Equal(("Contencioso Fictício", true), (contencioso.Name, contencioso.Active));
         Assert.Equal([WorkGroupPurpose.TimeEntries, WorkGroupPurpose.Expenses, WorkGroupPurpose.Agenda], contencioso.Purposes.Order());
@@ -59,6 +77,13 @@ public sealed class WorkGroupsPreloadTests(DatabaseFixture database, LegacyOracl
             contencioso.Members.Select(m => $"{initials[m.ProfessionalId]}:{m.Role}").Order(StringComparer.Ordinal));
         Assert.Equal([WorkGroupPurpose.Agenda], saved[1].Purposes);
         Assert.Empty(saved[2].Purposes);
+        Assert.Equal([WorkGroupPurpose.Expenses], saved[3].Purposes);
+        Assert.Equal(["BFA:Member", "CFO:Leader"], saved[3].Members.Select(m => $"{initials[m.ProfessionalId]}:{m.Role}").Order(StringComparer.Ordinal));
+        Assert.Equal(new DateOnly(2022, 5, 2), saved[3].Members.Single(m => initials[m.ProfessionalId] == "CFO").JoinedOn); // the earlier row's date
+
+        // Memberships start on LegalDesk 12's creation date, or the floor when it has none (ADR-0043 amendment).
+        Assert.Equal(new DateOnly(2021, 3, 15), contencioso.Members.Single(m => initials[m.ProfessionalId] == "AFA").JoinedOn);
+        Assert.Equal(new DateOnly(1900, 1, 1), contencioso.Members.Single(m => initials[m.ProfessionalId] == "BFA").JoinedOn);
 
         // Each unknown Professional or role is a Data Issue on the group, with the legacy value.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()

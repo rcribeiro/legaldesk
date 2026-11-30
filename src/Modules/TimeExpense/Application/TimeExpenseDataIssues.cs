@@ -24,9 +24,6 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy membership whose type is neither R (Leader) nor I (Member): the Professional is a Member.</summary>
     public const string WorkGroupUnknownRole = "work-group-unknown-role";
 
-    /// <summary>A Professional twice in one legacy group: one membership kept, as Leader if either row was.</summary>
-    public const string WorkGroupDuplicateMember = "work-group-duplicate-member";
-
     /// <summary>A legacy time worked with a fraction of a minute: rounded up to the whole minute.</summary>
     public const string FractionalMinutes = "fractional-minutes";
 

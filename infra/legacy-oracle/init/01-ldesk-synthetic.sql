@@ -470,7 +470,7 @@ UPDATE ldesk.cad_resumohistorico SET id_escritorio = 'esc-inexistente' WHERE id_
 -- Work Groups (LDESK.CAD_GRUPOTS 01:5625-5690 and CAD_GRUPOTSPROFISSIONAL 01:6115-6129, without tablespaces). gts-1: a
 -- time-entries group with two leaders, two members, a member of unknown type (X) and one whose Professional doesn't exist.
 -- gts-2: an agenda-only group whose member rights LegalDesk 12 applied to time anyway (the ADR-0043 fix). gts-3: only the
--- flags no LegalDesk 12 code reads (opportunities, legal matters).
+-- flags no LegalDesk 12 code reads (opportunities, legal matters). gtsp-1 has its creation date; the others take the floor.
 CREATE TABLE ldesk.cad_grupots (
   id_grupots VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
   resp_inclui VARCHAR2(1) DEFAULT 'S' NOT NULL, resp_altera VARCHAR2(1) DEFAULT 'S' NOT NULL, resp_exclui VARCHAR2(1) DEFAULT 'S' NOT NULL,
@@ -489,11 +489,16 @@ INSERT INTO ldesk.cad_grupots (id_grupots, nome, resp_altera, resp_exclui, grupo
 INSERT INTO ldesk.cad_grupots (id_grupots, nome, grupo_timesheet, grupo_despesa, grupo_oportunidades, assunto_juridico, codigo) VALUES ('gts-2', 'Agenda Sócios Fictícia', 'N', 'N', 'N', 'N', 'G2');
 INSERT INTO ldesk.cad_grupots (id_grupots, nome, grupo_inclui, grupo_altera, grupo_exclui, grupo_timesheet, grupo_despesa, grupo_agenda, codigo)
   VALUES ('gts-3', 'Oportunidades Fictícias', 'N', 'N', 'N', 'N', 'N', 'N', 'G3');
-INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-1', 'gts-1', 'prof-1', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo, data_inclusao) VALUES ('gtsp-1', 'gts-1', 'prof-1', 'R', TIMESTAMP '2021-03-15 10:00:00 -03:00');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-2', 'gts-1', 'prof-2', 'I');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-3', 'gts-1', 'prof-6', 'R');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-4', 'gts-1', 'prof-3', 'X');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-5', 'gts-1', 'prof-99', 'I');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-6', 'gts-2', 'prof-1', 'R');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-7', 'gts-2', 'prof-2', 'I');
+-- gts-4: an expenses-only group with rights over members (LegalDesk 12 applied them to time too), with prof-6 twice.
+INSERT INTO ldesk.cad_grupots (id_grupots, nome, grupo_timesheet, grupo_agenda, codigo) VALUES ('gts-4', 'Despesas Fictícias', 'N', 'N', 'G4');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo, data_inclusao) VALUES ('gtsp-8', 'gts-4', 'prof-6', 'I', TIMESTAMP '2022-05-02 09:00:00 -03:00');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo, data_inclusao) VALUES ('gtsp-9', 'gts-4', 'prof-6', 'R', TIMESTAMP '2023-01-09 09:00:00 -03:00');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-10', 'gts-4', 'prof-2', 'I');
 COMMIT;

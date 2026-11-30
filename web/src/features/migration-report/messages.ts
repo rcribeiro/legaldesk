@@ -190,6 +190,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-member-rights-purpose": "Direitos sobre a equipe só nos módulos do grupo",
     "divergence:work-group-member-rights-purpose.help":
       "No sistema anterior, os responsáveis deste grupo podiam lançar, alterar ou excluir as horas e despesas dos integrantes mesmo sem o grupo ser de timesheet ou despesas. No LegalDesk, os direitos valem só nos módulos marcados no grupo. Se o escritório quer manter esse acesso, marque Timesheet (horas) ou Despesas no grupo.",
+    "divergence:work-group-member-rights-expenses-only": "Grupo de despesas não dá mais acesso às horas",
+    "divergence:work-group-member-rights-expenses-only.help":
+      "No sistema anterior, os responsáveis deste grupo de despesas também podiam lançar, alterar ou excluir as horas dos integrantes. No LegalDesk, um grupo só de despesas não dá acesso às horas. Se o escritório quer manter esse acesso, marque Timesheet (horas) no grupo.",
+    "divergence:work-group-duplicate-member": "Profissional repetido no grupo",
+    "divergence:work-group-duplicate-member.help":
+      "O mesmo profissional aparecia mais de uma vez neste grupo no sistema anterior. Ele ficou uma vez só, como Responsável se uma das linhas era, desde a data mais antiga. Confira a função dele no grupo.",
+    "divergence:work-group-deleted-in-source": "Grupo excluído no sistema anterior",
+    "divergence:work-group-deleted-in-source.help":
+      "Este grupo veio numa carga anterior, mas não existe mais no sistema anterior. Ele foi inativado (não excluído) e deixa de dar direitos; o histórico dele continua guardado.",
     "divergence:work-group-no-purpose": "Grupo sem módulo",
     "divergence:work-group-no-purpose.help":
       "O grupo só tinha marcados indicadores que o sistema anterior não usava (oportunidades, assuntos jurídicos). Ele foi trazido sem módulo e não dá direito nenhum; marque os módulos para que ele serve ou inative-o.",
@@ -420,6 +429,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-member-rights-purpose": "Leader rights apply only to what the group is used for",
     "divergence:work-group-member-rights-purpose.help":
       "In the previous system, this group's leaders could record, change or delete their members' time and expenses even though the group wasn't used for time entries or expenses. In LegalDesk, rights apply only to the areas checked on the group. If the firm wants to keep that access, check Time entries or Expenses on the group.",
+    "divergence:work-group-member-rights-expenses-only": "Expenses group no longer gives access to time",
+    "divergence:work-group-member-rights-expenses-only.help":
+      "In the previous system, this expenses group's leaders could also record, change or delete their members' time. In LegalDesk, an expenses-only group gives no access to time. If the firm wants to keep that access, check Time entries on the group.",
+    "divergence:work-group-duplicate-member": "Timekeeper twice in the group",
+    "divergence:work-group-duplicate-member.help":
+      "The same timekeeper was in this group more than once in the previous system. They're in it once, as a Leader if either row was, from the earliest date. Check their role in the group.",
+    "divergence:work-group-deleted-in-source": "Group deleted in the previous system",
+    "divergence:work-group-deleted-in-source.help":
+      "This group came over in an earlier load, but the previous system no longer has it. It was deactivated (not deleted) and gives no rights; its history is kept.",
     "divergence:work-group-no-purpose": "Group not used for anything",
     "divergence:work-group-no-purpose.help":
       "The group only had flags the previous system didn't use (opportunities, legal matters). It came over with no area and gives no rights; check what it is used for, or deactivate it.",
@@ -652,6 +670,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-member-rights-purpose": "Derechos sobre los integrantes solo en los usos del grupo",
     "divergence:work-group-member-rights-purpose.help":
       "En el sistema anterior, los responsables de este grupo podían registrar, modificar o eliminar las horas y gastos de los integrantes aunque el grupo no se usara para horas ni gastos. En LegalDesk, los derechos valen solo en las áreas marcadas en el grupo. Si el estudio quiere mantener ese acceso, marca Registro de horas o Gastos en el grupo.",
+    "divergence:work-group-member-rights-expenses-only": "El grupo de gastos ya no da acceso a las horas",
+    "divergence:work-group-member-rights-expenses-only.help":
+      "En el sistema anterior, los responsables de este grupo de gastos también podían registrar, modificar o eliminar las horas de los integrantes. En LegalDesk, un grupo solo de gastos no da acceso a las horas. Si el estudio quiere mantener ese acceso, marca Registro de horas en el grupo.",
+    "divergence:work-group-duplicate-member": "Profesional repetido en el grupo",
+    "divergence:work-group-duplicate-member.help":
+      "El mismo profesional aparecía más de una vez en este grupo en el sistema anterior. Quedó una sola vez, como Responsable si alguna de las filas lo era, desde la fecha más antigua. Revisa su función en el grupo.",
+    "divergence:work-group-deleted-in-source": "Grupo eliminado en el sistema anterior",
+    "divergence:work-group-deleted-in-source.help":
+      "Este grupo vino en una carga anterior, pero el sistema anterior ya no lo tiene. Se inactivó (no se eliminó) y deja de dar derechos; su historial se conserva.",
     "divergence:work-group-no-purpose": "Grupo sin uso",
     "divergence:work-group-no-purpose.help":
       "El grupo solo tenía indicadores que el sistema anterior no usaba (oportunidades, asuntos jurídicos). Se trajo sin uso y no da ningún derecho; marca para qué sirve o inactívalo.",
