@@ -15,6 +15,9 @@ export const problemMessages = defineMessages({
     "invalid-email": "E-mail inválido.",
     "too-long": "Texto longo demais.",
     "future-date": "A data não pode estar no futuro.",
+    "duplicate-holiday": "Já existe um feriado neste dia.",
+    "holiday-in-closed-period":
+      "Este feriado mudaria dias já fechados pelo corte de timesheet (fechados até {date}). Só é possível alterar feriados depois dessa data.",
     "before-open-date": "A data de encerramento não pode ser anterior à abertura.",
     "after-close-date": "A data de abertura não pode ser posterior ao encerramento.",
     "reason-required": "Informe o motivo.",
@@ -88,6 +91,9 @@ export const problemMessages = defineMessages({
     "invalid-email": "This email address is not valid.",
     "too-long": "This text is too long.",
     "future-date": "The date can't be in the future.",
+    "duplicate-holiday": "There's already a holiday on this day.",
+    "holiday-in-closed-period":
+      "This holiday would change days the timesheet cut-off has already closed (closed through {date}). Only holidays after that date can change.",
     "before-open-date": "The close date can't be before the open date.",
     "after-close-date": "The open date can't be after the close date.",
     "reason-required": "Enter a reason.",
@@ -163,6 +169,9 @@ export const problemMessages = defineMessages({
     "invalid-email": "El correo electrónico no es válido.",
     "too-long": "El texto es demasiado largo.",
     "future-date": "La fecha no puede ser futura.",
+    "duplicate-holiday": "Ya hay un feriado en este día.",
+    "holiday-in-closed-period":
+      "Este feriado cambiaría días ya cerrados por el cierre de horas (cerrados hasta el {date}). Solo se pueden cambiar feriados posteriores a esa fecha.",
     "before-open-date": "La fecha de cierre no puede ser anterior a la de apertura.",
     "after-close-date": "La fecha de apertura no puede ser posterior a la de cierre.",
     "reason-required": "Indica el motivo.",

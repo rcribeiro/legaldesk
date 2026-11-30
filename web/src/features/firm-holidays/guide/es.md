@@ -1,0 +1,24 @@
+# Feriados del estudio
+
+En **Administración › Feriados del estudio**, los administradores registran los días en que el estudio no trabaja. Junto con los sábados y domingos, los feriados definen los **días hábiles** del estudio: de lunes a viernes, menos los feriados. Por ejemplo, si el 1 de enero es feriado un viernes, el primer día hábil después del 31 de diciembre es el lunes siguiente.
+
+## Registrar un feriado
+
+1. Haz clic en **Nuevo feriado**.
+2. Ingresa la **fecha** y el **nombre**, por ejemplo _Aniversario de la ciudad_.
+3. Marca **Se repite cada año** para un feriado de fecha fija, como el 25/12 o el 1/05: vale cada año en el mismo día y mes. Déjalo sin marcar para un feriado de una sola fecha, como Carnaval, Corpus Christi o un día puente que decida el estudio.
+4. Haz clic en **Guardar**: la pantalla lo confirma y muestra el feriado en su año.
+
+Un feriado anual el 29/02 solo cuenta en los años bisiestos. No se pueden registrar dos feriados el mismo día.
+
+## Consultar, cambiar y eliminar
+
+La lista muestra un año a la vez, con el día de la semana de cada feriado; usa las flechas para cambiar de año. Los feriados que se repiten aparecen en todos los años. En el menú **Acciones** de cada fila, **Editar** abre el feriado en el formulario y **Eliminar** pide confirmación en la misma fila. Al eliminar un feriado, el día vuelve a ser hábil si cae de lunes a viernes.
+
+## Quién puede
+
+Todos los usuarios consultan los feriados. Registrarlos, cambiarlos y eliminarlos requiere un perfil con permiso para cambiar la configuración (por defecto, **Administrador**).
+
+En la migración desde LegalDesk 12, los feriados vienen de su lista de feriados: los que no tienen año se repiten cada año; los de una sede pasan a valer para todo el estudio; y, cuando dos sedes tenían un feriado el mismo día, queda uno solo.
+
+Por ahora, los feriados valen para todo el estudio. Cuando LegalDesk tenga sedes, cada sede tendrá los suyos.

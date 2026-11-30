@@ -1,0 +1,24 @@
+# Firm holidays
+
+Under **Administration › Firm holidays**, administrators list the days the firm doesn't work. Together with Saturdays and Sundays, holidays decide the firm's **business days**: Monday to Friday, except holidays. For example, if January 1 is a holiday on a Friday, the first business day after December 31 is the following Monday.
+
+## Add a holiday
+
+1. Click **New holiday**.
+2. Enter the **date** and the **name**, for example _City anniversary_.
+3. Check **Repeats every year** for a fixed-date holiday, like 12/25 or 5/1: it applies every year on the same day and month. Leave it cleared for a one-time holiday, like Carnival, Corpus Christi or a bridge day the firm decides.
+4. Click **Save**: the page confirms and shows the holiday in its year.
+
+A yearly holiday on February 29 counts in leap years only. You can't add two holidays on the same day.
+
+## Review, change and delete
+
+The list shows one year at a time, with each holiday's day of the week; use the arrows to change the year. Holidays that repeat show up in every year. In each row's **Actions** menu, **Edit** opens the holiday in the form and **Delete** asks you to confirm on the row itself. When you delete a holiday, the day becomes a business day again if it falls Monday to Friday.
+
+## Who can
+
+Every user can see the holidays. Adding, changing and deleting them takes a role allowed to change settings (out of the box, **Administrador**).
+
+When migrating from LegalDesk 12, holidays come from its holiday list: those without a year repeat every year; an office's holidays apply to the whole firm; and when two offices had a holiday on the same day, one is kept.
+
+For now, holidays apply to the whole firm. When LegalDesk has offices, each office will have its own.

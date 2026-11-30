@@ -385,3 +385,16 @@ INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor,
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempots', 'TEMPO_TS', 'Exibir o tempo dos time sheets em <HM> horas e minutos ou <UT> UTs.', 'O', 'HM', 'Timesheet');
 COMMIT;
+-- Holidays (LDESK.CAD_FERIADO, "Instalação LegalDesk 01 - Estrutura Dados.sql":7202-7220, without tablespaces): yearly ones
+-- (ANO null), a dated one, an office's copy of a yearly one on the same day, and an office's own holiday.
+CREATE TABLE ldesk.cad_feriado (
+  id_feriado VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, data TIMESTAMP WITH TIME ZONE NOT NULL,
+  descricao VARCHAR2(200) NOT NULL, id_escritorio VARCHAR2(50), tipo VARCHAR2(1) DEFAULT 'V', quantidade_horas NUMBER,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50), dia NUMBER, mes NUMBER, ano NUMBER, conta_prazo_juridico VARCHAR2(1) DEFAULT 'N');
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-1', TIMESTAMP '2015-01-01 00:00:00 -02:00', 'Confraternização Universal', 'V', 1, 1, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-2', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal', 'V', 25, 12, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-3', TIMESTAMP '2027-02-08 00:00:00 -03:00', 'Carnaval', 'F', 8, 2, 2027);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-4', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal (filial)', 'esc-2', 'V', 25, 12, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-5', TIMESTAMP '2015-01-25 00:00:00 -02:00', 'Aniversário da cidade fictícia', 'esc-2', 'V', NULL, NULL, NULL);
+COMMIT;

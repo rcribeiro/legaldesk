@@ -1,0 +1,38 @@
+using LegalDesk.Platform.Calendar.Api;
+using LegalDesk.Platform.Calendar.Application;
+using LegalDesk.Platform.Calendar.Contracts;
+using LegalDesk.Platform.Calendar.Infrastructure;
+using LegalDesk.Platform.Calendar.Preload;
+using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace LegalDesk.Platform.Calendar;
+
+/// <summary>
+/// Registers the Calendar module: Firm Holidays and the business days other modules count with (<see cref="IBusinessDays"/>,
+/// ADR-0042). The Court Holiday Calendar (national, state and municipal holidays, court suspensions) will join it.
+/// </summary>
+public static class CalendarModule
+{
+    /// <summary>Module name, used for its migrations history table in each Tenant schema.</summary>
+    public const string Name = "calendar";
+
+    public static IServiceCollection AddCalendarModule(this IServiceCollection services)
+    {
+        services.AddTenantDbContext<CalendarDbContext, OracleCalendarDbContext>(Name);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<FirmHolidayService>();
+        services.AddScoped<IBusinessDays>(sp => sp.GetRequiredService<FirmHolidayService>());
+        services.AddScoped<IPreloadStep, FirmHolidaysPreload>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapCalendarEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        CalendarEndpoints.Map(endpoints);
+        return endpoints;
+    }
+}

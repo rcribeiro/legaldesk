@@ -50,6 +50,13 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       { to: "/settings", label: "settings", icon: "tune", tour: "nav-settings", permission: "configuration.manage" },
       {
+        to: "/firm-holidays",
+        label: "firmHolidays",
+        icon: "event_busy",
+        tour: "nav-firm-holidays",
+        permission: "configuration.manage",
+      },
+      {
         to: "/professionals/categories",
         label: "categories",
         icon: "category",

@@ -13,6 +13,7 @@ import { type PagePath } from "@/routes";
 import { AppShell } from "@/shell/app-shell";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
+import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
@@ -53,6 +54,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/profiles/new": <ProfileEditor />,
   "/profiles/:id": <ProfileEditor />,
   "/settings": <SettingsPage />,
+  "/firm-holidays": <FirmHolidaysPage />,
 };
 
 export default function App() {
