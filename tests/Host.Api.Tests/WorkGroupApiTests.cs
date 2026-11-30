@@ -179,7 +179,7 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         }, ct), ct, HttpStatusCode.Created);
         var id = (string)group["id"]!;
         Assert.Equal(("2026-11-20", "2026-11-01"), ((string)group["members"]![0]!["joinedOn"]!, (string)group["members"]![1]!["joinedOn"]!));
-        Assert.Equal(HttpStatusCode.Forbidden, (await ApproveAsync()).StatusCode); // 05/11: before Carla led
+        Assert.Equal(HttpStatusCode.NotFound, (await ApproveAsync()).StatusCode); // 05/11: before Carla led, she doesn't even see it
 
         object Members(object carlaMember, object brunoMember) => new { version = (int)group["version"]!, members = new[] { carlaMember, brunoMember } };
         var bruno = new { professionalId = team.Bruno, role = "Member" };
@@ -215,10 +215,12 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         Assert.Equal("2026-11-15", (string)group["members"]!.AsArray().Single(x => (string)x!["professional"]!["initials"]! == "BF")!["joinedOn"]!);
 
         var history = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history", ct))!["items"]!.AsArray().Select(h => (string)h!["change"]!).ToList();
-        Assert.Equal("members: +BF (Member) from 2026-11-15", history[0]);
-        Assert.Equal("members: -BF on 2026-11-10", history[1]);
-        Assert.Equal("members: CF (Leader) from 2026-11-20 → 2026-11-01", history[2]);
-        Assert.Contains("+CF (Leader) +BF (Member) from 2026-11-01", history[3], StringComparison.Ordinal);
+        // The clock stands still, so the rows share their instant: compared as a set.
+        Assert.Equal(4, history.Count);
+        Assert.Contains("members: +BF (Member) from 2026-11-15", history);
+        Assert.Contains("members: -BF on 2026-11-10", history);
+        Assert.Contains("members: CF (Leader) from 2026-11-20 → 2026-11-01", history);
+        Assert.Contains(history, h => h.Contains("+CF (Leader) +BF (Member) from 2026-11-01", StringComparison.Ordinal));
     }
 
     /// <summary>A clock the test sets.</summary>
