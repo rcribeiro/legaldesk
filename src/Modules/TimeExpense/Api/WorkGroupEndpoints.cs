@@ -1,7 +1,6 @@
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -9,7 +8,8 @@ using Microsoft.AspNetCore.Routing;
 namespace LegalDesk.Modules.TimeExpense.Api;
 
 /// <summary>
-/// Work Groups API (docs/specs/work-groups.md, "Screens and API"). Any signed-in User reads them (the Professional screen and
+/// Work Groups API (docs/specs/work-groups.md, "Screens and API"). The list's CSV goes through Exports (ADR-0048,
+/// <see cref="WorkGroupExportSource"/>). Any signed-in User reads them (the Professional screen and
 /// the pickers show them); only Users whose Active Profile grants <c>work-groups.manage</c> change them (ADR-0043 §6).
 /// </summary>
 internal static class WorkGroupEndpoints
@@ -23,12 +23,6 @@ internal static class WorkGroupEndpoints
             WorkGroupService service, CancellationToken ct) =>
             WorkGroupService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new WorkGroupQuery(search, active, purpose, page ?? 1, pageSize ?? 25), criteria, ct))
-                : ListResults.Problems(problems));
-
-        read.MapGet("/export", async (string? search, bool? active, WorkGroupPurpose? purpose, string? sort, string[]? f,
-            WorkGroupService service, TimeExpenseClock clock, CancellationToken ct) =>
-            WorkGroupService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(new WorkGroupQuery(search, active, purpose, 1, 1), criteria, ct), ListCsv.FileName("grupos-de-trabalho", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         read.MapGet("/{id:guid}", async (Guid id, WorkGroupService service, CancellationToken ct) =>

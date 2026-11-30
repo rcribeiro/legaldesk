@@ -76,7 +76,11 @@ export function WorkGroupsPage() {
         <h1 id="work-groups-heading" className="mr-auto text-xl font-semibold">
           {m.workGroups}
         </h1>
-        <ExportButton path={`/api/work-groups/export?${filters}${api}`} fileName="grupos-de-trabalho.csv" />
+        <ExportButton
+          list="work-groups"
+          query={`${filters}${api}`}
+          count={result.status === "ok" ? result.data.total : null}
+        />
         {canManage ? (
           newButton
         ) : (

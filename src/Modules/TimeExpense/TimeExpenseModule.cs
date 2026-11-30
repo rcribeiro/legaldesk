@@ -60,6 +60,7 @@ public static class TimeExpenseModule
         services.AddWidget<UnbilledWidget>();
         services.AddListExportSource<TimeEntryExportSource>();
         services.AddListExportSource<ProfessionalExportSource>();
+        services.AddListExportSource<WorkGroupExportSource>();
         return services;
     }
 
