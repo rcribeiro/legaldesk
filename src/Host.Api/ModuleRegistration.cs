@@ -10,8 +10,10 @@ using LegalDesk.Platform.Configuration;
 using LegalDesk.Platform.Dashboard;
 using LegalDesk.Platform.DataIssues;
 using LegalDesk.Platform.Identity;
+using LegalDesk.Platform.Jobs;
 using LegalDesk.Platform.Localities;
 using LegalDesk.Platform.Migration;
+using LegalDesk.Platform.Notifications;
 using LegalDesk.Platform.Storage;
 using LegalDesk.Platform.Tenancy;
 
@@ -35,6 +37,8 @@ public static class ModuleRegistration
             .AddAutomationModule()
             .AddAuditModule()
             .AddStorageModule(configuration)
+            .AddJobsModule(configuration)
+            .AddNotificationsModule(configuration)
             .AddMigrationModule()
             .AddDataIssuesModule()
             .AddLocalitiesModule()
@@ -52,6 +56,7 @@ public static class ModuleRegistration
             .MapConfigurationEndpoints()
             .MapAutomationEndpoints()
             .MapAuditEndpoints()
+            .MapNotificationEndpoints()
             .MapMigrationReportEndpoints()
             .MapDataIssueEndpoints()
             .MapLocalityEndpoints()

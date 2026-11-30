@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Configuration.Domain;
 using LegalDesk.Platform.Configuration.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Platform.Configuration.Application;
 
 /// <summary>Reads and writes the signed-in User's own <see cref="UserPreference"/>s.</summary>
-public sealed partial class UserPreferenceService(ConfigurationDbContext db, TimeProvider clock)
+public sealed partial class UserPreferenceService(ConfigurationDbContext db, TimeProvider clock) : IUserPreferences
 {
     public const int MaxNameLength = 100;
     public const int MaxValueLength = 2000;
@@ -16,6 +17,9 @@ public sealed partial class UserPreferenceService(ConfigurationDbContext db, Tim
 
     /// <summary>Lower-case letters, digits, dots, dashes and underscores, starting with a letter or digit.</summary>
     public static bool IsValidName(string name) => name.Length <= MaxNameLength && NamePattern().IsMatch(name);
+
+    public Task<string?> GetAsync(string login, string name, CancellationToken cancellationToken) =>
+        db.UserPreferences.AsNoTracking().Where(p => p.UserName == login && p.Name == name).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<string, string>> ListAsync(string userName, CancellationToken ct) =>
         await db.UserPreferences.AsNoTracking()

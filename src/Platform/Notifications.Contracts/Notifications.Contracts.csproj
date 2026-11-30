@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Notifications: the bell, per-User preferences and e-mail (ADR-0047 §10, ADR-0048 §7). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Notifications.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Notifications.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

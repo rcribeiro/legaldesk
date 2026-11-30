@@ -20,3 +20,10 @@ public interface ITenantScopeFactory
 {
     Microsoft.Extensions.DependencyInjection.AsyncServiceScope CreateTenantScope(string slug);
 }
+
+/// <summary>The Tenants in the catalog, for work that runs for each of them (the worker's job runner).</summary>
+public interface ITenantCatalog
+{
+    /// <summary>Every Tenant's slug, in a stable order.</summary>
+    Task<IReadOnlyList<string>> SlugsAsync(CancellationToken cancellationToken);
+}

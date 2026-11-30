@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Notifications: the bell, per-User preferences and e-mail (ADR-0047 §10, ADR-0048 §7). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Notifications</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Notifications</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
+    <PackageReference Include="MailKit" />
+    <ProjectReference Include="../Notifications.Contracts/Notifications.Contracts.csproj" />
+    <ProjectReference Include="../Configuration.Contracts/Configuration.Contracts.csproj" />
+    <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
+    <ProjectReference Include="../Jobs.Contracts/Jobs.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

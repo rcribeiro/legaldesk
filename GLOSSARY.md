@@ -152,6 +152,10 @@ _Avoid_: Current role, selected role, session profile
 One thing a **Profile** allows, such as changing **Matters**, recording time for other **Professionals** or an exemption from a timesheet rule ("record time in a closed Matter"). The platform checks Permissions, never Profile names (ADR-0036).
 _Avoid_: Right, privilege, access (unqualified), rule switch (LegalDesk 12 `SIS_PERFIL_RULE`)
 
+**Notification** (pt-BR: Notificação; es: Notificación):
+A short message to one **User** that something they asked for finished or needs them (an **Export** is ready, a **Pre-bill Batch** ended), shown in the bell at the top of the screen and, if the User chose it, sent by e-mail. It says only what happened and links to a page of the app, never to a file or to record data. Each User chooses per kind of event how to receive it (ADR-0047 §10).
+_Avoid_: Alert (in UI: an alert is a message on the screen), message, aviso (unqualified)
+
 **Export** (pt-BR: Exportação; es: Exportación):
 One list (Clients, Matters, Time Entries and so on) written to a file by a **User**, with the filters and order they had on screen and the same **Permissions** and masking as the screen. Up to 10,000 rows it is ready at once; a larger one is prepared in the background and the User is notified. Every Export is recorded (who, which list and filters, when, how many rows) and its file is kept for a few days (ADR-0048).
 _Avoid_: Export job (in UI), download (that is fetching the file), extract, dump, report (a report is a Telerik Reporting document)

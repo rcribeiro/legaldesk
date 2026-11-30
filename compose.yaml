@@ -109,6 +109,11 @@ services:
       Storage__Bucket: ${S3_BUCKET}
       Storage__AccessKey: ${S3_ACCESS_KEY}
       Storage__SecretKey: ${S3_SECRET_KEY}
+      # Notification e-mails (ADR-0047 §10) go to Mailpit (http://localhost:8025).
+      Email__SmtpHost: mailpit
+      Email__SmtpPort: "1025"
+      Email__UseTls: "false"
+      Email__AppUrl: http://localhost:5173
       HOME: /tmp
       DOTNET_CLI_HOME: /tmp
       NUGET_PACKAGES: ${PWD}/.cache/nuget

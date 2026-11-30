@@ -26,6 +26,7 @@ public static class ConfigurationModule
         services.AddScoped<ConfigurationValidator>();
         services.AddScoped<ConfigurationService>();
         services.AddScoped<UserPreferenceService>();
+        services.AddScoped<IUserPreferences>(sp => sp.GetRequiredService<UserPreferenceService>());
         services.AddSingleton<ILayoutRules, LayoutRules>();
         services.AddScoped<IRecordValidator, RecordValidator>();
         services.AddScoped<IConfigurationReader>(sp => sp.GetRequiredService<ConfigurationService>());

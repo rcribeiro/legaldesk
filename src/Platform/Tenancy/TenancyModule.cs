@@ -3,6 +3,7 @@ using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Infrastructure;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +20,7 @@ public static class TenancyModule
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<TenantProvisioner>();
         services.AddSingleton<ITenantScopeFactory, TenantScopeFactory>();
+        services.AddScoped<ITenantCatalog, TenantCatalog>();
         services.AddMemoryCache();
         return services;
     }
@@ -48,4 +50,10 @@ public static class TenantScopes
 internal sealed class TenantScopeFactory(IServiceProvider services) : ITenantScopeFactory
 {
     public AsyncServiceScope CreateTenantScope(string slug) => services.CreateTenantScope(slug);
+}
+
+internal sealed class TenantCatalog(TenancyDbContext catalog) : ITenantCatalog
+{
+    public async Task<IReadOnlyList<string>> SlugsAsync(CancellationToken cancellationToken) =>
+        await catalog.Tenants.AsNoTracking().OrderBy(t => t.Slug).Select(t => t.Slug).ToListAsync(cancellationToken);
 }

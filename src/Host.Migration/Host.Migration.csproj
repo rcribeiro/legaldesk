@@ -13,6 +13,8 @@
     <ProjectReference Include="../Platform/Automation/Automation.csproj" />
     <ProjectReference Include="../Platform/Audit/Audit.csproj" />
     <ProjectReference Include="../Platform/Storage/Storage.csproj" />
+    <ProjectReference Include="../Platform/Jobs/Jobs.csproj" />
+    <ProjectReference Include="../Platform/Notifications/Notifications.csproj" />
     <ProjectReference Include="../Platform/Migration/Migration.csproj" />
     <ProjectReference Include="../Platform/DataIssues/DataIssues.csproj" />
     <ProjectReference Include="../Platform/Localities/Localities.csproj" />

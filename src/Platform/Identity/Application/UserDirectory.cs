@@ -18,4 +18,12 @@ internal sealed class UserDirectory(IdentityDbContext db) : IUserDirectory
 
         return (await db.Users.AsNoTracking().Where(u => wanted.Contains(u.Login)).Select(u => u.Login).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
     }
+
+    public async Task<UserContact?> ContactAsync(string login, CancellationToken ct)
+    {
+        var normalized = TenantUser.NormalizeLogin(login);
+        return normalized is null
+            ? null
+            : await db.Users.AsNoTracking().Where(u => u.Login == normalized).Select(u => new UserContact(u.Login, u.Name, u.Email)).FirstOrDefaultAsync(ct);
+    }
 }
