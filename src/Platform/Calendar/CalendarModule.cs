@@ -24,6 +24,7 @@ public static class CalendarModule
     {
         services.AddTenantDbContext<CalendarDbContext, OracleCalendarDbContext>(Name);
         services.TryAddSingleton(TimeProvider.System);
+        services.AddMemoryCache();
         services.AddScoped<FirmHolidayService>();
         services.AddScoped<IBusinessDays>(sp => sp.GetRequiredService<FirmHolidayService>());
         services.AddScoped<IPreloadStep, FirmHolidaysPreload>();

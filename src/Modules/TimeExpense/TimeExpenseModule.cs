@@ -42,10 +42,10 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
 
-        // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4). The seams default to Monday-Friday and the month of
-        // yesterday until the business-day calendar and the Cut-off (ADR-0042) replace them.
-        services.TryAddScoped<IWorkingDays, MondayToFridayWorkingDays>();
-        services.TryAddScoped<IOpenPeriods, MonthOfYesterdayOpenPeriods>();
+        // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4): working days from the business-day calendar (holidays
+        // excluded) and the Missing Time window from the Cut-off (ADR-0042).
+        services.TryAddScoped<IWorkingDays, CalendarWorkingDays>();
+        services.TryAddScoped<IOpenPeriods, CutoffOpenPeriods>();
         services.AddScoped<OwnProfessional>();
         services.AddDataset<TimeEntriesDataset>();
         services.AddDataset<ProfessionalDaysDataset>();

@@ -375,6 +375,7 @@ Measured on the **large synthetic Tenant**: 200 Professionals, 3 years of entrie
 1. **Holidays in the Hours Target and Missing Time. Decided (owner, 2026-11-29).**
    - Monday to Friday until the holiday calendar exists, with "sem feriados" in the field help. This is a temporary Intentional Divergence (LegalDesk 12 excludes the office's holidays, `WA:661, 671-673`).
    - Holidays come with the calendar, which the timesheet cut-off rules also need (ADR-0042 consequences). The Widgets switch to it without any change of their own.
+   - *Done (2026-11-30):* `IWorkingDays` is `CalendarWorkingDays` (the Tenant's business days, Firm Holidays excluded) and `IOpenPeriods` is `CutoffOpenPeriods` (the first day no Cut-off kind has closed, earlier when a Cut-off Unlock reopens the Professional's days; the month of yesterday while no Cut-off is on). Example 19 runs in `TimeWidgetsApiTests`.
 2. **The Missing Time window. Decided (owner, 2026-11-29):** the Professional's open cut-off period up to yesterday, never future days. Until a Cut-off exists, the month of yesterday up to yesterday. See "The Missing Time window" in §4.
 3. **Billable target.** LegalDesk 12 has an unseeded billable-hours gauge against a Category target (`RES §2`), and the professionals research found no reader of `META_HORAS`/`META_PADRAO` in the product.
    - Do firms need a separate billable-hours target per Category or Professional?
