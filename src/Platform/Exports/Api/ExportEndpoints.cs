@@ -18,10 +18,13 @@ internal static class ExportEndpoints
         var api = endpoints.MapGroup("/api/exports").WithTags("Exports");
         var signedIn = api.MapGroup("").RequireAuthorization();
 
-        // Starts an Export of a list with its query string: 201 Ready (inline) or 202 Queued (worker).
-        signedIn.MapPost("/", async (StartRequest request, ExportService service, HttpContext http, CancellationToken ct) =>
+        // Starts an Export of a list with its query string: 201 Ready (inline) or 202 Queued (worker). The request records the
+        // sign-in first: the worker re-checks the requester from that record (AsProfileAsync), and an API client may never have
+        // opened the web app (which records it through /api/me/access), or opened it last without the tenant-admin role.
+        signedIn.MapPost("/", async (StartRequest request, ExportService service, ISignIns signIns, HttpContext http, CancellationToken ct) =>
         {
-            var outcome = await service.StartAsync(request, await http.AccessAsync(), http.User.IsInRole(LegalDeskRoles.TenantAdmin), ct);
+            var access = await signIns.RecordAsync(http.User, ct);
+            var outcome = await service.StartAsync(request, access, http.User.IsInRole(LegalDeskRoles.TenantAdmin), ct);
             return outcome.Status switch
             {
                 201 => Results.Created($"/api/exports/{outcome.Export!.Id}", outcome.Export),

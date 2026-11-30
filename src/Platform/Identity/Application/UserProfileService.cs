@@ -10,8 +10,10 @@ namespace LegalDesk.Platform.Identity.Application;
 /// Users' Profiles (ADR-0036): the signed-in User's own access and Profile switch, and, for Users whose Active Profile grants
 /// <c>profiles.manage</c>, the list of the Tenant's Users and the Profiles each holds.
 /// </summary>
-internal sealed class UserProfileService(IdentityDbContext db, AccessResolver access, IdentityClock clock) : IProfileAssignments
+internal sealed class UserProfileService(IdentityDbContext db, AccessResolver access, IdentityClock clock) : IProfileAssignments, ISignIns
 {
+    Task<AccessSnapshot> ISignIns.RecordAsync(ClaimsPrincipal user, CancellationToken cancellationToken) => MeAsync(user, cancellationToken);
+
     /// <summary>The signed-in User's access, recording that they were seen (so Tenant Admins find them in the list).</summary>
     public async Task<AccessSnapshot> MeAsync(ClaimsPrincipal principal, CancellationToken ct)
     {

@@ -163,6 +163,35 @@ public sealed class ExportApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task An_API_client_that_never_opened_the_web_app_gets_its_background_export_and_the_worker_reads_this_sign_in()
+    {
+        await using var s = await StartAsync("exp_api_client");
+        var ct = TestContext.Current.CancellationToken;
+        await s.ClientsAsync(3);
+        s.Options.InlineRowLimit = 1;
+
+        // Never called /api/me/access: requesting the Export records the sign-in the worker re-checks.
+        var carla = s.Factory.CreateClient().As("carla.api", "exp_api_client", "tenant-admin", "user");
+        var first = (string)(await JsonAsync(await carla.PostAsJsonAsync("/api/exports", new { list = "clients", query = "" }, ct), ct, HttpStatusCode.Accepted))["id"]!;
+
+        // Ana's record says her last sign-in had no tenant-admin role; this request has it, and the worker goes by this one.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Identity.Infrastructure.IdentityDbContext>().Users
+                .Where(u => u.Login == "ana.admin").ExecuteUpdateAsync(u => u.SetProperty(x => x.SignInAdministrator, false), ct);
+        }
+
+        var second = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/exports", new { list = "clients", query = "" }, ct), ct, HttpStatusCode.Accepted))["id"]!;
+        await s.PassAsync();
+        foreach (var (client, id) in new[] { (carla, first), (s.Admin, second) })
+        {
+            var export = (await client.GetFromJsonAsync<JsonObject>($"/api/exports/{id}", ct))!;
+            Assert.True((string?)export["state"] == "Ready", export.ToJsonString());
+            Assert.Equal(3, (int)export["rowsWritten"]!);
+        }
+    }
+
+    [Fact]
     public async Task Files_expire_after_the_retention_and_the_record_stays()
     {
         await using var s = await StartAsync("exp_expiry");
