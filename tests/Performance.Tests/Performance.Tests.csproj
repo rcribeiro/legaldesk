@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Performance.Tests</AssemblyName>
+    <RootNamespace>LegalDesk.Performance.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Host.Migration/Host.Migration.csproj" />
+    <ProjectReference Include="../TestSupport/TestSupport.csproj" />
+  </ItemGroup>
+</Project>

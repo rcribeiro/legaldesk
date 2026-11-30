@@ -20,7 +20,7 @@ test("a Tenant Admin saves the time entry settings, and a category gets a daily 
   await increment.fill("10");
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Configurações salvas");
-  await expect(page.getByRole("textbox", { name: "Caso de férias" })).toBeVisible();
+  await expect(page.getByLabel("Caso de férias")).toBeVisible();
 
   // Categories: a Daily Hour Limit typed as h:mm.
   await page.getByRole("link", { name: "Categorias", exact: true }).click();

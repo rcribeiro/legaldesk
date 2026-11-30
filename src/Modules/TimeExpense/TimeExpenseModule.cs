@@ -37,6 +37,7 @@ public static class TimeExpenseModule
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<WorkGroupService>();
         services.AddScoped<IUnbilledWork, UnbilledWork>();
+        services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
@@ -44,6 +45,7 @@ public static class TimeExpenseModule
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
+        services.AddScoped<IPreloadStep, FavoriteMattersPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
 

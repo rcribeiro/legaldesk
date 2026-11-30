@@ -8,7 +8,13 @@ export type ApiProblem = { path: string; code: string; message: string; params?:
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[] };
 
-async function send<T>(token: string | undefined, method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
+async function send<T>(
+  token: string | undefined,
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<ApiResult<T>> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -18,6 +24,7 @@ async function send<T>(token: string | undefined, method: string, path: string, 
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
   } catch (error) {
     return { ok: false, status: 0, message: String(error), problems: [] };
@@ -43,7 +50,8 @@ export function useApiClient() {
   const token = useAuth().user?.access_token;
   return useMemo(
     () => ({
-      get: <T>(path: string) => send<T>(token, "GET", path),
+      /** GET; pass `signal` to cancel it (an aborted request resolves as a failure with status 0). */
+      get: <T>(path: string, signal?: AbortSignal) => send<T>(token, "GET", path, undefined, signal),
       post: <T>(path: string, body: unknown = {}) => send<T>(token, "POST", path, body),
       put: <T>(path: string, body: unknown) => send<T>(token, "PUT", path, body),
       /** DELETE; a 204 (no content) is a success with no data, else `T` is what the API answers. */

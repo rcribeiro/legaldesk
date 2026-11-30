@@ -288,6 +288,18 @@ _Avoid_: Pasta, case (in English UI text), job, project
 How a **Matter** is written everywhere, built from its Client's code and its number by the Tenant's format (a **Tenant Setting**, e.g. `1023/7` or `000123-045`), unique in the **Tenant** (ADR-0049).
 _Avoid_: Pasta, CODIGO_SIMPLIFICADO, case number, process number (a Lawsuit's court number is another thing)
 
+**Matter picker** (pt-BR: Busca de caso; es: Buscador de asuntos; English UI: Matter field):
+The one box that finds a **Matter** by its **Matter Code**, its Client's code, CNPJ or CPF, or words of its title or Client, and before typing lists the **Recent Matters** and **Favourite Matters** of the **Professional** whose time is recorded (`docs/specs/matter-search.md`).
+_Avoid_: Combo, autocomplete, Pesquisar modal
+
+**Recent Matters** (pt-BR: Recentes; es: Recientes; English UI: Recent):
+The **Matters** a **Professional** recorded time on in the last 60 days, newest first; computed from **Time Entries**, never stored.
+_Avoid_: History, últimos casos
+
+**Favourite Matter** (pt-BR: Caso favorito; es: Asunto favorito; English UI: Favorite matter):
+A **Matter** a **Professional** starred so it is always offered in the **Matter picker** (at most 100 new ones per Professional).
+_Avoid_: Bookmark, pinned matter, FAT_CASO_FAVORITO
+
 **Responsible Partner** (pt-BR: Sócio responsável; es: Socio responsable; English UI: Responsible attorney):
 The **Professional** answerable for a **Client** or **Matter** and its billing: a partner, or a Professional allowed to review. A Client's is the default for its new Matters.
 _Avoid_: Owner, gestor, billing partner (a role in Billing reports), SOCIO_RESPONSAVEL

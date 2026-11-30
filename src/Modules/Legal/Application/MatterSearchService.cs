@@ -1,0 +1,406 @@
+using System.Text.RegularExpressions;
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Legal.Application;
+
+/// <summary>
+/// The Matter picker's search (docs/specs/matter-search.md, "The query, and why it stays fast"). Every query is an index
+/// range scan or a primary-key lookup with a fixed upper bound, so the work per keystroke does not grow with the number of
+/// Matters, only with how common the typed prefix is, and that is capped.
+/// </summary>
+internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSearch
+{
+    /// <summary>Matter ids read per word before the picker says "type another word" (spec: 2,000).</summary>
+    internal const int CandidateCap = 2_000;
+
+    /// <summary>Clients read per word (spec: 200); their Matters count towards <see cref="CandidateCap"/>.</summary>
+    internal const int ClientCap = 200;
+
+    /// <summary>Raw term rows read per word: a Matter may have two words with the same prefix (TRABALHO, TRABALHISTA).</summary>
+    private const int RawTermCap = CandidateCap * 2;
+
+    /// <summary>At most this many Matters are returned for words (the picker shows 20).</summary>
+    internal const int WordResultCap = 50;
+
+    /// <summary>Persons read for a CNPJ root (a group's branches) or CPF.</summary>
+    private const int TaxIdPersonCap = 50;
+
+    private const int InListChunk = 1_000; // Oracle allows at most 1,000 values in an IN list
+
+    public async Task<MatterSearchResult> SearchAsync(MatterSearch search, CancellationToken ct)
+    {
+        var text = search.Text?.Trim() ?? "";
+        var limit = Math.Clamp(search.Limit, 1, 100);
+        var boosts = search.Boosts ?? [];
+        if (text.Length == 0)
+        {
+            return search.ClientId is { } only ? await ClientMattersAsync(only, limit, boosts, ct) : MatterSearchResult.Empty;
+        }
+
+        if (CodePattern().Match(text) is { Success: true } code && await ClientByCodeAsync(code.Groups["client"].Value, ct) is { } client
+            && (search.ClientId is null || search.ClientId == client.Id))
+        {
+            var number = code.Groups["number"].Value;
+            if (number.Length == 0)
+            {
+                return await ClientMattersAsync(client.Id, limit, boosts, ct);
+            }
+
+            if (await ExactMatterAsync(client.Id, number, ct) is { } exact)
+            {
+                return new MatterSearchResult([exact], false, null, [], 0);
+            }
+        }
+
+        if (TaxIdPrefix(text) is { } taxId && await ByTaxIdAsync(taxId, search.ClientId, limit, boosts, ct) is { Items.Count: > 0 } byTaxId)
+        {
+            return byTaxId;
+        }
+
+        var words = SearchTerms.OfQuery(text);
+        return words.Count == 0 ? MatterSearchResult.Empty : await ByWordsAsync(words, search.ClientId, Math.Min(limit, WordResultCap), boosts, ct);
+    }
+
+    /// <summary>A client code, a separator (/ - .) and an optional Matter number: <c>1023/7</c>, <c>1023-7</c>, <c>1023/</c>.</summary>
+    [GeneratedRegex(@"^(?<client>[\p{L}\p{N}]+)\s*[/\-.]\s*(?<number>[\p{L}\p{N}]*)$", RegexOptions.CultureInvariant)]
+    private static partial Regex CodePattern();
+
+    private async Task<ClientSummary?> ClientByCodeAsync(string code, CancellationToken ct)
+    {
+        var upper = code.ToUpperInvariant();
+        var found = await db.Clients.AsNoTracking().Where(c => c.Code == code || c.Code == upper)
+            .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name)).FirstOrDefaultAsync(ct);
+        return found;
+    }
+
+    private async Task<MatterSearchHit?> ExactMatterAsync(Guid clientId, string number, CancellationToken ct)
+    {
+        // Typed with or without leading zeros: "007" finds number 7 and "7" finds a migrated "007" only when typed so.
+        var candidates = new[] { number, number.ToUpperInvariant(), number.TrimStart('0') }.Where(n => n.Length > 0).Distinct().ToList();
+        var id = await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active && candidates.Contains(m.Number))
+            .Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct);
+        if (id is not { } found)
+        {
+            return null;
+        }
+
+        return (await HitsAsync([found], ct)).Select(h => h with { ExactCode = true }).FirstOrDefault();
+    }
+
+    /// <summary>A Client's Matters for the chip: boosted ones first, then by Matter number, highest first.</summary>
+    private async Task<MatterSearchResult> ClientMattersAsync(Guid clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, CancellationToken ct)
+    {
+        var client = await db.Clients.AsNoTracking().Where(c => c.Id == clientId).Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name)).FirstOrDefaultAsync(ct);
+        if (client is null)
+        {
+            return MatterSearchResult.Empty;
+        }
+
+        var boosted = boosts.SelectMany(b => b).Distinct().ToList();
+        var ids = new List<Guid>();
+        foreach (var chunk in boosted.Chunk(InListChunk))
+        {
+            ids.AddRange(await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active && chunk.Contains(m.Id)).Select(m => m.Id).ToListAsync(ct));
+        }
+
+        // The Client's Matters through matter(client_id, number); numbers are text, so longer (larger) numbers first.
+        ids.AddRange(await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active)
+            .OrderByDescending(m => m.Number.Length).ThenByDescending(m => m.Number).Select(m => m.Id).Take(limit + ids.Count).ToListAsync(ct));
+        var tiers = Tiers(boosts);
+        var hits = (await HitsAsync(ids.Distinct().ToList(), ct))
+            .OrderBy(h => tiers.GetValueOrDefault(h.Matter.Id, int.MaxValue))
+            .ThenByDescending(h => h.Matter.Number.Length).ThenByDescending(h => h.Matter.Number, StringComparer.Ordinal)
+            .Take(limit).ToList();
+        return new MatterSearchResult(hits, false, client, [], 0);
+    }
+
+    /// <summary>
+    /// The CNPJ root (8 characters), full CNPJ (14) or CPF (11) typed, without punctuation; null when the text isn't one. A
+    /// plain word of letters is never a tax ID, even of the right length (alphanumeric CNPJs start with digits).
+    /// </summary>
+    internal static string? TaxIdPrefix(string text)
+    {
+        if (!text.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '/' or '-' or ' '))
+        {
+            return null;
+        }
+
+        var normalized = TaxId.Normalize(text);
+        return normalized.Length is 8 or 11 or 14 && normalized.Count(char.IsAsciiDigit) >= 2 && char.IsAsciiDigit(normalized[0]) ? normalized : null;
+    }
+
+    private async Task<MatterSearchResult> ByTaxIdAsync(string taxId, Guid? clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, CancellationToken ct)
+    {
+        var upper = SearchTerms.UpperBound(taxId);
+        var persons = await db.Persons.AsNoTracking()
+            .Where(p => string.Compare(p.TaxId, taxId) >= 0 && string.Compare(p.TaxId, upper) < 0 && p.TaxId!.StartsWith(taxId) && p.MergedIntoId == null)
+            .Select(p => p.Id).Take(TaxIdPersonCap).ToListAsync(ct);
+        if (persons.Count == 0)
+        {
+            return MatterSearchResult.Empty;
+        }
+
+        var clients = await db.Clients.AsNoTracking().Where(c => persons.Contains(c.PersonId) && (clientId == null || c.Id == clientId))
+            .Select(c => c.Id).Take(ClientCap).ToListAsync(ct);
+        var matters = new Dictionary<Guid, Guid>();
+        foreach (var chunk in clients.Chunk(InListChunk))
+        {
+            foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.ClientId)).Select(m => new { m.Id, m.ClientId }).Take(CandidateCap + 1).ToListAsync(ct))
+            {
+                matters[m.Id] = m.ClientId;
+            }
+        }
+
+        var ranked = await RankAsync(matters.Keys, [], clientId, Math.Min(limit, WordResultCap), boosts, ct);
+        return new MatterSearchResult(await HitsInOrderAsync(ranked, ct), matters.Count > CandidateCap, null, [], 0);
+    }
+
+    private sealed record WordCandidates(Dictionary<Guid, Guid> Matters, HashSet<Guid> Clients, bool Capped);
+
+    private async Task<MatterSearchResult> ByWordsAsync(
+        IReadOnlyList<string> words, Guid? clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, CancellationToken ct)
+    {
+        var candidates = new Dictionary<string, WordCandidates>(StringComparer.Ordinal);
+        foreach (var word in words)
+        {
+            candidates[word] = await CandidatesAsync(word, clientId, ct);
+        }
+
+        // Drive from the word with the fewest candidates; check the others only against them.
+        var driver = words.OrderBy(w => candidates[w].Capped ? 1 : 0).ThenBy(w => candidates[w].Matters.Count).First();
+        var more = candidates[driver].Capped;
+        var survivors = new Dictionary<Guid, Guid>(candidates[driver].Matters);
+        foreach (var word in words.Where(w => w != driver))
+        {
+            survivors = await KeepMatchingAsync(survivors, word, candidates[word], ct);
+        }
+
+        // A boosted Matter (Recent, Favourite) beyond the caps is checked word by word, so it is never lost.
+        if (more)
+        {
+            var boosted = new Dictionary<Guid, Guid>();
+            var missing = boosts.SelectMany(b => b).Distinct().Where(id => !survivors.ContainsKey(id)).ToList();
+            foreach (var chunk in missing.Chunk(InListChunk))
+            {
+                foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id)).Select(m => new { m.Id, m.ClientId }).ToListAsync(ct))
+                {
+                    boosted[m.Id] = m.ClientId;
+                }
+            }
+
+            foreach (var word in words)
+            {
+                boosted = boosted.Count == 0 ? boosted : await KeepMatchingAsync(boosted, word, null, ct);
+            }
+
+            foreach (var (id, client) in boosted)
+            {
+                survivors[id] = client;
+            }
+        }
+
+        var ranked = await RankAsync(survivors.Keys, words, clientId, limit, boosts, ct);
+        var (clients, clientCount) = clientId is null ? await MatchingClientsAsync(words, candidates, ct) : ([], 0);
+        return new MatterSearchResult(await HitsInOrderAsync(ranked, ct), more, null, clients, clientCount);
+    }
+
+    /// <summary>The Matters a word finds, capped: through its own terms, and through the terms of up to 200 Clients.</summary>
+    private async Task<WordCandidates> CandidatesAsync(string word, Guid? clientId, CancellationToken ct)
+    {
+        var upper = SearchTerms.UpperBound(word);
+        var direct = db.MatterSearchTerms.AsNoTracking().Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0);
+        if (clientId is { } c)
+        {
+            direct = direct.Where(t => t.ClientId == c);
+        }
+
+        var rows = await direct.Select(t => new { t.MatterId, t.ClientId }).Take(RawTermCap + 1).ToListAsync(ct);
+        var matters = new Dictionary<Guid, Guid>();
+        foreach (var row in rows)
+        {
+            matters[row.MatterId] = row.ClientId;
+        }
+
+        var capped = rows.Count > RawTermCap || matters.Count > CandidateCap;
+
+        var clientTerms = db.ClientSearchTerms.AsNoTracking().Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0);
+        if (clientId is { } only)
+        {
+            clientTerms = clientTerms.Where(t => t.ClientId == only);
+        }
+
+        var clientRows = await clientTerms.Select(t => t.ClientId).Take(ClientCap * 2 + 1).ToListAsync(ct);
+        var clients = clientRows.Distinct().Take(ClientCap + 1).ToHashSet();
+        capped |= clientRows.Count > ClientCap * 2 || clients.Count > ClientCap;
+        clients = clients.Take(ClientCap).ToHashSet();
+        if (clients.Count > 0)
+        {
+            var ofClients = clients.ToList();
+            var budget = CandidateCap + 1;
+            foreach (var chunk in ofClients.Chunk(InListChunk))
+            {
+                var found = await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.ClientId)).Select(m => new { m.Id, m.ClientId }).Take(budget).ToListAsync(ct);
+                foreach (var m in found)
+                {
+                    matters[m.Id] = m.ClientId;
+                }
+
+                budget -= found.Count;
+                if (budget <= 0)
+                {
+                    capped = true;
+                    break;
+                }
+            }
+        }
+
+        capped |= matters.Count > CandidateCap;
+        if (matters.Count > CandidateCap)
+        {
+            // Beyond the cap the set is incomplete anyway: rank only the first 2,000 (the picker asks for another word).
+            matters = matters.Take(CandidateCap).ToDictionary(m => m.Key, m => m.Value);
+        }
+
+        return new WordCandidates(matters, clients, capped);
+    }
+
+    /// <summary>
+    /// The Matters of <paramref name="from"/> that a word also finds. When the word's own candidates are complete, they are
+    /// intersected in memory; otherwise the word is checked against these Matters' and their Clients' terms by id.
+    /// </summary>
+    private async Task<Dictionary<Guid, Guid>> KeepMatchingAsync(Dictionary<Guid, Guid> from, string word, WordCandidates? complete, CancellationToken ct)
+    {
+        if (complete is { Capped: false })
+        {
+            return from.Where(m => complete.Matters.ContainsKey(m.Key)).ToDictionary(m => m.Key, m => m.Value);
+        }
+
+        var upper = SearchTerms.UpperBound(word);
+        var matched = new HashSet<Guid>();
+        foreach (var chunk in from.Keys.Chunk(InListChunk))
+        {
+            matched.UnionWith(await db.MatterSearchTerms.AsNoTracking()
+                .Where(t => chunk.Contains(t.MatterId) && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .Select(t => t.MatterId).ToListAsync(ct));
+        }
+
+        var clients = new HashSet<Guid>();
+        foreach (var chunk in from.Values.Distinct().Chunk(InListChunk))
+        {
+            clients.UnionWith(await db.ClientSearchTerms.AsNoTracking()
+                .Where(t => chunk.Contains(t.ClientId) && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .Select(t => t.ClientId).ToListAsync(ct));
+        }
+
+        return from.Where(m => matched.Contains(m.Key) || clients.Contains(m.Value)).ToDictionary(m => m.Key, m => m.Value);
+    }
+
+    /// <summary>Up to 5 Clients every word finds (by name), and how many (at most 200, the first word's cap).</summary>
+    private async Task<(IReadOnlyList<ClientSummary> Clients, int Count)> MatchingClientsAsync(
+        IReadOnlyList<string> words, Dictionary<string, WordCandidates> candidates, CancellationToken ct)
+    {
+        var clients = candidates[words[0]].Clients;
+        foreach (var word in words.Skip(1))
+        {
+            if (clients.Count == 0)
+            {
+                break;
+            }
+
+            var upper = SearchTerms.UpperBound(word);
+            var ids = clients.ToList();
+            clients = (await db.ClientSearchTerms.AsNoTracking()
+                .Where(t => ids.Contains(t.ClientId) && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .Select(t => t.ClientId).ToListAsync(ct)).ToHashSet();
+        }
+
+        if (clients.Count == 0)
+        {
+            return ([], 0);
+        }
+
+        var list = clients.ToList();
+        var top = await db.Clients.AsNoTracking().Where(c => list.Contains(c.Id))
+            .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name)).ToListAsync(ct);
+        return (top.OrderBy(c => c.Name, StringComparer.CurrentCulture).ThenBy(c => c.Code, StringComparer.Ordinal).Take(5).ToList(), clients.Count);
+    }
+
+    private static Dictionary<Guid, int> Tiers(IReadOnlyList<IReadOnlyCollection<Guid>> boosts)
+    {
+        var tiers = new Dictionary<Guid, int>();
+        for (var i = 0; i < boosts.Count; i++)
+        {
+            foreach (var id in boosts[i])
+            {
+                tiers.TryAdd(id, i);
+            }
+        }
+
+        return tiers;
+    }
+
+    private sealed record Light(Guid Id, Guid ClientId, string Number, string? TitleSearch, OpenStatus Status, DateOnly OpenedOn, bool Active);
+
+    /// <summary>
+    /// Ranks at most a few thousand candidates on a few columns read by primary key (spec, "Ranking"): Recent, Favourite,
+    /// My Matters, open before closed, the title starting with the first word, every word in the title, newest opened, then
+    /// the highest number. Inactive Matters are never listed.
+    /// </summary>
+    private async Task<List<Guid>> RankAsync(
+        IEnumerable<Guid> ids, IReadOnlyList<string> words, Guid? clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, CancellationToken ct)
+    {
+        var rows = new List<Light>();
+        foreach (var chunk in ids.Chunk(InListChunk))
+        {
+            rows.AddRange(await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id) && m.Active)
+                .Select(m => new Light(m.Id, m.ClientId, m.Number, m.TitleSearch, m.Status, m.OpenedOn, m.Active)).ToListAsync(ct));
+        }
+
+        var tiers = Tiers(boosts);
+        bool TitleStarts(Light m) => words.Count > 0 && SearchTerms.Of(m.TitleSearch).FirstOrDefault()?.StartsWith(words[0], StringComparison.Ordinal) == true;
+        bool AllInTitle(Light m)
+        {
+            var title = SearchTerms.Of(m.TitleSearch);
+            return words.Count > 0 && words.All(w => title.Any(t => t.StartsWith(w, StringComparison.Ordinal)));
+        }
+
+        return rows.Where(m => clientId is null || m.ClientId == clientId)
+            .OrderBy(m => tiers.GetValueOrDefault(m.Id, int.MaxValue))
+            .ThenBy(m => m.Status == OpenStatus.Open ? 0 : 1)
+            .ThenBy(m => TitleStarts(m) ? 0 : 1)
+            .ThenBy(m => AllInTitle(m) ? 0 : 1)
+            .ThenByDescending(m => m.OpenedOn)
+            .ThenByDescending(m => m.Number.Length).ThenByDescending(m => m.Number, StringComparer.Ordinal)
+            .Take(limit).Select(m => m.Id).ToList();
+    }
+
+    private async Task<IReadOnlyList<MatterSearchHit>> HitsInOrderAsync(List<Guid> ids, CancellationToken ct)
+    {
+        var hits = (await HitsAsync(ids, ct)).ToDictionary(h => h.Matter.Id);
+        return ids.Where(hits.ContainsKey).Select(id => hits[id]).ToList();
+    }
+
+    // The seam for the people fields of the Matter (ADR-0051, built in parallel): until they exist no Matter is anyone's.
+    public Task<IReadOnlyList<Guid>> OfProfessionalAsync(Guid professionalId, int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    async Task<IReadOnlyList<MatterSearchHit>> IMatterSearch.HitsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => await HitsAsync(ids, ct);
+
+    private async Task<List<MatterSearchHit>> HitsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var hits = new List<MatterSearchHit>();
+        foreach (var chunk in ids.Chunk(InListChunk))
+        {
+            hits.AddRange(await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
+                .Select(m => new MatterSearchHit(
+                    new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active),
+                    false, m.OpenedOn))
+                .ToListAsync(ct));
+        }
+
+        return hits;
+    }
+}

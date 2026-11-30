@@ -71,9 +71,10 @@ Two tables in Legal, written by the application in the same transaction as the r
 | `client_search_term` | `term` (≤ 40), `client_id` | Each word of the Person's name, trade name and Other Names (ADR-0035); the client code |
 
 - **Terms** = `ListText.SearchKey` of the text, split on anything not a letter or digit, stop words and one-letter words removed, cut to 40 characters, distinct. One shared `SearchTerms.Of(text)` builds them; tests pin its cases.
-- **Indexes:** `matter_search_term(term, matter_id)`, `matter_search_term(matter_id)` (to rewrite a Matter's rows), `client_search_term(term, client_id)`, `client_search_term(client_id)`, and the existing `matter(client_id, number)`. On PostgreSQL the `term` column uses the `"C"` collation (the same byte order as Oracle's `BINARY`, list-parity.md), so a prefix `LIKE 'SIL%'` is an index range scan on both databases.
+- **Indexes:** primary keys `matter_search_term(matter_id, term)` and `client_search_term(client_id, term)` (to rewrite a record's rows), `matter_search_term(term, client_id, matter_id)` (a word across the Tenant) and `matter_search_term(client_id, term, matter_id)` (a word inside one Client, the chip), both covering so no table row is read, `client_search_term(term, client_id)`, and the existing `matter(client_id, number)`. Prefixes are compared as a range (`term >= :w AND term < :w'`), which both databases serve from the index whatever the parameter. On PostgreSQL the `term` column uses the `"C"` collation (the same byte order as Oracle's `BINARY`, list-parity.md), so a prefix `LIKE 'SIL%'` is an index range scan on both databases.
 - **Maintenance:** a Matter's rows are rewritten when its title, number or Matter Code changes; a Client's when its Person's names or its code change. A Person rename rewrites only `client_search_term` (a few rows), never the Client's Matters: that is why Client words live in their own table. A Person merge (ADR-0028) moves the Client, whose rows follow by `client_id`.
-- **Building them for existing rows** is application code (the tokenizer is not SQL): a migration adds the tables, and a one-off job (`make reindex-search`, and a Pre-load step after the Matters step) fills them in batches of 5,000, like `TimeEntriesPreload`. Until it finishes, the lookup falls back to the current behaviour.
+- **Maintenance runs inside `LegalDbContext.SaveChangesAsync`** (`SearchTermsMaintenance`): every save of the module, whether from the API, the Pre-load or a Person merge, rewrites the terms of the Matters and Clients it changes, in the same transaction; only changed terms are written.
+- **Building them for existing rows** is set-based SQL in the migration that adds the tables (`SearchTermsBackfill`, the same rule on PostgreSQL and Oracle: words of the stored search keys, split on anything outside `A-Z0-9`, stop words and one-letter words removed, cut to 40). A test (`MatterSearchApiTests`) checks that the backfill writes exactly the rows the application writes. A rare letter outside A-Z that survives `SearchKey` is split by the SQL and corrected on the record's next save. No reindex job or fallback is needed.
 
 ### The query, and why it stays fast
 
@@ -83,7 +84,7 @@ For a request with words `w1..wn` (at most 5 used) and optional `clientId`:
 2. **Candidates per word, capped.** For each word, read at most **2,000** Matter ids: `SELECT matter_id FROM matter_search_term WHERE term LIKE :w || '%' FETCH FIRST 2001 ROWS ONLY` union the Matters of up to **200** Clients from `client_search_term` (`term LIKE :w || '%'`, then `matter(client_id)`). With `clientId` both are restricted to that Client (`AND client_id = :c`, the term index then a filter, or `matter(client_id, number)` directly when the Client has few Matters).
 3. **Drive from the smallest set.** Take the word with the fewest candidates; if even it has more than 2,000 (e.g. a single common word such as "silva" with many Clients), keep its first 2,000 and set `more = true`, so the picker says "Muitos resultados: digite mais uma palavra ou escolha o cliente".
 4. **Check the other words** only against those candidates: `WHERE matter_id IN (:ids) AND term LIKE :w || '%'` per remaining word (batched `IN` lists of at most 1,000, the Oracle limit), and the Client words through `client_id IN (...)`.
-5. **Fetch at most 50** surviving Matters with their Client (`matter` by primary key, `client`, `person`), apply visibility (the same scope as the Matters list) and `active = true`, rank in memory, return 20.
+5. **Rank the survivors** (at most 2,000, plus the boosted ids) on a few columns read by primary key (status, opening date, number, title search key), drop inactive ones, and fetch the Client and details of the 20 returned. A capped word keeps only its first 2,000 candidates, since the set is incomplete anyway.
 
 Every step is an index range scan or primary-key lookup with a fixed upper bound, so the cost per keystroke does not grow with the number of Matters, only with how common the typed prefix is, and that is capped. No step sorts or counts the whole table.
 
@@ -112,7 +113,7 @@ In the browser: results appear within **400 ms after the last keystroke** on a n
 
 **Load assumption:** 1,000 Users of one Tenant at 9:00, 10% typing at once, ~3 lookups per Matter picked: ~100 lookups/s at peak, ~15 s of database time per second at the p95 → well within one database. Rate limit per User: 10 lookups/s (429 beyond, the picker just waits).
 
-**Proof, not hope:** a synthetic data generator (`make seed-volume SIZE=large|limit`, synthetic names only, never legacy data) and a performance test (`tests/Performance.Tests`, nightly on PostgreSQL and Oracle, not on every PR) that loads the design-limit volume and fails when a target above is missed. Its report goes to the PR that changes search code.
+**Proof, not hope:** `tests/Performance.Tests` generates a synthetic Tenant set-based in SQL (`SyntheticVolume`: invented syllable words plus a few common ones, one Client in ten named SILVA, 100 Clients holding a tenth of the Matters; never legacy data), fills the terms with the migration's backfill, and measures each kind of request above with a new scope per request, failing when a target is missed. `make test-performance SIZE=pilot|large|limit [DB=oracle]` runs it locally; `.github/workflows/performance.yml` runs it nightly at the design limit on PostgreSQL and Oracle (and by hand on a branch). Its report goes to the PR that changes search code. The rate limit is the `lookup` policy of the API host (`LookupRateLimit`: 10 per second, burst 30, per User).
 
 ## Considered options
 
@@ -148,6 +149,8 @@ Synthetic Tenant: Client 1023 "Construtora Ávila S.A." (CNPJ 12.345.678/0001-90
 4. The picker UI (groups, chip, disabled reasons) and the Time Entries Feature Guide section "Encontrar o caso". *(feature)*
 5. Volume generator and nightly performance job. *(internal)*
 6. My Matters, after the people fields of `field-gap-analysis.md` §4.
+
+**Delivered together (slices 1-5):** terms, search, Recent, Favourites (with their Pre-load, `FavoriteMattersPreload`, order 310: every migrated favourite is kept, even beyond 100; the limit applies to new stars; one whose Matter or Professional wasn't migrated is left out with the Intentional Divergence `favorite-matter-not-mapped`), the picker in the time entry form (quick add, the Timesheet and edit) and on every other screen that picks a Matter (Tenant Settings, Reclassification Windows, through `/api/matters/lookup`), the Feature Guide section, and the performance suite. **Seams for later:** My Matters is `IMatterSearch.OfProfessionalAsync`, empty until the Matter has the ADR-0051 people fields (the group is hidden while empty); the Matter Code (ADR-0049) joins the Matter's code terms in `SearchTermsMaintenance.CodesOf`; Other Names (ADR-0035) join `TermsOf(Client, Person)`.
 
 ## Decided
 

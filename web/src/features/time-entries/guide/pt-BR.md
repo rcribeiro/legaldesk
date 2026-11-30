@@ -5,7 +5,7 @@ Um **lançamento de horas** registra o tempo que um profissional trabalhou em um
 ## Lançar horas rapidamente
 
 1. Em **Timesheet**, clique em **Lançar horas** (ou use **Novo › Lançamento de horas**, ou **Lançar horas** no menu **Ações** de um caso ou na tela do caso, que já traz o caso escolhido).
-2. Busque o **caso** por título, número ou cliente e escolha-o na lista.
+2. Escolha o **caso** entre os recentes e favoritos, ou digite o código, o CNPJ do cliente ou palavras do título ou do cliente (veja Encontrar o caso).
 3. Escolha o **tipo de atividade**.
 4. Confira a **data** (hoje, por padrão) e informe o **tempo**.
 5. Escreva a **descrição**. Se quiser, clique em **Adicionar observação interna** para uma anotação que o cliente não vê.
@@ -13,6 +13,32 @@ Um **lançamento de horas** registra o tempo que um profissional trabalhou em um
 7. Clique em **Salvar lançamento**.
 
 A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Consultoria") e limpa o formulário, mantendo o profissional e a data, para você lançar o próximo em seguida.
+
+## Encontrar o caso
+
+Ao clicar no campo **Caso**, antes de digitar, aparecem dois grupos com até 10 casos cada:
+
+- **Recentes**: os casos em que o profissional lançou horas nos últimos 60 dias, do mais recente para o mais antigo.
+- **Favoritos**: os casos que ele marcou com a estrela (☆). Clique na estrela de qualquer caso da lista para marcar ou desmarcar; cada profissional tem até 100 favoritos.
+
+Os grupos são **do profissional cujas horas você está lançando**: uma secretária que lança para um sócio vê os recentes e favoritos do sócio, não os dela.
+
+No mesmo campo você pode digitar:
+
+| Você digita                                 | Encontra                                                                                |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `1023/7`, `1023-7` ou `1023.7`              | o caso 7 do cliente 1023, em primeiro lugar                                             |
+| `1023/`                                     | os casos do cliente 1023 (o cliente fica como filtro no campo)                          |
+| um CNPJ (com ou sem pontuação) ou só a raiz | os casos dos clientes com esse CNPJ; a raiz traz todas as filiais                       |
+| palavras, como `avila trab`                 | casos em que cada palavra começa uma palavra do título, do número ou do nome do cliente |
+
+Acentos e maiúsculas não importam, e palavras como "de", "da" e "e" são ignoradas. A busca encontra o **começo** das palavras: `trab` encontra "Trabalhista", mas `balhista` não. Os recentes e favoritos aparecem primeiro, depois os casos em andamento e os que têm as palavras no título.
+
+Se aparecer **Muitos resultados**, digite mais uma palavra ou escolha um dos clientes em **Clientes encontrados** (**Ver casos de …**). Para tirar o filtro de cliente, clique no **×** ao lado dele ou apague com Backspace.
+
+Casos com **lançamentos bloqueados** ou **encerrados** antes da data do lançamento aparecem na lista, mas não podem ser escolhidos, e a lista diz o motivo. Casos inativos não aparecem. A busca pelo número do processo chegará com o módulo de Processos.
+
+Use as setas para percorrer a lista, **Enter** para escolher e **Esc** para fechar.
 
 ## Como informar o tempo
 

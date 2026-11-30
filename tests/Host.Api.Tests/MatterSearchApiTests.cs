@@ -1,0 +1,238 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Acceptance Examples of docs/specs/matter-search.md, on a small synthetic Tenant. Synthetic data only.</summary>
+public sealed class MatterSearchApiTests(DatabaseFixture database)
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+    private static readonly DateOnly Today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(Now, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).DateTime);
+
+    [Fact]
+    public async Task The_picker_finds_Matters_by_code_client_tax_id_and_words_with_Recent_and_Favourites_first()
+    {
+        var s = await StartAsync("msearch_accept");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // 1. The empty box: Recent (time recorded yesterday) and Favourites (starred).
+        var empty = await LookupAsync(s.Lawyer, "", ct);
+        Assert.Equal(["1023/2"], Codes(empty["recent"]!));
+        Assert.Equal(["2001/5"], Codes(empty["favorites"]!));
+        Assert.True((bool)empty["favoritesAllowed"]!);
+
+        // 2. A Matter Code, with any separator: exactly that Matter, first.
+        foreach (var code in new[] { "1023/2", "1023-2", "1023.2" })
+        {
+            var exact = await LookupAsync(s.Lawyer, code, ct);
+            Assert.Equal("1023/2", Codes(exact["items"]!)[0]);
+            Assert.True((bool)exact["items"]![0]!["exactCode"]!);
+        }
+
+        // 3. A client code and a separator: the Client's chip and its Matters, the recent one first.
+        var chip = await LookupAsync(s.Lawyer, "1023/", ct);
+        Assert.Equal("1023", (string)chip["client"]!["code"]!);
+        Assert.Equal(["1023/2", "1023/1"], Codes(chip["items"]!));
+
+        // 4. Words of the Client and of the title, accents ignored.
+        Assert.Equal(["1023/1"], Codes((await LookupAsync(s.Lawyer, "avila trab", ct))["items"]!));
+
+        // 5. A CNPJ root: every Matter of the Clients with it.
+        Assert.Equal(["1023/1", "1023/2"], Codes((await LookupAsync(s.Lawyer, "12.345.678", ct))["items"]!).Order().ToList());
+
+        // 6. A common word: the Favourite first, and "type another word" (more Clients match than one keystroke reads).
+        var silva = await LookupAsync(s.Lawyer, "silva", ct);
+        Assert.Equal("2001/5", Codes(silva["items"]!)[0]);
+        Assert.Equal(20, silva["items"]!.AsArray().Count);
+        Assert.True((bool)silva["more"]!);
+        Assert.Equal(5, silva["clients"]!.AsArray().Count);
+
+        // 7. Narrowed to a Client.
+        Assert.Equal(["1023/2"], Codes((await LookupAsync(s.Lawyer, "locacao", ct, clientId: s.Avila))["items"]!));
+        Assert.Empty((await LookupAsync(s.Lawyer, "locacao", ct, clientId: s.Silva))["items"]!.AsArray());
+
+        // 8. Time entries blocked: listed, with the reason.
+        (await s.Admin.PostAsJsonAsync($"/api/matters/{s.Matter1}/block-time-entries", new { reason = "Bloqueado" }, ct)).EnsureSuccessStatusCode();
+        var blocked = Assert.Single((await LookupAsync(s.Lawyer, "reclamacao", ct))["items"]!.AsArray())!;
+        Assert.Equal("time-entries-blocked", (string)blocked["unavailable"]!);
+
+        // 9. Closed: disabled for a day after the close date, selectable before it.
+        var closedOn = Today.AddDays(-3);
+        (await s.Admin.PostAsJsonAsync($"/api/matters/{s.Matter2}/close", new { reason = "Encerrado", on = closedOn.ToString("yyyy-MM-dd") }, ct)).EnsureSuccessStatusCode();
+        Assert.Equal("closed", (string)(await LookupAsync(s.Lawyer, "locacao", ct))["items"]![0]!["unavailable"]!);
+        Assert.Null((string?)(await LookupAsync(s.Lawyer, "locacao", ct, workedOn: closedOn.AddDays(-1)))["items"]![0]!["unavailable"]);
+
+        // 10. Recording for someone else shows that Professional's Recent and Favourites, not one's own.
+        var forBruno = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/matter-lookup?professionalId={s.Bruno}", ct), ct);
+        Assert.Equal(["1023/2"], Codes(forBruno["recent"]!));
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync($"/api/time-entries/matter-lookup?professionalId={s.Carla}", ct)).StatusCode);
+
+        // 11. Renaming the Client's Person rewrites only the Client's words: found at once, no Matter row rewritten.
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var before = await db.MatterSearchTerms.Where(t => t.ClientId == s.Avila).CountAsync(ct);
+            var person = await db.Persons.SingleAsync(p => p.Name == "Construtora Ávila S.A.", ct);
+            person.Update(new PersonData(PersonKind.Company, "Ávila Engenharia", TaxId: person.TaxId), "test", Now);
+            await db.SaveChangesAsync(ct);
+            Assert.Equal(before, await db.MatterSearchTerms.Where(t => t.ClientId == s.Avila).CountAsync(ct));
+        }
+
+        Assert.Equal(["1023/1", "1023/2"], Codes((await LookupAsync(s.Lawyer, "engenharia", ct))["items"]!).Order().ToList());
+        Assert.Empty((await LookupAsync(s.Lawyer, "construtora", ct))["items"]!.AsArray());
+
+        // Outside Time & Expense (the Vacation Matter, Reclassification Windows): the same search, without groups.
+        var general = await JsonAsync(await s.Admin.GetAsync("/api/matters/lookup?q=1023%2F", ct), ct);
+        Assert.Equal(2, general["items"]!.AsArray().Count);
+
+        // Un-starring removes the Favourite.
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Lawyer.DeleteAsync($"/api/professionals/{s.Bruno}/favorite-matters/{s.Silva5}", ct)).StatusCode);
+        Assert.Empty((await LookupAsync(s.Lawyer, "", ct))["favorites"]!.AsArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.PutAsync($"/api/professionals/{s.Carla}/favorite-matters/{s.Silva5}", null, ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Search_terms_follow_title_and_number_changes_and_new_Matters()
+    {
+        var s = await StartAsync("msearch_maint");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var created = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.Avila.ToString(), title = "Due diligence imobiliária" }, ct), ct, HttpStatusCode.Created);
+        var id = (string)created["id"]!;
+        Assert.Equal(id, (string)(await LookupAsync(s.Lawyer, "imob dilig", ct))["items"]![0]!["id"]!);
+
+        var edit = new { version = (int)created["version"]!, title = "Parecer societário", openedOn = (string)created["openedOn"]!, payors = created["payors"] };
+        (await s.Admin.PutAsJsonAsync($"/api/matters/{id}", edit, ct)).EnsureSuccessStatusCode();
+        Assert.Empty((await LookupAsync(s.Lawyer, "imobiliaria", ct))["items"]!.AsArray());
+        Assert.Equal(id, (string)Assert.Single((await LookupAsync(s.Lawyer, "societario", ct))["items"]!.AsArray())!["id"]!);
+    }
+
+    [Fact]
+    public async Task The_migration_backfill_writes_the_same_terms_as_the_application()
+    {
+        var s = await StartAsync("msearch_backfill");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+        async Task<(List<string> Matters, List<string> Clients)> ReadAsync() => (
+            (await db.MatterSearchTerms.AsNoTracking().Select(t => new { t.MatterId, t.Term, t.ClientId, t.Source }).ToListAsync(ct))
+                .Select(t => $"{t.MatterId}|{t.Term}|{t.ClientId}|{t.Source}").Order(StringComparer.Ordinal).ToList(),
+            (await db.ClientSearchTerms.AsNoTracking().Select(t => new { t.ClientId, t.Term }).ToListAsync(ct))
+                .Select(t => $"{t.ClientId}|{t.Term}").Order(StringComparer.Ordinal).ToList());
+
+        var written = await ReadAsync();
+        Assert.NotEmpty(written.Matters);
+        await db.MatterSearchTerms.ExecuteDeleteAsync(ct);
+        await db.ClientSearchTerms.ExecuteDeleteAsync(ct);
+        foreach (var sql in SearchTermsBackfill.Sql(db.Database.ProviderName!.Contains("Oracle", StringComparison.Ordinal)))
+        {
+            await db.Database.ExecuteSqlRawAsync(sql, ct);
+        }
+
+        var backfilled = await ReadAsync();
+        Assert.Equal(written.Matters, backfilled.Matters);
+        Assert.Equal(written.Clients, backfilled.Clients);
+    }
+
+    private static List<string> Codes(JsonNode list) => list.AsArray().Select(i => $"{i!["clientCode"]}/{i["number"]}").ToList();
+
+    private static async Task<JsonObject> LookupAsync(HttpClient api, string q, CancellationToken ct, Guid? clientId = null, DateOnly? workedOn = null) =>
+        await JsonAsync(await api.GetAsync(
+            $"/api/time-entries/matter-lookup?q={Uri.EscapeDataString(q)}{(clientId is { } c ? $"&clientId={c}" : "")}{(workedOn is { } d ? $"&workedOn={d:yyyy-MM-dd}" : "")}", ct), ct);
+
+    private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == expected, $"{response.StatusCode}: {body}");
+        return JsonNode.Parse(body)!.AsObject();
+    }
+
+    private sealed record Setup(
+        ApiFactory Factory, string Tenant, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, Guid Avila, Guid Silva, Guid Matter1, Guid Matter2, Guid Silva5);
+
+    /// <summary>
+    /// The spec's synthetic Tenant: Client 1023 "Construtora Ávila S.A." with Matters 1 and 2; Client 2001 "Silva Advogados
+    /// Associados" with Matters 1-5; 250 more Clients named Silva (more than one keystroke reads); Bruno recorded time on 1023/2
+    /// yesterday and starred 2001/5.
+    /// </summary>
+    private async Task<Setup> StartAsync(string tenant)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, $"Synthetic Firm {tenant}", ct);
+        }
+
+        Guid avila, silva, m1, m2, silva5;
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var opened = Today.AddYears(-1);
+            Client NewClient(string code, string name, string? taxId)
+            {
+                var person = Person.Create(new PersonData(PersonKind.Company, name, TaxId: taxId), "test", Now);
+                db.Persons.Add(person);
+                var client = Client.Create(code, person, new ClientData(ClientStage.Active, opened, true, false, null, null), "test", Now);
+                db.Clients.Add(client);
+                return client;
+            }
+
+            Matter NewMatter(Client client, string number, string title)
+            {
+                var matter = Matter.Create(client, number, new MatterData(title, null, null, opened, false, [], null), "test", Now);
+                db.Matters.Add(matter);
+                return matter;
+            }
+
+            var a = NewClient("1023", "Construtora Ávila S.A.", "12345678000190");
+            m1 = NewMatter(a, "1", "Reclamação trabalhista João Souza").Id;
+            m2 = NewMatter(a, "2", "Contrato de locação sede").Id;
+            var b = NewClient("2001", "Silva Advogados Associados", null);
+            for (var i = 1; i <= 4; i++)
+            {
+                NewMatter(b, i.ToString(System.Globalization.CultureInfo.InvariantCulture), $"Assunto {i}");
+            }
+
+            silva5 = NewMatter(b, "5", "Assessoria contínua").Id;
+            for (var i = 0; i < 250; i++)
+            {
+                NewMatter(NewClient((3000 + i).ToString(System.Globalization.CultureInfo.InvariantCulture), $"Silva Fictício {i}", null), "1", $"Consultoria {i}");
+            }
+
+            await db.SaveChangesAsync(ct);
+            await db.SetCounterAtLeastAsync($"matter:{a.Id}", 2, ct);
+            (avila, silva) = (a.Id, b.Id);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var lawyer = factory.CreateClient().As("bruno.lawyer", tenant, "user");
+        var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        async Task<string> ProfessionalAsync(string name, string cpf, string initials, string? login)
+        {
+            var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
+            return (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
+                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+        }
+
+        var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer");
+        var carla = await ProfessionalAsync("Carla Fictícia", "11144477735", "CF", null);
+        var type = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        await JsonAsync(await lawyer.PostAsJsonAsync("/api/time-entries", new
+        {
+            professionalId = bruno, matterId = m2.ToString(), activityTypeId = type, workedOn = Today.AddDays(-1).ToString("yyyy-MM-dd"), minutes = 60, narrative = "Revisão", billable = true,
+        }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.NoContent, (await lawyer.PutAsync($"/api/professionals/{bruno}/favorite-matters/{silva5}", null, ct)).StatusCode);
+        return new Setup(factory, tenant, admin, lawyer, bruno, carla, avila, silva, m1, m2, silva5);
+    }
+}
