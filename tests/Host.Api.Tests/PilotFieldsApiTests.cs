@@ -168,6 +168,68 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
         Assert.Contains("Consultivo", mattersCsv, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_Professional_Period_keeps_its_Office_and_Practice_Group_and_the_list_filters_and_sorts_by_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("pilot_prof", "Synthetic Firm pilot_prof", ct);
+        }
+
+        var api = factory.CreateClient().As("ana.admin", "pilot_prof", "tenant-admin", "user");
+        var category = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var sp = await EntryAsync(api, "offices", new { code = "SP", name = "São Paulo" }, ct);
+        var rj = await EntryAsync(api, "offices", new { code = "RJ", name = "Rio de Janeiro" }, ct);
+        var closed = await EntryAsync(api, "offices", new { name = "Fechada", active = false }, ct);
+        var tax = await EntryAsync(api, "practice-groups", new { code = "TRIB", name = "Tributário" }, ct);
+
+        async Task<JsonObject> CreateAsync(string initials, string name, string cpf, string? office, string? group) =>
+            await JsonAsync(await api.PostAsJsonAsync("/api/professionals", new
+            {
+                personId = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!,
+                initials,
+                startedOn = "2024-01-02",
+                period = new { categoryId = category, partner = false, dailyHours = 8m, officeId = office, practiceGroupId = group },
+            }, ct), ct, HttpStatusCode.Created);
+
+        var refused = await api.PostAsJsonAsync("/api/professionals", new
+        {
+            personId = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Zé Fictício", taxId = "13579246828" }, ct), ct, HttpStatusCode.Created))["id"]!,
+            initials = "ZF",
+            startedOn = "2024-01-02",
+            period = new { categoryId = category, partner = false, dailyHours = 8m, officeId = closed },
+        }, ct);
+        Assert.Equal("period.officeId:entry-inactive", await ProblemAsync(refused, ct));
+
+        var ana = await CreateAsync("AFS", "Ana Fictícia Sócia", "11144477735", sp, tax);
+        Assert.Equal(("SP", "Tributário"), ((string)ana["current"]!["office"]!["code"]!, (string)ana["current"]!["practiceGroup"]!["name"]!));
+        await CreateAsync("BFA", "Bia Fictícia Associada", "39053344705", rj, null);
+        await CreateAsync("CFA", "Caio Fictício Associado", "24681357928", null, null);
+
+        var byOffice = await JsonAsync(await api.GetAsync("/api/professionals?sort=officeId", ct), ct);
+        Assert.Equal(["BFA", "AFS", "CFA"], byOffice["items"]!.AsArray().Select(p => (string)p!["initials"]!)); // Rio, São Paulo, none last
+        var inTax = await JsonAsync(await api.GetAsync($"/api/professionals?f=practiceGroupId:in:{tax}", ct), ct);
+        Assert.Equal(["AFS"], inTax["items"]!.AsArray().Select(p => (string)p!["initials"]!));
+        Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/professionals?f=officeId:empty", ct), ct))["total"]!);
+        var csv = await api.GetStringAsync("/api/professionals/export?sort=officeId", ct);
+        Assert.Contains("office_code", csv, StringComparison.Ordinal);
+        Assert.Contains("Tributário", csv, StringComparison.Ordinal);
+
+        // A move to another office from a month on keeps the earlier months' office (ADR-0033).
+        var edit = new
+        {
+            version = (int)ana["version"]!,
+            initials = "AFS",
+            startedOn = "2024-01-02",
+            reviewer = false,
+            period = new { categoryId = category, partner = false, dailyHours = 8m, officeId = rj, practiceGroupId = tax, effectiveFrom = "2025-03-01" },
+        };
+        var moved = await JsonAsync(await api.PutAsJsonAsync($"/api/professionals/{ana["id"]}", edit, ct), ct);
+        Assert.Equal(["SP", "RJ"], moved["periods"]!.AsArray().Select(p => (string)p!["office"]!["code"]!));
+    }
+
     private static async Task<string> ProfessionalAsync(
         HttpClient api, string category, string initials, string name, string cpf, bool partner, bool reviewer, CancellationToken ct)
     {

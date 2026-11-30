@@ -112,9 +112,9 @@
             "es": "Datos del profesional"
           },
           "body": {
-            "pt-BR": "Sigla, categoria, sócio, revisor e horas por dia. A ajuda de cada campo fica logo abaixo dele.",
-            "en": "Initials, classification, partner, reviewer and hours per day. Each field's help sits right below it.",
-            "es": "Sigla, categoría, socio, revisor y horas por día. La ayuda de cada campo está justo debajo."
+            "pt-BR": "Sigla, categoria, sócio, revisor, horas por dia, unidade e grupo jurídico. A ajuda de cada campo fica logo abaixo dele.",
+            "en": "Initials, classification, partner, reviewer, hours per day, office and practice group. Each field's help sits right below it.",
+            "es": "Sigla, categoría, socio, revisor, horas por día, oficina y grupo de práctica. La ayuda de cada campo está justo debajo."
           },
           "only": ["/professionals/:id"]
         },

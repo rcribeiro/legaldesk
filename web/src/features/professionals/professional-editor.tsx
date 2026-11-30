@@ -21,9 +21,21 @@ import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 
 import { defaultProfessionalLayout, professionalFields, type CategoryOption } from "./fields";
 import { professionalMessages } from "./messages";
+import type { PickerOption } from "@/components/record-picker";
+import type { ReferenceControl } from "@/configuration/layout-form";
+import { entryOption, type EntryRef } from "@/features/reference-lists/entry-ref";
+import { entryName } from "@/features/reference-lists/reference-lists";
+import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 
 type CategoryRef = { id: string; code: string; name: string };
-type Period = { startsOn: string; category: CategoryRef; partner: boolean; dailyHours: number };
+type Period = {
+  startsOn: string;
+  category: CategoryRef;
+  partner: boolean;
+  dailyHours: number;
+  office: EntryRef | null;
+  practiceGroup: EntryRef | null;
+};
 type PersonRef = { id: string; kind: string; name: string; taxId: string | null; email: string | null };
 
 type ProfessionalResponse = {
@@ -57,6 +69,8 @@ function toValues(p: ProfessionalResponse): Values {
     partner: p.current.partner,
     reviewer: p.reviewer,
     dailyHours: p.current.dailyHours,
+    officeId: p.current.office?.id ?? null,
+    practiceGroupId: p.current.practiceGroup?.id ?? null,
     startedOn: p.startedOn,
     leftOn: p.leftOn,
     status: p.status,
@@ -99,6 +113,8 @@ export function ProfessionalEditor() {
     status: "Active",
     custom: {},
   });
+  // The labels of the entries the pickers show (the values hold only their ids).
+  const [picked, setPicked] = useState<Record<string, PickerOption | null>>({});
   const [effectiveFrom, setEffectiveFrom] = useState(monthOf(today));
   const [history, setHistory] = useState<StatusChange[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -116,26 +132,56 @@ export function ProfessionalEditor() {
       setLoaded(r.data);
       setPerson(r.data.person);
       setValues(toValues(r.data));
+      setPicked({
+        officeId: entryOption(r.data.current.office, locale),
+        practiceGroupId: entryOption(r.data.current.practiceGroup, locale),
+      });
     });
     void api.get<StatusChange[]>(`/api/professionals/${id}/history`).then((r) => r.ok && setHistory(r.data));
-  }, [api, id, isNew]);
+  }, [api, id, isNew, locale]);
 
   function show(p: ProfessionalResponse) {
     setLoaded(p);
     setPerson(p.person);
     setValues(toValues(p));
+    setPicked({
+      officeId: entryOption(p.current.office, locale),
+      practiceGroupId: entryOption(p.current.practiceGroup, locale),
+    });
   }
 
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
   const categoryList = categories.status === "ok" ? categories.data : [];
-  const fields = professionalFields(m, categoryList, loaded?.current.category.code, canEdit);
+  const entryPicker =
+    (field: "officeId" | "practiceGroupId", list: "offices" | "practice-groups"): ReferenceControl =>
+    ({ id: inputId, value, onChange, readOnly, ...aria }) => (
+      <ReferencePicker
+        list={list}
+        id={inputId}
+        {...aria}
+        readOnly={readOnly}
+        value={value ? (picked[field] ?? null) : null}
+        onPick={(o) => {
+          setPicked((x) => ({ ...x, [field]: o }));
+          onChange(o?.id ?? null);
+        }}
+      />
+    );
+  const fields = professionalFields(m, categoryList, loaded?.current.category.code, canEdit, {
+    officeId: entryPicker("officeId", "offices"),
+    practiceGroupId: entryPicker("practiceGroupId", "practice-groups"),
+  });
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("professional", document, defaultProfessionalLayout);
   // The same rule as the server (ADR-0033): the period is sent only when the screen's values differ from this month's, and
   // the server applies them from "effective from" onward only if they differ from that month's values, replacing later periods.
   const differs = (p: Period | undefined) =>
     !!p &&
-    (values.category !== p.category.code || values.partner !== p.partner || Number(values.dailyHours) !== p.dailyHours);
+    (values.category !== p.category.code ||
+      values.partner !== p.partner ||
+      Number(values.dailyHours) !== p.dailyHours ||
+      (values.officeId ?? null) !== (p.office?.id ?? null) ||
+      (values.practiceGroupId ?? null) !== (p.practiceGroup?.id ?? null));
   const periodAt = (month: string) =>
     loaded ? (loaded.periods.filter((p) => monthOf(p.startsOn) <= month).pop() ?? loaded.periods[0]) : undefined;
   const periodChanged = differs(loaded?.current);
@@ -172,6 +218,8 @@ export function ProfessionalEditor() {
               categoryId: category?.id ?? "00000000-0000-0000-0000-000000000000",
               partner: values.partner === true,
               dailyHours: values.dailyHours ?? 0,
+              officeId: values.officeId || null,
+              practiceGroupId: values.practiceGroupId || null,
               effectiveFrom: `${effectiveFrom}-01`,
             }
           : null,
@@ -377,6 +425,8 @@ export function ProfessionalEditor() {
                 <Th>{m.category}</Th>
                 <Th>{m.partner}</Th>
                 <Th>{m.dailyHours}</Th>
+                <Th>{m.office}</Th>
+                <Th>{m.practiceGroup}</Th>
                 <Th>
                   <span className="sr-only">{m.status}</span>
                 </Th>
@@ -391,6 +441,8 @@ export function ProfessionalEditor() {
                   </Td>
                   <Td>{p.partner ? m.yes : m.no}</Td>
                   <Td className="tabular-nums">{p.dailyHours}</Td>
+                  <Td>{p.office ? entryName(p.office, locale) : ""}</Td>
+                  <Td>{p.practiceGroup ? entryName(p.practiceGroup, locale) : ""}</Td>
                   <Td>
                     {p.startsOn === loaded.current.startsOn ? (
                       <Badge tone="success">{m.current}</Badge>

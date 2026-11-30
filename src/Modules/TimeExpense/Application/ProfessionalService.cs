@@ -16,7 +16,8 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <see cref="IPersonDirectory"/>; this module never reads Legal's tables.
 /// </summary>
 internal sealed partial class ProfessionalService(
-    TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues, MergedPersonRepair repair)
+    TimeExpenseDbContext db, IPersonDirectory persons, IRecordValidator records, TimeExpenseClock clock, IDataIssues dataIssues, MergedPersonRepair repair,
+    IReferenceLists referenceLists)
 {
     /// <summary>The fields the Professionals list may be sorted and filtered by (docs/ux/list-parity.md); filtered in memory, see ListAsync.</summary>
     public static readonly ListFields<ProfessionalListItem> Fields = new ListFields<ProfessionalListItem>()
@@ -34,6 +35,9 @@ internal sealed partial class ProfessionalService(
         .Date("startedOn", r => r.StartedOn)
         .Date("leftOn", r => r.LeftOn)
         .Number("openIssues", r => r.OpenIssues)
+        // This month's Office and Practice Group (docs/specs/pilot-fields.md §3), sorted by their names.
+        .Reference("officeId", r => r.Office == null ? null : r.Office.Id, sortKey: r => r.Office == null ? null : r.Office.Name)
+        .Reference("practiceGroupId", r => r.PracticeGroup == null ? null : r.PracticeGroup.Id, sortKey: r => r.PracticeGroup == null ? null : r.PracticeGroup.Name)
         .ThenBy(r => r.Initials)
         .SortByDefault("name");
 
@@ -76,7 +80,8 @@ internal sealed partial class ProfessionalService(
             ("initials", r => r.Initials), ("name", r => r.Name), ("display_name", r => r.DisplayName), ("bar_number", r => r.BarNumber),
             ("login", r => r.Login), ("category_code", r => r.Category.Code), ("category", r => r.Category.Name), ("partner", r => r.Partner),
             ("reviewer", r => r.Reviewer), ("daily_hours", r => r.DailyHours), ("status", r => r.Status.ToString()), ("started_on", r => r.StartedOn),
-            ("left_on", r => r.LeftOn)]);
+            ("left_on", r => r.LeftOn), ("office_code", r => r.Office?.Code), ("office", r => r.Office?.Name),
+            ("practice_group_code", r => r.PracticeGroup?.Code), ("practice_group", r => r.PracticeGroup?.Name)]);
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it); null after repairing merged Persons.</summary>
@@ -103,6 +108,7 @@ internal sealed partial class ProfessionalService(
 
         var categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var today = clock.Today;
+        var (offices, groups) = await EntriesAsync(all.Select(p => p.PeriodFor(today)), ct);
         var rows = all.Select(p =>
         {
             var period = p.PeriodFor(today);
@@ -111,7 +117,8 @@ internal sealed partial class ProfessionalService(
             return new ProfessionalListItem(
                 p.Id, p.Initials, person?.Name ?? "", p.DisplayName, p.BarNumber, p.Login,
                 new CategoryRef(period.CategoryId, category?.Code ?? "", category?.Name ?? ""),
-                period.Partner, p.Reviewer, period.DailyHours, p.Status, p.StartedOn, p.LeftOn, p.OpenDataIssues);
+                period.Partner, p.Reviewer, period.DailyHours, p.Status, p.StartedOn, p.LeftOn, p.OpenDataIssues,
+                period.OfficeId is { } o ? offices.GetValueOrDefault(o) : null, period.PracticeGroupId is { } g ? groups.GetValueOrDefault(g) : null);
         });
 
         if (q.CategoryId is { } categoryId)
@@ -226,7 +233,7 @@ internal sealed partial class ProfessionalService(
         // No period sent: the periods stay as they are (ADR-0033). Sent: they apply from effectiveFrom onward if they differ from
         // that month's values.
         var current = professional.PeriodFor(clock.Today);
-        var period = command.Period ?? new PeriodInput(current.CategoryId, current.Partner, current.DailyHours);
+        var period = command.Period ?? new PeriodInput(current.CategoryId, current.Partner, current.DailyHours, OfficeId: current.OfficeId, PracticeGroupId: current.PracticeGroupId);
         var effectiveFrom = Professional.Month(period.EffectiveFrom ?? clock.Today);
         var problems = await ValidateAsync(professional, command.Data, period, command.Period is null ? null : effectiveFrom, professional.PeriodFor(effectiveFrom), ct);
         if (professional.LeftOn is { } leftOn && command.Data.StartedOn > leftOn)
@@ -406,6 +413,29 @@ internal sealed partial class ProfessionalService(
             problems.Add(new("period.categoryId", "category-inactive", "This Category is inactive and can't be chosen."));
         }
 
+        // Office and Practice Group: active entries when new or changed (docs/specs/pilot-fields.md §3).
+        foreach (var (path, list, value, saved) in new[]
+        {
+            ("period.officeId", ReferenceList.Office, period.OfficeId, current?.OfficeId),
+            ("period.practiceGroupId", ReferenceList.PracticeGroup, period.PracticeGroupId, current?.PracticeGroupId),
+        })
+        {
+            if (value is not { } id || id == saved)
+            {
+                continue;
+            }
+
+            var entry = (await referenceLists.GetAsync(list, [id], ct)).GetValueOrDefault(id);
+            if (entry is null)
+            {
+                problems.Add(new(path, "not-found", "This entry does not exist."));
+            }
+            else if (!entry.Active)
+            {
+                problems.Add(new(path, "entry-inactive", "This entry is inactive; choose an active one."));
+            }
+        }
+
         return problems;
     }
 
@@ -421,6 +451,8 @@ internal sealed partial class ProfessionalService(
             ["displayName"] = data.DisplayName,
             ["barNumber"] = data.BarNumber,
             ["category"] = category,
+            ["officeId"] = period.OfficeId?.ToString(),
+            ["practiceGroupId"] = period.PracticeGroupId?.ToString(),
             ["partner"] = period.Partner,
             ["reviewer"] = data.Reviewer,
             ["dailyHours"] = (double)period.DailyHours,
@@ -452,14 +484,27 @@ internal sealed partial class ProfessionalService(
         CategoryRef Ref(Guid id) => categories.TryGetValue(id, out var c) ? new(c.Id, c.Code, c.Name) : new(id, "", "");
         var today = clock.Today;
         var current = professional.PeriodFor(today);
+        var (offices, groups) = await EntriesAsync(professional.Periods, ct);
+        PeriodView View(ProfessionalPeriod p) => new(p.StartsOn, Ref(p.CategoryId), p.Partner, p.DailyHours,
+            p.OfficeId is { } o ? offices.GetValueOrDefault(o) : null, p.PracticeGroupId is { } g ? groups.GetValueOrDefault(g) : null);
         return new ProfessionalView(
             professional.Id, professional.Version, personId,
             person is null ? null : new PersonRef(person.Id, person.Kind, person.Name, canSeeTaxId ? person.TaxId : null, person.Email),
             professional.Initials, professional.DisplayName, professional.BarNumber, professional.Reviewer, professional.StartedOn, professional.LeftOn,
             professional.Status, professional.Login, professional.Notes, professional.CustomFields,
-            new PeriodView(current.StartsOn, Ref(current.CategoryId), current.Partner, current.DailyHours),
-            professional.Periods.Select(p => new PeriodView(p.StartsOn, Ref(p.CategoryId), p.Partner, p.DailyHours)).ToList(),
+            View(current),
+            professional.Periods.Select(View).ToList(),
             professional.CreatedBy, professional.CreatedAt, professional.UpdatedBy, professional.UpdatedAt);
+    }
+
+    /// <summary>The Offices and Practice Groups of these periods, read from Legal in one call each.</summary>
+    private async Task<(IReadOnlyDictionary<Guid, ReferenceEntrySummary> Offices, IReadOnlyDictionary<Guid, ReferenceEntrySummary> Groups)> EntriesAsync(
+        IEnumerable<ProfessionalPeriod> periods, CancellationToken ct)
+    {
+        var list = periods.ToList();
+        var offices = await referenceLists.GetAsync(ReferenceList.Office, list.Select(p => p.OfficeId).OfType<Guid>().Distinct().ToList(), ct);
+        var groups = await referenceLists.GetAsync(ReferenceList.PracticeGroup, list.Select(p => p.PracticeGroupId).OfType<Guid>().Distinct().ToList(), ct);
+        return (offices, groups);
     }
 
     private static bool Contains(string? value, string text) =>
@@ -470,9 +515,10 @@ internal sealed partial class ProfessionalService(
 }
 
 /// <summary>The values of the Professional Period being edited, and from which month they apply (ADR-0033).</summary>
-public sealed record PeriodInput(Guid CategoryId, bool Partner, decimal DailyHours, DateOnly? EffectiveFrom = null)
+public sealed record PeriodInput(
+    Guid CategoryId, bool Partner, decimal DailyHours, DateOnly? EffectiveFrom = null, Guid? OfficeId = null, Guid? PracticeGroupId = null)
 {
-    public PeriodValues Values => new(CategoryId, Partner, DailyHours);
+    public PeriodValues Values => new(CategoryId, Partner, DailyHours, OfficeId, PracticeGroupId);
 }
 
 public sealed record CreateProfessional(Guid PersonId, ProfessionalData Data, PeriodInput Period);
@@ -490,14 +536,16 @@ public sealed record PersonRef(Guid Id, string Kind, string Name, string? TaxId,
 
 public sealed record ProfessionalListItem(
     Guid Id, string Initials, string Name, string? DisplayName, string? BarNumber, string? Login, CategoryRef Category, bool Partner, bool Reviewer,
-    decimal DailyHours, ProfessionalStatus Status, DateOnly StartedOn, DateOnly? LeftOn, int OpenIssues);
+    decimal DailyHours, ProfessionalStatus Status, DateOnly StartedOn, DateOnly? LeftOn, int OpenIssues,
+    ReferenceEntrySummary? Office = null, ReferenceEntrySummary? PracticeGroup = null);
 
 /// <summary>How many rows each status tab holds, given the other filters.</summary>
 public sealed record ProfessionalCounts(int Active, int Inactive, int All);
 
 public sealed record ProfessionalPage(IReadOnlyList<ProfessionalListItem> Items, int Total, int Page, int PageSize, ProfessionalCounts Counts);
 
-public sealed record PeriodView(DateOnly StartsOn, CategoryRef Category, bool Partner, decimal DailyHours);
+public sealed record PeriodView(
+    DateOnly StartsOn, CategoryRef Category, bool Partner, decimal DailyHours, ReferenceEntrySummary? Office = null, ReferenceEntrySummary? PracticeGroup = null);
 
 /// <summary>A Professional as the API returns it: <see cref="Current"/> is this month's period, <see cref="Periods"/> the history.</summary>
 public sealed record ProfessionalView(

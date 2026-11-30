@@ -14,9 +14,59 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 /// (docs/specs/migration-professionals.md). Runs after Legal's step, which migrates the Persons behind Professionals.
 /// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
 /// </summary>
-internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseClock clock, IDataIssues dataIssues, IPersonDirectory persons) : IPreloadStep
+internal sealed class ProfessionalsPreload(
+    TimeExpenseDbContext db, TimeExpenseClock clock, IDataIssues dataIssues, IPersonDirectory persons, IReferenceLists referenceLists) : IPreloadStep
 {
     private readonly List<DataIssueInput> issues = [];
+    private Entries entries = new(new Dictionary<string, Guid>(), new Dictionary<string, Guid>(), false);
+
+    /// <summary>
+    /// One Data Issue per missing Office (and per missing Practice Group) of a Professional, whatever the number of months:
+    /// its value lists them, e.g. "esc-x; 2023-01: esc-x" (the current value first, then each month) (docs/specs/pilot-fields.md §5).
+    /// </summary>
+    private static IEnumerable<(string Code, string? Value)> JoinMissingEntries(List<(string Code, string? Value)> found)
+    {
+        string[] joined = [TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.PracticeGroupNotFound];
+        foreach (var f in found.Where(f => !joined.Contains(f.Code)))
+        {
+            yield return f;
+        }
+
+        foreach (var group in found.Where(f => joined.Contains(f.Code)).GroupBy(f => f.Code))
+        {
+            yield return (group.Key, string.Join("; ", group.Select(f => f.Value).Distinct()));
+        }
+    }
+
+    /// <summary>The Office and Practice Group migrated from a legacy value; none: a Data Issue (not in a dry run, where none exists yet).</summary>
+    private sealed record Entries(IReadOnlyDictionary<string, Guid> Offices, IReadOnlyDictionary<string, Guid> Groups, bool DryRun)
+    {
+        public Guid? Office(string? legacy, string? month, List<(string Code, string? Value)> found) =>
+            Find(Offices, legacy, month, TimeExpenseDataIssues.OfficeNotFound, found);
+
+        public Guid? Group(string? legacy, string? month, List<(string Code, string? Value)> found) =>
+            Find(Groups, legacy, month, TimeExpenseDataIssues.PracticeGroupNotFound, found);
+
+        private Guid? Find(IReadOnlyDictionary<string, Guid> map, string? legacy, string? month, string code, List<(string Code, string? Value)> found)
+        {
+            if (legacy is null)
+            {
+                return null;
+            }
+
+            if (map.TryGetValue(legacy, out var id))
+            {
+                return id;
+            }
+
+            if (!DryRun)
+            {
+                found.Add((code, month is null ? legacy : $"{month}: {legacy}"));
+            }
+
+            return null;
+        }
+    }
 
     private const string Actor = "migration";
     private const string CategorySource = "ldesk.cad_categoria";
@@ -32,8 +82,9 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
     [
         .. Columns("CAD_CATEGORIA", "ID_CATEGORIA", "SIGLA", "NOME", "ATIVO", "LIMITE_HORAS"),
         .. Columns("CAD_PROFISSIONAL", "ID_PROFISSIONAL", "ID_PESSOA", "SIGLA", "APELIDO", "OAB", "ID_CATEGORIA", "SOCIO", "REVISOR", "HORAS_DIA",
-            "DATA_ENTRADA", "DATA_SAIDA", "VIRTUAL"),
-        .. Columns("CAD_RESUMOHISTORICO", "ID_RESUMOHISTORICO", "ID_PROFISSIONAL", "ANO_MES_INICIAL", "ANO_MES_FINAL", "ID_CATEGORIA", "HORAS_DIA"),
+            "DATA_ENTRADA", "DATA_SAIDA", "VIRTUAL", "ID_ESCRITORIO", "ID_GRUPOJURIDICO"),
+        .. Columns("CAD_RESUMOHISTORICO", "ID_RESUMOHISTORICO", "ID_PROFISSIONAL", "ANO_MES_INICIAL", "ANO_MES_FINAL", "ID_CATEGORIA", "HORAS_DIA",
+            "ID_ESCRITORIO", "ID_GRUPOJURIDICO"),
     ];
 
     /// <summary>
@@ -112,6 +163,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
         var report = context.Report.For("professional");
         var rows = await ReadAsync(context, $"""
             SELECT f.id_profissional, f.id_pessoa, f.sigla, f.apelido, f.oab, f.id_categoria, f.socio, f.revisor, f.horas_dia, f.virtual,
+                   f.id_escritorio, f.id_grupojuridico,
                    TO_CHAR(f.data_entrada AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS entrada,
                    TO_CHAR(f.data_saida AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS saida,
                    p.tipo AS pessoa_tipo, p.estrangeiro AS pessoa_estrangeiro
@@ -120,7 +172,8 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
             ORDER BY f.id_profissional
             """, ct);
         var history = (await ReadAsync(context, $"""
-            SELECT h.id_resumohistorico, h.id_profissional, h.ano_mes_inicial, h.ano_mes_final, h.id_categoria, h.horas_dia
+            SELECT h.id_resumohistorico, h.id_profissional, h.ano_mes_inicial, h.ano_mes_final, h.id_categoria, h.horas_dia,
+                   h.id_escritorio, h.id_grupojuridico
             FROM {s}.cad_resumohistorico h
             ORDER BY h.id_profissional, h.ano_mes_inicial, h.ano_mes_final, h.id_resumohistorico
             """, ct)).GroupBy(h => h.Text("ID_PROFISSIONAL")!).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
@@ -134,6 +187,14 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var today = clock.Today;
         var migrated = new List<(Professional Professional, string LegacyId)>();
+        // Offices and Practice Groups migrated by Legal's step 90 (docs/specs/pilot-fields.md §5); none yet in a dry run.
+        var legacyEntries = rows.Concat(history.Values.SelectMany(h => h)).ToList();
+        entries = new Entries(
+            await referenceLists.FindByLegacyIdsAsync(ReferenceList.Office, "ldesk.cad_escritorio",
+                legacyEntries.Select(r => r.Text("ID_ESCRITORIO")).OfType<string>().Distinct().ToList(), ct),
+            await referenceLists.FindByLegacyIdsAsync(ReferenceList.PracticeGroup, "ldesk.cad_grupojuridico",
+                legacyEntries.Select(r => r.Text("ID_GRUPOJURIDICO")).OfType<string>().Distinct().ToList(), ct),
+            context.DryRun);
 
         foreach (var row in rows)
         {
@@ -195,7 +256,8 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
             }
 
             var partner = row.Text("SOCIO") == "S";
-            var current = new PeriodValues(category.Id, partner, Hours(row.Decimal("HORAS_DIA"), found));
+            var current = new PeriodValues(category.Id, partner, Hours(row.Decimal("HORAS_DIA"), found),
+                entries.Office(row.Text("ID_ESCRITORIO"), null, found), entries.Group(row.Text("ID_GRUPOJURIDICO"), null, found));
             var periods = Periods(history.GetValueOrDefault(legacyId) ?? [], categories, current, startedOn, today, found);
             var data = new ProfessionalData(initials, row.Text("APELIDO"), row.Text("OAB"), row.Text("REVISOR") == "S", startedOn, null, null, null);
             var status = leftOn is null ? ProfessionalStatus.Active : ProfessionalStatus.Inactive;
@@ -237,7 +299,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
 
             professional.ApplyLegacyState(personId, status, leftOn, periods, clock.Now);
             migrated.Add((professional, legacyId));
-            foreach (var (code, value) in found)
+            foreach (var (code, value) in JoinMissingEntries(found))
             {
                 Raise(report, professional.Id, code, legacyId, value);
             }
@@ -264,7 +326,7 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
     /// merge, the first period reaches back to the start month, and current values that differ from the latest row start a
     /// new period. The partner flag is not in the install's history: the current one applies to every period.
     /// </summary>
-    private static List<(DateOnly StartsOn, PeriodValues Values)> Periods(
+    private List<(DateOnly StartsOn, PeriodValues Values)> Periods(
         List<Row> history, Dictionary<string, Category> categories, PeriodValues current, DateOnly startedOn, DateOnly today, List<(string Code, string? Value)> found)
     {
         var open = new DateOnly(9999, 12, 1);
@@ -288,7 +350,8 @@ internal sealed class ProfessionalsPreload(TimeExpenseDbContext db, TimeExpenseC
             }
 
             var end = Month(row.Text("ANO_MES_FINAL")) is { } e && e >= start ? e : start;
-            rows.Add((start, end, new PeriodValues(categoryId, current.Partner, Hours(row.Decimal("HORAS_DIA"), found))));
+            rows.Add((start, end, new PeriodValues(categoryId, current.Partner, Hours(row.Decimal("HORAS_DIA"), found),
+                entries.Office(row.Text("ID_ESCRITORIO"), $"{start:yyyy-MM}", found), entries.Group(row.Text("ID_GRUPOJURIDICO"), $"{start:yyyy-MM}", found))));
         }
 
         var startMonth = Professional.Month(startedOn);

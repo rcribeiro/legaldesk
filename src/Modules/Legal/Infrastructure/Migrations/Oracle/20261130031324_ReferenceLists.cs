@@ -231,6 +231,10 @@ public partial class ReferenceLists : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        // Time & Expense's foreign keys to these tables (Professional Periods), guarded so either rollback order works.
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE PROFESSIONAL_PERIOD DROP CONSTRAINT FK_PROFESSIONAL_PERIOD_OFFICE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE PROFESSIONAL_PERIOD DROP CONSTRAINT FK_PROFESSIONAL_PERIOD_PRACTICE_GROUP'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+
         migrationBuilder.DropTable(
             name: "CLIENT_GROUP");
 
