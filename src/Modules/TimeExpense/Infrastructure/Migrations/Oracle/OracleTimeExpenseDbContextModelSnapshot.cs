@@ -246,6 +246,44 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("CUTOFF_UNLOCK", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.FavoriteMatter", b =>
+                {
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.HasKey("ProfessionalId", "MatterId")
+                        .HasName("PK_FAVORITE_MATTER");
+
+                    b.HasIndex("MatterId")
+                        .HasDatabaseName("IX_FAVORITE_MATTER_MATTER_ID");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FAVORITE_MATTER_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.ToTable("FAVORITE_MATTER", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -867,6 +905,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_CUTOFF_UNLOCK_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.FavoriteMatter", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_FAVORITE_MATTER_PROFESSIONAL_PROFESSIONAL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>

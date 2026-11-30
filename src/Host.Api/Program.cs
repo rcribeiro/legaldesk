@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using LegalDesk.Host.Api;
 using LegalDesk.Platform.Identity;
 using LegalDesk.Platform.Identity.Contracts;
@@ -12,6 +13,20 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddLegalDeskModules(builder.Configuration);
 builder.Services.AddIdentityPlatform(builder.Configuration);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(LookupRateLimit.Policy, http => RateLimitPartition.GetTokenBucketLimiter(
+        // Per Tenant and User: the same login in two Tenants is two people.
+        $"{http.User.FindFirst(LegalDeskClaims.Tenant)?.Value}/{http.User.Identity?.Name ?? http.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}",
+        _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = LookupRateLimit.Burst,
+            TokensPerPeriod = LookupRateLimit.PerSecond,
+            ReplenishmentPeriod = TimeSpan.FromSeconds(1),
+            QueueLimit = 0,
+        }));
+});
 builder.Services.AddHealthChecks().AddDbContextCheck<TenancyDbContext>("database");
 
 var app = builder.Build();
@@ -46,6 +61,7 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 app.UseAuthentication();
 app.UseTenantResolution();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapHealthChecks("/health", new HealthCheckOptions { ResponseWriter = HealthResponse.WriteAsync });
 

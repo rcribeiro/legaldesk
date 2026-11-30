@@ -5,7 +5,7 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 ## Record time quickly
 
 1. In **Timesheet**, click **Record time** (or use **New › Time entry**, or **Record time** in a matter's **Actions** menu or on the matter's page, which fills in the matter for you).
-2. Search for the **matter** by title, number or client and pick it from the list.
+2. Choose the **matter** from your recent matters and favorites, or type its code, the client's CNPJ or words of the title or client (see Finding the matter).
 3. Choose the **activity type**.
 4. Check the **date** (today by default) and enter the **time**.
 5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
@@ -13,6 +13,34 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 7. Click **Save time entry**.
 
 The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
+
+## Finding the matter
+
+When you click the **Matter** field, before typing, up to three groups of up to 10 matters appear:
+
+- **Recent**: the matters the timekeeper recorded time on in the last 60 days, newest first.
+- **Favorites**: the matters they starred (☆). Click the star of any matter in the list to add or remove it; each timekeeper has up to 100 favorites. The star shows only when the time belongs to a registered timekeeper.
+- **My matters**: the matters where they are the responsible partner, reviewer, requesting or originating timekeeper.
+
+The groups belong to **the timekeeper whose time you are recording**: an assistant recording for a partner sees the partner's recent matters and favorites, not their own.
+
+In the same field you can type:
+
+| You type                                         | It finds                                                                            |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `1023/7`, `1023-7` or `1023.7`                   | matter 7 of client 1023, first                                                      |
+| `1023/`                                          | the matters of client 1023 (the client stays in the field as a filter)              |
+| a CNPJ (with or without punctuation) or its root | the matters of the clients with that CNPJ; the root brings every branch             |
+| a CPF (with or without punctuation)              | the matters of the clients with that CPF                                            |
+| words, such as `avila trab`                      | matters where each word starts a word of the title, the number or the client's name |
+
+Accents and capitals don't matter, and words such as "de", "da" and "e" are ignored. Search matches the **start** of words: `trab` finds "Trabalhista", `balhista` doesn't. Recent matters and favorites come first, then open matters and those with the words in their title.
+
+If you see **Many results**, type another word or choose one of the clients under **Clients found** (**See matters of …**). To remove the client filter, click the **×** next to it or press Backspace.
+
+Matters with **time entries blocked**, or **closed** before the entry's date, are listed but can't be chosen, and the list says why. Inactive matters aren't listed. Searching by case number comes with the Dossiers module.
+
+Use the arrow keys to move through the list, **Enter** to choose and **Esc** to close.
 
 ## How to enter time
 
@@ -117,3 +145,5 @@ In [Administration › Activity types](/time-entries/activity-types), add the ty
 - **Export** creates a CSV file of the list, with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
 
 For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.
+
+In the **Matter** filter, type the matter number, the client's CNPJ or words of the title or client, as in the form's Matter field, and tick the matters you want to see.

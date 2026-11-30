@@ -190,3 +190,50 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
   ).toBeVisible();
   await context.close();
 });
+
+// The Matter picker (docs/specs/matter-search.md): words of the title find the Matter, the star makes it a Favourite, and
+// the empty box then lists it under Favoritos. Synthetic data only.
+test("the matter picker finds a matter by its words and keeps favorites", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const title = `Parecer busca ${stamp}`;
+  await createClientWithMatter(page, `Cliente busca ${stamp}`, title);
+
+  await page.goto("/time-entries/new");
+  const box = page.getByRole("combobox", { name: "Caso" });
+  await box.fill(`busca ${stamp}`);
+  const option = page.getByRole("option", { name: new RegExp(title) });
+  await expect(option).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 casos" })).toHaveCount(1);
+
+  // Star it: confirmed by the pressed star, then listed under Favoritos when the box is empty.
+  const star = page.getByRole("button", { name: new RegExp(`Marcar .* como favorito`) }).first();
+  await star.click();
+  await expect(page.getByRole("button", { name: new RegExp(`Desmarcar .* como favorito`) }).first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await box.fill("");
+  await expect(page.getByText("Favoritos", { exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: new RegExp(title) })).toBeVisible();
+
+  // Keyboard: arrow down to it and Enter picks it.
+  await box.fill(`busca ${stamp}`);
+  await expect(option).toBeVisible();
+  await box.press("ArrowDown");
+  await box.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Caso" })).toHaveValue(new RegExp(title));
+
+  // Un-star, so a rerun on the same stack starts clean.
+  await page.getByRole("button", { name: "Trocar o caso" }).click();
+  await page.getByRole("combobox", { name: "Caso" }).fill(`busca ${stamp}`);
+  await page
+    .getByRole("button", { name: new RegExp(`Desmarcar .* como favorito`) })
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: new RegExp(`Marcar .* como favorito`) }).first()).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+});

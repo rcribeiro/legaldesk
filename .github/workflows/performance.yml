@@ -1,5 +1,7 @@
 # Performance suites (docs/specs/exports.md §3; ADR-0047 §8 for Pre-bill Batches later): synthetic data at the largest expected
 # volume, budgets asserted. Nightly on PostgreSQL, weekly on Oracle; also on demand. A regression fails the job.
+# The Matter picker (docs/specs/matter-search.md, "Volumes and performance") runs weekly (Sundays) at the design limit, 3 million
+# Matters, on both databases, and on demand: run it by hand on a branch that changes search code and link the report in the PR.
 name: Performance
 
 on:
@@ -14,6 +16,9 @@ on:
       rows:
         description: "Time Entries to export"
         default: "1000000"
+      size:
+        description: "Matter search volume: pilot (50k Matters), large (500k) or limit (3M)"
+        default: limit
 
 permissions:
   contents: read
@@ -44,3 +49,26 @@ jobs:
           LEGALDESK_PERF: "1"
           LEGALDESK_PERF_ROWS: ${{ github.event.inputs.rows || '1000000' }}
           LEGALDESK_TEST_DATABASE: ${{ (github.event.schedule == '0 6 * * 0' || github.event.inputs.database == 'oracle') && 'oracle' || '' }}
+
+  matter-search:
+    name: Matter search at ${{ github.event.inputs.size || 'limit' }} on ${{ matrix.database }}
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * 0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [postgresql, oracle]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Free disk space (the Oracle data files at the design limit need it)
+        if: matrix.database == 'oracle'
+        run: sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Matter search performance (synthetic data only)
+        run: make test-performance SIZE=${{ github.event.inputs.size || 'limit' }} DB=${{ matrix.database }}

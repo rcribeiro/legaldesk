@@ -38,6 +38,12 @@ public static class LegalModule
         services.AddScoped<IReferenceLists, ReferenceListDirectory>();
         services.AddScoped<IPersonDirectory, PersonDirectory>();
         services.AddScoped<IMatterDirectory, MatterDirectory>();
+        services.AddScoped<IMatterSearch, MatterSearchService>();
+        services.AddScoped<MatterNumbering>();
+        services.AddScoped<IMatterCodeRewrite, MatterCodeRewrite>();
+        services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, MatterCodeRewriteJob>();
+        services.AddScoped<ITenantSettingsProvider, LegalSettings>();
+        services.AddScoped<IPreloadStep, NumberingSettingsPreload>();
         services.AddScoped<IClientDirectory, ClientDirectory>();
         services.AddScoped<IPreloadStep, ReferenceListsPreload>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();

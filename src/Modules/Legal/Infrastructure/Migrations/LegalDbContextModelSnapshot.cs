@@ -244,6 +244,27 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.ToTable("client_group", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientSearchTerm", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("term")
+                        .UseCollation("C");
+
+                    b.HasKey("ClientId", "Term")
+                        .HasName("pk_client_search_term");
+
+                    b.HasIndex("Term", "ClientId")
+                        .HasDatabaseName("ix_client_search_term_term_client_id");
+
+                    b.ToTable("client_search_term", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -308,6 +329,25 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("closed_on");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CodeFormat")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code_format");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("code_key")
+                        .UseCollation("C");
+
                     b.Property<bool>("Confidential")
                         .HasColumnType("boolean")
                         .HasColumnName("confidential");
@@ -357,6 +397,13 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("matter_number");
+
+                    b.Property<string>("NumberSort")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("number_sort")
+                        .UseCollation("C");
 
                     b.Property<Guid?>("OfficeId")
                         .HasColumnType("uuid")
@@ -441,6 +488,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_matter");
 
+                    b.HasIndex("CodeFormat")
+                        .HasDatabaseName("ix_matter_code_format");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_code_key");
+
+                    b.HasIndex("Number")
+                        .HasDatabaseName("ix_matter_matter_number");
+
                     b.HasIndex("OfficeId")
                         .HasDatabaseName("ix_matter_office_id");
 
@@ -479,6 +536,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_matter_client_id_matter_number");
 
+                    b.HasIndex("ClientId", "NumberSort")
+                        .HasDatabaseName("ix_matter_client_id_number_sort");
+
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
                         .HasDatabaseName("ix_matter_legacy_source_legacy_id");
@@ -486,6 +546,43 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.ToTable("matter", null, t =>
                         {
                             t.HasCheckConstraint("CK_MATTER_STATUS", "status IN ('Open', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
+                {
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("term")
+                        .UseCollation("C");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.HasKey("MatterId", "Term")
+                        .HasName("pk_matter_search_term");
+
+                    b.HasIndex("ClientId", "Term", "MatterId")
+                        .HasDatabaseName("ix_matter_search_term_client_id_term_matter_id");
+
+                    b.HasIndex("Term", "ClientId", "MatterId")
+                        .HasDatabaseName("ix_matter_search_term_term_client_id_matter_id");
+
+                    b.ToTable("matter_search_term", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_SEARCH_TERM_SOURCE", "source IN ('title', 'code')");
                         });
                 });
 
@@ -701,7 +798,8 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Property<string>("TaxId")
                         .HasMaxLength(14)
                         .HasColumnType("character varying(14)")
-                        .HasColumnName("tax_id");
+                        .HasColumnName("tax_id")
+                        .UseCollation("C");
 
                     b.Property<string>("TradeName")
                         .HasMaxLength(200)
@@ -1100,6 +1198,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Navigation("Person");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientSearchTerm", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_search_term_client_client_id");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
@@ -1150,6 +1258,23 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Navigation("PracticeArea");
 
                     b.Navigation("PracticeSubarea");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matter_search_term_client_client_id");
+
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                        .WithMany()
+                        .HasForeignKey("MatterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_matter_search_term_matter_matter_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>

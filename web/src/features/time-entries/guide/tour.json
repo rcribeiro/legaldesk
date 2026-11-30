@@ -48,6 +48,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='matter-picker']",
+          "title": {
+            "pt-BR": "Encontrar o caso",
+            "en": "Find the matter",
+            "es": "Encontrar el asunto"
+          },
+          "body": {
+            "pt-BR": "Antes de digitar, veja seus casos recentes e favoritos (clique na estrela para marcar). Ou digite o código (1023/7), o código do cliente e uma barra (1023/), o CNPJ ou palavras do título ou do cliente.",
+            "en": "Before typing, see your recent matters and favorites (click the star to add one). Or type the code (1023/7), a client code and a slash (1023/), a CNPJ, or words of the title or client.",
+            "es": "Antes de escribir, ve tus asuntos recientes y favoritos (haz clic en la estrella para marcar). O escribe el código (1023/7), el código del cliente y una barra (1023/), el CNPJ o palabras del título o del cliente."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='cutoff-banner']",
           "title": {
             "pt-BR": "Corte de timesheet",

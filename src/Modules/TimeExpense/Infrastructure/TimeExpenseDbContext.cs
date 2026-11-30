@@ -23,6 +23,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<TimeEntryCutoffUse> TimeEntryCutoffUses => Set<TimeEntryCutoffUse>();
     public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
     public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
+    public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -128,6 +129,16 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.LegacyId).HasMaxLength(100);
         entry.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         entry.Property(e => e.Version).IsConcurrencyToken();
+
+        // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
+        var favorite = modelBuilder.Entity<FavoriteMatter>();
+        favorite.ToTable(this.PortableTable("favorite_matter"));
+        favorite.HasKey(f => new { f.ProfessionalId, f.MatterId });
+        favorite.HasOne<Professional>().WithMany().HasForeignKey(f => f.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        favorite.HasIndex(f => f.MatterId);
+        favorite.Property(f => f.LegacySource).HasMaxLength(60);
+        favorite.Property(f => f.LegacyId).HasMaxLength(100);
+        favorite.HasIndex(f => new { f.LegacySource, f.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();

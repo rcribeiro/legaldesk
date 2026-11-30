@@ -44,6 +44,19 @@
             "en": "Choose when past days close to time entry: monthly, semi-monthly, on a day of the month, weekly or rolling business days, each with its grace period.",
             "es": "Elige cuándo cierran los días pasados para registrar horas: mensual, quincenal, en un día del mes, semanal o por días hábiles, cada uno con su tolerancia."
           }
+        },
+        {
+          "target": "[data-tour='settings-numbering']",
+          "title": {
+            "pt-BR": "Numeração",
+            "en": "Numbering",
+            "es": "Numeración"
+          },
+          "body": {
+            "pt-BR": "Como os casos são numerados (por cliente ou para todo o escritório), o formato do código do caso, com um exemplo, e se o código pode ser digitado.",
+            "en": "How matters are numbered (per client or for the whole firm), the matter number format, with an example, and whether numbers may be typed.",
+            "es": "Cómo se numeran los asuntos (por cliente o para todo el estudio), el formato del código del asunto, con un ejemplo, y si el código se puede escribir."
+          }
         }
       ]
     }

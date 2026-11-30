@@ -33,6 +33,24 @@ Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (A
 
 En la migración desde LegalDesk 12, el cierre viene de las preferencias generales _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ y de sus tolerancias (_días/hh:mm_). Las tolerancias se traen tal como están. El cierre quincenal es nuevo.
 
+## Numeración
+
+Define cómo los **asuntos** y los **clientes** reciben su código.
+
+| Campo                             | Qué hace                                                                                                                                                                                                                                                                                                       |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Numeración de asuntos**         | **Por cliente** (por defecto): cada cliente empieza en el asunto 1. **Única para todo el estudio**: una sola secuencia para todos los asuntos, sea cual sea el cliente. Vale para los asuntos nuevos; los números existentes no cambian.                                                                       |
+| **Formato del código del asunto** | Cómo aparece el asunto en todas las pantallas, exportaciones y facturas: `{client}` es el código del cliente, `{number}` el número del asunto y `{number:3}` el número con 3 dígitos (`007`). También valen los separadores `/ - . _` y letras (un prefijo). La pantalla muestra un ejemplo mientras escribes. |
+| **Permitir escribir el código**   | Al registrar un cliente o asunto aparece el campo del código; en blanco, recibe el siguiente de la secuencia. Un código escrito debe estar libre.                                                                                                                                                              |
+
+Ejemplos: `{client}/{number}` (por defecto) escribe **1023/7**; `{client}-{number:3}` escribe **1023-007**; con la numeración única, `{number:6}` escribe **104234**. Con la numeración por cliente, el formato debe tener `{client}`, y entre `{client}` y `{number}` debe haber un separador, para que dos asuntos nunca tengan el mismo código.
+
+**La secuencia solo sube.** El siguiente número es el mayor de la secuencia más uno; un número que quedó libre (por ejemplo, debajo de un número escrito más alto) no se vuelve a usar. Un número escrito por encima de la secuencia la hace seguir desde él: con el cliente 1023 en el asunto 7, escribir 15 crea el **1023/15**, y el siguiente será el **1023/16**.
+
+Al cambiar el formato, los códigos de todos los asuntos se **actualizan en segundo plano**; la pantalla muestra "Actualizando códigos: n de N" hasta terminar. Mientras tanto, y después, el asunto se sigue encontrando por el código del cliente y el número, con cualquier separador (`1023/7`, `1023-7`).
+
+En la migración, la numeración viene de la preferencia del sistema anterior (_CODIGO_CASO_CLIENTE_ en LegalDesk 12 o _NUMCASOCLI_ en SISJURI), los códigos migrados se mantienen como están, se permite escribir el código y cada secuencia sigue después del mayor número migrado.
+
 ## Horas decimales
 
 Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana de la Hoja de tiempo), siempre se calculan a partir del **total en minutos**, con **dos decimales**, redondeando la mitad hacia arriba: 10 minutos = 0,17 h; 1:30 = 1,50 h. Por eso, la suma de valores ya redondeados puede diferir del total en centésimos.

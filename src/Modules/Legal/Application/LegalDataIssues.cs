@@ -15,6 +15,8 @@ internal static class LegalDataIssues
     public const string Client = "client";
     public const string Matter = "matter";
 
+    /// <summary>The Matter Code its format writes is another Matter's: it keeps another code until a Tenant Admin decides (ADR-0049).</summary>
+    public const string CodeCollision = "matter-code-collision";
     public const string InvalidTaxId = "invalid-tax-id";
     public const string MissingTaxId = "missing-tax-id";
     public const string MissingName = "missing-name";

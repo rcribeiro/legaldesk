@@ -2,6 +2,7 @@ using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -36,6 +37,21 @@ internal static class TimeEntryEndpoints
         // The Cut-off for the Timesheet's banner and date checks (ADR-0042): any User reads it.
         entries.MapGet("/cutoff/status", async (TimeEntryService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), ct)));
+
+        // The Timesheet's Matter picker (docs/specs/matter-search.md): one request per keystroke, rate limited.
+        entries.MapGet("/matter-lookup", async (Guid? professionalId, DateOnly? workedOn, string? q, Guid? clientId, int? limit,
+            MatterLookupService service, HttpContext http, CancellationToken ct) =>
+            await service.LookupAsync(new MatterLookupQuery(professionalId, workedOn, q, clientId, limit), await ActorOfAsync(http), ct) is { Response: { } response }
+                ? Results.Ok(response)
+                : Results.Json(new { message = "Your profile doesn't let you see this Professional's time." }, statusCode: StatusCodes.Status403Forbidden))
+            .RequireRateLimiting(LookupRateLimit.Policy);
+
+        // Favourites (Favoritos) of a Professional: whoever may record time for that Professional stars and un-stars.
+        var favorites = endpoints.MapGroup("/api/professionals/{professionalId:guid}/favorite-matters").RequireAuthorization().WithTags("Time entries");
+        favorites.MapPut("/{matterId:guid}", async (Guid professionalId, Guid matterId, MatterLookupService service, HttpContext http, CancellationToken ct) =>
+            FavoriteResult(await service.SetFavoriteAsync(professionalId, matterId, true, await ActorOfAsync(http), ct)));
+        favorites.MapDelete("/{matterId:guid}", async (Guid professionalId, Guid matterId, MatterLookupService service, HttpContext http, CancellationToken ct) =>
+            FavoriteResult(await service.SetFavoriteAsync(professionalId, matterId, false, await ActorOfAsync(http), ct)));
 
         entries.MapGet("/{id:guid}", async (Guid id, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             await service.GetAsync(id, await ActorOfAsync(http), ct) is { } entry ? Results.Ok(entry) : Results.NotFound());
@@ -72,6 +88,18 @@ internal static class TimeEntryEndpoints
         typesAdmin.MapPut("/{id:guid}", async (Guid id, ActivityTypeRequest request, ActivityTypeService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), await ActorOfAsync(http), ct)));
     }
+
+    private static IResult FavoriteResult(FavoriteOutcome outcome) => outcome switch
+    {
+        FavoriteOutcome.Done => Results.NoContent(),
+        FavoriteOutcome.NotFound => Results.NotFound(),
+        FavoriteOutcome.TooMany => Results.UnprocessableEntity(new
+        {
+            message = $"A Professional has at most {FavoriteMatter.MaxPerProfessional} favourite Matters.",
+            problems = new[] { new { path = "matterId", code = "too-many-favorites", message = "Remove a favourite first." } },
+        }),
+        _ => Results.Json(new { message = "Your profile doesn't let you record time for this Professional." }, statusCode: StatusCodes.Status403Forbidden),
+    };
 
     private static async Task<Actor> ActorOfAsync(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList(), (await http.AccessAsync()).Permissions);

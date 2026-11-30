@@ -1,7 +1,10 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -25,13 +28,28 @@ internal static class MatterEndpoints
                 ? Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues), criteria, ct))
                 : ListResults.Problems(problems));
 
+        // The Matter picker outside Time & Expense (docs/specs/matter-search.md): one request per keystroke, rate limited.
+        matters.MapGet("/lookup", async (string? q, Guid? clientId, int? limit, IMatterSearch search, CancellationToken ct) =>
+            Results.Ok(MatterLookupResponse.From(await search.SearchAsync(new MatterSearch(q, clientId, limit ?? 20), ct))))
+            .RequireRateLimiting(LookupRateLimit.Policy);
+
+        // How the firm numbers Matters, for the forms (a typed-number field when allowed): settings only, no table read (ADR-0049).
+        matters.MapGet("/numbering", async (ITenantSettings settings, CancellationToken ct) =>
+        {
+            var policy = await NumberingPolicy.ReadAsync(settings, ct);
+            return Results.Ok(new NumberingResponse(policy.TenantWide ? LegalSettings.ScopeTenant : LegalSettings.ScopeClient, policy.Format.Pattern, policy.ManualAllowed));
+        });
+
+        // The background rewrite's progress after a format change, for the settings screen.
+        matters.MapGet("/numbering/rewrite", async (IMatterCodeRewrite rewrite, CancellationToken ct) => Results.Ok(await rewrite.StatusAsync(ct)));
+
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
                 ? Results.Ok(MatterResponse.From(matter, await service.ReferencesAsync(matter, ct)))
                 : Results.NotFound());
 
         matters.MapPost("/", async (CreateMatterRequest request, MatterService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(service, await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct), ct, created: true))
+            await ToHttpAsync(service, await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct, request.Number), ct, created: true))
             .RequirePermission(Permissions.MattersEdit);
 
         matters.MapPut("/{id:guid}", async (Guid id, UpdateMatterRequest request, MatterService service, HttpContext http, CancellationToken ct) =>
@@ -62,7 +80,7 @@ internal static class MatterEndpoints
 internal sealed record CreateMatterRequest(
     Guid ClientId, string Title, string? Description, Guid? ParentMatterId, DateOnly? OpenedOn, bool? Confidential, JsonObject? Custom,
     Guid? ResponsiblePartnerId = null, Guid? RequestingProfessionalId = null, Guid? OriginatingProfessionalId = null, Guid? ReviewerProfessionalId = null,
-    Guid? OfficeId = null, Guid? PracticeAreaId = null, Guid? PracticeSubareaId = null)
+    Guid? OfficeId = null, Guid? PracticeAreaId = null, Guid? PracticeSubareaId = null, string? Number = null)
 {
     public MatterData ToData(DateOnly today) => new(Title, Description, ParentMatterId, OpenedOn ?? today, Confidential ?? false, Custom,
         ResponsiblePartnerId, RequestingProfessionalId, OriginatingProfessionalId, ReviewerProfessionalId, OfficeId, PracticeAreaId, PracticeSubareaId);
@@ -88,7 +106,7 @@ internal sealed record UpdateMatterRequest(
 }
 
 internal sealed record MatterResponse(
-    Guid Id, string Number, int Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
+    Guid Id, string Code, string Number, int Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
     DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential,
     JsonObject Custom, MatterClient Client,
     ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
@@ -96,7 +114,7 @@ internal sealed record MatterResponse(
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
     public static MatterResponse From(Matter m, MatterReferenceViews r) => new(
-        m.Id, m.Number, m.Version, m.Title, m.Description, m.ParentMatterId, m.Status, m.OpenedOn, m.ClosedOn, m.TimeEntriesBlocked,
+        m.Id, m.Code, m.Number, m.Version, m.Title, m.Description, m.ParentMatterId, m.Status, m.OpenedOn, m.ClosedOn, m.TimeEntriesBlocked,
         m.ExpensesBlocked, m.Active, m.Confidential,
         m.CustomFields,
         new MatterClient(m.Client.Id, m.Client.Code, m.Client.Person.Name, m.Client.PersonId),
@@ -105,3 +123,22 @@ internal sealed record MatterResponse(
 }
 
 internal sealed record MatterClient(Guid Id, string Code, string Name, Guid PersonId);
+
+/// <summary>The picker's answer: Matters best first, the Client named by the text (for the chip), and Clients the words match.</summary>
+internal sealed record MatterLookupResponse(
+    IReadOnlyList<MatterLookupItem> Items, bool More, ClientSummary? Client, IReadOnlyList<ClientSummary> Clients, int ClientCount)
+{
+    public static MatterLookupResponse From(MatterSearchResult r) =>
+        new(r.Items.Select(h => MatterLookupItem.From(h.Matter, h.ExactCode)).ToList(), r.More, r.Client, r.Clients, r.ClientCount);
+}
+
+internal sealed record MatterLookupItem(
+    Guid Id, string Code, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn, bool TimeEntriesBlocked,
+    bool ExactCode)
+{
+    public static MatterLookupItem From(MatterSummary m, bool exactCode) =>
+        new(m.Id, m.Code, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Closed, m.ClosedOn, m.TimeEntriesBlocked, exactCode);
+}
+
+/// <summary>The numbering in force: scope (client or tenant), format, and whether codes may be typed.</summary>
+internal sealed record NumberingResponse(string Scope, string Format, bool ManualNumbers);

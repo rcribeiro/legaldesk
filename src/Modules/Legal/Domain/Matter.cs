@@ -12,7 +12,7 @@ public sealed class Matter : IVersioned
 {
     private Matter()
     {
-        Number = Title = NormalizedTitle = CreatedBy = UpdatedBy = "";
+        Number = NumberSort = Code = CodeKey = CodeFormat = Title = NormalizedTitle = CreatedBy = UpdatedBy = "";
         CustomFields = [];
     }
 
@@ -22,6 +22,27 @@ public sealed class Matter : IVersioned
 
     /// <summary>Sequential per Client; the legacy number is kept on migration (ADR-0016).</summary>
     public string Number { get; private set; }
+
+    /// <summary>
+    /// The number as it sorts (numbers zero-padded to 20 digits, anything else in upper case), so a Client's Matters are
+    /// listed highest number first from an index on both databases (docs/specs/matter-search.md, the Client chip).
+    /// </summary>
+    public string NumberSort { get; private set; }
+
+    public static string SortKeyOf(string number) =>
+        number.Length is > 0 and <= 20 && number.All(char.IsAsciiDigit) ? number.PadLeft(20, '0') : number.ToUpperInvariant();
+
+    /// <summary>
+    /// The Matter Code (ADR-0049): the Tenant's format applied to the Client's code and the number ("1023/7"). Stored, so
+    /// it can be unique and found; rewritten in the background when the format changes.
+    /// </summary>
+    public string Code { get; private set; }
+
+    /// <summary>The code's key (<see cref="MatterCodeFormat.Key"/>): unique in the Tenant, typed with any separator.</summary>
+    public string CodeKey { get; private set; }
+
+    /// <summary>The format pattern <see cref="Code"/> was written with; another one means the rewrite hasn't reached it yet.</summary>
+    public string CodeFormat { get; private set; }
 
     public string Title { get; private set; }
 
@@ -92,7 +113,7 @@ public sealed class Matter : IVersioned
 
     public static string Normalize(string title) => string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 
-    public static Matter Create(Client client, string number, MatterData data, string user, DateTimeOffset now)
+    public static Matter Create(Client client, string number, MatterCodeFormat format, MatterData data, string user, DateTimeOffset now)
     {
         var matter = new Matter
         {
@@ -100,13 +121,40 @@ public sealed class Matter : IVersioned
             ClientId = client.Id,
             Client = client,
             Number = number,
+            NumberSort = SortKeyOf(number),
             Status = OpenStatus.Open,
             Active = true,
             CreatedBy = user,
             CreatedAt = now,
         };
+        matter.ApplyCode(format, client.Code);
         matter.Update(data, user, now);
         return matter;
+    }
+
+    /// <summary>The rewrite reached this Matter but its new code is another Matter's: it keeps its code (with a Data Issue).</summary>
+    internal void MarkCodeFormat(string pattern) => CodeFormat = pattern;
+
+    /// <summary>Pre-load: a migrated code another Matter already has gets the legacy id appended, so it stays unique (ADR-0028).</summary>
+    internal void DisambiguateCode(string legacyId)
+    {
+        Code = $"{Code}~{legacyId}";
+        CodeKey = MatterCodeFormat.Key(Code);
+    }
+
+    /// <summary>Writes the Matter Code with a format (on creation, a migrated number, or the rewrite after a format change).</summary>
+    internal bool ApplyCode(MatterCodeFormat format, string clientCode)
+    {
+        var code = format.Format(clientCode, Number);
+        if (code == Code && CodeFormat == format.Pattern)
+        {
+            return false;
+        }
+
+        Code = code;
+        CodeKey = MatterCodeFormat.Key(code);
+        CodeFormat = format.Pattern;
+        return true;
     }
 
     /// <summary>Applies already-validated data (see MatterService).</summary>

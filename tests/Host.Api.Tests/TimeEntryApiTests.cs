@@ -650,10 +650,13 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         }
 
         var csv = await s.Admin.ExportStringAsync("time-entries", "sort=minutes,-workedOn", ct);
-        var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
+        var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        var rows = lines.Skip(1).ToList();
         Assert.Equal(Count, rows.Count);
         Assert.Equal(Count, rows.Distinct(StringComparer.Ordinal).Count());
-        var minutes = rows.Select(r => int.Parse(r.Split(';')[8].Trim('"'), System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        var column = Array.FindIndex(lines[0].TrimStart('\uFEFF').Split(';'), h => h.Trim('"') == "minutes"); // by name, not position
+        Assert.True(column >= 0, lines[0]);
+        var minutes = rows.Select(r => int.Parse(r.Split(';')[column].Trim('"'), System.Globalization.CultureInfo.InvariantCulture)).ToList();
         Assert.Equal(minutes.Order().ToList(), minutes);
         Assert.Contains("Bruno Fictício", rows[^1], StringComparison.Ordinal); // every page is described, the last one too
     }

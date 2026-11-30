@@ -15,6 +15,7 @@ import { useApi } from "@/useApi";
 import {
   DEFAULT_BILLABLE,
   loadMatter,
+  matterCode,
   professionalLabel,
   type ActivityType,
   type MyProfessional,
@@ -258,7 +259,7 @@ export function TimeEntryForm({
       kind: "ok",
       text: format(m.entrySaved, {
         time: formatDuration(saved.minutes),
-        matter: `${saved.matter.clientCode}/${saved.matter.number}`,
+        matter: matterCode(saved.matter),
         activity: saved.activityType.name,
       }),
     });
@@ -371,6 +372,7 @@ export function TimeEntryForm({
           <MatterPicker
             value={matter}
             inputRef={matterRef}
+            forTime={{ professionalId: professionalId || undefined, workedOn: workedOn || undefined }}
             onChange={(picked) => {
               setMatter(picked);
               clear("matterId");

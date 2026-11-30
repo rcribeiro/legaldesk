@@ -369,6 +369,14 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
   SELECT 'ts-bulk-' || LPAD(level, 4, '0'), 'm-12', FROM_TZ(CAST(DATE '2024-02-12' + MOD(level, 300) AS TIMESTAMP) + INTERVAL '12' HOUR, '-03:00'),
          'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
   FROM dual CONNECT BY level <= 1005;
+-- Favourite Matters (LDESK.FAT_CASO_FAVORITO, "Instalação LegalDesk 01 - Estrutura Dados.sql":10965-10983, without
+-- tablespaces): Ana's favourite m-1, and Bruno's m-8, the Matter Legal can't migrate (temporary code).
+CREATE TABLE ldesk.fat_caso_favorito (
+  id_caso_favorito VARCHAR2(50) NOT NULL PRIMARY KEY, id_caso VARCHAR2(50) NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
+  id_licenca INTEGER DEFAULT 1 NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50));
+INSERT INTO ldesk.fat_caso_favorito (id_caso_favorito, id_caso, id_profissional, data_inclusao) VALUES ('fav-1', 'm-1', 'prof-1', TIMESTAMP '2025-02-03 09:00:00 -03:00');
+INSERT INTO ldesk.fat_caso_favorito (id_caso_favorito, id_caso, id_profissional) VALUES ('fav-2', 'm-8', 'prof-2');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
@@ -383,6 +391,8 @@ CREATE TABLE ldesk.sis_preferencia (
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
+-- Matter numbering per Client (ADR-0049), as LegalDesk 12 installs it (Dados Oficiais.sql:6269).
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-caso-cliente', 'CODIGO_CASO_CLIENTE', 'Código do caso por cliente', 'B', 'S', 'Cadastro');
 -- The Cut-off (ADR-0042) as LegalDesk 12 ships it: monthly and weekly (Monday) on, tolerances 0/12:00, the rest off.
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-mensal', 'PERIODO_CORTE_MENSAL', 'Ativa o período de corte MENSAL para o lançamento de time sheets. S/N', 'B', 'S', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-semanal', 'PERIODO_CORTE_SEMANAL', 'Ativa o período de corte SEMANAL para o lançamento de time sheets. DOM/SEG/.../SAB/N', 'O', 'SEG', 'Timesheet');

@@ -100,6 +100,9 @@ export const dataIssueMessages = defineMessages({
     "open-date-inferred": "Data de abertura estimada",
     "open-date-inferred.help":
       "O sistema anterior não tinha a data de abertura; ela foi estimada. Informe a data certa e salve.",
+    "matter-code-collision": "Código do caso repetido",
+    "matter-code-collision.help":
+      "O código que o formato do escritório dá a este caso já é de outro caso, então ele ficou com outro código. Ajuste a numeração em Configurações › Numeração ou fale com o administrador.",
     "duplicate-title": "Título repetido",
     "duplicate-title.help":
       "Outro caso do cliente tinha o mesmo título; o número do caso foi acrescentado. Ajuste o título e salve.",
@@ -261,6 +264,9 @@ export const dataIssueMessages = defineMessages({
     "open-date-inferred": "Estimated open date",
     "open-date-inferred.help":
       "The legacy system had no open date, so it was estimated. Enter the right date and save.",
+    "matter-code-collision": "Duplicate matter number",
+    "matter-code-collision.help":
+      "The number the firm's format gives this matter is another matter's, so it kept a different number. Adjust the numbering in Settings › Numbering or ask the Tenant Admin.",
     "duplicate-title": "Duplicate title",
     "duplicate-title.help":
       "Another of the client's matters had the same title, so the matter number was added. Adjust the title and save.",
@@ -422,6 +428,9 @@ export const dataIssueMessages = defineMessages({
     "open-date-inferred": "Fecha de apertura estimada",
     "open-date-inferred.help":
       "El sistema anterior no tenía fecha de apertura; se estimó. Ingresa la fecha correcta y guarda.",
+    "matter-code-collision": "Código del asunto repetido",
+    "matter-code-collision.help":
+      "El código que el formato del estudio da a este asunto ya es de otro asunto, así que quedó con otro código. Ajusta la numeración en Configuración › Numeración o habla con el administrador.",
     "duplicate-title": "Título repetido",
     "duplicate-title.help":
       "Otro asunto del cliente tenía el mismo título; se agregó el número del asunto. Ajusta el título y guarda.",

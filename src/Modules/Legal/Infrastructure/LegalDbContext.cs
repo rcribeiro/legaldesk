@@ -25,6 +25,22 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<PracticeGroup> PracticeGroups => Set<PracticeGroup>();
     public DbSet<ClientGroup> ClientGroups => Set<ClientGroup>();
 
+    public DbSet<MatterSearchTerm> MatterSearchTerms => Set<MatterSearchTerm>();
+    public DbSet<ClientSearchTerm> ClientSearchTerms => Set<ClientSearchTerm>();
+
+    /// <summary>Every save keeps the Matter picker's search terms in step, in the same transaction (docs/specs/matter-search.md).</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await SearchTermsMaintenance.SyncAsync(this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SearchTermsMaintenance.SyncAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var person = modelBuilder.Entity<Person>();
@@ -134,6 +150,12 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Property(m => m.UpdatedBy).HasMaxLength(200);
         matter.Property(m => m.Version).IsConcurrencyToken();
         matter.HasIndex(m => new { m.ClientId, m.Number }).IsUnique();
+        matter.HasIndex(m => m.Number); // numbering for the whole firm checks a typed number across Clients (ADR-0049)
+        matter.Property(m => m.Code).HasMaxLength(MatterCodeFormat.MaxCodeLength); // written by the application (ADR-0049)
+        matter.Property(m => m.CodeKey).HasMaxLength(MatterCodeFormat.MaxCodeLength);
+        matter.HasIndex(m => m.CodeKey).IsUnique(); // a Matter Code is unique in the Tenant, whatever the separators (ADR-0052)
+        matter.Property(m => m.CodeFormat).HasMaxLength(MatterCodeFormat.MaxPatternLength);
+        matter.HasIndex(m => m.CodeFormat); // finds the Matters a format change hasn't rewritten yet
         matter.HasIndex(m => new { m.ClientId, m.NormalizedTitle }).IsUnique();
         matter.HasIndex(m => m.OpenedOn); // a list sort key and date filter (docs/ux/list-parity.md)
         matter.JsonColumn(m => m.CustomFields, this, "custom_fields").HasConversion(
@@ -183,6 +205,37 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         subarea.HasOne<PracticeArea>().WithMany().HasForeignKey(s => s.PracticeAreaId).OnDelete(DeleteBehavior.Restrict);
         subarea.HasIndex(s => new { s.PracticeAreaId, s.NameSearch });
 
+        // The Matter picker's search terms (docs/specs/matter-search.md). Terms compare byte by byte on both databases
+        // (PostgreSQL "C", Oracle BINARY), so a prefix is an index range scan (docs/ux/list-parity.md).
+        var matterTerm = modelBuilder.Entity<MatterSearchTerm>();
+        matterTerm.ToTable(this.PortableTable("matter_search_term"), t => t.HasCheckConstraint(
+            "CK_MATTER_SEARCH_TERM_SOURCE", this.IsOracle() ? "SOURCE IN ('title', 'code')" : "source IN ('title', 'code')"));
+        matterTerm.HasKey(t => new { t.MatterId, t.Term }); // also rewrites a Matter's rows by matter_id
+        matterTerm.Property(t => t.Term).HasMaxLength(SearchTerms.MaxLength);
+        matterTerm.Property(t => t.Source).HasMaxLength(10);
+        matterTerm.HasOne<Matter>().WithMany().HasForeignKey(t => t.MatterId).OnDelete(DeleteBehavior.Cascade);
+        matterTerm.HasOne<Client>().WithMany().HasForeignKey(t => t.ClientId).OnDelete(DeleteBehavior.Restrict);
+        matterTerm.HasIndex(t => new { t.Term, t.ClientId, t.MatterId }); // a word's Matters across the Tenant, index only
+        matterTerm.HasIndex(t => new { t.ClientId, t.Term, t.MatterId }); // a word's Matters of one Client (the chip), index only
+        var clientTerm = modelBuilder.Entity<ClientSearchTerm>();
+        clientTerm.ToTable(this.PortableTable("client_search_term"));
+        clientTerm.HasKey(t => new { t.ClientId, t.Term });
+        clientTerm.Property(t => t.Term).HasMaxLength(SearchTerms.MaxLength);
+        clientTerm.HasOne<Client>().WithMany().HasForeignKey(t => t.ClientId).OnDelete(DeleteBehavior.Cascade);
+        clientTerm.HasIndex(t => new { t.Term, t.ClientId });
+        matter.Property(m => m.NumberSort).HasMaxLength(50);
+        matter.HasIndex(m => new { m.ClientId, m.NumberSort }); // a Client's Matters, highest number first (the picker's Client chip)
+        if (!this.IsOracle())
+        {
+            matterTerm.Property(t => t.Term).UseCollation("C");
+            clientTerm.Property(t => t.Term).UseCollation("C");
+            // CNPJ/CPF prefixes are range scans too: byte order, as Oracle's BINARY (a CNPJ root ending in 9 must not depend on
+            // the locale's ordering of ':' after '9').
+            person.Property(p => p.TaxId).UseCollation("C");
+            matter.Property(m => m.NumberSort).UseCollation("C"); // byte order, as Oracle
+            matter.Property(m => m.CodeKey).UseCollation("C"); // prefix range scans (a Client's codes), byte order as Oracle
+        }
+
         modelBuilder.Entity<Counter>(counter =>
         {
             counter.ToTable(this.PortableTable("counter"));
@@ -220,17 +273,64 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     {
         if (this.IsOracle())
         {
-            await Database.ExecuteSqlAsync($"""
-                MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
-                WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = GREATEST(c.COUNTER_VALUE, s.V)
-                WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
-                """, cancellationToken);
+            // Two first MERGEs of a new key at once both insert; the loser sees the row on its second try (statement-level
+            // rollback in Oracle, the transaction goes on).
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await Database.ExecuteSqlAsync($"""
+                        MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
+                        WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = GREATEST(c.COUNTER_VALUE, s.V)
+                        WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
+                        """, cancellationToken);
+                    break;
+                }
+                catch (Oracle.ManagedDataAccess.Client.OracleException e) when (e.Number == 1 && attempt == 0)
+                {
+                }
+            }
+
             return;
         }
         await Database.ExecuteSqlAsync(
             $"INSERT INTO counter (counter_key, counter_value) VALUES ({key}, {value}) ON CONFLICT (counter_key) DO UPDATE SET counter_value = GREATEST(counter.counter_value, EXCLUDED.counter_value)",
             cancellationToken);
     }
+
+    /// <summary>Sets a counter to exactly <paramref name="value"/> (a marker, not a sequence), locking its row until the transaction ends.</summary>
+    public async Task SetCounterAsync(string key, long value, CancellationToken cancellationToken)
+    {
+        if (this.IsOracle())
+        {
+            // Two first MERGEs of a new key at once both insert; the loser sees the row on its second try (statement-level
+            // rollback in Oracle, the transaction goes on).
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await Database.ExecuteSqlAsync($"""
+                        MERGE INTO COUNTER c USING (SELECT {key} AS K, {value} AS V FROM DUAL) s ON (c.COUNTER_KEY = s.K)
+                        WHEN MATCHED THEN UPDATE SET c.COUNTER_VALUE = s.V
+                        WHEN NOT MATCHED THEN INSERT (COUNTER_KEY, COUNTER_VALUE) VALUES (s.K, s.V)
+                        """, cancellationToken);
+                    break;
+                }
+                catch (Oracle.ManagedDataAccess.Client.OracleException e) when (e.Number == 1 && attempt == 0)
+                {
+                }
+            }
+
+            return;
+        }
+        await Database.ExecuteSqlAsync(
+            $"INSERT INTO counter (counter_key, counter_value) VALUES ({key}, {value}) ON CONFLICT (counter_key) DO UPDATE SET counter_value = EXCLUDED.counter_value",
+            cancellationToken);
+    }
+
+    /// <summary>A counter's value, or null when it was never set.</summary>
+    public async Task<long?> CounterAsync(string key, CancellationToken cancellationToken) =>
+        await Set<Counter>().AsNoTracking().Where(c => c.Key == key).Select(c => (long?)c.Value).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Atomically returns the next number for a key (Client codes, Matter numbers per Client).</summary>
     public async Task<long> NextAsync(string key, CancellationToken cancellationToken)

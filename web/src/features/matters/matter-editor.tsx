@@ -32,6 +32,7 @@ import { matterMessages, type MatterMessages } from "./messages";
 
 type MatterResponse = {
   id: string;
+  code: string;
   number: string;
   version: number;
   title: string;
@@ -142,6 +143,9 @@ export function MatterEditor() {
   // The labels of the records the pickers show (the values hold only their ids).
   const [picked, setPicked] = useState<Record<string, PickerOption | null>>({});
   const configuration = useApi<PublishedConfiguration>("/api/configuration");
+  // Whether this firm lets Users type the number (ADR-0049); migrated firms do.
+  const numbering = useApi<{ manualNumbers: boolean }>("/api/matters/numbering");
+  const [typedNumber, setTypedNumber] = useState("");
 
   const [loaded, setLoaded] = useState<MatterResponse | null>(null);
   const [client, setClient] = useState<ClientSummary | null>(null);
@@ -243,7 +247,7 @@ export function MatterEditor() {
     };
     const result = await (
       isNew
-        ? api.post<MatterResponse>("/api/matters", { clientId: client.id, ...body })
+        ? api.post<MatterResponse>("/api/matters", { clientId: client.id, number: typedNumber.trim() || null, ...body })
         : api.put<MatterResponse>(`/api/matters/${id}`, { version: loaded!.version, ...body })
     ).finally(() => setBusy(false));
     if (result.ok) {
@@ -296,7 +300,7 @@ export function MatterEditor() {
             ← {m.back}
           </Link>
           <h1 id="matter-heading" className="text-xl font-semibold">
-            {isNew ? m.newMatter : `${loaded!.client.code}/${loaded!.number} · ${loaded!.title}`}
+            {isNew ? m.newMatter : `${loaded!.code || `${loaded!.client.code}/${loaded!.number}`} · ${loaded!.title}`}
           </h1>
           {!isNew && (
             <p className="mt-1 flex flex-wrap gap-1" data-testid="matter-status">
@@ -428,6 +432,18 @@ export function MatterEditor() {
               : undefined
           }
         />
+
+        {isNew && numbering.status === "ok" && numbering.data.manualNumbers && (
+          <Field
+            id="matter-number"
+            label={m.typedNumber}
+            help={m.typedNumberHelp}
+            error={errors.number}
+            className="w-64"
+          >
+            <Input value={typedNumber} maxLength={20} onChange={(e) => setTypedNumber(e.target.value)} />
+          </Field>
+        )}
 
         {isNew && (
           <p className="text-xs text-muted-foreground" data-tour="matter-billing-new">

@@ -1,6 +1,6 @@
 # Asuntos
 
-El asunto es la unidad de trabajo y de facturación de un cliente: en él se registran horas, gastos y facturas. Cada asunto tiene un número (secuencial por cliente), un título único para el cliente y un estado (En curso o Cerrado).
+El asunto es la unidad de trabajo y de facturación de un cliente: en él se registran horas, gastos y facturas. Cada asunto tiene un número y un **código** (por ejemplo, 1023/7, el código del cliente y el número; el formato y si la numeración es por cliente o única para el estudio se definen en Administración › Configuración › Numeración), un título único para el cliente y un estado (En curso o Cerrado).
 
 ## Abrir un asunto
 
@@ -8,7 +8,7 @@ Solo los perfiles con el permiso **Registrar y modificar asuntos** abren y modif
 
 1. En **Asuntos**, haz clic en **Nuevo asunto** (o en **Nuevo asunto** en la pantalla del cliente).
 2. Elige el **cliente** e ingresa el **título**. Si quieres, indica el **asunto principal**.
-3. Haz clic en **Guardar**. El número se asigna automáticamente.
+3. Haz clic en **Guardar**. El número es el siguiente de la secuencia; si el estudio permite escribir el código, indícalo en **Número del asunto** (debe estar libre) o déjalo en blanco.
 
 Los clientes cerrados, o que no aceptan nuevos asuntos, no pueden recibir asuntos nuevos.
 
