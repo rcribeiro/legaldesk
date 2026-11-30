@@ -94,8 +94,20 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
   async function act(kind: "cancel" | "delete", e: ExportView) {
     const yes = await confirm(
       kind === "delete"
-        ? { title: m.confirmDeleteTitle, description: m.confirmDelete, confirmLabel: m.deleteFile, cancelLabel: m.keep, destructive: true }
-        : { title: m.confirmCancelTitle, description: m.confirmCancel, confirmLabel: m.cancel, cancelLabel: m.keep, destructive: true },
+        ? {
+            title: m.confirmDeleteTitle,
+            description: m.confirmDelete,
+            confirmLabel: m.deleteFile,
+            cancelLabel: m.keep,
+            destructive: true,
+          }
+        : {
+            title: m.confirmCancelTitle,
+            description: m.confirmCancel,
+            confirmLabel: m.cancel,
+            cancelLabel: m.keep,
+            destructive: true,
+          },
     );
     if (!yes) return;
     const r =

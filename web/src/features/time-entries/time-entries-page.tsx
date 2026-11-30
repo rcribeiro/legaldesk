@@ -256,7 +256,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         {m.timesheet}
       </h1>
       {ready && (
-        <ExportButton list="time-entries" query={query(range, 1, 1)} count={list.status === "ok" ? list.data.total : null} />
+        <ExportButton
+          list="time-entries"
+          query={query(range, 1, 1)}
+          count={list.status === "ok" ? list.data.total : null}
+        />
       )}
       {canRecord && me !== undefined && (
         <Button

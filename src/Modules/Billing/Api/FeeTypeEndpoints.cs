@@ -1,7 +1,6 @@
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

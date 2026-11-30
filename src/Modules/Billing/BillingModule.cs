@@ -1,10 +1,10 @@
-using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Modules.Billing.Api;
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
