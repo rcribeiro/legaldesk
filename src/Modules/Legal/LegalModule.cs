@@ -32,9 +32,12 @@ public static class LegalModule
         services.AddScoped<MatterService>();
         services.AddScoped<PersonMergeService>();
         services.AddScoped<PersonService>();
+        services.AddScoped<ReferenceListService>();
+        services.AddScoped<IReferenceLists, ReferenceListDirectory>();
         services.AddScoped<IPersonDirectory, PersonDirectory>();
         services.AddScoped<IMatterDirectory, MatterDirectory>();
         services.AddScoped<IClientDirectory, ClientDirectory>();
+        services.AddScoped<IPreloadStep, ReferenceListsPreload>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();
         services.AddScoped<IDataIssueRecords, LegalDataIssueRecords>();
 
@@ -60,6 +63,7 @@ public static class LegalModule
         ClientEndpoints.Map(endpoints);
         MatterEndpoints.Map(endpoints);
         PersonEndpoints.Map(endpoints);
+        ReferenceListEndpoints.Map(endpoints);
         return endpoints;
     }
 }
