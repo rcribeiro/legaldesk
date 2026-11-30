@@ -55,6 +55,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         person.Property(p => p.MunicipalRegistration).HasMaxLength(30);
         person.Property(p => p.Email).HasMaxLength(200);
         person.Property(p => p.Phone).HasMaxLength(60);
+        person.Property(p => p.PhoneDigits).HasMaxLength(60);
+        person.HasIndex(p => p.PhoneDigits); // the Clients list's phone filter (main phone)
         person.Property(p => p.CreatedBy).HasMaxLength(200);
         person.Property(p => p.LegacySource).HasMaxLength(60);
         person.Property(p => p.LegacyId).HasMaxLength(100);

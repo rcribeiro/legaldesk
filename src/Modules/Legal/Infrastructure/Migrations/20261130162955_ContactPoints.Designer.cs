@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 {
     [DbContext(typeof(LegalDbContext))]
-    [Migration("20261130153447_ContactPoints")]
+    [Migration("20261130162955_ContactPoints")]
     partial class ContactPoints
     {
         /// <inheritdoc />
@@ -793,6 +793,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("phone");
 
+                    b.Property<string>("PhoneDigits")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("phone_digits");
+
                     b.Property<string>("StateRegistration")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
@@ -837,6 +842,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
                     b.HasIndex("NameSearch")
                         .HasDatabaseName("ix_person_name_search");
+
+                    b.HasIndex("PhoneDigits")
+                        .HasDatabaseName("ix_person_phone_digits");
 
                     b.HasIndex("TaxId")
                         .HasDatabaseName("ix_person_tax_id");
@@ -1494,7 +1502,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                                 .HasName("pk_person_phone");
 
                             b1.HasIndex("Digits")
-                                .HasDatabaseName("ix_person_phone_digits");
+                                .HasDatabaseName("ix_person_phone_digits1");
 
                             b1.HasIndex("PersonId", "Id")
                                 .IsUnique()

@@ -48,6 +48,9 @@ public sealed class Person : IVersioned
     /// <summary>The main phone's number, kept by the application for compatibility until the column is dropped (ADR-0035).</summary>
     public string? Phone { get; private set; }
 
+    /// <summary>The main phone's digits (the Clients list's phone filter, indexed), kept by the application.</summary>
+    public string? PhoneDigits { get; private set; }
+
     /// <summary>Every address, archived ones included (ADR-0035 §3); screens and pickers show <see cref="ActiveAddresses"/>.</summary>
     public IReadOnlyList<Address> Addresses => _addresses;
     public IReadOnlyList<PersonEmail> Emails => _emails;
@@ -224,7 +227,32 @@ public sealed class Person : IVersioned
     private void MirrorMainContacts()
     {
         Email = _emails.FirstOrDefault(e => e.ArchivedAt is null && e.Main)?.Address;
-        Phone = _phones.FirstOrDefault(p => p.ArchivedAt is null && p.Main)?.Number;
+        var mainPhone = _phones.FirstOrDefault(p => p.ArchivedAt is null && p.Main);
+        Phone = mainPhone?.Number;
+        PhoneDigits = mainPhone?.Digits;
+    }
+
+    /// <summary>
+    /// After a merge moved other Persons' Contact Points here: each one this Person already has (e-mail ignoring case, phone by
+    /// digits, Social Profile by network and handle) is archived, keeping this Person's own (ADR-0035 §6).
+    /// </summary>
+    internal void ArchiveDuplicates(IReadOnlySet<Guid> own, DateTimeOffset now)
+    {
+        static void Dedupe<T>(IEnumerable<T> items, IReadOnlySet<Guid> own, Func<T, string?> key, DateTimeOffset now) where T : IContactPoint
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in items.Where(i => i.ArchivedAt is null).OrderByDescending(i => own.Contains(i.Id)).ThenByDescending(i => i.Main).ThenBy(i => i.Id))
+            {
+                if (key(item) is { Length: > 0 } k && !seen.Add(k))
+                {
+                    item.Archive(now);
+                }
+            }
+        }
+
+        Dedupe(_emails, own, e => ContactText.EmailKey(e.Address), now);
+        Dedupe(_phones, own, p => p.Digits, now);
+        Dedupe(_socialProfiles, own, p => $"{p.Network}:{p.HandleKey}", now);
     }
 
     /// <summary>The identity fields only (addresses untouched), e.g. the values chosen when merging.</summary>

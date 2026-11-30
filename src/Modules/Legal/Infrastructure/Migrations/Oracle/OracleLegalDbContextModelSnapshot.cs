@@ -796,6 +796,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("PHONE");
 
+                    b.Property<string>("PhoneDigits")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("PHONE_DIGITS");
+
                     b.Property<string>("StateRegistration")
                         .HasMaxLength(30)
                         .HasColumnType("NVARCHAR2(30)")
@@ -839,6 +844,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("NameSearch")
                         .HasDatabaseName("IX_PERSON_NAME_SEARCH");
+
+                    b.HasIndex("PhoneDigits")
+                        .HasDatabaseName("IX_PERSON_PHONE_DIGITS");
 
                     b.HasIndex("TaxId")
                         .HasDatabaseName("IX_PERSON_TAX_ID");
@@ -1503,7 +1511,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                                 .HasName("PK_PERSON_PHONE");
 
                             b1.HasIndex("Digits")
-                                .HasDatabaseName("IX_PERSON_PHONE_DIGITS");
+                                .HasDatabaseName("IX_PERSON_PHONE_DIGITS1");
 
                             b1.HasIndex("PersonId", "Id")
                                 .IsUnique()

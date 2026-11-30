@@ -75,11 +75,35 @@ public sealed class PersonValidatorTests
     public void Place_names_compare_without_case_accents_or_punctuation(string? name, string expected) =>
         Assert.Equal(expected, LegalDesk.Platform.Localities.Contracts.LocalityNames.Normalize(name));
 
-    // ADR-0035 §3: an archived Contact Point is kept as it was; the main one is chosen among the others.
+    // ADR-0035 §3: an archived Contact Point is kept as saved, so only a saved one can be archived; the main one is chosen
+    // among the others.
     [Fact]
-    public void Archived_Contact_Points_are_not_checked_and_are_never_the_main_one() =>
-        Assert.Equal(["person.emails:one-main-email"],
+    public void Only_a_saved_Contact_Point_can_be_archived_and_it_is_never_the_main_one() =>
+        Assert.Equal(["person.emails[0]:contact-point-not-saved", "person.emails:one-main-email"],
             Codes(new(PersonKind.Foreign, "Example Corp", Emails: [new("legacy value", Main: true, Archived: true), new("ana@example.com")])));
+
+    [Fact]
+    public void Archiving_a_saved_entry_ignores_the_values_sent_with_it()
+    {
+        var person = Person.Create(new(PersonKind.Foreign, "Example Corp", Emails: [new("ana@example.com", Main: true), new("old@example.com")]), "test", DateTimeOffset.UtcNow);
+        var old = person.Emails.Single(e => !e.Main);
+        var edit = new PersonData(PersonKind.Foreign, "Example Corp",
+            Emails: [new("ana@example.com", Main: true, Id: person.Emails.Single(e => e.Main).Id), new(null!, Label: new string('x', 500), Main: true, Id: old.Id, Archived: true)]);
+        Assert.Empty(PersonValidator.Validate(edit, saved: person));
+        person.Update(edit, "test", DateTimeOffset.UtcNow);
+        Assert.Equal(("old@example.com", null, false), (old.Address, old.Label, old.Main));
+        Assert.NotNull(old.ArchivedAt);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("data:text/html,x", false)]
+    [InlineData("mailto:ana@example.com", false)]
+    [InlineData("https://www.linkedin.com/in/ana", true)]
+    [InlineData("@ana.exemplo", true)]
+    [InlineData("linkedin.com/in/ana", true)]
+    public void A_Social_Profile_handle_is_a_plain_handle_or_an_http_address(string handle, bool safe) =>
+        Assert.Equal(safe, ContactText.IsSafeHandle(handle));
 
     [Fact]
     public void A_URL_of_a_known_network_names_its_network() =>

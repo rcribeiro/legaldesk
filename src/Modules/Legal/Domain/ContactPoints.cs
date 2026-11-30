@@ -60,7 +60,7 @@ public sealed class PersonEmail(Guid id) : IContactPoint
     internal void Set(EmailData data)
     {
         LegacyId = data.LegacyId ?? LegacyId;
-        Address = data.Address.Trim();
+        Address = (data.Address ?? "").Trim();
         Label = ContactText.Blank(data.Label);
         Main = data.Main;
     }
@@ -102,7 +102,7 @@ public sealed class PersonPhone(Guid id) : IContactPoint
     internal void Set(PhoneData data)
     {
         LegacyId = data.LegacyId ?? LegacyId;
-        SetNumber(data.Number);
+        SetNumber(data.Number ?? "");
         Kind = data.Kind ?? PhoneKind.Other;
         WhatsApp = data.WhatsApp;
         Label = ContactText.Blank(data.Label);
@@ -148,7 +148,7 @@ public sealed class PersonSocialProfile(Guid id) : IContactPoint
     internal void Set(SocialProfileData data)
     {
         LegacyId = data.LegacyId ?? LegacyId;
-        Handle = data.Handle.Trim();
+        Handle = (data.Handle ?? "").Trim();
         HandleKey = ContactText.HandleKey(Handle) is { Length: > 0 } key ? key : null;
         Network = ContactText.NetworkOf(Handle) ?? data.Network ?? SocialNetwork.Other;
         Label = ContactText.Blank(data.Label);
@@ -183,6 +183,22 @@ public static class ContactText
     public static string EmailKey(string address) => address.Trim().ToLowerInvariant();
 
     public static string Digits(string number) => new(number.Where(char.IsAsciiDigit).ToArray());
+
+    /// <summary>
+    /// A handle or an http(s) address: no other scheme (javascript:, data:, mailto:…), no spaces or control characters, so a
+    /// profile is never a link to anything but a web page.
+    /// </summary>
+    public static bool IsSafeHandle(string handle)
+    {
+        var text = handle.Trim();
+        if (text.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            return false;
+        }
+
+        var scheme = System.Text.RegularExpressions.Regex.Match(text, "^[A-Za-z][A-Za-z0-9+.-]*:");
+        return !scheme.Success || text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>A handle or URL without scheme, "www.", a leading "@" or a trailing "/", in lower case.</summary>
     public static string HandleKey(string handle)
@@ -242,22 +258,33 @@ internal static class ContactPointList
         {
             var existing = input.Id is { } id ? saved.FirstOrDefault(a => a.Id == id)
                 : input.LegacyId is { } legacyId ? saved.FirstOrDefault(a => a.LegacyId == legacyId) : null;
-            if (existing is null || matched.Contains(existing))
+            if (existing is not null && matched.Contains(existing))
+            {
+                existing = null; // the same id twice: the second is a new entry
+            }
+
+            if (input.Archived)
+            {
+                // Archiving keeps the entry exactly as it was saved: values sent with it are ignored, so nothing unchecked is
+                // stored. An entry that was never saved can't be archived (the validator refuses it); it is not created.
+                if (existing is not null)
+                {
+                    matched.Add(existing);
+                    existing.Archive(now);
+                }
+
+                continue;
+            }
+
+            if (existing is null)
             {
                 existing = create(Guid.CreateVersion7(now));
                 saved.Add(existing);
             }
 
             matched.Add(existing);
-            set(existing, input);
-            if (input.Archived)
-            {
-                existing.Archive(now);
-            }
-            else
-            {
-                existing.Restore();
-            }
+            set(existing, input); // validated like any active entry, restored ones included
+            existing.Restore();
         }
 
         // Removing a Contact Point archives it (ADR-0035 §3): roles and other modules may still reference it.

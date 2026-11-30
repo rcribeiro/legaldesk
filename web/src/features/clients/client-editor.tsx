@@ -297,6 +297,7 @@ export function ClientEditor() {
       <EmailList
         id={p.id}
         idPrefix="client"
+        label={m.emails}
         items={emails}
         onChange={setEmails}
         errors={errors}
@@ -307,8 +308,20 @@ export function ClientEditor() {
       <PhoneList
         id={p.id}
         idPrefix="client"
+        label={m.phones}
         items={phones}
         onChange={setPhones}
+        errors={errors}
+        readOnly={p.readOnly}
+      />
+    ),
+    socialProfiles: (p) => (
+      <SocialProfileList
+        id={p.id}
+        idPrefix="client"
+        label={m.socialProfiles}
+        items={socialProfiles}
+        onChange={setSocialProfiles}
         errors={errors}
         readOnly={p.readOnly}
       />
@@ -571,7 +584,12 @@ export function ClientEditor() {
           layout={layout}
           configuration={document}
           standardFields={fields}
-          values={{ ...values, email: mainOf(emails)?.address ?? null, phone: mainOf(phones)?.number ?? null }}
+          values={{
+            ...values,
+            email: mainOf(emails)?.address ?? null,
+            phone: mainOf(phones)?.number ?? null,
+            socialProfiles: mainOf(socialProfiles)?.handle ?? null,
+          }}
           onChange={(field, value) => setValues((v) => setValue(v, field, value))}
           errors={errors}
           user={user}
@@ -591,17 +609,6 @@ export function ClientEditor() {
             value={address}
             onChange={(change) => setAddress((a) => ({ ...a, ...change }))}
             errors={errors}
-          />
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-2" data-section="social-profiles">
-          <legend className="mb-2 text-sm font-semibold">{m.socialProfiles}</legend>
-          <SocialProfileList
-            idPrefix="client"
-            items={socialProfiles}
-            onChange={setSocialProfiles}
-            errors={errors}
-            readOnly={!can("clients.edit")}
           />
         </fieldset>
 

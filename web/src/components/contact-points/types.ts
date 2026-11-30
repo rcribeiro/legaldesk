@@ -1,5 +1,12 @@
 /** What every Contact Point has (ADR-0035): an id once saved, a label, the main flag, archived instead of deleted. */
-export type Common = { id?: string; label?: string | null; main: boolean; archived: boolean };
+export type Common = {
+  id?: string;
+  label?: string | null;
+  main: boolean;
+  archived: boolean;
+  /** When it was archived (ISO timestamp, from the server). */
+  archivedAt?: string | null;
+};
 export type EmailPoint = Common & { address: string };
 export type PhoneKind = "Mobile" | "Landline" | "Fax" | "Other";
 export type PhonePoint = Common & { number: string; kind: PhoneKind; whatsApp: boolean };

@@ -81,7 +81,9 @@ internal static class PersonValidator
             var a = addresses[i];
             if (a.Archived)
             {
-                continue; // an archived address is kept as it was; it is checked again when restored
+                // An archived address is kept as it was saved; it is checked again when restored.
+                ContactPointRules.NotSaved($"addresses[{i}]", a, saved?.Addresses, (f, c, m) => Add(f, c, m));
+                continue;
             }
 
             if (a.Label?.Trim().Length > 60)

@@ -23,12 +23,14 @@ Se o CNPJ/CPF já existir, o sistema avisa. Para cadastrar uma **filial** da mes
 
 Uma pessoa pode ter vários **e-mails**, **telefones** e **redes sociais**, e também vários endereços. Cada um pode ter um **rótulo** curto, como "Financeiro" ou "Pessoal", para saber para que serve.
 
-- **Principal:** em cada tipo, um deles é o principal. É o e-mail e o telefone que o cliente usa, e os filtros **E-mail** e **Telefone** da lista procuram por eles.
+- **Principal:** em cada tipo, um deles é o principal. É o e-mail e o telefone que o cliente usa, e os filtros **E-mail** e **Telefone** da lista procuram por eles. No filtro de telefone, digite o número como quiser: só os dígitos contam.
 - **Os dados são da pessoa, não do cliente.** Se a mesma pessoa também é profissional do escritório, o e-mail principal é o mesmo nas duas telas: corrigi-lo aqui corrige lá.
 - **Remover arquiva.** Um e-mail, telefone ou rede social já salvo não é apagado: ao clicar em **Arquivar**, ele some da tela, mas fica guardado. Clique em **Mostrar arquivados** e em **Restaurar** para trazê-lo de volta. Um item novo, ainda não salvo, é simplesmente removido. As mudanças valem quando você clica em **Salvar**.
 - **Sem repetição:** a mesma pessoa não pode ter o mesmo e-mail duas vezes (maiúsculas não importam), nem o mesmo telefone digitado de outro jeito: "(11) 98765-4321" e "11 987654321" são o mesmo número. Um telefone tem pelo menos 8 dígitos.
 - **Telefone:** informe o tipo (**Celular**, **Fixo**, **Fax** ou **Outro**) e marque **WhatsApp** quando o número atende por ele.
-- **Redes sociais:** cole o endereço do perfil e a rede é reconhecida sozinha (LinkedIn, Instagram, Facebook, X, YouTube, TikTok); qualquer outro endereço da web vira **Site**. Para um @usuário, escolha a rede.
+- **Redes sociais:** cole o endereço do perfil e a rede é reconhecida sozinha (LinkedIn, Instagram, Facebook, X, YouTube, TikTok); qualquer outro endereço da web vira **Site**. Para um @usuário, escolha a rede. Só endereços que começam com http:// ou https:// são aceitos como endereço de perfil.
+
+O **endereço principal** também pode ter um rótulo. Endereços seguem a mesma regra: um endereço removido é arquivado, nunca apagado.
 
 Os e-mails e telefones não saem na exportação da lista, porque são dados pessoais (LGPD, Lei 13.709/2018, art. 6º, III: só o necessário para a finalidade).
 

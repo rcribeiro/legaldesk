@@ -16,7 +16,7 @@ namespace LegalDesk.Modules.Legal.Application;
 internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIssues dataIssues)
 {
     public async Task<Person?> GetAsync(Guid id, CancellationToken ct) =>
-        await db.Persons.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
+        await db.Persons.AsNoTracking().AsSplitQuery().FirstOrDefaultAsync(p => p.Id == id, ct);
 
     /// <summary>A new Person with its identity only: addresses are added on the Client screen if the Person becomes one.</summary>
     public async Task<Outcome<Person>> CreateAsync(PersonData data, Actor actor, CancellationToken ct)
@@ -35,13 +35,20 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
 
         var person = Person.Create(identity, actor.Login, clock.Now);
         db.Persons.Add(person);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (OneMainContactPoint.Refused(e))
+        {
+            return Outcome<Person>.Conflict();
+        }
         return Outcome<Person>.Ok(person);
     }
 
     public async Task<Outcome<Person>> UpdateIdentityAsync(Guid id, IdentityEdit edit, Actor actor, CancellationToken ct)
     {
-        var person = await db.Persons.FirstOrDefaultAsync(p => p.Id == id, ct);
+        var person = await db.Persons.AsSplitQuery().FirstOrDefaultAsync(p => p.Id == id, ct);
         if (person is null || person.MergedIntoId is not null)
         {
             return Outcome<Person>.Missing();
@@ -80,6 +87,10 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             await db.SaveChangesAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<Person>.Conflict();
+        }
+        catch (Exception e) when (OneMainContactPoint.Refused(e))
         {
             return Outcome<Person>.Conflict();
         }

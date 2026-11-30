@@ -24,6 +24,7 @@ function ContactPointList<T extends Common>({
   newItem,
   renderFields,
   id,
+  label,
   tour,
 }: {
   idPrefix: string;
@@ -36,9 +37,11 @@ function ContactPointList<T extends Common>({
   newItem: () => T;
   renderFields: (item: T, index: number, set: (change: Partial<T>) => void) => ReactNode;
   id?: string;
+  /** The group's accessible name (the field's label). */
+  label?: string;
   tour?: string;
 }) {
-  const { m, format } = useI18n(contactPointMessages);
+  const { m, format, dateTime } = useI18n(contactPointMessages);
   const [showArchived, setShowArchived] = useState(false);
   const [notice, setNotice] = useState("");
   const archivedCount = items.filter((i) => i.archived).length;
@@ -76,14 +79,14 @@ function ContactPointList<T extends Common>({
   };
 
   return (
-    <div id={id} role="group" className="flex flex-col gap-2" data-tour={tour}>
+    <div id={id} role="group" aria-label={label} className="flex flex-col gap-2" data-tour={tour}>
       {items.every((i) => i.archived) && <p className="text-xs text-muted-foreground">{m.none}</p>}
       <ul className="flex flex-col gap-2">
         {items.map((item, index) => {
           if (item.archived && !showArchived) return null;
           const n = index + 1;
           const rowError = Object.entries(errors)
-            .filter(([path]) => path.startsWith(`${kind}[${index}].`))
+            .filter(([path]) => path === `${kind}[${index}]` || path.startsWith(`${kind}[${index}].`))
             .map(([, text]) => text);
           return (
             <li
@@ -104,7 +107,9 @@ function ContactPointList<T extends Common>({
                 />
                 {item.archived ? (
                   <>
-                    <span className="text-xs">{m.archivedOn}</span>
+                    {item.archivedAt && (
+                      <span className="text-xs">{format(m.archivedOn, { date: dateTime(item.archivedAt) })}</span>
+                    )}
                     {!readOnly && (
                       <Button type="button" variant="outline" size="sm" onClick={() => restore(index)}>
                         <Icon name="unarchive" /> {m.restore}
@@ -173,6 +178,7 @@ function ContactPointList<T extends Common>({
 
 type ListProps<T> = {
   idPrefix: string;
+  label?: string;
   items: T[];
   onChange: (items: T[]) => void;
   errors: Record<string, string>;

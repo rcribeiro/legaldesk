@@ -20,11 +20,12 @@ internal static class ContactPointRules
                 var e = emails[i];
                 if (e.Archived)
                 {
+                    NotSaved($"emails[{i}]", e, saved?.Emails, add);
                     continue;
                 }
 
                 Label($"emails[{i}]", e.Label, add);
-                var unchanged = saved?.Emails.Any(s => s.Id == e.Id && s.Address == e.Address?.Trim()) == true;
+                var unchanged = saved?.Emails.Any(s => s.Id == e.Id && s.ArchivedAt is null && s.Address == e.Address?.Trim()) == true;
                 if (string.IsNullOrWhiteSpace(e.Address))
                 {
                     add($"emails[{i}].address", "required", "The e-mail address is required.");
@@ -50,11 +51,12 @@ internal static class ContactPointRules
                 var p = phones[i];
                 if (p.Archived)
                 {
+                    NotSaved($"phones[{i}]", p, saved?.Phones, add);
                     continue;
                 }
 
                 Label($"phones[{i}]", p.Label, add);
-                var unchanged = saved?.Phones.Any(s => s.Id == p.Id && s.Number == p.Number?.Trim()) == true;
+                var unchanged = saved?.Phones.Any(s => s.Id == p.Id && s.ArchivedAt is null && s.Number == p.Number?.Trim()) == true;
                 var digits = ContactText.Digits(p.Number ?? "");
                 if (string.IsNullOrWhiteSpace(p.Number))
                 {
@@ -85,6 +87,7 @@ internal static class ContactPointRules
                 var s = profiles[i];
                 if (s.Archived)
                 {
+                    NotSaved($"socialProfiles[{i}]", s, saved?.SocialProfiles, add);
                     continue;
                 }
 
@@ -97,6 +100,10 @@ internal static class ContactPointRules
                 {
                     add($"socialProfiles[{i}].handle", "too-long", "At most 300 characters.");
                 }
+                else if (!ContactText.IsSafeHandle(s.Handle))
+                {
+                    add($"socialProfiles[{i}].handle", "invalid-social-profile", "Type a web address (http or https) or a handle such as @name.");
+                }
                 else if ((ContactText.NetworkOf(s.Handle) ?? s.Network) is not { } network)
                 {
                     add($"socialProfiles[{i}].network", "required", "Choose the network.");
@@ -108,6 +115,16 @@ internal static class ContactPointRules
             }
 
             OneMain(profiles, "socialProfiles", "one-main-social-profile", "Exactly one profile must be the main one.", add);
+        }
+    }
+
+    /// <summary>Only a saved entry can be archived: a new one sent as archived would store values nobody checked.</summary>
+    public static void NotSaved<T>(string path, IContactPointData input, IEnumerable<T>? saved, Action<string, string, string> add) where T : IContactPoint
+    {
+        var known = saved?.Any(s => (input.Id is { } id && s.Id == id) || (input.Id is null && input.LegacyId is { } legacy && s.LegacyId == legacy)) == true;
+        if (!known)
+        {
+            add(path, "contact-point-not-saved", "Only a saved entry can be archived; remove this one instead.");
         }
     }
 

@@ -23,6 +23,13 @@ public partial class ContactPoints : Migration
             maxLength: 60,
             nullable: true);
 
+        migrationBuilder.AddColumn<string>(
+            name: "PHONE_DIGITS",
+            table: "PERSON",
+            type: "NVARCHAR2(60)",
+            maxLength: 60,
+            nullable: true);
+
         migrationBuilder.CreateTable(
             name: "PERSON_EMAIL",
             columns: table => new
@@ -101,13 +108,18 @@ public partial class ContactPoints : Migration
             });
 
         migrationBuilder.CreateIndex(
+            name: "IX_PERSON_PHONE_DIGITS",
+            table: "PERSON",
+            column: "PHONE_DIGITS");
+
+        migrationBuilder.CreateIndex(
             name: "IX_PERSON_EMAIL_PERSON_ID_ID",
             table: "PERSON_EMAIL",
             columns: new[] { "PERSON_ID", "ID" },
             unique: true);
 
         migrationBuilder.CreateIndex(
-            name: "IX_PERSON_PHONE_DIGITS",
+            name: "IX_PERSON_PHONE_DIGITS1",
             table: "PERSON_PHONE",
             column: "DIGITS");
 
@@ -129,6 +141,17 @@ public partial class ContactPoints : Migration
         migrationBuilder.Sql(
             "INSERT INTO PERSON_PHONE (ID, PERSON_ID, PHONE_NUMBER, DIGITS, KIND, WHATSAPP, MAIN) " +
             "SELECT ID, ID, PHONE, REGEXP_REPLACE(PHONE, '[^0-9]', ''), 'Other', 0, 1 FROM PERSON WHERE PHONE IS NOT NULL");
+        migrationBuilder.Sql("UPDATE PERSON SET PHONE_DIGITS = REGEXP_REPLACE(PHONE, '[^0-9]', '') WHERE PHONE IS NOT NULL");
+
+        // At most one main entry per Person among those not archived (integrity, ADR-0003): a unique, deferred constraint on a
+        // virtual column that holds the Person only for the main, active row (NULLs are not compared).
+        foreach (var table in new[] { "PERSON_EMAIL", "PERSON_PHONE", "PERSON_SOCIAL_PROFILE" })
+        {
+            migrationBuilder.Sql(
+                $"ALTER TABLE {table} ADD (MAIN_PERSON_ID RAW(16) GENERATED ALWAYS AS " +
+                "(CASE WHEN MAIN = 1 AND ARCHIVED_AT IS NULL THEN PERSON_ID END) VIRTUAL)");
+            migrationBuilder.Sql($"ALTER TABLE {table} ADD CONSTRAINT {table}_ONE_MAIN UNIQUE (MAIN_PERSON_ID) DEFERRABLE INITIALLY DEFERRED");
+        }
     }
 
     /// <inheritdoc />
@@ -143,6 +166,10 @@ public partial class ContactPoints : Migration
         migrationBuilder.DropTable(
             name: "PERSON_SOCIAL_PROFILE");
 
+        migrationBuilder.DropIndex(
+            name: "IX_PERSON_PHONE_DIGITS",
+            table: "PERSON");
+
         migrationBuilder.DropColumn(
             name: "ARCHIVED_AT",
             table: "PERSON_ADDRESS");
@@ -150,5 +177,9 @@ public partial class ContactPoints : Migration
         migrationBuilder.DropColumn(
             name: "LABEL",
             table: "PERSON_ADDRESS");
+
+        migrationBuilder.DropColumn(
+            name: "PHONE_DIGITS",
+            table: "PERSON");
     }
 }

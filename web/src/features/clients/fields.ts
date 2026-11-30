@@ -16,6 +16,7 @@ export function clientFields(
     clientGroupId?: ReferenceControl;
     email?: ReferenceControl;
     phone?: ReferenceControl;
+    socialProfiles?: ReferenceControl;
   },
 ): StandardField[] {
   return [
@@ -55,6 +56,7 @@ export function clientFields(
       wide: true,
     },
     { name: "phone", kind: "text", label: m.phones, maxLength: 60, reference: pickers?.phone, wide: true },
+    { name: "socialProfiles", kind: "text", label: m.socialProfiles, reference: pickers?.socialProfiles, wide: true },
     {
       name: "stage",
       kind: "choice",
@@ -117,7 +119,11 @@ export const defaultClientLayout: Layout = {
         field,
       })),
     },
-    { key: "contact", label: text("contact"), fields: ["email", "phone"].map((field) => ({ field })) },
+    {
+      key: "contact",
+      label: text("contact"),
+      fields: ["email", "phone", "socialProfiles"].map((field) => ({ field })),
+    },
     {
       key: "relationship",
       label: text("relationship"),
