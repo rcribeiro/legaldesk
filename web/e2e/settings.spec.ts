@@ -2,6 +2,10 @@ import { expect, test } from "@playwright/test";
 
 import { signIn } from "./sign-in";
 
+// Each save carries the configuration version it read and a stale one is refused (ADR-0044), so the specs that save
+// Tenant Settings run one after another in this file instead of in parallel workers.
+test.describe.configure({ mode: "default" });
+
 // Tenant Settings (ADR-0044) on the shared demo Tenant: the spec saves the default Billing Increment (10) only, so specs
 // running in parallel keep rounding to 10 minutes.
 test("a Tenant Admin saves the time entry settings, and a category gets a daily hour limit", async ({ page }) => {
