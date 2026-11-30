@@ -63,3 +63,7 @@ Without `time-entries.unlock-periods`, a User may create a Cut-off Unlock for a 
 *Decided by the product owner.*
 
 A worker who disagrees with a rejection answers by saving the entry with a response; that resubmits it (Pending). There is no separate "justify" action and no reviewer's decision on a justification, as LegalDesk 12 had (`SITUACAO_JUSTIFICATIVA`): the reviewer approves or rejects the resubmitted entry again, and finds the answered ones with the review screen's **Com resposta** filter (index-backed; docs/specs/timesheet-policies.md). The Pre-load brings LegalDesk 12's justified rejections still awaiting a decision as Pending, with the justification as the response and the rejection kept (Intentional Divergence `justified-rejection-pending`).
+
+## Amendment (2026-12-01): authority by Permission
+
+Product owner, with ADR-0036 §11. Where this ADR and its amendments let a Leader act because their Active Profile holds `time-entries.record` (approving, rejecting and undoing through Work Groups; Cut-off Unlocks for led Members), the Permission is now the action's own: `time-entries.approve`, `time-entries.reject`, `time-entries.unlock-team-periods`; the Work Group conditions are unchanged. "Nobody unlocks their own Professional's days unless their Active Profile is the Administrator" becomes "unless their Active Profile holds `time-entries.unlock-own-periods`" (the Administrator has it; no other built-in Profile).

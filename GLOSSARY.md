@@ -152,6 +152,10 @@ _Avoid_: Current role, selected role, session profile
 One thing a **Profile** allows, such as changing **Matters**, recording time for other **Professionals** or an exemption from a timesheet rule ("record time in a closed Matter"). The platform checks Permissions, never Profile names (ADR-0036).
 _Avoid_: Right, privilege, access (unqualified), rule switch (LegalDesk 12 `SIS_PERFIL_RULE`)
 
+**Built-in Profile** (pt-BR: Perfil padrão; es: Perfil predefinido):
+A **Profile** every **Tenant** starts with and may rename, change or delete (except the Administrator): Administrador; Sócio revisor; **Gerente jurídico** (en: Practice group leader; es: Gerente jurídico), who quality-reviews everyone's time without billing data; **Coordenador** (en: Supervising attorney; es: Coordinador), who leads a team and approves and corrects its time; Advogado, Paralegal, Estagiário and Secretariado, who record time and don't approve it; Faturista; Administrador de faturamento; Administrador financeiro; Somente consulta Their names are **Tenant** data in pt-BR (ADR-0036 §5, §10, §11).
+_Avoid_: Supervisor (as a separate Profile: firms rename Coordenador), Gerente (unqualified: it reads as a finance role), role
+
 **Notification** (pt-BR: Notificação; es: Notificación):
 A short message to one **User** that something they asked for finished or needs them (an **Export** is ready, a **Pre-bill Batch** ended), shown in the bell at the top of the screen and, if the User chose it, sent by e-mail. It says only what happened and links to a page of the app, never to a file or to record data. Each User chooses per kind of event how to receive it (ADR-0047 §10).
 _Avoid_: Alert (in UI: an alert is a message on the screen), message, aviso (unqualified)
@@ -467,7 +471,7 @@ Further **Professionals** listed on a **Matter**, besides the **Responsible Part
 _Avoid_: Revisores do caso (in the UI: it reads as the Matter Reviewer), co-reviewers
 
 **Work Group** (pt-BR: Grupo de trabalho; es: Grupo de trabajo):
-A set of **Professionals**, each a Leader or a Member, with purposes (time entries, expenses, agenda, deadlines, vacation, HR, legal team) that decide what its Leaders may see and do for its Members and for each other (ADR-0043).
+A set of **Professionals**, each a Leader or a Member, with purposes (time entries, expenses, agenda, deadlines, vacation, HR, legal team) that decide **whose** records its Leaders see and act on. What a Leader may do with them (approve, reject, edit, unlock) is a **Permission** of their **Active Profile**: leading a group never grants it (ADR-0043, amendment 2026-12-01).
 _Avoid_: Team (unqualified), grupo jurídico (a practice group), department, GRUPOTS
 
 ## Billing
