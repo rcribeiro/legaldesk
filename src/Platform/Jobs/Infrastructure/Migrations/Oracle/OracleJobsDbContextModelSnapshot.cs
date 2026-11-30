@@ -60,6 +60,10 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("LEASE_OWNER");
 
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("LEASE_TOKEN");
+
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("NEXT_ATTEMPT_AT");

@@ -7,11 +7,14 @@ using LegalDesk.Platform.Identity.Infrastructure;
 using LegalDesk.Platform.Jobs.Application;
 using LegalDesk.Platform.Notifications.Application;
 using LegalDesk.Platform.Notifications.Contracts;
+using LegalDesk.Platform.Notifications.Domain;
+using LegalDesk.Platform.Notifications.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -69,6 +72,33 @@ public sealed class NotificationApiTests(DatabaseFixture database)
         Assert.Equal("Prueba lista: 20 filas", sent.Subject);
         Assert.Contains("http://app.invalid/exports", sent.Body, StringComparison.Ordinal);
         Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/notifications/unread-count", ct))!["unread"]!); // e-mail only: not in the bell
+    }
+
+    [Fact]
+    public async Task An_e_mail_whose_queueing_failed_goes_out_through_the_outbox_and_links_are_app_paths_only()
+    {
+        await using var s = await StartAsync("notif_outbox");
+        var ct = TestContext.Current.CancellationToken;
+        await s.KnownUserAsync("bruno.lawyer", "bruno.outbox@example.invalid");
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Lawyer.PutAsJsonAsync($"/api/notifications/preferences/{Kind}", new { inApp = true, email = true }, ct)).StatusCode);
+        await s.NotifyAsync("bruno.lawyer", "30");
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            // As if the queue had failed after the notification was saved: no job, not marked queued, saved two minutes ago.
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Jobs.Infrastructure.JobsDbContext>().Jobs.ExecuteDeleteAsync(ct);
+            await scope.ServiceProvider.GetRequiredService<NotificationsDbContext>().Notifications.ExecuteUpdateAsync(u => u
+                .SetProperty(n => n.EmailQueuedAt, (DateTimeOffset?)null).SetProperty(n => n.CreatedAt, DateTimeOffset.UtcNow.AddMinutes(-2)), ct);
+            await ActivatorUtilities.CreateInstance<NotificationsOutbox>(scope.ServiceProvider).RunAsync(ct);
+        }
+
+        Assert.Equal(1, await s.PassAsync());
+        Assert.Single(FakeEmail.Sent, m => m.To == "bruno.outbox@example.invalid");
+
+        Assert.True(Notification.IsAppPath("/exports?id=1"));
+        Assert.False(Notification.IsAppPath("//evil.example/x"));
+        Assert.False(Notification.IsAppPath("https://evil.example"));
+        Assert.False(Notification.IsAppPath("/\\evil"));
+        Assert.False(Notification.IsAppPath("exports"));
     }
 
     private sealed record Setup(ApiFactory Base, WebApplicationFactory<Program> Factory, string Tenant, HttpClient Admin, HttpClient Lawyer) : IAsyncDisposable

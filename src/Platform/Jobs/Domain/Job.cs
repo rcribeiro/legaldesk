@@ -39,8 +39,14 @@ public sealed class Job
 
     public DateTimeOffset? FinishedAt { get; private set; }
 
-    /// <summary>The worker running it (host and process), while Running.</summary>
+    /// <summary>The worker running it (host and process), while Running; for diagnostics.</summary>
     public string? LeaseOwner { get; private set; }
+
+    /// <summary>
+    /// The run that holds the lease, new at each claim. Renewing and finishing test it, so a run whose lease expired (and was
+    /// claimed again) can never change the new run's job, even in the same process.
+    /// </summary>
+    public Guid? LeaseToken { get; private set; }
 
     /// <summary>A Running job whose lease expired is claimed again by any worker: its worker died.</summary>
     public DateTimeOffset? LeaseExpiresAt { get; private set; }

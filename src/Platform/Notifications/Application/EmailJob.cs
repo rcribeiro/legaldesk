@@ -19,7 +19,7 @@ internal sealed class EmailJob(
 
     string IJobHandler.Kind => Kind;
 
-    public JobLimits Limits { get; } = new(PerTenant: 4, Timeout: TimeSpan.FromMinutes(2), MaxAttempts: 5);
+    public JobLimits Limits { get; } = new(PerTenant: 4, Timeout: TimeSpan.FromMinutes(2), MaxAttempts: 5, Light: true);
 
     public async Task RunAsync(JobRun run, CancellationToken cancellationToken)
     {

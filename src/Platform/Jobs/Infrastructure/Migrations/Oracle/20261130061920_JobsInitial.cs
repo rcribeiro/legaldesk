@@ -25,6 +25,7 @@ public partial class JobsInitial : Migration
                 STARTED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
                 FINISHED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
                 LEASE_OWNER = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: true),
+                LEASE_TOKEN = table.Column<Guid>(type: "RAW(16)", nullable: true),
                 LEASE_EXPIRES_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
                 CANCEL_REQUESTED = table.Column<bool>(type: "NUMBER(1)", nullable: false),
                 ERROR_CODE = table.Column<string>(type: "NVARCHAR2(60)", maxLength: 60, nullable: true)

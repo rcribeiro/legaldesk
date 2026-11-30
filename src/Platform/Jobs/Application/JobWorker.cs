@@ -12,15 +12,18 @@ internal sealed partial class JobWorker(IServiceProvider services, JobRunner run
     private IReadOnlyList<string> tenants = [];
     private DateTimeOffset tenantsReadAt = DateTimeOffset.MinValue;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>Two loops: jobs, and periodic clean-ups, so a slow clean-up never delays starting jobs (nor the reverse).</summary>
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(LoopAsync(slugs => runner.StartDueAsync(slugs, stoppingToken), stoppingToken), LoopAsync(slugs => periodic.RunDueAsync(slugs, stoppingToken), stoppingToken))
+            .ContinueWith(_ => runner.DrainAsync(), TaskScheduler.Default).Unwrap(); // running jobs see the stop and go back to the queue
+
+    private async Task LoopAsync(Func<IReadOnlyList<string>, Task> pass, CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                var slugs = await TenantsAsync(stoppingToken);
-                await runner.StartDueAsync(slugs, stoppingToken);
-                await periodic.RunDueAsync(slugs, stoppingToken);
+                await pass(await TenantsAsync(stoppingToken));
             }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {
@@ -33,11 +36,9 @@ internal sealed partial class JobWorker(IServiceProvider services, JobRunner run
             }
             catch (OperationCanceledException)
             {
-                break;
+                return;
             }
         }
-
-        await runner.DrainAsync(); // running jobs see the stop and go back to the queue
     }
 
     private async Task<IReadOnlyList<string>> TenantsAsync(CancellationToken ct)
@@ -48,11 +49,11 @@ internal sealed partial class JobWorker(IServiceProvider services, JobRunner run
         }
 
         await using var scope = services.CreateAsyncScope();
-        tenants = await scope.ServiceProvider.GetRequiredService<ITenantCatalog>().SlugsAsync(ct);
-        tenantsReadAt = clock.GetUtcNow();
-        return tenants;
+        var read = await scope.ServiceProvider.GetRequiredService<ITenantCatalog>().SlugsAsync(ct);
+        (tenants, tenantsReadAt) = (read, clock.GetUtcNow()); // both loops read it; a stale copy is fine
+        return read;
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "The job runner's pass failed; it tries again at the next poll")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "A pass of the worker's loop failed; it tries again at the next poll")]
     private partial void LogPassFailed(Exception error);
 }

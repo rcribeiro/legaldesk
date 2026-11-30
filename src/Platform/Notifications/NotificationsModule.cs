@@ -30,6 +30,7 @@ public static class NotificationsModule
         services.AddScoped<INotifications>(sp => sp.GetRequiredService<NotificationService>());
         services.AddJobHandler<EmailJob>();
         services.AddPeriodicJob<NotificationsCleanup>();
+        services.AddPeriodicJob<NotificationsOutbox>();
         return services;
     }
 

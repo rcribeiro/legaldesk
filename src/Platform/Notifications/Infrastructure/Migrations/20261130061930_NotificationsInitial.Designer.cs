@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations
 {
     [DbContext(typeof(NotificationsDbContext))]
-    [Migration("20261130031955_NotificationsInitial")]
+    [Migration("20261130061930_NotificationsInitial")]
     partial class NotificationsInitial
     {
         /// <inheritdoc />
@@ -38,6 +38,10 @@ namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations
                     b.Property<bool>("Email")
                         .HasColumnType("boolean")
                         .HasColumnName("email");
+
+                    b.Property<DateTimeOffset?>("EmailQueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_queued_at");
 
                     b.Property<DateTimeOffset?>("EmailedAt")
                         .HasColumnType("timestamp with time zone")

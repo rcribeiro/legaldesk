@@ -8,6 +8,12 @@ public sealed class JobsOptions
     /// <summary>Jobs one worker runs at once, across all Tenants and kinds (ADR-0048 §6: 8).</summary>
     public int WorkerConcurrency { get; set; } = 8;
 
+    /// <summary>
+    /// Further slots only for light kinds (<see cref="Contracts.JobLimits.Light"/>, e.g. notification e-mails), so a worker busy with
+    /// long Exports still sends e-mails.
+    /// </summary>
+    public int ReservedConcurrency { get; set; } = 2;
+
     /// <summary>How often an idle worker looks for queued jobs.</summary>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(2);
 

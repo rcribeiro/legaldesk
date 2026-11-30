@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations
 {
     [DbContext(typeof(JobsDbContext))]
-    [Migration("20261130031938_JobsInitial")]
+    [Migration("20261130061911_JobsInitial")]
     partial class JobsInitial
     {
         /// <inheritdoc />
@@ -62,6 +62,10 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("lease_owner");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_token");
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone")

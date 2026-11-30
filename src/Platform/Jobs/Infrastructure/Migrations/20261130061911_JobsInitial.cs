@@ -26,6 +26,7 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations
                     started_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     finished_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     lease_owner = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    lease_token = table.Column<Guid>(type: "uuid", nullable: true),
                     lease_expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     cancel_requested = table.Column<bool>(type: "boolean", nullable: false),
                     error_code = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true)

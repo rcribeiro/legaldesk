@@ -24,7 +24,10 @@ public sealed class EmailOptions
 
     public int SmtpPort { get; set; } = 587;
 
-    /// <summary>STARTTLS when the server offers it; <c>false</c> only for a local test server (Mailpit).</summary>
+    /// <summary>
+    /// TLS is required: implicit TLS on port 465, STARTTLS (refused if the server doesn't offer it) on any other port. <c>false</c>
+    /// only for a local test server (Mailpit).
+    /// </summary>
     public bool UseTls { get; set; } = true;
 
     public string? SmtpUser { get; set; }
@@ -59,7 +62,7 @@ internal sealed class SmtpEmailSender(EmailOptions options) : IEmailSender
         mail.Subject = message.Subject;
         mail.Body = new TextPart("plain") { Text = message.Body };
         using var smtp = new SmtpClient();
-        await smtp.ConnectAsync(options.SmtpHost, options.SmtpPort, options.UseTls ? SecureSocketOptions.StartTlsWhenAvailable : SecureSocketOptions.None, cancellationToken);
+        await smtp.ConnectAsync(options.SmtpHost, options.SmtpPort, !options.UseTls ? SecureSocketOptions.None : options.SmtpPort == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls, cancellationToken);
         if (!string.IsNullOrEmpty(options.SmtpUser))
         {
             await smtp.AuthenticateAsync(options.SmtpUser, options.SmtpPassword ?? "", cancellationToken);

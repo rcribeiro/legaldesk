@@ -24,6 +24,7 @@ namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations
                     email = table.Column<bool>(type: "boolean", nullable: false),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     read_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    email_queued_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     emailed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>

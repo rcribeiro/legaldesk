@@ -60,9 +60,10 @@ public interface IJobHandler
 /// <summary>
 /// The limits of a job kind. <paramref name="PerTenant"/>: how many may run at once for one Tenant, across all workers (a soft cap: two
 /// workers claiming at the same instant may pass it by one). <paramref name="Timeout"/>: a run longer than this fails with
-/// <c>timeout</c>. <paramref name="MaxAttempts"/>: runs before a technical failure is final.
+/// <c>timeout</c>. <paramref name="MaxAttempts"/>: runs before a technical failure is final. <paramref name="Light"/>: short jobs
+/// (e-mails) that may also use the worker's reserved slots, so long jobs never hold them up.
 /// </summary>
-public sealed record JobLimits(int PerTenant, TimeSpan Timeout, int MaxAttempts = 3);
+public sealed record JobLimits(int PerTenant, TimeSpan Timeout, int MaxAttempts = 3, bool Light = false);
 
 /// <summary>One run of a job: its <paramref name="Attempt"/> counts from 1.</summary>
 public sealed record JobRun(Guid JobId, Guid SubjectId, int Attempt, string RequestedBy);

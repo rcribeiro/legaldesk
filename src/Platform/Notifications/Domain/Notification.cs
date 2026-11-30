@@ -39,6 +39,12 @@ public sealed class Notification
 
     public DateTimeOffset? ReadAt { get; private set; }
 
+    /// <summary>
+    /// When its e-mail job was queued. The notification is saved first; a queue that failed is retried by the outbox
+    /// (<c>NotificationsOutbox</c>), so no e-mail is lost between the two (delivery is at least once).
+    /// </summary>
+    public DateTimeOffset? EmailQueuedAt { get; private set; }
+
     public DateTimeOffset? EmailedAt { get; private set; }
 
     public static Notification Create(string recipient, string kind, IReadOnlyDictionary<string, string> values, string link, bool inApp, bool email, DateTimeOffset now) => new()
@@ -47,13 +53,18 @@ public sealed class Notification
         Recipient = recipient,
         Kind = kind,
         Values = new Dictionary<string, string>(values, StringComparer.Ordinal),
-        Link = link.Length > LinkMaxLength ? link[..LinkMaxLength] : link,
+        Link = IsAppPath(link) ? link : throw new ArgumentException($"A notification links to a page of the app ('/…'), not '{link}'.", nameof(link)),
         InApp = inApp,
         Email = email,
         CreatedAt = now,
     };
 
     public void MarkEmailed(DateTimeOffset now) => EmailedAt = now;
+
+    /// <summary>A path of the app, e.g. <c>/exports?id=…</c>: one leading slash, never another site or a scheme.</summary>
+    public static bool IsAppPath(string link) =>
+        link.Length is > 0 and <= LinkMaxLength && link[0] == '/' && (link.Length == 1 || (link[1] != '/' && link[1] != '\\'))
+        && !link.Contains('\\') && !link.Any(char.IsControl);
 }
 
 /// <summary>What one User chose for one kind (<c>notification_preference</c>); no row means the kind's defaults.</summary>

@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleJobsDbContext))]
-    [Migration("20261130031947_JobsInitial")]
+    [Migration("20261130061920_JobsInitial")]
     partial class JobsInitial
     {
         /// <inheritdoc />
@@ -62,6 +62,10 @@ namespace LegalDesk.Platform.Jobs.Infrastructure.Migrations.Oracle
                         .HasMaxLength(200)
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("LEASE_OWNER");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("LEASE_TOKEN");
 
                     b.Property<DateTimeOffset>("NextAttemptAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")

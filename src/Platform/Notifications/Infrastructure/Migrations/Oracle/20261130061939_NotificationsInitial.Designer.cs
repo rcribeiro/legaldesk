@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleNotificationsDbContext))]
-    [Migration("20261130032001_NotificationsInitial")]
+    [Migration("20261130061939_NotificationsInitial")]
     partial class NotificationsInitial
     {
         /// <inheritdoc />
@@ -38,6 +38,10 @@ namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations.Oracle
                     b.Property<bool>("Email")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("EMAIL");
+
+                    b.Property<DateTimeOffset?>("EmailQueuedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("EMAIL_QUEUED_AT");
 
                     b.Property<DateTimeOffset?>("EmailedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
