@@ -3,6 +3,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
@@ -20,8 +21,10 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// </summary>
 internal sealed class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
-    IEnumerable<IWorkRecordedHandler> recorded)
+    IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers)
 {
+    /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
+    private readonly List<CutoffPass> _passes = [];
     /// <summary>
     /// The entry's view, with the warnings of the module that bills it (ADR-0045 §2: "not covered by any Billing Arrangement").
     /// Saving never fails because of them.
@@ -35,7 +38,7 @@ internal sealed class TimeEntryService(
         }
 
         var warnings = new List<string>();
-        foreach (var handler in recorded)
+        foreach (var handler in workHandlers)
         {
             warnings.AddRange(await handler.OnWorkRecordedAsync(entry.MatterId, WorkKinds.Fees, entry.WorkedOn, user, ct));
         }
@@ -206,6 +209,7 @@ internal sealed class TimeEntryService(
 
         var entry = TimeEntry.Create(data!, actor.Login, clock.Now);
         db.TimeEntries.Add(entry);
+        AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct));
@@ -255,6 +259,7 @@ internal sealed class TimeEntryService(
         }
 
         entry.Update(data!, actor.Login, clock.Now);
+        AuditPasses(entry.Id, "update", actor);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -341,6 +346,16 @@ internal sealed class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid("id", "entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be deleted.");
         }
 
+        if (await CutoffAsync(actor, ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, pass) && closed is not null)
+        {
+            if (pass is null)
+            {
+                return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendar, stored: true)]);
+            }
+
+            _passes.Add(pass);
+        }
+
         var matter = (await matters.GetAsync([entry.MatterId], ct)).GetValueOrDefault(entry.MatterId);
         if (matter?.TimeEntriesBlocked == true)
         {
@@ -349,6 +364,7 @@ internal sealed class TimeEntryService(
 
         var view = (await ViewsAsync([entry], ct))[0];
         db.TimeEntries.Remove(entry);
+        AuditPasses(entry.Id, "delete", actor);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -423,6 +439,47 @@ internal sealed class TimeEntryService(
             && !actor.Can(Permissions.TimeEntriesClosedMatter))
         {
             problems.Add(new("matterId", "matter-closed", "This Matter is closed: it accepts time only up to its close date."));
+        }
+
+        // The Cut-off (ADR-0042 §3): the new day, and on an edit the stored day too, must be open: an entry can't be moved out
+        // of, or into, a closed period. Profiles with time-entries.closed-period are exempt (ADR-0036); a Cut-off Unlock reopens
+        // a Professional's days; a Reclassification Window lets a closed entry change Matter, Activity Type, Narrative, note and
+        // billable flag only (ADR-0042 §4).
+        _passes.Clear();
+        if (await CutoffAsync(actor, ct) is { } cutoff)
+        {
+            var storedClosed = false;
+            if (existing is not null && cutoff.Check(existing.ProfessionalId, existing.WorkedOn) is var (stored, storedPass) && stored is not null)
+            {
+                storedClosed = true;
+                var clientId = found.GetValueOrDefault(existing.MatterId)?.ClientId ?? Guid.Empty;
+                var window = ReclassifiesOnly(existing, input)
+                    ? cutoff.Windows.FirstOrDefault(w => w.Covers(actor.Login, existing.ProfessionalId, existing.WorkedOn, existing.MatterId, clientId, cutoff.Now))
+                    : null;
+                var pass = storedPass ?? (window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason));
+                if (pass is null)
+                {
+                    problems.Add(ClosedProblem(stored, cutoff.Calendar, stored: true));
+                }
+                else
+                {
+                    _passes.Add(pass);
+                }
+            }
+
+            if (problems.All(p => p.Code != "period-closed") && workedOn is { } newDay && input.ProfessionalId is { } worker
+                && (existing is null || worker != existing.ProfessionalId || newDay != existing.WorkedOn || !storedClosed)
+                && cutoff.Check(worker, newDay) is var (closed, newPass) && closed is not null)
+            {
+                if (newPass is null)
+                {
+                    problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: false));
+                }
+                else if (!_passes.Contains(newPass))
+                {
+                    _passes.Add(newPass);
+                }
+            }
         }
 
         // No future day, except on the Complementary Time Client's Matters (TimesheetFuturo.cs:55-72, CLIENTE_TEMPOCOMP).
@@ -571,6 +628,80 @@ internal sealed class TimeEntryService(
         }
     }
 
+    /// <summary>
+    /// The Cut-off in force, with the Tenant's calendar, now, the Unlocks and Windows in force, and whether the actor's Active
+    /// Profile grants <c>time-entries.closed-period</c>; null when no period kind is on. Until offices exist, every Professional
+    /// has the Tenant's calendar.
+    /// </summary>
+    private async Task<CutoffCheck?> CutoffAsync(Actor actor, CancellationToken ct)
+    {
+        var rules = await CutoffPolicy.ReadAsync(settings, ct);
+        if (rules.Count == 0)
+        {
+            return null;
+        }
+
+        var now = clock.Now;
+        var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now).ToListAsync(ct);
+        var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
+        return new CutoffCheck(rules, await businessDays.GetAsync(ct), now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod));
+    }
+
+    /// <summary>Records every way through a closed period this save used, with the entry, the action, who and when.</summary>
+    private void AuditPasses(Guid entryId, string action, Actor actor)
+    {
+        foreach (var pass in _passes)
+        {
+            db.TimeEntryCutoffUses.Add(TimeEntryCutoffUse.Of(entryId, action, pass.Bypass, pass.ExceptionId, pass.Permission, pass.Reason, actor.Login, clock.Now));
+        }
+
+        _passes.Clear();
+    }
+
+    /// <summary>
+    /// A change a Reclassification Window allows: the same Professional, day, minutes and billed-as Professional; only the
+    /// Matter, Activity Type, Narrative, internal note and billable flag may differ (ADR-0042 §4).
+    /// </summary>
+    private static bool ReclassifiesOnly(TimeEntry existing, TimeEntryInput input) =>
+        input.ProfessionalId == existing.ProfessionalId && input.WorkedOn == existing.WorkedOn && input.Minutes == existing.Minutes
+        && (input.BilledAsProfessionalId is null || input.BilledAsProfessionalId == existing.BilledAsProfessionalId);
+
+    private static FieldProblem ClosedProblem(CutoffPeriod period, BusinessCalendar calendar, bool stored)
+    {
+        var closedAt = TimeZoneInfo.ConvertTime(period.ClosesAt, calendar.TimeZone);
+        var which = stored ? "This entry's day is" : "This day is";
+        var iso = System.Globalization.CultureInfo.InvariantCulture;
+        return new("workedOn", "period-closed",
+            $"{which} in a closed period ({period.From:yyyy-MM-dd} to {period.To:yyyy-MM-dd}, closed on {closedAt:yyyy-MM-dd HH:mm}).",
+            new Dictionary<string, string>
+            {
+                ["from"] = period.From.ToString("yyyy-MM-dd", iso),
+                ["to"] = period.To.ToString("yyyy-MM-dd", iso),
+                ["closedAt"] = closedAt.ToString("yyyy-MM-dd'T'HH:mm:sszzz", iso),
+            });
+    }
+
+    /// <summary>The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt.</summary>
+    public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, CancellationToken ct)
+    {
+        var rules = await CutoffPolicy.ReadAsync(settings, ct);
+        var calendar = await businessDays.GetAsync(ct);
+        var now = clock.Now;
+        var own = SeesAll(actor) ? null : await OwnProfessionalIdAsync(actor, ct);
+        var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now)
+            .Select(u => new CutoffUnlockRef(u.ProfessionalId, u.From, u.To, u.Until)).ToListAsync(ct);
+        if (!SeesAll(actor))
+        {
+            unlocks = unlocks.Where(u => u.ProfessionalId == own).ToList(); // only the User's own, unless they see everyone's time
+        }
+
+        var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
+        var login = actor.Login.Trim().ToLowerInvariant();
+        return new CutoffStatus(rules.Count > 0, actor.Can(Permissions.TimeEntriesClosedPeriod), CutoffRules.ClosedThrough(rules, now, calendar),
+            CutoffRules.LastClosedPeriod(rules, now, calendar), CutoffRules.NextClose(rules, now, calendar), rules.Select(r => r.Kind).ToList(),
+            unlocks, windows.Any(w => w.AppliesTo(login)));
+    }
+
     private const string BilledAsNotPermitted = "billed-as-not-permitted";
     private const string BilledAsOwnTime = "billed-as-own-time";
 
@@ -681,3 +812,43 @@ public sealed record TimeEntryDay(DateOnly Date, long Minutes);
 
 public sealed record TimeEntryPage(
     IReadOnlyList<TimeEntryView> Items, int Total, int Page, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
+
+/// <summary>The Cut-off rules with the calendar and the instant a save is checked at.</summary>
+internal sealed record CutoffCheck(
+    IReadOnlyList<CutoffRule> Rules, BusinessCalendar Calendar, DateTimeOffset Now, IReadOnlyList<CutoffUnlock> Unlocks,
+    IReadOnlyList<ReclassificationWindow> Windows, bool Exempt)
+{
+    /// <summary>
+    /// The period that closed <paramref name="day"/> (null while open) and, when closed, the way through it: a Cut-off Unlock
+    /// of <paramref name="professionalId"/> covering the day, else the exemption Permission; null when there is none.
+    /// </summary>
+    public (CutoffPeriod? Closed, CutoffPass? Pass) Check(Guid professionalId, DateOnly day)
+    {
+        if (CutoffRules.ClosedPeriodOf(Rules, day, Now, Calendar) is not { } closed)
+        {
+            return (null, null);
+        }
+
+        if (Unlocks.FirstOrDefault(u => u.Opens(professionalId, day, Now)) is { } unlock)
+        {
+            return (closed, new CutoffPass(CutoffBypass.Unlock, unlock.Id, null, unlock.Reason));
+        }
+
+        return (closed, Exempt ? new CutoffPass(CutoffBypass.Permission, null, Permissions.TimeEntriesClosedPeriod, null) : null);
+    }
+}
+
+/// <summary>A way through a closed period a save used: which kind, which Unlock or Window (or Permission), and its reason.</summary>
+internal sealed record CutoffPass(CutoffBypass Bypass, Guid? ExceptionId, string? Permission, string? Reason);
+
+/// <summary>A Cut-off Unlock in force: whose days, which, and until when.</summary>
+public sealed record CutoffUnlockRef(Guid ProfessionalId, DateOnly From, DateOnly To, DateTimeOffset Until);
+
+/// <summary>
+/// The Cut-off for the Timesheet: whether any kind is on, whether the User is exempt, the last closed day and the period that
+/// closed it, and the next period to close (ADR-0042; docs/specs/timesheet-policies.md, "Checks").
+/// </summary>
+/// <remarks><see cref="Unlocks"/> are the Cut-off Unlocks in force; <see cref="Reclassification"/> says a Reclassification Window lets the User reclassify some closed entries.</remarks>
+public sealed record CutoffStatus(
+    bool Enabled, bool Exempt, DateOnly? ClosedThrough, CutoffPeriod? LastClosed, CutoffPeriod? Next, IReadOnlyList<CutoffKind> Kinds,
+    IReadOnlyList<CutoffUnlockRef> Unlocks, bool Reclassification);

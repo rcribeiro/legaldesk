@@ -52,6 +52,8 @@ export function TimeEntriesTable({
   onDelete,
   mayChange,
   mayChangeBilledAs,
+  isClosed = () => false,
+  reclassification = false,
   sort,
   onSort,
   isDefaultSort,
@@ -65,6 +67,10 @@ export function TimeEntriesTable({
   mayChange: (entry: TimeEntry) => boolean;
   /** The Active Profile may change only who this entry is billed as (a reviewer's correction). */
   mayChangeBilledAs: (entry: TimeEntry) => boolean;
+  /** The entry's day is closed by the Cut-off for this User (ADR-0042). */
+  isClosed?: (entry: TimeEntry) => boolean;
+  /** A Reclassification Window may let this User edit some closed entries (the server decides). */
+  reclassification?: boolean;
   onEdit: (entry: TimeEntry) => void;
   onDuplicate: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
@@ -109,11 +115,12 @@ export function TimeEntriesTable({
               const blocked = x.matter.timeEntriesBlocked ? m.matterBlocked : null;
               const permitted = mayChange(x);
               const notPermitted = permitted ? null : am.notPermitted;
-              const changeReason = x.locked ? m.lockedShort : (blocked ?? notPermitted);
+              const periodClosed = isClosed(x) ? m.periodClosedShort : null;
+              const changeReason = x.locked ? m.lockedShort : (blocked ?? notPermitted ?? periodClosed);
               const editReason = x.locked
                 ? m.lockedShort
                 : permitted
-                  ? blocked
+                  ? (blocked ?? (reclassification ? null : periodClosed))
                   : mayChangeBilledAs(x)
                     ? null
                     : notPermitted;

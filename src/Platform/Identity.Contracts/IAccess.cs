@@ -54,3 +54,10 @@ public static class BuiltInProfiles
     /// <summary>Administrador financeiro: keeps the finance registries (ADR-0036 §10).</summary>
     public const string FinanceAdmin = "finance-admin";
 }
+
+/// <summary>The Tenant's known Users (those who opened the app, or were given Profiles), by sign-in name (ADR-0036 §9).</summary>
+public interface IUserDirectory
+{
+    /// <summary>Which of <paramref name="logins"/> are known Users, as stored (trimmed, lower case).</summary>
+    Task<IReadOnlySet<string>> KnownAsync(IReadOnlyCollection<string> logins, CancellationToken cancellationToken);
+}

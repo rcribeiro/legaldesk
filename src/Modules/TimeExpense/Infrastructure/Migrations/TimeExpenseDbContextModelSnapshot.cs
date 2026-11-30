@@ -166,6 +166,81 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EndedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ended_by");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from_day");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("To")
+                        .HasColumnType("date")
+                        .HasColumnName("to_day");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_until");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cutoff_unlock");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cutoff_unlock_legacy_source_legacy_id");
+
+                    b.HasIndex("ProfessionalId", "Until")
+                        .HasDatabaseName("ix_cutoff_unlock_professional_id_until");
+
+                    b.ToTable("cutoff_unlock", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -286,6 +361,92 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_PROFESSIONAL_STATUS", "status IN ('Active', 'Inactive')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ReclassificationWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EndedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("ended_by");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date")
+                        .HasColumnName("from_day");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<Guid?>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<Guid?>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateOnly>("To")
+                        .HasColumnType("date")
+                        .HasColumnName("to_day");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_until");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reclassification_window");
+
+                    b.HasIndex("ProfessionalId")
+                        .HasDatabaseName("ix_reclassification_window_professional_id");
+
+                    b.HasIndex("Until")
+                        .HasDatabaseName("ix_reclassification_window_until");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reclassification_window_legacy_source_legacy_id");
+
+                    b.ToTable("reclassification_window", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
@@ -464,6 +625,74 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryCutoffUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("action");
+
+                    b.Property<string>("Bypass")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("bypass");
+
+                    b.Property<Guid?>("ExceptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exception_id");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("permission");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("time_entry_id");
+
+                    b.Property<DateTimeOffset>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<string>("UsedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("used_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_time_entry_cutoff_use");
+
+                    b.HasIndex("TimeEntryId", "UsedAt")
+                        .HasDatabaseName("ix_time_entry_cutoff_use_time_entry_id_used_at");
+
+                    b.ToTable("time_entry_cutoff_use", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "bypass IN ('Unlock', 'ReclassificationWindow', 'Permission')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_cutoff_unlock_professional_professional_id");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.ProfessionalPeriod", "Periods", b1 =>
@@ -521,6 +750,38 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         });
 
                     b.Navigation("Periods");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ReclassificationWindow", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reclassification_window_professional_professional_id");
+
+                    b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.ReclassificationWindowUser", "UserLogins", b1 =>
+                        {
+                            b1.Property<Guid>("WindowId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("window_id");
+
+                            b1.Property<string>("Login")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("login");
+
+                            b1.HasKey("WindowId", "Login")
+                                .HasName("pk_reclassification_window_user");
+
+                            b1.ToTable("reclassification_window_user", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("WindowId")
+                                .HasConstraintName("fk_reclassification_window_user_reclassification_window_window");
+                        });
+
+                    b.Navigation("UserLogins");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>

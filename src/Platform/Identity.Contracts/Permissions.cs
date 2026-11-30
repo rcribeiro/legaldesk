@@ -39,6 +39,12 @@ public static class Permissions
     public const string TimeEntriesClosedPeriod = "time-entries.closed-period";
     public const string TimeEntriesOverDailyCap = "time-entries.over-daily-cap";
 
+    /// <summary>Create and end Cut-off Unlocks for anyone (ADR-0042 §4, §6).</summary>
+    public const string TimeEntriesUnlockPeriods = "time-entries.unlock-periods";
+
+    /// <summary>Create and end Reclassification Windows (ADR-0042 §4, §6).</summary>
+    public const string TimeEntriesManageReclassification = "time-entries.manage-reclassification";
+
     /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -58,6 +64,8 @@ public static class Permissions
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),
         new(TimeEntriesChangeBilledAs, PermissionArea.Time),
+        new(TimeEntriesUnlockPeriods, PermissionArea.Time),
+        new(TimeEntriesManageReclassification, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),

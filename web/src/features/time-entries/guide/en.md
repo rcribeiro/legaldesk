@@ -37,6 +37,33 @@ Time is **rounded up** to the firm's **billing increment**, **10 minutes** by de
 - The **activity type** must be active.
 - **Matter with no billing arrangement:** if no billing arrangement covers the matter's fees in the entry's month, the entry is saved anyway, but the page warns that it won't be billed until an arrangement covers it, and billing gets a billing issue (see the Billing arrangements guide).
 
+## Timesheet cut-off
+
+The firm can close past days to time entry (in **Administration › Settings**, **Timesheet cut-off**). Once a day is closed, **nobody records, changes, moves or deletes** its time: an entry on a closed day can't be edited or deleted, and an open entry can't be moved to a closed day. On the **Timesheet**, a notice shows the last closed day and when the next period closes, for example: _The period from 11/1 to 11/30 closes on 12/2 at 12:00._ The form doesn't accept closed dates, and **Edit** and **Delete** are unavailable on those entries, with the reason **closed period**.
+
+The kinds of close, which can be on together (a day is closed once any of them has closed it):
+
+| Close                       | When the period closes                                                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Monthly**                 | Each month, after its last day plus the grace period. With 2 business days at 12:00, November closes on 12/2 at 12:00.                                                                        |
+| **Semi-monthly**            | The 1st to the 15th and the 16th to month-end, each with the grace period.                                                                                                                    |
+| **On day**                  | Periods that end on a day of the month, for example 25: 10/26 to 11/25. In shorter months, on the last day.                                                                                   |
+| **Weekly**                  | Weeks that start on the day you choose; with Monday, Monday to Sunday. The week closes on that day (with a grace period of 0), for example Monday at 12:00, or that many business days later. |
+| **Rolling (business days)** | A day closes once it is that many business days in the past: with 3, on a Wednesday you can no longer record the Friday before.                                                               |
+
+The **grace period** counts **business days** (Monday to Friday, except the firm's holidays) after the period's last day, until the time set; without a time, until the end of that day. With a grace period of 0, the period closes at the end of its last day (the notice shows, for example, _11/30, end of day_). So a holiday within the grace period delays the close: if January 1 is a holiday on a Friday, December's second half with 1 business day of grace closes only on Monday, 1/4.
+
+Roles with the exception **May record time in a closed period** (Administrador and Faturista, out of the box) aren't bound by it; the notice tells them so. Correcting only an entry's billed-as timekeeper doesn't depend on the cut-off either. To record or reclassify in a closed period without that exception, ask for an **unlock** or a **reclassification window** (below).
+
+## Unlocks and reclassification
+
+Under **Time › Unlocks and reclassification**, users with the permissions **Unlock closed timesheet periods** or **Open time reclassification windows** (Sócio revisor, Faturista and Administrador, out of the box) open exceptions to the cut-off, always with a **deadline** and a **reason**:
+
+- **Period unlock:** reopens the days you choose (for example, all of November) for **one timekeeper** until the date and time set, at most 30 days ahead (in the firm's time). Only days already closed can be chosen, up to 92 days per unlock, and nobody unlocks their own days unless acting as Administrador. While it lasts, they record, change and delete time on those days as if they were open; the Timesheet no longer marks them as closed.
+- **Reclassification window:** lets closed-day entries **move** to another **matter** or **activity type**, or have their **narrative**, **note** and **billable** flag fixed, until the deadline. The **date**, the **time** and the timekeeper **never** change, and nothing can be deleted through it. It can apply to anyone or only to the users listed (sign-in names separated by commas; each must have signed in to LegalDesk before), and be limited to a client, a matter, a timekeeper and a range of entry dates.
+
+Each list shows the exceptions **In effect** and the **Ended** ones. **End** stops an exception before its deadline, with a confirmation on the row itself; it stays on the list, with who ended it and when. Every entry saved through an unlock, a window or the exception **May record time in a closed period** is recorded with who saved it, when, which exception and its reason.
+
 ## Who records time for whom
 
 Each user records time for **their own timekeeper** and sees only their own entries. For that, an administrator must enter the user's sign-in name on the timekeeper's record; until then, the page explains that you can't record time yet.

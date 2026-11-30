@@ -59,6 +59,7 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 |---|---|---|---|
 | Tenant Admin | — Administração do escritório | Administración del estudio | |
 | Operations Console | — Console de operações | Consola de operaciones | es: *consola* (LatAm and Spain). |
+| Export | Exportação (LD12 button «Exportar») | Exportación | Page: Minhas exportações / My exports / Mis exportaciones. States: Na fila, Gerando, Pronta, Falhou, Cancelada, Expirada / Queued, Running, Ready, Failed, Canceled, Expired / En cola, Generando, Lista, Falló, Cancelada, Vencida. Action Baixar / Download / Descargar (ADR-0048). |
 | Release Ring | — Anel de liberação | Anillo de lanzamiento | |
 | Profile | Perfil (LD12 «Perfil», "Perfil do usuário") | Perfil | **en UI: Role.** North American practice-management and billing software calls these *roles* ("Roles & permissions", "user roles"). The glossary term stays *Profile* in code and docs, because *role* already means what a Person is to the Tenant. Built-in names (Tenant data, pt-BR): Administrador, Sócio revisor, Advogado, Paralegal, Estagiário, Secretariado, Faturista, Somente consulta, Administrador de faturamento (en: Billing administrator; es: Administrador de facturación), Administrador financeiro (en: Finance administrator; es: Administrador financiero). |
 | Active Profile | — Perfil ativo (LD12 asks which profile to use at sign-in) | Perfil activo | en UI: "Acting as" in the switcher, "Switch role". |
@@ -124,6 +125,10 @@ CAD = `manual-cadastros/index.html`, ADV = `manual-advogado/index.html` (Despesa
 | Billing Arrangement | Regra de faturamento (BKO menu "Regras de Faturamento", `SIS_MENU (Provisório).sql:276`); users also say *contrato de faturamento* | Acuerdo de facturación | ADR-0045. en: *billing arrangement*, the neutral North American phrase for how a matter is billed (hourly, flat fee, contingency, AFA). Web searches (2026-11-29) found no single product term: Elite 3E documents *payors* and multipayor/split billing on the matter, Legal Tracker *fee arrangements* per matter and *consolidated billing matters*, Clio a per-matter billing method. *Contract*, *fee agreement* and *engagement* name the signed document, not the system setting; *billing group* names only the grouping. es: *acuerdo* rather than *regla* (a *regla* is a Condition); *contrato* is avoided as in pt-BR. |
 | Billing Coverage | — Abrangência (new; LD12 lists "Casos" of a Regra) | Cobertura | ADR-0045. Screens say *Casos e lançamentos cobertos* / *Covered matters and items* / *Asuntos y registros cubiertos*; item kinds: *Honorários, Tabelado, Despesas, Êxito* / *Fees, Flat-fee services, Expenses, Success fees* / *Honorarios, Servicios tarifados, Gastos, Honorarios de éxito*. |
 | Billing Issue | Pendência de faturamento (new; LD12 BackOffice says "problemas de emissão", `FAT_EMIS_PROBLEMA_BKO`) | Pendiente de facturación | ADR-0045 §11. Parallel to Data Issue (*Pendência de cadastro* / *Pendiente de registro*). en: *issue* keeps the pair with Data Issue; avoid *exception*, which suggests a technical error. |
+| Pre-bill Batch | Lote de pré-faturas (SISJURI "Emissão de Pré-Fatura", LD12 BKO "lote de emissão") | Lote de prefacturas | ADR-0047. en: *pre-bill batch*. Avoid *job* and *run* in the UI. |
+| Batch Filter | Filtro de lote | Filtro de lote | ADR-0047. Saved criteria per operator; a list tab says *Meus / Compartilhados*. |
+| Batch Schedule | Agendamento de lote | Programación de lote | ADR-0047. es: *programación* (South America) rather than *agendamiento*. |
+| Check only (batch option) | Somente conferência (SISJURI) | Solo verificación | ADR-0047. en: *check only*; a dry run that saves nothing. |
 | Fee Type | Tipo de honorário (BKO; SISJURI "Tipo de Honorário") | Tipo de honorario | ADR-0045. en: *fee type* ("hourly", "flat fee", "mixed"). Not *billing type* (Clio's *billing method* is the platform's computation behind a Fee Type). |
 | Pre-bill | Pré-fatura (ADV; screen "Revisão de Pré-Faturas") | Prefactura | Chile's LemonSuite uses *borrador* / *liquidación* ("Pre-liquidación"). *Prefactura* is generic and understood everywhere. North America says **pre-bill** (Aderant, BigHand) or **proforma** (Elite 3E). See §5. |
 | Invoice | Fatura (ADV, GER) | Factura | Clio says *bill*. MyCase, PracticePanther and most firms say *invoice*. Keep. |
@@ -241,6 +246,8 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Cut-off Unlock | Desbloqueio (Monitor de timesheet) | Desbloqueo de período | en: "Reopen period". |
 | Reclassification Window | Exceção de corte (FAT_EXCECAO_CORTE_TIMESHEET) | Ventana de reclasificación | en: "Reclassification window". |
 | Grace Window | Prazo para correção (CORTE_FLUXO_REVISAO) | Plazo de corrección | en: "Days to fix rejected entries". |
+| Firm Holiday | Feriado do escritório (cadastro de feriados, CAD_FERIADO) | Feriado del estudio | en: "Firm holiday". A dated or yearly day off of the firm; with weekends it decides business days. |
+| Business Day | Dia útil | Día hábil | en: "Business day". Monday to Friday minus Firm Holidays (not court days: those are the Court Holiday Calendar's). |
 | Time Approval | Revisão (Pendente / Aprovado / Recusado) | Aprobación (pendiente / aprobado / rechazado) | en: *Approval* (Approve / Reject). Not "review", which North American billing uses for pre-bill review. |
 | Work Group | Grupo de Trabalho (CAD); Responsável / Integrante | Grupo de trabajo; responsable / integrante | en: Work group; *Leader* / *Member*. Not *Grupo Jurídico*, which is a practice group. |
 | Rejection reason | Motivo Reprovação | Motivo de rechazo | |
@@ -287,7 +294,8 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Pre-bill review | Revisão de Pré-Faturas | Revisión de prefacturas | |
 | Generate pre-invoice | Emitir (pré-fatura) | Generar prefactura | BKO uses *emitir* for both pré-fatura and fatura. In en, *issue* applies only to invoices. |
 | Pre-bill statuses | Em revisão (P), Revisada (R), Em ajuste (AF), Encaminhada (EF/EM), Faturada (FT), Cancelada (C) | En revisión, revisada, en ajuste, enviada a facturar, facturada, anulada | en: In review, Reviewed, Returned for changes, Ready to bill, Billed, Canceled (US spelling, one *l*). |
-| Draft invoice | Minuta (status EM/ME in BKO) | Borrador | The glossary avoids *Minuta* for Pre-bill, but LD12 has a distinct "emitir minuta" step. The Domain Expert should name it. |
+| Draft invoice | Minuta (status EM/ME in BKO; SISJURI menu "Minutas") | Borrador de factura | Glossary **Draft Invoice** (ADR-0047, 2026-11-29): the invoice draft the Client approves, distinct from the Pre-bill. en: *draft invoice*. es: *borrador de factura*. |
+| Forwarded for draft invoice / for invoice (Pre-bill statuses) | Encaminhada para minuta / Encaminhada para faturar (BKO `EM` / `EF`; SISJURI "Marcado p/ Emitir Minuta / Fatura") | Enviada a borrador / Enviada a facturar | ADR-0047 §13b. en: *Ready for draft invoice* / *Ready to bill*. |
 | Forward / recall / return to review | Encaminhar / Recolher / Retornar à revisão | Enviar / retirar / devolver a revisión | |
 | Request changes | Solicitar ajuste | Solicitar ajuste | |
 | Mark reviewed / zero out | Marcar revisado / Zerar | Marcar como revisado / poner en cero | en: "Mark as reviewed" / "No charge". |

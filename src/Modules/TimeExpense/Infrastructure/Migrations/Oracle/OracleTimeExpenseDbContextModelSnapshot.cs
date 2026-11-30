@@ -168,6 +168,84 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ENDED_AT");
+
+                    b.Property<string>("EndedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ENDED_BY");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FROM_DAY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASON");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("TO_DAY");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("VALID_UNTIL");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_CUTOFF_UNLOCK");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CUTOFF_UNLOCK_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.HasIndex("ProfessionalId", "Until")
+                        .HasDatabaseName("IX_CUTOFF_UNLOCK_PROFESSIONAL_ID_UNTIL");
+
+                    b.ToTable("CUTOFF_UNLOCK", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -293,6 +371,95 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                             t.HasCheckConstraint("CK_PROFESSIONAL_STATUS", "STATUS IN ('Active', 'Inactive')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ReclassificationWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CREATED_BY");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ENDED_AT");
+
+                    b.Property<string>("EndedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("ENDED_BY");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FROM_DAY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<Guid?>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<Guid?>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASON");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("TO_DAY");
+
+                    b.Property<DateTimeOffset>("Until")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("VALID_UNTIL");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_RECLASSIFICATION_WINDOW");
+
+                    b.HasIndex("ProfessionalId")
+                        .HasDatabaseName("IX_RECLASSIFICATION_WINDOW_PROFESSIONAL_ID");
+
+                    b.HasIndex("Until")
+                        .HasDatabaseName("IX_RECLASSIFICATION_WINDOW_UNTIL");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RECLASSIFICATION_WINDOW_LEGACY_SOURCE_LEGACY_ID")
+                        .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
+
+                    b.ToTable("RECLASSIFICATION_WINDOW", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
@@ -473,6 +640,74 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.TimeEntryCutoffUse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ACTION");
+
+                    b.Property<string>("Bypass")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("BYPASS");
+
+                    b.Property<Guid?>("ExceptionId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("EXCEPTION_ID");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("PERMISSION");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASON");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.Property<DateTimeOffset>("UsedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("USED_AT");
+
+                    b.Property<string>("UsedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("USED_BY");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TIME_ENTRY_CUTOFF_USE");
+
+                    b.HasIndex("TimeEntryId", "UsedAt")
+                        .HasDatabaseName("IX_TIME_ENTRY_CUTOFF_USE_TIME_ENTRY_ID_USED_AT");
+
+                    b.ToTable("TIME_ENTRY_CUTOFF_USE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_CUTOFF_USE_BYPASS", "BYPASS IN ('Unlock', 'ReclassificationWindow', 'Permission')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_CUTOFF_UNLOCK_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.ProfessionalPeriod", "Periods", b1 =>
@@ -531,6 +766,38 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
 
                     b.Navigation("Periods");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ReclassificationWindow", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_RECLASSIFICATION_WINDOW_PROFESSIONAL_PROFESSIONAL_ID");
+
+                    b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.ReclassificationWindowUser", "UserLogins", b1 =>
+                        {
+                            b1.Property<Guid>("WindowId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("WINDOW_ID");
+
+                            b1.Property<string>("Login")
+                                .HasMaxLength(200)
+                                .HasColumnType("NVARCHAR2(200)")
+                                .HasColumnName("LOGIN");
+
+                            b1.HasKey("WindowId", "Login")
+                                .HasName("PK_RECLASSIFICATION_WINDOW_USER");
+
+                            b1.ToTable("RECLASSIFICATION_WINDOW_USER", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("WindowId")
+                                .HasConstraintName("FK_RECLASSIFICATION_WINDOW_USER_RECLASSIFICATION_WINDOW_WINDOW_ID");
+                        });
+
+                    b.Navigation("UserLogins");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>

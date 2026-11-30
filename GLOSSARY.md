@@ -152,6 +152,10 @@ _Avoid_: Current role, selected role, session profile
 One thing a **Profile** allows, such as changing **Matters**, recording time for other **Professionals** or an exemption from a timesheet rule ("record time in a closed Matter"). The platform checks Permissions, never Profile names (ADR-0036).
 _Avoid_: Right, privilege, access (unqualified), rule switch (LegalDesk 12 `SIS_PERFIL_RULE`)
 
+**Export** (pt-BR: Exportação; es: Exportación):
+One list (Clients, Matters, Time Entries and so on) written to a file by a **User**, with the filters and order they had on screen and the same **Permissions** and masking as the screen. Up to 10,000 rows it is ready at once; a larger one is prepared in the background and the User is notified. Every Export is recorded (who, which list and filters, when, how many rows) and its file is kept for a few days (ADR-0048).
+_Avoid_: Export job (in UI), download (that is fetching the file), extract, dump, report (a report is a Telerik Reporting document)
+
 **Operations Console**:
 The TOTVS-staff-only application that manages **Tenants**, plans, feature flags, **Release Rings**, health, **Cutovers** and support access across the whole platform.
 _Avoid_: Admin, control panel, backoffice
@@ -272,6 +276,34 @@ _Avoid_: Gatilho, trigger, workflow (one kind of Automation), script
 A unit of work a **Tenant** performs for a **Client**, against which time, expenses and invoices are recorded; it groups any number of **Dossiers**.
 _Avoid_: Pasta, case (in English UI text), job, project
 
+**Matter Code** (pt-BR: Código do caso; es: Código del asunto; English UI: Matter number):
+How a **Matter** is written everywhere, built from its Client's code and its number by the Tenant's format (a **Tenant Setting**, e.g. `1023/7` or `000123-045`), unique in the **Tenant** (ADR-0049).
+_Avoid_: Pasta, CODIGO_SIMPLIFICADO, case number, process number (a Lawsuit's court number is another thing)
+
+**Responsible Partner** (pt-BR: Sócio responsável; es: Socio responsable; English UI: Responsible attorney):
+The **Professional** answerable for a **Client** or **Matter** and its billing: a partner, or a Professional allowed to review. A Client's is the default for its new Matters (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Owner, gestor, billing partner (a role in Billing reports), SOCIO_RESPONSAVEL
+
+**Office** (pt-BR: Unidade do escritório; es: Oficina; English UI: Office):
+A location of the **Tenant**, with its own business days, where **Matters** are run and **Professionals** are based (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Escritório alone (it also means the firm), branch, filial, ORGNCODIG
+
+**Practice Area** (pt-BR: Área jurídica; es: Área de práctica; English UI: Practice area):
+The area of law of a **Matter** (labour, tax, corporate), with optional sub-areas, that a **Tenant** defines (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Área (unqualified), department, Dossier Type
+
+**Practice Group** (pt-BR: Grupo jurídico; es: Grupo de práctica; English UI: Practice group):
+The team of the **Tenant** a **Professional** belongs to in a month, used to classify time and reports (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Work Group (rights over others' time), setor, department, team
+
+**Client Group** (pt-BR: Grupo econômico; es: Grupo económico; English UI: Client group):
+**Clients** that belong to the same corporate group, for reports and numbering in blocks (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Grupo de empresas, holding, Work Group
+
+**Origination** (pt-BR: Originação; es: Originación):
+The dated credit shares, by origination type, of the **Professionals** who brought a **Client** or **Matter**; its main one is the Matter's Originating Professional (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Captação, participação (unqualified), PARTPAS
+
 **Dossier** (pt-BR: Assunto):
 One legal record of a given **Dossier Type** (a lawsuit, contract, corporate act, opinion or legal request) belonging to a **Matter**.
 _Avoid_: Assunto (in code and English text), matter, file, record (unqualified)
@@ -362,6 +394,14 @@ _Avoid_: Internal client (unqualified), CLIENTE_TEMPOCOMP, CLITSLANCFUT
 The **Matter** of the **Complementary Time Client** where vacation time is recorded, a **Tenant Setting** (LegalDesk 12 `CASO_FERIAS`).
 _Avoid_: CASO_FERIAS, holiday matter
 
+**Firm Holiday** (pt-BR: Feriado do escritório; es: Feriado del estudio):
+A day the **Tenant**'s firm doesn't work, on one date or on the same day and month every year, kept by its administrators (LegalDesk 12 `CAD_FERIADO`). Until offices exist, it is the whole Tenant's; then it will be national, state, municipal or the firm's own, and an Office's calendar the union of those that apply to it (ADR-0042). Part of the **Court Holiday Calendar**.
+_Avoid_: Feriado (unqualified), holiday table, office closure
+
+**Business Day** (pt-BR: Dia útil; es: Día hábil):
+Monday to Friday, except **Firm Holidays**. The **Cut-off**'s tolerance and rolling close count business days; so will the **Hours Target** (ADR-0042).
+_Avoid_: Working day (in code), weekday (includes holidays), dia útil forense (counted on the Court Holiday Calendar)
+
 **Cut-off** (pt-BR: Corte de timesheet; es: Cierre de horas):
 The **Tenant Setting** that closes past days for recording: monthly, semi-monthly, from a day of the month, weekly or rolling business days, each with a tolerance. A **Time Entry** dated in a closed period can't be created, changed or deleted, except through a **Cut-off Unlock**, a **Reclassification Window**, the **Grace Window** or a **Permission** (ADR-0042).
 _Avoid_: Período de corte (in code), lock date, closing (unqualified: a Matter is closed), fechamento
@@ -421,12 +461,28 @@ The steps that produced a **Valuation**: the table rate, the Matter's tariff, ea
 _Avoid_: Log, audit (the audit trail records who changed inputs), explanation (in code)
 
 **Billing Issue** (pt-BR: Pendência de faturamento; es: Pendiente de facturación):
-A condition that stopped one **Billing Arrangement**'s **Pre-bill** from being generated, such as a **Category** with no rate in the **Rate Table** for the month, a missing **Exchange Rate** or discounts above the amount they apply to. It names the cause and links to where to fix it; the rest of the run proceeds, and it is resolved when re-processing generates the Pre-bill (ADR-0045).
+A condition that stopped one **Billing Arrangement**'s **Pre-bill** from being generated, such as a **Category** with no rate in the **Rate Table** for the month, a missing **Exchange Rate** or discounts above the amount they apply to. It names the cause and links to where to fix it; the rest of the **Pre-bill Batch** proceeds, and it is resolved when re-processing generates the Pre-bill (ADR-0045, ADR-0047).
 _Avoid_: Data Issue (a flag on a migrated record that blocks nothing), problema de emissão (LegalDesk 12 BackOffice), error, exception, crítica, warning
+
+**Pre-bill Batch** (pt-BR: Lote de pré-faturas; es: Lote de prefacturas):
+One generation of **Pre-bills**, for every **Billing Arrangement** its filter matches (one or thousands), run in the background with one independent unit per arrangement: a **Billing Issue** or a failure ends only that arrangement's unit, and the batch shows its progress, outcomes and the Pre-bills and Billing Issues it produced. It keeps the parameters it was started with, so its failures can be re-run (ADR-0047).
+_Avoid_: Run (in UI), job, emissão (unqualified), lote (unqualified: an LD12 BackOffice "lote" is also a bulk review action), processamento lote (SISJURI's PDF export option)
+
+**Batch Filter** (pt-BR: Filtro de lote; es: Filtro de lote):
+A named, saved set of criteria (billing attorney, Client, Billing Currency, Fee Type, office and more), Item Kinds and relative periods, owned by one operator and optionally shared, used to start or schedule **Pre-bill Batches**. Firms split billing work among operators by giving each one a filter (ADR-0047).
+_Avoid_: Saved search, view, preset, perfil de emissão
+
+**Batch Schedule** (pt-BR: Agendamento de lote; es: Programación de lote):
+When a **Batch Filter** runs by itself: once at a date and time, or monthly on a day or a number of business days after the month's **Cut-off** closes; it runs as its owner with the Profile it was saved with (ADR-0047).
+_Avoid_: Job, cron, rotina, recurring batch
 
 **Pre-bill** (pt-BR: Pré-fatura):
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
+
+**Draft Invoice** (pt-BR: Minuta; es: Borrador de factura):
+The draft of an **Invoice**, laid out with its number, due date, withheld taxes and net amount, sent to the **Client** to approve before the Invoice is issued. A **Pre-bill** is forwarded either for a Draft Invoice or straight for the Invoice; a **Billing Arrangement** can require the draft (SISJURI `RCR.FATURAMINUTA`; LegalDesk 12 `EM`/`ME`; ADR-0047).
+_Avoid_: Pre-bill (reviewed inside the firm; the Draft Invoice is approved by the Client), pro-forma, prévia, rascunho
 
 **Invoice** (pt-BR: Fatura):
 The amount a **Tenant** bills a **Client**, issued from an approved **Pre-bill**, which becomes a receivable.

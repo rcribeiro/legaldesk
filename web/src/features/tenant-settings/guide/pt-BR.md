@@ -16,6 +16,23 @@ Na migração do LegalDesk 12, estes campos vêm das preferências _UT_QUANT_MIN
 
 Mudar a unidade de tempo não altera lançamentos já salvos: o tempo de um lançamento só muda quando alguém digita outro tempo. Publicar outras alterações da configuração ou desfazer uma versão também não muda estas configurações, a não ser que se peça explicitamente; cada alteração fica registrada com o valor anterior e o novo. Se um cliente ou caso escolhido aqui deixar de ser válido, a tela mostra um aviso e a configuração fica sem efeito até ser revista.
 
+## Corte de timesheet
+
+Define quando os dias passados **fecham para lançamentos** (veja o guia do Timesheet). Ligue um ou mais tipos; um dia fica fechado quando qualquer um deles o fechou:
+
+| Campo                                    | O que faz                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Corte mensal**                         | Cada mês fecha depois do seu último dia, mais a tolerância.                                                                                                                                                                                                                                                             |
+| **Corte quinzenal**                      | Os dias 1 a 15 e 16 ao fim do mês fecham separadamente.                                                                                                                                                                                                                                                                 |
+| **Corte no dia**                         | Os períodos terminam neste dia de cada mês (no último dia, se o mês for mais curto). **Desligado** não usa este corte.                                                                                                                                                                                                  |
+| **Corte semanal**                        | A semana começa no dia escolhido e termina na véspera do próximo: com segunda-feira, de segunda a domingo. Ela fecha **no dia escolhido**, mais a tolerância: com 0 dias, no próprio dia (mesmo que seja fim de semana ou feriado), no horário informado ou à 00:00; com 1, no dia útil seguinte, como no LegalDesk 12. |
+| **Corte por dias úteis**                 | Um dia fecha quando fica este número de dias úteis no passado (1 a 60). Em branco, desligado.                                                                                                                                                                                                                           |
+| **Tolerância (dias úteis)** e **Até às** | Para cada corte ligado, exceto o por dias úteis: quantos dias úteis o período fica aberto depois do seu último dia (0 a 30) e até que horário do último desses dias. Sem horário, até o fim do dia. Com 0 dias, o período fecha no fim do seu último dia e o horário não conta.                                         |
+
+Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Administração › Feriados do escritório). Clique em **Salvar corte**: a tela confirma com o número da nova versão. O corte vale a partir daí para todos os usuários, exceto os perfis com a exceção **Pode lançar em período fechado**.
+
+Na migração do LegalDesk 12, o corte vem das preferências gerais _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ e das tolerâncias (_dias/hh:mm_). As tolerâncias são trazidas como estão. O corte quinzenal é novo.
+
 ## Horas decimais
 
 Onde o LegalDesk mostra horas decimais (por exemplo, no total da semana do Timesheet), elas são sempre calculadas a partir do **total em minutos**, com **duas casas decimais**, arredondando a metade para cima: 10 minutos = 0,17 h; 1:30 = 1,50 h. Por isso, a soma de valores já arredondados pode diferir do total em centésimos.

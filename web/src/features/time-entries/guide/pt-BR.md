@@ -37,6 +37,33 @@ O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do es
 - O **tipo de atividade** precisa estar ativo.
 - **Caso sem regra de faturamento:** se nenhuma regra de faturamento cobre os honorários do caso no mês do lançamento, ele é salvo mesmo assim, mas a tela avisa que não será faturado até que uma regra o cubra, e o faturamento recebe uma pendência (veja o guia de Regras de faturamento).
 
+## Corte de timesheet
+
+O escritório pode fechar os dias passados para lançamentos (em **Administração › Configurações**, **Corte de timesheet**). Quando um dia está fechado, **ninguém lança, altera, move ou exclui** horas dele: um lançamento de um dia fechado não pode ser editado nem excluído, e um lançamento aberto não pode ser movido para um dia fechado. No **Timesheet**, um aviso mostra até que dia os lançamentos estão fechados e quando fecha o próximo período, por exemplo: _O período de 01/11 a 30/11 fecha em 02/12 às 12:00._ O formulário não aceita datas fechadas, e **Editar** e **Excluir** ficam indisponíveis nesses lançamentos, com o motivo **período fechado**.
+
+Os tipos de corte, que podem estar ligados juntos (um dia fica fechado quando qualquer um deles o fechou):
+
+| Corte              | Quando o período fecha                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Mensal**         | Cada mês, depois do último dia mais a tolerância. Com 2 dias úteis às 12:00, novembro fecha em 02/12 às 12:00.                                                                                   |
+| **Quinzenal**      | Os dias 1 a 15 e 16 ao fim do mês, cada quinzena com a tolerância.                                                                                                                               |
+| **No dia**         | Períodos que terminam num dia do mês, por exemplo 25: de 26/10 a 25/11. Em meses mais curtos, no último dia.                                                                                     |
+| **Semanal**        | Semanas que começam no dia escolhido; com segunda-feira, de segunda a domingo. A semana fecha no dia escolhido (com tolerância 0), por exemplo na segunda às 12:00, ou tantos dias úteis depois. |
+| **Por dias úteis** | Um dia fecha quando fica esse número de dias úteis no passado: com 3, numa quarta-feira já não se lança a sexta-feira anterior.                                                                  |
+
+A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os feriados do escritório) depois do último dia do período, até o horário informado; sem horário, até o fim do dia. Com tolerância 0, o período fecha no fim do seu último dia (o aviso mostra, por exemplo, _30/11, fim do dia_). Por isso, um feriado na tolerância adia o fechamento: se 1º de janeiro é feriado numa sexta-feira, a segunda quinzena de dezembro com 1 dia útil de tolerância fecha só na segunda-feira, 04/01.
+
+Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte. Para lançar ou reclassificar num período fechado sem essa exceção, peça um **desbloqueio** ou uma **janela de reclassificação** (abaixo).
+
+## Desbloqueios e reclassificações
+
+Em **Tempo › Desbloqueios e reclassificações**, quem tem as permissões **Desbloquear períodos fechados do timesheet** ou **Abrir janelas de reclassificação de horas** (Sócio revisor, Faturista e Administrador, por padrão) abre exceções ao corte, sempre com **prazo** e **motivo**:
+
+- **Desbloqueio de período:** reabre os dias escolhidos (por exemplo, novembro inteiro) de **um profissional** até a data e hora informadas, no máximo 30 dias à frente (no horário do escritório). Só dias já fechados podem ser escolhidos, até 92 dias por desbloqueio, e ninguém desbloqueia os próprios dias, a não ser atuando como Administrador. Enquanto valer, ele lança, altera e exclui horas nesses dias como se estivessem abertos; o Timesheet deixa de marcá-los como fechados.
+- **Janela de reclassificação:** permite **mover** lançamentos de dias fechados para outro **caso** ou **tipo de atividade**, ou corrigir a **descrição**, a **observação** e o **faturável**, até o prazo. A **data**, o **tempo** e o profissional **nunca** mudam, e nada pode ser excluído por ela. Pode valer para todos ou só para os usuários informados (nomes de acesso separados por vírgula; cada um precisa já ter entrado no LegalDesk), e ser limitada a um cliente, um caso, um profissional e um intervalo de datas dos lançamentos.
+
+Cada lista mostra as exceções **Em vigor** e as **Encerradas**. **Encerrar** termina uma exceção antes do prazo, com confirmação na própria linha; ela continua na lista, com quem a encerrou e quando. Cada lançamento salvo por meio de um desbloqueio, de uma janela ou da exceção **Pode lançar em período fechado** fica registrado com quem salvou, quando, qual exceção e o motivo.
+
 ## Quem lança para quem
 
 Cada usuário lança horas para o **seu próprio profissional** e vê somente os seus lançamentos. Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.

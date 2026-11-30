@@ -52,6 +52,34 @@ public sealed partial class OracleLegacySource(string connectionString, string s
         }
     }
 
+    /// <summary>A query with named bind parameters that reads LONG columns (e.g. ALL_VIEWS.TEXT) whole. Used by
+    /// <see cref="LegacyStructure"/>, which only ever passes its dictionary-view queries.</summary>
+    public async IAsyncEnumerable<IReadOnlyDictionary<string, object?>> QueryAsync(
+        string sql, IReadOnlyDictionary<string, object?> parameters, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = Command(connection, sql);
+        command.BindByName = true;
+        command.InitialLONGFetchSize = -1;
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.Add(new OracleParameter(name, value ?? DBNull.Value));
+        }
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var names = Enumerable.Range(0, reader.FieldCount).Select(i => reader.GetName(i).ToUpperInvariant()).ToArray();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var row = new Dictionary<string, object?>(names.Length, StringComparer.Ordinal);
+            for (var i = 0; i < names.Length; i++)
+            {
+                row[names[i]] = await reader.IsDBNullAsync(i, cancellationToken) ? null : reader.GetValue(i);
+            }
+
+            yield return row;
+        }
+    }
+
     public async Task<IReadOnlyList<LegacyTable>> ListTablesAsync(IReadOnlyCollection<string> schemas, CancellationToken cancellationToken)
     {
         var only = schemas.Select(s => s.Trim().ToUpperInvariant()).Where(s => s.Length > 0).ToList();

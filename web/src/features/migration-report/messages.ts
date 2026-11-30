@@ -70,6 +70,7 @@ export const migrationReportMessages = defineMessages({
     "entity:activity-type": "Tipos de atividade",
     "entity:time-entry": "Lançamentos de horas",
     "entity:tenant-setting": "Configurações do escritório",
+    "entity:firm-holiday": "Feriados do escritório",
     "total:status:Unbilled": "Lançamentos pendentes",
     "total:status:Billed": "Lançamentos faturados",
     "total:status:WrittenOff": "Lançamentos em write-off",
@@ -122,6 +123,7 @@ export const migrationReportMessages = defineMessages({
     "problem:activity-type-not-migrated": "Tipo de atividade do lançamento não foi trazido",
     "problem:settings-changed-during-run": "Configurações alteradas durante a pré-carga: execute de novo",
     "problem:settings-invalid": "Configuração do sistema anterior não pôde ser trazida",
+    "problem:holiday-invalid-date": "Feriado com data inexistente: corrija no sistema anterior",
     "problem:client-not-found": "Cliente de tempo complementar não encontrado",
     "problem:matter-not-found": "Caso de férias não encontrado",
     "problem:vacation-matter-not-of-client": "Caso de férias não é do cliente de tempo complementar",
@@ -168,6 +170,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Caso de férias não trazido",
     "divergence:vacation-matter-not-mapped.help":
       "O caso de férias não foi trazido ou não é um caso do cliente de tempo complementar. O administrador pode escolhê-lo em Configurações.",
+    "divergence:office-holiday-tenant-wide": "Feriado de uma unidade vale para todo o escritório",
+    "divergence:office-holiday-tenant-wide.help":
+      "No sistema anterior, este feriado era de uma unidade (escritório). Enquanto o LegalDesk não tiver unidades, ele vale para todos os profissionais.",
+    "divergence:holiday-same-day": "Feriado repetido no mesmo dia",
+    "divergence:holiday-same-day.help":
+      "Havia outro feriado no mesmo dia (em geral a cópia de outra unidade). O LegalDesk guarda um feriado por dia; este registro fica no arquivo do sistema anterior.",
+    "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
+    "divergence:cutoff-not-mapped": "Corte de timesheet não trazido",
+    "divergence:cutoff-not-mapped.help":
+      "Uma preferência de período de corte tinha um valor fora do formato esperado (por exemplo, a tolerância diferente de dias/hh:mm, ou mais de 30 dias úteis). Esse tipo de corte ficou desligado; o administrador pode configurá-lo em Configurações.",
+    "divergence:cutoff-incomplete-days-later": "Bloqueio por dias incompletos ainda não existe",
+    "divergence:cutoff-incomplete-days-later.help":
+      "O sistema anterior bloqueava os lançamentos enquanto houvesse dias úteis fechados com horas a menos. O LegalDesk ainda não tem esse bloqueio: vale só o corte por dias úteis. Acompanhe os timesheets atrasados enquanto isso.",
     "decision:adr-0044": "decisão de arquitetura ADR-0044 (configurações do lançamento de horas)",
     "divergence:branch-code": "Código do cliente com a loja",
     "divergence:branch-code.help":
@@ -269,6 +284,7 @@ export const migrationReportMessages = defineMessages({
     "entity:activity-type": "Activity types",
     "entity:time-entry": "Time entries",
     "entity:tenant-setting": "Firm settings",
+    "entity:firm-holiday": "Firm holidays",
     "total:status:Unbilled": "Unbilled entries",
     "total:status:Billed": "Billed entries",
     "total:status:WrittenOff": "Written-off entries",
@@ -321,6 +337,7 @@ export const migrationReportMessages = defineMessages({
     "problem:activity-type-not-migrated": "The time entry's activity type wasn't brought over",
     "problem:settings-changed-during-run": "Settings changed during the pre-load: run it again",
     "problem:settings-invalid": "A legacy setting couldn't be brought over",
+    "problem:holiday-invalid-date": "Holiday with a date that doesn't exist: fix it in the legacy system",
     "problem:client-not-found": "Complementary time client not found",
     "problem:matter-not-found": "Vacation matter not found",
     "problem:vacation-matter-not-of-client": "Vacation matter isn't the complementary time client's",
@@ -367,6 +384,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Vacation matter not brought over",
     "divergence:vacation-matter-not-mapped.help":
       "The vacation matter wasn't brought over, or isn't a matter of the complementary time client. An administrator can choose it under Settings.",
+    "divergence:office-holiday-tenant-wide": "An office's holiday applies to the whole firm",
+    "divergence:office-holiday-tenant-wide.help":
+      "In the legacy system, this holiday belonged to one office. Until LegalDesk has offices, it applies to every timekeeper.",
+    "divergence:holiday-same-day": "Holiday repeated on the same day",
+    "divergence:holiday-same-day.help":
+      "Another holiday fell on the same day (usually another office's copy). LegalDesk keeps one holiday per day; this row stays in the legacy archive.",
+    "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
+    "divergence:cutoff-not-mapped": "Timesheet cut-off not brought over",
+    "divergence:cutoff-not-mapped.help":
+      "A cut-off preference held a value in an unexpected format (for example, a grace period other than days/hh:mm, or more than 30 business days). That kind of close stays off; an administrator can set it under Settings.",
+    "divergence:cutoff-incomplete-days-later": "Blocking while days are incomplete not applied yet",
+    "divergence:cutoff-incomplete-days-later.help":
+      "The legacy system blocked time entries while any closed business day had fewer hours than expected. LegalDesk doesn't have that block yet: only the rolling close applies. Keep an eye on missing time meanwhile.",
     "decision:adr-0044": "architecture decision ADR-0044 (time entry settings)",
     "divergence:branch-code": "Client code with its branch",
     "divergence:branch-code.help":
@@ -470,6 +500,7 @@ export const migrationReportMessages = defineMessages({
     "entity:activity-type": "Tipos de actividad",
     "entity:time-entry": "Registros de horas",
     "entity:tenant-setting": "Configuración del estudio",
+    "entity:firm-holiday": "Feriados del estudio",
     "total:status:Unbilled": "Registros pendientes",
     "total:status:Billed": "Registros facturados",
     "total:status:WrittenOff": "Registros castigados",
@@ -522,6 +553,7 @@ export const migrationReportMessages = defineMessages({
     "problem:activity-type-not-migrated": "No se trajo el tipo de actividad del registro de horas",
     "problem:settings-changed-during-run": "La configuración cambió durante la precarga: ejecútala de nuevo",
     "problem:settings-invalid": "Una configuración del sistema anterior no se pudo traer",
+    "problem:holiday-invalid-date": "Feriado con una fecha inexistente: corrígelo en el sistema anterior",
     "problem:client-not-found": "Cliente de tiempo complementario no encontrado",
     "problem:matter-not-found": "Asunto de vacaciones no encontrado",
     "problem:vacation-matter-not-of-client": "El asunto de vacaciones no es del cliente de tiempo complementario",
@@ -568,6 +600,19 @@ export const migrationReportMessages = defineMessages({
     "divergence:vacation-matter-not-mapped": "Asunto de vacaciones no traído",
     "divergence:vacation-matter-not-mapped.help":
       "El asunto de vacaciones no se trajo o no es un asunto del cliente de tiempo complementario. El administrador puede elegirlo en Configuración.",
+    "divergence:office-holiday-tenant-wide": "El feriado de una sede vale para todo el estudio",
+    "divergence:office-holiday-tenant-wide.help":
+      "En el sistema anterior, este feriado era de una sede. Mientras LegalDesk no tenga sedes, vale para todos los profesionales.",
+    "divergence:holiday-same-day": "Feriado repetido el mismo día",
+    "divergence:holiday-same-day.help":
+      "Había otro feriado el mismo día (en general la copia de otra sede). LegalDesk guarda un feriado por día; este registro queda en el archivo del sistema anterior.",
+    "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
+    "divergence:cutoff-not-mapped": "Cierre de horas no traído",
+    "divergence:cutoff-not-mapped.help":
+      "Una preferencia de período de cierre tenía un valor con un formato inesperado (por ejemplo, una tolerancia distinta de días/hh:mm, o más de 30 días hábiles). Ese tipo de cierre quedó desactivado; un administrador puede configurarlo en Configuración.",
+    "divergence:cutoff-incomplete-days-later": "Bloqueo por días incompletos aún no aplicado",
+    "divergence:cutoff-incomplete-days-later.help":
+      "El sistema anterior bloqueaba los registros mientras hubiera días hábiles cerrados con menos horas de las esperadas. LegalDesk todavía no tiene ese bloqueo: vale solo el cierre móvil. Mientras tanto, sigue las horas faltantes.",
     "decision:adr-0044": "decisión de arquitectura ADR-0044 (configuración del registro de horas)",
     "divergence:branch-code": "Código del cliente con la sucursal",
     "divergence:branch-code.help":

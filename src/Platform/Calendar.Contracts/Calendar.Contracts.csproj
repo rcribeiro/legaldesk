@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Calendar: Firm Holidays and the business days other modules count with (ADR-0042; later the Court Holiday Calendar). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Calendar.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Calendar.Contracts</RootNamespace>
+  </PropertyGroup>
+</Project>

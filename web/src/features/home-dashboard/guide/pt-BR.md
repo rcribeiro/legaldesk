@@ -64,6 +64,14 @@ As suas horas deste mês por caso, do maior para o menor. Com mais de 7 casos, o
 
 Na primeira vez que você abre uma página, um **tour guiado** mostra o que ela tem. Pule o tour quando quiser; ele não aparece de novo. O botão **Ajuda** (?) no alto revê o tour, mostra o guia da página e a ajuda de cada campo. Em **Mostrar os tours de novo**, todas as páginas voltam a mostrar o tour na próxima visita.
 
+## Entrar
+
+Entre no LegalDesk com seu **usuário** (ou e-mail) e sua **senha** e clique em **Entrar**. A página de entrada aparece no idioma escolhido na lista ao lado do título e segue o tema claro ou escuro do seu sistema.
+
+- **Esqueceu a senha?** Clique no link abaixo da senha, informe seu usuário ou e-mail e clique em **Enviar**. Você recebe um e-mail com um link para criar uma nova senha; o link vale por pouco tempo.
+- **Usuário ou senha inválidos** não diz qual dos dois está errado, por segurança. Confira os dois e tente de novo.
+- Quando sua conta pede, o LegalDesk solicita uma **nova senha** ou a **verificação em duas etapas** ao entrar. Na verificação, instale no celular um dos aplicativos autenticadores indicados, leia o QR code e digite o código que o aplicativo mostra.
+
 ## Sua conta
 
 O ícone da sua conta, no canto superior direito, troca o idioma e o tema (claro, escuro ou do sistema) e faz você sair.

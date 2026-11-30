@@ -56,6 +56,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 - The list's default order shows on its header (arrow and `aria-sort`) when the URL names none.
 
 **Export.**
+- *Superseded in part by ADR-0048 (`docs/specs/exports.md`):* the 50,000-row limit and the `fetch` + Blob download give way to Exports: up to 10,000 rows in the request, more in the worker (up to 1,000,000), always downloaded by a signed link and audited. The format, CSV-injection guard and masking below stay.
 - The rows are written straight to the response as they are read (`ListCsv.WriteAsync`, BOM written once), never built whole in memory.
 - An export holds at most 50,000 rows. A larger one is refused with 422 `export-too-large` and a message to narrow the filters, never cut short.
 - Data Issues has no limit: a Cutover's clean-up needs every issue.

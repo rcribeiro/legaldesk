@@ -1,0 +1,79 @@
+{
+  "feature": "firm-holidays",
+  "pages": ["/firm-holidays"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/firm-holidays"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-firm-holidays']",
+          "title": {
+            "pt-BR": "Feriados do escritório",
+            "en": "Firm holidays",
+            "es": "Feriados del estudio"
+          },
+          "body": {
+            "pt-BR": "Os dias em que o escritório não trabalha. Com sábados e domingos, eles definem os dias úteis do escritório.",
+            "en": "The days the firm doesn't work. With Saturdays and Sundays, they decide the firm's business days.",
+            "es": "Los días en que el estudio no trabaja. Junto con sábados y domingos, definen los días hábiles del estudio."
+          }
+        },
+        {
+          "target": "[data-tour='new-firm-holiday']",
+          "title": {
+            "pt-BR": "Novo feriado",
+            "en": "New holiday",
+            "es": "Nuevo feriado"
+          },
+          "body": {
+            "pt-BR": "Informe a data e o nome. Marque Repete todo ano para feriados de data fixa, como o Natal.",
+            "en": "Enter the date and the name. Check Repeats every year for fixed-date holidays, like Christmas.",
+            "es": "Ingresa la fecha y el nombre. Marca Se repite cada año para feriados de fecha fija, como Navidad."
+          }
+        },
+        {
+          "target": "[data-tour='firm-holiday-form']",
+          "title": {
+            "pt-BR": "Dados do feriado",
+            "en": "Holiday details",
+            "es": "Datos del feriado"
+          },
+          "body": {
+            "pt-BR": "Salve para incluir o feriado na lista do ano dele.",
+            "en": "Save to add the holiday to its year's list.",
+            "es": "Guarda para agregar el feriado a la lista de su año."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='firm-holidays-year']",
+          "title": {
+            "pt-BR": "Um ano por vez",
+            "en": "One year at a time",
+            "es": "Un año a la vez"
+          },
+          "body": {
+            "pt-BR": "Use as setas para ver outros anos. Os feriados que se repetem aparecem em todos.",
+            "en": "Use the arrows to see other years. Holidays that repeat show up in all of them.",
+            "es": "Usa las flechas para ver otros años. Los feriados que se repiten aparecen en todos."
+          }
+        },
+        {
+          "target": "[data-tour='firm-holidays-list']",
+          "title": {
+            "pt-BR": "Os feriados do ano",
+            "en": "The year's holidays",
+            "es": "Los feriados del año"
+          },
+          "body": {
+            "pt-BR": "Em Ações, edite ou exclua um feriado. Excluir pede confirmação na própria linha.",
+            "en": "Under Actions, edit or delete a holiday. Deleting asks you to confirm on the row itself.",
+            "es": "En Acciones, edita o elimina un feriado. Eliminar pide confirmación en la misma fila."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

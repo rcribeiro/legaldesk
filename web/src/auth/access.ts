@@ -22,6 +22,8 @@ export const PERMISSIONS = [
   "time-entries.view-all",
   "time-entries.record-for-others",
   "time-entries.change-billed-as",
+  "time-entries.unlock-periods",
+  "time-entries.manage-reclassification",
   "time-entries.closed-matter",
   "time-entries.closed-period",
   "time-entries.over-daily-cap",

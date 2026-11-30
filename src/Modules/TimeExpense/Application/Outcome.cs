@@ -5,7 +5,8 @@ using LegalDesk.Platform.Configuration.Contracts;
 namespace LegalDesk.Modules.TimeExpense.Application;
 
 /// <summary>A problem with what the User sent, located by field path (<c>initials</c>, <c>period.categoryId</c>).</summary>
-public sealed record FieldProblem(string Path, string Code, string Message);
+/// <remarks><paramref name="Params"/>: values the screen formats into its message (ISO dates and instants), when the code needs them.</remarks>
+public sealed record FieldProblem(string Path, string Code, string Message, IReadOnlyDictionary<string, string>? Params = null);
 
 /// <summary>The result of a command: a value, problems (422, or 403 when <paramref name="Forbidden"/>), not found (404) or a stale version (409).</summary>
 public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, bool NotFound = false, bool Stale = false, bool Forbidden = false)
@@ -18,7 +19,8 @@ public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, 
 }
 
 /// <summary>Who is acting: the signed-in User, with the Permissions of their Active Profile (ADR-0036).</summary>
-public sealed record Actor(string Login, IReadOnlyList<string> Roles, IReadOnlySet<string>? Permissions = null)
+/// <remarks><paramref name="ActsAsAdministrator"/>: the Active Profile is the Administrator (ADR-0036 §5).</remarks>
+public sealed record Actor(string Login, IReadOnlyList<string> Roles, IReadOnlySet<string>? Permissions = null, bool ActsAsAdministrator = false)
 {
     public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
 
@@ -29,7 +31,8 @@ public sealed record Actor(string Login, IReadOnlyList<string> Roles, IReadOnlyS
 /// <summary>Now and today in the Tenant's time zone (Brasília until it becomes a Tenant Setting).</summary>
 public sealed class TimeExpenseClock(TimeProvider time)
 {
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+    /// <summary>The Tenant's time zone, from the one place that holds it (the business-day calendar).</summary>
+    private static readonly TimeZoneInfo Zone = LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone;
 
     public DateTimeOffset Now => time.GetUtcNow();
 

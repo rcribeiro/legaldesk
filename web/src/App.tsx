@@ -16,6 +16,7 @@ import { ArrangementsPage } from "@/features/billing-arrangements/arrangements-p
 import { FeeTypesPage } from "@/features/billing-arrangements/fee-types-page";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
+import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
@@ -27,6 +28,7 @@ import { MattersPage } from "@/features/matters/matters-page";
 import { CategoriesPage } from "@/features/professionals/categories-page";
 import { ProfessionalEditor } from "@/features/professionals/professional-editor";
 import { ProfessionalsPage } from "@/features/professionals/professionals-page";
+import { CutoffExceptionsPage } from "@/features/time-entries/cutoff-exceptions-page";
 import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
 import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
 import { useI18n } from "@/i18n/i18n";
@@ -45,6 +47,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries": <TimeEntriesPage key="list" />,
   "/time-entries/new": <TimeEntriesPage key="new" quickAdd />,
   "/time-entries/activity-types": <ActivityTypesPage />,
+  "/time-entries/cutoff-exceptions": <CutoffExceptionsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,
   "/professionals/categories": <CategoriesPage />,
@@ -60,6 +63,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/profiles/new": <ProfileEditor />,
   "/profiles/:id": <ProfileEditor />,
   "/settings": <SettingsPage />,
+  "/firm-holidays": <FirmHolidaysPage />,
 };
 
 export default function App() {

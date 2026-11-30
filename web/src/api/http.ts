@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { useAuth } from "react-oidc-context";
 
 /** A problem the API reports on a field (422), e.g. { path: "person.taxId", code: "invalid-cnpj" }. */
-export type ApiProblem = { path: string; code: string; message: string };
+/** A problem the API reports; `params` carries values (ISO dates and instants) its message names, for codes that need them. */
+export type ApiProblem = { path: string; code: string; message: string; params?: Record<string, string> | null };
 
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[] };

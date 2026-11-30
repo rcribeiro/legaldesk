@@ -12,6 +12,7 @@ using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -110,6 +111,40 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task Missing_Time_starts_at_the_first_open_day_of_the_Cut_off_reopened_by_unlocks_and_skips_Firm_Holidays()
+    {
+        var s = await StartAsync("tw_cutoff");
+        await using var _ = s.Api;
+        var ct = TestContext.Current.CancellationToken;
+        await RecordAsync(s, ct,
+            (new(2026, 12, 1), 420), (new(2026, 12, 3), 480), (new(2026, 12, 4), 480), (new(2026, 12, 5), 60),
+            (new(2026, 12, 7), 480), (new(2026, 12, 8), 390), (new(2026, 12, 9), 120));
+        var settings = await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct);
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings",
+            new { basedOn = (int)settings["version"]!, values = new Dictionary<string, object?> { ["timeExpense.cutoff.weekly"] = "monday" } }, ct), ct);
+
+        // Example 19: a weekly cut-off (Monday to Sunday, no tolerance): on Wednesday 2026-12-09 the open period starts on
+        // Monday 2026-12-07, so only 2026-12-08 is listed; 2026-12-01 and 2026-12-02 are closed and left out.
+        var data = (await BatchAsync(s.Lawyer, ct, new { key = "time.missing-time" }))["time.missing-time"]["data"]!;
+        Assert.Equal(["2026-12-08"], data["days"]!.AsArray().Select(d => (string)d!["day"]!));
+        void ForgetWidgetResults() => ((MemoryCache)s.Api.Services.GetRequiredService<IMemoryCache>()).Clear(); // results are cached for 60 s
+
+        // A Cut-off Unlock of the week from 2026-11-30 for Bruno, valid until 2026-12-11: the window starts on 2026-11-30, so
+        // 2026-12-01 and 2026-12-02 are listed again (and Monday 2026-11-30, with nothing recorded).
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/cutoff-unlocks",
+            new { professionalId = s.Bruno, from = "2026-11-30", to = "2026-12-06", until = "2026-12-11T18:00", reason = "Semana em viagem" }, ct), ct, HttpStatusCode.Created);
+        ForgetWidgetResults();
+        data = (await BatchAsync(s.Lawyer, ct, new { key = "time.missing-time" }))["time.missing-time"]["data"]!;
+        Assert.Equal(["2026-12-08", "2026-12-02", "2026-12-01", "2026-11-30"], data["days"]!.AsArray().Select(d => (string)d!["day"]!));
+
+        // A Firm Holiday is no working day: Tuesday 2026-12-08 drops out of Missing Time and of the Hours Target.
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-08", name = "Feriado municipal fictício" }, ct), ct, HttpStatusCode.Created);
+        ForgetWidgetResults();
+        data = (await BatchAsync(s.Lawyer, ct, new { key = "time.missing-time" }))["time.missing-time"]["data"]!;
+        Assert.Equal(["2026-12-02", "2026-12-01", "2026-11-30"], data["days"]!.AsArray().Select(d => (string)d!["day"]!));
+    }
+
+    [Fact]
     public async Task Hours_by_Matter_show_the_longest_first_and_fold_the_rest_into_Outros()
     {
         var s = await StartAsync("tw_matters");
@@ -154,6 +189,8 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         await RecordAsync(s, ct, (new(2026, 12, 1), 420), (new(2026, 12, 8), 390));
 
         // Example 22: "Minhas horas x meta" (month) and "Timesheets atrasados" share the professional-days query.
+        // The Tenant's calendar (Firm Holidays) is cached like its configuration: loaded once, then shared by every Widget.
+        Assert.Equal(HttpStatusCode.OK, (await s.Lawyer.GetAsync("/api/business-days?from=2026-12-01&to=2026-12-31", ct)).StatusCode);
         await BatchAsync(s.Lawyer, ct, new { key = "time.my-hours-target", settings = new { period = "month" } }, new { key = "time.missing-time" });
         Assert.Equal(2, QueryCounter.Of("tw_queries", "time.my-hours-target") + QueryCounter.Of("tw_queries", "time.missing-time"));
 
@@ -205,6 +242,8 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
         await SeedMediumTenantAsync(s, ct);
 
+        // The Tenant's calendar (Firm Holidays) is cached like its configuration: loaded once, then shared by every Widget.
+        Assert.Equal(HttpStatusCode.OK, (await s.Lawyer.GetAsync("/api/business-days?from=2026-12-01&to=2026-12-31", ct)).StatusCode);
         // Warm the server with another User's batch; Bruno's then starts with a cold cache. The wall-clock budget (spec §7)
         // is the nightly performance run's: here the structure is checked, which is what keeps it.
         var gil = await LawyerWithProfessionalAsync(s, "gil.lawyer", "Gil Fictício", "71428793860", "GF", ct);

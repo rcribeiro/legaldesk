@@ -32,19 +32,22 @@ public static class TimeExpenseModule
         services.AddScoped<CategoryService>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
+        services.AddScoped<CutoffExceptionService>();
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
+        services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
+        services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
 
-        // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4). The seams default to Monday-Friday and the month of
-        // yesterday until the business-day calendar and the Cut-off (ADR-0042) replace them.
-        services.TryAddScoped<IWorkingDays, MondayToFridayWorkingDays>();
-        services.TryAddScoped<IOpenPeriods, MonthOfYesterdayOpenPeriods>();
+        // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4): working days from the business-day calendar (holidays
+        // excluded) and the Missing Time window from the Cut-off (ADR-0042).
+        services.TryAddScoped<IWorkingDays, CalendarWorkingDays>();
+        services.TryAddScoped<IOpenPeriods, CutoffOpenPeriods>();
         services.AddScoped<OwnProfessional>();
         services.AddDataset<TimeEntriesDataset>();
         services.AddDataset<ProfessionalDaysDataset>();
@@ -58,6 +61,7 @@ public static class TimeExpenseModule
     {
         ProfessionalEndpoints.Map(endpoints);
         TimeEntryEndpoints.Map(endpoints);
+        CutoffExceptionEndpoints.Map(endpoints);
         return endpoints;
     }
 }
