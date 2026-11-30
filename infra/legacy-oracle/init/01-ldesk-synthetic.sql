@@ -462,3 +462,9 @@ UPDATE ldesk.cad_caso SET id_escritorio = 'esc-sp', id_areajuridica = 'area-trab
   WHERE id_caso = 'm-1';
 UPDATE ldesk.cad_caso SET id_escritorio = 'esc-inexistente' WHERE id_caso = 'm-2';
 COMMIT;
+
+-- Office and Practice Group of a Professional (docs/specs/pilot-fields.md §3): prof-2's current office and legal group, and
+-- a history row of prof-6 pointing at an office that doesn't exist.
+UPDATE ldesk.cad_profissional SET id_escritorio = 'esc-rj', id_grupojuridico = 'gj-1' WHERE id_profissional = 'prof-2';
+UPDATE ldesk.cad_resumohistorico SET id_escritorio = 'esc-inexistente' WHERE id_resumohistorico = 'rh-6c';
+COMMIT;

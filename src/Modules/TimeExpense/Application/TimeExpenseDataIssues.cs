@@ -63,6 +63,12 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy end date in the future: the Professional is Inactive, as LegalDesk 12 treats any end date.</summary>
     public const string EndDateInFuture = "end-date-in-future";
 
+    /// <summary>A legacy Office (<c>ID_ESCRITORIO</c>) with no migrated Office: the period has none (docs/specs/pilot-fields.md §5).</summary>
+    public const string OfficeNotFound = "office-not-found";
+
+    /// <summary>A legacy legal group (<c>ID_GRUPOJURIDICO</c>) with no migrated Practice Group: the period has none.</summary>
+    public const string PracticeGroupNotFound = "practice-group-not-found";
+
     /// <summary>A legacy placeholder Professional (<c>VIRTUAL = 'S'</c>) used by managerial allocation.</summary>
     public const string VirtualProfessional = "virtual-professional";
 
@@ -75,7 +81,8 @@ internal static class TimeExpenseDataIssues
         IDataIssues issues, TimeExpenseDbContext db, Domain.Professional professional, PersonSummary? person, string user, CancellationToken ct)
     {
         await issues.ResolveAsync(Professional, professional.Id,
-            [HistoryGap, HistoryOverlap, HistoryCurrentMismatch, HistoryInvalidMonth, HistoryCategoryMissing, InvalidDailyHours, VirtualProfessional], user, ct);
+            [HistoryGap, HistoryOverlap, HistoryCurrentMismatch, HistoryInvalidMonth, HistoryCategoryMissing, InvalidDailyHours, VirtualProfessional,
+             OfficeNotFound, PracticeGroupNotFound], user, ct);
         if (person?.Kind == PersonKinds.Individual)
         {
             await issues.ResolveAsync(Professional, professional.Id, [PersonNotIndividual], user, ct);

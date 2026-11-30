@@ -713,9 +713,17 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                                 .HasColumnType("numeric(4,2)")
                                 .HasColumnName("daily_hours");
 
+                            b1.Property<Guid?>("OfficeId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("office_id");
+
                             b1.Property<bool>("Partner")
                                 .HasColumnType("boolean")
                                 .HasColumnName("partner");
+
+                            b1.Property<Guid?>("PracticeGroupId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("practice_group_id");
 
                             b1.Property<Guid>("ProfessionalId")
                                 .HasColumnType("uuid")
@@ -730,6 +738,12 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                             b1.HasIndex("CategoryId")
                                 .HasDatabaseName("ix_professional_period_category_id");
+
+                            b1.HasIndex("OfficeId")
+                                .HasDatabaseName("ix_professional_period_office_id");
+
+                            b1.HasIndex("PracticeGroupId")
+                                .HasDatabaseName("ix_professional_period_practice_group_id");
 
                             b1.HasIndex("ProfessionalId", "StartsOn")
                                 .IsUnique()

@@ -22,6 +22,8 @@ internal sealed class ProfessionalEntity : IConfigurableEntity
         new("displayName", ExpressionType.Text),
         new("barNumber", ExpressionType.Text),
         new("category", ExpressionType.Text),
+        new("officeId", ExpressionType.Text),
+        new("practiceGroupId", ExpressionType.Text),
         new("partner", ExpressionType.Boolean),
         new("reviewer", ExpressionType.Boolean),
         new("dailyHours", ExpressionType.Number),

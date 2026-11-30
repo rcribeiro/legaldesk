@@ -73,6 +73,9 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Grupo econômico não encontrado",
     "client-group-not-found.help":
       "O grupo do sistema anterior não foi migrado; o campo ficou vazio. Escolha o grupo econômico e salve.",
+    "practice-group-not-found": "Grupo jurídico não encontrado",
+    "practice-group-not-found.help":
+      "O grupo jurídico do sistema anterior não foi migrado; o período ficou sem ele. Escolha o grupo jurídico e salve.",
     "office-not-found": "Unidade não encontrada",
     "office-not-found.help":
       "A unidade do sistema anterior não foi migrada; o campo ficou vazio. Escolha a unidade e salve.",
@@ -232,6 +235,9 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Client group not found",
     "client-group-not-found.help":
       "The legacy group wasn't migrated; the field was left empty. Choose the client group and save.",
+    "practice-group-not-found": "Practice group not found",
+    "practice-group-not-found.help":
+      "The legacy legal group wasn't migrated; the period has none. Choose the practice group and save.",
     "office-not-found": "Office not found",
     "office-not-found.help": "The legacy office wasn't migrated; the field was left empty. Choose the office and save.",
     "practice-area-not-found": "Practice area not found",
@@ -389,6 +395,9 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Grupo económico no encontrado",
     "client-group-not-found.help":
       "El grupo del sistema anterior no se migró; el campo quedó vacío. Elige el grupo económico y guarda.",
+    "practice-group-not-found": "Grupo de práctica no encontrado",
+    "practice-group-not-found.help":
+      "El grupo jurídico del sistema anterior no se migró; el período quedó sin él. Elige el grupo de práctica y guarda.",
     "office-not-found": "Oficina no encontrada",
     "office-not-found.help":
       "La oficina del sistema anterior no se migró; el campo quedó vacío. Elige la oficina y guarda.",

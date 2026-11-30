@@ -227,6 +227,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Time & Expense's foreign keys to these tables (Professional Periods), guarded so either rollback order works.
+            migrationBuilder.Sql("ALTER TABLE professional_period DROP CONSTRAINT IF EXISTS fk_professional_period_office");
+            migrationBuilder.Sql("ALTER TABLE professional_period DROP CONSTRAINT IF EXISTS fk_professional_period_practice_group");
+
             migrationBuilder.DropTable(
                 name: "client_group");
 

@@ -55,3 +55,14 @@ test("a Tenant Admin classifies a client and a matter with reference list entrie
   await page.goto(`/clients?search=${encodeURIComponent(client)}`);
   await expect(page.getByRole("row", { name: new RegExp(client) })).toContainText(group);
 });
+
+// The Office and Practice Group of a Professional (docs/specs/pilot-fields.md §3): list columns and filters.
+test("the timekeepers list shows and filters by office and practice group", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.goto("/professionals");
+  await expect(page.getByRole("columnheader", { name: /Unidade do escritório/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /Grupo jurídico/ })).toBeVisible();
+  await page.goto("/professionals?f=officeId:empty&sort=practiceGroupId");
+  await expect(page.getByTestId("result-count")).toBeVisible(); // the API accepts the filter and the sort
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
