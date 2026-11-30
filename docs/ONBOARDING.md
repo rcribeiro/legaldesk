@@ -45,7 +45,28 @@ Type `/bootstrap`. Claude will:
 
 No real customer data on your machine, ever. No secrets in Git. Read `CLAUDE.md` once.
 
+## Demo Users (synthetic)
+
+`make up seed` gives the `demo` Tenant one User per built-in Profile, all with the password `DEMO_USER_PASSWORD` from `.env.local`, and a small set of synthetic records to test each role with (made-up names, "Exemplo"; never real data):
+
+| Login | Profile | Professional |
+| --- | --- | --- |
+| `ana.admin` | Administrador (Tenant Admin) | |
+| `bruno.lawyer` | Advogado | BRU, Advogado |
+| `carla.partner` | Sócio revisor | CAR, Sócio, partner and reviewer |
+| `diego.billing` | Faturista | |
+| `elisa.billingadmin` | Administrador de faturamento | |
+| `fabio.finance` | Administrador financeiro | |
+| `gabi.paralegal` | Paralegal | GAB, Paralegal |
+| `heitor.trainee` | Estagiário | HEI, Estagiário |
+| `iris.secretary` | Secretariado (records Carla's time) | |
+| `joao.readonly` | Somente consulta | |
+
+The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte and Distribuidora Aurora, two Matters each, Carla the Responsible Partner of three; Billing Arrangements with two Payors (60/40) on one Matter, one Matter's expenses billed by a separate arrangement, and two Matters' fees billed by one shared arrangement; the Work Group "Equipe da Carla (demonstração)" (Carla leads Bruno, Gabriela and Heitor); and Time Entries on the last four business days. `make seed` can run again: it finds what it made and adds nothing.
+
+To add a demo User: one line in `Users` of `src/Host.Api/DemoTenant.cs` and its entry in `infra/keycloak/realm-dev.json`; then `make realm-sync seed` (`realm-sync` creates realm users that don't exist yet, with the same password, and never changes existing ones).
+
 ## Troubleshooting the local stack
 
 - **Vite shows "Failed to resolve import" after pulling main.** A new web dependency was added and the `web` container's `node_modules` is stale. `make up` now compares `web/package-lock.json` with the hash stored in `web/node_modules/.lockhash`, runs `npm ci` when it differs and restarts `web`; the container does the same on every start (`scripts/web-deps.sh`). Run `make up` again.
-- **The sign-in page, "remember me" or "forgot password" don't match `infra/keycloak/realm-dev.json`.** Keycloak imports that file only the first time. `make up` (or `make realm-sync` alone) applies it to the existing realm with `kcadm.sh` inside the Keycloak container, without deleting users or sessions. It syncs the realm-level settings (`loginTheme`, `rememberMe`, `resetPasswordAllowed`, locales, SMTP host, display name...), the User Profile attributes, and clients and realm roles that don't exist yet. It does not touch users, nor change clients or roles that already exist (edit those in the admin console, or `make reset` to start over). Needs `python3` on the host.
+- **The sign-in page, "remember me" or "forgot password" don't match `infra/keycloak/realm-dev.json`.** Keycloak imports that file only the first time. `make up` (or `make realm-sync` alone) applies it to the existing realm with `kcadm.sh` inside the Keycloak container, without deleting users or sessions. It syncs the realm-level settings (`loginTheme`, `rememberMe`, `resetPasswordAllowed`, locales, SMTP host, display name...), the User Profile attributes, and clients, realm roles and demo users that don't exist yet (a new demo user gets `DEMO_USER_PASSWORD`). It does not change existing users or their passwords, nor clients or roles that already exist (edit those in the admin console, or `make reset` to start over). Needs `python3` on the host.

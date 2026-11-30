@@ -40,6 +40,7 @@ public static class TimeExpenseModule
         services.AddScoped<RejectionReasonService>();
         services.AddNotificationKind(TimeApprovalNotifications.Definition);
         services.AddScoped<WorkGroupService>();
+        services.AddScoped<Demo.TimeExpenseDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<WorkGroupDirectory>();
         services.AddScoped<IWorkGroupDirectory>(sp => sp.GetRequiredService<WorkGroupDirectory>());
         // E-billing codes (ADR-0037): Code Sets here, the Profiles in Billing (registered later, replacing the fallback).

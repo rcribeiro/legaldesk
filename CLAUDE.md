@@ -41,14 +41,14 @@ New engineer: follow `docs/ONBOARDING.md`, then run `/bootstrap` in Claude Code 
 ```bash
 devcontainer up --workspace-folder .   # or VS Code: "Reopen in Container". Toolchain: .NET 10, Node, Playwright
 make up seed                           # start the stack (reinstalls web deps if package-lock.json changed, syncs the Keycloak realm file), provision the synthetic 'demo' Tenant
-make realm-sync                        # re-apply infra/keycloak/realm-dev.json to the existing realm (no user loss; docs/ONBOARDING.md)
+make realm-sync                        # re-apply infra/keycloak/realm-dev.json to the existing realm (adds missing demo users, no user loss; docs/ONBOARDING.md)
 make lint test e2e                     # what CI runs
 make help                              # every command (down, logs, migrate, format, reset)
 ```
 
 | Service | Local URL | Notes |
 | --- | --- | --- |
-| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin) or `bruno.lawyer`; password is `DEMO_USER_PASSWORD` in `.env.local` |
+| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin), `bruno.lawyer` (Advogado), `carla.partner` (Sócio revisor), `diego.billing` (Faturista), `elisa.billingadmin` (Administrador de faturamento), `fabio.finance` (Administrador financeiro), `gabi.paralegal`, `heitor.trainee`, `iris.secretary` or `joao.readonly` (Somente consulta); password is `DEMO_USER_PASSWORD` in `.env.local`; their records: `docs/ONBOARDING.md`, "Demo Users" |
 | API | http://localhost:5080/health | `dotnet watch`, hot reload |
 | Keycloak | http://localhost:8180/admin | realm `legaldesk`, from `infra/keycloak/realm-dev.json`; port 8180 because Windows often reserves 8080 |
 | Mailpit | http://localhost:8025 | all outgoing e-mail |

@@ -33,6 +33,7 @@ public static class LegalModule
         services.AddScoped<MatterService>();
         services.AddScoped<PersonMergeService>();
         services.AddScoped<PersonService>();
+        services.AddScoped<Demo.LegalDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<ReferenceListService>();
         services.AddScoped<RecordReferences>();
         services.AddScoped<IReferenceLists, ReferenceListDirectory>();
