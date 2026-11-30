@@ -121,16 +121,16 @@ internal static class PayorsToArrangementsSql
 
         // 4. A Person paying a Matter twice: a Data Issue on the Matter naming the rows, for the Tenant's admin to fix.
         sql(WhilePayorTableExists($"""
-            INSERT INTO data_issue (id, entity, record_id, code, status, origin, legacy_id, legacy_value, raised_at)
-            SELECT gen_random_uuid(), 'matter', d.matter_id, '{DuplicatePayorIssue}', 'Open', 'migration', NULL, LEFT(d.rows_text, 2000), CURRENT_TIMESTAMP
+            INSERT INTO data_issue (id, entity, record_id, code, status, origin, legacy_id, legacy_value, raised_at, raised_on)
+            SELECT gen_random_uuid(), 'matter', d.matter_id, '{DuplicatePayorIssue}', 'Open', 'migration', NULL, LEFT(d.rows_text, 2000), CURRENT_TIMESTAMP, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date
             FROM (SELECT p.matter_id, string_agg(CAST(p.id AS text), ', ' ORDER BY p.id) AS rows_text FROM matter_payor p
                   WHERE EXISTS (SELECT 1 FROM matter_payor q WHERE q.matter_id = p.matter_id AND q.person_id = p.person_id AND q.id <> p.id)
                   GROUP BY p.matter_id) d
             WHERE NOT EXISTS (SELECT 1 FROM data_issue i WHERE i.entity = 'matter' AND i.record_id = d.matter_id AND i.code = '{DuplicatePayorIssue}')
             """, oracle: false),
             WhilePayorTableExists($"""
-            INSERT INTO DATA_ISSUE (ID, ENTITY, RECORD_ID, CODE, STATUS, ORIGIN, LEGACY_ID, LEGACY_VALUE, RAISED_AT)
-            SELECT SYS_GUID(), 'matter', d.MATTER_ID, '{DuplicatePayorIssue}', 'Open', 'migration', NULL, SUBSTR(d.ROWS_TEXT, 1, 2000), SYSTIMESTAMP
+            INSERT INTO DATA_ISSUE (ID, ENTITY, RECORD_ID, CODE, STATUS, ORIGIN, LEGACY_ID, LEGACY_VALUE, RAISED_AT, RAISED_ON)
+            SELECT SYS_GUID(), 'matter', d.MATTER_ID, '{DuplicatePayorIssue}', 'Open', 'migration', NULL, SUBSTR(d.ROWS_TEXT, 1, 2000), SYSTIMESTAMP, TO_CHAR(SYSTIMESTAMP AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD')
             FROM (SELECT p.MATTER_ID, LISTAGG(RAWTOHEX(p.ID), ', ') WITHIN GROUP (ORDER BY p.ID) AS ROWS_TEXT FROM MATTER_PAYOR p
                   WHERE EXISTS (SELECT 1 FROM MATTER_PAYOR q WHERE q.MATTER_ID = p.MATTER_ID AND q.PERSON_ID = p.PERSON_ID AND q.ID <> p.ID)
                   GROUP BY p.MATTER_ID) d
