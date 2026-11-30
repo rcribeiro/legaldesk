@@ -88,11 +88,28 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(Expected, issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("37.5", issues.Single(i => i.Code == "fractional-minutes").LegacyValue);
         Assert.Equal(1, entries["ts-5"].OpenDataIssues);
+
+        // Time Approval (docs/specs/timesheet-policies.md, "Pre-load"): states, reviewer, note, resubmission and current reasons.
+        Assert.Equal((ApprovalStatus.Rejected, "Detalhe a pesquisa", new DateTimeOffset(2024, 3, 5, 10, 0, 0, TimeSpan.FromHours(-3))),
+            (ts1.ApprovalStatus, ts1.RejectionNote, ts1.RejectedAt!.Value));
+        Assert.NotNull(ts1.RejectedBy);
+        Assert.Equal(ApprovalStatus.Approved, ts2.ApprovalStatus);
+        Assert.Equal(ApprovalStatus.Rejected, entries["ts-4"].ApprovalStatus);
+        Assert.Equal(ApprovalStatus.Pending, ts7.ApprovalStatus); // unknown: pending, with a Data Issue
+        Assert.Equal((ApprovalStatus.Pending, "Descrição corrigida"), (entries["ts-8"].ApprovalStatus, entries["ts-8"].ApprovalResponse));
+        Assert.Equal(new DateTimeOffset(2018, 11, 6, 23, 59, 59, TimeSpan.FromHours(-2)), entries["ts-8"].ResubmittedAt);
+        var reasons = await db.RejectionReasons.AsNoTracking().ToDictionaryAsync(r => r.LegacyId!, ct);
+        Assert.Equal((("Descrição insuficiente", true), ("Caso errado", false)), ((reasons["mr-1"].Name, reasons["mr-1"].Active), (reasons["mr-2"].Name, reasons["mr-2"].Active)));
+        var links = await db.TimeEntryRejectionReasons.AsNoTracking().ToListAsync(ct);
+        Assert.Equal([reasons["mr-1"].Id, reasons["mr-2"].Id], links.Where(l => l.TimeEntryId == ts1.Id).Select(l => l.RejectionReasonId).Order());
+        Assert.Equal([reasons["mr-1"].Id], links.Where(l => l.TimeEntryId == entries["ts-4"].Id).Select(l => l.RejectionReasonId));
+        Assert.Equal(3, links.Count); // a rerun writes them again, never twice
     }
 
     private static readonly string[] Expected =
     [
-        "duration-over-24h:ts-5", "fractional-minutes:ts-2", "narrative-missing:ts-8", "unknown-billing-status:ts-7", "zero-duration:ts-4",
+        "duration-over-24h:ts-5", "fractional-minutes:ts-2", "narrative-missing:ts-8", "unknown-approval-status:ts-7", "unknown-billing-status:ts-7",
+        "zero-duration:ts-4",
     ];
 
     private static void AssertReport(PreloadReport report, bool created)
@@ -105,6 +122,9 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal((8L + Bulk, created ? (migrated, 0L) : (0L, migrated)), (r.Read, (r.Created, r.Updated)));
         Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal(["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "self-approval:ts-4"], r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
+        Assert.Equal((3L, 3L), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);
         Assert.Equal(2L, r.Totals["status:Billed"]); // ts-2, and ts-7 whose status is unknown
         Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);

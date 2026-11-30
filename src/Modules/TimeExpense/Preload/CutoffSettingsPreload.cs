@@ -23,7 +23,10 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
     internal const string WeeklyTolerance = "PERIODO_CORTE_TOLERANCIA_SEMANAL";
     internal const string IncompleteDays = "PERIODO_CORTE_N_DIAS_BLOQUEIO_POR_LACUNAS";
 
-    private static readonly string[] Preferences = [Monthly, DayOfMonth, Rolling, Weekly, Tolerance, WeeklyTolerance, IncompleteDays];
+    /// <summary>The Grace Window of rejected entries, business days; empty or N: none (<c>TimesheetPeriodoCorteData.ValidaFluxoRevisao</c>).</summary>
+    internal const string RejectedGrace = "CORTE_FLUXO_REVISAO";
+
+    private static readonly string[] Preferences = [Monthly, DayOfMonth, Rolling, Weekly, Tolerance, WeeklyTolerance, IncompleteDays, RejectedGrace];
 
     /// <summary>LegalDesk 12's weekday codes (<c>PeriodoCorteHelper.ParsePrefPeriodoCorteSemanal</c>).</summary>
     private static readonly Dictionary<string, DayOfWeek> LegacyWeekdays = new(StringComparer.OrdinalIgnoreCase)
@@ -51,6 +54,8 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
     [
         new("cutoff-not-mapped", "adr-0042"), // a value LegalDesk 12 can't have meant (or out of range): that kind stays off
         new("cutoff-incomplete-days-later", "adr-0042"), // blocking while days are incomplete arrives with Cut-off Unlocks
+        new("cutoff-monthly-grace", "adr-0042"), // the Grace Window now applies with the monthly close too
+        new("rejected-grace-off", "adr-0042"), // LegalDesk 12 had no Grace Window: here it lasts until the end of the rejection day
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -78,6 +83,12 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
             {
                 case "cutoff-incomplete-days-later":
                     report.Warning("cutoff-incomplete-days-later", preference);
+                    break;
+                case "cutoff-monthly-grace":
+                    report.Warning("cutoff-monthly-grace", preference);
+                    break;
+                case "rejected-grace-off":
+                    report.Warning("rejected-grace-off", preference);
                     break;
                 default:
                     report.Warning("cutoff-not-mapped", preference);
@@ -206,6 +217,30 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
             {
                 warnings.Add(("cutoff-not-mapped", Rolling));
             }
+        }
+
+        // The Grace Window (ADR-0042 §4). LegalDesk 12 left it out of the monthly close (its seed text says so); here it applies to
+        // every period kind. Without one there, the closest here is 0: until the end of the rejection day.
+        if (Value(RejectedGrace) is { } graceText)
+        {
+            if (int.TryParse(graceText, NumberStyles.None, CultureInfo.InvariantCulture, out var grace) && grace <= TimeExpenseSettings.MaxRejectedGraceDays)
+            {
+                values[TimeExpenseSettings.RejectedGraceDays] = TenantSettingValues.ToJson((long)grace);
+                if (values[TimeExpenseSettings.CutoffMonthly].ValueKind == JsonValueKind.True)
+                {
+                    warnings.Add(("cutoff-monthly-grace", RejectedGrace));
+                }
+            }
+            else
+            {
+                values[TimeExpenseSettings.RejectedGraceDays] = TenantSettingValues.ToJson(0L);
+                warnings.Add(("cutoff-not-mapped", RejectedGrace));
+            }
+        }
+        else
+        {
+            values[TimeExpenseSettings.RejectedGraceDays] = TenantSettingValues.ToJson(0L);
+            warnings.Add(("rejected-grace-off", RejectedGrace));
         }
 
         return (values, warnings);

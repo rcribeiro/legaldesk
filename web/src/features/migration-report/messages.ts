@@ -211,6 +211,18 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-incomplete-days-later": "Bloqueio por dias incompletos ainda não existe",
     "divergence:cutoff-incomplete-days-later.help":
       "O sistema anterior bloqueava os lançamentos enquanto houvesse dias úteis fechados com horas a menos. O LegalDesk ainda não tem esse bloqueio: vale só o corte por dias úteis. Acompanhe os timesheets atrasados enquanto isso.",
+    "divergence:approval-not-cutoff": "Revisão fora do corte",
+    "divergence:approval-not-cutoff.help":
+      "Aprovar, recusar e desfazer a revisão de horas não dependem mais do corte de timesheet: o revisor pode revisar lançamentos de períodos fechados, porque a revisão não muda o que foi lançado.",
+    "divergence:self-approval": "Revisão das próprias horas",
+    "divergence:self-approval.help":
+      "No sistema anterior, este lançamento foi recusado pelo próprio profissional. A recusa foi trazida como está, mas no LegalDesk ninguém revisa as próprias horas sem a permissão de aprovar as horas de qualquer profissional.",
+    "divergence:cutoff-monthly-grace": "Prazo para corrigir recusados também no corte mensal",
+    "divergence:cutoff-monthly-grace.help":
+      "O sistema anterior não dava prazo para corrigir lançamentos recusados quando o corte era mensal. No LegalDesk, o prazo vale para todos os tipos de corte.",
+    "divergence:rejected-grace-off": "Prazo para corrigir recusados",
+    "divergence:rejected-grace-off.help":
+      "O sistema anterior não tinha prazo para corrigir lançamentos recusados em período fechado. No LegalDesk, o prazo ficou em 0: o profissional corrige até o fim do dia da recusa. O administrador pode aumentá-lo em Configurações.",
     "decision:adr-0049": "decisão de arquitetura ADR-0049 (numeração de clientes e casos)",
     "divergence:matter-code-collision": "Numeração única com números repetidos",
     "divergence:matter-code-collision.help":
@@ -467,6 +479,18 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-incomplete-days-later": "Blocking while days are incomplete not applied yet",
     "divergence:cutoff-incomplete-days-later.help":
       "The legacy system blocked time entries while any closed business day had fewer hours than expected. LegalDesk doesn't have that block yet: only the rolling close applies. Keep an eye on missing time meanwhile.",
+    "divergence:approval-not-cutoff": "Approval outside the cut-off",
+    "divergence:approval-not-cutoff.help":
+      "Approving, rejecting and undoing time approval no longer depend on the timesheet cut-off: reviewers can review entries of closed periods, because approval doesn't change what was recorded.",
+    "divergence:self-approval": "Reviewing one's own time",
+    "divergence:self-approval.help":
+      "In the legacy system, this entry was rejected by its own timekeeper. The rejection was brought over as it is, but in LegalDesk nobody reviews their own time without the permission to approve anyone's time.",
+    "divergence:cutoff-monthly-grace": "Days to fix rejected entries also with the monthly close",
+    "divergence:cutoff-monthly-grace.help":
+      "The legacy system gave no time to fix rejected entries when the close was monthly. In LegalDesk, the days to fix them apply to every kind of close.",
+    "divergence:rejected-grace-off": "Days to fix rejected entries",
+    "divergence:rejected-grace-off.help":
+      "The legacy system had no time to fix rejected entries in a closed period. In LegalDesk it was set to 0: the timekeeper fixes them until the end of the rejection day. An administrator can raise it under Settings.",
     "decision:adr-0049": "architecture decision ADR-0049 (client and matter numbering)",
     "divergence:matter-code-collision": "One firm-wide sequence with repeated numbers",
     "divergence:matter-code-collision.help":
@@ -725,6 +749,18 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-incomplete-days-later": "Bloqueo por días incompletos aún no aplicado",
     "divergence:cutoff-incomplete-days-later.help":
       "El sistema anterior bloqueaba los registros mientras hubiera días hábiles cerrados con menos horas de las esperadas. LegalDesk todavía no tiene ese bloqueo: vale solo el cierre móvil. Mientras tanto, sigue las horas faltantes.",
+    "divergence:approval-not-cutoff": "Aprobación fuera del cierre",
+    "divergence:approval-not-cutoff.help":
+      "Aprobar, rechazar y deshacer la aprobación de horas ya no dependen del cierre de horas: el revisor puede revisar registros de períodos cerrados, porque la aprobación no cambia lo registrado.",
+    "divergence:self-approval": "Revisión de las propias horas",
+    "divergence:self-approval.help":
+      "En el sistema anterior, este registro fue rechazado por su propio profesional. El rechazo se trajo tal cual, pero en LegalDesk nadie revisa sus propias horas sin el permiso para aprobar las horas de cualquier profesional.",
+    "divergence:cutoff-monthly-grace": "Días para corregir rechazados también con el cierre mensual",
+    "divergence:cutoff-monthly-grace.help":
+      "El sistema anterior no daba plazo para corregir registros rechazados cuando el cierre era mensual. En LegalDesk, el plazo vale para todos los tipos de cierre.",
+    "divergence:rejected-grace-off": "Días para corregir rechazados",
+    "divergence:rejected-grace-off.help":
+      "El sistema anterior no tenía plazo para corregir registros rechazados en un período cerrado. En LegalDesk quedó en 0: el profesional los corrige hasta el fin del día del rechazo. Un administrador puede aumentarlo en Configuración.",
     "decision:adr-0049": "decisión de arquitectura ADR-0049 (numeración de clientes y asuntos)",
     "divergence:matter-code-collision": "Numeración única con números repetidos",
     "divergence:matter-code-collision.help":

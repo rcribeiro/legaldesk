@@ -26,7 +26,9 @@ public sealed class CutoffPreloadMappingTests
         Assert.Equal("null", values["timeExpense.cutoff.dayOfMonth"]);
         Assert.Equal("null", values["timeExpense.cutoff.rollingBusinessDays"]);
         Assert.Equal("false", values["timeExpense.cutoff.semiMonthly"]);
-        Assert.Empty(warnings);
+        // The seed's CORTE_FLUXO_REVISAO is empty: no Grace Window there; here it lasts until the end of the rejection day.
+        Assert.Equal("0", values["timeExpense.rejectedGraceDays"]);
+        Assert.Equal([("rejected-grace-off", "CORTE_FLUXO_REVISAO")], warnings);
     }
 
     [Fact]
@@ -41,15 +43,27 @@ public sealed class CutoffPreloadMappingTests
         Assert.Equal("\"18:30\"", values["timeExpense.cutoff.dayOfMonthToleranceTime"]);
         Assert.Equal("3", values["timeExpense.cutoff.rollingBusinessDays"]);
         Assert.Equal("null", values["timeExpense.cutoff.weekly"]);
-        Assert.Equal([("cutoff-incomplete-days-later", "PERIODO_CORTE_N_DIAS_BLOQUEIO_POR_LACUNAS")], warnings);
+        Assert.Equal([("cutoff-incomplete-days-later", "PERIODO_CORTE_N_DIAS_BLOQUEIO_POR_LACUNAS"), ("rejected-grace-off", "CORTE_FLUXO_REVISAO")], warnings);
 
         // A day of 0 is ignored by LegalDesk 12; text it can't read is reported and the kind stays off.
         Assert.Equal("null", Map(("PERIODO_CORTE_DATA", "0")).Values["timeExpense.cutoff.dayOfMonth"]);
         var bad = Map(("PERIODO_CORTE_DATA", "quinze"), ("PERIODO_CORTE_SEMANAL", "XYZ"), ("PERIODO_CORTE_N_DIAS", "90"),
-            ("PERIODO_CORTE_MENSAL", "S"), ("PERIODO_CORTE_TOLERANCIA", "dois dias"));
-        Assert.Equal(["PERIODO_CORTE_TOLERANCIA", "PERIODO_CORTE_DATA", "PERIODO_CORTE_SEMANAL", "PERIODO_CORTE_N_DIAS"], bad.Warnings.Select(w => w.Preference));
+            ("PERIODO_CORTE_MENSAL", "S"), ("PERIODO_CORTE_TOLERANCIA", "dois dias"), ("CORTE_FLUXO_REVISAO", "dois"));
+        Assert.Equal(["PERIODO_CORTE_TOLERANCIA", "PERIODO_CORTE_DATA", "PERIODO_CORTE_SEMANAL", "PERIODO_CORTE_N_DIAS", "CORTE_FLUXO_REVISAO"], bad.Warnings.Select(w => w.Preference));
         Assert.All(bad.Warnings, w => Assert.Equal("cutoff-not-mapped", w.Code));
         Assert.Equal("true", bad.Values["timeExpense.cutoff.monthly"]); // on, with no tolerance
         Assert.Equal("null", bad.Values["timeExpense.cutoff.weekly"]);
+    }
+
+    [Fact]
+    public void The_grace_for_rejected_entries_maps_and_the_monthly_close_now_has_it_too()
+    {
+        // CORTE_FLUXO_REVISAO (Dados Oficiais.sql:6014): N business days; LegalDesk 12 skipped it in the monthly close.
+        var (values, warnings) = Map(("PERIODO_CORTE_MENSAL", "S"), ("CORTE_FLUXO_REVISAO", "3"));
+        Assert.Equal("3", values["timeExpense.rejectedGraceDays"]);
+        Assert.Equal([("cutoff-monthly-grace", "CORTE_FLUXO_REVISAO")], warnings);
+        Assert.Equal("0", Map(("CORTE_FLUXO_REVISAO", "0")).Values["timeExpense.rejectedGraceDays"]);
+        Assert.Empty(Map(("CORTE_FLUXO_REVISAO", "0")).Warnings);
+        Assert.Equal([("rejected-grace-off", "CORTE_FLUXO_REVISAO")], Map(("CORTE_FLUXO_REVISAO", "N")).Warnings);
     }
 }

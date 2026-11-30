@@ -69,12 +69,14 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal("monday", settings.Text("timeExpense.cutoff.weekly"));
         Assert.Equal((0L, "12:00"), (settings.Integer("timeExpense.cutoff.weeklyToleranceDays"), settings.Text("timeExpense.cutoff.weeklyToleranceTime")));
         Assert.Equal(0L, settings.Integer("timeExpense.cutoff.dayOfMonth")); // unset: off
-        // 3 preferences for the time entry settings and 5 for the Cut-off; each step publishes once (with Legal's numbering, three
+        Assert.Equal(2L, settings.Integer("timeExpense.rejectedGraceDays")); // CORTE_FLUXO_REVISAO
+        // 3 preferences for the time entry settings and 6 for the Cut-off; each step publishes once (with Legal's numbering, three
         // versions), a rerun nothing.
-        Assert.Equal((8L, 8L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
-        Assert.Equal((8L, 8L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
+        Assert.Equal((9L, 9L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
+        Assert.Equal((9L, 9L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
         Assert.Equal(3, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct));
-        Assert.Empty(first.For("tenant-setting").Warnings);
+        // The Grace Window now applies with the monthly close too (LegalDesk 12 skipped it there).
+        Assert.Equal(["cutoff-monthly-grace:CORTE_FLUXO_REVISAO"], first.For("tenant-setting").Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);
         Assert.All(professionals, p => Assert.Equal(periodIds[p.Key], p.Value.Periods.Select(x => x.Id))); // a rerun keeps the periods' ids

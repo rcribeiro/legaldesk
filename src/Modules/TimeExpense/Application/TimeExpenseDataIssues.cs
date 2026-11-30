@@ -42,6 +42,9 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy billing status this platform does not know (not P, F or W): treated as billed, so the entry is locked.</summary>
     public const string UnknownBillingStatus = "unknown-billing-status";
 
+    /// <summary>A legacy approval state this platform does not know (not P, A or R): the entry is Pending, to be reviewed again.</summary>
+    public const string UnknownApprovalStatus = "unknown-approval-status";
+
     /// <summary>Another Professional has the same Person (two legacy rows for one person, or a Person merge).</summary>
     public const string SharedPerson = "shared-person";
 

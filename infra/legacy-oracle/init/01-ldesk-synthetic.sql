@@ -338,7 +338,20 @@ CREATE TABLE ldesk.fat_timesheet (
   usuario_alteracao_hora_prod VARCHAR2(50), fluxo_aprovacao VARCHAR2(1) DEFAULT 'P' NOT NULL, motivo_reprovacao VARCHAR2(4000),
   id_profissional_reprovacao VARCHAR2(50), data_reprovacao TIMESTAMP WITH TIME ZONE, data_reenvio_revisao TIMESTAMP WITH TIME ZONE,
   copiado VARCHAR2(1) DEFAULT 'N' NOT NULL, revisao_faturamento VARCHAR2(1) DEFAULT 'N' NOT NULL, id_revisao_fixo VARCHAR2(50),
-  id_saldo_horas VARCHAR2(50), codigo2 VARCHAR2(50), valor_hora NUMBER(17,4), id_moedatabh VARCHAR2(50));
+  id_saldo_horas VARCHAR2(50), codigo2 VARCHAR2(50), valor_hora NUMBER(17,4), id_moedatabh VARCHAR2(50),
+  justificativa_profissional VARCHAR2(4000), possui_justificativa VARCHAR2(1) DEFAULT 'N', situacao_justificativa VARCHAR2(1) DEFAULT 'P');
+-- Time Approval (docs/specs/timesheet-policies.md, "Pre-load"): rejection reasons and the current reasons of rejected entries
+-- ("Instalação LegalDesk 01 - Estrutura Dados.sql":8890-8915, 10999-11030, without tablespaces or foreign keys).
+CREATE TABLE ldesk.cad_motivo_reprovacao (
+  id_motivo_reprovacao VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, descricao VARCHAR2(200) NOT NULL,
+  ativo VARCHAR2(1) DEFAULT 'S' NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50));
+CREATE TABLE ldesk.fat_timesheet_fluxo_aprov (
+  id_timeshee_fluxo_aprov VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_timesheet VARCHAR2(50) NOT NULL,
+  id_motivo_reprovacao VARCHAR2(50) NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50));
+INSERT INTO ldesk.cad_motivo_reprovacao (id_motivo_reprovacao, descricao, ativo) VALUES ('mr-1', 'Descrição insuficiente', 'S');
+INSERT INTO ldesk.cad_motivo_reprovacao (id_motivo_reprovacao, descricao, ativo) VALUES ('mr-2', 'Caso errado', 'N');
 
 INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo) VALUES ('act-1', 'Pesquisa', 'S', 'S', 'PES');
 INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo) VALUES ('act-2', 'Audiência', 'N', 'N', 'AUD');
@@ -369,6 +382,19 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
   SELECT 'ts-bulk-' || LPAD(level, 4, '0'), 'm-12', FROM_TZ(CAST(DATE '2024-02-12' + MOD(level, 300) AS TIMESTAMP) + INTERVAL '12' HOUR, '-03:00'),
          'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
   FROM dual CONNECT BY level <= 1005;
+-- Their review (FLUXO_APROVACAO P/A/R): ts-1 rejected by Bruno (prof-2) with two reasons and a note; ts-2 approved; ts-4 rejected
+-- by its own worker (prof-2: a self-approval); ts-7 an unknown value; ts-8 pending again after a resubmission with a response.
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', motivo_reprovacao = 'Detalhe a pesquisa',
+  data_reprovacao = TIMESTAMP '2024-03-05 10:00:00 -03:00' WHERE id_timesheet = 'ts-1';
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'A' WHERE id_timesheet = 'ts-2';
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', data_reprovacao = TIMESTAMP '2022-05-03 09:00:00 -03:00'
+  WHERE id_timesheet = 'ts-4';
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'X' WHERE id_timesheet = 'ts-7';
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'P', data_reenvio_revisao = TIMESTAMP '2018-11-06 23:59:59 -02:00',
+  justificativa_profissional = 'Descrição corrigida', possui_justificativa = 'S' WHERE id_timesheet = 'ts-8';
+INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao) VALUES ('fa-1', 'ts-1', 'mr-1');
+INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao) VALUES ('fa-2', 'ts-1', 'mr-2');
+INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao) VALUES ('fa-3', 'ts-4', 'mr-1');
 -- Favourite Matters (LDESK.FAT_CASO_FAVORITO, "Instalação LegalDesk 01 - Estrutura Dados.sql":10965-10983, without
 -- tablespaces): Ana's favourite m-1, and Bruno's m-8, the Matter Legal can't migrate (temporary code).
 CREATE TABLE ldesk.fat_caso_favorito (
@@ -398,6 +424,8 @@ INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor,
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-semanal', 'PERIODO_CORTE_SEMANAL', 'Ativa o período de corte SEMANAL para o lançamento de time sheets. DOM/SEG/.../SAB/N', 'O', 'SEG', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-tol', 'PERIODO_CORTE_TOLERANCIA', 'Tolerância após a data de corte: dias/hora:minuto', 'C', '1/12:00', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-tol-sem', 'PERIODO_CORTE_TOLERANCIA_SEMANAL', 'Tolerância após a data de corte semanal: dias/hora:minuto', 'C', '0/12:00', 'Timesheet');
+-- The Grace Window for rejected entries: 2 business days (LegalDesk 12 seeds it empty: none).
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-fluxo', 'CORTE_FLUXO_REVISAO', 'Quantidade de dias úteis para permitir o ajuste no timesheet em caso de reprovação do lançamento', 'C', '2', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-data', 'PERIODO_CORTE_DATA', 'Período de corte por dia do mês. 1/2/.../31/N', 'C', NULL, 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempots', 'TEMPO_TS', 'Exibir o tempo dos time sheets em <HM> horas e minutos ou <UT> UTs.', 'O', 'HM', 'Timesheet');
 COMMIT;

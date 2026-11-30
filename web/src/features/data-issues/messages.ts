@@ -168,6 +168,9 @@ export const dataIssueMessages = defineMessages({
     "narrative-missing.help": "O lançamento não tinha descrição. Escreva o que foi feito e salve.",
     "narrative-too-long": "Descrição longa demais",
     "narrative-too-long.help": "A descrição passava de 4.000 caracteres e foi cortada. Confira e salve.",
+    "unknown-approval-status": "Revisão desconhecida",
+    "unknown-approval-status.help":
+      "A situação de revisão do sistema anterior não é conhecida; o lançamento ficou pendente de revisão. Aceite a pendência depois de revisá-lo.",
     "unknown-billing-status": "Situação desconhecida",
     "unknown-billing-status.help":
       "A situação de faturamento do sistema anterior não é conhecida; o lançamento ficou bloqueado como faturado. Aceite a pendência se estiver certo.",
@@ -338,6 +341,9 @@ export const dataIssueMessages = defineMessages({
     "narrative-missing.help": "The entry had no narrative. Describe the work done and save.",
     "narrative-too-long": "Narrative too long",
     "narrative-too-long.help": "The narrative was longer than 4,000 characters and was cut. Check it and save.",
+    "unknown-approval-status": "Unknown approval status",
+    "unknown-approval-status.help":
+      "The legacy approval status isn't known; the entry was left pending approval. Accept the issue once it has been reviewed.",
     "unknown-billing-status": "Unknown billing status",
     "unknown-billing-status.help":
       "The previous system's billing status is unknown; the entry was locked as billed. Accept the issue if that is right.",
@@ -511,6 +517,9 @@ export const dataIssueMessages = defineMessages({
     "narrative-missing.help": "El registro no tenía descripción. Describe el trabajo y guarda.",
     "narrative-too-long": "Descripción demasiado larga",
     "narrative-too-long.help": "La descripción superaba los 4.000 caracteres y se cortó. Revisa y guarda.",
+    "unknown-approval-status": "Aprobación desconocida",
+    "unknown-approval-status.help":
+      "La situación de aprobación del sistema anterior no se conoce; el registro quedó pendiente de aprobación. Acepta la pendencia después de revisarlo.",
     "unknown-billing-status": "Estado desconocido",
     "unknown-billing-status.help":
       "El estado de facturación del sistema anterior es desconocido; el registro quedó bloqueado como facturado. Acepta el pendiente si es correcto.",
