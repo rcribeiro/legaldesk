@@ -5,6 +5,10 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const nativeDialogs = ["alert", "confirm", "prompt"];
+const dialogMessage =
+  "Never use the browser's native dialogs: use useConfirm()/<ConfirmDialog> from @/components/ui/confirm-dialog.";
+
 export default defineConfig([
   globalIgnores(["dist", "node_modules", "test-results", "playwright-report"]),
   {
@@ -16,10 +20,35 @@ export default defineConfig([
       reactRefresh.configs.vite,
     ],
     languageOptions: { ecmaVersion: 2023, globals: globals.browser },
+    rules: {
+      // The browser's own dialogs are never used: ask with the design system's ConfirmDialog (useConfirm) and tell with
+      // a banner or toast (components/ui/confirm-dialog.tsx).
+      "no-restricted-globals": ["error", ...nativeDialogs.map((name) => ({ name, message: dialogMessage }))],
+      "no-restricted-properties": [
+        "error",
+        ...["window", "globalThis", "self"].flatMap((object) =>
+          nativeDialogs.map((property) => ({ object, property, message: dialogMessage })),
+        ),
+      ],
+    },
   },
   {
     files: ["e2e/**/*.ts", "*.config.ts", "src/**/*.test.ts"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // The app never opens a native dialog, so no spec accepts one: click the ConfirmDialog's buttons instead.
+    files: ["e2e/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name=/^(on|once|waitForEvent)$/][arguments.0.value='dialog']",
+          message:
+            "The app has no native dialogs: find the ConfirmDialog with getByRole('alertdialog') and click its button.",
+        },
+      ],
+    },
   },
   {
     // shadcn/ui components export variants next to components by design.

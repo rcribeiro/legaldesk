@@ -48,11 +48,16 @@ test("a Tenant Admin keeps Profiles and their Permissions, and every change show
 
   // Delete the Profile nobody holds.
   await page.getByRole("tab", { name: "Perfis" }).click();
-  page.once("dialog", (dialog) => void dialog.accept());
   await page
     .getByRole("row", { name: new RegExp(name) })
     .getByRole("button")
     .click();
   await page.getByRole("menuitem", { name: "Excluir" }).click();
+  // The design system's confirmation, never the browser's: titled, focus on Cancelar, Excluir in the danger colour.
+  const confirm = page.getByRole("alertdialog", { name: `Excluir o perfil ${name}?` });
+  await expect(confirm).toContainText("Esta ação não pode ser desfeita.");
+  await expect(confirm.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Excluir" }).click();
+  await expect(confirm).toBeHidden();
   await expect(page.getByRole("status")).toContainText(`Perfil ${name} excluído.`);
 });
