@@ -1,4 +1,5 @@
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Calendar.Contracts;
@@ -11,17 +12,30 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <summary>
 /// Cut-off Unlocks and Reclassification Windows (ADR-0042 §4; docs/specs/timesheet-policies.md, "Ways through a closed
 /// period"). Users with <c>time-entries.unlock-periods</c> unlock anyone's days; Users with
-/// <c>time-entries.manage-reclassification</c> open windows. Work Group leaders will unlock their team's days when Work Groups
-/// exist (ADR-0043). Nothing is deleted: ending one early keeps who ended it and when.
+/// <c>time-entries.manage-reclassification</c> open windows. Without the Permission, a Leader unlocks the days of the Members
+/// of their Work Groups with the time-entries purpose, never of fellow Leaders (ADR-0042 §4, ADR-0043 §5). Nothing is deleted:
+/// ending one early keeps who ended it and when.
 /// </summary>
 internal sealed class CutoffExceptionService(
     TimeExpenseDbContext db, IClientDirectory clients, IMatterDirectory matters, TimeExpenseClock clock, IBusinessDays businessDays, ITenantSettings settings,
-    IUserDirectory userDirectory)
+    IUserDirectory userDirectory, IWorkGroupDirectory workGroups)
 {
-    public async Task<IReadOnlyList<CutoffUnlockView>> UnlocksAsync(bool? active, Guid? professionalId, CancellationToken ct)
+    /// <summary>Whom the actor may unlock: anyone with <c>time-entries.unlock-periods</c> (null), else the Members they lead.</summary>
+    public async Task<IReadOnlyCollection<Guid>?> UnlockableAsync(Actor actor, CancellationToken ct) =>
+        actor.Can(Permissions.TimeEntriesUnlockPeriods)
+            ? null
+            : (await workGroups.ManagedAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct)).Where(m => m.Value.LeadsAsMember).Select(m => m.Key).ToList();
+
+    public async Task<IReadOnlyList<CutoffUnlockView>> UnlocksAsync(bool? active, Guid? professionalId, Actor actor, CancellationToken ct)
     {
         var now = clock.Now;
         var query = db.CutoffUnlocks.AsNoTracking();
+        if (await UnlockableAsync(actor, ct) is { } team)
+        {
+            var ids = team.ToList();
+            query = query.Where(u => ids.Contains(u.ProfessionalId));
+        }
+
         if (professionalId is { } p)
         {
             query = query.Where(u => u.ProfessionalId == p);
@@ -58,6 +72,10 @@ internal sealed class CutoffExceptionService(
             // Nobody reopens their own days, unless acting as the Administrator (ADR-0042 §4, decision of 2026-11-30).
             return new(default, [new("professionalId", "unlock-own-days", "You can't unlock your own days. Ask a reviewer.")], Forbidden: true);
         }
+        else if (await UnlockableAsync(actor, ct) is { } team && !team.Contains(professional.Id))
+        {
+            return new(default, [new("professionalId", "not-your-team", "You can unlock only the days of the members of your Work Groups.")], Forbidden: true);
+        }
 
         await CheckRangeAsync(input.From, input.To, CutoffUnlock.MaxDays, calendar, now, problems, ct);
         var until = ParseUntil(input.Until, calendar);
@@ -85,7 +103,7 @@ internal sealed class CutoffExceptionService(
     public async Task<Outcome<CutoffUnlockView>> EndUnlockAsync(Guid id, int? version, Actor actor, CancellationToken ct)
     {
         var unlock = await db.CutoffUnlocks.FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (unlock is null)
+        if (unlock is null || (await UnlockableAsync(actor, ct) is { } team && !team.Contains(unlock.ProfessionalId)))
         {
             return Outcome<CutoffUnlockView>.Missing();
         }

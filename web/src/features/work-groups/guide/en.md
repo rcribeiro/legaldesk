@@ -18,6 +18,12 @@ Groups live in [Administration › Work groups](/work-groups). Every user can lo
 
 A leader's rights over members apply **only to the areas checked on the group**. A calendar-only group doesn't let its leader record, change or delete members' time; for that, the group must be used for Time entries. In LegalDesk 12, rights over members applied in any group, even one not used for time; here they don't, so nobody gets access to someone else's time unless the firm decided so.
 
+## What groups change on the Timesheet
+
+In an active group used for **Time entries**, each leader sees the members' time and records, changes or deletes it as the group's rights allow; on the Timesheet, they choose between themselves and their team and use the **My team** filter. Leaders can also **unlock** the members' closed days (not other leaders'). Roles with **Record and correct other timekeepers' time** or **See every timekeeper's time** still apply to any timekeeper, with or without a group. See the [Timesheet](/time-entries) guide.
+
+For now, groups apply to the Timesheet; checking the other areas records what the group is for.
+
 ## Change, deactivate and remove
 
 Open the group from the list and change what you need; one **Save** records everything. To take someone out of the group, use the remove button on their row: when you save, the page asks you to confirm. A timekeeper who was deactivated after joining stays on the list, greyed out. The **Since** column shows the day each one joined. Taking someone out ends their membership that day, and changing someone's role ends the old membership and starts a new one the same day; someone who leaves and comes back starts again. None of it is lost: it stays in the history.

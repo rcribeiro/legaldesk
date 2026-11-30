@@ -11,8 +11,46 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Work Groups (ADR-0043; docs/specs/work-groups.md): leaders and members, purposes and rights. Changed by Users with
 /// <c>work-groups.manage</c> (the endpoints check it); every change is a <see cref="WorkGroupChange"/> row.
 /// </summary>
-internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock)
+internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock, IWorkGroupDirectory directory)
 {
+    /// <summary>
+    /// The Professionals the User may act for through Work Groups with <paramref name="purpose"/> and <paramref name="right"/>,
+    /// their own first (the Timesheet picker, docs/specs/work-groups.md example 5); active ones only unless the right is
+    /// <see cref="WorkGroupRight.See"/>. A team is at most a few hundred: filtered in memory, at most <paramref name="limit"/>.
+    /// </summary>
+    public async Task<ManagedProfessionalPage> ManagedAsync(string login, WorkGroupPurpose purpose, WorkGroupRight right, string? search, int limit, CancellationToken ct)
+    {
+        var own = await TimeEntryScope.OwnProfessionalIdAsync(db, login, ct);
+        if (own is null)
+        {
+            return new ManagedProfessionalPage([], 0);
+        }
+
+        var managed = (await directory.ManagedAsync(login, purpose, ct)).Where(m => m.Value.Rights.Contains(right))
+            .ToDictionary(m => m.Key, m => m.Value);
+        var ids = managed.Keys.Append(own.Value).ToList();
+        var query = db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id));
+        if (right != WorkGroupRight.See)
+        {
+            query = query.Where(p => p.Status == ProfessionalStatus.Active);
+        }
+
+        var professionals = await query.Select(p => new { p.Id, p.PersonId, p.Initials, p.DisplayName, p.Status }).ToListAsync(ct);
+        var people = await persons.GetAsync(professionals.Select(p => p.PersonId).Distinct().ToList(), ct);
+        var all = new HashSet<WorkGroupRight> { WorkGroupRight.See, WorkGroupRight.Record, WorkGroupRight.Change, WorkGroupRight.Delete };
+        var rows = professionals.Select(p => new ManagedProfessional(
+                p.Id, p.Initials, people.GetValueOrDefault(p.PersonId)?.Name ?? "", p.DisplayName, p.Status, p.Id == own,
+                p.Id == own ? all : managed[p.Id].Rights, p.Id != own && managed[p.Id].LeadsAsMember))
+            .Where(r => string.IsNullOrWhiteSpace(search) || Matches(r, search.Trim()))
+            .OrderBy(r => !r.Own).ThenBy(r => r.DisplayName ?? r.Name, ListText.Comparer).ToList();
+        return new ManagedProfessionalPage(rows.Take(Math.Clamp(limit, 1, 500)).ToList(), rows.Count);
+    }
+
+    private static bool Matches(ManagedProfessional p, string text) =>
+        p.Initials.Contains(text, StringComparison.OrdinalIgnoreCase)
+        || (ListText.SearchKey(p.Name) ?? "").Contains(ListText.SearchKey(text) ?? "", StringComparison.Ordinal)
+        || (p.DisplayName is { } d && (ListText.SearchKey(d) ?? "").Contains(ListText.SearchKey(text) ?? "", StringComparison.Ordinal));
+
     /// <summary>The fields the Work Groups list may be sorted and filtered by (docs/ux/list-parity.md); filtered in memory, see ListAsync.</summary>
     public static readonly ListFields<WorkGroupListItem> Fields = new ListFields<WorkGroupListItem>()
         .Text("name", g => g.Name, key: g => g.NameSearch)
@@ -492,5 +530,11 @@ public sealed record WorkGroupView(
 public sealed record ProfessionalWorkGroup(Guid Id, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, WorkGroupRole Role);
 
 public sealed record WorkGroupHistoryPage(IReadOnlyList<WorkGroupChangeView> Items, Guid? Next);
+
+/// <summary>A Professional the User may act for: <see cref="Rights"/> through Work Groups (all of them for <see cref="Own"/>).</summary>
+public sealed record ManagedProfessional(
+    Guid Id, string Initials, string Name, string? DisplayName, ProfessionalStatus Status, bool Own, IReadOnlySet<WorkGroupRight> Rights, bool LeadsAsMember);
+
+public sealed record ManagedProfessionalPage(IReadOnlyList<ManagedProfessional> Items, int Total);
 
 public sealed record WorkGroupChangeView(DateTimeOffset ChangedAt, string ChangedBy, string Change);

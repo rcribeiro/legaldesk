@@ -36,6 +36,7 @@ public static class TimeExpenseModule
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<WorkGroupService>();
+        services.AddScoped<IWorkGroupDirectory, WorkGroupDirectory>();
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();

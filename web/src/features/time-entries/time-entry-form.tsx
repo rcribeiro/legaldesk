@@ -59,11 +59,16 @@ export function TimeEntryForm({
   autoFocus,
   onSaved,
   onCancel,
+  professionalSearchPath,
 }: {
   entry?: TimeEntry;
   initialMatterId?: string;
-  /** The Active Profile records anyone's time (time-entries.record-for-others): the Professional is a picker. */
+  /**
+   * The User records time for others: anyone's (time-entries.record-for-others) or their team's (Work Groups, ADR-0043). The
+   * Professional is then a picker, searching `professionalSearchPath` (the team) when given.
+   */
   recordsForOthers: boolean;
+  professionalSearchPath?: string;
   /**
    * Editing someone else's entry with only the right to change who it is billed as (and, with time-entries.set-billable,
    * whether it is billable): every other field is read-only.
@@ -350,6 +355,7 @@ export function TimeEntryForm({
             <ProfessionalPicker
               value={professional}
               inputRef={professionalRef}
+              searchPath={professionalSearchPath}
               onChange={(picked) => {
                 setProfessional(picked);
                 clear("professionalId");

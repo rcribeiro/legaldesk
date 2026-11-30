@@ -110,6 +110,25 @@ export type ActivityType = { id: string; version: number; name: string; active: 
 
 export type MyProfessional = { id: string; initials: string; displayName: string | null; person: { name: string } };
 
+/** A Professional the User may act for through Work Groups (`GET /api/professionals/managed`, ADR-0043); their own first. */
+export type ManagedProfessional = {
+  id: string;
+  initials: string;
+  name: string;
+  displayName: string | null;
+  status: "Active" | "Inactive";
+  own: boolean;
+  rights: ("See" | "Record" | "Change" | "Delete")[];
+  leadsAsMember: boolean;
+};
+
+/** The User's team for time entries: every Professional they see through Work Groups, with their rights. */
+export const TEAM_PATH = "/api/professionals/managed?purpose=TimeEntries&right=See&pageSize=500";
+
+/** The team's Professionals the User may record for, for the pickers (search appended). */
+export const TEAM_RECORD_SEARCH = "/api/professionals/managed?purpose=TimeEntries&right=Record&pageSize=8";
+export const TEAM_SEE_SEARCH = "/api/professionals/managed?purpose=TimeEntries&right=See&pageSize=8";
+
 export type ProfessionalOption = { id: string; initials: string; name: string; displayName: string | null };
 
 /** A Matter as the picker and the form need it. */

@@ -22,6 +22,8 @@ ADR-0043 decides the model. Legacy research: `docs/legacy/timesheet-policies-res
 
 Leaders always **see** their members' records for the group's purposes. Members never act on others. The purpose is required on both branches (LegalDesk 12 skipped it for members, `TimesheetManagingHelper.cs:66-82`). Permissions of the Active Profile (ADR-0036: `time-entries.record-for-others`, `time-entries.view-all`, `time-entries.approve-any`) are checked before groups.
 
+In Time Entries (step 2): recording, changing or deleting through a group also needs `time-entries.record` on the Active Profile (Somente consulta never records, whatever its groups); a Leader who sees an entry but lacks the right is refused `not-your-professional`. Moving an entry to another Professional needs record on the new one. The list, the export, the Timesheet's picker (`GET /api/professionals/managed`) and the time Datasets of the Home Dashboard (ADR-0040 §1: the list's rule) show the actor's own time plus their team's; `team=true` ("Minha equipe") narrows even Profiles with `view-all` to the same set. **Cut-off Unlocks:** a Leader unlocks the days of the **Members** of their active time-entries groups, never of fellow Leaders, without `time-entries.unlock-periods` (`not-your-team` otherwise); they list and end only those unlocks. Time Approval (example 7) uses the same `LeadsAsMember` authority when it is built.
+
 | Purpose | Used by (now or when the slice arrives) |
 |---|---|
 | timeEntries | recording, changing, deleting and seeing time for others; the Timesheet Professional picker; Time Approval; Cut-off Unlocks by leaders; notifications about members' time |
@@ -64,7 +66,7 @@ Details of the API: `PUT /api/work-groups/{id}` changes the name, active flag, p
 
 **Load on others:** one short transaction per save; the directory adds two indexed reads to a time-entries request, well inside the screens' p95 < 300 ms. No locks beyond the saved group's rows.
 
-**How it is tested:** API tests on PostgreSQL (CI runs them on Oracle too) for every Acceptance Example, the purpose fix and the inactive group; a test that the directory reads the database at most twice per request whatever the number of entries (`QueryCounter`); the Pre-load against the synthetic legacy Oracle, run twice (idempotent).
+**How it is tested:** API tests on PostgreSQL (CI runs them on Oracle too) for every Acceptance Example, the purpose fix and the inactive group; a test that the directory answers from its per-request cache once it has read a leader's groups (two queries per request at most, whatever the number of entries); the Pre-load against the synthetic legacy Oracle, run twice (idempotent).
 
 ## Acceptance Examples
 

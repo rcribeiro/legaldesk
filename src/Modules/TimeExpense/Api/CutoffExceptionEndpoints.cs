@@ -7,16 +7,17 @@ using Microsoft.AspNetCore.Routing;
 namespace LegalDesk.Modules.TimeExpense.Api;
 
 /// <summary>
-/// Cut-off Unlocks (<c>time-entries.unlock-periods</c>) and Reclassification Windows (<c>time-entries.manage-reclassification</c>),
+/// Cut-off Unlocks (<c>time-entries.unlock-periods</c>, or Work Group Leaders for their Members) and Reclassification Windows (<c>time-entries.manage-reclassification</c>),
 /// ADR-0042 §4. Each is created with a reason and ended early with <c>POST …/{id}/end</c>; nothing is deleted.
 /// </summary>
 internal static class CutoffExceptionEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var unlocks = endpoints.MapGroup("/api/cutoff-unlocks").RequirePermission(Permissions.TimeEntriesUnlockPeriods).WithTags("Time entries");
-        unlocks.MapGet("/", async (bool? active, Guid? professionalId, CutoffExceptionService service, CancellationToken ct) =>
-            Results.Ok(await service.UnlocksAsync(active, professionalId, ct)));
+        // time-entries.unlock-periods for anyone; Work Group Leaders for their Members (the service checks which, ADR-0043 §5).
+        var unlocks = endpoints.MapGroup("/api/cutoff-unlocks").RequireAuthorization().WithTags("Time entries");
+        unlocks.MapGet("/", async (bool? active, Guid? professionalId, CutoffExceptionService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.UnlocksAsync(active, professionalId, await ActorOfAsync(http), ct)));
         unlocks.MapPost("/", async (CutoffUnlockInput input, CutoffExceptionService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UnlockAsync(input, await ActorOfAsync(http), ct), u => $"/api/cutoff-unlocks/{u.Id}"));
         unlocks.MapPost("/{id:guid}/end", async (Guid id, EndRequest? request, CutoffExceptionService service, HttpContext http, CancellationToken ct) =>

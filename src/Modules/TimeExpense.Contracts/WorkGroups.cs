@@ -45,8 +45,15 @@ public interface IWorkGroupDirectory
     Task<bool> CanAsync(string login, WorkGroupRight right, Guid professionalId, WorkGroupPurpose purpose, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The Professionals the User leads for <paramref name="purpose"/>, each with the rights they have over them (never the
+    /// The Professionals the User leads for <paramref name="purpose"/>, each with the User's authority over them (never the
     /// User's own Professional, which is not "managed").
     /// </summary>
-    Task<IReadOnlyDictionary<Guid, IReadOnlySet<WorkGroupRight>>> ManagedAsync(string login, WorkGroupPurpose purpose, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, WorkGroupAuthority>> ManagedAsync(string login, WorkGroupPurpose purpose, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// What a Leader may do for one Professional, joined over every active group with the purpose: <see cref="Rights"/> always
+/// holds <see cref="WorkGroupRight.See"/>; <see cref="LeadsAsMember"/> is true when the Professional is a Member (not a fellow
+/// Leader) of one of them, as approving time and Cut-off Unlocks need (ADR-0042 §5).
+/// </summary>
+public sealed record WorkGroupAuthority(IReadOnlySet<WorkGroupRight> Rights, bool LeadsAsMember);

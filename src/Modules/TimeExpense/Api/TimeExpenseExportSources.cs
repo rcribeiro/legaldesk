@@ -7,7 +7,7 @@ namespace LegalDesk.Modules.TimeExpense.Api;
 
 /// <summary>
 /// Time entries as an Export (ADR-0048 §2): the query string of <c>GET /api/time-entries</c>, and the same visibility: one's own
-/// time only without <c>time-entries.view-all</c>.
+/// time and their Work Groups' team without <c>time-entries.view-all</c>; <c>team=true</c> narrows to them (ADR-0043).
 /// </summary>
 internal sealed class TimeEntryExportSource(TimeEntryService service) : IListExportSource
 {
@@ -23,7 +23,8 @@ internal sealed class TimeEntryExportSource(TimeEntryService service) : IListExp
     public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
     {
         var q = new ListQueryString(query);
-        var entries = new TimeEntryQuery(q.Id("professionalId"), q.Id("matterId"), q.Id("clientId"), q.Date("from"), q.Date("to"), q.Boolean("withIssues"), 1, 1);
+        var entries = new TimeEntryQuery(q.Id("professionalId"), q.Id("matterId"), q.Id("clientId"), q.Date("from"), q.Date("to"), q.Boolean("withIssues"), 1, 1,
+            q.Boolean("team"));
         if (!TimeEntryService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);

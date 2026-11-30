@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Dashboard.Contracts;
@@ -17,7 +18,8 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// sign-in (never from the request). Two groupings arrive with Custom Widgets (slice 2). The measure <c>matters</c> counts the
 /// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
-internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
+internal sealed class TimeEntriesDataset(
+    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, IWorkGroupDirectory workGroups, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "time-entries";
 
@@ -97,6 +99,9 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
             truncated);
     }
 
+    /// <summary>True when a filter keeps only the session User's own Professional.</summary>
+    internal static bool OwnOnly(DatasetQuery query) => query.AllFilters.Any(f => f.Field == "professional" && f.AnyOf.SequenceEqual([Me]));
+
     /// <summary>The entries the User may see (the list's rule), with the query's filters and period.</summary>
     private async Task<IQueryable<TimeEntry>> ScopedAsync(DatasetQuery query, AccessSnapshot access, CancellationToken ct)
     {
@@ -105,7 +110,11 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
         var mine = db.Professionals.Where(p => p.Login == login).Select(p => p.Id);
         if (!TimeEntryScope.SeesAll(access.Permissions))
         {
-            entries = entries.Where(e => mine.Contains(e.ProfessionalId));
+            // The list's rule: the User's own time and their Work Groups' (ADR-0043). A query for the User's own time only (the
+            // "My …" Widgets) needs no team: it reads none, which keeps those Widgets at their query budget.
+            entries = OwnOnly(query)
+                ? entries.Where(e => mine.Contains(e.ProfessionalId))
+                : entries.WhereProfessionalIn(await TimeEntryScope.VisibleAsync(db, workGroups, access.Login, ct));
         }
 
         foreach (var filter in query.AllFilters)

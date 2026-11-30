@@ -62,17 +62,31 @@ En **Tiempo › Desbloqueos y reclasificaciones**, quien tiene los permisos **De
 - **Desbloqueo de período:** reabre los días elegidos (por ejemplo, todo noviembre) de **un profesional** hasta la fecha y hora indicadas, como máximo 30 días adelante (en el horario del estudio). Solo se pueden elegir días ya cerrados, hasta 92 días por desbloqueo, y nadie desbloquea sus propios días, salvo actuando como Administrador. Mientras dure, registra, cambia y elimina horas en esos días como si estuvieran abiertos; la Hoja de tiempo deja de marcarlos como cerrados.
 - **Ventana de reclasificación:** permite **mover** registros de días cerrados a otro **asunto** o **tipo de actividad**, o corregir la **descripción**, la **nota** y si es **facturable**, hasta el plazo. La **fecha**, el **tiempo** y el profesional **nunca** cambian, y nada se puede eliminar con ella. Puede valer para todos o solo para los usuarios indicados (nombres de acceso separados por comas; cada uno debe haber entrado antes a LegalDesk), y limitarse a un cliente, un asunto, un profesional y un rango de fechas de los registros.
 
+Los **responsables** de un grupo de trabajo que se usa para el registro de horas también desbloquean los días de los **integrantes** del grupo (no los de otros responsables), aunque no tengan el permiso; el enlace **Desbloquear días del equipo**, al final de la Hoja de tiempo, lleva hasta aquí.
+
 Cada lista muestra las excepciones **Vigentes** y las **Terminadas**. **Terminar** cierra una excepción antes del plazo, con confirmación en la misma fila; sigue en la lista, con quién la terminó y cuándo. Cada registro guardado mediante un desbloqueo, una ventana o la excepción **Puede registrar en un período cerrado** queda registrado con quién lo guardó, cuándo, qué excepción y su motivo.
 
 ## Quién registra para quién
 
-Cada usuario registra horas para **su propio profesional** y ve solo sus registros. Para eso, un administrador debe ingresar el usuario de acceso en la ficha del profesional; mientras tanto, la pantalla explica que todavía no puedes registrar horas.
+Cada usuario registra horas para **su propio profesional** y ve sus registros (y los de su equipo, si es responsable en un grupo de trabajo; mira abajo). Para eso, un administrador debe ingresar el usuario de acceso en la ficha del profesional; mientras tanto, la pantalla explica que todavía no puedes registrar horas.
 
 Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha; mira la guía de Perfiles):
 
 - **Registrar y corregir horas de otros profesionales** (Secretariado, Faturista, Administrador): buscas el profesional por nombre o sigla en el formulario y filtras la Hoja de tiempo por profesional (por defecto, el tuyo).
 - **Ver las horas de todos los profesionales** (Sócio revisor, Faturista, Administrador): filtras la Hoja de tiempo por profesional.
 - **Cambiar el profesional facturado** (Sócio revisor, Faturista, Administrador): el formulario muestra **Facturado como**, el profesional a cuyo nombre se facturan las horas. Déjalo vacío para facturar a nombre de quien trabajó. Nadie lo cambia en sus propias horas: el campo no aparece en tus registros. Si no puedes registrar horas de ese profesional (como un socio revisor), el registro se abre con los demás campos bloqueados y cambias solo este. Las acciones que tu perfil no permite aparecen deshabilitadas, con el motivo.
+
+### Grupos de trabajo: tu equipo
+
+Sin esos permisos, los [grupos de trabajo](/work-groups) indican para quién más registras y ves horas. Si eres **responsable** en un grupo activo que se usa para el **Registro de horas**:
+
+- **ves** las horas de los integrantes (y las de los otros responsables, si el grupo tiene **Los responsables se ven entre sí**);
+- **registras**, **modificas** o **eliminas** sus horas según los derechos del grupo: por ejemplo, un grupo con Registrar y Modificar te deja ingresar y corregir las horas del integrante, pero no eliminarlas;
+- en el formulario, **Profesional** busca entre tú y tu equipo; en la Hoja de tiempo, **Mi equipo** muestra tus horas y las del equipo juntas, y el filtro por profesional busca entre ellos.
+
+Los derechos valen solo en grupos que se usan para el registro de horas: un grupo solo de agenda no da acceso a las horas. Los integrantes no registran por nadie. Para registrar, además del grupo, tu perfil debe permitirte registrar tus propias horas. Un grupo inactivado deja de valer al instante.
+
+El Inicio sigue la misma regla: tus indicadores de horas cuentan las horas que la Hoja de tiempo te muestra.
 
 ## La semana
 

@@ -18,6 +18,12 @@ Los grupos están en [Administración › Grupos de trabajo](/work-groups). Todo
 
 Los derechos de un responsable sobre los integrantes valen **solo en las áreas marcadas en el grupo**. Un grupo solo de agenda no le permite registrar, modificar ni eliminar las horas de los integrantes; para eso, el grupo tiene que usarse para el registro de horas. En LegalDesk 12, los derechos sobre los integrantes valían en cualquier grupo, aunque no fuera de horas; aquí no, para que nadie tenga acceso a las horas de otra persona sin que el estudio lo haya decidido.
 
+## Lo que los grupos cambian en la Hoja de tiempo
+
+En un grupo activo que se usa para el **Registro de horas**, cada responsable ve las horas de los integrantes y las registra, modifica o elimina según los derechos del grupo; en la Hoja de tiempo, elige entre sí mismo y su equipo y usa el filtro **Mi equipo**. Los responsables también **desbloquean** los días cerrados de los integrantes (no los de otros responsables). Los perfiles con **Registrar y corregir horas de otros profesionales** o **Ver las horas de todos los profesionales** siguen valiendo para cualquier profesional, con o sin grupo. Mira la guía de la [Hoja de tiempo](/time-entries).
+
+Por ahora, los grupos valen en la Hoja de tiempo; marcar las otras áreas registra para qué sirve el grupo.
+
 ## Modificar, inactivar y quitar
 
 Abre el grupo desde la lista y cambia lo que necesites; un solo **Guardar** graba todo. Para sacar a alguien del grupo, usa el botón de quitar en su fila: al guardar, la pantalla pide confirmación. Un profesional inactivado después de entrar al grupo sigue en la lista, en gris. La columna **Desde** muestra el día en que cada uno entró al grupo. Sacar a alguien del grupo termina su participación ese día, y cambiar su función termina la participación anterior y empieza una nueva el mismo día; quien sale y vuelve empieza de nuevo. Nada se pierde: queda en el historial.
