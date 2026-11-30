@@ -50,7 +50,14 @@ public static class ListText
     /// migrations call it: never change the SQL it returns (a new mapping means a new method and a new migration).
     /// </summary>
     public static string BackfillSql(string table, string source, string target, bool oracle) =>
-        $"UPDATE {table} SET {target} = UPPER(TRANSLATE(TRIM({source}), {Literal(Accented, oracle)}, {Literal(Plain, oracle)})) WHERE LENGTH(TRIM({source})) > 0";
+        $"UPDATE {table} SET {target} = {SearchKeySql(source, oracle)} WHERE LENGTH(TRIM({source})) > 0";
+
+    /// <summary>
+    /// The SQL expression <see cref="BackfillSql"/> sets: the search key of <paramref name="source"/>, for a migration that
+    /// computes it while it inserts (one pass over a large table instead of an INSERT and an UPDATE). Same frozen mapping.
+    /// </summary>
+    public static string SearchKeySql(string source, bool oracle) =>
+        $"UPPER(TRANSLATE(TRIM({source}), {Literal(Accented, oracle)}, {Literal(Plain, oracle)}))";
 
     private static string Literal(string text, bool oracle) => oracle ? $"N'{text}'" : $"'{text}'";
 }

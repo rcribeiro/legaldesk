@@ -35,7 +35,8 @@ test("the header and the menu stay in place: only the content scrolls", async ({
   expect(await page.evaluate("document.documentElement.scrollHeight")).toBeLessThanOrEqual(height + 1);
   await page.evaluate(`document.getElementById("main").scrollTo({ top: 100000 })`);
   await expect(page.getByRole("button", { name: "Ajuda" })).toBeInViewport();
-  await expect(page.getByRole("link", { name: "Categorias", exact: true })).toBeInViewport();
+  // The menu stays where it was (an item near its top; the menu scrolls on its own once it is longer than the window).
+  await expect(page.getByRole("link", { name: "Profissionais", exact: true })).toBeInViewport();
 });
 
 test("the menu search finds a screen by its translated name, without accents (Ctrl+K)", async ({ page }) => {

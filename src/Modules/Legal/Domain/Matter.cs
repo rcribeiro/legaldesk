@@ -6,12 +6,10 @@ namespace LegalDesk.Modules.Legal.Domain;
 
 /// <summary>
 /// A unit of work and billing for a Client (glossary: Matter, ADR-0024). Dossiers (legal records) belong to a Matter
-/// and arrive with the legal-work slice.
+/// and arrive with the legal-work slice. Who pays it and how it is billed live on its Billing Arrangements (ADR-0045).
 /// </summary>
 public sealed class Matter : IVersioned
 {
-    private readonly List<MatterPayor> _payors = [];
-
     private Matter()
     {
         Number = Title = NormalizedTitle = CreatedBy = UpdatedBy = "";
@@ -57,7 +55,6 @@ public sealed class Matter : IVersioned
         LegacySource = source;
         LegacyId = id;
     }
-    public IReadOnlyList<MatterPayor> Payors => _payors;
     public JsonObject CustomFields { get; private set; }
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -101,8 +98,6 @@ public sealed class Matter : IVersioned
         OpenedOn = data.OpenedOn;
         Confidential = data.Confidential;
         CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
-        _payors.Clear();
-        _payors.AddRange(data.Payors.Select(p => new MatterPayor(Guid.CreateVersion7(now), p.PersonId, p.AddressId, p.Share)));
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -181,59 +176,8 @@ public sealed class Matter : IVersioned
         return change;
     }
 
-    /// <summary>
-    /// Merged Persons' shares move to the kept Person (ADR-0028). If both paid this Matter, they become one Payor with the
-    /// shares added, at the first Payor's address, so each Person still appears once and the shares still add up to 100.
-    /// </summary>
-    internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept)
-    {
-        if (!_payors.Any(p => merged.Contains(p.PersonId)))
-        {
-            return false;
-        }
-
-        var keptOwn = _payors.Where(p => p.PersonId == kept).ToHashSet();
-        foreach (var payor in _payors.Where(p => merged.Contains(p.PersonId)))
-        {
-            payor.MoveTo(kept);
-        }
-
-        foreach (var group in _payors.GroupBy(p => p.PersonId).Where(g => g.Count() > 1).ToList())
-        {
-            // The kept Person's own row wins (its address is the one the firm chose); otherwise the largest share. Never row order.
-            var ordered = group.OrderBy(p => keptOwn.Contains(p) ? 0 : 1).ThenByDescending(p => p.Share).ThenBy(p => p.Id).ToList();
-            var first = ordered[0];
-            foreach (var other in ordered.Skip(1))
-            {
-                first.Absorb(other);
-                _payors.Remove(other);
-            }
-        }
-
-        return true;
-    }
-
     private StatusChange Record(StatusChangeKind kind, string reason, string user, DateTimeOffset now, bool reasonRequired) =>
         StatusChange.ForMatter(Id, kind, reason, user, now, reasonRequired);
-}
-
-/// <summary>A Person paying a share of a Matter's invoices, at one of its addresses (glossary: Payor).</summary>
-public sealed class MatterPayor(Guid id, Guid personId, Guid? addressId, decimal share)
-{
-    public Guid Id { get; private set; } = id;
-    public Guid PersonId { get; private set; } = personId;
-    public Guid? AddressId { get; private set; } = addressId;
-
-    /// <summary>Percentage with two decimals; a Matter's shares add up to exactly 100.00.</summary>
-    public decimal Share { get; private set; } = share;
-
-    internal void MoveTo(Guid personId) => PersonId = personId;
-
-    internal void Absorb(MatterPayor other)
-    {
-        Share += other.Share;
-        AddressId ??= other.AddressId;
-    }
 }
 
 public sealed record MatterData(
@@ -242,7 +186,4 @@ public sealed record MatterData(
     Guid? ParentMatterId,
     DateOnly OpenedOn,
     bool Confidential,
-    IReadOnlyList<PayorData> Payors,
     JsonObject? CustomFields);
-
-public sealed record PayorData(Guid PersonId, Guid? AddressId, decimal Share);

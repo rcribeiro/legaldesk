@@ -43,6 +43,7 @@ export const profileMessages = defineMessages({
     // Areas
     "area.Administration": "Administração",
     "area.Registers": "Cadastros",
+    "area.Billing": "Faturamento",
     "area.Time": "Horas",
     "area.TimeExemptions": "Exceções às regras de lançamento de horas",
     areaRegistersHelp:
@@ -62,6 +63,8 @@ export const profileMessages = defineMessages({
     "permission.clients.export-tax-ids": "Exportar CPFs completos na lista de clientes",
     "permission.professionals.manage": "Cadastrar profissionais e categorias",
     "permission.activity-types.manage": "Cadastrar tipos de atividade",
+    "permission.billing-arrangements.edit": "Cadastrar e alterar regras de faturamento",
+    "permission.billing-arrangements.fee-types": "Cadastrar tipos de honorário",
     "permission.time-entries.record": "Lançar as próprias horas",
     "permission.time-entries.view-all": "Ver as horas de todos os profissionais",
     "permission.time-entries.record-for-others": "Lançar e corrigir horas de outros profissionais",
@@ -162,6 +165,7 @@ export const profileMessages = defineMessages({
     emptyBody: "Create a role to give users permissions.",
     "area.Administration": "Administration",
     "area.Registers": "Records",
+    "area.Billing": "Billing",
     "area.Time": "Time",
     "area.TimeExemptions": "Exceptions to time entry rules",
     areaRegistersHelp:
@@ -180,6 +184,8 @@ export const profileMessages = defineMessages({
     "permission.clients.export-tax-ids": "Export full CPFs from the clients list",
     "permission.professionals.manage": "Add timekeepers and classifications",
     "permission.activity-types.manage": "Add activity types",
+    "permission.billing-arrangements.edit": "Add and change billing arrangements",
+    "permission.billing-arrangements.fee-types": "Add fee types",
     "permission.time-entries.record": "Record their own time",
     "permission.time-entries.view-all": "See every timekeeper's time",
     "permission.time-entries.record-for-others": "Record and correct other timekeepers' time",
@@ -277,6 +283,7 @@ export const profileMessages = defineMessages({
     emptyBody: "Crea un perfil para dar permisos a los usuarios.",
     "area.Administration": "Administración",
     "area.Registers": "Registros",
+    "area.Billing": "Facturación",
     "area.Time": "Horas",
     "area.TimeExemptions": "Excepciones a las reglas de registro de horas",
     areaRegistersHelp:
@@ -295,6 +302,8 @@ export const profileMessages = defineMessages({
     "permission.clients.export-tax-ids": "Exportar CPF completos de la lista de clientes",
     "permission.professionals.manage": "Registrar profesionales y categorías",
     "permission.activity-types.manage": "Registrar tipos de actividad",
+    "permission.billing-arrangements.edit": "Registrar y modificar acuerdos de facturación",
+    "permission.billing-arrangements.fee-types": "Registrar tipos de honorario",
     "permission.time-entries.record": "Registrar sus propias horas",
     "permission.time-entries.view-all": "Ver las horas de todos los profesionales",
     "permission.time-entries.record-for-others": "Registrar y corregir horas de otros profesionales",

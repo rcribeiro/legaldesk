@@ -1,7 +1,7 @@
 import type { ProfileRef } from "@/auth/access";
 
 /** Shapes of the Profiles API (src/Platform/Identity/Api/AccessEndpoints.cs). */
-export type PermissionArea = "Administration" | "Registers" | "Time" | "TimeExemptions";
+export type PermissionArea = "Administration" | "Registers" | "Billing" | "Time" | "TimeExemptions";
 
 export type PermissionDefinition = { key: string; area: PermissionArea };
 
@@ -51,4 +51,4 @@ export type AccessChange = {
 
 export type AccessChangePage = { items: AccessChange[]; total: number; page: number; pageSize: number };
 
-export const AREAS: PermissionArea[] = ["Administration", "Registers", "Time", "TimeExemptions"];
+export const AREAS: PermissionArea[] = ["Administration", "Registers", "Billing", "Time", "TimeExemptions"];

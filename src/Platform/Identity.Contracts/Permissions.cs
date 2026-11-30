@@ -24,6 +24,10 @@ public static class Permissions
     public const string ProfessionalsManage = "professionals.manage";
     public const string ActivityTypesManage = "activity-types.manage";
 
+    // Billing (ADR-0045; the billing-arrangements.* family goes to the built-in Administrador de faturamento, ADR-0036 §10)
+    public const string BillingArrangementsEdit = "billing-arrangements.edit";
+    public const string BillingArrangementsFeeTypes = "billing-arrangements.fee-types";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
@@ -57,6 +61,8 @@ public static class Permissions
         new(ClientsExportTaxIds, PermissionArea.Registers),
         new(ProfessionalsManage, PermissionArea.Registers),
         new(ActivityTypesManage, PermissionArea.Registers),
+        new(BillingArrangementsEdit, PermissionArea.Billing),
+        new(BillingArrangementsFeeTypes, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),
@@ -78,6 +84,7 @@ public enum PermissionArea
 {
     Administration,
     Registers,
+    Billing,
     Time,
     TimeExemptions,
 }

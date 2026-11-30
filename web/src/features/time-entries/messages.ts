@@ -7,6 +7,8 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const timeEntryMessages = defineMessages({
   "pt-BR": {
+    notCoveredWarning:
+      "Lançamento salvo, mas nenhuma regra de faturamento cobre os honorários deste caso neste mês: ele não será faturado até que uma regra o cubra. O faturamento foi avisado (pendência de faturamento).",
     timesheet: "Timesheet",
     recordTime: "Lançar horas",
     editEntry: "Editar lançamento de horas",
@@ -115,6 +117,8 @@ export const timeEntryMessages = defineMessages({
     deactivate: "Inativar",
   },
   en: {
+    notCoveredWarning:
+      "Time entry saved, but no billing arrangement covers this matter's fees this month: it won't be billed until one does. Billing has been notified (billing issue).",
     timesheet: "Timesheet",
     recordTime: "Record time",
     editEntry: "Edit time entry",
@@ -222,6 +226,8 @@ export const timeEntryMessages = defineMessages({
     deactivate: "Deactivate",
   },
   es: {
+    notCoveredWarning:
+      "Registro guardado, pero ningún acuerdo de facturación cubre los honorarios de este asunto este mes: no se facturará hasta que un acuerdo lo cubra. Se avisó a facturación (pendiente de facturación).",
     timesheet: "Hoja de tiempo",
     recordTime: "Registrar horas",
     editEntry: "Editar registro de horas",

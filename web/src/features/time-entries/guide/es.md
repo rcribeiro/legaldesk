@@ -35,6 +35,7 @@ El tiempo se **redondea hacia arriba** en múltiplos de la **unidad de tiempo** 
 - **Los asuntos cerrados** aceptan horas solo hasta la fecha de cierre; el formulario avisa y limita la fecha. Los perfiles con la excepción **Puede registrar en un asunto cerrado** (Administrador y Faturista, de inicio) no están sujetos a esto. Un asunto cerrado sin fecha de cierre sigue aceptando horas, como en LegalDesk 12. Por eso, **Duplicar para hoy** no está disponible en registros de un asunto cerrado antes de hoy.
 - La **descripción** es obligatoria (hasta 4.000 caracteres); la nota interna admite hasta 2.000.
 - El **tipo de actividad** debe estar activo.
+- **Asunto sin acuerdo de facturación:** si ningún acuerdo de facturación cubre los honorarios del asunto en el mes del registro, se guarda igual, pero la pantalla avisa que no se facturará hasta que un acuerdo lo cubra, y facturación recibe un pendiente (consulta la guía de Acuerdos de facturación).
 
 ## Cierre de horas
 

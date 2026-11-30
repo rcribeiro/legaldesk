@@ -38,6 +38,8 @@ export type TimeEntry = {
   onPreBill: boolean;
   locked: boolean;
   openIssues: number;
+  /** "not-covered": no Billing Arrangement bills this Matter's fees in this month (ADR-0045); the entry is saved anyway. */
+  warnings?: string[] | null;
 };
 
 export type TimeEntryPage = {

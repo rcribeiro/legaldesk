@@ -13,7 +13,7 @@ The legacy system allowed several person records with the same CPF/CNPJ (for exa
 ## What happens
 
 - The merged records' **clients** become clients of the record you keep.
-- On the **matters** they paid for, the payor becomes the record you keep; if both paid the same matter, their shares are added up.
+- On the **billing arrangements** they paid, the payor becomes the record you keep; if both paid the same arrangement, their shares are added up.
 - **Every address** is kept.
 - The possible-duplicate issues resolve. The history keeps what came from each record.
 - A merge **can't be undone**. Only firm administrators can merge.

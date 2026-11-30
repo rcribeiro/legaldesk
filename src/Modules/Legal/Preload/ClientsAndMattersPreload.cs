@@ -1,5 +1,6 @@
 using System.Globalization;
 using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
@@ -10,12 +11,15 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.Legal.Preload;
 
 /// <summary>
-/// Pre-load of Persons, Clients, Matters and Payors from LegalDesk 12 (docs/specs/migration-clients-matters.md).
+/// Pre-load of Persons, Clients, Matters and Payors from LegalDesk 12 (docs/specs/migration-clients-matters.md). Each Matter's Payor
+/// goes to its own Billing Arrangement through <see cref="IMatterBillingSetup"/> (ADR-0045 §10).
 /// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
 /// </summary>
-internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities) : IPreloadStep
+internal sealed class ClientsAndMattersPreload(
+    LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IMatterBillingSetup> billing) : IPreloadStep
 {
     private readonly List<DataIssueInput> issues = [];
+    private readonly List<(Matter Matter, string LegacyId, PayorChoice Payor)> matterPayors = [];
     private readonly Dictionary<string, HashSet<Guid>> migratedIds = new(StringComparer.Ordinal);
     private readonly HashSet<string> matchedCities = new(StringComparer.Ordinal);
     private readonly HashSet<string> unmatchedCities = new(StringComparer.Ordinal);
@@ -75,6 +79,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         issues.Clear();
+        matterPayors.Clear();
         migratedIds.Clear();
         matchedCities.Clear();
         unmatchedCities.Clear();
@@ -142,6 +147,14 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         {
             await db.SaveChangesAsync(ct);
             await AdvanceCountersAsync(clients.Values, ct);
+
+            // Each Matter's Payor goes to its own Billing Arrangement (ADR-0045 §10), once the Matters are saved.
+            var migrated = matterPayors.Select(x => new MigratedMatter(x.Matter.Id, x.Matter.Number, x.Matter.Title, x.Matter.OpenedOn, x.Matter.ClientId,
+                MatterSource, x.LegacyId, x.Payor.PersonId, x.Payor.AddressId)).ToList();
+            foreach (var setup in billing)
+            {
+                await setup.SyncMigratedMattersAsync(migrated, ct);
+            }
 
             // Data Issues for the Tenant (ADR-0028); issues no longer raised for a migrated record were fixed in the legacy.
             foreach (var (entity, ids) in migratedIds)
@@ -571,7 +584,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
 
             var payor = Payor(row.Text("ID_CLIENTEPAGADOR"), payors, addressOwners, persons, client, found, legacyId);
-            var data = new MatterData(title, row.Text("OBSERVACAO_CADASTRO"), null, openedOn, row.Text("CONFIDENCIAL") == "S", [payor], null);
+            var data = new MatterData(title, row.Text("OBSERVACAO_CADASTRO"), null, openedOn, row.Text("CONFIDENCIAL") == "S", null);
             var timeBlocked = row.Text("BLOQUEIA_TIMESHEET") == "S";
             var expensesBlocked = row.Text("BLOQUEIA_DESPESA") == "S";
 
@@ -590,6 +603,7 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
             }
             matter.ApplyLegacyState(closed ? OpenStatus.Closed : OpenStatus.Open, closedOn, timeBlocked, expensesBlocked, active: true);
             migrated[legacyId] = (matter, row.Text("ID_CASO_MAE"));
+            matterPayors.Add((matter, legacyId, payor));
             Track(LegalDataIssues.Matter, matter.Id);
             foreach (var (code, id, value) in found)
             {
@@ -617,7 +631,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
         }
     }
 
-    private static PayorData Payor(
+    /// <summary>The Person paying a migrated Matter at 100%, at a billing address of its own.</summary>
+    private sealed record PayorChoice(Guid PersonId, Guid? AddressId);
+
+    private static PayorChoice Payor(
         string? payorId, Dictionary<string, Row> payors, Dictionary<string, string> addressOwners, Dictionary<string, Person> persons, Client client,
         List<(string Code, string LegacyId, string? Value)> found, string legacyId)
     {
@@ -633,10 +650,10 @@ internal sealed class ClientsAndMattersPreload(LegalDbContext db, LegalClock clo
                     : LegalDataIssues.PayorAddressNotFound, legacyId, contact));
             }
 
-            return new PayorData(person.Id, (address ?? person.Addresses.FirstOrDefault(a => a.Main))?.Id, 100m);
+            return new PayorChoice(person.Id, (address ?? person.Addresses.FirstOrDefault(a => a.Main))?.Id);
         }
         found.Add((LegalDataIssues.PayorFallbackToClient, legacyId, payorId));
-        return new PayorData(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, 100m);
+        return new PayorChoice(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id);
     }
 
     private void Track(string entity, Guid id) =>

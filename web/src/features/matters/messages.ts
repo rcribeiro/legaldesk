@@ -33,6 +33,8 @@ export const matterMessages = defineMessages({
     details: "Dados do caso",
     payors: "Pagadores",
     payorsHelp: "Sem pagadores informados, o próprio cliente paga 100%.",
+    billingOnCreate:
+      "Ao salvar, o caso recebe a sua própria regra de faturamento, com o cliente pagando 100%. Pagadores e outras condições ficam na regra.",
     payor: "Pagador",
     share: "Percentual (%)",
     addPayor: "Adicionar pagador",
@@ -98,6 +100,8 @@ export const matterMessages = defineMessages({
     details: "Matter details",
     payors: "Payors",
     payorsHelp: "With no payors, the client pays 100%.",
+    billingOnCreate:
+      "When you save, the matter gets its own billing arrangement, with the client paying 100%. Payors and other terms are on the arrangement.",
     payor: "Payor",
     share: "Share (%)",
     addPayor: "Add payor",
@@ -163,6 +167,8 @@ export const matterMessages = defineMessages({
     details: "Datos del asunto",
     payors: "Pagadores",
     payorsHelp: "Sin pagadores, el propio cliente paga el 100 %.",
+    billingOnCreate:
+      "Al guardar, el asunto recibe su propio acuerdo de facturación, con el cliente pagando el 100 %. Los pagadores y otras condiciones quedan en el acuerdo.",
     payor: "Pagador",
     share: "Porcentaje (%)",
     addPayor: "Agregar pagador",

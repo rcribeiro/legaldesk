@@ -12,9 +12,11 @@ Só perfis com a permissão **Cadastrar e alterar casos** abrem e alteram casos;
 
 Clientes encerrados, ou que não aceitam novos casos, não podem receber casos novos.
 
-## Pagadores
+## Faturamento e pagadores
 
-Sem pagadores informados, o próprio cliente paga 100%. Para dividir o faturamento, adicione **pagadores** e informe o percentual de cada um: a soma deve ser exatamente 100%. Cada pessoa aparece uma vez.
+Ao salvar um caso novo, ele recebe a sua própria **regra de faturamento**: ela fatura honorários, tabelado, despesas e êxito do caso a partir do mês de abertura, com o cliente pagando 100% no endereço principal. Os **pagadores** e seus percentuais ficam na regra, não no caso: veja o guia de Regras de faturamento.
+
+O quadro **Faturamento**, na tela do caso, mostra que regra fatura cada tipo de lançamento neste mês. Um tipo sem regra aparece como **Não coberto** e não será faturado. Use **Trocar regra…** para passar um tipo de lançamento para outra regra do mesmo cliente a partir de um mês, por exemplo para faturar as despesas de vários casos juntas.
 
 ## Encerrar, bloquear e inativar
 
