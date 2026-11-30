@@ -69,7 +69,8 @@
             "pt-BR": "Cadastre um cliente. O código é gerado automaticamente.",
             "en": "Add a client. The client number is assigned automatically.",
             "es": "Registra un cliente. El código se asigna automáticamente."
-          }
+          },
+          "optional": true
         }
       ]
     },

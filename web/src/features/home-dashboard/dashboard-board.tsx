@@ -8,6 +8,7 @@ import { useNavigate } from "react-router";
 
 import { type ChartView, WidgetEmpty, WidgetError, WidgetSkeleton } from "@/components/charts/visuals";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -65,6 +66,7 @@ export default function DashboardBoard({
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [catalogueOpen, setCatalogueOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const widgets = editing ? draft : visible;
   const { states, want, load, forget } = useWidgetData(widgets);
   const titleOf = useCallback(
@@ -127,16 +129,34 @@ export default function DashboardBoard({
     }
   };
 
+  /**
+   * "Restaurar padrão do perfil": the stored arrangement is removed and the Profile default the server answers is shown
+   * at once. Widgets whose data was loaded with other settings (the draft's) load again with the default's.
+   */
   const reset = async () => {
-    if (!window.confirm(format(m.resetConfirm, { profile: layout.profile?.name ?? "" }))) return;
-    const result = await api.del("/api/dashboard");
+    const profile = layout.profile?.name ?? "";
+    const confirmed = await confirm({
+      title: format(m.resetConfirm, { profile }),
+      description: m.resetConfirmBody,
+      confirmLabel: m.resetConfirmAction,
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setSaving(true);
+    const result = await api.del<Layout>("/api/dashboard");
+    setSaving(false);
     if (!result.ok) {
       setBanner({ kind: "error", text: format(m.saveFailed, { reason: result.message }) });
       return;
     }
-    await reload();
+    const restored = new Map(result.data.widgets.map((w) => [w.key, JSON.stringify(w.settings ?? {})]));
+    draft
+      .filter((w) => restored.has(w.key) && restored.get(w.key) !== JSON.stringify(w.settings ?? {}))
+      .forEach((w) => forget(w.key));
+    onLayout(result.data);
     finishEditing();
-    setBanner({ kind: "ok", text: m.resetDone });
+    const offered = result.data.widgets.filter((w) => byKey.has(w.key));
+    setBanner({ kind: "ok", text: offered.length > 0 ? m.resetDone : format(m.resetDoneEmpty, { profile }) });
   };
 
   const shown = widgets.filter((w) => states[w.key]?.status !== "hidden");
@@ -169,6 +189,7 @@ export default function DashboardBoard({
 
   return (
     <div className="flex flex-col gap-4">
+      {dialog}
       {editing && (
         <div
           className="flex flex-wrap items-center gap-2 rounded-sm border bg-surface p-3"
@@ -179,7 +200,7 @@ export default function DashboardBoard({
           <Button variant="outline" onClick={() => setCatalogueOpen(true)} data-testid="add-widgets">
             <Icon name="add" /> {m.addWidgets}
           </Button>
-          <Button variant="ghost" onClick={() => void reset()}>
+          <Button variant="ghost" onClick={() => void reset()} disabled={saving} data-testid="dashboard-reset">
             <Icon name="restart_alt" /> {m.resetDefault}
           </Button>
           <Button variant="ghost" onClick={cancel} data-testid="dashboard-cancel">
@@ -211,7 +232,11 @@ export default function DashboardBoard({
           data-testid="dashboard-empty"
         >
           <h2 className="text-base font-semibold">{m.emptyTitle}</h2>
-          <p className="text-sm text-muted-foreground">{m.emptyBody}</p>
+          <p className="text-sm text-muted-foreground">
+            {layout.isDefault && layout.profile
+              ? format(m.emptyDefaultBody, { profile: layout.profile.name })
+              : m.emptyBody}
+          </p>
           <Button
             onClick={() => {
               setEditing(true);

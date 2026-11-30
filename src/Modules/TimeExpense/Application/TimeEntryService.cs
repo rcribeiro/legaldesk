@@ -212,7 +212,11 @@ internal sealed partial class TimeEntryService(
         return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, ct) ? (await ViewsAsync([entry], ct))[0] : null;
     }
 
-    public async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, CancellationToken ct)
+    public async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, CancellationToken ct) =>
+        await CreateAsync(input, actor, billableCopied: false, ct);
+
+    /// <param name="billableCopied">The billable flag is copied from an existing entry (Duplicate), not chosen by the User.</param>
+    private async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct)
     {
         if (!actor.Can(Permissions.TimeEntriesRecord) && !actor.Can(Permissions.TimeEntriesRecordForOthers))
         {
@@ -228,7 +232,7 @@ internal sealed partial class TimeEntryService(
         // two saves for the same Professional run one after the other and can't both pass them.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockProfessionalsAsync([input.ProfessionalId], ct);
-        var (data, problems) = await ValidateAsync(input, existing: null, actor, ct);
+        var (data, problems) = await ValidateAsync(input, existing: null, actor, ct, billableCopied);
         if (problems.Count > 0 && problems.All(IsPermissionProblem))
         {
             return new(default, problems, Forbidden: true); // 403 only when permission is all that's wrong; else 422 with everything
@@ -262,11 +266,12 @@ internal sealed partial class TimeEntryService(
 
         var before = (entry.MatterId, entry.WorkedOn, entry.Billable && entry.BillingStatus == BillingStatus.Unbilled);
 
-        // Only who it is billed as changes: a reviewer or the billing team may do that on entries they see, without the right
-        // to record that Professional's time (ADR-0036 §8). The entry's other rules don't apply: nothing else changes.
-        if (OnlyBilledAsChanges(entry, input))
+        // Only who it is billed as, or whether it is billable, changes: a reviewer or the billing team may do that on entries they
+        // see, without the right to record that Professional's time (ADR-0036 §8 and its amendment). The entry's other rules
+        // don't apply, as nothing else changes, except the Cut-off for a billable change (ADR-0042 §4).
+        if (OnlyReviewChanges(entry, input))
         {
-            return await ChangeBilledAsAsync(entry, input.BilledAsProfessionalId!.Value, actor, ct);
+            return await ReviewAsync(entry, input, actor, ct, before);
         }
 
         if (!await MayRecordForAsync(actor, entry.ProfessionalId, ct))
@@ -309,17 +314,22 @@ internal sealed partial class TimeEntryService(
         return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct, before));
     }
 
-    /// <summary>True when the request sends the entry's own values and a different billed-as Professional.</summary>
-    private static bool OnlyBilledAsChanges(TimeEntry entry, TimeEntryInput input) =>
-        input.BilledAsProfessionalId is { } asked && asked != entry.BilledAsProfessionalId
+    /// <summary>True when the request sends the entry's own values and a different billed-as Professional or billable flag.</summary>
+    private static bool OnlyReviewChanges(TimeEntry entry, TimeEntryInput input) =>
+        ((input.BilledAsProfessionalId is { } asked && asked != entry.BilledAsProfessionalId) || (input.Billable is { } billable && billable != entry.Billable))
         && input.ProfessionalId == entry.ProfessionalId && input.MatterId == entry.MatterId && input.ActivityTypeId == entry.ActivityTypeId
-        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.Minutes && (input.Billable ?? true) == entry.Billable
+        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.Minutes
         && Same(input.Narrative, entry.Narrative) && Same(input.Note, entry.Note);
 
     private static bool Same(string? sent, string? stored) =>
         string.Equals(string.IsNullOrWhiteSpace(sent) ? null : sent.Trim(), stored, StringComparison.Ordinal);
 
-    private async Task<Outcome<TimeEntryView>> ChangeBilledAsAsync(TimeEntry entry, Guid billedAs, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// A reviewer's correction: the billed-as Professional and/or the billable flag. A billed-as-only change is exempt from the
+    /// Cut-off; a billable change on a closed day needs a way through it (a Cut-off Unlock, a Reclassification Window covering
+    /// the entry, or <c>time-entries.closed-period</c>), which is audited (ADR-0042 §4).
+    /// </summary>
+    private async Task<Outcome<TimeEntryView>> ReviewAsync(TimeEntry entry, TimeEntryInput input, Actor actor, CancellationToken ct, (Guid MatterId, DateOnly Day, bool Billable) before)
     {
         if (entry.Locked)
         {
@@ -327,13 +337,38 @@ internal sealed partial class TimeEntryService(
         }
 
         var problems = new List<FieldProblem>();
-        var asked = await BilledAsAsync(new TimeEntryInput(entry.ProfessionalId, null, null, null, null, null, null, null, billedAs), entry, entry.ProfessionalId, actor, problems, ct);
+        var asked = input.BilledAsProfessionalId is { } billedAs
+            ? await BilledAsAsync(new TimeEntryInput(entry.ProfessionalId, null, null, null, null, null, null, null, billedAs), entry, entry.ProfessionalId, actor, problems, ct)
+            : null;
+        var billable = Billable(input, entry, actor, copied: false, await OwnProfessionalIdAsync(actor, ct) == entry.ProfessionalId, problems);
+        _passes.Clear();
+        if (billable != entry.Billable && await CutoffAsync(actor, ct) is { } cutoff
+            && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, pass) && closed is not null)
+        {
+            if (pass is null)
+            {
+                var clientId = (await matters.GetAsync([entry.MatterId], ct)).GetValueOrDefault(entry.MatterId)?.ClientId ?? Guid.Empty;
+                var window = cutoff.Windows.FirstOrDefault(w => w.Covers(actor.Login, entry.ProfessionalId, entry.WorkedOn, entry.MatterId, clientId, cutoff.Now));
+                pass = window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason);
+            }
+
+            if (pass is null)
+            {
+                problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: true));
+            }
+            else
+            {
+                _passes.Add(pass);
+            }
+        }
+
         if (problems.Count > 0)
         {
             return problems.All(IsPermissionProblem) ? new(default, problems, Forbidden: true) : Outcome<TimeEntryView>.Invalid(problems);
         }
 
-        entry.ChangeBilledAs(asked ?? entry.ProfessionalId, actor.Login, clock.Now);
+        entry.Review(asked ?? entry.BilledAsProfessionalId, billable, actor.Login, clock.Now);
+        AuditPasses(entry.Id, "update", actor);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -343,10 +378,10 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Conflict();
         }
 
-        return Outcome<TimeEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
+        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct, before));
     }
 
-    private static bool IsPermissionProblem(FieldProblem p) => p.Code is BilledAsNotPermitted or BilledAsOwnTime;
+    private static bool IsPermissionProblem(FieldProblem p) => p.Code is BilledAsNotPermitted or BilledAsOwnTime or BillableNotPermitted or BillableOwnTime;
 
     /// <summary>
     /// Deletes an entry that is not locked. Deleting is a physical removal, as in LegalDesk 12; billing will refuse it once the
@@ -430,10 +465,11 @@ internal sealed partial class TimeEntryService(
         }
 
         return await CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn ?? clock.Today,
-            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null), actor, ct);
+            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null), actor, billableCopied: true, ct);
     }
 
-    private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(TimeEntryInput input, TimeEntry? existing, Actor actor, CancellationToken ct)
+    private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(
+        TimeEntryInput input, TimeEntry? existing, Actor actor, CancellationToken ct, bool billableCopied = false)
     {
         var problems = new List<FieldProblem>();
         var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
@@ -585,10 +621,41 @@ internal sealed partial class TimeEntryService(
         }
 
         var billedAs = professional is null ? null : await BilledAsAsync(input, existing, professional.Id, actor, problems, ct);
+        var ownTime = professional is not null && await OwnProfessionalIdAsync(actor, ct) == professional.Id;
+        var billable = Billable(input, existing, actor, billableCopied, ownTime, problems);
 
         return problems.Count > 0
             ? (null, problems)
-            : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, input.Billable ?? true, billedAs), problems);
+            : (new TimeEntryData(professional!.Id, matter!.Id, activity!.Id, workedOn!.Value, minutes, narrative, input.Note, billable, billedAs), problems);
+    }
+
+    /// <summary>
+    /// Whether the entry is billable. Not sent: a new entry takes <see cref="TimeEntryRules.DefaultBillable"/>, an edit keeps the
+    /// stored value. Choosing another value needs <c>time-entries.set-billable</c> (ADR-0036 §8 amendment); sending the value it
+    /// would get anyway is not a change. Never on the User's own time, like the billed-as Professional: a Timekeeper doesn't decide
+    /// whether their own time is billable. A Duplicate copies its source's value, which is no choice of the User's.
+    /// </summary>
+    private static bool Billable(TimeEntryInput input, TimeEntry? existing, Actor actor, bool copied, bool ownTime, List<FieldProblem> problems)
+    {
+        var current = existing?.Billable ?? TimeEntryRules.DefaultBillable;
+        if (input.Billable is not { } asked || asked == current || copied)
+        {
+            return input.Billable ?? current;
+        }
+
+        if (!actor.Can(Permissions.TimeEntriesSetBillable))
+        {
+            problems.Add(new("billable", BillableNotPermitted, "Your profile doesn't allow choosing whether time is billable."));
+            return current;
+        }
+
+        if (ownTime)
+        {
+            problems.Add(new("billable", BillableOwnTime, "You can't choose whether your own time is billable. Ask a reviewer or the billing team."));
+            return current;
+        }
+
+        return asked;
     }
 
     /// <summary>
@@ -743,6 +810,8 @@ internal sealed partial class TimeEntryService(
 
     private const string BilledAsNotPermitted = "billed-as-not-permitted";
     private const string BilledAsOwnTime = "billed-as-own-time";
+    private const string BillableNotPermitted = "billable-not-permitted";
+    private const string BillableOwnTime = "billable-own-time";
 
     /// <summary>
     /// <c>time-entries.record-for-others</c> records for anyone; <c>time-entries.record</c> only for the Professional linked to

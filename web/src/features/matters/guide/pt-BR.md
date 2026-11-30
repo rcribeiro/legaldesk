@@ -4,6 +4,8 @@ O caso é a unidade de trabalho e de faturamento de um cliente: nele se lançam 
 
 ## Abrir um caso
 
+Só perfis com a permissão **Cadastrar e alterar casos** abrem e alteram casos; nos perfis que já vêm prontos, o Faturista, o Administrador de faturamento e o Administrador. Os demais consultam os casos.
+
 1. Em **Casos**, clique em **Novo caso** (ou, na tela do cliente, em **Novo caso**).
 2. Escolha o **cliente** e informe o **título**. Se quiser, indique o **caso principal**.
 3. Clique em **Salvar**. O número é gerado automaticamente.

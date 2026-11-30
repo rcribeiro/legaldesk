@@ -75,7 +75,8 @@ sub-tabs Categoria/Profissional × Detalhe/Histórico (`CasoExcessaoFA.pas`, `Ca
   (`CasoExcessaoCategAnoMesFA.pas:66-215`, `CasoExcessaoProfAnoMesFA.pas:225-365`).
 - Current → history: editing the "Detalhe" tab writes `FAT_EXCHON*`; history rows are produced by DB triggers
   using package `SSJR.CAD_PK_HISTORICO` (reset calls `PD_ZERA_LISTA_PROFCASO/CATEGCASO`, `CasoDM.pas:945-949`).
-  Package/trigger bodies **not found** in the sources. Billing reads only the `_HIST` tables.
+  The package body was printed on 2026-11-30 (§6); the trigger bodies are still not printed. Billing reads only the
+  `_HIST` tables.
 - LD12 BackOffice port: `.ia/BackOffice/11-calculos.md:110` states "Não há exceção por categoria nem por
   profissional além da que já está na tabela" — its resolver implements table → matter tariff (F/L) → floor only;
   it cites `FAT_FN_CALCULAVALORHORA_CAD` as origin (`:141`). So LD12 does not implement these exceptions.
@@ -125,9 +126,9 @@ sub-tabs Categoria/Profissional × Detalhe/Histórico (`CasoExcessaoFA.pas`, `Ca
 8. **Migration**: map `CAD_EXCHON*_HIST` → dated Matter-scoped rules 1:1 (all columns, ADR-0030), including legacy
    `F` and `C`. The meaning of `C` and of `CUMULATIVO` with a Category `F` is settled from the code in §5.
 
-Not found: NUE/NTV/NRF terms; DDL of `FAT_EXCHON*`/`CAD_EXCHON*_HIST`; body of `ssjr.fat_vw_valorhoraadvg`,
-`FAT_EXCHONCATEG_ANOMES`, `SSJR.CAD_PK_HISTORICO`, `SSJR.FAT_PD_REVALORIZATS`; any Client-, activity- or
-office-level hourly-rate exception.
+Not found: NUE/NTV/NRF terms; DDL of `FAT_EXCHON*`/`CAD_EXCHON*_HIST`; `FAT_EXCHONCATEG_ANOMES`; any Client-,
+activity- or office-level hourly-rate exception. `ssjr.fat_vw_valorhoraadvg`, `SSJR.CAD_PK_HISTORICO` and
+`SSJR.FAT_PD_REVALORIZATS` were printed on 2026-11-30: §6.
 
 ## 5. Follow-up: rule `C` and "Cumulativa" over a Category `F` (2026-11-29)
 
@@ -191,3 +192,86 @@ non-zero for a Tenant.
 **Answer and recommended default:** "stack" applies the Professional adjustment to the Category-adjusted value
 (x); "replace" applies it to the value before the Category exception (B). The new model keeps exactly this
 (ADR-0039). Nothing is left for the Domain Expert on this point beyond the usual Keep confirmation of the Spec.
+
+## 6. From the printed database code (2026-11-30)
+
+The owner printed `SSJR.CAD_PK_HISTORICO`, `SSJR.FAT_VW_VALORHORAADVG` and `SSJR.FAT_PD_REVALORIZATS` with
+`make legacy-structure` (code only, no rows). The print is the customer's code and is not copied here; **STR:n** is
+line n of it (see `billing-open-points-research.md`, introduction).
+
+### 6.1 How the rate tables keep their history (`SSJR.CAD_PK_HISTORICO`, STR:1079-3299)
+
+The package is the usual mutating-table workaround: row triggers collect the changed rows in package lists
+(`PD_INSERE_LISTA_*`) and statement triggers write the history (`PD_ATUALIZA_*`, `PD_*_INCLUI/ALTERA/EXCLUI`).
+
+1. **Which month a change belongs to** (`FN_TABH_ANOMES`, STR:2029-2066; the same rule in every `PD_ATUALIZA_*`):
+   - `HABHIST = 'N'` (history off): the **earliest** month already in the history (for rate tables, the earliest of
+     *any* table, the per-table query being commented out, STR:2042-2050). A change rewrites every month from there on,
+     so it applies retroactively to all months.
+   - else `HISTMESANT = 'S'`: the **previous** month (a change made on 3 December applies to November's entries);
+   - else the current month.
+   Rows from that month on are deleted and the current state is inserted for that month (e.g. STR:1798-1805,
+   2077-2084): a change also erases any later month typed into the history by hand. For participations and exceptions
+   with history off and no row yet, `MIN()` returns null (no exception is raised), so the first row gets a null month
+   (STR:1781-1790, 1884-1894); only the rate-table path has `NVL` (STR:2048).
+2. **Per-Professional rows are a materialised copy of the Category rate.** Adding a Category rate to a table inserts one
+   `SSJR.CAD_TABH_PROF` row per Professional of that Category who has none (STR:2210-2220). Changing the Category's
+   value updates the Professionals' rows **only where their value still equals the old Category value**
+   (STR:2310-2320), so a personal rate that differs survives and one that happens to be equal is overwritten. Changing
+   the row's Category, or deleting it, deletes every Professional row of the old Category in that table, **personal
+   rates included** (STR:2290-2308, 2381-2383). The first change of a month copies the whole table into that month
+   (`SSJR.CAD_PD_HISTORICOTABHONOR`, not printed; called at STR:2193-2196 and in every rate procedure).
+3. **A Professional's Category change by month** (`SSJR.CAD_ADVOGADO_HIST`, `PD_ADVOGADOAM_*`, STR:2969-3108,
+   3256-3296) re-prices the Professional in **every** rate table for that month. On insert of a new month the row's
+   Category and value are set to the new Category's value **unconditionally** (STR:3010-3020; the condition that kept
+   personal rates is commented out, call TVBKIV, STR:3022-3027): the personal rate is lost from that month. On update,
+   only rows still at the old Category's value move (STR:3067-3087). Deleting a month copies the previous month's row
+   back (STR:3270-3282). `RCR.DETHONOR_ANOMES` is then rebuilt from `RCR.DETHONOR_ANOMES_VW` for that month onward
+   (`PD_DETHONORAM_*`, STR:3110-3254; with history off, deleting a row deletes it for **all** months, STR:3248-3251).
+4. **Matter exceptions** (`PD_ATUALIZA_CATEGCASO` STR:1869-1947, `PD_ATUALIZA_PROFCASO` STR:1949-2027): insert opens a
+   row from the change's month with no end; update closes the open row at the previous month and opens a new one;
+   delete closes it at the previous month. Rows starting in the change's month or later are deleted first, so editing
+   an exception twice in a month leaves one row, and deleting one created this month leaves nothing.
+5. The same month rule versions the cost split by office and sector (`SSJR.CAD_DETALHERATEIO_HIST`,
+   `SSJR.CAD_RATEIOADVG_HIST`, STR:2877-2967) and the Client and Matter participations (`CAD_PARTCLI_HIST`,
+   `CAD_PARTPAS_HIST`, only with `UTILHITPART = 'S'`, STR:1764-1867): Analytics, not rates.
+
+### 6.2 The rate view (`SSJR.FAT_VW_VALORHORAADVG`, STR:3401-3424)
+
+Over `SSJR.FAT_VW_DETHONOR_ANOMES` (not printed), one row per month, Professional, Matter and rate table, with the
+table's currency:
+
+- `CATEGORIA` = the Category of the Matter's Professional exception in force that month
+  (`SSJR.CAD_EXCHONPROF_HIST`, `ano_mes BETWEEN ano_mes AND NVL(anomes_fim, 'YYYY-MM')`: the literal `'YYYY-MM'`
+  sorts after every real month, so an open row never ends), else the table row's Category (STR:3403-3409);
+- `VALOR_HORA` = `SSJR.FAT_FN_CALCULAVALORHORA(table value, Client, Matter, month, Professional, **table row's
+  Category**, Matter tariff value, tariff type)` (STR:3411), i.e. §1's precedence;
+- `VALORHORAORIG`, `CATEGORIAORIG` = the table's own value and Category (STR:3412).
+
+This **confirms §5.1 from the view itself**: the rate is computed with the Professional's own table Category, and the
+exception's Category is only what is shown.
+
+### 6.3 Revaluation (`SSJR.FAT_PD_REVALORIZATS(entry)`, STR:3426-3484)
+
+1. Skips an entry that is on a valid draft invoice still open (`minuta` set, `conferencia = 'N'`, `valida = 'S'`,
+   STR:3434-3443).
+2. The rate table is the Matter's table **for the entry's month** (`RCR.PASTA_ANOMES`, STR:3447-3453); the value is the
+   view's `VALOR_HORA × TEMPO_FATU / 6` and the currency the view's (STR:3455-3463). Not rounded here.
+3. **Any failure** (no rate row, two rows, …) values the entry at **0** in the Matter's currency, silently
+   (STR:3464-3473).
+4. Writes only Unbilled entries (`situacao = 'N'`) whose currency or value changed (STR:3476-3480). Because the test is
+   `MOEDA_TABH <> x OR VALOR <> y`, an entry whose stored currency or value is null is **never** revalued.
+
+### 6.4 What this confirms or corrects in ADR-0039 and ADR-0041
+
+| Assumption | Code | Verdict |
+| --- | --- | --- |
+| ADR-0039 §6.1: base = the Category's value, adjusted by the table's personal rate for the Professional (`DETALHETABHONOR`) | §6.1 item 2: personal rows are copies of the Category value; only those that differ are real overrides | **Confirmed.** Migration §12 ("values that differ from the Category value become Rate Table rules") is right, but must be computed **month by month** from `DETHONOR_ANOMES` against `HONORARIO_ANOMES` (a personal rate disappears in the month a Category change is inserted, §6.1 item 3), merging consecutive months with the same value into one dated rule |
+| ADR-0039 §6.1: the Category comes from the Professional Period of the month | §6.1 item 3: SISJURI moves the table row's Category with the Professional's monthly Category (`CAD_ADVOGADO_HIST`) | **Confirmed**, so Spec question 2 of `rates-and-valuation.md` is answered: the two differ only where a monthly Category change was edited (update path) while a personal rate existed; the Parity Run shows those entries |
+| ADR-0039 §7: monthly dates; history is the past rules | §6.1 items 1 and 4 | **Confirmed.** `HISTMESANT` becomes the editor's suggested "effective from" (previous month) when migrated as `'S'`; `HABHIST = 'N'` Tenants have one undated version per table (the Pre-load starts it at the earliest month) |
+| ADR-0039 §11: the invoice Category never changes the rate | §6.2 | **Confirmed** |
+| ADR-0041 §1: value = rate × minutes / 60 | `VALOR_HORA × TEMPO_FATU / 6` (STR:3455), `TEMPO_FATU` in 10-minute units | **Confirmed** (same quantity) |
+| ADR-0041 §4-5: the worker revalues Unbilled entries; billed are frozen | §6.3 items 1 and 4 | **Confirmed**, with two deliberate differences already in ADR-0041: entries on a Pre-bill in review are revalued and flagged (SISJURI skips entries on an open draft invoice), and a missing rate still values at 0 but is listed by the Valuation check (`no-rate-for-category`) and blocks the Pre-bill (`missing-rate` Billing Issue), so it is never silent. SISJURI's "null never revalued" defect is not reproduced; the Pre-load's `valuation-differs` reconciliation lists those entries |
+
+Nothing in §6 needs the Domain Expert. Still not printed: `SSJR.FAT_FN_CALCULAVALORHORA` (its source is in ATU,
+§1), `SSJR.FAT_VW_DETHONOR_ANOMES`, `RCR.DETHONOR_ANOMES_VW`, `SSJR.CAD_PD_HISTORICOTABHONOR` and the triggers.

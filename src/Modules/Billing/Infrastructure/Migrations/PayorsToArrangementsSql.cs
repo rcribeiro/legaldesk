@@ -11,9 +11,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations;
 /// <item><b>Re-runnable after any partial failure.</b> Oracle commits each DDL statement, so a run that failed part-way is
 /// retried from the first statement: every insert is guarded by NOT EXISTS, every read of <c>matter_payor</c> runs only while
 /// the table exists, the keys ignore "already exists", and the table is dropped by the <b>very last</b> statement.</item>
-/// <item><b>Data first.</b> One arrangement per Matter, with the Matter's id and legacy key (the Pre-load finds it again),
+/// <item><b>Data first.</b> One arrangement per Matter, with the Matter's id and legacy key (the Pre-load finds it again), its status computed for the month it runs in,
 /// named "number – title" (its key from the Matter's own normalised title), code in creation order, the seeded hourly Fee Type
-/// if still active, BRL and Portuguese, its status computed on first read; coverage of all four kinds from the opening month;
+/// if still active, BRL and Portuguese; coverage of all four kinds from the opening month;
 /// the Matter's Payors with their ids, addresses and shares, <b>as they are</b>: a Person paying a Matter twice stays twice,
 /// with a Data Issue naming the Matter and both rows (owner decision 2026-11-30: migration never merges). Payors count as
 /// set by a User (so a later Pre-load never replaces them) unless the Matter had exactly one Payor at 100% and was last
@@ -148,6 +148,32 @@ internal static class PayorsToArrangementsSql
             INSERT INTO BILLING_ARRANGEMENT_CHANGE (ID, ARRANGEMENT_ID, KIND, REASON, CHANGED_BY, CHANGED_AT)
             SELECT SYS_GUID(), a.ID, 'Created', 'Payors moved from the Matter (ADR-0045)', 'migration', SYSTIMESTAMP FROM BILLING_ARRANGEMENT a
             WHERE NOT EXISTS (SELECT 1 FROM BILLING_ARRANGEMENT_CHANGE c WHERE c.ARRANGEMENT_ID = a.ID)
+            """);
+
+        // 5b. Each new arrangement's status for this month, as the application computes it (BillingDbContext.RefreshStatusAsync):
+        // ready when it has a Fee Type that needs no terms the platform doesn't store yet, shares adding up to 100.00 and
+        // coverage in force; the nightly Coverage Check keeps it current when the month turns.
+        sql("""
+            UPDATE billing_arrangement a SET status_month = CAST(date_trunc('month', CURRENT_DATE) AS date),
+              status = CASE WHEN a.active AND a.fee_type_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM fee_type t WHERE t.id = a.fee_type_id AND t.method IN ('Hourly', 'NoCharge'))
+                AND (SELECT SUM(p.share_percent) FROM billing_arrangement_payor p WHERE p.arrangement_id = a.id) = 100
+                AND EXISTS (SELECT 1 FROM billing_coverage c WHERE c.arrangement_id = a.id
+                  AND c.from_month <= CAST(date_trunc('month', CURRENT_DATE) AS date)
+                  AND (c.to_month IS NULL OR c.to_month >= CAST(date_trunc('month', CURRENT_DATE) AS date)))
+                THEN 'Ready' WHEN a.active THEN 'Incomplete' ELSE 'Inactive' END
+            WHERE a.status_month = DATE '0001-01-01'
+            """,
+            """
+            UPDATE BILLING_ARRANGEMENT a SET STATUS_MONTH = TO_CHAR(SYSDATE, 'YYYY-MM') || '-01',
+              STATUS = CASE WHEN a.ACTIVE = 1 AND a.FEE_TYPE_ID IS NOT NULL
+                AND EXISTS (SELECT 1 FROM FEE_TYPE t WHERE t.ID = a.FEE_TYPE_ID AND t.METHOD IN ('Hourly', 'NoCharge'))
+                AND (SELECT SUM(p.SHARE_PERCENT) FROM BILLING_ARRANGEMENT_PAYOR p WHERE p.ARRANGEMENT_ID = a.ID) = 100
+                AND EXISTS (SELECT 1 FROM BILLING_COVERAGE c WHERE c.ARRANGEMENT_ID = a.ID
+                  AND c.FROM_MONTH <= TO_CHAR(SYSDATE, 'YYYY-MM') || '-01'
+                  AND (c.TO_MONTH IS NULL OR c.TO_MONTH >= TO_CHAR(SYSDATE, 'YYYY-MM') || '-01'))
+                THEN 'Ready' WHEN a.ACTIVE = 1 THEN 'Incomplete' ELSE 'Inactive' END
+            WHERE a.STATUS_MONTH = '0001-01-01'
             """);
 
         // 6. The keys across modules, after the rows (see the class summary on locks).

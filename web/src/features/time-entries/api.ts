@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import { useApiClient } from "@/api/http";
 
 /** Shapes of the Time Entries API (src/Modules/TimeExpense/Api/TimeEntryEndpoints.cs). Dates are yyyy-MM-dd. */
+/** A new Time Entry's billable flag when the User may not choose it (TimeEntryRules.DefaultBillable on the server). */
+export const DEFAULT_BILLABLE = true;
+
 export type BillingStatus = "Unbilled" | "Billed" | "WrittenOff";
 
 export type TimeEntryMatter = {

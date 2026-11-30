@@ -70,7 +70,15 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
         }
 
         var main = (await persons.AddressesAsync([client.PersonId], ct)).GetValueOrDefault(client.PersonId)?.FirstOrDefault(a => a.Main)?.Id;
-        await CreateOwnAsync(new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), "coverage-check", ct);
+        // The issue that tells the billing team is saved with the arrangement, in one transaction: if either fails, neither is
+        // kept and the next check tries again.
+        var month = Months.Start(matter.OpenedOn);
+        if (!await db.Issues.AnyAsync(i => i.Code == BillingIssue.ArrangementRepaired && i.MatterId == matterId && i.Month == month, ct))
+        {
+            db.Issues.Add(BillingIssue.Repaired(matterId, matter.OpenedOn, CoverageCheck.SystemUser, clock.Now));
+        }
+
+        await CreateOwnAsync(new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), CoverageCheck.SystemUser, ct);
         await transaction.CommitAsync(ct);
         return matter.OpenedOn;
     }

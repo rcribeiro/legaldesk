@@ -66,9 +66,10 @@ The first time you open a page, a **guided tour** shows what's on it. Skip it wh
 
 ## Sign in
 
-Sign in to LegalDesk with your **username** (or email) and **password**, then select **Sign in**. The sign-in page uses the language chosen in the list beside its title and follows your system's light or dark theme.
+Sign in to LegalDesk with your **username** (or email) and **password**, then select **Sign in**. The sign-in page uses the language chosen in the top corner (globe icon) and follows your system's light or dark theme.
 
-- **Forgot password?** Select the link below the password, enter your username or email, and select **Submit**. You'll get an email with a link to create a new password; the link expires shortly.
+- **Remember me** keeps you signed in on this browser even after you close it. Don't select it on a shared computer.
+- **Forgot password?** Select the link on the right, below the password, enter your username or email, and select **Submit**. You'll get an email with a link to create a new password; the link expires shortly.
 - **Invalid username or password** doesn't say which one is wrong, for security. Check both and try again.
 - When your account requires it, LegalDesk asks for a **new password** or for **two-step verification** when you sign in. For two-step verification, install one of the authenticator apps shown on your phone, scan the QR code, and enter the code the app shows.
 

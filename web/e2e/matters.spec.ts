@@ -11,10 +11,8 @@ async function createClient(page: Page, name: string) {
 }
 
 // Matter Acceptance Example 8 (docs/specs/clients-and-matters.md), and its own Billing Arrangement (ADR-0045). Synthetic data only.
-test("a lawyer opens a matter, which gets its own billing arrangement, and blocks its time entries", async ({
-  page,
-}) => {
-  await signIn(page, "bruno.lawyer");
+test("a billing user opens a matter, which gets its own billing arrangement, and blocks its time entries", async ({ page }) => {
+  await signIn(page, "ana.admin");
   const stamp = Date.now();
   const client = `Cliente E2E ${stamp}`;
   await createClient(page, client);
@@ -25,10 +23,10 @@ test("a lawyer opens a matter, which gets its own billing arrangement, and block
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria contínua");
 
-  // The Billing card: its own arrangement bills every kind of item; a lawyer can't move them.
+  // The Billing card: its own arrangement bills every kind of item, and each kind can move to another arrangement.
   const card = page.getByRole("region", { name: "Faturamento" });
   await expect(card.getByRole("link", { name: /Consultoria contínua/ })).toHaveCount(4);
-  await expect(card.getByRole("button", { name: /Trocar regra/ }).first()).toBeDisabled();
+  await expect(card.getByRole("button", { name: /Trocar regra/ }).first()).toBeEnabled();
 
   // Blocking time entries needs a reason and keeps the matter open.
   await page.getByRole("button", { name: "Bloquear horas" }).click();

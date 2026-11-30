@@ -178,9 +178,11 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var (factory, api, ct) = await ApiAsync("ba_perm");
         await using var _ = factory;
         var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        // A User whose Profile may create Matters but not change arrangements creates one; its own arrangement comes with it, and
+        // they can read but not change it.
+        var matters = await api.PostAsJsonAsync("/api/access/profiles", new { name = "Só casos", permissions = new[] { "matters.edit" } }, ct).OkAsync(ct, HttpStatusCode.Created);
+        await api.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { (string)matters["id"]! } }, ct).OkAsync(ct);
         var lawyer = factory.CreateClient().As("bruno.lawyer", "ba_perm", "user");
-
-        // A lawyer who may create Matters creates one; its own arrangement comes with it, and the lawyer can read but not change it.
         var matter = await lawyer.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Pelo advogado" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var arrangement = await lawyer.OwnArrangementAsync((string)matter["id"]!, ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PutPayorsAsync(arrangement, [new { personId = (string)client["person"]!["id"]!, share = 100m }], ct)).StatusCode);
@@ -231,6 +233,9 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             new[] { $"{duplicateId}:40.00", $"{ownPayor}:60.00" }.Order(StringComparer.Ordinal).ToArray(),
             arrangement["payors"]!.AsArray().Select(p => $"{p!["id"]}:{(decimal)p["share"]!:0.00}").Order(StringComparer.Ordinal).ToArray());
         Assert.Equal(4, arrangement["coverage"]!.AsArray().Count(c => (string)c!["fromMonth"]! == "2025-03-01"));
+        // Its stored status was computed by the migration for this month (the list counts it as ready).
+        var listed = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&status=Ready", ct))!;
+        Assert.Contains(listed["items"]!.AsArray(), i => (string)i!["id"]! == matterId.ToString());
         await using (var scope = factory.Services.CreateTenantScope("ba_migrate"))
         {
             var issues = await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.DataIssues.Contracts.IDataIssues>().ForRecordAsync("matter", matterId, ct);
@@ -426,8 +431,13 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             await db.Database.ExecuteSqlRawAsync(insert, ct); // synthetic rows, literals only
         }
 
-        // The month's first list recomputes the stale statuses in three set-based updates; the counts are one grouped query.
+        // The nightly job makes the stale statuses this month's in three set-based updates; the list's counts are one grouped query.
         var started = System.Diagnostics.Stopwatch.StartNew();
+        await using (var scope = factory.Services.CreateTenantScope("ba_large"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
         var list = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?pageSize=10", ct))!;
         var first = started.Elapsed;
         Assert.Equal((1, Rows * 9 / 10, Rows / 10), ((int)list["counts"]!["ready"]!, (int)list["counts"]!["incomplete"]!, (int)list["counts"]!["inactive"]!));

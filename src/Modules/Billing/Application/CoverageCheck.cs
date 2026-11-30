@@ -26,6 +26,13 @@ internal sealed partial class CoverageCheck(
         if (matterIds is null)
         {
             await RepairMattersWithoutCoverageAsync(user, ct);
+
+            // The month turned: the stored statuses become this month's (the list only reads them).
+            var month = Months.Start(clock.Today);
+            if (await db.Arrangements.AnyAsync(a => a.StatusMonth != month, ct))
+            {
+                await db.RefreshStatusAsync(db.Arrangements, month, force: false, ct);
+            }
         }
 
         var unbilled = await work.UnbilledMonthsAsync(matterIds, ct);
@@ -113,18 +120,18 @@ internal sealed partial class CoverageCheck(
         var covered = (await db.Coverage.AsNoTracking().Select(c => c.MatterId).Distinct().ToListAsync(ct)).ToHashSet();
         foreach (var matterId in all.Where(id => !covered.Contains(id)))
         {
-            if (await setup.EnsureOwnArrangementAsync(matterId, ct) is { } openedOn)
+            try
             {
-                LogRepaired(logger, matterId);
-                db.Issues.Add(BillingIssue.Repaired(matterId, openedOn, user, clock.Now));
-                try
+                if (await setup.EnsureOwnArrangementAsync(matterId, ct) is not null)
                 {
-                    await db.SaveChangesAsync(ct);
+                    LogRepaired(logger, matterId);
                 }
-                catch (DbUpdateException)
-                {
-                    db.ChangeTracker.Clear(); // already recorded by a check running at the same time
-                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Nothing was kept (one transaction); the next check tries this Matter again.
+                db.ChangeTracker.Clear();
+                LogRepairFailed(logger, matterId, e);
             }
         }
     }
@@ -198,6 +205,9 @@ internal sealed partial class CoverageCheck(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Matter {MatterId} had no Billing Arrangement; its own one was created by the Coverage Check")]
     private static partial void LogRepaired(ILogger logger, Guid matterId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Matter {MatterId} has no Billing Arrangement and repairing it failed; the next Coverage Check tries again")]
+    private static partial void LogRepairFailed(ILogger logger, Guid matterId, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A requested Coverage Check failed")]
     private static partial void LogRequestFailed(ILogger logger, Exception exception);

@@ -186,6 +186,8 @@ function Editor({
           {AREAS.map((area) => (
             <fieldset key={area} className="flex flex-col gap-2 rounded-lg border p-4">
               <legend className="px-1 text-sm font-semibold">{labels[`area.${area}`]}</legend>
+              {area === "Registers" && <p className="text-xs text-muted-foreground">{m.areaRegistersHelp}</p>}
+              {area === "Time" && <p className="text-xs text-muted-foreground">{m.areaTimeHelp}</p>}
               {area === "TimeExemptions" && <p className="text-xs text-muted-foreground">{m.areaExemptionsHelp}</p>}
               {catalogue
                 .filter((p) => p.area === area)

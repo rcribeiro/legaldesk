@@ -37,7 +37,6 @@ internal sealed partial class BillingArrangementService(
         var page = Math.Max(q.Page, 1);
 
         // The stored status is this month's once the month has turned (three set-based updates, once a month per Tenant).
-        await RefreshIfMonthTurnedAsync(ct);
         var query = Filtered(q, criteria);
 
         // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md): one grouped
@@ -60,7 +59,6 @@ internal sealed partial class BillingArrangementService(
     /// <summary>Every arrangement the list shows with these filters, in its order, as a CSV export.</summary>
     public async Task<ListExport> ExportAsync(ArrangementQuery q, ListCriteria<BillingArrangement> criteria, CancellationToken ct)
     {
-        await RefreshIfMonthTurnedAsync(ct);
         var query = Filtered(q, criteria);
         if (q.Status is { } status)
         {
@@ -75,19 +73,6 @@ internal sealed partial class BillingArrangementService(
             ("code", a => a.Code), ("name", a => a.Name), ("client_code", a => clientInfo.GetValueOrDefault(a.ClientId)?.Code),
             ("client_name", a => clientInfo.GetValueOrDefault(a.ClientId)?.Name), ("fee_type", a => a.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
             ("currency", a => a.Currency), ("status", a => a.Status.ToString()), ("active", a => a.Active)]);
-    }
-
-    /// <summary>
-    /// The stored statuses are this month's once the month has turned: a cheap indexed check on every read, and the three
-    /// set-based updates only on the first read of a new month.
-    /// </summary>
-    private async Task RefreshIfMonthTurnedAsync(CancellationToken ct)
-    {
-        var month = Months.Start(clock.Today);
-        if (await db.Arrangements.AnyAsync(a => a.StatusMonth != month, ct))
-        {
-            await db.RefreshStatusAsync(db.Arrangements, month, force: false, ct);
-        }
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>

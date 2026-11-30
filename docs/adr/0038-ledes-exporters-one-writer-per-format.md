@@ -1,5 +1,7 @@
 # LEDES exporters: one writer per format from a neutral invoice, vendors as settings
 
+> **Note on §9 (product owner, 2026-11-30, decision 35):** with discounts per line, each line's share is pro rata at full precision and rounded to cents; the leftover cent goes to the largest line **after conversion to the invoice currency**, ties to the earliest line. An Intentional Divergence from SISJURI, which picks the largest line before conversion. SISJURI's e-billing also moves the per-invoice cap's carried balance onto the largest line with the wrong sign (confirmed from its code, `docs/legacy/billing-open-points-research.md` §f); the writer never does that. `docs/specs/ebilling.md` records it.
+
 The platform must produce every current LEDES Format: 1998B, 1998BI (V2/V5) and LEDES XML E-billing 2.0x, 2.1x and 2.2x (`docs/legacy/ledes-formats.md`). It must also stay open to many E-billing Vendors.
 
 The vendor research shows two things:

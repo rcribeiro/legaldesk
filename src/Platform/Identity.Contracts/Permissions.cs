@@ -34,6 +34,9 @@ public static class Permissions
     public const string TimeEntriesRecordForOthers = "time-entries.record-for-others";
     public const string TimeEntriesChangeBilledAs = "time-entries.change-billed-as";
 
+    /// <summary>Set or change whether a Time Entry is billable; without it a new entry takes the default and an edit keeps the stored value (ADR-0036 §8 amendment, 2026-11-30).</summary>
+    public const string TimeEntriesSetBillable = "time-entries.set-billable";
+
     // Time: exemptions from timesheet rules (LegalDesk 12 switched these rules off per profile, SIS_PERFIL_RULE)
     public const string TimeEntriesClosedMatter = "time-entries.closed-matter";
     public const string TimeEntriesClosedPeriod = "time-entries.closed-period";
@@ -66,6 +69,7 @@ public static class Permissions
         new(TimeEntriesChangeBilledAs, PermissionArea.Time),
         new(TimeEntriesUnlockPeriods, PermissionArea.Time),
         new(TimeEntriesManageReclassification, PermissionArea.Time),
+        new(TimeEntriesSetBillable, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),

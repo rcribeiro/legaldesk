@@ -132,7 +132,8 @@
             "pt-BR": "Abra um caso para um cliente. O número é gerado automaticamente.",
             "en": "Open a matter for a client. The matter number is assigned automatically.",
             "es": "Abre un asunto para un cliente. El número se asigna automáticamente."
-          }
+          },
+          "optional": true
         }
       ]
     }

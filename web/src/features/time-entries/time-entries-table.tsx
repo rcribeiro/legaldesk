@@ -65,7 +65,7 @@ export function TimeEntriesTable({
   showProfessional: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
   mayChange: (entry: TimeEntry) => boolean;
-  /** The Active Profile may change only who this entry is billed as (a reviewer's correction). */
+  /** The Active Profile may change only who this entry is billed as or whether it is billable (a reviewer's correction). */
   mayChangeBilledAs: (entry: TimeEntry) => boolean;
   /** The entry's day is closed by the Cut-off for this User (ADR-0042). */
   isClosed?: (entry: TimeEntry) => boolean;
