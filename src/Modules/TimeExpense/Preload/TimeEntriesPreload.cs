@@ -83,8 +83,8 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         var known = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
             .Select(p => new { p.LegacyId, p.Id, p.Login, p.Initials }).ToListAsync(ct);
         var professionals = known.ToDictionary(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal);
-        // Who rejected, as this platform names a User: the reviewer's sign-in, or their initials when they have none.
-        var reviewers = known.ToDictionary(p => p.LegacyId!, p => p.Login ?? p.Initials, StringComparer.Ordinal);
+        // Who rejected, as this platform names a User: the reviewer's sign-in; without one, ldesk:<legacy id> (see Approval).
+        var reviewers = known.Where(p => p.Login is not null).ToDictionary(p => p.LegacyId!, p => p.Login!, StringComparer.Ordinal);
         db.ChangeTracker.Clear();
 
         var report = context.Report.For("time-entry");
@@ -256,7 +256,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         }
 
         await foreach (var values in context.Source.QueryAsync($"""
-            SELECT f.id_timesheet, f.id_motivo_reprovacao
+            SELECT DISTINCT f.id_timesheet, f.id_motivo_reprovacao
             FROM {s}.fat_timesheet_fluxo_aprov f
             JOIN {s}.fat_timesheet x ON x.id_timesheet = f.id_timesheet
             WHERE x.fluxo_aprovacao = 'R'
@@ -378,14 +378,20 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
         if (!context.DryRun)
         {
-            // The current rejection reasons follow the legacy rows: cleared here, written again by LoadEntryReasonsAsync.
+            // The current rejection reasons follow the legacy rows: cleared here, in the batch's transaction, and written again
+            // by LoadEntryReasonsAsync.
             var existingIds = existing.Values.Select(e => e.Id).ToList();
-            if (existingIds.Count > 0)
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
             {
-                await db.TimeEntryRejectionReasons.WhereIn(r => r.TimeEntryId, existingIds).ExecuteDeleteAsync(ct);
+                if (existingIds.Count > 0)
+                {
+                    await db.TimeEntryRejectionReasons.WhereIn(r => r.TimeEntryId, existingIds).ExecuteDeleteAsync(ct);
+                }
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
             }
 
-            await db.SaveChangesAsync(ct);
             // Data Issues for the Tenant (ADR-0028), per batch: issues no longer raised for these entries were fixed in the legacy.
             await dataIssues.SyncMigrationIssuesAsync(TimeExpenseDataIssues.TimeEntry, migrated, issues, ct);
             db.ChangeTracker.Clear();

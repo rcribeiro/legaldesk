@@ -103,7 +103,9 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         var links = await db.TimeEntryRejectionReasons.AsNoTracking().ToListAsync(ct);
         Assert.Equal(new HashSet<Guid> { reasons["mr-1"].Id, reasons["mr-2"].Id }, links.Where(l => l.TimeEntryId == ts1.Id).Select(l => l.RejectionReasonId).ToHashSet());
         Assert.Equal([reasons["mr-1"].Id], links.Where(l => l.TimeEntryId == entries["ts-4"].Id).Select(l => l.RejectionReasonId));
-        Assert.Equal(3, links.Count); // a rerun writes them again, never twice
+        Assert.Equal(3 + Bulk, links.Count); // a rerun writes them again, never twice; ts-bulk-0997's duplicate pair is one
+        Assert.Single(links, l => l.TimeEntryId == entries["ts-bulk-0997"].Id);
+        Assert.Equal(ApprovalStatus.Rejected, entries["ts-bulk-0001"].ApprovalStatus);
     }
 
     private static readonly string[] Expected =
@@ -124,7 +126,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal(["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "self-approval:ts-4"], r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
-        Assert.Equal((3L, 3L), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
+        Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);
         Assert.Equal(2L, r.Totals["status:Billed"]); // ts-2, and ts-7 whose status is unknown
         Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);

@@ -395,6 +395,13 @@ UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'P', data_reenvio_revisao = TIM
 INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao) VALUES ('fa-1', 'ts-1', 'mr-1');
 INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao) VALUES ('fa-2', 'ts-1', 'mr-2');
 INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao) VALUES ('fa-3', 'ts-4', 'mr-1');
+-- Every bulk entry rejected with mr-1 (by Ana, prof-1), so the reasons cross a batch boundary (1,000 rows); ts-bulk-0997's pair is
+-- held twice (another licence), right at the boundary: it is one reason here.
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-1', data_reprovacao = TIMESTAMP '2024-12-02 10:00:00 -03:00'
+  WHERE id_timesheet LIKE 'ts-bulk-%';
+INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_timesheet, id_motivo_reprovacao)
+  SELECT 'fa-' || id_timesheet, id_timesheet, 'mr-1' FROM ldesk.fat_timesheet WHERE id_timesheet LIKE 'ts-bulk-%';
+INSERT INTO ldesk.fat_timesheet_fluxo_aprov (id_timeshee_fluxo_aprov, id_licenca, id_timesheet, id_motivo_reprovacao) VALUES ('fa-dup', 2, 'ts-bulk-0997', 'mr-1');
 -- Favourite Matters (LDESK.FAT_CASO_FAVORITO, "Instalação LegalDesk 01 - Estrutura Dados.sql":10965-10983, without
 -- tablespaces): Ana's favourite m-1, and Bruno's m-8, the Matter Legal can't migrate (temporary code).
 CREATE TABLE ldesk.fat_caso_favorito (
