@@ -1,4 +1,5 @@
 using System.Globalization;
+using LegalDesk.Platform.Calendar.Application;
 using LegalDesk.Platform.Calendar.Domain;
 using LegalDesk.Platform.Calendar.Infrastructure;
 using LegalDesk.Platform.Migration.Contracts;
@@ -14,7 +15,7 @@ namespace LegalDesk.Platform.Calendar.Preload;
 /// the Legacy Archive.
 /// Reports carry legacy IDs only.
 /// </summary>
-internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider time) : IPreloadStep
+internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider time, FirmHolidayService holidays) : IPreloadStep
 {
     public string Name => "calendar.firm-holidays";
 
@@ -105,6 +106,7 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
         if (!context.DryRun)
         {
             await db.SaveChangesAsync(ct);
+            holidays.Forget();
         }
     }
 }

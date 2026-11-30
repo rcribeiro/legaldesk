@@ -1,7 +1,9 @@
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Calendar.Domain;
 using LegalDesk.Platform.Calendar.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace LegalDesk.Platform.Calendar.Application;
 
@@ -9,14 +11,30 @@ namespace LegalDesk.Platform.Calendar.Application;
 /// Firm Holidays (glossary) and the Tenant's <see cref="BusinessCalendar"/>. Changing a holiday changes which days are business
 /// days from then on: a period of the Cut-off that hasn't closed yet may close a day earlier or later (ADR-0042).
 /// </summary>
-internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time, IEnumerable<IFirmHolidayGuard> guards) : IBusinessDays
+internal sealed class FirmHolidayService(
+    CalendarDbContext db, TimeProvider time, IEnumerable<IFirmHolidayGuard> guards, IMemoryCache cache, ITenantContext tenant) : IBusinessDays
 {
     private BusinessCalendar? _calendar;
 
+    /// <summary>Holidays are cached like the configuration: this instance forgets them at once on a change, others within 30 s.</summary>
+    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
+
+    private string CacheKey => $"calendar:holidays:{tenant.SchemaName}";
+
     /// <summary>Every Office shares the Tenant's list until Offices exist (ADR-0042, consequences).</summary>
     public async Task<BusinessCalendar> GetAsync(Guid? officeId, CancellationToken ct) =>
-        _calendar ??= new BusinessCalendar(await db.FirmHolidays.AsNoTracking()
-            .Select(h => new FirmHolidayDay(h.Date, h.EveryYear, h.Name)).ToListAsync(ct));
+        _calendar ??= (await cache.GetOrCreateAsync(CacheKey, async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CacheFor;
+            return new BusinessCalendar(await db.FirmHolidays.AsNoTracking().Select(h => new FirmHolidayDay(h.Date, h.EveryYear, h.Name)).ToListAsync(ct));
+        }))!;
+
+    /// <summary>Forgets the cached calendar after a change (this instance; others refresh within 30 s).</summary>
+    internal void Forget()
+    {
+        cache.Remove(CacheKey);
+        _calendar = null;
+    }
 
     /// <summary>The holidays that fall in <paramref name="year"/> (dated ones of that year, and every yearly one), by day.</summary>
     public async Task<IReadOnlyList<FirmHoliday>> ListAsync(int? year, CancellationToken ct)
@@ -103,6 +121,7 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
         try
         {
             await db.SaveChangesAsync(ct);
+            Forget();
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -117,6 +136,7 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
         try
         {
             await db.SaveChangesAsync(ct);
+            Forget();
         }
         catch (DbUpdateConcurrencyException)
         {
