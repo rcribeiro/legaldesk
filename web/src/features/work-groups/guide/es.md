@@ -20,7 +20,7 @@ Los derechos de un responsable sobre los integrantes valen **solo en las áreas 
 
 ## Lo que los grupos cambian en la Hoja de tiempo
 
-En un grupo activo que se usa para el **Registro de horas**, cada responsable ve las horas de los integrantes y las registra, modifica o elimina según los derechos del grupo; en la Hoja de tiempo, elige entre sí mismo y su equipo y usa el filtro **Mi equipo**. Los responsables también **desbloquean** los días cerrados de los integrantes (no los de otros responsables). Los perfiles con **Registrar y corregir horas de otros profesionales** o **Ver las horas de todos los profesionales** siguen valiendo para cualquier profesional, con o sin grupo. Mira la guía de la [Hoja de tiempo](/time-entries).
+En un grupo activo que se usa para el **Registro de horas**, cada responsable ve las horas de los integrantes, de los días en que ambos estaban en el grupo, y las registra, modifica o elimina según los derechos del grupo; en la Hoja de tiempo, elige entre sí mismo y su equipo y usa el filtro **Mi equipo**. Los responsables también **desbloquean** los días cerrados de los integrantes cuando pueden modificar sus horas (no los de otros responsables, ni los de quien es responsable de ellos). Los perfiles con **Registrar y corregir horas de otros profesionales** o **Ver las horas de todos los profesionales** siguen valiendo para cualquier profesional, con o sin grupo. Mira la guía de la [Hoja de tiempo](/time-entries).
 
 Por ahora, los grupos valen en la Hoja de tiempo; marcar las otras áreas registra para qué sirve el grupo.
 

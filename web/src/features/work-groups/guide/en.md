@@ -20,7 +20,7 @@ A leader's rights over members apply **only to the areas checked on the group**.
 
 ## What groups change on the Timesheet
 
-In an active group used for **Time entries**, each leader sees the members' time and records, changes or deletes it as the group's rights allow; on the Timesheet, they choose between themselves and their team and use the **My team** filter. Leaders can also **unlock** the members' closed days (not other leaders'). Roles with **Record and correct other timekeepers' time** or **See every timekeeper's time** still apply to any timekeeper, with or without a group. See the [Timesheet](/time-entries) guide.
+In an active group used for **Time entries**, each leader sees the members' time, for the days both were in the group, and records, changes or deletes it as the group's rights allow; on the Timesheet, they choose between themselves and their team and use the **My team** filter. Leaders can also **unlock** the members' closed days when they may change their time (not other leaders', nor those of someone who leads them). Roles with **Record and correct other timekeepers' time** or **See every timekeeper's time** still apply to any timekeeper, with or without a group. See the [Timesheet](/time-entries) guide.
 
 For now, groups apply to the Timesheet; checking the other areas records what the group is for.
 

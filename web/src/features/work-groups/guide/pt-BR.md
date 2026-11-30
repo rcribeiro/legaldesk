@@ -20,7 +20,7 @@ Os direitos de um responsável sobre os integrantes valem **somente nos módulos
 
 ## O que os grupos mudam no Timesheet
 
-Num grupo ativo usado para **Timesheet (horas)**, cada responsável vê as horas dos integrantes e as lança, altera ou exclui conforme os direitos do grupo; no Timesheet, ele escolhe entre si e a sua equipe e usa o filtro **Minha equipe**. Os responsáveis também **desbloqueiam** os dias fechados dos integrantes (não os de outros responsáveis). Perfis com **Lançar e corrigir horas de outros profissionais** ou **Ver as horas de todos os profissionais** continuam valendo para qualquer profissional, com ou sem grupo. Veja o guia do [Timesheet](/time-entries).
+Num grupo ativo usado para **Timesheet (horas)**, cada responsável vê as horas dos integrantes, dos dias em que ambos estavam no grupo, e as lança, altera ou exclui conforme os direitos do grupo; no Timesheet, ele escolhe entre si e a sua equipe e usa o filtro **Minha equipe**. Os responsáveis também **desbloqueiam** os dias fechados dos integrantes quando podem alterar as horas deles (não os de outros responsáveis, nem os de quem é responsável por eles). Perfis com **Lançar e corrigir horas de outros profissionais** ou **Ver as horas de todos os profissionais** continuam valendo para qualquer profissional, com ou sem grupo. Veja o guia do [Timesheet](/time-entries).
 
 Por enquanto, os grupos valem no Timesheet; marcar os outros módulos registra para que o grupo serve.
 

@@ -122,8 +122,19 @@ export type ManagedProfessional = {
   leadsAsMember: boolean;
 };
 
-/** The User's team for time entries: every Professional they see through Work Groups, with their rights. */
-export const TEAM_PATH = "/api/professionals/managed?purpose=TimeEntries&right=See&pageSize=500";
+/**
+ * The User's team for time entries (`GET /api/professionals/managed`): `total` counts the User's own Professional too, so a
+ * total above 1 means a team. Pages ask only for the count and for the rights behind the rows they show, never the whole team.
+ */
+const MANAGED = "/api/professionals/managed?purpose=TimeEntries";
+export const TEAM_COUNT_PATH = `${MANAGED}&right=See&pageSize=1`;
+export const TEAM_RECORD_COUNT_PATH = `${MANAGED}&right=Record&pageSize=1`;
+/** The Members the User leads with the right to change their time (Cut-off Unlocks); the User's own is not counted. */
+export const TEAM_UNLOCK_COUNT_PATH = `${MANAGED}&right=Change&membersOnly=true&pageSize=1`;
+export const TEAM_UNLOCK_SEARCH = `${MANAGED}&right=Change&membersOnly=true&pageSize=8`;
+/** The rights over these Professionals (the rows a page shows). */
+export const teamRightsPath = (ids: string[]) =>
+  `${MANAGED}&right=See&pageSize=500&${ids.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`;
 
 /** The team's Professionals the User may record for, for the pickers (search appended). */
 export const TEAM_RECORD_SEARCH = "/api/professionals/managed?purpose=TimeEntries&right=Record&pageSize=8";

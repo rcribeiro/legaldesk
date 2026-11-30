@@ -145,7 +145,7 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
 /// <summary>A synthetic firm for Work Group tests: Tenant Admin, Professionals BF (bruno.lawyer), CF, DF and EF, a Matter and an Activity Type.</summary>
 internal sealed record WorkGroupTeam(HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string Davi, string Eva, string Matter, string ActivityType)
 {
-    public static async Task<WorkGroupTeam> CreateAsync(ApiFactory factory, string tenant, CancellationToken ct)
+    public static async Task<WorkGroupTeam> CreateAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, string tenant, CancellationToken ct)
     {
         await using (var scope = factory.Services.CreateAsyncScope())
         {

@@ -16,9 +16,12 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
     /// <summary>
     /// The Professionals the User may act for through Work Groups with <paramref name="purpose"/> and <paramref name="right"/>,
     /// their own first (the Timesheet picker, docs/specs/work-groups.md example 5); active ones only unless the right is
-    /// <see cref="WorkGroupRight.See"/>. A team is at most a few hundred: filtered in memory, at most <paramref name="limit"/>.
+    /// <see cref="WorkGroupRight.See"/>. As of today. <paramref name="ids"/> keeps only those Professionals (the rights of the
+    /// entries a page shows); <paramref name="membersOnly"/> only the Members the User leads (Cut-off Unlocks). A team is at most
+    /// a few hundred: filtered in memory, at most <paramref name="limit"/> returned, <c>Total</c> counting them all.
     /// </summary>
-    public async Task<ManagedProfessionalPage> ManagedAsync(string login, WorkGroupPurpose purpose, WorkGroupRight right, string? search, int limit, CancellationToken ct)
+    public async Task<ManagedProfessionalPage> ManagedAsync(
+        string login, WorkGroupPurpose purpose, WorkGroupRight right, string? search, int limit, IReadOnlyCollection<Guid>? ids, bool membersOnly, CancellationToken ct)
     {
         var own = await TimeEntryScope.OwnProfessionalIdAsync(db, login, ct);
         if (own is null)
@@ -26,10 +29,11 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
             return new ManagedProfessionalPage([], 0);
         }
 
-        var managed = (await directory.ManagedAsync(login, purpose, ct)).Where(m => m.Value.Rights.Contains(right))
+        var managed = (await directory.ManagedAsync(login, purpose, null, ct))
+            .Where(m => m.Value.Rights.Contains(right) && (!membersOnly || m.Value.LeadsAsMember) && (ids is null || ids.Contains(m.Key)))
             .ToDictionary(m => m.Key, m => m.Value);
-        var ids = managed.Keys.Append(own.Value).ToList();
-        var query = db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id));
+        var wanted = membersOnly || (ids is not null && !ids.Contains(own.Value)) ? managed.Keys.ToList() : managed.Keys.Append(own.Value).ToList();
+        var query = db.Professionals.AsNoTracking().WhereIn(p => p.Id, wanted);
         if (right != WorkGroupRight.See)
         {
             query = query.Where(p => p.Status == ProfessionalStatus.Active);

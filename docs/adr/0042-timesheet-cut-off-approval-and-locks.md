@@ -41,3 +41,9 @@ Firms close their timesheets so that hours are final for billing, payroll and ma
 - Holidays count in tolerances and in the rolling close, so changing one could move a close that already happened. While a Cut-off is on, a Firm Holiday on or before the day of the latest close can't be created, changed or deleted, nor a yearly one whose change would reopen a closed day (`holiday-in-closed-period`, through `IFirmHolidayGuard`): closed periods never reopen. *(Added 2026-11-30.)*
 - Tolerances map from LegalDesk 12's `d/hh:mm` as they are: the weekly one counts from the closing weekday, as there (§2 amendment). LegalDesk 12's monthly tolerance with 0 days ignores the time; so does T = 0 here. Other edge cases are listed as Intentional Divergences in the Spec.
 - Self-approval without permission is refused, which LegalDesk 12 allowed: an Intentional Divergence.
+
+## Amendment (2026-11-30): Cut-off Unlocks by Work Group Leaders
+
+*Decided by the coordinator on the review of ADR-0043's second slice; to be confirmed by the product owner.*
+
+Without `time-entries.unlock-periods`, a User may create a Cut-off Unlock for a Professional only when all of these hold on the unlock's first and last day: their Active Profile holds `time-entries.record`; they lead that Professional as a **Member** (never a fellow Leader) in an active Work Group with the time-entries purpose whose rights over members include **change**; and that Professional leads no such group the User is in (no mutual unlocking between two people who review each other). Such a User lists and ends only the unlocks of the Members they lead. Every unlock keeps who created it, when and why, as in §4.

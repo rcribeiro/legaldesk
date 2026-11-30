@@ -29,9 +29,12 @@ import {
   loadMatter,
   matterLabel,
   professionalLabel,
-  TEAM_PATH,
+  TEAM_COUNT_PATH,
+  TEAM_RECORD_COUNT_PATH,
   TEAM_RECORD_SEARCH,
   TEAM_SEE_SEARCH,
+  TEAM_UNLOCK_COUNT_PATH,
+  teamRightsPath,
   useMyProfessional,
   type ManagedProfessional,
   type PickedMatter,
@@ -70,11 +73,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
   const recordsForOthers = can("time-entries.record-for-others");
   // The User's team through Work Groups with the time-entries purpose, with what they may do for each (ADR-0043).
-  const teamResult = useApi<{ items: ManagedProfessional[] }>(TEAM_PATH);
-  const team = teamResult.status === "ok" ? teamResult.data.items.filter((p) => !p.own) : [];
-  const hasTeam = team.length > 0;
-  const teamRights = (id: string) => team.find((p) => p.id === id)?.rights ?? [];
-  const recordsForTeam = can("time-entries.record") && team.some((p) => p.rights.includes("Record"));
+  // Counts only (the User's own Professional included in each total); the rights come for the rows shown, below.
+  const teamCount = useApi<{ total: number }>(TEAM_COUNT_PATH);
+  const recordCount = useApi<{ total: number }>(can("time-entries.record") ? TEAM_RECORD_COUNT_PATH : null);
+  const unlockCount = useApi<{ total: number }>(can("time-entries.unlock-periods") ? null : TEAM_UNLOCK_COUNT_PATH);
+  const hasTeam = teamCount.status === "ok" && teamCount.data.total > 1;
+  const recordsForTeam = recordCount.status === "ok" && recordCount.data.total > 1;
+  const leadsMembers = unlockCount.status === "ok" && unlockCount.data.total > 0;
   const recordsForSomeone = recordsForOthers || recordsForTeam;
   const seesOthers = seesAll || hasTeam;
   const { m, date: dateOf } = useI18n(timeEntryMessages);
@@ -192,6 +197,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     ).toString() + listParams;
   const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
   const list = useApi<TimeEntryPage>(ready ? `/api/time-entries?${query(range, pageSize, page)}` : null);
+  // What the User may do with the team's rows on screen (Work Groups, ADR-0043); the server checks each entry's day again.
+  const shownOthers =
+    hasTeam && !recordsForOthers && list.status === "ok"
+      ? [...new Set(list.data.items.map((e) => e.professional.id).filter((id) => id !== me?.id))].sort()
+      : [];
+  const rightsResult = useApi<{ items: ManagedProfessional[] }>(
+    shownOthers.length ? teamRightsPath(shownOthers) : null,
+  );
+  const teamRights = (id: string) =>
+    (rightsResult.status === "ok" ? rightsResult.data.items.find((p) => p.id === id)?.rights : undefined) ?? [];
   // With a day chosen, the tiles and totals still show the whole week.
   const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
   const summary = day ? week : list;
@@ -499,7 +514,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </>
       )}
 
-      {!can("time-entries.unlock-periods") && team.some((p) => p.leadsAsMember) && (
+      {leadsMembers && (
         <p className="text-xs text-muted-foreground">
           <Link to="/time-entries/cutoff-exceptions" className="hover:underline" data-tour="team-unlocks">
             {m.unlockTeamDays}

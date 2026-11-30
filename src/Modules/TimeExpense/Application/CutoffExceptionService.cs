@@ -20,11 +20,34 @@ internal sealed class CutoffExceptionService(
     TimeExpenseDbContext db, IClientDirectory clients, IMatterDirectory matters, TimeExpenseClock clock, IBusinessDays businessDays, ITenantSettings settings,
     IUserDirectory userDirectory, IWorkGroupDirectory workGroups)
 {
-    /// <summary>Whom the actor may unlock: anyone with <c>time-entries.unlock-periods</c> (null), else the Members they lead.</summary>
-    public async Task<IReadOnlyCollection<Guid>?> UnlockableAsync(Actor actor, CancellationToken ct) =>
+    /// <summary>
+    /// Whom the actor may unlock on <paramref name="on"/> (today when null): anyone with <c>time-entries.unlock-periods</c>
+    /// (null); else, with <c>time-entries.record</c>, the Members they lead that day with the right to change their time
+    /// (ADR-0042 §4 amendment).
+    /// </summary>
+    public async Task<IReadOnlyCollection<Guid>?> UnlockableAsync(Actor actor, CancellationToken ct, DateOnly? on = null) =>
         actor.Can(Permissions.TimeEntriesUnlockPeriods)
             ? null
-            : (await workGroups.ManagedAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct)).Where(m => m.Value.LeadsAsMember).Select(m => m.Key).ToList();
+            : !actor.Can(Permissions.TimeEntriesRecord)
+                ? []
+                : (await workGroups.ManagedAsync(actor.Login, WorkGroupPurpose.TimeEntries, on, ct))
+                    .Where(m => m.Value.LeadsAsMember && m.Value.Rights.Contains(WorkGroupRight.Change)).Select(m => m.Key).ToList();
+
+    /// <summary>
+    /// True when <paramref name="professionalId"/> leads, on <paramref name="day"/>, an active time-entries group the actor's
+    /// Professional is in: such a Leader is the actor's own reviewer, so the actor can't reopen their days (no mutual unlocking).
+    /// </summary>
+    private async Task<bool> LeadsActorAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct)
+    {
+        if (await OwnProfessionalIdAsync(actor, ct) is not { } own)
+        {
+            return false;
+        }
+
+        return await db.WorkGroups.AsNoTracking().AnyAsync(g => g.Active && g.ForTimeEntries
+            && g.Memberships.Any(l => l.ProfessionalId == professionalId && l.Role == WorkGroupRole.Leader && l.JoinedOn <= day && (l.LeftOn == null || day < l.LeftOn))
+            && g.Memberships.Any(m => m.ProfessionalId == own && m.JoinedOn <= day && (m.LeftOn == null || day < m.LeftOn)), ct);
+    }
 
     public async Task<IReadOnlyList<CutoffUnlockView>> UnlocksAsync(bool? active, Guid? professionalId, Actor actor, CancellationToken ct)
     {
@@ -32,8 +55,7 @@ internal sealed class CutoffExceptionService(
         var query = db.CutoffUnlocks.AsNoTracking();
         if (await UnlockableAsync(actor, ct) is { } team)
         {
-            var ids = team.ToList();
-            query = query.Where(u => ids.Contains(u.ProfessionalId));
+            query = query.WhereIn(u => u.ProfessionalId, team);
         }
 
         if (professionalId is { } p)
@@ -72,9 +94,9 @@ internal sealed class CutoffExceptionService(
             // Nobody reopens their own days, unless acting as the Administrator (ADR-0042 §4, decision of 2026-11-30).
             return new(default, [new("professionalId", "unlock-own-days", "You can't unlock your own days. Ask a reviewer.")], Forbidden: true);
         }
-        else if (await UnlockableAsync(actor, ct) is { } team && !team.Contains(professional.Id))
+        else if (!actor.Can(Permissions.TimeEntriesUnlockPeriods) && !await LeaderMayUnlockAsync(actor, professional.Id, input.From, input.To, ct))
         {
-            return new(default, [new("professionalId", "not-your-team", "You can unlock only the days of the members of your Work Groups.")], Forbidden: true);
+            return new(default, [new("professionalId", "not-your-team", "You can unlock only the days of the members of your Work Groups whose time you may change.")], Forbidden: true);
         }
 
         await CheckRangeAsync(input.From, input.To, CutoffUnlock.MaxDays, calendar, now, problems, ct);
@@ -98,6 +120,29 @@ internal sealed class CutoffExceptionService(
         db.CutoffUnlocks.Add(unlock);
         await db.SaveChangesAsync(ct);
         return Outcome<CutoffUnlockView>.Ok(CutoffUnlockView.Of(unlock, professional, now, calendar));
+    }
+
+    /// <summary>
+    /// A Leader without <c>time-entries.unlock-periods</c> reopens a Member's days only when, on the first and the last day,
+    /// they lead them with the right to change their time (and hold <c>time-entries.record</c>), and the Member leads no group
+    /// the Leader is in on those days (ADR-0042 §4 amendment).
+    /// </summary>
+    private async Task<bool> LeaderMayUnlockAsync(Actor actor, Guid professionalId, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        foreach (var day in new[] { from ?? clock.Today, to ?? from ?? clock.Today }.Distinct())
+        {
+            if (await UnlockableAsync(actor, ct, day) is { } team && !team.Contains(professionalId))
+            {
+                return false;
+            }
+
+            if (await LeadsActorAsync(actor, professionalId, day, ct))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public async Task<Outcome<CutoffUnlockView>> EndUnlockAsync(Guid id, int? version, Actor actor, CancellationToken ct)

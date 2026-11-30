@@ -35,20 +35,24 @@ public enum WorkGroupRole
 
 /// <summary>
 /// Who may act for whom through Work Groups (ADR-0043 §5; docs/specs/work-groups.md, "Rights"). Only active groups with the
-/// asked purpose count; a Professional always may act on their own records. Permissions of the Active Profile
+/// asked purpose count, and only on the days both memberships cover (ADR-0043 amendment); an inactive Professional leads no
+/// one. A Professional always may act on their own records. Permissions of the Active Profile
 /// (<c>time-entries.record-for-others</c>, <c>view-all</c>, ADR-0036) are the caller's to check first. Scoped to the request:
 /// the actor's rights per purpose are read once.
 /// </summary>
 public interface IWorkGroupDirectory
 {
-    /// <summary>True when the User signed in as <paramref name="login"/> may do <paramref name="right"/> for <paramref name="professionalId"/>.</summary>
-    Task<bool> CanAsync(string login, WorkGroupRight right, Guid professionalId, WorkGroupPurpose purpose, CancellationToken cancellationToken);
+    /// <summary>
+    /// True when the User signed in as <paramref name="login"/> may do <paramref name="right"/> for <paramref name="professionalId"/>'s
+    /// record of the day <paramref name="on"/> (today when null).
+    /// </summary>
+    Task<bool> CanAsync(string login, WorkGroupRight right, Guid professionalId, WorkGroupPurpose purpose, DateOnly? on, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The Professionals the User leads for <paramref name="purpose"/>, each with the User's authority over them (never the
-    /// User's own Professional, which is not "managed").
+    /// The Professionals the User leads for <paramref name="purpose"/> on the day <paramref name="on"/> (today when null), each
+    /// with the User's authority over them (never the User's own Professional, which is not "managed").
     /// </summary>
-    Task<IReadOnlyDictionary<Guid, WorkGroupAuthority>> ManagedAsync(string login, WorkGroupPurpose purpose, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, WorkGroupAuthority>> ManagedAsync(string login, WorkGroupPurpose purpose, DateOnly? on, CancellationToken cancellationToken);
 }
 
 /// <summary>

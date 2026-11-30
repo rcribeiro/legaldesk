@@ -15,13 +15,7 @@ import { ClientPicker, type PickedClient } from "@/features/matters/client-picke
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import {
-  TEAM_PATH,
-  TEAM_SEE_SEARCH,
-  type ManagedProfessional,
-  type PickedMatter,
-  type ProfessionalOption,
-} from "./api";
+import { TEAM_UNLOCK_COUNT_PATH, TEAM_UNLOCK_SEARCH, type PickedMatter, type ProfessionalOption } from "./api";
 import { cutoffExceptionMessages } from "./cutoff-exception-messages";
 import { MatterPicker } from "./matter-picker";
 import { timeEntryMessages } from "./messages";
@@ -58,8 +52,8 @@ export function CutoffExceptionsPage() {
   const { m } = useI18n(cutoffExceptionMessages);
   const { m: tm } = useI18n(timeEntryMessages);
   const anyone = can("time-entries.unlock-periods");
-  const team = useApi<{ items: ManagedProfessional[] }>(anyone ? null : TEAM_PATH);
-  const leads = team.status === "ok" && team.data.items.some((p) => p.leadsAsMember);
+  const team = useApi<{ total: number }>(anyone ? null : TEAM_UNLOCK_COUNT_PATH);
+  const leads = team.status === "ok" && team.data.total > 0;
   const unlocks = anyone || leads;
   const windows = can("time-entries.manage-reclassification");
   return (
@@ -277,7 +271,7 @@ function UnlocksSection({ teamOnly }: { teamOnly: boolean }) {
           >
             <ProfessionalPicker
               value={form.professional}
-              searchPath={teamOnly ? TEAM_SEE_SEARCH : undefined}
+              searchPath={teamOnly ? TEAM_UNLOCK_SEARCH : undefined}
               onChange={(p) => setForm({ ...form, professional: p })}
             />
           </Field>

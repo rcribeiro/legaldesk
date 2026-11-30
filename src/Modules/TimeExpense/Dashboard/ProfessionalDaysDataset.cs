@@ -58,9 +58,13 @@ internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingD
         else if (!TimeEntryScope.SeesAll(access.Permissions))
         {
             // The list's rule: the User's own time and their Work Groups' (ADR-0043).
-            var visible = (await TimeEntryScope.VisibleAsync(db, workGroups, access.Login, ct)).ToList();
-            professionals = professionals.Where(p => visible.Contains(p.Id));
-            entries = entries.WhereProfessionalIn(visible);
+            // Recorded time: each entry checked against its day. Expected time: the User and the team they lead at the period's
+            // end (today, if sooner); a member who joined or left mid-period is counted for the whole period (spec, "Volumes").
+            var own = await TimeEntryScope.OwnProfessionalIdAsync(db, login, ct);
+            var teamDay = period.To < clock.Today ? period.To : clock.Today;
+            var team = own is null ? [] : (await workGroups.ManagedAsync(access.Login, WorkGroupPurpose.TimeEntries, teamDay, ct)).Keys.Append(own.Value).ToList();
+            professionals = professionals.WhereIn(p => p.Id, team);
+            entries = await TimeEntryScope.VisibleAsync(db, access.Login, ct) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)
