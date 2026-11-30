@@ -4,7 +4,7 @@
  * scripts/check-feature-guides.mjs reads it (with `node`, so keep this file free of imports) to tie help to code.
  */
 export const PAGES = {
-  "/": "features/home/home-page",
+  "/": "features/home-dashboard/home-dashboard-page",
   "/clients": "features/clients/clients-page",
   "/clients/new": "features/clients/client-editor",
   "/clients/:id": "features/clients/client-editor",

@@ -69,6 +69,30 @@
   --ds-elevation-color: #2c313524;
   --ds-elevation-sm: 0 0 2px 0 var(--ds-elevation-color), 0 2px 4px 0 var(--ds-elevation-color);
 
+  /*
+   * Charts (ADR-0040 §6). Categorical slots in a fixed order, assigned by category key, never by rank; slot 1 is the DS
+   * emphasis blue. The DS has no chart palette, so slots 2-8 are a validated categorical set added here (hand to the
+   * designer). scripts/check-chart-palette.mjs checks lightness, chroma and adjacent separation under protanopia,
+   * deuteranopia and normal vision in both themes, and 3:1 against the card (WCAG 1.4.11) for every slot. Status colours stay the DS success/warning/danger, with icon and label.
+   */
+  --chart-1: #0646ce; /* foreground/emphasis */
+  --chart-2: #c4520e;
+  --chart-3: #00826a;
+  --chart-4: #9a6b00;
+  --chart-5: #c2306f;
+  --chart-6: #00801a;
+  --chart-7: #6a4ce2;
+  --chart-8: #d1302f;
+  /* Sequential (one blue ramp), lightest to darkest. */
+  --chart-seq-1: #b6d5f8;
+  --chart-seq-2: #6aabf1;
+  --chart-seq-3: #257de0;
+  --chart-seq-4: #1b64be;
+  --chart-seq-5: #0f4a96;
+  /* The unfilled part of a progress bar, and the "Outros" category. */
+  --chart-track: var(--ds-background-tertiary);
+  --chart-others: #8a949e;
+
   /* shadcn/ui mapping */
   --radius: var(--ds-radius-lg);
   --background: var(--ds-background-primary);
@@ -150,6 +174,23 @@
   --ds-border-success-base: #5cc08a;
 
   --ds-elevation-color: #00000066;
+
+  /* Charts: the same hues stepped for the dark card (slot 1: a blue between the DS emphasis steps, inside the dark band). */
+  --chart-1: #4a86f0;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-seq-1: #0f4a96;
+  --chart-seq-2: #1b64be;
+  --chart-seq-3: #257de0;
+  --chart-seq-4: #519ced;
+  --chart-seq-5: #9dc8f7;
+  --chart-track: var(--ds-background-tertiary);
+  --chart-others: #6b757e;
 
   /* shadcn/ui mapping: only what differs from :root */
   --card: #202427; /* raised surface, one step above the page */

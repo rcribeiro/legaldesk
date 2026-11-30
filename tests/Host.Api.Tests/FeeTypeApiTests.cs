@@ -42,6 +42,8 @@ public sealed class FeeTypeApiTests(DatabaseFixture database)
         Assert.Equal("code:duplicate-code", await ProblemAsync(await admin.PostAsJsonAsync("/api/fee-types", new { code = "mensal", name = "Outro", method = "Hourly" }, ct), ct));
         Assert.Equal("name:required", await ProblemAsync(await admin.PostAsJsonAsync("/api/fee-types", new { code = "X1", name = " ", method = "Hourly" }, ct), ct));
         Assert.Equal("method:invalid-method", await ProblemAsync(await admin.PostAsJsonAsync("/api/fee-types", new { code = "X2", name = "Sem método" }, ct), ct));
+        Assert.Equal("method:invalid-method", await ProblemAsync(await admin.PostAsJsonAsync("/api/fee-types", new { code = "X3", name = "Método errado", method = "Hourlyish" }, ct), ct));
+        Assert.Equal("method:invalid-method", await ProblemAsync(await admin.PostAsJsonAsync("/api/fee-types", new { code = "X4", name = "Método número", method = "3" }, ct), ct));
 
         // Renamed and deactivated, with the version read; a stale version is refused.
         var id = (string)type["id"]!;
@@ -53,6 +55,26 @@ public sealed class FeeTypeApiTests(DatabaseFixture database)
         Assert.Equal("method:method-locked", await ProblemAsync(await admin.PutAsJsonAsync($"/api/fee-types/{id}", new { version = (int)reread["version"]!, code = "MENSAL", name = "Mensalidade", method = "Hourly", active = false }, ct), ct));
         var inactive = (await admin.GetFromJsonAsync<JsonArray>("/api/fee-types?active=false", ct))!;
         Assert.Equal("Monthly retainer", (string)Assert.Single(inactive)!["nameEn"]!);
+    }
+
+    [Fact]
+    public async Task Two_saves_of_the_same_code_at_once_leave_one_Fee_Type_and_the_list_exports()
+    {
+        var (factory, admin, ct) = await ApiAsync("fee_race");
+        await using var _ = factory;
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(i =>
+            factory.CreateClient().As("ana.admin", "fee_race", "tenant-admin", "user")
+                .PostAsJsonAsync("/api/fee-types", new { code = i % 2 == 0 ? "corrida" : "CORRIDA", name = $"Corrida {i}", method = "Hourly" }, ct)));
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        foreach (var refused in responses.Where(r => r.StatusCode != HttpStatusCode.Created))
+        {
+            Assert.Equal("code:duplicate-code", await ProblemAsync(refused, ct));
+        }
+
+        var csv = await admin.GetStringAsync("/api/fee-types/export?sort=code", ct);
+        Assert.Contains("code", csv, StringComparison.Ordinal);
+        Assert.Contains("HORA-LG", csv, StringComparison.Ordinal);
+        Assert.Equal(8, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1);
     }
 
     [Fact]

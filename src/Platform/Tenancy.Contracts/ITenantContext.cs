@@ -11,3 +11,12 @@ public interface ITenantContext
             ? throw new InvalidOperationException("No Tenant is set for this request or job.")
             : TenantSchema.ForSlug(Slug);
 }
+
+/// <summary>
+/// Creates a DI scope that acts for one Tenant, for work a request splits into parallel units (each with its own DbContext,
+/// e.g. the Home Dashboard's Widgets). Dispose the scope when the work is done.
+/// </summary>
+public interface ITenantScopeFactory
+{
+    Microsoft.Extensions.DependencyInjection.AsyncServiceScope CreateTenantScope(string slug);
+}

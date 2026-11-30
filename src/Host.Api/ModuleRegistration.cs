@@ -6,6 +6,7 @@ using LegalDesk.Modules.TimeExpense;
 using LegalDesk.Platform.Audit;
 using LegalDesk.Platform.Automation;
 using LegalDesk.Platform.Configuration;
+using LegalDesk.Platform.Dashboard;
 using LegalDesk.Platform.DataIssues;
 using LegalDesk.Platform.Identity;
 using LegalDesk.Platform.Localities;
@@ -40,7 +41,8 @@ public static class ModuleRegistration
             .AddTimeExpenseModule()
             .AddBillingModule()
             .AddReceivablesPayablesModule()
-            .AddAccountingExportModule();
+            .AddAccountingExportModule()
+            .AddDashboardModule(); // last: it lists the Datasets and Widgets of the modules above (ADR-0040)
 
     public static IEndpointRouteBuilder MapLegalDeskModules(this IEndpointRouteBuilder endpoints) =>
         endpoints
@@ -55,5 +57,6 @@ public static class ModuleRegistration
             .MapTimeExpenseEndpoints()
             .MapBillingEndpoints()
             .MapReceivablesPayablesEndpoints()
-            .MapAccountingExportEndpoints();
+            .MapAccountingExportEndpoints()
+            .MapDashboardEndpoints();
 }

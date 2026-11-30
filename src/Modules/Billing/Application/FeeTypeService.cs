@@ -28,6 +28,15 @@ internal sealed class FeeTypeService(BillingDbContext db, BillingClock clock)
         return await criteria.Order(criteria.Filter(query), db.Database).ToListAsync(ct);
     }
 
+    /// <summary>Every Fee Type the list shows with these filters, in its order, as a CSV export.</summary>
+    public async Task<ListExport> ExportAsync(bool? active, ListCriteria<FeeType> criteria, CancellationToken ct)
+    {
+        var rows = await ListAsync(active, criteria, ct);
+        return ListExport.Of(rows.Count, () => rows.ToAsyncEnumerable(), [
+            ("code", t => t.Code), ("name", t => t.Name), ("name_en", t => t.NameEn), ("name_es", t => t.NameEs),
+            ("method", t => t.Method.ToString()), ("active", t => t.Active)]);
+    }
+
     public async Task<FeeType?> GetAsync(Guid id, CancellationToken ct) =>
         await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
 
@@ -41,7 +50,20 @@ internal sealed class FeeTypeService(BillingDbContext db, BillingClock clock)
 
         var type = FeeType.Create(data, actor.Login, clock.Now);
         db.FeeTypes.Add(type);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            if (await CodeTakenAsync(type, ct))
+            {
+                return DuplicateCode();
+            }
+
+            throw;
+        }
+
         return Outcome<FeeType>.Ok(type);
     }
 
@@ -73,9 +95,32 @@ internal sealed class FeeTypeService(BillingDbContext db, BillingClock clock)
         {
             return Outcome<FeeType>.Conflict();
         }
+        catch (DbUpdateException)
+        {
+            if (await CodeTakenAsync(type, ct))
+            {
+                return DuplicateCode();
+            }
+
+            throw;
+        }
 
         return Outcome<FeeType>.Ok(type);
     }
+
+    /// <summary>
+    /// Two saves with the same code at once both pass the check above; the unique index on UPPER(code) refuses the second, and
+    /// it gets the same answer as if it had come later.
+    /// </summary>
+    private async Task<bool> CodeTakenAsync(FeeType type, CancellationToken ct)
+    {
+        var upper = type.Code.ToUpperInvariant();
+        var id = type.Id;
+        db.ChangeTracker.Clear();
+        return await db.FeeTypes.AsNoTracking().AnyAsync(t => t.Id != id && t.Code.ToUpper() == upper, ct);
+    }
+
+    private static Outcome<FeeType> DuplicateCode() => Outcome<FeeType>.Invalid("code", "duplicate-code", "Another Fee Type already has this code.");
 
     private async Task<List<FieldProblem>> ValidateAsync(FeeTypeData data, FeeType? existing, CancellationToken ct)
     {

@@ -8,7 +8,7 @@ import { appMessages } from "@/app-messages";
 import { useAccess } from "@/auth/access";
 import { AccessProvider } from "@/auth/access-provider";
 import { Icon } from "@/components/ui/icon";
-import { HomePage } from "@/features/home/home-page";
+import { HomePage } from "@/features/home-dashboard/home-dashboard-page";
 import { type PagePath } from "@/routes";
 import { AppShell } from "@/shell/app-shell";
 import { ArrangementEditor } from "@/features/billing-arrangements/arrangement-editor";

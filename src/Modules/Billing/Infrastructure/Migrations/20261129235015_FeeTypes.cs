@@ -54,6 +54,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 table: "fee_type",
                 column: "name_search");
 
+            // Codes are unique ignoring case (the service checks first; this refuses two saves at once).
+            migrationBuilder.Sql("CREATE UNIQUE INDEX ux_fee_type_code_upper ON fee_type (UPPER(code))");
+
             // Seeded Fee Types and the billing-arrangements.fee-types Permission (ADR-0045 §8, ADR-0036 §10); see FeeTypesSeed.
             FeeTypesSeed.Up(migrationBuilder, oracle: false);
         }
@@ -62,6 +65,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             FeeTypesSeed.Down(migrationBuilder);
+            migrationBuilder.Sql("DROP INDEX ux_fee_type_code_upper");
             migrationBuilder.DropTable(
                 name: "fee_type");
         }

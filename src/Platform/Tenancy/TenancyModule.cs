@@ -18,6 +18,7 @@ public static class TenancyModule
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<TenantProvisioner>();
+        services.AddSingleton<ITenantScopeFactory, TenantScopeFactory>();
         services.AddMemoryCache();
         return services;
     }
@@ -42,4 +43,9 @@ public static class TenantScopes
         scope.ServiceProvider.GetRequiredService<TenantContext>().Slug = slug;
         return scope;
     }
+}
+
+internal sealed class TenantScopeFactory(IServiceProvider services) : ITenantScopeFactory
+{
+    public AsyncServiceScope CreateTenantScope(string slug) => services.CreateTenantScope(slug);
 }
