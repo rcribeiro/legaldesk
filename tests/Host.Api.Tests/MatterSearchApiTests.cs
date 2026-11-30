@@ -110,7 +110,7 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         var id = (string)created["id"]!;
         Assert.Equal(id, (string)(await LookupAsync(s.Lawyer, "imob dilig", ct))["items"]![0]!["id"]!);
 
-        var edit = new { version = (int)created["version"]!, title = "Parecer societário", openedOn = (string)created["openedOn"]!, payors = created["payors"] };
+        var edit = new { version = (int)created["version"]!, title = "Parecer societário", openedOn = (string)created["openedOn"]! };
         (await s.Admin.PutAsJsonAsync($"/api/matters/{id}", edit, ct)).EnsureSuccessStatusCode();
         Assert.Empty((await LookupAsync(s.Lawyer, "imobiliaria", ct))["items"]!.AsArray());
         Assert.Equal(id, (string)Assert.Single((await LookupAsync(s.Lawyer, "societario", ct))["items"]!.AsArray())!["id"]!);
@@ -190,7 +190,7 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
 
             Matter NewMatter(Client client, string number, string title)
             {
-                var matter = Matter.Create(client, number, new MatterData(title, null, null, opened, false, [], null), "test", Now);
+                var matter = Matter.Create(client, number, new MatterData(title, null, null, opened, false, null), "test", Now);
                 db.Matters.Add(matter);
                 return matter;
             }

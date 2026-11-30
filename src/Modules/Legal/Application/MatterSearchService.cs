@@ -72,7 +72,7 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
     {
         var upper = code.ToUpperInvariant();
         var found = await db.Clients.AsNoTracking().Where(c => c.Code == code || c.Code == upper)
-            .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name)).FirstOrDefaultAsync(ct);
+            .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name, c.PersonId)).FirstOrDefaultAsync(ct);
         return found;
     }
 
@@ -88,7 +88,7 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
     /// <summary>A Client's Matters for the chip: boosted ones first, then by Matter number, highest first.</summary>
     private async Task<MatterSearchResult> ClientMattersAsync(Guid clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, CancellationToken ct)
     {
-        var client = await db.Clients.AsNoTracking().Where(c => c.Id == clientId).Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name)).FirstOrDefaultAsync(ct);
+        var client = await db.Clients.AsNoTracking().Where(c => c.Id == clientId).Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name, c.PersonId)).FirstOrDefaultAsync(ct);
         if (client is null)
         {
             return MatterSearchResult.Empty;
@@ -319,7 +319,7 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
 
         var list = clients.ToList();
         var top = await db.Clients.AsNoTracking().Where(c => list.Contains(c.Id))
-            .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name)).ToListAsync(ct);
+            .Select(c => new ClientSummary(c.Id, c.Code, c.Person.Name, c.PersonId)).ToListAsync(ct);
         return (top.OrderBy(c => c.Name, StringComparer.CurrentCulture).ThenBy(c => c.Code, StringComparer.Ordinal).Take(5).ToList(), clients.Count);
     }
 
