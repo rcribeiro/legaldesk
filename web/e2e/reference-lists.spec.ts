@@ -30,8 +30,8 @@ test("a Tenant Admin adds, edits and deactivates reference list entries in a dia
   await expect(dialog.getByText("Outro item desta tabela já tem este nome.")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancelar" }).click();
 
-  await page.getByRole("searchbox").fill(suffix);
-  await page.getByRole("searchbox").press("Enter");
+  await page.getByRole("searchbox", { name: "Buscar por nome ou sigla" }).fill(suffix);
+  await page.getByRole("searchbox", { name: "Buscar por nome ou sigla" }).press("Enter");
   const row = page.getByRole("row", { name: new RegExp(office) });
   await expect(row).toContainText(`E2E office ${suffix}`);
   await row.getByRole("button", { name: "Ações" }).click();
