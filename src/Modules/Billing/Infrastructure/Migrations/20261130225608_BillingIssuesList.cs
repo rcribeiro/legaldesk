@@ -36,6 +36,18 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 maxLength: 500,
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "dismissed_through",
+                table: "billing_issue",
+                type: "timestamp with time zone",
+                nullable: true);
+
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "items_changed_at",
+                table: "billing_issue",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.AddColumn<DateOnly>(
                 name: "opened_on",
                 table: "billing_issue",
@@ -83,9 +95,24 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 columns: new[] { "client_id", "state" });
 
             migrationBuilder.CreateIndex(
+                name: "ix_billing_issue_matter_id_opened_at_id",
+                table: "billing_issue",
+                columns: new[] { "matter_id", "opened_at", "id" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_billing_issue_opened_at_id",
+                table: "billing_issue",
+                columns: new[] { "opened_at", "id" });
+
+            migrationBuilder.CreateIndex(
                 name: "ix_billing_issue_opened_on",
                 table: "billing_issue",
                 column: "opened_on");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_billing_issue_state_code",
+                table: "billing_issue",
+                columns: new[] { "state", "code" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_billing_issue_state_opened_at_id",
@@ -134,7 +161,19 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 table: "billing_issue");
 
             migrationBuilder.DropIndex(
+                name: "ix_billing_issue_matter_id_opened_at_id",
+                table: "billing_issue");
+
+            migrationBuilder.DropIndex(
+                name: "ix_billing_issue_opened_at_id",
+                table: "billing_issue");
+
+            migrationBuilder.DropIndex(
                 name: "ix_billing_issue_opened_on",
+                table: "billing_issue");
+
+            migrationBuilder.DropIndex(
+                name: "ix_billing_issue_state_code",
                 table: "billing_issue");
 
             migrationBuilder.DropIndex(
@@ -155,6 +194,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
             migrationBuilder.DropColumn(
                 name: "dismiss_reason",
+                table: "billing_issue");
+
+            migrationBuilder.DropColumn(
+                name: "dismissed_through",
+                table: "billing_issue");
+
+            migrationBuilder.DropColumn(
+                name: "items_changed_at",
                 table: "billing_issue");
 
             migrationBuilder.DropColumn(

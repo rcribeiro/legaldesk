@@ -45,11 +45,12 @@ export type BillingIssue = {
 
 export type BillingIssuePage = {
   items: BillingIssue[];
-  total: number;
+  /** Total, counts and codes come with the first page only (no `after`). */
+  total: number | null;
   next: string | null;
   pageSize: number;
-  counts: { open: number; resolved: number; dismissed: number; all: number };
-  codes: { code: string; count: number }[];
+  counts: { open: number; resolved: number; dismissed: number; all: number } | null;
+  codes: { code: string; count: number }[] | null;
 };
 
 export type BillingIssueEvent = {
@@ -116,7 +117,7 @@ export const billingIssueMessages = defineMessages({
     notPermittedDismiss: "Seu perfil ativo não pode descartar nem reabrir pendências.",
     dismissTitle: "Descartar a pendência?",
     dismissBody:
-      "Ela sai da aba Abertas e fica no histórico com o seu motivo. Se aparecerem novos lançamentos com a mesma causa, ela é reaberta.",
+      "Ela sai da aba Abertas e fica no histórico com o seu motivo. Se algum lançamento for incluído ou alterado depois, ela é reaberta; se uma regra passar a cobrir o mês, ela é resolvida.",
     reopenTitle: "Reabrir a pendência?",
     reopenBody: "Ela volta para a aba Abertas. Se a causa já tiver sido corrigida, a próxima verificação a resolve.",
     reason: "Motivo",
@@ -224,7 +225,7 @@ export const billingIssueMessages = defineMessages({
     notPermittedDismiss: "Your active profile can't dismiss or reopen issues.",
     dismissTitle: "Dismiss this issue?",
     dismissBody:
-      "It leaves the Open tab and stays in the history with your reason. If new entries come in with the same cause, it reopens.",
+      "It leaves the Open tab and stays in the history with your reason. If any entry is added or changed afterwards, it reopens; if an arrangement comes to cover the month, it's resolved.",
     reopenTitle: "Reopen this issue?",
     reopenBody: "It goes back to the Open tab. If the cause has been fixed already, the next check resolves it.",
     reason: "Reason",
@@ -333,7 +334,7 @@ export const billingIssueMessages = defineMessages({
     notPermittedDismiss: "Tu perfil activo no puede descartar ni reabrir pendientes.",
     dismissTitle: "¿Descartar el pendiente?",
     dismissBody:
-      "Sale de la pestaña Abiertos y queda en el historial con tu motivo. Si aparecen nuevos registros con la misma causa, se reabre.",
+      "Sale de la pestaña Abiertos y queda en el historial con tu motivo. Si después se agrega o modifica algún registro, se reabre; si un acuerdo pasa a cubrir el mes, se resuelve.",
     reopenTitle: "¿Reabrir el pendiente?",
     reopenBody: "Vuelve a la pestaña Abiertos. Si la causa ya se corrigió, la próxima verificación lo resuelve.",
     reason: "Motivo",

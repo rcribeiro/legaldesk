@@ -52,13 +52,14 @@ internal sealed partial class CoverageCheck(
     }
 
     private async Task<CoverageCheckResult> RecordAsync(
-        IReadOnlyCollection<Guid>? matterIds, IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly Month, int Items)> uncovered, string user, CancellationToken ct)
+        IReadOnlyCollection<Guid>? matterIds, IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly Month, int Items, DateTimeOffset? ChangedAt)> uncovered, string user, CancellationToken ct)
     {
         var now = clock.Now;
 
-        // Only the issues that matter here: the open ones in scope, and those (of any state) for the months found uncovered.
+        // Only the issues that matter here: the open and dismissed ones in scope (either is resolved when its gap closes), and
+        // those (of any state) for the months found uncovered.
         var existing = new Dictionary<(Guid, ItemKind, DateOnly), BillingIssue>();
-        var open = db.Issues.Where(i => i.Code == BillingIssue.NotCovered && i.State == BillingIssueState.Open);
+        var open = db.Issues.Where(i => i.Code == BillingIssue.NotCovered && (i.State == BillingIssueState.Open || i.State == BillingIssueState.Dismissed));
         foreach (var chunk in (matterIds ?? []).Chunk(500))
         {
             Add(await open.Where(i => chunk.Contains(i.MatterId)).ToListAsync(ct));
@@ -90,14 +91,14 @@ internal sealed partial class CoverageCheck(
             var clientId = clientOf.TryGetValue(gap.MatterId, out var c) ? c : (Guid?)null;
             if (existing.Remove((gap.MatterId, gap.Kind, gap.Month), out var issue))
             {
-                if (issue.StillOpen(gap.Items, clientId, now))
+                if (issue.StillOpen(gap.Items, gap.ChangedAt, clientId, now))
                 {
                     db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Recurred, user, now, items: gap.Items));
                 }
             }
             else
             {
-                issue = BillingIssue.OpenNotCovered(gap.MatterId, clientId, gap.Kind, gap.Month, gap.Items, user, now, clock.Today);
+                issue = BillingIssue.OpenNotCovered(gap.MatterId, clientId, gap.Kind, gap.Month, gap.Items, gap.ChangedAt, user, now, clock.Today);
                 db.Issues.Add(issue);
                 db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, user, now, items: gap.Items));
             }
@@ -108,15 +109,17 @@ internal sealed partial class CoverageCheck(
             }
         }
 
-        // Covered since, or billed: resolved (a dismissed one stays dismissed unless it comes back with more items).
-        foreach (var gone in existing.Values.Where(i => i.State == BillingIssueState.Open))
-        {
-            gone.Resolve(user, now);
-            db.IssueEvents.Add(BillingIssueEvent.Record(gone.Id, BillingIssueEventKind.Resolved, user, now));
-        }
-
+        // Covered since, or billed: resolved, dismissed ones too (never lose billing: a closed gap is Resolved, and the dismissal
+        // stays in the history). One conditional update, so a User's change saved meanwhile is not overwritten.
+        // After the new and still-open ones are saved, so a retry after a concurrent insert never loses a resolution's history.
+        var gone = existing.Values.Where(i => i.State is BillingIssueState.Open or BillingIssueState.Dismissed).Select(i => i.Id).ToList();
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
+        if (gone.Count > 0 && await BillingIssueResolution.ResolveAsync(db, gone, alsoDismissed: true, user, now, ct) > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
         return new CoverageCheckResult(found.Count, found.Select(i => i.MatterId).Distinct().Count());
 
         void Add(IEnumerable<BillingIssue> issues)
@@ -156,11 +159,11 @@ internal sealed partial class CoverageCheck(
     }
 
     /// <summary>The months of unbilled work no coverage row includes.</summary>
-    internal async Task<IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly Month, int Items)>> UncoveredAsync(
+    internal async Task<IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly Month, int Items, DateTimeOffset? ChangedAt)>> UncoveredAsync(
         IReadOnlyList<UnbilledMonth> unbilled, CancellationToken ct)
     {
         var rows = await CoverageOfAsync(unbilled.Select(u => u.MatterId).Distinct().ToList(), ct);
-        var result = new List<(Guid, ItemKind, DateOnly, int)>();
+        var result = new List<(Guid, ItemKind, DateOnly, int, DateTimeOffset?)>();
         foreach (var u in unbilled)
         {
             if (!Enum.TryParse<ItemKind>(u.Kind, out var kind))
@@ -170,7 +173,7 @@ internal sealed partial class CoverageCheck(
 
             if (!rows.TryGetValue((u.MatterId, kind), out var list) || !list.Any(r => r.Covers(u.Month)))
             {
-                result.Add((u.MatterId, kind, Months.Start(u.Month), u.Items));
+                result.Add((u.MatterId, kind, Months.Start(u.Month), u.Items, u.LastChangedAt == default ? null : u.LastChangedAt));
             }
         }
 
@@ -269,7 +272,8 @@ internal sealed partial class WorkRecordedHandler(BillingDbContext db, CoverageC
     }
 
     private Task<bool> HasOpenIssuesAsync(Guid matterId, CancellationToken ct) =>
-        db.Issues.AnyAsync(i => i.MatterId == matterId && i.Code == BillingIssue.NotCovered && i.State == BillingIssueState.Open, ct);
+        db.Issues.AnyAsync(i => i.MatterId == matterId && i.Code == BillingIssue.NotCovered
+            && (i.State == BillingIssueState.Open || i.State == BillingIssueState.Dismissed), ct); // a dismissed one resolves too
 
     /// <summary>The Matter's check; a failure is logged, never raised (the work is saved; the nightly check finds it again).</summary>
     private async Task CheckQuietlyAsync(Guid matterId, string user, CancellationToken ct)

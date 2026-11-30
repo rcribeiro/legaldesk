@@ -2,11 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -134,6 +137,55 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_dismissal_covers_only_the_items_it_saw_and_a_closed_gap_resolves_a_dismissed_issue()
+    {
+        var s = await StartAsync("bi_mark");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var m = await UncoveredMatterAsync(s, "11.222.333/0001-81", "Consultoria", ct);
+        var first = new List<string>();
+        foreach (var day in new[] { "2026-08-03", "2026-08-04", "2026-08-05" })
+        {
+            first.Add(await EntryAsync(s, m.MatterId, day, ct));
+        }
+
+        var id = (string)(await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={m.MatterId}", ct))!["items"]![0]!["id"]!;
+        await s.Fabio.PostAsJsonAsync($"/api/billing-issues/{id}/dismiss", new { reason = "Faturar depois" }, ct).OkAsync(ct);
+
+        // Two of the three are billed: fewer items, nothing new, so it stays dismissed.
+        await using (var scope = s.Factory.Services.CreateTenantScope("bi_mark"))
+        {
+            var billed = first.Take(2).Select(Guid.Parse).ToList();
+            await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => billed.Contains(e.Id))
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.BillingStatus, BillingStatus.Billed), ct);
+        }
+
+        await s.Fabio.PostAsJsonAsync("/api/billing-issues/recheck", new { ids = new[] { id } }, ct);
+        Assert.Equal("Dismissed", await StateAsync(s, id, ct));
+
+        // One new item: still fewer than the three dismissed, but new work, so it reopens.
+        await EntryAsync(s, m.MatterId, "2026-08-06", ct);
+        var reopened = await IssueAsync(s, id, ct);
+        Assert.Equal(("Open", 2), ((string)reopened["state"]!, (int)reopened["items"]!));
+
+        // Dismissed again, then the month gets covered: the gap is closed, so it is Resolved, never left hidden as dismissed.
+        await s.Fabio.PostAsJsonAsync($"/api/billing-issues/{id}/dismiss", new { reason = "Cliente pediu para esperar" }, ct).OkAsync(ct);
+        var hourly = (string)(await s.Admin.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA")!["id"]!;
+        var monthly = await s.Admin.PostAsJsonAsync("/api/billing-arrangements", new { clientId = m.ClientId, name = "Mensal", feeTypeId = hourly }, ct)
+            .OkAsync(ct, HttpStatusCode.Created);
+        await s.Admin.PostAsJsonAsync($"/api/matters/{m.MatterId}/billing-coverage/move",
+            new { itemKind = "Fees", arrangementId = (string)monthly["id"]!, fromMonth = "2026-08-01", reason = "Cobrir" }, ct).OkAsync(ct);
+        var resolved = await IssueAsync(s, id, ct);
+        Assert.Equal("Resolved", (string)resolved["state"]!);
+        Assert.Equal("Cliente pediu para esperar", (string)resolved["dismissReason"]!);
+        var history = (await s.Fabio.GetFromJsonAsync<JsonArray>($"/api/billing-issues/{id}/history", ct))!;
+        Assert.Equal(["Resolved", "Dismissed", "Recurred", "Dismissed", "Raised"], history.Select(e => (string)e!["kind"]!));
+
+        // Rechecking changes state, so it needs billing-issues.dismiss; reading the list doesn't.
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.PostAsJsonAsync("/api/billing-issues/recheck", new { ids = new[] { id } }, ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task The_built_in_Profiles_get_the_Billing_Issues_Permissions()
     {
         var s = await StartAsync("bi_perms");
@@ -154,9 +206,11 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
         return ((int)c["open"]!, (int)c["resolved"]!, (int)c["dismissed"]!, (int)c["all"]!);
     }
 
-    private static async Task<string> StateAsync(Setup s, string id, CancellationToken ct) =>
-        (string)(await s.Fabio.GetFromJsonAsync<JsonObject>("/api/billing-issues?pageSize=100", ct))!["items"]!.AsArray()
-            .Single(i => (string)i!["id"]! == id)!["state"]!;
+    private static async Task<string> StateAsync(Setup s, string id, CancellationToken ct) => (string)(await IssueAsync(s, id, ct))["state"]!;
+
+    private static async Task<JsonObject> IssueAsync(Setup s, string id, CancellationToken ct) =>
+        (await s.Fabio.GetFromJsonAsync<JsonObject>("/api/billing-issues?pageSize=100", ct))!["items"]!.AsArray()
+            .Single(i => (string)i!["id"]! == id)!.AsObject();
 
     private static async Task<JsonObject> WidgetAsync(HttpClient client, string key, CancellationToken ct)
     {
@@ -194,10 +248,10 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
         return ((string)client["id"]!, matterId);
     }
 
-    private static async Task EntryAsync(Setup s, string matterId, string day, CancellationToken ct) =>
-        await s.Admin.PostAsJsonAsync("/api/time-entries",
+    private static async Task<string> EntryAsync(Setup s, string matterId, string day, CancellationToken ct) =>
+        (string)(await s.Admin.PostAsJsonAsync("/api/time-entries",
             new { professionalId = s.ProfessionalId, matterId, activityTypeId = s.ActivityTypeId, workedOn = day, minutes = 60, narrative = "Pesquisa fictícia", billable = true }, ct)
-            .OkAsync(ct, HttpStatusCode.Created);
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
 
     private async Task<Setup> StartAsync(string tenant)
     {

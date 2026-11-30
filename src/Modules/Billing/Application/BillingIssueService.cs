@@ -40,24 +40,33 @@ internal sealed class BillingIssueService(
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var filtered = Filtered(db, q, criteria);
-
-        // The tabs count every state with the other filters; the chips count every code within the chosen state but across codes.
-        var byState = await filtered.GroupBy(i => i.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
-        var counts = new BillingIssueCounts(
-            byState.Where(s => s.Key == BillingIssueState.Open).Sum(s => s.Count),
-            byState.Where(s => s.Key == BillingIssueState.Resolved).Sum(s => s.Count),
-            byState.Where(s => s.Key == BillingIssueState.Dismissed).Sum(s => s.Count),
-            byState.Sum(s => s.Count));
         var inState = q.State is { } state ? filtered.Where(i => i.State == state) : filtered;
-        var codes = (await inState.GroupBy(i => i.Code).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
-            .OrderBy(c => CodeOrder(c.Key)).Select(c => new BillingIssueCodeCount(c.Key, c.Count)).ToList();
         var query = q.Code is { } code ? inState.Where(i => i.Code == code) : inState;
-        var total = q.Code is { } chosen ? codes.Where(c => c.Code == chosen).Sum(c => c.Count) : codes.Sum(c => c.Count);
+        var after = BillingIssueCursor.Parse(q.After);
 
-        // Keyset: newest first by (opened at, id); the next page starts strictly after the last row shown (spec §13a).
-        if (BillingIssueCursor.Parse(q.After) is { } after)
+        // Counts only with the first page (the screen keeps them while paging): the tabs count every state with the other
+        // filters, served by (state, …); the chips every code within the chosen state, served by (state, code).
+        BillingIssueCounts? counts = null;
+        List<BillingIssueCodeCount>? codes = null;
+        int? total = null;
+        if (after is null)
         {
-            query = query.Where(i => i.OpenedAt < after.At || (i.OpenedAt == after.At && i.Id.CompareTo(after.Id) < 0));
+            var byState = await filtered.GroupBy(i => i.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+            counts = new BillingIssueCounts(
+                byState.Where(s => s.Key == BillingIssueState.Open).Sum(s => s.Count),
+                byState.Where(s => s.Key == BillingIssueState.Resolved).Sum(s => s.Count),
+                byState.Where(s => s.Key == BillingIssueState.Dismissed).Sum(s => s.Count),
+                byState.Sum(s => s.Count));
+            codes = (await inState.GroupBy(i => i.Code).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
+                .OrderBy(c => CodeOrder(c.Key)).Select(c => new BillingIssueCodeCount(c.Key, c.Count)).ToList();
+            total = q.Code is { } chosen ? codes.Where(c => c.Code == chosen).Sum(c => c.Count) : codes.Sum(c => c.Count);
+        }
+
+        // Keyset: newest first by (opened at, id); the next page starts strictly after the last row shown. The range bound on
+        // opened_at lets the index seek instead of filtering (spec §13a).
+        if (after is { } cursor)
+        {
+            query = query.Where(i => i.OpenedAt <= cursor.At && (i.OpenedAt < cursor.At || (i.OpenedAt == cursor.At && i.Id.CompareTo(cursor.Id) < 0)));
         }
 
         var rows = await query.OrderByDescending(i => i.OpenedAt).ThenByDescending(i => i.Id).Take(pageSize + 1).ToListAsync(ct);
@@ -193,9 +202,12 @@ internal sealed class BillingIssueService(
             return Outcome<BillingIssueView>.Invalid("reason", "too-long", $"Use at most {BillingIssue.ReasonMaxLength} characters.");
         }
 
+        // The Client is read again: the issue is about the Matter's billing as it is now.
+        var matterId = await db.Issues.AsNoTracking().Where(i => i.Id == id).Select(i => (Guid?)i.MatterId).FirstOrDefaultAsync(ct);
+        Guid? clientId = matterId is { } m && (await matters.GetAsync([m], ct)).GetValueOrDefault(m) is { } matter ? matter.ClientId : null;
         return await ChangeAsync(id, BillingIssueState.Dismissed, issue =>
         {
-            issue.Reopen();
+            issue.Reopen(clientId);
             return BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Reopened, user, clock.Now, reason);
         }, ct);
     }
@@ -257,7 +269,7 @@ public sealed record BillingIssueCounts(int Open, int Resolved, int Dismissed, i
 public sealed record BillingIssueCodeCount(string Code, int Count);
 
 public sealed record BillingIssuePage(
-    IReadOnlyList<BillingIssueView> Items, int Total, string? Next, int PageSize, BillingIssueCounts Counts, IReadOnlyList<BillingIssueCodeCount> Codes);
+    IReadOnlyList<BillingIssueView> Items, int? Total, string? Next, int PageSize, BillingIssueCounts? Counts, IReadOnlyList<BillingIssueCodeCount>? Codes);
 
 public sealed record IssueMatter(Guid Id, string Code, string Title);
 

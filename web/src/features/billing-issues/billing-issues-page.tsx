@@ -176,7 +176,26 @@ export function BillingIssuesPage() {
     setHistory({ issue, events: r.ok ? r.data : [] });
   }
 
-  const counts = result.status === "ok" ? result.data.counts : undefined;
+  // The API counts only with the first page; later pages keep the first page's tabs, chips and total.
+  const [summary, setSummary] = useState<{
+    key: string;
+    counts: NonNullable<BillingIssuePage["counts"]>;
+    codes: NonNullable<BillingIssuePage["codes"]>;
+    total: number;
+  } | null>(null);
+  const summaryKey = `${filterKey}|${reload}`;
+  if (result.status === "ok" && result.data.counts && result.data.codes && summary?.key !== summaryKey) {
+    setSummary({
+      key: summaryKey,
+      counts: result.data.counts,
+      codes: result.data.codes,
+      total: result.data.total ?? 0,
+    });
+  }
+  const shown = summary && summary.key.startsWith(`${filterKey}|`) ? summary : null;
+  const counts = shown?.counts;
+  const codes = shown?.codes ?? [];
+  const total = shown?.total ?? null;
   const chips = [
     ...(values.arrangementId
       ? [
@@ -216,7 +235,7 @@ export function BillingIssuesPage() {
           <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
         </div>
         <span data-tour="billing-issues-export">
-          <ExportButton list="billing-issues" query={query} count={result.status === "ok" ? result.data.total : null} />
+          <ExportButton list="billing-issues" query={query} count={total} />
         </span>
       </div>
 
@@ -229,11 +248,11 @@ export function BillingIssuesPage() {
         </p>
       )}
 
-      {result.status === "ok" && result.data.codes.length > 0 && (
+      {codes.length > 0 && (
         <div className="flex flex-col gap-1" data-tour="billing-issues-types">
           <span className="text-xs font-semibold text-muted-foreground uppercase">{m.byType}</span>
           <div className="flex flex-wrap gap-2">
-            {result.data.codes.map((c) => (
+            {codes.map((c) => (
               <button
                 key={c.code}
                 type="button"
@@ -293,7 +312,7 @@ export function BillingIssuesPage() {
       />
 
       {result.status === "error" && <ListError message={m.loadError} onClear={clearAll} />}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} />
+      <ResultCount count={total} />
       {result.status === "ok" && result.data.items.length === 0 ? (
         conditions.length > 0 || values.clientId || values.code || values.arrangementId || values.batchId ? (
           <EmptyState icon="search_off" title={m.emptyFiltered} />
@@ -399,8 +418,8 @@ export function BillingIssuesPage() {
                               <Icon name="build" size="sm" /> {m.actionFix}
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              disabled={issue.code !== "not-covered"}
-                              reason={m.onlyNotCovered}
+                              disabled={!canDismiss || issue.code !== "not-covered"}
+                              reason={canDismiss ? m.onlyNotCovered : m.notPermittedDismiss}
                               onSelect={() => void recheck(issue)}
                             >
                               <Icon name="refresh" size="sm" /> {m.actionRecheck}

@@ -7,7 +7,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations;
 /// once released.
 /// <list type="bullet">
 /// <item>Existing issues get the day they were raised (Brasília), their Matter's Client and, for <c>arrangement-repaired</c>, the
-/// arrangement covering the Matter's fees (the one the repair made).</item>
+/// arrangement covering the Matter's fees (the one the repair made), and a "Raised" history row.</item>
 /// <item>The <c>billing-issues.*</c> Permissions for the built-in Profiles that still exist (ADR-0036 §10: a module grants its
 /// Permission family in the migration that introduces it): view for the Faturista, Sócio revisor and Administrador de
 /// faturamento, dismiss for the Faturista. Each Profile that gains something gets a Profiles history row by "system" first.</item>
@@ -36,6 +36,12 @@ internal static class BillingIssuesListSql
               "WHERE c.matter_id = billing_issue.matter_id AND c.item_kind = 'Fees') WHERE code = 'arrangement-repaired'"
             : "UPDATE billing_issue SET arrangement_id = (SELECT c.arrangement_id FROM billing_coverage c " +
               "WHERE c.matter_id = billing_issue.matter_id AND c.item_kind = 'Fees' ORDER BY c.from_month LIMIT 1) WHERE code = 'arrangement-repaired'");
+
+        // Their history starts with the moment they were raised.
+        migrationBuilder.Sql(
+            "INSERT INTO billing_issue_event (id, issue_id, kind, occurred_at, changed_by, reason, items) " +
+            $"SELECT {(oracle ? "SYS_GUID()" : "gen_random_uuid()")}, i.id, 'Raised', i.opened_at, i.opened_by, NULL, i.items FROM billing_issue i " +
+            "WHERE NOT EXISTS (SELECT 1 FROM billing_issue_event e WHERE e.issue_id = i.id)");
 
         foreach (var (key, grant) in Grants)
         {

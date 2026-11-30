@@ -20,20 +20,21 @@ O caso também avisa no quadro **Faturamento** quais meses estão sem regra, com
 
 ## Verificar de novo
 
-**Ações › Verificar de novo** confere na hora o caso da pendência, sem esperar a conferência da noite. A tela diz se a pendência foi resolvida ou continua aberta.
+**Ações › Verificar de novo** confere na hora o caso da pendência, sem esperar a conferência da noite. A tela diz se a pendência foi resolvida ou continua aberta. Como pode reabrir ou resolver pendências, é de quem pode descartá-las.
 
 ## Descartar e reabrir
 
 Se o trabalho não é para faturar agora (por exemplo, "Cliente pediu para não faturar este mês"), use **Ações › Descartar** e informe o motivo. A pendência sai da aba **Abertas** e fica em **Descartadas**, com quem descartou, quando e por quê.
 
-- Se chegarem **novos lançamentos** com a mesma causa (mais lançamentos no mesmo caso, tipo e mês), a pendência é **reaberta** sozinha, para ninguém perder o trabalho novo. Os mesmos lançamentos de antes não a reabrem.
+- O descarte vale para os lançamentos que existiam quando você descartou. Se depois algum lançamento desse caso, tipo e mês for **incluído ou alterado**, a pendência é **reaberta** sozinha, mesmo que agora haja menos lançamentos, para ninguém perder trabalho novo.
+- Se uma regra passar a cobrir o mês (ou os lançamentos forem faturados), a pendência descartada fica **Resolvida**, e o histórico guarda o descarte e o motivo.
 - **Ações › Reabrir** volta uma pendência descartada para **Abertas**.
 - **Ações › Histórico** mostra tudo o que aconteceu com a pendência: quando abriu, quem descartou e com que motivo, quando foi reaberta ou resolvida.
 
 ## Quem vê e quem descarta
 
 - Ver a lista: perfis com a permissão **Consultar pendências de faturamento** (de fábrica, Faturista, Sócio revisor e Administrador de faturamento; o Administrador sempre).
-- Descartar e reabrir: perfis com **Descartar e reabrir pendências de faturamento** (de fábrica, o Faturista; o Administrador sempre).
+- Descartar, reabrir e verificar de novo: perfis com **Descartar e reabrir pendências de faturamento** (de fábrica, o Faturista; o Administrador sempre).
 
 O Administrador do escritório pode mudar isso em **Administração › Perfis**.
 

@@ -57,6 +57,15 @@ public sealed class BillingIssue
     /// <summary>How many unbilled items the last check found.</summary>
     public int Items { get; private set; }
 
+    /// <summary>When the newest of those items was recorded or last changed (the last check's view).</summary>
+    public DateTimeOffset? ItemsChangedAt { get; private set; }
+
+    /// <summary>
+    /// A dismissal covers the items as they were then: this is <see cref="ItemsChangedAt"/> when the User dismissed it. Any item
+    /// recorded or changed after it reopens the issue (spec §13a: never lose billing).
+    /// </summary>
+    public DateTimeOffset? DismissedThrough { get; private set; }
+
     public BillingIssueState State { get; private set; }
     public string OpenedBy { get; private set; }
     public DateTimeOffset OpenedAt { get; private set; }
@@ -74,21 +83,23 @@ public sealed class BillingIssue
     /// <summary>Why a User dismissed it (required to dismiss).</summary>
     public string? DismissReason { get; private set; }
 
-    public static BillingIssue OpenNotCovered(Guid matterId, Guid? clientId, ItemKind kind, DateOnly month, int items, string user, DateTimeOffset now, DateOnly today) => new()
-    {
-        Id = Guid.CreateVersion7(now),
-        Code = NotCovered,
-        MatterId = matterId,
-        ClientId = clientId,
-        ItemKind = kind,
-        Month = Months.Start(month),
-        Items = items,
-        State = BillingIssueState.Open,
-        OpenedBy = user,
-        OpenedAt = now,
-        OpenedOn = today,
-        CheckedAt = now,
-    };
+    public static BillingIssue OpenNotCovered(
+        Guid matterId, Guid? clientId, ItemKind kind, DateOnly month, int items, DateTimeOffset? itemsChangedAt, string user, DateTimeOffset now, DateOnly today) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            Code = NotCovered,
+            MatterId = matterId,
+            ClientId = clientId,
+            ItemKind = kind,
+            Month = Months.Start(month),
+            Items = items,
+            ItemsChangedAt = itemsChangedAt,
+            State = BillingIssueState.Open,
+            OpenedBy = user,
+            OpenedAt = now,
+            OpenedOn = today,
+            CheckedAt = now,
+        };
 
     public static BillingIssue Repaired(Guid matterId, Guid clientId, Guid arrangementId, DateOnly openedOn, string user, DateTimeOffset now, DateOnly today) => new()
     {
@@ -107,24 +118,23 @@ public sealed class BillingIssue
     };
 
     /// <summary>
-    /// Still uncovered: counted again, and reopened if it had been resolved. A dismissed one reopens only when the check finds more
-    /// items than it last did (new work arrived since; spec §13a), so a dismissal survives the nightly check. True when reopened.
+    /// Still uncovered: counted again, and reopened if it had been resolved. A dismissed one reopens when any of its items was
+    /// recorded or changed after the dismissal (<see cref="DismissedThrough"/>), however many there are now (spec §13a). True
+    /// when reopened.
     /// </summary>
-    internal bool StillOpen(int items, Guid? clientId, DateTimeOffset now)
+    internal bool StillOpen(int items, DateTimeOffset? itemsChangedAt, Guid? clientId, DateTimeOffset now)
     {
-        var grew = items > Items;
         Items = items;
+        ItemsChangedAt = itemsChangedAt;
         CheckedAt = now;
         ClientId = clientId ?? ClientId;
-        if (State == BillingIssueState.Open || (State == BillingIssueState.Dismissed && !grew))
+        var newWork = DismissedThrough is not { } through || itemsChangedAt is not { } changed || changed > through;
+        if (State == BillingIssueState.Open || (State == BillingIssueState.Dismissed && !newWork))
         {
             return false;
         }
 
-        State = BillingIssueState.Open;
-        ClosedAt = null;
-        ClosedBy = null;
-        DismissReason = null;
+        Reopen();
         return true;
     }
 
@@ -140,14 +150,17 @@ public sealed class BillingIssue
     {
         State = BillingIssueState.Dismissed;
         DismissReason = reason;
+        DismissedThrough = ItemsChangedAt;
         ClosedAt = now;
         ClosedBy = user;
     }
 
-    internal void Reopen()
+    internal void Reopen(Guid? clientId = null)
     {
         State = BillingIssueState.Open;
+        ClientId = clientId ?? ClientId;
         DismissReason = null;
+        DismissedThrough = null;
         ClosedAt = null;
         ClosedBy = null;
     }

@@ -72,6 +72,7 @@ internal static class BillingArrangementEndpoints
             IssueHttp(await service.ReopenAsync(id, request?.Reason, FeeTypeEndpoints.ActorOf(http).Login, ct))).RequirePermission(Permissions.BillingIssuesDismiss);
 
         // "Verificar de novo": the Coverage Check of these issues' Matters, now (at most 100 issues; one Matter's check is short).
+        // Needs billing-issues.dismiss, like the other actions that change an issue's state.
         issues.MapPost("/recheck", async (RecheckRequest request, BillingIssueService service, HttpContext http, CancellationToken ct) =>
         {
             var ids = request.Ids ?? [];
@@ -85,7 +86,7 @@ internal static class BillingArrangementEndpoints
             }
 
             return Results.Ok(await service.RecheckAsync(ids, FeeTypeEndpoints.ActorOf(http).Login, ct));
-        }).RequirePermission(Permissions.BillingIssuesView);
+        }).RequirePermission(Permissions.BillingIssuesDismiss); // it writes: it may reopen or resolve issues
 
         // Queued for the Worker, which runs it within a minute: a full check reads every Matter and never runs in a request.
         issues.MapPost("/coverage-check", async (BillingDbContext db, BillingClock clock, HttpContext http, CancellationToken ct) =>

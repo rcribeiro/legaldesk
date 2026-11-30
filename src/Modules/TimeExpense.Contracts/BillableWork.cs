@@ -21,8 +21,12 @@ public interface IUnbilledWork
     Task<IReadOnlyList<UnbilledMonth>> UnbilledMonthsAsync(IReadOnlyCollection<Guid>? matterIds, CancellationToken cancellationToken);
 }
 
-/// <summary>Billable, unbilled items of one kind of one Matter in one month (its first day).</summary>
-public sealed record UnbilledMonth(Guid MatterId, string Kind, DateOnly Month, int Items);
+/// <summary>
+/// Billable, unbilled items of one kind of one Matter in one month (its first day). <paramref name="LastChangedAt"/> is when the
+/// newest of them was recorded or last changed: a Billing Issue dismissed before that moment has new work to show (spec
+/// billing-arrangements §13a).
+/// </summary>
+public sealed record UnbilledMonth(Guid MatterId, string Kind, DateOnly Month, int Items, DateTimeOffset LastChangedAt = default);
 
 /// <summary>
 /// Billable work was recorded or changed (a Time Entry saved). The module that routes it answers with warnings for the User,

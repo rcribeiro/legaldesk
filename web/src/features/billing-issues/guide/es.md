@@ -20,20 +20,21 @@ El recuadro **Facturación** del asunto también lista los meses sin acuerdo, co
 
 ## Verificar de nuevo
 
-**Acciones › Verificar de nuevo** revisa al instante el asunto del pendiente, sin esperar la revisión de la noche. La pantalla indica si el pendiente se resolvió o sigue abierto.
+**Acciones › Verificar de nuevo** revisa al instante el asunto del pendiente, sin esperar la revisión de la noche. La pantalla indica si el pendiente se resolvió o sigue abierto. Como puede reabrir o resolver pendientes, es de quien puede descartarlos.
 
 ## Descartar y reabrir
 
 Si el trabajo no se debe facturar ahora (por ejemplo, "El cliente pidió no facturar este mes"), usa **Acciones › Descartar** e indica el motivo. El pendiente sale de la pestaña **Abiertos** y pasa a **Descartados**, con quién lo descartó, cuándo y por qué.
 
-- Si llegan **nuevos registros** con la misma causa (más registros en el mismo asunto, tipo y mes), el pendiente se **reabre** solo, para que no se pierda el trabajo nuevo. Los mismos registros de antes no lo reabren.
+- El descarte vale para los registros que existían cuando lo descartaste. Si después se **agrega o modifica** algún registro de ese asunto, tipo y mes, el pendiente se **reabre** solo, aunque ahora haya menos registros, para que no se pierda trabajo nuevo.
+- Si un acuerdo pasa a cubrir el mes (o los registros se facturan), el pendiente descartado queda **Resuelto**, y el historial conserva el descarte y su motivo.
 - **Acciones › Reabrir** devuelve un pendiente descartado a **Abiertos**.
 - **Acciones › Historial** muestra todo lo que pasó con el pendiente: cuándo se abrió, quién lo descartó y con qué motivo, cuándo se reabrió o se resolvió.
 
 ## Quién ve y quién descarta
 
 - Ver la lista: perfiles con el permiso **Consultar pendientes de facturación** (de fábrica, Faturista, Sócio revisor y Administrador de facturación; el Administrador siempre).
-- Descartar y reabrir: perfiles con **Descartar y reabrir pendientes de facturación** (de fábrica, el Faturista; el Administrador siempre).
+- Descartar, reabrir y verificar de nuevo: perfiles con **Descartar y reabrir pendientes de facturación** (de fábrica, el Faturista; el Administrador siempre).
 
 El Administrador del estudio puede cambiarlo en **Administración › Perfiles**.
 

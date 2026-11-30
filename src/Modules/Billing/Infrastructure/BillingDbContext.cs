@@ -140,6 +140,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         // Batches exist (ADR-0047); the Client is another module's, checked by Legal when the Matter was saved.
         issue.HasOne<BillingArrangement>().WithMany().HasForeignKey(i => i.ArrangementId).OnDelete(DeleteBehavior.Restrict);
         issue.HasIndex(i => new { i.State, i.OpenedAt, i.Id });
+        issue.HasIndex(i => new { i.OpenedAt, i.Id }); // the All tab
+        issue.HasIndex(i => new { i.MatterId, i.OpenedAt, i.Id }); // one Matter's issues (its Billing card's link)
+        issue.HasIndex(i => new { i.State, i.Code }); // the type chips
         issue.HasIndex(i => new { i.ClientId, i.State });
         issue.HasIndex(i => new { i.ArrangementId, i.State });
         issue.HasIndex(i => i.BatchId);

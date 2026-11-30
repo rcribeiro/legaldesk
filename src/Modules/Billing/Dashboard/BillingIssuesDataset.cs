@@ -8,7 +8,7 @@ namespace LegalDesk.Modules.Billing.Dashboard;
 
 /// <summary>
 /// The <c>billing-issues</c> Dataset (spec billing-arrangements §13a): Billing Issues counted by <c>code</c>, <c>state</c> and
-/// <c>itemKind</c>. Row scope is the Billing Issues list's: every issue of the Tenant, for a Profile with
+/// <c>itemKind</c>, and by the day raised (<c>openedOn</c>, the Tenant's day; by day, week or month). Row scope is the Billing Issues list's: every issue of the Tenant, for a Profile with
 /// <c>billing-issues.view</c>. One grouped query (at most a few dozen rows), served by the <c>(state, …)</c> indexes.
 /// </summary>
 internal sealed class BillingIssuesDataset(BillingDbContext db, TimeProvider clock) : IDataset, IDatasetKey
@@ -26,6 +26,7 @@ internal sealed class BillingIssuesDataset(BillingDbContext db, TimeProvider clo
         DatasetField.Dimension("code", FieldType.Text),
         DatasetField.Dimension("state", FieldType.Enum),
         DatasetField.Dimension("itemKind", FieldType.Enum),
+        DatasetField.Dimension("openedOn", FieldType.Date),
     ];
 
     /// <summary>Everyone with the Permission sees every issue: one scope.</summary>
@@ -50,11 +51,6 @@ internal sealed class BillingIssuesDataset(BillingDbContext db, TimeProvider clo
             throw new DatasetQueryException($"Unknown field '{unknown}'.");
         }
 
-        if (query.Period is not null)
-        {
-            throw new DatasetQueryException("billing-issues has no date field.");
-        }
-
         var issues = db.Issues.AsNoTracking();
         foreach (var filter in query.AllFilters)
         {
@@ -70,13 +66,25 @@ internal sealed class BillingIssuesDataset(BillingDbContext db, TimeProvider clo
             };
         }
 
-        var counted = await issues.GroupBy(i => new { i.Code, i.State, i.ItemKind }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        if (query.Period is { } period)
+        {
+            issues = issues.Where(i => i.OpenedOn >= period.From && i.OpenedOn <= period.To);
+        }
+
+        // Grouped in the database (by the stored day only when asked: a few rows per code and day), then into weeks or months here.
+        List<(string Code, BillingIssueState State, Contracts.ItemKind Kind, DateOnly? Day, int Count)> counted = groups.Contains("openedOn")
+            ? [.. (await issues.GroupBy(i => new { i.Code, i.State, i.ItemKind, i.OpenedOn }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
+                .Select(g => (g.Key.Code, g.Key.State, g.Key.ItemKind, (DateOnly?)g.Key.OpenedOn, g.Count))]
+            : [.. (await issues.GroupBy(i => new { i.Code, i.State, i.ItemKind }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
+                .Select(g => (g.Key.Code, g.Key.State, g.Key.ItemKind, (DateOnly?)null, g.Count))];
+        var grain = query.GroupBy.FirstOrDefault(g => g.Field == "openedOn")?.Grain ?? DateGrain.Day;
         var rows = counted
             .GroupBy(c => string.Join('\u001f', groups.Select(field => field switch
             {
-                "code" => c.Key.Code,
-                "state" => c.Key.State.ToString(),
-                _ => c.Key.ItemKind.ToString(),
+                "code" => c.Code,
+                "state" => c.State.ToString(),
+                "itemKind" => c.Kind.ToString(),
+                _ => Bucket(c.Day!.Value, grain),
             })), StringComparer.Ordinal)
             .Select(g => (Keys: groups.Count == 0 ? [] : g.Key.Split('\u001f'), Count: g.Sum(c => c.Count)))
             .OrderByDescending(r => r.Count)
@@ -97,5 +105,17 @@ internal sealed class BillingIssuesDataset(BillingDbContext db, TimeProvider clo
                 [.. query.Measures.Select(_ => (decimal)r.Count)]))],
             asOf,
             truncated);
+    }
+
+    /// <summary>A day as itself, its week (from Monday) or its month.</summary>
+    private static string Bucket(DateOnly day, DateGrain grain)
+    {
+        var start = grain switch
+        {
+            DateGrain.Month => new DateOnly(day.Year, day.Month, 1),
+            DateGrain.Week => day.AddDays(-(((int)day.DayOfWeek + 6) % 7)),
+            _ => day,
+        };
+        return start.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     }
 }

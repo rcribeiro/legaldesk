@@ -253,20 +253,17 @@ internal sealed partial class BillingArrangementService(
     /// </summary>
     private async Task ResolveRepairedAsync(Guid arrangementId, string user, CancellationToken ct)
     {
-        var repaired = await db.Issues
-            .Where(i => i.ArrangementId == arrangementId && i.Code == BillingIssue.ArrangementRepaired && i.State == BillingIssueState.Open).ToListAsync(ct);
+        var repaired = await db.Issues.AsNoTracking()
+            .Where(i => i.ArrangementId == arrangementId && i.Code == BillingIssue.ArrangementRepaired && i.State == BillingIssueState.Open)
+            .Select(i => i.Id).ToListAsync(ct);
         if (repaired.Count == 0)
         {
             return;
         }
 
-        var now = clock.Now;
-        foreach (var issue in repaired)
-        {
-            issue.Resolve(user, now);
-            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, user, now));
-        }
-
+        // Only the history rows are tracked here: the arrangement was saved already.
+        db.ChangeTracker.Clear();
+        await BillingIssueResolution.ResolveAsync(db, repaired, alsoDismissed: false, user, clock.Now, ct);
         await db.SaveChangesAsync(ct);
     }
 

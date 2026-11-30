@@ -28,11 +28,23 @@ public partial class BillingIssuesList : Migration
             type: "RAW(16)",
             nullable: true);
 
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "DISMISSED_THROUGH",
+            table: "BILLING_ISSUE",
+            type: "TIMESTAMP(7) WITH TIME ZONE",
+            nullable: true);
+
         migrationBuilder.AddColumn<string>(
             name: "DISMISS_REASON",
             table: "BILLING_ISSUE",
             type: "NVARCHAR2(500)",
             maxLength: 500,
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateTimeOffset>(
+            name: "ITEMS_CHANGED_AT",
+            table: "BILLING_ISSUE",
+            type: "TIMESTAMP(7) WITH TIME ZONE",
             nullable: true);
 
         migrationBuilder.AddColumn<string>(
@@ -82,9 +94,24 @@ public partial class BillingIssuesList : Migration
             columns: new[] { "CLIENT_ID", "STATE" });
 
         migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ISSUE_MATTER_ID_OPENED_AT_ID",
+            table: "BILLING_ISSUE",
+            columns: new[] { "MATTER_ID", "OPENED_AT", "ID" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ISSUE_OPENED_AT_ID",
+            table: "BILLING_ISSUE",
+            columns: new[] { "OPENED_AT", "ID" });
+
+        migrationBuilder.CreateIndex(
             name: "IX_BILLING_ISSUE_OPENED_ON",
             table: "BILLING_ISSUE",
             column: "OPENED_ON");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ISSUE_STATE_CODE",
+            table: "BILLING_ISSUE",
+            columns: new[] { "STATE", "CODE" });
 
         migrationBuilder.CreateIndex(
             name: "IX_BILLING_ISSUE_STATE_OPENED_AT_ID",
@@ -133,7 +160,19 @@ public partial class BillingIssuesList : Migration
             table: "BILLING_ISSUE");
 
         migrationBuilder.DropIndex(
+            name: "IX_BILLING_ISSUE_MATTER_ID_OPENED_AT_ID",
+            table: "BILLING_ISSUE");
+
+        migrationBuilder.DropIndex(
+            name: "IX_BILLING_ISSUE_OPENED_AT_ID",
+            table: "BILLING_ISSUE");
+
+        migrationBuilder.DropIndex(
             name: "IX_BILLING_ISSUE_OPENED_ON",
+            table: "BILLING_ISSUE");
+
+        migrationBuilder.DropIndex(
+            name: "IX_BILLING_ISSUE_STATE_CODE",
             table: "BILLING_ISSUE");
 
         migrationBuilder.DropIndex(
@@ -153,7 +192,15 @@ public partial class BillingIssuesList : Migration
             table: "BILLING_ISSUE");
 
         migrationBuilder.DropColumn(
+            name: "DISMISSED_THROUGH",
+            table: "BILLING_ISSUE");
+
+        migrationBuilder.DropColumn(
             name: "DISMISS_REASON",
+            table: "BILLING_ISSUE");
+
+        migrationBuilder.DropColumn(
+            name: "ITEMS_CHANGED_AT",
             table: "BILLING_ISSUE");
 
         migrationBuilder.DropColumn(

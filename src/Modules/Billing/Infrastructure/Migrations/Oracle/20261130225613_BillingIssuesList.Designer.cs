@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleBillingDbContext))]
-    [Migration("20261130201311_BillingIssuesList")]
+    [Migration("20261130225613_BillingIssuesList")]
     partial class BillingIssuesList
     {
         /// <inheritdoc />
@@ -330,6 +330,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(500)")
                         .HasColumnName("DISMISS_REASON");
 
+                    b.Property<DateTimeOffset?>("DismissedThrough")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("DISMISSED_THROUGH");
+
                     b.Property<string>("ItemKind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -339,6 +343,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.Property<int>("Items")
                         .HasColumnType("NUMBER(10)")
                         .HasColumnName("ITEMS");
+
+                    b.Property<DateTimeOffset?>("ItemsChangedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("ITEMS_CHANGED_AT");
 
                     b.Property<Guid>("MatterId")
                         .HasColumnType("RAW(16)")
@@ -385,8 +393,17 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.HasIndex("ClientId", "State")
                         .HasDatabaseName("IX_BILLING_ISSUE_CLIENT_ID_STATE");
 
+                    b.HasIndex("OpenedAt", "Id")
+                        .HasDatabaseName("IX_BILLING_ISSUE_OPENED_AT_ID");
+
+                    b.HasIndex("State", "Code")
+                        .HasDatabaseName("IX_BILLING_ISSUE_STATE_CODE");
+
                     b.HasIndex("State", "MatterId")
                         .HasDatabaseName("IX_BILLING_ISSUE_STATE_MATTER_ID");
+
+                    b.HasIndex("MatterId", "OpenedAt", "Id")
+                        .HasDatabaseName("IX_BILLING_ISSUE_MATTER_ID_OPENED_AT_ID");
 
                     b.HasIndex("State", "OpenedAt", "Id")
                         .HasDatabaseName("IX_BILLING_ISSUE_STATE_OPENED_AT_ID");

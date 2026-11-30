@@ -20,20 +20,21 @@ The matter's **Billing** card also lists the months with no arrangement, with a 
 
 ## Check again
 
-**Actions › Check again** checks the issue's matter right away, without waiting for the nightly check. The screen tells you whether the issue was resolved or is still open.
+**Actions › Check again** checks the issue's matter right away, without waiting for the nightly check. The screen tells you whether the issue was resolved or is still open. Because it can reopen or resolve issues, it belongs to whoever can dismiss them.
 
 ## Dismiss and reopen
 
 If the work isn't to be billed now (for example, "The client asked not to be billed this month"), use **Actions › Dismiss** and give the reason. The issue leaves the **Open** tab and moves to **Dismissed**, with who dismissed it, when and why.
 
-- If **new entries** arrive with the same cause (more entries on the same matter, kind and month), the issue **reopens** on its own, so no new work is lost. The same entries as before don't reopen it.
+- A dismissal covers the entries that existed when you dismissed it. If any entry of that matter, kind and month is **added or changed** afterwards, the issue **reopens** on its own, even if there are fewer entries now, so no new work is lost.
+- If an arrangement comes to cover the month (or the entries are billed), the dismissed issue becomes **Resolved**, and the history keeps the dismissal and its reason.
 - **Actions › Reopen** puts a dismissed issue back under **Open**.
 - **Actions › History** shows everything that happened to the issue: when it was raised, who dismissed it and why, when it was reopened or resolved.
 
 ## Who sees and who dismisses
 
 - Seeing the list: profiles with the **See billing issues** permission (out of the box, Faturista, Sócio revisor and Administrador de faturamento; the Administrator always).
-- Dismissing and reopening: profiles with **Dismiss and reopen billing issues** (out of the box, the Faturista; the Administrator always).
+- Dismissing, reopening and checking again: profiles with **Dismiss and reopen billing issues** (out of the box, the Faturista; the Administrator always).
 
 The firm's Administrator can change this under **Administration › Profiles**.
 
