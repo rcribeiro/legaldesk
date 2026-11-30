@@ -485,7 +485,7 @@ Os termos canônicos do programa estão definidos, com os termos a evitar, em `G
 | Claim (Pedido), Provision (Provisão) | Valor pedido com prognóstico e correção / valor a provisionar pelo Client (CPC 25) |
 | Publication, Deadline, Court Holiday Calendar | Publicação / prazo dela derivado / dias não úteis que contam para o prazo |
 | Custom Field, Custom Record, Layout, Automation | Campo extra / lista filha definida pelo Tenant / arranjo configurado da tela / regra evento → condição → ações |
-| Pre-bill → Invoice → Service Tax Invoice | Pré-fatura (absorve a minuta) → Fatura → NFS-e |
+| Pre-bill → Draft Invoice → Invoice → Service Tax Invoice | Pré-fatura → Minuta (etapa própria; um lote pode gerar pré-faturas já marcadas para minuta ou fatura, ADR-0047) → Fatura → NFS-e |
 | Functional / Billing Currency, Exchange Rate | Moeda dos livros (BRL) / moeda de cobrança do Client / câmbio registrado (PTAX por padrão) |
 | Cutover, Wave, Pre-load, Delta, Hypercare, Readiness Scan | Migração única de um Tenant, grupo de Cutovers, carga antecipada do histórico fechado, carga do fim de semana, suporte pós-migração, análise automática do banco legado |
 | Spec, Capability, Acceptance Example, Rule Catalogue, Suspect, Intentional Divergence, Regulation Reference, Parity Run | Peças da Spec Factory |
