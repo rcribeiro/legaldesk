@@ -2,13 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Contracts;
-using Microsoft.EntityFrameworkCore;
-using LegalDesk.Platform.DataIssues.Contracts;
-using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.Legal.Domain;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -194,9 +194,18 @@ public sealed class MatterNumberingApiTests(DatabaseFixture database)
             {
             }
 
-            var issues = await scope.ServiceProvider.GetRequiredService<IDataIssues>().ForRecordAsync("matter", second, ct);
-            Assert.Contains(issues, i => i.Code == "matter-code-collision");
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<IDataIssues>().ForRecordAsync("matter", first, ct));
+            // Exactly one of the two (the later id; both were created in the same millisecond) is set apart and flagged.
+            var dataIssues = scope.ServiceProvider.GetRequiredService<IDataIssues>();
+            var flagged = new List<Guid>();
+            foreach (var id in new[] { first, second })
+            {
+                if ((await dataIssues.ForRecordAsync("matter", id, ct)).Any(i => i.Code == "matter-code-collision"))
+                {
+                    flagged.Add(id);
+                }
+            }
+
+            Assert.Single(flagged);
             var status = await rewrite.StatusAsync(ct);
             Assert.Equal(status.Total, status.Rewritten); // set apart, the rewrite still ends
         }
