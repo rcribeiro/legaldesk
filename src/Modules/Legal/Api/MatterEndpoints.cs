@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace LegalDesk.Modules.Legal.Api;
 
-/// <summary>Matters API (docs/specs/clients-and-matters.md). Any signed-in User of the Tenant reads; changes need <c>matters.edit</c> (ADR-0036).</summary>
+/// <summary>Matters API (docs/specs/clients-and-matters.md); their Payors are on their Billing Arrangements (ADR-0045). Any signed-in User of the Tenant reads; changes need <c>matters.edit</c> (ADR-0036).</summary>
 internal static class MatterEndpoints
 {
     private static readonly HashSet<string> Actions =
@@ -35,7 +35,7 @@ internal static class MatterEndpoints
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
-                ? Results.Ok(MatterResponse.From(matter, await service.PersonNamesAsync(matter.Payors.Select(p => p.PersonId), ct)))
+                ? Results.Ok(MatterResponse.From(matter))
                 : Results.NotFound());
 
         matters.MapPost("/", async (CreateMatterRequest request, MatterService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
@@ -66,31 +66,27 @@ internal static class MatterEndpoints
 }
 
 internal sealed record CreateMatterRequest(
-    Guid ClientId, string Title, string? Description, Guid? ParentMatterId, DateOnly? OpenedOn, bool? Confidential, IReadOnlyList<PayorData>? Payors, JsonObject? Custom)
+    Guid ClientId, string Title, string? Description, Guid? ParentMatterId, DateOnly? OpenedOn, bool? Confidential, JsonObject? Custom)
 {
-    public MatterData ToData(DateOnly today) => new(Title, Description, ParentMatterId, OpenedOn ?? today, Confidential ?? false, Payors ?? [], Custom);
+    public MatterData ToData(DateOnly today) => new(Title, Description, ParentMatterId, OpenedOn ?? today, Confidential ?? false, Custom);
 }
 
 internal sealed record UpdateMatterRequest(
-    int Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, IReadOnlyList<PayorData> Payors, JsonObject? Custom)
+    int Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, JsonObject? Custom)
 {
-    public MatterData ToData() => new(Title, Description, ParentMatterId, OpenedOn, Confidential, Payors, Custom);
+    public MatterData ToData() => new(Title, Description, ParentMatterId, OpenedOn, Confidential, Custom);
 }
 
 internal sealed record MatterResponse(
     Guid Id, string Number, int Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
-    DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential, IReadOnlyList<PayorResponse> Payors,
+    DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential,
     JsonObject Custom, MatterClient Client, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    /// <param name="names">Payor names by Person id, when the caller has them (GET); otherwise names are null.</param>
-    public static MatterResponse From(Matter m, IReadOnlyDictionary<Guid, string>? names = null) => new(
+    public static MatterResponse From(Matter m) => new(
         m.Id, m.Number, m.Version, m.Title, m.Description, m.ParentMatterId, m.Status, m.OpenedOn, m.ClosedOn, m.TimeEntriesBlocked,
         m.ExpensesBlocked, m.Active, m.Confidential,
-        m.Payors.Select(p => new PayorResponse(p.PersonId, names?.GetValueOrDefault(p.PersonId), p.AddressId, p.Share)).ToList(),
         m.CustomFields,
         new MatterClient(m.Client.Id, m.Client.Code, m.Client.Person.Name, m.Client.PersonId), m.CreatedBy, m.CreatedAt, m.UpdatedBy, m.UpdatedAt);
 }
 
 internal sealed record MatterClient(Guid Id, string Code, string Name, Guid PersonId);
-
-internal sealed record PayorResponse(Guid PersonId, string? PersonName, Guid? AddressId, decimal Share);

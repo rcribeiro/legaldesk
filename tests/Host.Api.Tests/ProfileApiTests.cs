@@ -39,7 +39,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsFeeTypes, Permissions.ClientsEdit, Permissions.ClientsExportTaxIds, Permissions.MattersEdit, Permissions.PersonsMerge],
+            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.ClientsEdit, Permissions.ClientsExportTaxIds, Permissions.MattersEdit, Permissions.PersonsMerge],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);

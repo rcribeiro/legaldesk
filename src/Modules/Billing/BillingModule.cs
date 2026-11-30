@@ -1,6 +1,8 @@
 using LegalDesk.Modules.Billing.Api;
 using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,12 +25,18 @@ public static class BillingModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<BillingClock>();
         services.AddScoped<FeeTypeService>();
+        services.AddScoped<BillingArrangementService>();
+        services.AddScoped<IMatterBillingSetup, MatterBillingSetup>();
+        services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
+        services.AddScoped<IPersonRoleReferences, PersonRoleReferences>();
+        services.AddScoped<IBillingCoverage, BillingCoverageDirectory>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         FeeTypeEndpoints.Map(endpoints);
+        BillingArrangementEndpoints.Map(endpoints);
         return endpoints;
     }
 }

@@ -614,58 +614,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_MATTER_MATTER_PARENT_MATTER_ID");
 
-                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.MatterPayor", "Payors", b1 =>
-                        {
-                            b1.Property<Guid>("Id")
-                                .HasColumnType("RAW(16)")
-                                .HasColumnName("ID");
-
-                            b1.Property<Guid?>("AddressId")
-                                .HasColumnType("RAW(16)")
-                                .HasColumnName("ADDRESS_ID");
-
-                            b1.Property<Guid>("MatterId")
-                                .HasColumnType("RAW(16)")
-                                .HasColumnName("MATTER_ID");
-
-                            b1.Property<Guid>("PersonId")
-                                .HasColumnType("RAW(16)")
-                                .HasColumnName("PERSON_ID");
-
-                            b1.Property<decimal>("Share")
-                                .HasPrecision(5, 2)
-                                .HasColumnType("DECIMAL(5,2)")
-                                .HasColumnName("SHARE_PERCENT");
-
-                            b1.HasKey("Id")
-                                .HasName("PK_MATTER_PAYOR");
-
-                            b1.HasIndex("MatterId")
-                                .HasDatabaseName("IX_MATTER_PAYOR_MATTER_ID");
-
-                            b1.HasIndex("PersonId")
-                                .HasDatabaseName("IX_MATTER_PAYOR_PERSON_ID");
-
-                            b1.ToTable("MATTER_PAYOR", null, t =>
-                                {
-                                    t.HasCheckConstraint("CK_MATTER_PAYOR_SHARE_PERCENT", "SHARE_PERCENT BETWEEN 0.01 AND 100");
-                                });
-
-                            b1.WithOwner()
-                                .HasForeignKey("MatterId")
-                                .HasConstraintName("FK_MATTER_PAYOR_MATTER_MATTER_ID");
-
-                            b1.HasOne("LegalDesk.Modules.Legal.Domain.Person", null)
-                                .WithMany()
-                                .HasForeignKey("PersonId")
-                                .OnDelete(DeleteBehavior.Restrict)
-                                .IsRequired()
-                                .HasConstraintName("FK_MATTER_PAYOR_PERSON_PERSON_ID");
-                        });
-
                     b.Navigation("Client");
-
-                    b.Navigation("Payors");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>

@@ -130,6 +130,21 @@
             "en": "Save to record the client. A message confirms what happened.",
             "es": "Guarda para registrar el cliente. Un mensaje confirma lo que pasó."
           }
+        },
+        {
+          "target": "[data-tour='client-arrangements']",
+          "title": {
+            "pt-BR": "Regras de faturamento",
+            "en": "Billing arrangements",
+            "es": "Acuerdos de facturación"
+          },
+          "body": {
+            "pt-BR": "As regras de faturamento do cliente: como os seus casos são cobrados e quem paga.",
+            "en": "The client's billing arrangements: how its matters are billed and who pays.",
+            "es": "Los acuerdos de facturación del cliente: cómo se cobran sus asuntos y quién paga."
+          },
+          "optional": true,
+          "only": ["/clients/:id"]
         }
       ]
     }

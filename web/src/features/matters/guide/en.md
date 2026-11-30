@@ -10,9 +10,11 @@ A matter is a client's unit of work and billing: time, expenses and invoices are
 
 Closed clients, and clients that don't accept new matters, can't get new matters.
 
-## Payors
+## Billing and payors
 
-With no payors, the client pays 100%. To split billing, add **payors** and enter each one's share: the shares must add up to exactly 100%. Each person can appear once.
+When you save a new matter, it gets its own **billing arrangement**: it bills the matter's fees, flat-fee services, expenses and success fees from the opening month, with the client paying 100% at its main address. The **payors** and their shares are on the arrangement, not on the matter: see the Billing arrangements guide.
+
+The **Billing** card on the matter's page shows which arrangement bills each kind of item this month. A kind with no arrangement shows as **Not covered** and won't be billed. Use **Change arrangement…** to move a kind of item to another arrangement of the same client from a month, for example to bill the expenses of several matters together.
 
 ## Close, block and deactivate
 

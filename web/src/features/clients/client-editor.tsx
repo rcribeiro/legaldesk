@@ -16,6 +16,7 @@ import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { ClientArrangements } from "@/features/billing-arrangements/matter-billing-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 
 import { clientFields, defaultClientLayout } from "./fields";
@@ -513,6 +514,12 @@ export function ClientEditor() {
           )}
         </div>
       </form>
+
+      {!isNew && loaded && (
+        <div data-tour="client-arrangements">
+          <ClientArrangements clientId={loaded.id} />
+        </div>
+      )}
     </section>
   );
 }

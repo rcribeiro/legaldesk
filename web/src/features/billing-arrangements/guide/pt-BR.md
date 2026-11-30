@@ -1,6 +1,58 @@
 # Regras de faturamento
 
-Uma **regra de faturamento** é o acordo com o cliente sobre como parte do trabalho dele é cobrada: o tipo de honorário, a moeda, quem paga e em que percentual, quem recebe a fatura. Cada regra tem um **tipo de honorário**, que diz como ela é calculada.
+Uma **regra de faturamento** é o acordo com o cliente sobre como parte do trabalho dele é cobrada: o **tipo de honorário**, a moeda, o idioma da fatura, **quem paga e em que percentual**, e quais lançamentos de quais casos ela fatura, a partir de que mês. As regras ficam em [Faturamento › Regras de faturamento](/billing-arrangements).
+
+## A regra de cada caso
+
+Todo caso novo recebe a sua própria regra, com o número e o título do caso como nome (por exemplo "0001 – Consultoria Fictícia"). Ela fatura **honorários, tabelado, despesas e êxito** do caso a partir do mês de abertura, em reais e em português, com o tipo de honorário **Hora**, e o próprio cliente paga 100% no seu endereço principal. Os casos que já existiam ganharam uma regra igual, com os pagadores que tinham.
+
+A maioria dos casos fica só com a sua regra. Crie outras regras quando o escritório fatura de outro jeito, por exemplo:
+
+- **vários casos numa só fatura mensal**: uma regra que fatura os honorários dos doze casos de um cliente;
+- **despesas à parte**: uma regra "Despesas trimestrais" que fatura as despesas de vários casos, em outra fatura e em outro momento.
+
+Os valores de uma regra nova são **copiados** do cliente na criação. Mudar o cliente depois não muda as regras que já existem.
+
+## Pagadores
+
+Os **pagadores** são de cada regra: quem paga as faturas dela e em que percentual. Cada pagador é uma pessoa com CPF ou CNPJ (ou estrangeira), aparece uma vez e tem um **endereço de cobrança**, que deve ser um endereço dela: **a fatura e a NFS-e vão para esse endereço**. Sem endereço escolhido, vale o endereço principal.
+
+Os percentuais têm até duas casas decimais e devem somar **exatamente 100%**; o sistema confere ao salvar. Por exemplo, 60% e 40% são aceitos; 60% e 30%, não. Cada pagador pode ter o **número do pedido (PO)** do cliente, impresso nas faturas dele.
+
+Quando duas pessoas são unificadas, os pagadores passam para o cadastro mantido; se as duas pagavam a mesma regra, os percentuais são somados.
+
+## Casos e lançamentos cobertos
+
+Cada linha da **abrangência** diz que tipo de lançamento de um caso a regra fatura, **a partir de que mês** e, se quiser, **até que mês**. Os tipos de lançamento são **honorários** (as horas e o que o tipo de honorário calcula a partir delas, como fixo, limite ou mínimo), **tabelado**, **despesas** e **êxito**.
+
+- **Uma regra por caso, tipo e mês.** Duas regras podem faturar o mesmo caso (os honorários numa, as despesas noutra), mas nunca o mesmo tipo de lançamento no mesmo mês. Se uma linha se sobrepõe à de outra regra, o sistema recusa e diz qual regra e quais meses.
+- **Cada lançamento vai para a regra do seu mês:** um lançamento de horas pelo dia trabalhado, uma despesa pela data.
+- **Só casos do mesmo cliente** podem estar numa regra.
+- **Sem regra, não é faturado.** Um lançamento cujo caso, tipo e mês nenhuma regra cobre pode ser lançado normalmente, mas não vai para nenhuma pré-fatura. O quadro Faturamento do caso mostra "Não coberto".
+
+## Trocar a regra de um tipo de lançamento
+
+Na tela do caso, no quadro **Faturamento**, use **Trocar regra…** em um tipo de lançamento, escolha a nova regra (do mesmo cliente), o mês a partir do qual ela fatura e o motivo. A regra atual deixa de faturar esse tipo no mês anterior; os lançamentos de meses anteriores continuam com ela. As duas regras registram a troca no histórico.
+
+Por exemplo, para faturar as despesas dos casos 0001 e 0002 numa regra "Despesas trimestrais" a partir de janeiro de 2027: uma despesa de 0001 de 20/12/2026 fica com a regra própria do caso; uma de 05/01/2027 vai para "Despesas trimestrais"; as horas de 0001 continuam na regra própria.
+
+## Pronta para faturar
+
+Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100% e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. Os tipos de honorário com fixo, limite ou mínimo ficam incompletos até as condições do fixo e os limites chegarem ao sistema.
+
+Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
+
+## Inativar uma regra
+
+Use **Inativar**, informe o **último mês** que a regra fatura e o motivo. A abrangência termina nesse mês; lançamentos de meses seguintes precisam de outra regra. **Ativar** de novo não reabre a abrangência encerrada.
+
+## Histórico
+
+Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois: dados da regra, pagadores e abrangência.
+
+## Quem altera as regras
+
+Quem tem a permissão **Cadastrar e alterar regras de faturamento** no perfil ativo: o Administrador e o Administrador de faturamento, de início. Todos os usuários veem as regras e o quadro Faturamento dos casos. Quem cadastra casos também cria, sem precisar dessa permissão, a regra própria de cada caso novo.
 
 ## Tipos de honorário
 

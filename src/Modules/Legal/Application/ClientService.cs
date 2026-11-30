@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
@@ -11,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.Legal.Application;
 
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
-internal sealed class ClientService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities)
+internal sealed class ClientService(
+    LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IPersonRoleReferences> roles)
 {
     /// <summary>The fields the Clients list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Client> Fields = new ListFields<Client>()
@@ -263,7 +265,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         return Outcome<Client>.Ok(client);
     }
 
-    /// <summary>An address a Payor bills to cannot be removed (the database refuses it too); say which Matter uses it.</summary>
+    /// <summary>An address a Payor bills to cannot be removed (the database refuses it too); say which Billing Arrangement uses it (ADR-0045 §4).</summary>
     private async Task<FieldProblem?> AddressInUseAsync(Person person, PersonData edited, CancellationToken ct)
     {
         var kept = (edited.Addresses ?? []).Select(a => a.Id).OfType<Guid>().ToHashSet();
@@ -273,14 +275,15 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
             return null;
         }
 
-        var matter = await db.Matters.AsNoTracking()
-            .Where(m => m.Payors.Any(p => p.PersonId == person.Id && p.AddressId != null && removed.Contains(p.AddressId.Value)))
-            .Select(m => new { m.Number, m.Title, m.Client.Code })
-            .FirstOrDefaultAsync(ct);
-        return matter is null
-            ? null
-            : new FieldProblem("person.addresses[0].street", "address-in-use",
-                $"This address is the billing address of Matter {matter.Code}/{matter.Number} ({matter.Title}). Change that Matter's Payor first.");
+        foreach (var role in roles)
+        {
+            if (await role.DescribeAddressUseAsync(person.Id, removed, ct) is { } use)
+            {
+                return new FieldProblem("person.addresses[0].street", "address-in-use", use);
+            }
+        }
+
+        return null;
     }
 
     private static string? NormalizedOrNull(string? taxId) => string.IsNullOrWhiteSpace(taxId) ? null : TaxId.Normalize(taxId);

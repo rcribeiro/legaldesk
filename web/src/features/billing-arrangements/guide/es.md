@@ -1,6 +1,58 @@
 # Acuerdos de facturación
 
-Un **acuerdo de facturación** es el trato con el cliente sobre cómo se cobra parte de su trabajo: el tipo de honorario, la moneda, quién paga y en qué porcentaje, quién recibe la factura. Cada acuerdo tiene un **tipo de honorario**, que define cómo se calcula.
+Un **acuerdo de facturación** es el trato con el cliente sobre cómo se cobra parte de su trabajo: el **tipo de honorario**, la moneda, el idioma de la factura, **quién paga y en qué porcentaje**, y qué registros de qué asuntos factura, desde qué mes. Los acuerdos están en [Facturación › Acuerdos de facturación](/billing-arrangements).
+
+## El acuerdo de cada asunto
+
+Todo asunto nuevo recibe su propio acuerdo, con el número y el título del asunto como nombre (por ejemplo "0001 – Consultoria Fictícia"). Factura los **honorarios, servicios tarifados, gastos y honorarios de éxito** del asunto desde el mes de apertura, en reales y en portugués, con el tipo de honorario **Por hora**, y el propio cliente paga el 100 % en su dirección principal. Los asuntos que ya existían recibieron un acuerdo igual, con los pagadores que tenían.
+
+La mayoría de los asuntos se queda solo con su acuerdo. Crea otros cuando el estudio factura de otra forma, por ejemplo:
+
+- **varios asuntos en una sola factura mensual**: un acuerdo que factura los honorarios de los doce asuntos de un cliente;
+- **gastos aparte**: un acuerdo "Gastos trimestrales" que factura los gastos de varios asuntos, en otra factura y en otro momento.
+
+Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el cliente después no cambia los acuerdos existentes.
+
+## Pagadores
+
+Los **pagadores** son de cada acuerdo: quién paga sus facturas y en qué porcentaje. Cada pagador es una persona con CPF o CNPJ (o extranjera), aparece una vez y tiene una **dirección de facturación**, que debe ser suya: **la factura y la NFS-e van a esa dirección**. Sin dirección elegida, vale la dirección principal.
+
+Los porcentajes tienen hasta dos decimales y deben sumar **exactamente 100 %**; el sistema lo verifica al guardar. Por ejemplo, 60 % y 40 % se aceptan; 60 % y 30 %, no. Cada pagador puede tener el **número de orden de compra** del cliente, impreso en sus facturas.
+
+Cuando se unifican dos personas, los pagadores pasan al registro conservado; si ambas pagaban el mismo acuerdo, los porcentajes se suman.
+
+## Asuntos y registros cubiertos
+
+Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el acuerdo, **desde qué mes** y, si quieres, **hasta qué mes**. Los tipos de registro son **honorarios** (las horas y lo que el tipo de honorario calcula a partir de ellas, como un fijo, un tope o un mínimo), **servicios tarifados**, **gastos** y **honorarios de éxito**.
+
+- **Un acuerdo por asunto, tipo y mes.** Dos acuerdos pueden facturar el mismo asunto (los honorarios en uno, los gastos en otro), pero nunca el mismo tipo de registro en el mismo mes. Si una fila se superpone con la de otro acuerdo, el sistema la rechaza y dice qué acuerdo y qué meses.
+- **Cada registro va al acuerdo de su mes:** un registro de horas por el día trabajado, un gasto por su fecha.
+- **Solo asuntos del mismo cliente** pueden estar en un acuerdo.
+- **Sin cobertura, no se factura.** Un registro cuyo asunto, tipo y mes ningún acuerdo cubre se puede registrar, pero no llega a ninguna prefactura. El recuadro Facturación del asunto muestra "Sin cobertura".
+
+## Cambiar el acuerdo de un tipo de registro
+
+En la pantalla del asunto, en el recuadro **Facturación**, usa **Cambiar acuerdo…** en un tipo de registro, elige el nuevo acuerdo (del mismo cliente), el mes desde el que factura y el motivo. El acuerdo actual deja de facturar ese tipo el mes anterior; los registros de meses anteriores se quedan con él. Ambos acuerdos registran el cambio en su historial.
+
+Por ejemplo, para facturar los gastos de los asuntos 0001 y 0002 en un acuerdo "Gastos trimestrales" desde enero de 2027: un gasto de 0001 del 20/12/2026 se queda con el acuerdo propio del asunto; uno del 05/01/2027 va a "Gastos trimestrales"; las horas de 0001 siguen en su acuerdo propio.
+
+## Listo para facturar
+
+Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 % y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. Los tipos de honorario con fijo, tope o mínimo quedan incompletos hasta que las condiciones del fijo y los topes lleguen al sistema.
+
+En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
+
+## Desactivar un acuerdo
+
+Usa **Desactivar**, indica el **último mes** que factura el acuerdo y el motivo. La cobertura termina ese mes; los registros de meses siguientes necesitan otro acuerdo. **Activar** de nuevo no reabre la cobertura terminada.
+
+## Historial
+
+Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después: datos del acuerdo, pagadores y cobertura.
+
+## Quién modifica los acuerdos
+
+Quien tiene el permiso **Registrar y modificar acuerdos de facturación** en su perfil activo: Administrador y Administrador de faturamento, al comienzo. Todos los usuarios ven los acuerdos y el recuadro Facturación de los asuntos. Quien registra asuntos también crea, sin ese permiso, el acuerdo propio de cada asunto nuevo.
 
 ## Tipos de honorario
 

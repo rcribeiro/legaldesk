@@ -1,7 +1,161 @@
 {
   "feature": "billing-arrangements",
-  "pages": ["/billing-arrangements/fee-types"],
+  "pages": [
+    "/billing-arrangements",
+    "/billing-arrangements/new",
+    "/billing-arrangements/fee-types",
+    "/billing-arrangements/:id"
+  ],
   "tours": [
+    {
+      "id": "list",
+      "routes": ["/billing-arrangements"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-arrangements']",
+          "title": {
+            "pt-BR": "Regras de faturamento",
+            "en": "Billing arrangements",
+            "es": "Acuerdos de facturación"
+          },
+          "body": {
+            "pt-BR": "Aqui estão as regras de faturamento: como o trabalho de cada cliente é cobrado e quem paga.",
+            "en": "Here are the billing arrangements: how each client's work is billed and who pays.",
+            "es": "Aquí están los acuerdos de facturación: cómo se cobra el trabajo de cada cliente y quién paga."
+          }
+        },
+        {
+          "target": "[data-tour='new-arrangement']",
+          "title": {
+            "pt-BR": "Nova regra",
+            "en": "New arrangement",
+            "es": "Nuevo acuerdo"
+          },
+          "body": {
+            "pt-BR": "Cada caso novo já recebe a sua. Crie outras para faturar vários casos juntos ou as despesas à parte.",
+            "en": "Every new matter gets its own. Add others to bill several matters together, or expenses separately.",
+            "es": "Cada asunto nuevo ya recibe el suyo. Crea otros para facturar varios asuntos juntos o los gastos aparte."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Prontas e incompletas",
+            "en": "Ready and incomplete",
+            "es": "Listos e incompletos"
+          },
+          "body": {
+            "pt-BR": "Uma regra incompleta ainda não pode faturar: abra-a para ver o que falta.",
+            "en": "An incomplete arrangement can't bill yet: open it to see what's missing.",
+            "es": "Un acuerdo incompleto todavía no puede facturar: ábrelo para ver qué falta."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='arrangements-list']",
+          "title": {
+            "pt-BR": "As regras",
+            "en": "The arrangements",
+            "es": "Los acuerdos"
+          },
+          "body": {
+            "pt-BR": "Clique no nome para abrir a regra. Use Ações para ver as regras do mesmo cliente.",
+            "en": "Click the name to open the arrangement. Use Actions to see the same client's arrangements.",
+            "es": "Haz clic en el nombre para abrir el acuerdo. Usa Acciones para ver los acuerdos del mismo cliente."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Ordenar e filtrar",
+            "en": "Sort and filter",
+            "es": "Ordenar y filtrar"
+          },
+          "body": {
+            "pt-BR": "Clique no título de uma coluna para ordenar. Em Filtro avançado, combine condições; elas ficam no endereço da página.",
+            "en": "Click a column heading to sort. In Advanced filter, combine conditions; they stay in the page's address.",
+            "es": "Haz clic en el título de una columna para ordenar. En Filtro avanzado, combina condiciones; quedan en la dirección de la página."
+          }
+        }
+      ]
+    },
+    {
+      "id": "editor",
+      "routes": ["/billing-arrangements/new", "/billing-arrangements/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='arrangement-form']",
+          "title": {
+            "pt-BR": "Dados da regra",
+            "en": "Arrangement details",
+            "es": "Datos del acuerdo"
+          },
+          "body": {
+            "pt-BR": "Cliente, nome, tipo de honorário, moeda e idiomas. Uma regra nova copia os padrões do cliente; mudar o cliente depois não muda a regra.",
+            "en": "Client, name, fee type, currency and languages. A new arrangement copies the client's defaults; changing the client later doesn't change it.",
+            "es": "Cliente, nombre, tipo de honorario, moneda e idiomas. Un acuerdo nuevo copia los valores del cliente; cambiar el cliente después no cambia el acuerdo."
+          }
+        },
+        {
+          "target": "[data-tour='arrangement-payors-section']",
+          "title": {
+            "pt-BR": "Pagadores",
+            "en": "Payors",
+            "es": "Pagadores"
+          },
+          "body": {
+            "pt-BR": "Quem paga e em que percentual, cada um no seu endereço de cobrança. A soma deve ser 100%.",
+            "en": "Who pays and what share, each at its billing address. The shares must add up to 100%.",
+            "es": "Quién paga y en qué porcentaje, cada uno en su dirección de facturación. La suma debe ser 100 %."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='arrangement-save']",
+          "title": {
+            "pt-BR": "Salvar",
+            "en": "Save",
+            "es": "Guardar"
+          },
+          "body": {
+            "pt-BR": "A regra salva mesmo incompleta; a tela mostra o que falta para faturar.",
+            "en": "The arrangement saves even if incomplete; the page shows what's missing to bill.",
+            "es": "El acuerdo se guarda aunque esté incompleto; la pantalla muestra qué falta para facturar."
+          }
+        },
+        {
+          "target": "[data-tour='arrangement-coverage-section']",
+          "title": {
+            "pt-BR": "Casos e lançamentos cobertos",
+            "en": "Matters and items covered",
+            "es": "Asuntos y registros cubiertos"
+          },
+          "body": {
+            "pt-BR": "Que tipo de lançamento de quais casos a regra fatura, de que mês até que mês. Nunca duas regras para o mesmo caso, tipo e mês.",
+            "en": "Which kinds of items of which matters the arrangement bills, from which month to which. Never two arrangements for the same matter, kind and month.",
+            "es": "Qué tipo de registro de qué asuntos factura el acuerdo, desde qué mes hasta qué mes. Nunca dos acuerdos para el mismo asunto, tipo y mes."
+          },
+          "optional": true,
+          "only": ["/billing-arrangements/:id"]
+        },
+        {
+          "target": "[data-tour='arrangement-history']",
+          "title": {
+            "pt-BR": "Histórico",
+            "en": "History",
+            "es": "Historial"
+          },
+          "body": {
+            "pt-BR": "Toda alteração fica registrada: quem, quando, o motivo e os valores antes e depois.",
+            "en": "Every change is recorded: who, when, the reason and the values before and after.",
+            "es": "Todo cambio queda registrado: quién, cuándo, el motivo y los valores antes y después."
+          },
+          "optional": true,
+          "only": ["/billing-arrangements/:id"]
+        }
+      ]
+    },
     {
       "id": "fee-types",
       "routes": ["/billing-arrangements/fee-types"],

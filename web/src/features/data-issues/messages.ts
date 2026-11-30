@@ -81,7 +81,7 @@ export const dataIssueMessages = defineMessages({
       "O caso principal do sistema anterior não pôde ser vinculado. Escolha-o, se houver, e salve.",
     "payor-fallback-to-client": "Pagador substituído pelo cliente",
     "payor-fallback-to-client.help":
-      "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira e salve.",
+      "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
     professional: "Profissional",
     timeEntry: "Lançamento de horas",
     "shared-person": "Pessoa com mais de um profissional",
@@ -133,7 +133,7 @@ export const dataIssueMessages = defineMessages({
       "A situação de faturamento do sistema anterior não é conhecida; o lançamento ficou bloqueado como faturado. Aceite a pendência se estiver certo.",
     "payor-address": "Endereço de cobrança não encontrado",
     "payor-address.help":
-      "O endereço de cobrança do pagador não foi encontrado; foi usado o endereço principal. Confira e salve.",
+      "O endereço de cobrança do pagador não foi encontrado; foi usado o endereço principal. Confira na regra de faturamento do caso e salve.",
   },
   en: {
     mergeRecords: "Merge records",
@@ -213,7 +213,7 @@ export const dataIssueMessages = defineMessages({
       "The parent matter from the legacy system couldn't be linked. Choose it, if there is one, and save.",
     "payor-fallback-to-client": "Payor replaced by the client",
     "payor-fallback-to-client.help":
-      "The payor from the legacy system couldn't be brought over, so the client became the payor. Check it and save.",
+      "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
     professional: "Timekeeper",
     timeEntry: "Time entry",
     "shared-person": "Person with more than one timekeeper",
@@ -263,7 +263,8 @@ export const dataIssueMessages = defineMessages({
     "unknown-billing-status.help":
       "The previous system's billing status is unknown; the entry was locked as billed. Accept the issue if that is right.",
     "payor-address": "Billing address not found",
-    "payor-address.help": "The payor's billing address wasn't found, so its main address was used. Check it and save.",
+    "payor-address.help":
+      "The payor's billing address wasn't found, so its main address was used. Check it on the matter's billing arrangement and save.",
   },
   es: {
     mergeRecords: "Unificar registros",
@@ -343,7 +344,7 @@ export const dataIssueMessages = defineMessages({
       "No se pudo vincular el asunto principal del sistema anterior. Elígelo, si existe, y guarda.",
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
     "payor-fallback-to-client.help":
-      "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revísalo y guarda.",
+      "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",
     professional: "Profesional",
     timeEntry: "Registro de horas",
     "shared-person": "Persona con más de un profesional",
@@ -396,7 +397,7 @@ export const dataIssueMessages = defineMessages({
       "El estado de facturación del sistema anterior es desconocido; el registro quedó bloqueado como facturado. Acepta el pendiente si es correcto.",
     "payor-address": "Dirección de cobro no encontrada",
     "payor-address.help":
-      "No se encontró la dirección de cobro del pagador; se usó su dirección principal. Revísala y guarda.",
+      "No se encontró la dirección de cobro del pagador; se usó su dirección principal. Revísala en el acuerdo de facturación del asunto y guarda.",
   },
 });
 

@@ -14,6 +14,8 @@ const labels: Record<string, string> = {
   categories: "Categorias",
   activityTypes: "Tipos de atividade",
   feeTypes: "Tipos de honorário",
+  billing: "Faturamento",
+  arrangements: "Regras de faturamento",
   dataIssues: "Pendências de cadastro",
   profiles: "Perfis",
   migrationReport: "Relatório de migração",
@@ -28,13 +30,14 @@ test("normalize drops accents, case and extra spaces", () => {
 });
 
 test("an empty search shows every item the User may see", () => {
-  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 11);
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 12);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
     "clients",
     "matters",
     "timesheet",
     "professionals",
+    "arrangements",
   ]);
 });
 

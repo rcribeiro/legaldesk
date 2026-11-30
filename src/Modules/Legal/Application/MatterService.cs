@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
@@ -9,8 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Legal.Application;
 
-/// <summary>Matters and their Payors (docs/specs/clients-and-matters.md, ADR-0024).</summary>
-internal sealed class MatterService(LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues)
+/// <summary>
+/// Matters (docs/specs/clients-and-matters.md, ADR-0024). A new Matter gets its own Billing Arrangement, which holds its Payors
+/// (ADR-0045 §2, §4), through <see cref="IMatterBillingSetup"/>.
+/// </summary>
+internal sealed class MatterService(
+    LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing)
 {
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
@@ -123,13 +128,6 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             return Outcome<Matter>.Invalid("clientId", "client-refuses-new-matters", "The Client does not accept new Matters.");
         }
 
-        // A new Matter starts with its Client's Person paying 100%, at the main address.
-        if (data.Payors.Count == 0)
-        {
-            data = data with { Payors = [new PayorData(client.PersonId, client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, 100m)] };
-        }
-
-        data = data with { Payors = await WithMainAddressesAsync(data.Payors, ct) };
         var problems = await ValidateAsync(client, matterId: null, data, OpenStatus.Open, closedOn: null, number: "", actor, ct);
         if (problems.Count > 0)
         {
@@ -140,6 +138,15 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         var matter = Matter.Create(client, number, data, actor.Login, clock.Now);
         db.Matters.Add(matter);
         await db.SaveChangesAsync(ct);
+
+        // Its own Billing Arrangement: the Client's Person pays 100%, at its main address (ADR-0045 §2).
+        var created = new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, client.Id, client.PersonId,
+            client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id);
+        foreach (var setup in billing)
+        {
+            await setup.OnMatterCreatedAsync(created, actor.Login, ct);
+        }
+
         return Outcome<Matter>.Ok(matter);
     }
 
@@ -156,7 +163,6 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             return Outcome<Matter>.Conflict();
         }
 
-        data = data with { Payors = await WithMainAddressesAsync(data.Payors, ct) };
         var problems = await ValidateAsync(matter.Client, matter.Id, data, matter.Status, matter.ClosedOn, matter.Number, actor, ct);
         if (problems.Count > 0)
         {
@@ -228,13 +234,6 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         return Outcome<Matter>.Ok(matter);
     }
 
-    /// <summary>Names of the given Persons, for showing a Matter's Payors.</summary>
-    public async Task<Dictionary<Guid, string>> PersonNamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
-    {
-        var list = ids.Distinct().ToList();
-        return await db.Persons.AsNoTracking().Where(p => list.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
-    }
-
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
         await db.MatterStatusChanges.AsNoTracking().Where(s => s.EntityId == id).OrderByDescending(s => s.ChangedAt).ToListAsync(ct);
 
@@ -286,8 +285,6 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
             }
         }
 
-        problems.AddRange(await ValidatePayorsAsync(data.Payors, ct));
-
         var record = new Dictionary<string, object?>
         {
             ["number"] = number,
@@ -309,66 +306,6 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         var configured = await records.ValidateAsync(MatterEntity.EntityName, record, actor.ToLayoutUser(), clock.Today, ct);
         problems.AddRange(configured.Select(p => new FieldProblem(p.Path, p.Code, p.Message)));
         return problems;
-    }
-
-    private async Task<IEnumerable<FieldProblem>> ValidatePayorsAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
-    {
-        var problems = new List<FieldProblem>();
-        if (payors.Count == 0)
-        {
-            problems.Add(new("payors", "required", "A Matter needs at least one Payor."));
-            return problems;
-        }
-        var personIds = payors.Select(p => p.PersonId).Distinct().ToList();
-        var persons = await db.Persons.AsNoTracking().Include(p => p.Addresses).Where(p => personIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
-        for (var i = 0; i < payors.Count; i++)
-        {
-            var payor = payors[i];
-            if (!persons.TryGetValue(payor.PersonId, out var person))
-            {
-                problems.Add(new($"payors[{i}].personId", "not-found", "This Person does not exist."));
-            }
-            else if (person.MergedIntoId is not null)
-            {
-                problems.Add(new($"payors[{i}].personId", "merged-person", "This Person was merged into another; choose the kept Person."));
-            }
-            else if (payor.AddressId is { } addressId && person.Addresses.All(a => a.Id != addressId))
-            {
-                problems.Add(new($"payors[{i}].addressId", "not-found", "The address must be one of the Payor's addresses."));
-            }
-
-            if (payor.Share <= 0 || payor.Share > 100 || decimal.Round(payor.Share, 2) != payor.Share)
-            {
-                problems.Add(new($"payors[{i}].share", "invalid-share", "The share must be more than 0 and at most 100, with up to two decimals."));
-            }
-
-            if (payors.Take(i).Any(p => p.PersonId == payor.PersonId))
-            {
-                problems.Add(new($"payors[{i}].personId", "duplicate-payor", "This Person is already a Payor of the Matter."));
-            }
-        }
-        var total = payors.Sum(p => p.Share);
-        if (problems.Count == 0 && total != 100m)
-        {
-            problems.Add(new("payors", "shares-not-100", $"The Payors' shares add up to {total.ToString("0.00", CultureInfo.InvariantCulture)}%; they must add up to 100%."));
-        }
-
-        return problems;
-    }
-
-    /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>
-    private async Task<IReadOnlyList<PayorData>> WithMainAddressesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
-    {
-        var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
-        if (missing.Count == 0)
-        {
-            return payors;
-        }
-
-        var main = await db.Persons.AsNoTracking().Where(p => missing.Contains(p.Id))
-            .Select(p => new { p.Id, Main = p.Addresses.Where(a => a.Main).Select(a => (Guid?)a.Id).FirstOrDefault() })
-            .ToDictionaryAsync(p => p.Id, p => p.Main, ct);
-        return payors.Select(p => p.AddressId is null && main.GetValueOrDefault(p.PersonId) is { } a ? p with { AddressId = a } : p).ToList();
     }
 
     private async Task<bool> IsDescendantAsync(Guid candidate, Guid ancestor, CancellationToken ct)

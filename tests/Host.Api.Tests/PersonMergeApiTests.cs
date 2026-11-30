@@ -60,12 +60,10 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
         var clientB = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new { personId = mergedId }, ct), ct);
 
         // One Matter paid by both: 60% A at its billing address, 40% B.
-        var matter = await JsonAsync(await admin.PostAsJsonAsync("/api/matters", new
-        {
-            clientId = (string)clientA["id"]!,
-            title = "Consultoria",
-            payors = new object[] { new { personId = keptId, addressId = billing, share = 60m }, new { personId = mergedId, addressId = mergedAddress, share = 40m } },
-        }, ct), ct);
+        var matter = await JsonAsync(await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)clientA["id"]!, title = "Consultoria" }, ct), ct);
+        var arrangement = await admin.OwnArrangementAsync((string)matter["id"]!, ct);
+        await admin.PutPayorsAsync(arrangement,
+            [new { personId = keptId, addressId = billing, share = 60m }, new { personId = mergedId, addressId = mergedAddress, share = 40m }], ct).OkAsync(ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/persons/merge-candidates?personId={keptId}", ct)).StatusCode);
         var candidates = (await admin.GetFromJsonAsync<JsonArray>($"/api/persons/merge-candidates?personId={mergedId}", ct))!;
@@ -87,8 +85,8 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
 
         var b2 = await admin.GetFromJsonAsync<JsonObject>($"/api/clients/{clientB["id"]}", ct);
         Assert.Equal(keptId.ToString(), (string)b2!["person"]!["id"]!); // B's Client is now a role of A
-        var m2 = await admin.GetFromJsonAsync<JsonObject>($"/api/matters/{matter["id"]}", ct);
-        var payor = Assert.Single(m2!["payors"]!.AsArray())!; // one Payor, shares added
+        var m2 = await admin.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct);
+        var payor = Assert.Single(m2!["payors"]!.AsArray())!; // one Payor of the arrangement, shares added (ADR-0045 §4)
         Assert.Equal((keptId.ToString(), 100m, billing), ((string)payor["personId"]!, (decimal)payor["share"]!, (string)payor["addressId"]!));
 
         await using (var scope = factory.Services.CreateTenantScope("merge"))
@@ -106,12 +104,7 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
         Assert.Single((await admin.GetFromJsonAsync<JsonArray>($"/api/persons/merge-candidates?taxId={Cnpj}", ct))!);
         var again = await admin.PostAsJsonAsync("/api/persons/merge", new { keepId = keptId, mergeIds = new[] { mergedId }, person = new { kind = "Company", name = "X", taxId = Cnpj } }, ct);
         Assert.Contains("already-merged", await again.Content.ReadAsStringAsync(ct));
-        var payTombstone = await admin.PostAsJsonAsync("/api/matters", new
-        {
-            clientId = (string)clientA["id"]!,
-            title = "Outro",
-            payors = new[] { new { personId = mergedId, share = 100m } },
-        }, ct);
+        var payTombstone = await admin.PutPayorsAsync(m2, [new { personId = mergedId, share = 100m }], ct);
         Assert.Contains("merged-person", await payTombstone.Content.ReadAsStringAsync(ct));
     }
 

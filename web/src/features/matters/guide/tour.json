@@ -33,17 +33,34 @@
           }
         },
         {
-          "target": "[data-tour='matter-payors']",
+          "target": "[data-tour='matter-billing-new']",
           "title": {
-            "pt-BR": "Pagadores",
-            "en": "Payors",
-            "es": "Pagadores"
+            "pt-BR": "Regra de faturamento",
+            "en": "Billing arrangement",
+            "es": "Acuerdo de facturación"
           },
           "body": {
-            "pt-BR": "Divida o faturamento entre pagadores; a soma dos percentuais deve ser 100%.",
-            "en": "Split billing between payors; the shares must add up to 100%.",
-            "es": "Divida la facturación entre pagadores; los porcentajes deben sumar 100 %."
-          }
+            "pt-BR": "Ao salvar, o caso recebe a sua própria regra de faturamento, com o cliente pagando 100%.",
+            "en": "When you save, the matter gets its own billing arrangement, with the client paying 100%.",
+            "es": "Al guardar, el asunto recibe su propio acuerdo de facturación, con el cliente pagando el 100 %."
+          },
+          "optional": true,
+          "only": ["/matters/new"]
+        },
+        {
+          "target": "[data-tour='matter-billing']",
+          "title": {
+            "pt-BR": "Faturamento",
+            "en": "Billing",
+            "es": "Facturación"
+          },
+          "body": {
+            "pt-BR": "Que regra de faturamento fatura cada tipo de lançamento deste caso neste mês. Os pagadores ficam na regra.",
+            "en": "Which billing arrangement bills each kind of item of this matter this month. The payors are on the arrangement.",
+            "es": "Qué acuerdo de facturación factura cada tipo de registro de este asunto este mes. Los pagadores están en el acuerdo."
+          },
+          "optional": true,
+          "only": ["/matters/:id"]
         }
       ]
     },

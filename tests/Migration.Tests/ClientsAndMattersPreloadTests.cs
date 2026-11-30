@@ -1,4 +1,5 @@
 using LegalDesk.Host.Migration;
+using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
@@ -58,20 +59,24 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Equal((OpenStatus.Closed, new DateOnly(2023, 12, 31)), (globex.Status, globex.ClosedOn!.Value));
 
         var matters = await db.Matters.ToDictionaryAsync(m => m.LegacyId!, ct);
+        // Each Matter's Payor is on its own Billing Arrangement, matched by the Matter's legacy key (ADR-0045 §10).
+        var payors = await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+            .Where(a => a.LegacySource == "ldesk.cad_caso").ToDictionaryAsync(a => a.LegacyId!, a => a.Payors.ToList(), ct);
+        Assert.Equal(matters.Count, payors.Count);
         Assert.Equal("CONSULTORIA TRABALHISTA (0004)", matters["m-4"].Title);
         Assert.Equal(matters["m-2"].Id, matters["m-3"].ParentMatterId);
         Assert.True(matters["m-2"].TimeEntriesBlocked);
         var holding = await db.Persons.SingleAsync(p => p.LegacyId == "p-holding", ct);
-        Assert.Equal(holding.Id, Assert.Single(matters["m-2"].Payors).PersonId); // paid by another Person
+        Assert.Equal(holding.Id, Assert.Single(payors["m-2"]).PersonId); // paid by another Person
 
         // Every Person is migrated (ADR-0028): an invalid CNPJ is left empty and still pays its Matter; a company without a
         // CNPJ is still a Client; rows sharing a CNPJ stay separate Persons, each with its own address.
         var invalid = await db.Persons.SingleAsync(p => p.LegacyId == "p-invalido", ct);
         Assert.Null(invalid.TaxId);
-        Assert.Equal(invalid.Id, Assert.Single(matters["m-9"].Payors).PersonId);
+        Assert.Equal(invalid.Id, Assert.Single(payors["m-9"]).PersonId);
         Assert.True(await db.Clients.AnyAsync(c => c.LegacyId == "c-semdoc", ct));
         var acmeDup = await db.Persons.SingleAsync(p => p.LegacyId == "p-acme-dup", ct);
-        var m10Payor = Assert.Single(matters["m-10"].Payors);
+        var m10Payor = Assert.Single(payors["m-10"]);
         Assert.Equal((acmeDup.Id, acmeDup.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id), (m10Payor.PersonId, m10Payor.AddressId));
         Assert.Equal(2, await db.Persons.CountAsync(p => p.TaxId == "11222333000181", ct));
 
@@ -88,7 +93,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // Closed without a date: its last Matter's close date. A billing address filed under a contact Person moves to the payor.
         var dormant = await db.Clients.SingleAsync(c => c.LegacyId == "c-dormant", ct);
         Assert.Equal((OpenStatus.Closed, new DateOnly(2022, 8, 15)), (dormant.Status, dormant.ClosedOn!.Value));
-        var m12Payor = Assert.Single(matters["m-12"].Payors);
+        var m12Payor = Assert.Single(payors["m-12"]);
         Assert.Equal((holding.Id, holding.Addresses.Single(a => a.LegacyId == "a-holding-c").Id), (m12Payor.PersonId, m12Payor.AddressId));
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
@@ -123,7 +128,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
             var adb = after.ServiceProvider.GetRequiredService<LegalDbContext>();
             var keptAcme = await adb.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-acme", ct);
             Assert.Equal(keptAcme.Id, (await adb.Persons.AsNoTracking().SingleAsync(p => p.LegacyId == "p-acme-dup", ct)).MergedIntoId);
-            var m10 = Assert.Single((await adb.Matters.AsNoTracking().SingleAsync(m => m.LegacyId == "m-10", ct)).Payors);
+            var m10 = Assert.Single((await after.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+                .SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-10", ct)).Payors);
             Assert.Equal((keptAcme.Id, keptAcme.Addresses.Single(a => a.LegacyId == "a-acme-dup").Id), (m10.PersonId, m10.AddressId));
             Assert.Equal(1, await adb.Persons.CountAsync(p => p.TaxId == "11222333000181" && p.MergedIntoId == null, ct));
         }

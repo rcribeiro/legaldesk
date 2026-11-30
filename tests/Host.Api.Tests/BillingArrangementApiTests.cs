@@ -1,0 +1,267 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Contracts;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Billing Arrangements, Acceptance Examples 1-6, 9 and 15 of docs/specs/billing-arrangements.md (ADR-0045). Synthetic data only.</summary>
+public sealed class BillingArrangementApiTests(DatabaseFixture database)
+{
+    private static readonly string ThisMonth = DateTime.UtcNow.ToString("yyyy-MM-01");
+
+    [Fact]
+    public async Task Example_1_a_new_Matter_gets_its_own_arrangement_covering_every_kind_from_its_opening_month()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_own");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var matter = await MatterAsync(api, client, "Consultoria Fictícia", ct, openedOn: "2026-11-03");
+
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        Assert.Equal("1 – Consultoria Fictícia", (string)arrangement["name"]!);
+        Assert.Equal(("HORA", "BRL", "pt-BR"), ((string)arrangement["feeType"]!["code"]!, (string)arrangement["currency"]!, (string)arrangement["invoiceLanguage"]!));
+        Assert.Equal(
+            ["Fees:2026-11-01", "Services:2026-11-01", "Expenses:2026-11-01", "SuccessFees:2026-11-01"],
+            arrangement["coverage"]!.AsArray().Select(c => $"{c!["itemKind"]}:{c["fromMonth"]}").ToArray());
+        Assert.All(arrangement["coverage"]!.AsArray(), c => Assert.Null(c!["toMonth"]?.GetValue<string>()));
+        var payor = Assert.Single(arrangement["payors"]!.AsArray())!;
+        Assert.Equal(((string)client["person"]!["id"]!, (string)client["person"]!["addresses"]![0]!["id"]!, 100m),
+            ((string)payor["personId"]!, (string)payor["addressId"]!, (decimal)payor["share"]!));
+        Assert.Equal("Ready", (string)arrangement["status"]!);
+    }
+
+    [Fact]
+    public async Task Examples_2_to_5_coverage_routes_each_kind_by_month_never_overlaps_and_stays_within_the_Client()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_cover");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var other = await ClientAsync(api, "12.ABC.345/01DE-35", ct);
+        var m1 = await MatterAsync(api, client, "Consultoria Fictícia", ct, openedOn: "2026-11-03");
+        var m2 = await MatterAsync(api, client, "Contencioso Fictício", ct, openedOn: "2026-11-05");
+        var foreign = await MatterAsync(api, other, "Outro cliente", ct);
+        var own1 = await api.OwnArrangementAsync((string)m1["id"]!, ct);
+
+        // Example 2: "Despesas trimestrais" bills the expenses of both Matters from 2027-01.
+        var quarterly = await api.PostAsJsonAsync("/api/billing-arrangements", new
+        {
+            clientId = (string)client["id"]!,
+            name = "Despesas trimestrais",
+            feeTypeId = await FeeTypeAsync(api, "HORA", ct),
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal("Incomplete", (string)quarterly["status"]!); // nothing covered yet
+        Assert.Equal(["coverage"], quarterly["missing"]!.AsArray().Select(m => (string)m!).ToArray());
+        foreach (var m in new[] { m1, m2 })
+        {
+            await api.PostAsJsonAsync($"/api/matters/{m["id"]}/billing-coverage/move", new
+            {
+                itemKind = "Expenses",
+                arrangementId = (string)quarterly["id"]!,
+                fromMonth = "2027-01-01",
+                reason = "Despesas faturadas por trimestre",
+            }, ct).OkAsync(ct);
+        }
+
+        await using (var scope = factory.Services.CreateTenantScope("ba_cover"))
+        {
+            var routing = scope.ServiceProvider.GetRequiredService<IBillingCoverage>();
+            var m1Id = Guid.Parse((string)m1["id"]!);
+            Assert.Equal((string)own1["id"]!, (await routing.ArrangementForAsync(m1Id, ItemKind.Expenses, new DateOnly(2026, 12, 20), ct))!.Id.ToString());
+            Assert.Equal((string)quarterly["id"]!, (await routing.ArrangementForAsync(m1Id, ItemKind.Expenses, new DateOnly(2027, 1, 5), ct))!.Id.ToString());
+            Assert.Equal((string)own1["id"]!, (await routing.ArrangementForAsync(m1Id, ItemKind.Fees, new DateOnly(2027, 1, 5), ct))!.Id.ToString());
+            // Example 4: before the opening month nothing covers it, so nothing would bill it.
+            Assert.Null(await routing.ArrangementForAsync(m1Id, ItemKind.Expenses, new DateOnly(2026, 10, 31), ct));
+        }
+
+        own1 = await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{own1["id"]}", ct) ?? throw new InvalidOperationException();
+        Assert.Equal("2026-12-01", (string)own1["coverage"]!.AsArray().Single(c => (string)c!["itemKind"]! == "Expenses")!["toMonth"]!);
+        var history = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{own1["id"]}/history", ct))!;
+        Assert.Contains(history, h => (string)h!["kind"]! == "CoverageMovedOut" && (string)h["reason"]! == "Despesas faturadas por trimestre");
+
+        // Example 3: covering 0001's expenses from 2026-12 again, while its own arrangement covers them, is refused.
+        quarterly = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{quarterly["id"]}", ct))!;
+        var rows = quarterly["coverage"]!.AsArray().Select(c => new { matterId = (string)c!["matterId"]!, itemKind = (string)c["itemKind"]!, fromMonth = (string)c["fromMonth"]! }).ToList();
+        var overlap = await api.PutAsJsonAsync($"/api/billing-arrangements/{quarterly["id"]}/coverage", new
+        {
+            version = (int)quarterly["version"]!,
+            coverage = rows.Select(r => r.matterId == (string)m1["id"]! ? r with { fromMonth = "2026-12-01" } : r),
+        }, ct);
+        var problem = await ProblemAsync(overlap, ct);
+        Assert.Equal("coverage-overlap", (string)problem["code"]!);
+        Assert.Contains("1 – Consultoria Fictícia", (string)problem["message"]!);
+        Assert.Contains("2026-12", (string)problem["message"]!);
+
+        // Example 5: another Client's Matter is refused.
+        var mismatch = await api.PutAsJsonAsync($"/api/billing-arrangements/{quarterly["id"]}/coverage", new
+        {
+            version = (int)quarterly["version"]!,
+            coverage = rows.Append(new { matterId = (string)foreign["id"]!, itemKind = "Fees", fromMonth = "2027-01-01" }),
+        }, ct);
+        Assert.Equal("arrangement-client-mismatch", (string)(await ProblemAsync(mismatch, ct))["code"]!);
+
+        // The Matter's Billing card says which arrangement bills each kind in a month.
+        var card = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{m2["id"]}/billing-coverage?month=2027-02-01", ct))!;
+        Assert.Equal("Despesas trimestrais", (string)card["kinds"]!.AsArray().Single(k => (string)k!["itemKind"]! == "Expenses")!["arrangement"]!["name"]!);
+
+        // The list: filtered by Client, with counts per status.
+        var list = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&sort=name", ct))!;
+        Assert.Equal(3, (int)list["total"]!);
+        // "Despesas trimestrais" covers nothing this month yet, so it is not ready to bill (spec §2 rule 7).
+        Assert.Equal((2, 1, 0), ((int)list["counts"]!["ready"]!, (int)list["counts"]!["incomplete"]!, (int)list["counts"]!["inactive"]!));
+        Assert.Equal(["1 – Consultoria Fictícia", "2 – Contencioso Fictício", "Despesas trimestrais"], list["items"]!.AsArray().Select(i => (string)i!["name"]!).ToArray());
+    }
+
+    [Fact]
+    public async Task Example_6_Payor_shares_add_up_to_100_with_each_Person_once()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_shares");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var second = await ClientAsync(api, "12.ABC.345/01DE-35", ct);
+        string a = (string)client["person"]!["id"]!, b = (string)second["person"]!["id"]!;
+        var arrangement = await api.OwnArrangementAsync((string)(await MatterAsync(api, client, "Divisão", ct))["id"]!, ct);
+
+        Assert.Equal("payors:payor-shares-not-100", Path(await ProblemAsync(await api.PutPayorsAsync(arrangement, [new { personId = a, share = 60m }, new { personId = b, share = 30m }], ct), ct)));
+        Assert.Equal("payors[1].personId:payor-duplicate", Path(await ProblemAsync(await api.PutPayorsAsync(arrangement, [new { personId = a, share = 50m }, new { personId = a, share = 50m }], ct), ct)));
+        Assert.Equal("payors[0].share:invalid-share", Path(await ProblemAsync(await api.PutPayorsAsync(arrangement, [new { personId = a, share = 33.333m }, new { personId = b, share = 66.67m }], ct), ct)));
+        var saved = await api.PutPayorsAsync(arrangement, [new { personId = a, share = 60m }, new { personId = b, share = 40m, poNumber = "PO-123" }], ct).OkAsync(ct);
+        Assert.Equal([60m, 40m], saved["payors"]!.AsArray().Select(p => (decimal)p!["share"]!).ToArray());
+        Assert.Equal((string)second["person"]!["addresses"]![0]!["id"]!, (string)saved["payors"]![1]!["addressId"]!); // the main address by default
+        var history = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{arrangement["id"]}/history", ct))!;
+        Assert.Contains("60.00%", (string)history.First(h => (string)h!["kind"]! == "Updated")!["detail"]!);
+    }
+
+    [Fact]
+    public async Task Example_9_an_arrangement_whose_Fee_Type_needs_terms_saves_but_is_incomplete_and_deactivating_ends_its_coverage()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_status");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var matter = await MatterAsync(api, client, "Consultoria", ct);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+
+        var mixed = await api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = await FeeTypeAsync(api, "MISTO", ct),
+            currency = "usd",
+            invoiceLanguage = "en",
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+        }, ct).OkAsync(ct);
+        Assert.Equal(("Incomplete", "USD"), ((string)mixed["status"]!, (string)mixed["currency"]!));
+        Assert.Equal(["fixed-fee", "excess-terms"], mixed["missing"]!.AsArray().Select(m => (string)m!).ToArray());
+        var incomplete = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?status=Incomplete", ct))!;
+        Assert.Equal((1, 0), ((int)incomplete["total"]!, (int)incomplete["counts"]!["ready"]!));
+
+        Assert.Equal("reason:reason-required", Path(await ProblemAsync(await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/deactivate", new { lastMonth = ThisMonth }, ct), ct)));
+        var inactive = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/deactivate", new { lastMonth = ThisMonth, reason = "Contrato encerrado" }, ct).OkAsync(ct);
+        Assert.Equal("Inactive", (string)inactive["status"]!);
+        Assert.All(inactive["coverage"]!.AsArray(), c => Assert.Equal(ThisMonth, (string)c!["toMonth"]!));
+        Assert.Equal("Contrato encerrado", (string)inactive["inactiveReason"]!);
+    }
+
+    [Fact]
+    public async Task Only_Profiles_with_billing_arrangements_edit_change_arrangements_and_the_Billing_administrator_has_it()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_perm");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var lawyer = factory.CreateClient().As("bruno.lawyer", "ba_perm", "user");
+
+        // A lawyer who may create Matters creates one; its own arrangement comes with it, and the lawyer can read but not change it.
+        var matter = await lawyer.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Pelo advogado" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await lawyer.OwnArrangementAsync((string)matter["id"]!, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PutPayorsAsync(arrangement, [new { personId = (string)client["person"]!["id"]!, share = 100m }], ct)).StatusCode);
+
+        var profiles = (await api.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var billingAdmin = profiles.Single(p => (string?)p!["builtInKey"] == "billing-admin")!;
+        Assert.Contains("billing-arrangements.edit", billingAdmin["permissions"]!.AsArray().Select(p => (string)p!));
+    }
+
+    [Fact]
+    public async Task The_migration_moves_each_Matters_Payors_to_its_own_arrangement_keeping_ids_addresses_and_shares()
+    {
+        var (factory, api, ct) = await ApiAsync("ba_migrate");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var second = await ClientAsync(api, "12.ABC.345/01DE-35", ct);
+        var matter = await MatterAsync(api, client, "Antes da regra", ct, openedOn: "2025-03-17");
+
+        // Back to the Payors on the Matter (the migration before Billing Arrangements), with a split Payor typed there.
+        Guid payorId = Guid.CreateVersion7();
+        await using (var scope = factory.Services.CreateTenantScope("ba_migrate"))
+        {
+            var billing = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            await billing.GetService<IMigrator>().MigrateAsync("FeeTypes", ct);
+            var legal = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var oracle = legal.IsOracle();
+            string Lit(Guid id) => oracle ? $"HEXTORAW('{Convert.ToHexString(id.ToByteArray())}')" : $"'{id}'";
+            var matterId = Guid.Parse((string)matter["id"]!);
+            var secondPerson = Guid.Parse((string)second["person"]!["id"]!);
+            var secondAddress = Guid.Parse((string)second["person"]!["addresses"]![0]!["id"]!);
+            var update = $"UPDATE matter_payor SET share_percent = 70 WHERE matter_id = {Lit(matterId)}";
+            var insert = $"INSERT INTO matter_payor (id, matter_id, person_id, address_id, share_percent) VALUES ({Lit(payorId)}, {Lit(matterId)}, {Lit(secondPerson)}, {Lit(secondAddress)}, 30)";
+            await legal.Database.ExecuteSqlRawAsync(update, ct); // literals of ids only, no user input
+            await legal.Database.ExecuteSqlRawAsync(insert, ct);
+            await billing.GetService<IMigrator>().MigrateAsync(null, ct);
+        }
+
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        Assert.Equal((string)matter["id"]!, (string)arrangement["id"]!); // the arrangement takes the Matter's id
+        Assert.Equal("1 – Antes da regra", (string)arrangement["name"]!);
+        Assert.Equal(
+            [$"{client["person"]!["id"]}:70.00", $"{second["person"]!["id"]}:30.00"],
+            arrangement["payors"]!.AsArray().OrderByDescending(p => (decimal)p!["share"]!).Select(p => $"{p!["personId"]}:{(decimal)p["share"]!:0.00}").ToArray());
+        Assert.Equal(payorId.ToString(), (string)arrangement["payors"]!.AsArray().Single(p => (decimal)p!["share"]! == 30m)!["id"]!);
+        Assert.Equal(4, arrangement["coverage"]!.AsArray().Count(c => (string)c!["fromMonth"]! == "2025-03-01"));
+        Assert.Equal("Ready", (string)arrangement["status"]!);
+
+        // New arrangements continue the code sequence.
+        var next = await MatterAsync(api, client, "Depois da regra", ct);
+        Assert.NotEqual((string)arrangement["code"]!, (string)(await api.OwnArrangementAsync((string)next["id"]!, ct))["code"]!);
+    }
+
+    private static string Path(JsonObject problem) => $"{problem["path"]}:{problem["code"]}";
+
+    private static async Task<JsonObject> ProblemAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{(int)response.StatusCode}: {body}");
+        return JsonNode.Parse(body)!["problems"]!.AsArray().First()!.AsObject();
+    }
+
+    private static async Task<string> FeeTypeAsync(HttpClient api, string code, CancellationToken ct) =>
+        (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == code)!["id"]!;
+
+    private static Task<JsonObject> ClientAsync(HttpClient api, string cnpj, CancellationToken ct) =>
+        api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa " + cnpj, taxId = cnpj, addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+
+    private static Task<JsonObject> MatterAsync(HttpClient api, JsonObject client, string title, CancellationToken ct, string? openedOn = null) =>
+        api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title, openedOn }, ct).OkAsync(ct, HttpStatusCode.Created);
+
+    private async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
+    {
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
+        }
+
+        return (factory, factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), TestContext.Current.CancellationToken);
+    }
+}

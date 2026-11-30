@@ -13,5 +13,5 @@ public interface IClientDirectory
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }
 
-/// <summary>A Client as other modules see it: its code and its Person's name.</summary>
-public sealed record ClientSummary(Guid Id, string Code, string Name);
+/// <summary>A Client as other modules see it: its code, its Person's name and its Person (e.g. a new arrangement's default Payor).</summary>
+public sealed record ClientSummary(Guid Id, string Code, string Name, Guid PersonId);
