@@ -1,11 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Pre-invoices, Invoices and Service Tax Invoices. -->
+  <!-- Fee Types and Billing Arrangements (ADR-0045); later Pre-bills, Invoices and Service Tax Invoices. -->
   <PropertyGroup>
     <AssemblyName>LegalDesk.Modules.Billing</AssemblyName>
     <RootNamespace>LegalDesk.Modules.Billing</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
+    <InternalsVisibleTo Include="LegalDesk.Migration.Tests" />
     <ProjectReference Include="../Billing.Contracts/Billing.Contracts.csproj" />
+    <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
+    <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Exports.Contracts/Exports.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
   </ItemGroup>
 </Project>

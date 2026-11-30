@@ -1,47 +1,64 @@
 import { AlertDialog } from "radix-ui";
-import type { ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/i18n/i18n";
+import { defineMessages } from "@/i18n/locale";
+
+const confirmMessages = defineMessages({
+  "pt-BR": { cancel: "Cancelar" },
+  en: { cancel: "Cancel" },
+  es: { cancel: "Cancelar" },
+});
+
+export type ConfirmOptions = {
+  /** A question naming the action and its object, e.g. "Excluir o perfil Estagiário?" */
+  title: string;
+  /** What happens next, e.g. "Esta ação não pode ser desfeita." */
+  description: ReactNode;
+  /** The verb on the confirming button ("Excluir", "Restaurar"); never "OK" or "Sim". */
+  confirmLabel: string;
+  cancelLabel?: string;
+  /** Deletes or discards: the confirming button uses the DS danger colour. */
+  destructive?: boolean;
+};
+
+type Props = ConfirmOptions & {
+  open: boolean;
+  onAnswer: (confirmed: boolean) => void;
+  /** Where focus goes back when the dialog closes (Radix returns it only to its own Trigger). */
+  returnFocus?: HTMLElement | null;
+};
 
 /**
- * A confirmation in the DS dialog (never the browser's confirm()): a title, what will happen, and two buttons. Focus starts on the
- * safe choice; Escape and the safe button close it without acting.
+ * The design system's confirmation dialog (WCAG 2.2 AA): a modal alert dialog with an accessible title and description,
+ * focus trapped inside and starting on Cancel, Esc cancels, focus returns to where it was. Use it (usually through
+ * {@link useConfirm}) instead of the browser's `window.confirm`, `alert` or `prompt`, which are never used in LegalDesk.
  */
-export function ConfirmDialog({
-  open,
-  title,
-  children,
-  confirmLabel,
-  cancelLabel,
-  destructive = false,
-  onConfirm,
-  onOpenChange,
-}: {
-  open: boolean;
-  title: string;
-  children: ReactNode;
-  confirmLabel: string;
-  cancelLabel: string;
-  destructive?: boolean;
-  onConfirm: () => void;
-  onOpenChange: (open: boolean) => void;
-}) {
+export function ConfirmDialog(props: Props) {
+  const { open, onAnswer, title, description, confirmLabel, cancelLabel, destructive, returnFocus } = props;
+  const { m } = useI18n(confirmMessages);
   return (
-    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+    <AlertDialog.Root open={open} onOpenChange={(next) => !next && onAnswer(false)}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-50 bg-[color-mix(in_srgb,var(--ds-background-backdrop)_30%,transparent)]" />
-        <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-lg border bg-background p-5 shadow-[var(--ds-elevation-sm)] outline-none">
+        <AlertDialog.Content
+          data-testid="confirm-dialog"
+          onCloseAutoFocus={(event) => {
+            if (!returnFocus?.isConnected) return;
+            event.preventDefault();
+            returnFocus.focus();
+          }}
+          className="fixed top-1/2 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-sm border bg-background p-6 text-foreground shadow-[var(--ds-elevation-sm)] outline-none"
+        >
           <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="text-sm text-muted-foreground">{children}</AlertDialog.Description>
-          <div className="flex justify-end gap-2">
+          <AlertDialog.Description className="text-sm text-muted-foreground">{description}</AlertDialog.Description>
+          <div className="flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>
-              <Button variant="outline">{cancelLabel}</Button>
+              <Button variant="outline">{cancelLabel ?? m.cancel}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action asChild>
-              <Button
-                className={destructive ? "text-destructive-foreground bg-destructive hover:bg-destructive" : undefined}
-                onClick={onConfirm}
-              >
+              <Button variant={destructive ? "destructive" : "default"} onClick={() => onAnswer(true)}>
                 {confirmLabel}
               </Button>
             </AlertDialog.Action>
@@ -50,4 +67,39 @@ export function ConfirmDialog({
       </AlertDialog.Portal>
     </AlertDialog.Root>
   );
+}
+
+/**
+ * Asks for confirmation with a {@link ConfirmDialog}: `if (!(await confirm({ ... }))) return;`. Render `dialog` once in the
+ * component that calls it.
+ */
+export function useConfirm() {
+  const [request, setRequest] = useState<(ConfirmOptions & { open: boolean; returnFocus: HTMLElement | null }) | null>(
+    null,
+  );
+  const resolver = useRef<((confirmed: boolean) => void) | null>(null);
+
+  const confirm = useCallback(
+    (options: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        resolver.current?.(false);
+        resolver.current = resolve;
+        // Opened on the next task, so a menu item that asked first closes and hands focus back to its trigger; the dialog
+        // then returns focus there when it closes.
+        window.setTimeout(() => {
+          const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          setRequest({ ...options, open: true, returnFocus: focused });
+        }, 0);
+      }),
+    [],
+  );
+
+  const onAnswer = useCallback((confirmed: boolean) => {
+    resolver.current?.(confirmed);
+    resolver.current = null;
+    setRequest((r) => (r ? { ...r, open: false } : r));
+  }, []);
+
+  const dialog = request ? <ConfirmDialog {...request} onAnswer={onAnswer} /> : null;
+  return { confirm, dialog };
 }

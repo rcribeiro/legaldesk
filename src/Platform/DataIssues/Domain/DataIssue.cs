@@ -17,6 +17,12 @@ public sealed class DataIssue
     public string? LegacyId { get; private set; }
     public string? LegacyValue { get; private set; }
     public DateTimeOffset RaisedAt { get; private set; }
+
+    /// <summary>
+    /// The Tenant's day of <see cref="RaisedAt"/>, stored so counts by day, week or month group the same way on PostgreSQL and
+    /// Oracle (the Home Dashboard's <c>createdOn</c>). Always set together with <see cref="RaisedAt"/>.
+    /// </summary>
+    public DateOnly RaisedOn { get; private set; }
     public DateTimeOffset? ClosedAt { get; private set; }
     public string? ClosedBy { get; private set; }
     public string? Note { get; private set; }
@@ -32,6 +38,7 @@ public sealed class DataIssue
         LegacyId = input.LegacyId,
         LegacyValue = input.LegacyValue,
         RaisedAt = now,
+        RaisedOn = DayOf(now),
     };
 
     /// <summary>Raised again by a later run: values refreshed; reopened if it had been resolved, but an acceptance stands.</summary>
@@ -43,6 +50,7 @@ public sealed class DataIssue
         {
             Status = DataIssueStatus.Open;
             RaisedAt = now;
+            RaisedOn = DayOf(now);
             ClosedAt = null;
             ClosedBy = null;
             Note = null;
@@ -70,6 +78,10 @@ public sealed class DataIssue
         (Status, ClosedAt, ClosedBy, Note) = (DataIssueStatus.Accepted, now, by, reason);
         return true;
     }
+
+    /// <summary>The day of an instant in the Tenant's time zone (the business-day calendar's).</summary>
+    public static DateOnly DayOf(DateTimeOffset at) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).DateTime);
 
     public DataIssueView ToView() => new(Id, Entity, RecordId, Code, Status, LegacyId, LegacyValue, RaisedAt, ClosedAt, ClosedBy, Note);
 }

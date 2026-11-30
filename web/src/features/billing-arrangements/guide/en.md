@@ -1,0 +1,108 @@
+# Billing arrangements
+
+A **billing arrangement** is the deal with a client about how some of its work is billed: the **fee type**, the currency, the invoice language, **who pays and what share**, and which kinds of items of which matters it bills, from which month. Arrangements are under [Billing › Billing arrangements](/billing-arrangements).
+
+## Each matter's own arrangement
+
+Every new matter gets its own arrangement, named after the matter's number and title (for example "0001 – Consultoria Fictícia"). It bills the matter's **fees, flat-fee services, expenses and success fees** from the opening month, in reais and in Portuguese, with the **Hourly** fee type, and the client itself pays 100% at its main address. Matters that already existed got the same kind of arrangement, with the payors they had.
+
+Most matters keep just their own arrangement. Add others when your firm bills differently, for example:
+
+- **several matters on one monthly invoice**: one arrangement that bills the fees of a client's twelve matters;
+- **expenses separately**: an arrangement "Quarterly expenses" that bills the expenses of several matters, on another invoice and at another time.
+
+A new arrangement's values are **copied** from the client when it's created. Changing the client later doesn't change existing arrangements.
+
+## Payors
+
+**Payors** belong to each arrangement: who pays its invoices and what share. Each payor is a person with a CPF or CNPJ (or foreign), appears once and has a **billing address**, which must be one of its own: **the invoice and the NFS-e go to that address**. With no address chosen, the main address applies.
+
+Shares have up to two decimals and must add up to **exactly 100%**; the system checks when you save. For example, 60% and 40% are accepted; 60% and 30% aren't. Each payor can have the client's **PO number**, printed on its invoices.
+
+When two people are merged, the payors move to the record kept; if both paid the same arrangement, their shares are added up.
+
+## Matters and items covered
+
+Each **coverage** row says which kind of item of a matter the arrangement bills, **from which month** and, optionally, **until which month**. The kinds of items are **fees** (time, and what the fee type computes from it, such as a flat fee, a cap or a minimum), **flat-fee services**, **expenses** and **success fees**.
+
+- **One arrangement per matter, kind and month.** Two arrangements can bill the same matter (fees on one, expenses on another), but never the same kind of item in the same month. If a row overlaps another arrangement's, the system refuses it and names that arrangement and the months.
+- **Each item goes to the arrangement of its month:** a time entry by the day worked, an expense by its date.
+- **Only the same client's matters** can be on an arrangement.
+- **Not covered means not billed.** An item whose matter, kind and month no arrangement covers can still be recorded, but never reaches a pre-bill. The matter's Billing card shows "Not covered".
+
+## Change the arrangement for a kind of item
+
+On the matter's page, in the **Billing** card, use **Change arrangement…** on a kind of item, choose the new arrangement (of the same client), the month it bills from and the reason. The current arrangement stops billing that kind the month before; items of earlier months stay with it. Both arrangements record the change in their history.
+
+For example, to bill the expenses of matters 0001 and 0002 on a "Quarterly expenses" arrangement from January 2027: an expense of 0001 dated 12/20/2026 stays with the matter's own arrangement; one dated 01/05/2027 goes to "Quarterly expenses"; 0001's time stays on its own arrangement.
+
+## Ready to bill
+
+An arrangement is **ready to bill** when it covers at least one matter this month, its payors' shares add up to 100% and it has everything its fee type needs. An **incomplete** arrangement can be saved; the page lists what's missing, and it doesn't bill until then. Fee types with a flat fee, a cap or a minimum stay incomplete until flat fee terms and caps arrive in the system.
+
+On the list, the **Ready to bill**, **Incomplete** and **Inactive** tabs show how many arrangements are in each.
+
+## No item is left without an arrangement
+
+Your firm must never lose billing because a matter has no arrangement. So:
+
+- **When you record time** on a matter, kind and month that no arrangement covers, the entry is saved as usual, but the page warns that it won't be billed until an arrangement covers it, and a **billing issue** opens at once. The matter's **Billing** card lists those months.
+- **Every night**, the system checks every matter and opens a billing issue for each matter, kind of item and month with unbilled items that no arrangement covers. Once an arrangement covers them, or they're billed, the issue resolves by itself.
+- A matter always keeps at least one coverage row: it can be ended, not deleted. If a matter is left without an arrangement because its creation failed, the nightly check creates its own arrangement and opens a billing issue saying so.
+- **Ending or removing coverage** (saving coverage or deactivating the arrangement) is refused when it would leave unbilled items without an arrangement; the message names the matters and months. First move those items to another arrangement with **Change arrangement…** on the matter, which does both in one action.
+
+## Deactivate an arrangement
+
+Use **Deactivate**, enter the **last month** the arrangement bills and the reason. Coverage ends that month; items of later months need another arrangement. **Activate** again doesn't reopen coverage that ended.
+
+## History
+
+Every change is recorded on the arrangement, with who, when, the reason (when asked) and the values before and after: arrangement details, payors and coverage.
+
+## Who changes arrangements
+
+Anyone whose active role has the **Add and change billing arrangements** permission: Administrador, Administrador de faturamento and Faturista, to begin with. Everyone sees the arrangements and each matter's Billing card. Whoever adds matters also creates each new matter's own arrangement, without that permission. The payor search shows the full CPF only to those who may export full CPFs; others see it masked.
+
+## Matters brought over from the previous system
+
+Each migrated matter's payors moved to the matter's own arrangement exactly as they were. If the previous system had the same person twice as a payor of a matter, both rows were kept, with a **data issue** on the matter naming both: check the shares and keep only one before saving the arrangement (the system doesn't save a person twice).
+
+## Fee types
+
+Under [Administration › Fee types](/billing-arrangements/fee-types), your firm names the fee types it uses, for example "Hourly", "Monthly flat fee" or "Monthly retainer with excess". Each fee type has:
+
+- a short, unique **code** (for example `HORA`), not case-sensitive;
+- a **name** in Portuguese and, optionally, in English and Spanish for people using LegalDesk in those languages (without them, the Portuguese name shows);
+- a **billing method**, chosen from the list below.
+
+Every firm starts with one fee type per method (codes `HORA`, `HORA-LG`, `HORA-LF`, `FIXO`, `MISTO`, `MINIMO` and `NCOBRAR`). Rename them, deactivate them or add others as you need. There is no delete: an **inactive** fee type can no longer be chosen for new arrangements, but the arrangements that already use it keep it.
+
+Each new matter's own arrangement starts with the **Hourly** fee type (`HORA`). If you deactivate it, new arrangements use the first active fee type with the Hourly method; with none, the arrangement stays incomplete until someone chooses a fee type.
+
+The **billing method** can't change once saved, because the arrangements with that fee type are billed by it. To use another method, add another fee type.
+
+## Billing methods
+
+The platform defines the billing methods; your firm doesn't add methods, it only names them.
+
+| Method                        | How it bills                                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Hourly                        | The time recorded, at the matter's rate table.                                                                      |
+| Hourly with an overall cap    | The time, up to a total cap for the arrangement. Anything above it shows on the invoice as an amount above the cap. |
+| Hourly with a per-invoice cap | The time, up to a cap on each invoice.                                                                              |
+| Flat fee in installments      | A fixed amount, in installments, whatever the time.                                                                 |
+| Flat fee plus hourly (mixed)  | A fixed amount every period and, at the excess's own frequency, the time above the amount included for that period. |
+| Minimum fee                   | In each period, the greater of the time's value and a minimum amount.                                               |
+| No charge                     | Nothing is billed.                                                                                                  |
+
+For example, with a **minimum fee** of R$ 10,000.00 a month: if January's time is worth R$ 8,000.00, the invoice is R$ 10,000.00 (the time plus a minimum fee adjustment of R$ 2,000.00); if February's is worth R$ 13,500.00, the invoice is R$ 13,500.00.
+
+With a **mixed** fee of R$ 10,000.00 a month and a quarterly excess, if the quarter's time is worth R$ 12,000.00 + R$ 7,000.00 + R$ 14,000.00 = R$ 33,000.00, the excess billed at the end of the quarter is R$ 33,000.00 − R$ 30,000.00 = R$ 3,000.00: a month below the flat fee offsets a month above it.
+
+## Who maintains them
+
+Anyone whose active role has the **Add fee types** permission: Administrador and Administrador de faturamento, to begin with. Everyone sees the list, to choose a fee type for an arrangement.
+
+## Sort and filter
+
+Click a column heading to sort (Shift+click adds columns). In **Advanced filter**, combine conditions, for example _Billing method is Minimum fee_ or _Active is No_. The sort and filters stay in the page's address.

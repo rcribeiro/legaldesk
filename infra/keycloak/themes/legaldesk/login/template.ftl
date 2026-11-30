@@ -1,8 +1,8 @@
 <#--
-  LegalDesk login template (ADR-0050). A copy of keycloak.v2's template.ftl (Keycloak 26.8.2) with three changes,
-  each marked "LegalDesk:": the favicon, the preloaded Open Sans file, and the brand header with the "LegalDesk"
-  wordmark (the app shell's header) in place of the realm name. When upgrading Keycloak, re-copy the new
-  keycloak.v2 template and re-apply these three changes.
+  LegalDesk login template (ADR-0050). Keycloak.v2's template.ftl (Keycloak 26.8.2) with changes marked
+  "LegalDesk:": the favicon, the preloaded Open Sans file, and the page frame (<body>): a form panel beside a brand
+  panel. The <head> scripts, the username macro and the nested sections ("header", "form", "info", ...) are
+  keycloak.v2's. When upgrading Keycloak, diff its new template.ftl against the old one and carry the changes over.
 -->
 <#import "field.ftl" as field>
 <#import "footer.ftl" as loginFooter>
@@ -152,91 +152,93 @@
     </script>
 </head>
 
-<body id="keycloak-bg" class="${properties.kcBodyClass!}" data-page-id="login-${pageId}">
-<#-- LegalDesk: the app shell's brand header with the wordmark (no reseller logo, ADR-0021). -->
-<header id="kc-header" class="ld-header">
-  <span class="ld-wordmark">${msg("productName")}</span>
-</header>
-<div class="${properties.kcLogin!}">
-  <div class="${properties.kcLoginContainer!}">
-    <main class="${properties.kcLoginMain!}">
-      <div class="${properties.kcLoginMainHeader!}">
-        <h1 class="${properties.kcLoginMainTitle!}" id="kc-page-title"><#nested "header"></h1>
-        <#if realm.internationalizationEnabled  && locale.supported?size gt 1>
-        <div class="${properties.kcLoginMainHeaderUtilities!}">
-          <div class="${properties.kcInputClass!}">
-            <select
-              aria-label="${msg("languages")}"
-              id="login-select-toggle"
-              onchange="if (this.value) window.location.href=this.value"
-            >
-              <#list locale.supported?sort_by("label") as l>
-                <option
-                  value="${l.url}"
-                  ${(l.languageTag == locale.currentLanguageTag)?then('selected','')}
-                >
-                  ${l.label}
-                </option>
-              </#list>
-            </select>
-            <span class="${properties.kcFormControlUtilClass}">
-              <span class="${properties.kcFormControlToggleIcon!}">
-                <svg
-                  class="pf-v5-svg"
-                  viewBox="0 0 320 512"
-                  fill="currentColor"
-                  aria-hidden="true"
-                  role="img"
-                  width="1em"
-                  height="1em"
-                >
-                  <path
-                    d="M31.3 192h257.3c17.8 0 26.7 21.5 14.1 34.1L174.1 354.8c-7.8 7.8-20.5 7.8-28.3 0L17.2 226.1C4.6 213.5 13.5 192 31.3 192z"
-                  >
-                  </path>
-                </svg>
-              </span>
-            </span>
-          </div>
+<body id="keycloak-bg" class="${properties.kcBodyClass!} ld-auth-body" data-page-id="login-${pageId}">
+<#-- LegalDesk: the page frame. A form panel and a brand panel side by side; on a phone the brand panel is a compact
+     header. Everything inside the form panel below the title is keycloak.v2's, unchanged. -->
+<div class="ld-auth">
+  <aside class="ld-brand" aria-label="${msg("productName")}">
+    <div class="ld-brand__content">
+      <span class="ld-brand__logo">
+        <svg class="ld-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="6" fill="currentColor" opacity=".16"/><path d="M10 7h4v14h8v4H10z" fill="currentColor"/></svg>
+        <span class="ld-wordmark">${msg("productName")}</span>
+      </span>
+      <p class="ld-brand__value">${msg("ldValueProposition")}</p>
+      <p class="ld-brand__areas">${msg("ldAreas")}</p>
+    </div>
+    <svg class="ld-brand__art" viewBox="0 0 640 640" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <pattern id="ld-dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="currentColor"/></pattern>
+        <linearGradient id="ld-fade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient>
+      </defs>
+      <rect x="360" y="0" width="280" height="260" fill="url(#ld-dots)" opacity=".18"/>
+      <circle cx="560" cy="560" r="300" fill="none" stroke="currentColor" stroke-opacity=".10" stroke-width="1.5"/>
+      <circle cx="560" cy="560" r="220" fill="none" stroke="currentColor" stroke-opacity=".12" stroke-width="1.5"/>
+      <circle cx="560" cy="560" r="140" fill="url(#ld-fade)"/>
+      <g transform="translate(250 330) rotate(-8)">
+        <rect width="260" height="168" rx="12" fill="url(#ld-fade)" stroke="currentColor" stroke-opacity=".28"/>
+        <rect x="20" y="22" width="96" height="10" rx="5" fill="currentColor" opacity=".55"/>
+        <rect x="20" y="46" width="180" height="8" rx="4" fill="currentColor" opacity=".22"/>
+        <rect x="20" y="64" width="150" height="8" rx="4" fill="currentColor" opacity=".22"/>
+        <rect x="20" y="104" width="28" height="44" rx="4" fill="currentColor" opacity=".30"/>
+        <rect x="56" y="88" width="28" height="60" rx="4" fill="currentColor" opacity=".42"/>
+        <rect x="92" y="114" width="28" height="34" rx="4" fill="currentColor" opacity=".30"/>
+        <rect x="128" y="76" width="28" height="72" rx="4" fill="currentColor" opacity=".55"/>
+      </g>
+      <g transform="translate(120 470) rotate(6)">
+        <rect width="190" height="92" rx="12" fill="url(#ld-fade)" stroke="currentColor" stroke-opacity=".24"/>
+        <circle cx="34" cy="46" r="16" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="3"/>
+        <path d="M34 36v10l7 5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+        <rect x="64" y="34" width="96" height="9" rx="4.5" fill="currentColor" opacity=".45"/>
+        <rect x="64" y="52" width="64" height="8" rx="4" fill="currentColor" opacity=".22"/>
+      </g>
+    </svg>
+  </aside>
+
+  <main class="ld-panel">
+    <div class="ld-panel__top">
+      <span class="ld-panel__logo" aria-hidden="true">
+        <svg class="ld-mark" viewBox="0 0 32 32" focusable="false"><rect width="32" height="32" rx="6" fill="currentColor"/><path d="M10 7h4v14h8v4H10z" fill="var(--card)"/></svg>
+        <span class="ld-wordmark">${msg("productName")}</span>
+      </span>
+      <#if realm.internationalizationEnabled && locale.supported?size gt 1>
+        <div class="ld-lang">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.9 6h-2.95a15.7 15.7 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.9 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96ZM4.26 14a7.8 7.8 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4H4.26Zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.99 7.99 0 0 1 5.08 16Zm2.95-8H5.08a7.99 7.99 0 0 1 4.33-3.56A15.7 15.7 0 0 0 8.03 8ZM12 19.96A14.1 14.1 0 0 1 10.09 16h3.82A14.1 14.1 0 0 1 12 19.96ZM14.34 14H9.66a14.7 14.7 0 0 1 0-4h4.68a14.7 14.7 0 0 1 0 4Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14a16.5 16.5 0 0 0 0-4h3.38a7.8 7.8 0 0 1 0 4h-3.38Z"/></svg>
+          <select id="login-select-toggle" aria-label="${msg("languages")}" onchange="if (this.value) window.location.href=this.value">
+            <#list locale.supported?sort_by("label") as l>
+              <option value="${l.url}" ${(l.languageTag == locale.currentLanguageTag)?then('selected','')}>${l.label}</option>
+            </#list>
+          </select>
+          <svg class="ld-lang__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 10l5 5 5-5z"/></svg>
         </div>
-        </#if>
-      </div>
-      <div class="${properties.kcLoginMainBody!}">
+      </#if>
+    </div>
+
+    <div class="ld-panel__body">
+      <div class="ld-panel__form">
+        <header class="ld-panel__header">
+          <h1 id="kc-page-title"><#nested "header"></h1>
+          <#assign subtitleKey = "ldSubtitle." + pageId?remove_ending(".ftl")>
+          <#assign subtitle = msg(subtitleKey)>
+          <#if subtitle != subtitleKey><p class="ld-panel__subtitle">${subtitle}</p></#if>
+        </header>
+
         <#if !(auth?has_content && auth.showUsername() && !auth.showResetCredentials())>
             <#if displayRequiredFields>
-                <div class="${properties.kcContentWrapperClass!}">
-                    <div class="${properties.kcLabelWrapperClass!} subtitle">
-                        <span class="${properties.kcInputHelperTextItemTextClass!}">
-                          <span class="${properties.kcInputRequiredClass!}">*</span> ${msg("requiredFields")}
-                        </span>
-                    </div>
-                </div>
+                <p class="ld-required-note"><span class="${properties.kcInputRequiredClass!}">*</span> ${msg("requiredFields")}</p>
             </#if>
         <#else>
             <#if displayRequiredFields>
-                <div class="${properties.kcContentWrapperClass!}">
-                    <div class="${properties.kcLabelWrapperClass!} subtitle">
-                        <span class="${properties.kcInputHelperTextItemTextClass!}">
-                          <span class="${properties.kcInputRequiredClass!}">*</span> ${msg("requiredFields")}
-                        </span>
-                    </div>
-                    <div class="${properties.kcFormClass} ${properties.kcContentWrapperClass}">
-                        <#nested "show-username">
-                        <@username />
-                    </div>
-                </div>
-            <#else>
-                <div class="${properties.kcFormClass} ${properties.kcContentWrapperClass}">
-                  <#nested "show-username">
-                  <@username />
-                </div>
+                <p class="ld-required-note"><span class="${properties.kcInputRequiredClass!}">*</span> ${msg("requiredFields")}</p>
             </#if>
+            <div class="${properties.kcFormClass} ${properties.kcContentWrapperClass}">
+              <#nested "show-username">
+              <@username />
+            </div>
         </#if>
 
-        <#-- App-initiated actions should not see warning messages about the need to complete the action -->
-        <#-- during login.                                                                               -->
+        <#-- App-initiated actions should not see warning messages about the need to complete the action during login. -->
         <#if displayMessage && message?has_content && (message.type != 'warning' || !isAppInitiatedAction??)>
-            <div class="${properties.kcAlertClass!} pf-m-${(message.type = 'error')?then('danger', message.type)}">
+            <div class="${properties.kcAlertClass!} pf-m-${(message.type = 'error')?then('danger', message.type)}" role="<#if message.type = 'error'>alert<#else>status</#if>">
                 <div class="${properties.kcAlertIconClass!}">
                     <#if message.type = 'success'><span class="${properties.kcFeedbackSuccessIcon!}"></span></#if>
                     <#if message.type = 'warning'><span class="${properties.kcFeedbackWarningIcon!}"></span></#if>
@@ -269,24 +271,25 @@
           </form>
         </#if>
 
-          <div class="${properties.kcLoginMainFooter!}">
-              <#nested "socialProviders">
+        <#nested "socialProviders">
 
-              <#if displayInfo>
-                  <div id="kc-info" class="${properties.kcLoginMainFooterBand!} ${properties.kcFormClass}">
-                      <div id="kc-info-wrapper" class="${properties.kcLoginMainFooterBandItem!}">
-                          <#nested "info">
-                      </div>
-                  </div>
-              </#if>
-          </div>
+        <#if displayInfo>
+            <div id="kc-info" class="ld-info">
+                <div id="kc-info-wrapper">
+                    <#nested "info">
+                </div>
+            </div>
+        </#if>
+        <@loginFooter.content/>
       </div>
+    </div>
 
-        <div class="${properties.kcLoginMainFooter!}">
-            <@loginFooter.content/>
-        </div>
-    </main>
-  </div>
+    <footer class="ld-panel__footer">
+      <#if properties.ldHelpUrl?has_content><a href="${properties.ldHelpUrl}" target="_blank" rel="noopener">${msg("ldHelp")}</a></#if>
+      <#if properties.ldPrivacyUrl?has_content><a href="${properties.ldPrivacyUrl}" target="_blank" rel="noopener">${msg("ldPrivacy")}</a></#if>
+      <span>${msg("productName")} ${properties.ldVersion!}</span>
+    </footer>
+  </main>
 </div>
 </body>
 </html>

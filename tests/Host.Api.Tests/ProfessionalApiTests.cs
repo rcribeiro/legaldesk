@@ -201,7 +201,7 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/persons/{personId}/identity", identity, ct)).StatusCode); // stale version
 
         // A Client's Person is edited on the Client screen, where the Client's rules apply.
-        var client = await JsonAsync(await lawyer.PostAsJsonAsync("/api/clients", new { person = new { kind = "Company", name = "Cliente Fictício Ltda", taxId = "44555666000181" } }, ct), ct, HttpStatusCode.Created);
+        var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new { person = new { kind = "Company", name = "Cliente Fictício Ltda", taxId = "44555666000181" } }, ct), ct, HttpStatusCode.Created);
         await AssertProblemAsync(admin.PutAsJsonAsync($"/api/persons/{client["person"]!["id"]}/identity",
             new { version = (int)client["person"]!["version"]!, name = "Outro Nome", taxId = "44555666000181", email = (string?)null }, ct), "person-is-client", ct);
 

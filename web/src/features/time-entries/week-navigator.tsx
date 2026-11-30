@@ -11,12 +11,14 @@ import { timeEntryMessages } from "./messages";
 
 /**
  * Previous week / this week / next week, then the seven days (Monday first) with each day's total; a day filters the
- * list. Below, the week's total and billable total. `days` and `totals` are null while loading.
+ * list. Below, the week's total and billable total. `days` and `totals` are null while loading. With `allDates`, the list
+ * covers every date: the heading says so, the totals are the whole list's, and there are no day tiles.
  */
 export function WeekNavigator({
   from,
   today,
   day,
+  allDates = false,
   days,
   totals,
   onWeek,
@@ -25,6 +27,7 @@ export function WeekNavigator({
   from: string;
   today: string;
   day: string;
+  allDates?: boolean;
   days: { date: string; minutes: number }[] | null;
   totals: { minutes: number; billableMinutes: number } | null;
   onWeek: (start: string) => void;
@@ -50,19 +53,25 @@ export function WeekNavigator({
         <Button variant="outline" size="sm" aria-label={m.previousWeek} onClick={() => onWeek(addDays(from, -7))}>
           <Icon name="chevron_left" />
         </Button>
-        <Button variant="outline" size="sm" aria-pressed={from === thisWeek} onClick={() => onWeek(thisWeek)}>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-pressed={!allDates && from === thisWeek}
+          onClick={() => onWeek(thisWeek)}
+        >
           {m.thisWeek}
         </Button>
         <Button variant="outline" size="sm" aria-label={m.nextWeek} onClick={() => onWeek(addDays(from, 7))}>
           <Icon name="chevron_right" />
         </Button>
         <h2 className="text-sm font-semibold" aria-live="polite">
-          {format(m.weekOf, { from: date(from), to: date(to) })}
+          {allDates ? m.allDates : format(m.weekOf, { from: date(from), to: date(to) })}
         </h2>
         <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
           {totals ? (
             <>
-              {m.weekTotal} <strong className="text-foreground tabular-nums">{formatDuration(totals.minutes)}</strong>{" "}
+              {allDates ? m.allDatesTotal : m.weekTotal}{" "}
+              <strong className="text-foreground tabular-nums">{formatDuration(totals.minutes)}</strong>{" "}
               <span className="tabular-nums" data-testid="week-decimal-hours">
                 {format(m.decimalHours, {
                   value: formatDecimalHours(
@@ -79,37 +88,39 @@ export function WeekNavigator({
           )}
         </p>
       </div>
-      <div className="grid grid-cols-4 gap-2 sm:grid-cols-7" role="group" aria-label={m.days}>
-        {dates.map((iso) => {
-          const minutes = minutesOn(iso);
-          const label = `${formats.weekday.format(at(iso))} ${formats.dayMonth.format(at(iso))}`;
-          return (
-            <button
-              key={iso}
-              type="button"
-              aria-pressed={day === iso}
-              aria-current={iso === today ? "date" : undefined}
-              aria-label={format(m.dayTile, { day: label, time: formatDuration(minutes) })}
-              onClick={() => onDay(iso)}
-              className={cn(
-                "flex flex-col items-center gap-0.5 rounded-lg border px-2 py-2 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none",
-                iso === today && "border-primary",
-                day === iso && "border-primary bg-muted font-semibold text-foreground",
-              )}
-            >
-              <span className={cn("capitalize", iso === today && "font-semibold text-foreground")}>{label}</span>
-              <span
+      {!allDates && (
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-7" role="group" aria-label={m.days}>
+          {dates.map((iso) => {
+            const minutes = minutesOn(iso);
+            const label = `${formats.weekday.format(at(iso))} ${formats.dayMonth.format(at(iso))}`;
+            return (
+              <button
+                key={iso}
+                type="button"
+                aria-pressed={day === iso}
+                aria-current={iso === today ? "date" : undefined}
+                aria-label={format(m.dayTile, { day: label, time: formatDuration(minutes) })}
+                onClick={() => onDay(iso)}
                 className={cn(
-                  "text-base font-semibold tabular-nums",
-                  minutes ? "text-[var(--ds-foreground-brand)]" : "text-muted-foreground",
+                  "flex flex-col items-center gap-0.5 rounded-lg border px-2 py-2 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none",
+                  iso === today && "border-primary",
+                  day === iso && "border-primary bg-muted font-semibold text-foreground",
                 )}
               >
-                {days ? formatDuration(minutes) : "…"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <span className={cn("capitalize", iso === today && "font-semibold text-foreground")}>{label}</span>
+                <span
+                  className={cn(
+                    "text-base font-semibold tabular-nums",
+                    minutes ? "text-[var(--ds-foreground-brand)]" : "text-muted-foreground",
+                  )}
+                >
+                  {days ? formatDuration(minutes) : "…"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

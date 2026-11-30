@@ -1,6 +1,7 @@
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Api;
 using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Dashboard;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Preload;
@@ -33,6 +34,7 @@ public static class TimeExpenseModule
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
+        services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
@@ -53,6 +55,7 @@ public static class TimeExpenseModule
         services.AddWidget<MyHoursTargetWidget>();
         services.AddWidget<MissingTimeWidget>();
         services.AddWidget<MyHoursByMatterWidget>();
+        services.AddWidget<UnbilledWidget>();
         services.AddListExportSource<TimeEntryExportSource>();
         services.AddListExportSource<ProfessionalExportSource>();
         return services;

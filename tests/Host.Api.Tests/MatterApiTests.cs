@@ -13,7 +13,7 @@ public sealed class MatterApiTests(DatabaseFixture database)
     private static readonly Dictionary<string, string> Text = new() { ["pt-BR"] = "Texto", ["en"] = "Text", ["es"] = "Texto" };
 
     [Fact]
-    public async Task A_Matter_gets_the_next_number_per_Client_and_the_Client_as_its_only_Payor()
+    public async Task A_Matter_gets_the_next_number_per_Client_and_its_own_Billing_Arrangement_with_the_Client_as_its_only_Payor()
     {
         var (api, ct) = await ApiAsync("mat_create");
         var client = await CreateClientAsync(api, "11.222.333/0001-81", ct);
@@ -22,7 +22,7 @@ public sealed class MatterApiTests(DatabaseFixture database)
         var second = await CreateMatterAsync(api, client, "Consultoria Tributária", ct);
         Assert.Equal(["1", "2"], new[] { (string)first["number"]!, (string)second["number"]! });
 
-        var payor = Assert.Single(first["payors"]!.AsArray())!;
+        var payor = Assert.Single((await api.OwnArrangementAsync((string)first["id"]!, ct))["payors"]!.AsArray())!;
         Assert.Equal((string)client["person"]!["id"]!, (string)payor["personId"]!);
         Assert.Equal((string)client["person"]!["addresses"]![0]!["id"]!, (string)payor["addressId"]!);
         Assert.Equal(100m, (decimal)payor["share"]!);
@@ -50,22 +50,6 @@ public sealed class MatterApiTests(DatabaseFixture database)
         var duplicate = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "  ação   TRABALHISTA " }, ct);
         Assert.Equal("title:duplicate-title", await ProblemAsync(duplicate, ct));
         await CreateMatterAsync(api, other, "Ação Trabalhista", ct);
-    }
-
-    [Fact]
-    public async Task Payor_shares_must_add_up_to_100_with_each_Person_once()
-    {
-        var (api, ct) = await ApiAsync("mat_payors");
-        var client = await CreateClientAsync(api, "11.222.333/0001-81", ct);
-        var second = await CreateClientAsync(api, "12.ABC.345/01DE-35", ct);
-        string a = (string)client["person"]!["id"]!, b = (string)second["person"]!["id"]!;
-        object Payors(params (string Person, decimal Share)[] p) =>
-            new { clientId = (string)client["id"]!, title = "Divisão " + Guid.NewGuid().ToString("N")[..6], payors = p.Select(x => new { personId = x.Person, share = x.Share }) };
-
-        Assert.Equal(HttpStatusCode.Created, (await api.PostAsJsonAsync("/api/matters", Payors((a, 60m), (b, 40m)), ct)).StatusCode);
-        Assert.Equal("payors:shares-not-100", await ProblemAsync(await api.PostAsJsonAsync("/api/matters", Payors((a, 60m), (b, 30m)), ct), ct));
-        Assert.Equal("payors[1].personId:duplicate-payor", await ProblemAsync(await api.PostAsJsonAsync("/api/matters", Payors((a, 50m), (a, 50m)), ct), ct));
-        Assert.Equal("payors[0].share:invalid-share", await ProblemAsync(await api.PostAsJsonAsync("/api/matters", Payors((a, 33.333m), (b, 66.67m)), ct), ct));
     }
 
     [Fact]
@@ -145,7 +129,6 @@ public sealed class MatterApiTests(DatabaseFixture database)
             openedOn = (string)parent["openedOn"]!,
             confidential = false,
             parentMatterId = (string)child["id"]!,
-            payors = parent["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
         };
         Assert.Equal("parentMatterId:cycle", await ProblemAsync(await api.PutAsJsonAsync($"/api/matters/{parent["id"]}", edit, ct), ct));
     }

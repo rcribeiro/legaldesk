@@ -47,6 +47,9 @@ export const LIST_NAMES: Record<string, Record<Locale, string>> = {
   "time-entries": { "pt-BR": "Lançamentos de horas", en: "Time entries", es: "Registros de horas" },
   professionals: { "pt-BR": "Profissionais", en: "Timekeepers", es: "Profesionales" },
   "data-issues": { "pt-BR": "Pendências de cadastro", en: "Data issues", es: "Pendientes de registro" },
+  "billing-arrangements": { "pt-BR": "Regras de faturamento", en: "Billing arrangements", es: "Acuerdos de facturación" },
+  "fee-types": { "pt-BR": "Tipos de honorário", en: "Fee types", es: "Tipos de honorarios" },
+  "migration-problems": { "pt-BR": "Registros que ficaram para trás", en: "Records left behind", es: "Registros que quedaron atrás" },
   exports: { "pt-BR": "Exportações", en: "Exports", es: "Exportaciones" },
 };
 

@@ -46,8 +46,8 @@ export function useApiClient() {
       get: <T>(path: string) => send<T>(token, "GET", path),
       post: <T>(path: string, body: unknown = {}) => send<T>(token, "POST", path, body),
       put: <T>(path: string, body: unknown) => send<T>(token, "PUT", path, body),
-      /** DELETE; a 204 (no content) is a success with no data. */
-      del: (path: string) => send<void>(token, "DELETE", path),
+      /** DELETE; a 204 (no content) is a success with no data, else `T` is what the API answers. */
+      del: <T = void>(path: string) => send<T>(token, "DELETE", path),
     }),
     [token],
   );

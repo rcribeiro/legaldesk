@@ -1,0 +1,108 @@
+# Acuerdos de facturación
+
+Un **acuerdo de facturación** es el trato con el cliente sobre cómo se cobra parte de su trabajo: el **tipo de honorario**, la moneda, el idioma de la factura, **quién paga y en qué porcentaje**, y qué registros de qué asuntos factura, desde qué mes. Los acuerdos están en [Facturación › Acuerdos de facturación](/billing-arrangements).
+
+## El acuerdo de cada asunto
+
+Todo asunto nuevo recibe su propio acuerdo, con el número y el título del asunto como nombre (por ejemplo "0001 – Consultoria Fictícia"). Factura los **honorarios, servicios tarifados, gastos y honorarios de éxito** del asunto desde el mes de apertura, en reales y en portugués, con el tipo de honorario **Por hora**, y el propio cliente paga el 100 % en su dirección principal. Los asuntos que ya existían recibieron un acuerdo igual, con los pagadores que tenían.
+
+La mayoría de los asuntos se queda solo con su acuerdo. Crea otros cuando el estudio factura de otra forma, por ejemplo:
+
+- **varios asuntos en una sola factura mensual**: un acuerdo que factura los honorarios de los doce asuntos de un cliente;
+- **gastos aparte**: un acuerdo "Gastos trimestrales" que factura los gastos de varios asuntos, en otra factura y en otro momento.
+
+Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el cliente después no cambia los acuerdos existentes.
+
+## Pagadores
+
+Los **pagadores** son de cada acuerdo: quién paga sus facturas y en qué porcentaje. Cada pagador es una persona con CPF o CNPJ (o extranjera), aparece una vez y tiene una **dirección de facturación**, que debe ser suya: **la factura y la NFS-e van a esa dirección**. Sin dirección elegida, vale la dirección principal.
+
+Los porcentajes tienen hasta dos decimales y deben sumar **exactamente 100 %**; el sistema lo verifica al guardar. Por ejemplo, 60 % y 40 % se aceptan; 60 % y 30 %, no. Cada pagador puede tener el **número de orden de compra** del cliente, impreso en sus facturas.
+
+Cuando se unifican dos personas, los pagadores pasan al registro conservado; si ambas pagaban el mismo acuerdo, los porcentajes se suman.
+
+## Asuntos y registros cubiertos
+
+Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el acuerdo, **desde qué mes** y, si quieres, **hasta qué mes**. Los tipos de registro son **honorarios** (las horas y lo que el tipo de honorario calcula a partir de ellas, como un fijo, un tope o un mínimo), **servicios tarifados**, **gastos** y **honorarios de éxito**.
+
+- **Un acuerdo por asunto, tipo y mes.** Dos acuerdos pueden facturar el mismo asunto (los honorarios en uno, los gastos en otro), pero nunca el mismo tipo de registro en el mismo mes. Si una fila se superpone con la de otro acuerdo, el sistema la rechaza y dice qué acuerdo y qué meses.
+- **Cada registro va al acuerdo de su mes:** un registro de horas por el día trabajado, un gasto por su fecha.
+- **Solo asuntos del mismo cliente** pueden estar en un acuerdo.
+- **Sin cobertura, no se factura.** Un registro cuyo asunto, tipo y mes ningún acuerdo cubre se puede registrar, pero no llega a ninguna prefactura. El recuadro Facturación del asunto muestra "Sin cobertura".
+
+## Cambiar el acuerdo de un tipo de registro
+
+En la pantalla del asunto, en el recuadro **Facturación**, usa **Cambiar acuerdo…** en un tipo de registro, elige el nuevo acuerdo (del mismo cliente), el mes desde el que factura y el motivo. El acuerdo actual deja de facturar ese tipo el mes anterior; los registros de meses anteriores se quedan con él. Ambos acuerdos registran el cambio en su historial.
+
+Por ejemplo, para facturar los gastos de los asuntos 0001 y 0002 en un acuerdo "Gastos trimestrales" desde enero de 2027: un gasto de 0001 del 20/12/2026 se queda con el acuerdo propio del asunto; uno del 05/01/2027 va a "Gastos trimestrales"; las horas de 0001 siguen en su acuerdo propio.
+
+## Listo para facturar
+
+Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 % y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. Los tipos de honorario con fijo, tope o mínimo quedan incompletos hasta que las condiciones del fijo y los topes lleguen al sistema.
+
+En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
+
+## Ningún registro queda sin acuerdo
+
+El estudio nunca debe perder facturación porque un asunto quedó sin acuerdo. Por eso:
+
+- **Al registrar horas** en un asunto, tipo y mes que ningún acuerdo cubre, el registro se guarda normalmente, pero la pantalla avisa que no se facturará hasta que un acuerdo lo cubra, y se abre al instante un **pendiente de facturación**. El recuadro **Facturación** del asunto lista esos meses.
+- **Cada noche**, el sistema revisa todos los asuntos y abre un pendiente por cada asunto, tipo de registro y mes con registros sin facturar que ningún acuerdo cubre. Cuando un acuerdo los cubre, o se facturan, el pendiente se resuelve solo.
+- Un asunto siempre mantiene al menos una fila de cobertura: se puede terminar, no borrar. Si un asunto queda sin acuerdo por una falla al crearlo, la revisión de la noche crea su acuerdo propio y abre un pendiente avisando.
+- **Terminar o quitar cobertura** (guardar la cobertura o desactivar el acuerdo) se rechaza si dejaría sin acuerdo registros todavía no facturados; el mensaje dice qué asuntos y meses. Primero pasa esos registros a otro acuerdo con **Cambiar acuerdo…** en el asunto, que hace ambas cosas en una sola acción.
+
+## Desactivar un acuerdo
+
+Usa **Desactivar**, indica el **último mes** que factura el acuerdo y el motivo. La cobertura termina ese mes; los registros de meses siguientes necesitan otro acuerdo. **Activar** de nuevo no reabre la cobertura terminada.
+
+## Historial
+
+Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después: datos del acuerdo, pagadores y cobertura.
+
+## Quién modifica los acuerdos
+
+Quien tiene el permiso **Registrar y modificar acuerdos de facturación** en su perfil activo: Administrador, Administrador de faturamento y Faturista, al comienzo. Todos los usuarios ven los acuerdos y el recuadro Facturación de los asuntos. Quien registra asuntos también crea, sin ese permiso, el acuerdo propio de cada asunto nuevo. La búsqueda de pagadores muestra el CPF completo solo a quien puede exportar CPF completos; a los demás, enmascarado.
+
+## Asuntos traídos del sistema anterior
+
+Los pagadores de cada asunto migrado pasaron al acuerdo propio del asunto tal como estaban. Si el sistema anterior tenía a la misma persona dos veces como pagadora de un asunto, se mantuvieron las dos filas, con un **pendiente de registro** en el asunto que menciona ambas: revisa los porcentajes y deja solo una antes de guardar el acuerdo (el sistema no guarda a una persona dos veces).
+
+## Tipos de honorario
+
+En [Administración › Tipos de honorario](/billing-arrangements/fee-types), el estudio da nombre a los tipos de honorario que usa, por ejemplo "Por hora", "Mensualidad fija" o "Iguala mensual con excedente". Cada tipo tiene:
+
+- un **código** corto y único (por ejemplo `HORA`), que no distingue mayúsculas de minúsculas;
+- un **nombre** en portugués y, si quieres, en inglés y español, para quien usa LegalDesk en esos idiomas (sin ellos, aparece el nombre en portugués);
+- un **método de cobro**, elegido de la lista de abajo.
+
+Todo estudio empieza con un tipo por método (códigos `HORA`, `HORA-LG`, `HORA-LF`, `FIXO`, `MISTO`, `MINIMO` y `NCOBRAR`). Renómbralos, desactívalos o crea otros cuando quieras. No hay eliminación: un tipo **inactivo** ya no se puede elegir en nuevos acuerdos, pero los acuerdos que ya lo usan lo mantienen.
+
+El acuerdo propio de cada asunto nuevo empieza con el tipo **Por hora** (`HORA`). Si lo desactivas, los nuevos acuerdos usan el primer tipo activo con el método Por hora; sin ninguno, el acuerdo queda incompleto hasta que alguien elija el tipo.
+
+El **método de cobro** no cambia después de guardado, porque los acuerdos con ese tipo se cobran según él. Para usar otro método, crea otro tipo.
+
+## Métodos de cobro
+
+La plataforma define los métodos; el estudio no crea métodos nuevos, solo les da nombre.
+
+| Método                        | Cómo cobra                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Por hora                      | Las horas registradas, según el tarifario del asunto.                                                                       |
+| Por hora con tope general     | Las horas, hasta un tope total para el acuerdo. Lo que pase del tope aparece en la factura como valor por encima del tope.  |
+| Por hora con tope por factura | Las horas, hasta un tope en cada factura.                                                                                   |
+| Honorario fijo en cuotas      | Un valor fijo, en cuotas, sin depender de las horas.                                                                        |
+| Fijo más horas (mixto)        | Un valor fijo cada período y, con la frecuencia propia del excedente, las horas que pasen del valor incluido en el período. |
+| Valor mínimo                  | En cada período, el mayor entre el valor de las horas y un valor mínimo.                                                    |
+| Sin cargo                     | No se cobra nada.                                                                                                           |
+
+Por ejemplo, con un **valor mínimo** de R$ 10.000,00 por mes: si las horas de enero valen R$ 8.000,00, la factura es de R$ 10.000,00 (las horas más un complemento al valor mínimo de R$ 2.000,00); si las de febrero valen R$ 13.500,00, la factura es de R$ 13.500,00.
+
+En el **mixto**, con R$ 10.000,00 por mes y excedente trimestral, si las horas del trimestre valen R$ 12.000,00 + R$ 7.000,00 + R$ 14.000,00 = R$ 33.000,00, el excedente que se cobra al final del trimestre es R$ 33.000,00 − R$ 30.000,00 = R$ 3.000,00: un mes por debajo del fijo compensa un mes por encima.
+
+## Quién los registra
+
+Quien tiene el permiso **Registrar tipos de honorario** en su perfil activo: Administrador y Administrador de faturamento, al comienzo. Todos los usuarios ven la lista, para elegir el tipo en los acuerdos.
+
+## Ordenar y filtrar
+
+Haz clic en el título de una columna para ordenar (Shift+clic suma columnas). En **Filtro avanzado**, combina condiciones, por ejemplo _Método de cobro es Valor mínimo_ o _Activo es igual a No_. El orden y los filtros quedan en la dirección de la página.

@@ -1,0 +1,108 @@
+# Regras de faturamento
+
+Uma **regra de faturamento** é o acordo com o cliente sobre como parte do trabalho dele é cobrada: o **tipo de honorário**, a moeda, o idioma da fatura, **quem paga e em que percentual**, e quais lançamentos de quais casos ela fatura, a partir de que mês. As regras ficam em [Faturamento › Regras de faturamento](/billing-arrangements).
+
+## A regra de cada caso
+
+Todo caso novo recebe a sua própria regra, com o número e o título do caso como nome (por exemplo "0001 – Consultoria Fictícia"). Ela fatura **honorários, tabelado, despesas e êxito** do caso a partir do mês de abertura, em reais e em português, com o tipo de honorário **Hora**, e o próprio cliente paga 100% no seu endereço principal. Os casos que já existiam ganharam uma regra igual, com os pagadores que tinham.
+
+A maioria dos casos fica só com a sua regra. Crie outras regras quando o escritório fatura de outro jeito, por exemplo:
+
+- **vários casos numa só fatura mensal**: uma regra que fatura os honorários dos doze casos de um cliente;
+- **despesas à parte**: uma regra "Despesas trimestrais" que fatura as despesas de vários casos, em outra fatura e em outro momento.
+
+Os valores de uma regra nova são **copiados** do cliente na criação. Mudar o cliente depois não muda as regras que já existem.
+
+## Pagadores
+
+Os **pagadores** são de cada regra: quem paga as faturas dela e em que percentual. Cada pagador é uma pessoa com CPF ou CNPJ (ou estrangeira), aparece uma vez e tem um **endereço de cobrança**, que deve ser um endereço dela: **a fatura e a NFS-e vão para esse endereço**. Sem endereço escolhido, vale o endereço principal.
+
+Os percentuais têm até duas casas decimais e devem somar **exatamente 100%**; o sistema confere ao salvar. Por exemplo, 60% e 40% são aceitos; 60% e 30%, não. Cada pagador pode ter o **número do pedido (PO)** do cliente, impresso nas faturas dele.
+
+Quando duas pessoas são unificadas, os pagadores passam para o cadastro mantido; se as duas pagavam a mesma regra, os percentuais são somados.
+
+## Casos e lançamentos cobertos
+
+Cada linha da **abrangência** diz que tipo de lançamento de um caso a regra fatura, **a partir de que mês** e, se quiser, **até que mês**. Os tipos de lançamento são **honorários** (as horas e o que o tipo de honorário calcula a partir delas, como fixo, limite ou mínimo), **tabelado**, **despesas** e **êxito**.
+
+- **Uma regra por caso, tipo e mês.** Duas regras podem faturar o mesmo caso (os honorários numa, as despesas noutra), mas nunca o mesmo tipo de lançamento no mesmo mês. Se uma linha se sobrepõe à de outra regra, o sistema recusa e diz qual regra e quais meses.
+- **Cada lançamento vai para a regra do seu mês:** um lançamento de horas pelo dia trabalhado, uma despesa pela data.
+- **Só casos do mesmo cliente** podem estar numa regra.
+- **Sem regra, não é faturado.** Um lançamento cujo caso, tipo e mês nenhuma regra cobre pode ser lançado normalmente, mas não vai para nenhuma pré-fatura. O quadro Faturamento do caso mostra "Não coberto".
+
+## Trocar a regra de um tipo de lançamento
+
+Na tela do caso, no quadro **Faturamento**, use **Trocar regra…** em um tipo de lançamento, escolha a nova regra (do mesmo cliente), o mês a partir do qual ela fatura e o motivo. A regra atual deixa de faturar esse tipo no mês anterior; os lançamentos de meses anteriores continuam com ela. As duas regras registram a troca no histórico.
+
+Por exemplo, para faturar as despesas dos casos 0001 e 0002 numa regra "Despesas trimestrais" a partir de janeiro de 2027: uma despesa de 0001 de 20/12/2026 fica com a regra própria do caso; uma de 05/01/2027 vai para "Despesas trimestrais"; as horas de 0001 continuam na regra própria.
+
+## Pronta para faturar
+
+Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100% e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. Os tipos de honorário com fixo, limite ou mínimo ficam incompletos até as condições do fixo e os limites chegarem ao sistema.
+
+Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
+
+## Nenhum lançamento fica sem regra
+
+O escritório nunca deve perder faturamento porque um caso ficou sem regra. Por isso:
+
+- **Ao lançar horas** num caso, tipo e mês que nenhuma regra cobre, o lançamento é salvo normalmente, mas a tela avisa que ele não será faturado até que uma regra o cubra, e uma **pendência de faturamento** é aberta na hora. O quadro **Faturamento** do caso lista esses meses.
+- **Toda noite**, o sistema confere todos os casos e abre uma pendência para cada caso, tipo de lançamento e mês com lançamentos não faturados sem regra. Quando uma regra passa a cobri-los, ou eles são faturados, a pendência se resolve sozinha.
+- Um caso sempre mantém ao menos uma linha de abrangência: ela pode ser encerrada, não apagada. Se um caso ficar sem regra por uma falha ao criá-lo, a conferência da noite cria a regra própria dele e abre uma pendência avisando.
+- **Encerrar ou tirar abrangência** (salvar a abrangência ou inativar a regra) é recusado se deixaria sem regra lançamentos ainda não faturados; a mensagem diz quais casos e meses. Primeiro passe esses lançamentos para outra regra com **Trocar regra…** no caso, que faz as duas coisas numa ação só.
+
+## Inativar uma regra
+
+Use **Inativar**, informe o **último mês** que a regra fatura e o motivo. A abrangência termina nesse mês; lançamentos de meses seguintes precisam de outra regra. **Ativar** de novo não reabre a abrangência encerrada.
+
+## Histórico
+
+Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois: dados da regra, pagadores e abrangência.
+
+## Quem altera as regras
+
+Quem tem a permissão **Cadastrar e alterar regras de faturamento** no perfil ativo: o Administrador, o Administrador de faturamento e o Faturista, de início. Todos os usuários veem as regras e o quadro Faturamento dos casos. Quem cadastra casos também cria, sem precisar dessa permissão, a regra própria de cada caso novo. A busca de pagadores mostra o CPF completo só a quem pode exportar CPFs completos; aos demais, mascarado.
+
+## Casos trazidos do sistema anterior
+
+Os pagadores de cada caso migrado vieram para a regra própria do caso, exatamente como estavam. Se o sistema anterior tinha a mesma pessoa duas vezes como pagadora de um caso, as duas linhas foram mantidas, com uma **pendência de cadastro** no caso que cita as duas: confira os percentuais e deixe uma só antes de salvar a regra (o sistema não salva uma pessoa duas vezes).
+
+## Tipos de honorário
+
+Em [Administração › Tipos de honorário](/billing-arrangements/fee-types), o escritório dá nome aos tipos de honorário que usa, por exemplo "Hora", "Mensalidade fixa" ou "Partido mensal com excedente". Cada tipo tem:
+
+- um **código** curto e único (por exemplo `HORA`), que não diferencia maiúsculas de minúsculas;
+- um **nome** em português e, se quiser, em inglês e espanhol, para quem usa o LegalDesk nesses idiomas (sem eles, aparece o nome em português);
+- um **método de cobrança**, escolhido na lista abaixo.
+
+Todo escritório começa com um tipo para cada método (códigos `HORA`, `HORA-LG`, `HORA-LF`, `FIXO`, `MISTO`, `MINIMO` e `NCOBRAR`). Renomeie, inative ou crie outros à vontade. Não há exclusão: um tipo **inativo** não pode mais ser escolhido em novas regras, mas as regras que já o usam continuam com ele.
+
+A regra própria de cada caso novo começa com o tipo **Hora** (`HORA`). Se você inativá-lo, as novas regras usam o primeiro tipo ativo com o método Hora; sem nenhum, a regra fica incompleta até alguém escolher o tipo.
+
+O **método de cobrança** não muda depois de salvo, porque as regras com aquele tipo são cobradas por ele. Para usar outro método, crie outro tipo.
+
+## Métodos de cobrança
+
+Os métodos são definidos pela plataforma; o escritório não cria métodos novos, só dá nome a eles.
+
+| Método                   | Como cobra                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| Hora                     | As horas lançadas, pelos valores da tabela de honorários do caso.                                                             |
+| Hora – limite geral      | As horas, até um limite total para a regra. O que passar do limite aparece na fatura como "Valor acima do limite contratual". |
+| Hora – limite por fatura | As horas, até um limite em cada fatura.                                                                                       |
+| Fixo – parcelado         | Um valor fixo, em parcelas, sem depender das horas.                                                                           |
+| Fixo e hora – misto      | Um valor fixo a cada período e, na frequência própria do excedente, as horas que passarem do valor incluído no período.       |
+| Valor mínimo             | Em cada período, o maior entre o valor das horas e um valor mínimo.                                                           |
+| Não cobrar               | Nada é cobrado.                                                                                                               |
+
+Por exemplo, no **Valor mínimo** de R$ 10.000,00 por mês: se as horas de janeiro valem R$ 8.000,00, a fatura é de R$ 10.000,00 (horas mais um "complemento ao valor mínimo" de R$ 2.000,00); se as de fevereiro valem R$ 13.500,00, a fatura é de R$ 13.500,00.
+
+No **misto**, com R$ 10.000,00 por mês e excedente trimestral, se as horas do trimestre valem R$ 12.000,00 + R$ 7.000,00 + R$ 14.000,00 = R$ 33.000,00, o excedente cobrado no fim do trimestre é R$ 33.000,00 − R$ 30.000,00 = R$ 3.000,00: um mês abaixo do fixo compensa um mês acima.
+
+## Quem cadastra
+
+Quem tem a permissão **Cadastrar tipos de honorário** no perfil ativo: o Administrador e o Administrador de faturamento, de início. Todos os usuários veem a lista, para escolher o tipo nas regras.
+
+## Ordenar e filtrar
+
+Clique no título de uma coluna para ordenar (Shift+clique soma colunas). Em **Filtro avançado**, combine condições, por exemplo _Método de cobrança é Valor mínimo_ ou _Ativo é igual a Não_. A ordenação e os filtros ficam no endereço da página.

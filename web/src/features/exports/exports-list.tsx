@@ -14,7 +14,7 @@ import type { FilterField } from "@/components/list/list-query";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
@@ -68,7 +68,7 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
   const base = `scope=${scope}&tab=${tab}&page=${page}&pageSize=${pageSize}${listParams}`;
   const result = useApi<ExportPage>(`/api/exports?${base}&r=${tick}`);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: "cancel" | "delete"; e: ExportView } | null>(null);
+  const { confirm, dialog } = useConfirm();
   const highlighted = params.get("id");
 
   const anyRunning = result.status === "ok" && result.data.items.some((e) => !isFinal(e.state));
@@ -92,6 +92,12 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
     code && `error.${code}` in m ? m[`error.${code}` as keyof typeof m] : m.actionError;
 
   async function act(kind: "cancel" | "delete", e: ExportView) {
+    const yes = await confirm(
+      kind === "delete"
+        ? { title: m.confirmDeleteTitle, description: m.confirmDelete, confirmLabel: m.deleteFile, cancelLabel: m.keep, destructive: true }
+        : { title: m.confirmCancelTitle, description: m.confirmCancel, confirmLabel: m.cancel, cancelLabel: m.keep, destructive: true },
+    );
+    if (!yes) return;
     const r =
       kind === "cancel" ? await api.post(`/api/exports/${e.id}/cancel`) : await api.del(`/api/exports/${e.id}/file`);
     setBanner(
@@ -282,12 +288,12 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
                             </DropdownMenuItem>
                           )}
                           {!isFinal(e.state) && (
-                            <DropdownMenuItem onSelect={() => setConfirm({ kind: "cancel", e })}>
+                            <DropdownMenuItem onSelect={() => void act("cancel", e)}>
                               <Icon name="cancel" size="sm" /> {m.cancel}
                             </DropdownMenuItem>
                           )}
                           {scope === "mine" && e.state === "Ready" && (
-                            <DropdownMenuItem onSelect={() => setConfirm({ kind: "delete", e })}>
+                            <DropdownMenuItem onSelect={() => void act("delete", e)}>
                               <Icon name="delete" size="sm" /> {m.deleteFile}
                             </DropdownMenuItem>
                           )}
@@ -308,17 +314,7 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
       {result.status === "ok" && result.data.total > pageSize && (
         <Pagination page={page} pageSize={pageSize} total={result.data.total} onChange={go} />
       )}
-      <ConfirmDialog
-        open={confirm !== null}
-        onOpenChange={(open) => !open && setConfirm(null)}
-        title={confirm?.kind === "delete" ? m.confirmDeleteTitle : m.confirmCancelTitle}
-        confirmLabel={confirm?.kind === "delete" ? m.deleteFile : m.cancel}
-        cancelLabel={m.keep}
-        destructive
-        onConfirm={() => confirm && void act(confirm.kind, confirm.e)}
-      >
-        {confirm?.kind === "delete" ? m.confirmDelete : m.confirmCancel}
-      </ConfirmDialog>
+      {dialog}
     </section>
   );
 }

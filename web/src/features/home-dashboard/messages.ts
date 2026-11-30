@@ -17,9 +17,13 @@ export const dashboardMessages = defineMessages({
     cancel: "Cancelar",
     addWidgets: "Adicionar widgets",
     resetDefault: "Restaurar padrão do perfil",
-    resetConfirm: "Voltar à área de trabalho padrão do perfil {profile}? A sua organização atual será descartada.",
+    resetConfirm: "Voltar à área de trabalho padrão do perfil {profile}?",
+    resetConfirmBody: "A sua organização atual será descartada.",
+    resetConfirmAction: "Restaurar padrão",
     saved: "Área de trabalho salva",
     resetDone: "Área de trabalho padrão do perfil restaurada",
+    resetDoneEmpty:
+      "Área de trabalho padrão do perfil restaurada. O padrão do perfil {profile} ainda não tem widgets disponíveis para você.",
     stale:
       "A sua área de trabalho foi alterada em outra aba ou dispositivo. Carregamos a versão salva; refaça as mudanças.",
     saveFailed: "Não foi possível salvar a área de trabalho. {reason}",
@@ -28,6 +32,8 @@ export const dashboardMessages = defineMessages({
     emptyTitle: "A sua área de trabalho está vazia",
     emptyBody:
       "Adicione widgets com o que você quer acompanhar ao entrar: as suas horas, pendências de cadastro, a migração.",
+    emptyDefaultBody:
+      "O padrão do perfil {profile} ainda não tem widgets disponíveis para você. Adicione as widgets que quiser acompanhar ao entrar.",
     layoutError: "Não foi possível carregar a sua área de trabalho.",
     tryAgain: "Tentar de novo",
     updatedAt: "Atualizado às {time}",
@@ -80,15 +86,21 @@ export const dashboardMessages = defineMessages({
     cancel: "Cancel",
     addWidgets: "Add widgets",
     resetDefault: "Reset to profile default",
-    resetConfirm: "Go back to the {profile} profile's default dashboard? Your current arrangement will be discarded.",
+    resetConfirm: "Go back to the {profile} profile's default dashboard?",
+    resetConfirmBody: "Your current arrangement will be discarded.",
+    resetConfirmAction: "Reset to default",
     saved: "Dashboard saved",
     resetDone: "Profile default dashboard restored",
+    resetDoneEmpty:
+      "Profile default dashboard restored. The {profile} profile's default has no widgets available to you yet.",
     stale: "Your dashboard was changed in another tab or device. We loaded the saved version; make your changes again.",
     saveFailed: "Your dashboard couldn't be saved. {reason}",
     editing:
       "Drag widgets by their handle, or focus the handle and use Space and the arrow keys. Choose each one's size and period.",
     emptyTitle: "Your dashboard is empty",
     emptyBody: "Add widgets for what you want to see when you sign in: your hours, data issues, the migration.",
+    emptyDefaultBody:
+      "The {profile} profile's default has no widgets available to you yet. Add the widgets you want to see when you sign in.",
     layoutError: "Your dashboard couldn't load.",
     tryAgain: "Try again",
     updatedAt: "Updated at {time}",
@@ -140,10 +152,13 @@ export const dashboardMessages = defineMessages({
     cancel: "Cancelar",
     addWidgets: "Agregar widgets",
     resetDefault: "Restablecer el predeterminado del perfil",
-    resetConfirm:
-      "¿Volver al panel de inicio predeterminado del perfil {profile}? Se descartará tu organización actual.",
+    resetConfirm: "¿Volver al panel de inicio predeterminado del perfil {profile}?",
+    resetConfirmBody: "Se descartará tu organización actual.",
+    resetConfirmAction: "Restablecer",
     saved: "Panel de inicio guardado",
     resetDone: "Panel de inicio predeterminado del perfil restablecido",
+    resetDoneEmpty:
+      "Panel de inicio predeterminado del perfil restablecido. El predeterminado del perfil {profile} aún no tiene widgets disponibles para ti.",
     stale:
       "Tu panel de inicio se cambió en otra pestaña o dispositivo. Cargamos la versión guardada; vuelve a hacer tus cambios.",
     saveFailed: "No se pudo guardar el panel de inicio. {reason}",
@@ -151,6 +166,8 @@ export const dashboardMessages = defineMessages({
       "Arrastra los widgets por su asa, o enfoca el asa y usa Espacio y las flechas. Elige el tamaño y el período de cada uno.",
     emptyTitle: "Tu panel de inicio está vacío",
     emptyBody: "Agrega widgets con lo que quieres ver al ingresar: tus horas, pendientes de registro, la migración.",
+    emptyDefaultBody:
+      "El predeterminado del perfil {profile} aún no tiene widgets disponibles para ti. Agrega los widgets que quieres ver al ingresar.",
     layoutError: "No se pudo cargar tu panel de inicio.",
     tryAgain: "Intentar de nuevo",
     updatedAt: "Actualizado a las {time}",

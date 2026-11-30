@@ -41,13 +41,9 @@ public sealed class IntegrityApiTests(DatabaseFixture database)
         var personId = (string)client["person"]!["id"]!;
         var billing = client["person"]!["addresses"]!.AsArray().Single(a => (string)a!["street"]! == "Rua da Cobrança")!;
 
-        var matter = await api.PostAsJsonAsync("/api/matters", new
-        {
-            clientId = (string)client["id"]!,
-            title = "Consultoria",
-            payors = new[] { new { personId, addressId = (string)billing["id"]!, share = 100m } },
-        }, ct);
-        Assert.Equal(HttpStatusCode.Created, matter.StatusCode);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        arrangement = await api.PutPayorsAsync(arrangement, [new { personId, addressId = (string)billing["id"]!, share = 100m }], ct).OkAsync(ct);
 
         // Removing the billing address from the Client is refused with a clear reason, not a database error.
         var main = client["person"]!["addresses"]!.AsArray().Single(a => (bool)a!["main"]!)!;
@@ -64,27 +60,25 @@ public sealed class IntegrityApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, removed.StatusCode);
         Assert.Contains("address-in-use", await removed.Content.ReadAsStringAsync(ct));
 
-        // The database itself refuses a Payor address that belongs to another Person (checked at commit): point the Payor at a
-        // real second Person while keeping the first Person's address.
+        // A Payor can't bill to another Person's address (checked on save, ADR-0045 §4).
         var other = await api.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Outra Empresa Ltda", taxId = "12ABC34501DE35", addresses = new[] { new { street = "Rua Outra", municipalityCode = "3550308", main = true } } },
-        }, ct);
-        var otherPerson = Guid.Parse((string)(await other.Content.ReadFromJsonAsync<JsonObject>(ct))!["person"]!["id"]!);
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var refusedPayor = await api.PutPayorsAsync(arrangement, [new { personId = (string)other["person"]!["id"]!, addressId = (string)billing["id"]!, share = 100m }], ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refusedPayor.StatusCode);
+        Assert.Contains("payors[0].addressId", await refusedPayor.Content.ReadAsStringAsync(ct));
+
+        // The database itself refuses removing an address a Payor bills to (a foreign key across modules, ADR-0031).
         await using (var scope = factory.Services.CreateTenantScope("integrity"))
         {
             var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
             var sql = db.IsOracle()
-                ? $"UPDATE MATTER_PAYOR SET PERSON_ID = {Literal(db, otherPerson)}"
-                : $"UPDATE matter_payor SET person_id = {Literal(db, otherPerson)}";
-            var refused = await Record.ExceptionAsync(async () =>
-            {
-                await using var transaction = await db.Database.BeginTransactionAsync(ct);
-                await db.Database.ExecuteSqlRawAsync(sql, ct);
-                await transaction.CommitAsync(ct);
-            });
+                ? $"DELETE FROM PERSON_ADDRESS WHERE ID = {Literal(db, Guid.Parse((string)billing["id"]!))}"
+                : $"DELETE FROM person_address WHERE id = {Literal(db, Guid.Parse((string)billing["id"]!))}";
+            var refused = await Record.ExceptionAsync(() => db.Database.ExecuteSqlRawAsync(sql, ct));
             Assert.NotNull(refused);
-            Assert.Contains(db.IsOracle() ? "FK_MATTER_PAYOR_PERSON_ADDRESS" : "fk_matter_payor_person_address", refused.ToString(), StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(db.IsOracle() ? "FK_BILLING_ARRANGEMENT_PAYOR_ADDRESS" : "fk_billing_arrangement_payor_address", refused.ToString(), StringComparison.OrdinalIgnoreCase);
         }
     }
 

@@ -4,6 +4,8 @@ Cadastre as pessoas e empresas que o escritório representa e fatura. Cada clien
 
 ## Cadastrar um cliente
 
+Só perfis com a permissão **Cadastrar e alterar clientes** cadastram e alteram clientes; nos perfis que já vêm prontos, o Faturista, o Administrador de faturamento e o Administrador. Os demais consultam os clientes, e **Novo cliente** não aparece para eles.
+
 1. Em **Clientes**, clique em **Novo cliente**.
 2. Escolha o **tipo de pessoa** e informe o **CNPJ/CPF**: somente números. A partir de julho de 2026 o CNPJ também pode ter letras. Com um CNPJ, **Buscar dados** preenche a empresa com o cadastro da Receita Federal; com CPF não há consulta pública, então preencha os dados à mão.
 3. Preencha a **razão social** (ou o nome, para pessoa física) e os demais dados.

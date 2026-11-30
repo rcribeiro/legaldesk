@@ -4,7 +4,7 @@ import { useApiClient } from "@/api/http";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Th } from "@/components/ui/table";
 import { exportTracker } from "@/features/exports/export-tracker";
 import { INLINE_ROW_LIMIT, openDownload, problemCode, SAFETY_LIMIT, type ExportView } from "@/features/exports/exports";
@@ -283,7 +283,7 @@ export function ExportButton({
   const { m: em, format, count: formatCount } = useI18n(exportMessages);
   const [state, setState] = useState<"idle" | "busy" | "done" | "started" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   async function start(background: boolean) {
     setState("busy");
@@ -312,7 +312,17 @@ export function ExportButton({
       setError(em["error.export-too-large"]);
       return setState("failed");
     }
-    if (count !== null && count > INLINE_ROW_LIMIT) return setConfirming(true);
+    if (count !== null && count > INLINE_ROW_LIMIT) {
+      void confirm({
+        title: em.exportTitle,
+        description: format(em.exportBackground, { count: formatCount(count) }),
+        confirmLabel: em.exportConfirm,
+        cancelLabel: em.exportCancel,
+      }).then((yes) => {
+        if (yes) void start(true);
+      });
+      return;
+    }
     void start(false);
   }
 
@@ -331,16 +341,7 @@ export function ExportButton({
       <Button type="button" variant="outline" title={m.exportHint} disabled={state === "busy"} onClick={onClick}>
         <Icon name="download" /> {state === "busy" ? m.exporting : (label ?? m.export)}
       </Button>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={em.exportTitle}
-        confirmLabel={em.exportConfirm}
-        cancelLabel={em.exportCancel}
-        onConfirm={() => void start(true)}
-      >
-        {format(em.exportBackground, { count: formatCount(count ?? 0) })}
-      </ConfirmDialog>
+      {dialog}
     </span>
   );
 }

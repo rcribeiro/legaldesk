@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/form";
 
 export type PickedClient = { id: string; code: string; name: string; personId: string };
 
-/** Search Clients by name, number or CNPJ/CPF and pick one. Used for a Matter's Client and its Payors. */
+/** Search Clients by name, number or CNPJ/CPF and pick one. Used for a Matter's or a Billing Arrangement's Client. */
 export function ClientPicker({
   id,
   label,

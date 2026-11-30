@@ -44,6 +44,12 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "billing",
+    label: "billing",
+    icon: "request_quote",
+    items: [{ to: "/billing-arrangements", label: "arrangements", icon: "handshake", tour: "nav-arrangements" }],
+  },
+  {
     id: "admin",
     label: "admin",
     icon: "settings",
@@ -83,6 +89,13 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "work_history",
         tour: "nav-activity-types",
         permission: "activity-types.manage",
+      },
+      {
+        to: "/billing-arrangements/fee-types",
+        label: "feeTypes",
+        icon: "request_quote",
+        tour: "nav-fee-types",
+        permission: "billing-arrangements.fee-types",
       },
       {
         to: "/data-issues",

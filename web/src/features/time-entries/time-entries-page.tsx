@@ -52,7 +52,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * The Timesheet: a week of the User's time entries, with the quick add "Lançar horas" on top
  * (docs/ux/reference-patterns.md). `/time-entries/new` opens the quick add; `?matterId=` presets the Matter and filters
- * the list; `?entry=<id>` opens an entry for editing. The Active Profile's Permissions decide whose time the User sees and
+ * the list; `?entry=<id>` opens an entry for editing; `?range=all` lists every date (the Home Dashboard's "Horas não faturadas"
+ * links there, so the list shows the Widget's total). The Active Profile's Permissions decide whose time the User sees and
  * records (ADR-0036).
  */
 export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
@@ -103,8 +104,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     !(fromParam === weekStart(fromParam) && toParam === addDays(fromParam, 6));
   const from = ranged ? fromParam : weekStart(ISO_DATE.test(fromParam) ? fromParam : today);
   const to = ranged ? toParam : addDays(from, 6);
+  // Every date: no range in the query, no day tiles; the week buttons go back to weeks.
+  const allDates = params.get("range") === "all";
   const dayParam = params.get("day") ?? "";
-  const day = dayParam >= from && dayParam <= to ? dayParam : "";
+  const day = !allDates && dayParam >= from && dayParam <= to ? dayParam : "";
   const matterId = params.get("matterId") ?? "";
   const entryId = params.get("entry") ?? "";
   const withIssues = params.get("withIssues") ?? "";
@@ -148,6 +151,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       ],
     },
     { key: "reviewed", label: m.reviewed, type: "boolean" },
+    { key: "onPreBill", label: m.onPreBill, type: "boolean" },
   ];
 
   const query = (range: { from: string; to: string }, size: number, at: number) =>
@@ -162,9 +166,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         r: String(refresh),
       }).filter(([, v]) => v),
     ).toString() + listParams;
-  const list = useApi<TimeEntryPage>(
-    ready ? `/api/time-entries?${query(day ? { from: day, to: day } : { from, to }, pageSize, page)}` : null,
-  );
+  const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
+  const list = useApi<TimeEntryPage>(ready ? `/api/time-entries?${query(range, pageSize, page)}` : null);
   // With a day chosen, the tiles and totals still show the whole week.
   const week = useApi<TimeEntryPage>(ready && day ? `/api/time-entries?${query({ from, to }, 1, 1)}` : null);
   const summary = day ? week : list;
@@ -253,11 +256,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         {m.timesheet}
       </h1>
       {ready && (
-        <ExportButton
-          list="time-entries"
-          query={query(day ? { from: day, to: day } : { from, to }, 1, 1)}
-          count={list.status === "ok" ? list.data.total : null}
-        />
+        <ExportButton list="time-entries" query={query(range, 1, 1)} count={list.status === "ok" ? list.data.total : null} />
       )}
       {canRecord && me !== undefined && (
         <Button
@@ -313,8 +312,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               isClosed={isClosed}
               minDay={(p) => minOpenDay(cutoff, p)}
               autoFocus
-              onSaved={() => {
-                setBanner({ kind: "ok", text: m.entryUpdated });
+              onSaved={(saved) => {
+                setBanner({
+                  kind: "ok",
+                  text: saved.warnings?.includes("not-covered")
+                    ? `${m.entryUpdated} ${m.notCoveredWarning}`
+                    : m.entryUpdated,
+                });
                 go({ entry: "" });
                 setRefresh((x) => x + 1);
               }}
@@ -349,9 +353,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         from={from}
         today={today}
         day={day}
+        allDates={allDates}
         days={summary.status === "ok" ? (summary.data.days ?? []) : null}
         totals={summary.status === "ok" ? summary.data.totals : null}
-        onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", page: "1" })}
+        onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", range: "", page: "1" })}
         onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
       />
 
@@ -432,7 +437,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             onDuplicate={(entry) => void duplicate(entry)}
             onDelete={(entry) => void remove(entry)}
             mayChange={mayChange}
-            mayChangeBilledAs={(entry) => can("time-entries.change-billed-as") && entry.professional.id !== me?.id}
+            mayChangeBilledAs={(entry) =>
+              (can("time-entries.change-billed-as") || can("time-entries.set-billable")) &&
+              entry.professional.id !== me?.id
+            }
           />
           {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
             <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />

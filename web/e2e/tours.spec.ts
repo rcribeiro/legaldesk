@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { accessToken, randomCnpj, signIn } from "./sign-in";
+import { accessToken, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /** Every Guided Tour, read from the Feature Guides (web/src/features/<feature>/guide/tour.json). */
 type Step = { target: string; title: Record<string, string>; optional?: boolean; only?: string[] };
@@ -12,19 +12,6 @@ const tourFiles: TourFile[] = readdirSync(featuresDir).map(
   (feature) => JSON.parse(readFileSync(new URL(`${feature}/guide/tour.json`, featuresDir), "utf8")) as TourFile,
 );
 const anchorOf = (step: Step) => /^\[data-tour='([\w-]+)'\]$/.exec(step.target)![1]!;
-
-/** A valid CPF that no other run used. */
-function randomCpf(): string {
-  const base = Array.from({ length: 9 }, () => Math.floor(Math.random() * 10));
-  if (base.every((d) => d === base[0])) base[0] = (base[0]! + 1) % 10;
-  const digit = (digits: number[]) => {
-    const sum = digits.reduce((s, d, i) => s + d * (digits.length + 1 - i), 0);
-    const rest = (sum * 10) % 11;
-    return rest === 10 ? 0 : rest;
-  };
-  const d1 = digit(base);
-  return [...base, d1, digit([...base, d1])].join("");
-}
 
 /** Synthetic records, created through the API, so the tours of record pages ("/clients/:id") can be played. */
 async function recordFor(page: Page, route: string): Promise<string> {
@@ -52,6 +39,14 @@ async function recordFor(page: Page, route: string): Promise<string> {
       return route.replace(":id", await client());
     case "/matters/:id":
       return route.replace(":id", await post("/api/matters", { clientId: await client(), title: `Caso Tour ${run}` }));
+    case "/billing-arrangements/:id": {
+      // A new Matter gets its own Billing Arrangement (ADR-0045): open that one.
+      const matterId = await post("/api/matters", { clientId: await client(), title: `Caso Tour ${run}` });
+      const coverage = await page.request.get(`/api/matters/${matterId}/billing-coverage`, { headers });
+      expect(coverage.ok()).toBe(true);
+      const { kinds } = (await coverage.json()) as { kinds: { arrangement: { id: string } | null }[] };
+      return route.replace(":id", kinds[0]!.arrangement!.id);
+    }
     case "/professionals/:id": {
       const categoryId = await post("/api/professional-categories", {
         code: `T${run}`.slice(0, 10),

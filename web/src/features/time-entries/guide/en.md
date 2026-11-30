@@ -9,7 +9,7 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 3. Choose the **activity type**.
 4. Check the **date** (today by default) and enter the **time**.
 5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
-6. Clear **Billable** if the time shouldn't be charged to the client.
+6. Clear **Billable** if the time shouldn't be charged to the client. Only roles with the permission **Mark time as billable or non-billable** (among the built-in roles: Administrador, Administrador de faturamento, Faturista and Sócio revisor) can change this box. For everyone else, new time is billable and editing an entry keeps its stored value; the box shows but can't be changed, with the reason. Nobody marks their own time: ask a reviewer or the billing team.
 7. Click **Save time entry**.
 
 The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
@@ -35,6 +35,7 @@ Time is **rounded up** to the firm's **billing increment**, **10 minutes** by de
 - **Closed matters** accept time only up to their close date; the form tells you and limits the date. Roles with the exception **May record time in a closed matter** (Administrador and Faturista, out of the box) aren't bound by this. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
 - The **activity type** must be active.
+- **Matter with no billing arrangement:** if no billing arrangement covers the matter's fees in the entry's month, the entry is saved anyway, but the page warns that it won't be billed until an arrangement covers it, and billing gets a billing issue (see the Billing arrangements guide).
 
 ## Timesheet cut-off
 
@@ -76,6 +77,8 @@ What else you can do depends on your **active role** (top right; see the Roles g
 ## The week
 
 The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and the **billable** total appear above the list.
+
+**All dates:** the **Unbilled time** widget on Home opens the Timesheet with every date instead of one week. The heading says **All dates**, the **Total** covers the whole filtered list, and the day tiles are hidden. **This week** goes back to the week view.
 
 ## Edit, duplicate and delete
 

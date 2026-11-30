@@ -617,6 +617,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasIndex("WorkedOn", "CreatedAt")
                         .HasDatabaseName("ix_time_entry_worked_on_created_at");
 
+                    b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
+                        .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_mi");
+
                     b.ToTable("time_entry", null, t =>
                         {
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "billing_status IN ('Unbilled', 'Billed', 'WrittenOff')");

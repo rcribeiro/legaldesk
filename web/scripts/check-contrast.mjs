@@ -97,6 +97,9 @@ const PAIRS = [
   ["--success", "--muted", UI],
   ["--input", "--card", UI],
   ["--ds-border-brand-base", "--card", UI],
+  // Sign-in page frame: the brand focus ring around fields on the form panel (brand-panel text is --header-foreground
+  // on --header and --header-hover, the two ends of its gradient, checked above).
+  ["--primary", "--card", UI],
 ];
 
 // Add an entry here only with a reason and an issue link; the goal is to keep this empty.

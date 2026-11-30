@@ -7,6 +7,7 @@ O Início mostra a sua **área de trabalho**: widgets com o que você acompanha 
 - Cada **widget** mostra um número, um gráfico ou uma lista curta e diz quando os dados foram calculados ("Atualizado às 14:05").
 - Você só vê os dados que veria na tela de origem. Uma widget de horas mostra as suas horas, a não ser que o seu perfil veja as horas de todos.
 - Enquanto você não organiza a sua área de trabalho, vê a **organização padrão do seu perfil**. Um perfil sem padrão começa vazio, com **Adicionar widgets**.
+- Widgets novos não entram sozinhos numa área de trabalho que você já organizou: adicione-os em **Personalizar** › **Adicionar widgets**. As pendências de cadastro em aberto, por exemplo, aparecem no widget **Pendências de cadastro**.
 - Se o seu perfil perde a permissão que uma widget exige, ela some da tela. Ela continua guardada e volta no mesmo lugar quando a permissão voltar.
 - O menu **⋮** de cada widget tem **Ver todos** (a lista completa, com o mesmo filtro), **Ver como tabela** e **Atualizar**.
 
@@ -36,7 +37,7 @@ Cada widget carrega por conta própria: uma lenta ou com problema não atrasa as
 Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste mês, contra a sua **meta de horas**.
 
 - A meta de cada dia útil são as **horas por dia** do seu cadastro de profissional naquele mês. Se as horas por dia mudaram de um mês para o outro, cada mês usa as suas.
-- Por enquanto, dia útil é de **segunda a sexta, sem descontar feriados**. Os feriados do escritório entram quando o calendário de feriados estiver disponível.
+- Dia útil é um dia útil do escritório: de segunda a sexta, sem os **feriados do escritório** (Administração › Feriados do escritório).
 - Contam todas as horas lançadas, faturáveis ou não, inclusive em fins de semana.
 - A marca na barra é a **meta até hoje**: os dias úteis até hoje, inclusive. Você está **Na meta** quando o lançado chega a ela; senão, aparece **Abaixo do esperado** e quanto falta.
 - Escolha **Esta semana** ou **Este mês** em **Personalizar**.
@@ -45,13 +46,39 @@ Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste m
 
 Lista os dias úteis que já passaram e ainda têm **horas faltando**: um dia com menos horas lançadas do que as horas por dia, ou sem nenhum lançamento.
 
-- Olha o **período em aberto**: o mês de ontem, do dia 1º até ontem. No dia 1º, mostra o mês anterior inteiro.
-- O dia de hoje nunca aparece, nem os fins de semana.
+- Olha o **período em aberto** até ontem: desde o primeiro dia do seu período de timesheet mais antigo que ainda não fechou pelo **corte de timesheet**. Dias já fechados ficam de fora, porque não podem mais ser corrigidos. Se um **desbloqueio de período** reabriu dias seus, eles voltam a contar enquanto o desbloqueio valer.
+- Sem corte configurado, o período em aberto é o mês de ontem, do dia 1º até ontem; no dia 1º, o mês anterior inteiro.
+- Nunca começa antes do seu primeiro período de profissional.
+- O dia de hoje nunca aparece, nem os fins de semana e os feriados do escritório.
 - Mostra os 8 dias mais recentes e quantos mais existem. Clique num dia para abrir o timesheet nele.
 
 ## Minhas horas por caso
 
 As suas horas deste mês por caso, do maior para o menor. Com mais de 7 casos, os demais aparecem somados em **Outros**. **Ver como tabela** lista cada caso com o seu total; clique num caso para ver os lançamentos dele.
+
+## Horas não faturadas
+
+Para quem vê as horas de todos (como Sócio revisor e Faturista). Mostra as horas **faturáveis** de todos os profissionais que ainda **não foram faturadas** e **não estão numa pré-fatura**, de qualquer data:
+
+- o total em h:mm e em quantos casos;
+- as horas por cliente, do maior para o menor, com os demais somados em **Outros**.
+
+São só horas: o valor em reais depende das tabelas de honorários, que chegam com o faturamento. **Ver todos** abre o Timesheet com todo o período e os mesmos filtros (_Cobrável é Sim_, _Faturamento é Não faturado_, _Em pré-fatura é Não_), com o mesmo total.
+
+## Pendências de cadastro
+
+Para quem cuida das pendências de cadastro (como o Administrador). Mostra quantas pendências estão **em aberto** e quantas há de cada tipo (o cadastro e o problema, com os nomes da tela Pendências de cadastro). Clique num tipo para abrir a lista filtrada por ele. Pendências resolvidas ou aceitas como estão não contam.
+
+## Situação da migração
+
+Para quem acompanha o relatório de migração (como o Administrador). Mostra a última **varredura de prontidão** e a última **pré-carga** que terminaram: quando, quantos registros foram migrados, quantos ficaram para trás e quantos avisos houve.
+
+- **Aceita** (✓): o escritório aceitou o relatório dessa pré-carga; aparecem o nome digitado e a data.
+- **Pronta para aceite** (⚠): nenhum registro ficou para trás e o relatório ainda não foi aceito.
+- **Sem problemas** (✓): a varredura não encontrou registros que ficariam para trás. Uma varredura não é aceita.
+- **Com problemas** (✕): registros ficaram para trás. Eles bloqueiam a virada até serem corrigidos no sistema anterior.
+
+Clique numa execução para abrir o relatório de migração.
 
 ## Navegar
 
@@ -66,9 +93,10 @@ Na primeira vez que você abre uma página, um **tour guiado** mostra o que ela 
 
 ## Entrar
 
-Entre no LegalDesk com seu **usuário** (ou e-mail) e sua **senha** e clique em **Entrar**. A página de entrada aparece no idioma escolhido na lista ao lado do título e segue o tema claro ou escuro do seu sistema.
+Entre no LegalDesk com seu **usuário** (ou e-mail) e sua **senha** e clique em **Entrar**. A página de entrada aparece no idioma escolhido no canto superior (ícone de globo) e segue o tema claro ou escuro do seu sistema.
 
-- **Esqueceu a senha?** Clique no link abaixo da senha, informe seu usuário ou e-mail e clique em **Enviar**. Você recebe um e-mail com um link para criar uma nova senha; o link vale por pouco tempo.
+- **Lembrar de mim** mantém você conectado neste navegador mesmo depois de fechá-lo. Não marque em computadores compartilhados.
+- **Esqueceu a senha?** Clique no link à direita, abaixo da senha, informe seu usuário ou e-mail e clique em **Enviar**. Você recebe um e-mail com um link para criar uma nova senha; o link vale por pouco tempo.
 - **Usuário ou senha inválidos** não diz qual dos dois está errado, por segurança. Confira os dois e tente de novo.
 - Quando sua conta pede, o LegalDesk solicita uma **nova senha** ou a **verificação em duas etapas** ao entrar. Na verificação, instale no celular um dos aplicativos autenticadores indicados, leia o QR code e digite o código que o aplicativo mostra.
 

@@ -4,6 +4,8 @@ Register the people and companies your firm represents and bills. Each client ha
 
 ## Add a client
 
+Only roles with the permission **Add and change clients** add and change clients; among the built-in roles, Faturista, Administrador de faturamento and Administrador. Everyone else looks clients up, and **New client** doesn't show for them.
+
 1. In **Clients**, click **New client**.
 2. Choose the **type** and enter the **CNPJ/CPF** (Brazilian tax IDs), digits only. From July 2026 a CNPJ may also include letters. With a CNPJ, **Look up** fills in the company from the Receita Federal registry; there's no public lookup for a CPF, so type the details yourself.
 3. Enter the **legal name** (or the name, for an individual) and the other details.

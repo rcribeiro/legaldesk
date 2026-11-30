@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-.PHONY: help up down logs build test lint format seed migrate e2e reset legacy legacy-structure
+.PHONY: help up realm-sync down logs build test lint format seed migrate e2e reset legacy legacy-structure
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -34,12 +34,18 @@ $(ENV_FILE):
 
 up: $(ENV_FILE) ## Start every service (PostgreSQL, Keycloak, Mailpit, SeaweedFS, api, worker, web)
 	$(COMPOSE) up -d --wait
+	@# A web container that was already running keeps its old node_modules: reinstall if the lockfile changed.
+	@$(COMPOSE) exec -T web sh ../scripts/web-deps.sh | tee /dev/stderr | grep -q 'web-deps: installed' && $(COMPOSE) restart web >/dev/null || true
+	@$(MAKE) --no-print-directory realm-sync
 	@echo ""
 	@echo "  Web app     http://localhost:5173"
 	@echo "  API health  http://localhost:5080/health"
 	@echo "  Keycloak    http://localhost:8180  (admin console: /admin)"
 	@echo "  Mailpit     http://localhost:8025"
 	@echo "  SeaweedFS   http://localhost:8888  (filer)  · S3 API http://localhost:8333"
+
+realm-sync: ## Apply infra/keycloak/realm-dev.json to the running Keycloak realm (keeps users and sessions)
+	@COMPOSE="$(COMPOSE)" bash scripts/realm-sync.sh
 
 down: ## Stop every service (keeps data)
 	$(COMPOSE) down
@@ -94,7 +100,7 @@ reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 	$(MAKE) up seed
 
 web/node_modules: web/package-lock.json
-	$(TOOL) npm --prefix web ci --no-audit --no-fund
+	$(TOOL) sh scripts/web-deps.sh
 	@touch web/node_modules
 	@# The web container serves from this folder: restart it so Vite doesn't keep stale module paths.
 	@$(COMPOSE) ps --status running --services 2>/dev/null | grep -qx web && $(COMPOSE) restart web >/dev/null || true

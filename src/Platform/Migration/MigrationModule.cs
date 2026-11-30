@@ -1,7 +1,9 @@
+using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Migration.Api;
 using LegalDesk.Platform.Migration.Application;
 using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Migration.Dashboard;
 using LegalDesk.Platform.Migration.Infrastructure;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -26,6 +28,8 @@ public static class MigrationModule
         services.AddScoped<IPreloadStep, LegacyArchiveStep>();
         services.AddScoped<IMigrationRunLog, MigrationRunLog>();
         services.AddScoped<MigrationReportService>();
+        services.AddDataset<MigrationRunsDataset>();
+        services.AddWidget<MigrationStatusWidget>();
         services.AddListExportSource<Api.MigrationProblemsExportSource>();
         return services;
     }
