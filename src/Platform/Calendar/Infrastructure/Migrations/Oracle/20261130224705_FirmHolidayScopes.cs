@@ -14,15 +14,11 @@ public partial class FirmHolidayScopes : Microsoft.EntityFrameworkCore.Migration
             name: "IX_FIRM_HOLIDAY_HOLIDAY_DATE_EVERY_YEAR",
             table: "FIRM_HOLIDAY");
 
-        migrationBuilder.AlterColumn<string>(
-            name: "NAME",
-            table: "FIRM_HOLIDAY",
-            type: "NVARCHAR2(200)",
-            maxLength: 200,
-            nullable: false,
-            oldClrType: typeof(string),
-            oldType: "NVARCHAR2(100)",
-            oldMaxLength: 100);
+        // Plain DDL: the provider's AlterColumn looks the column up in USER_TAB_COLUMNS, which misses a Tenant schema reached
+
+        // through CURRENT_SCHEMA (ORA-01403).
+
+        migrationBuilder.Sql("ALTER TABLE FIRM_HOLIDAY MODIFY (NAME NVARCHAR2(200))");
 
         migrationBuilder.AddColumn<string>(
             name: "CODE",
@@ -237,15 +233,11 @@ public partial class FirmHolidayScopes : Microsoft.EntityFrameworkCore.Migration
             name: "UF",
             table: "FIRM_HOLIDAY");
 
-        migrationBuilder.AlterColumn<string>(
-            name: "NAME",
-            table: "FIRM_HOLIDAY",
-            type: "NVARCHAR2(100)",
-            maxLength: 100,
-            nullable: false,
-            oldClrType: typeof(string),
-            oldType: "NVARCHAR2(200)",
-            oldMaxLength: 200);
+        // Plain DDL: the provider's AlterColumn looks the column up in USER_TAB_COLUMNS, which misses a Tenant schema reached
+
+        // through CURRENT_SCHEMA (ORA-01403).
+
+        migrationBuilder.Sql("ALTER TABLE FIRM_HOLIDAY MODIFY (NAME NVARCHAR2(100))");
 
         migrationBuilder.CreateIndex(
             name: "IX_FIRM_HOLIDAY_HOLIDAY_DATE_EVERY_YEAR",

@@ -268,6 +268,8 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         await using (var scope = factory.Services.CreateTenantScope("ba_migrate"))
         {
             await scope.ServiceProvider.GetRequiredService<BillingDbContext>().GetService<IMigrator>().MigrateAsync("FeeTypes", ct);
+            // Calendar's one-Office holidays reference Legal's office (ADR-0054): undone first, as modules are migrated in order.
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Calendar.Infrastructure.CalendarDbContext>().GetService<IMigrator>().MigrateAsync("FirmHolidays", ct);
             await scope.ServiceProvider.GetRequiredService<LegalDbContext>().GetService<IMigrator>().MigrateAsync("LegacyKeys", ct);
         }
     }
