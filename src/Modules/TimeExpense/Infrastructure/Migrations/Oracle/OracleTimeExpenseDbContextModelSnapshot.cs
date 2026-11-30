@@ -819,6 +819,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("EBILLING_TASK");
 
+                    b.Property<bool>("HasApprovalResponse")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("HAS_APPROVAL_RESPONSE");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("NVARCHAR2(100)")
@@ -931,6 +935,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("ApprovalStatus", "WorkedOn", "CreatedAt", "Id")
                         .HasDatabaseName("IX_TIME_ENTRY_APPROVAL_STATUS_WORKED_ON_CREATED_AT_ID");
+
+                    b.HasIndex("HasApprovalResponse", "WorkedOn", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_TIME_ENTRY_HAS_APPROVAL_RESPONSE_WORKED_ON_CREATED_AT_ID");
 
                     b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
                         .HasDatabaseName("IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_MINUTES");
