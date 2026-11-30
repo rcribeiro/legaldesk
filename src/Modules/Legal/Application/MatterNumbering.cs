@@ -129,22 +129,31 @@ internal sealed partial class MatterNumbering(LegalDbContext db)
         return (null, new("code", "numbers-exhausted", "The next codes are all taken; type a free code."));
     }
 
-    /// <summary>The marker of the scope the firm-wide counter was last raised for (0 per Client, 1 firm-wide).</summary>
+    /// <summary>
+    /// The scope marker: none or 0 while the firm has only ever numbered per Client (each Client's counter is then always
+    /// right, nothing to check); 1 while firm-wide numbering is aligned; 2 per Client again after a firm-wide period.
+    /// </summary>
     private const string ScopeMarker = "matter-scope";
 
     /// <summary>
-    /// Makes the scope's counter at least its highest number (ADR-0049 §2, after a scope change): per Client, the Client's
-    /// highest (its own Matters, a short read); firm-wide, the highest of the whole firm, once after each switch to firm-wide
-    /// numbering (a marker row, locked for the transaction, says it was done).
+    /// Makes the scope's counter at least its highest number after a scope change (ADR-0049 §2). Firm-wide: once per switch,
+    /// the firm's highest number (one sorted read). Per Client after a firm-wide period: the Client's highest number (its own
+    /// Matters). A firm that never numbered firm-wide pays one read of the marker.
     /// </summary>
     private async Task AlignAsync(Guid clientId, NumberingPolicy policy, CancellationToken ct)
     {
         if (!policy.TenantWide)
         {
-            await db.SetCounterAtLeastAsync(policy.CounterKey(clientId), await HighestNumberAsync(clientId, policy, ct), ct);
-            if (await db.CounterAsync(ScopeMarker, ct) is not (null or 0))
+            var marker = await db.CounterAsync(ScopeMarker, ct);
+            if (marker is null or 0)
             {
-                await db.SetCounterAsync(ScopeMarker, 0, ct);
+                return;
+            }
+
+            await db.SetCounterAtLeastAsync(policy.CounterKey(clientId), await HighestNumberAsync(clientId, policy, ct), ct);
+            if (marker == 1)
+            {
+                await db.SetCounterAsync(ScopeMarker, 2, ct);
             }
 
             return;
