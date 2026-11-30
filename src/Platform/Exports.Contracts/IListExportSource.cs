@@ -37,9 +37,10 @@ public sealed record ExportActor(string Login, IReadOnlySet<string> Permissions)
 
 /// <summary>
 /// What a source prepared: the export, or the problems with the query (<see cref="Export"/> null). <paramref name="FullTaxIds"/>:
-/// the file shows CPFs unmasked (recorded on the Export for the audit, ADR-0048 §9).
+/// the file shows CPFs unmasked; <paramref name="Contacts"/>: the file has the Clients' main e-mail, phone and Social Profile
+/// (<c>clients.export-contacts</c>). Both are recorded on the Export for the audit (ADR-0048 §9) and checked again by the worker.
 /// </summary>
-public sealed record ListExportPlan(ListExport? Export, IReadOnlyList<ListProblem> Problems, bool FullTaxIds = false)
+public sealed record ListExportPlan(ListExport? Export, IReadOnlyList<ListProblem> Problems, bool FullTaxIds = false, bool Contacts = false)
 {
     public static ListExportPlan Invalid(IReadOnlyList<ListProblem> problems) => new(null, problems);
 }

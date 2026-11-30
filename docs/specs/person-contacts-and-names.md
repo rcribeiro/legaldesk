@@ -141,7 +141,11 @@ Written before slice 1 (2026-11-30). Rows per Person are assumptions from LegalD
 
 **How it is tested:** API tests on PostgreSQL and Oracle (`ContactPointApiTests`, `PersonMergeApiTests`), validator unit tests (`PersonValidatorTests`), e2e (`clients.spec.ts`). The list performance case keeps covering the Clients list, whose queries this slice does not change.
 
-**Not in the lists or the export (slice 1).** The Clients list filters by the main e-mail (already) and the main phone (new); neither is sortable (a contact is not an order users need) and neither is exported: they are personal data of individuals (LGPD, Lei 13.709/2018, art. 6º, III, data minimisation), and exporting them needs a decision on a permission like `clients.export-tax-ids`. The other entries of each list and the Social Profiles are not list fields.
+**In the lists and the export.** The Clients list filters by the main e-mail and the main phone; neither is sortable (a contact is not an order users need). The other entries of each list and the Social Profiles are not list fields.
+
+**Export of contacts (decided by the product owner, 2026-11-30).** The Clients CSV export has three more columns, `email`, `phone` and `social_profile` (the main ones), only when the requester's Active Profile has **`clients.export-contacts`** (pt-BR *Exportar e-mail, telefone e rede social na lista de clientes*; es *Exportar correo, teléfono y red social de la lista de clientes*). Without it the file has no contact columns at all: they are personal data of individuals (LGPD, Lei 13.709/2018, art. 6º, III, data minimisation). It works exactly like `clients.export-tax-ids` (ADR-0036 §8, ADR-0048 §8): the Export records whether it has contacts (`contacts`, shown in the audit); the worker checks the Profile again when it starts and fails with `permission-lost` if the Permission is gone; a request without contacts stays without them even if the Profile gains the Permission meanwhile; downloading a file with contacts needs the Permission still. The Administrator has every Permission; an Identity migration grants it to the built-in Administrador de faturamento. Cost: the main e-mail and phone are read from `person` (no join); the main Social Profile is one lookup per row on `person_social_profile (person_id, id)`.
+
+**Archived contacts are visible (decided by the product owner, 2026-11-30).** Archived e-mails, phones, Social Profiles and addresses are shown ("Mostrar arquivados") to everyone who can read the Client, as the active ones are; no separate Permission.
 
 ## Acceptance Examples
 

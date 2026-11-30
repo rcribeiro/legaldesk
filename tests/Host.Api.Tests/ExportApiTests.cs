@@ -351,6 +351,73 @@ public sealed class ExportApiTests(DatabaseFixture database)
         Assert.Equal(orphan.ToString(), seen[^1]); // the oldest last
     }
 
+    [Fact]
+    public async Task Contacts_are_in_the_Clients_export_only_with_clients_export_contacts_and_the_worker_checks_it_again()
+    {
+        await using var s = await StartAsync("exp_contacts");
+        var ct = TestContext.Current.CancellationToken;
+        var created = await s.Admin.PostAsJsonAsync("/api/clients", new
+        {
+            person = new
+            {
+                kind = "Foreign",
+                name = "Contato Fictício",
+                emails = new[] { new { address = "contato@empresa.example", main = true } },
+                phones = new[] { new { number = "(11) 98765-4321", main = true } },
+                socialProfiles = new[] { new { handle = "https://www.linkedin.com/company/exemplo", main = true } },
+            },
+        }, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        // The Administrator has every Permission: the file has the main contacts, and the Export says so.
+        var full = await s.Admin.ExportStringAsync("clients", "", ct);
+        Assert.Contains(";email;phone;social_profile", full.Split('\n')[0], StringComparison.Ordinal);
+        Assert.Contains("contato@empresa.example", full, StringComparison.Ordinal);
+        Assert.Contains("(11) 98765-4321", full, StringComparison.Ordinal);
+        Assert.Contains("linkedin.com/company/exemplo", full, StringComparison.Ordinal);
+
+        // The default Advogado hasn't it: no contact columns at all.
+        var plain = await s.Lawyer.ExportStringAsync("clients", "", ct);
+        Assert.DoesNotContain("email", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("contato@empresa.example", plain, StringComparison.Ordinal);
+
+        // Granted to the lawyer's Profile: a background Export records it; revoked before the worker starts: permission-lost.
+        await PermissionAsync(s, grant: true);
+        s.Options.InlineRowLimit = 0;
+        var queued = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "" }, ct), ct, HttpStatusCode.Accepted);
+        Assert.True((bool)queued["contacts"]!);
+        await PermissionAsync(s, grant: false);
+        await s.PassAsync();
+        var failed = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/exports/{queued["id"]}", ct);
+        Assert.Equal(("Failed", "permission-lost"), ((string)failed!["state"]!, (string)failed["errorCode"]!));
+
+        // Asked without it, granted meanwhile: the file stays without contacts (never more than was asked for).
+        var without = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "" }, ct), ct, HttpStatusCode.Accepted);
+        Assert.False((bool)without["contacts"]!);
+        await PermissionAsync(s, grant: true);
+        await s.PassAsync();
+        var ready = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/exports/{without["id"]}", ct);
+        Assert.Equal(("Ready", false), ((string)ready!["state"]!, (bool)ready["contacts"]!));
+        var file = System.Text.Encoding.UTF8.GetString(await s.Factory.CreateClient().GetByteArrayAsync(await s.LinkAsync(s.Lawyer, (string)without["id"]!), ct));
+        Assert.DoesNotContain("contato@empresa.example", file, StringComparison.Ordinal);
+    }
+
+    /// <summary>Grants or revokes <c>clients.export-contacts</c> on the lawyer's Active Profile, as a Tenant Admin's change would.</summary>
+    private static async Task PermissionAsync(Setup s, bool grant)
+    {
+        await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Identity.Infrastructure.IdentityDbContext>();
+        var oracle = db.Database.ProviderName?.Contains("Oracle", StringComparison.Ordinal) == true;
+        var sql = (grant, oracle) switch
+        {
+            (true, false) => "INSERT INTO profile_permission (profile_id, permission) VALUES ({0}, 'clients.export-contacts')",
+            (true, true) => "INSERT INTO PROFILE_PERMISSION (PROFILE_ID, PERMISSION) VALUES ({0}, 'clients.export-contacts')",
+            (false, false) => "DELETE FROM profile_permission WHERE profile_id = {0} AND permission = 'clients.export-contacts'",
+            (false, true) => "DELETE FROM PROFILE_PERMISSION WHERE PROFILE_ID = {0} AND PERMISSION = 'clients.export-contacts'",
+        };
+        await db.Database.ExecuteSqlRawAsync(sql, [s.LawyerProfile], TestContext.Current.CancellationToken);
+    }
+
     private sealed record Setup(ApiFactory Base, WebApplicationFactory<Program> Factory, string Tenant, HttpClient Admin, HttpClient Lawyer) : IAsyncDisposable
     {
         public ExportsOptions Options => Factory.Services.GetRequiredService<ExportsOptions>();

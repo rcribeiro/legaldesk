@@ -8,7 +8,7 @@ namespace LegalDesk.Modules.Legal.Api;
 
 /// <summary>
 /// The Clients list as an Export (ADR-0048 §2): the query string of <c>GET /api/clients</c>, the same filters and order, CPFs masked
-/// unless the Profile has <c>clients.export-tax-ids</c> (ADR-0036 §8).
+/// unless the Profile has <c>clients.export-tax-ids</c> (ADR-0036 §8), and the main contacts only with <c>clients.export-contacts</c>.
 /// </summary>
 internal sealed class ClientExportSource(ClientService service) : IListExportSource
 {
@@ -39,7 +39,8 @@ internal sealed class ClientExportSource(ClientService service) : IListExportSou
         }
 
         var full = actor.Can(Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
-        return new(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria, full, cancellationToken), [], full);
+        var contacts = actor.Can(Platform.Identity.Contracts.Permissions.ClientsExportContacts); // ADR-0035; personal data (LGPD)
+        return new(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria, full, cancellationToken, contacts), [], full, contacts);
     }
 }
 

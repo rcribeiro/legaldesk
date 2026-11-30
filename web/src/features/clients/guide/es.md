@@ -32,7 +32,7 @@ Una persona puede tener varios **correos electrónicos**, **teléfonos** y **red
 
 La **dirección principal** también puede tener una etiqueta. Las direcciones siguen la misma regla: una dirección quitada se archiva, nunca se elimina.
 
-Los correos y teléfonos no salen en la exportación de la lista, porque son datos personales (LGPD de Brasil, Ley 13.709/2018, art. 6, III: solo lo necesario para la finalidad).
+El correo, el teléfono y la red social **principales** salen en la exportación de la lista solo para perfiles con el permiso **Exportar correo, teléfono y red social de la lista de clientes** (el Administrador y el Administrador de facturación ya lo tienen). Sin él, el archivo no tiene esas columnas, porque son datos personales (LGPD de Brasil, Ley 13.709/2018, art. 6, III: solo lo necesario para la finalidad). Una exportación en segundo plano vuelve a verificar el permiso al empezar y al descargar el archivo. Los medios de contacto archivados son visibles para todos los que ven el cliente.
 
 ## Socio responsable y grupo económico
 

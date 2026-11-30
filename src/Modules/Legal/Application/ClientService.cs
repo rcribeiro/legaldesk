@@ -77,9 +77,11 @@ internal sealed class ClientService(
 
     /// <summary>
     /// Every Client the list shows with these filters, in its order, as a CSV export. A CPF (an individual's tax ID) is masked
-    /// unless <paramref name="fullTaxIds"/> (Permission <c>clients.export-tax-ids</c>, LGPD); a CNPJ is public company data.
+    /// unless <paramref name="fullTaxIds"/> (Permission <c>clients.export-tax-ids</c>, LGPD); a CNPJ is public company data. The
+    /// main e-mail, phone and Social Profile are columns only with <paramref name="contacts"/> (<c>clients.export-contacts</c>,
+    /// ADR-0035): without it the file has no contact columns at all.
     /// </summary>
-    public async Task<ListExport> ExportAsync(ClientQuery q, ListCriteria<Client> criteria, bool fullTaxIds, CancellationToken ct)
+    public async Task<ListExport> ExportAsync(ClientQuery q, ListCriteria<Client> criteria, bool fullTaxIds, CancellationToken ct, bool contacts = false)
     {
         var query = Filtered(q, criteria);
         if (q.Status is { } status)
@@ -89,13 +91,36 @@ internal sealed class ClientService(
         // The Responsible Partners of the whole export: at most one per Professional (docs/specs/pilot-fields.md §4).
         var partnerIds = await query.Where(c => c.ResponsiblePartnerId != null).Select(c => c.ResponsiblePartnerId!.Value).Distinct().ToListAsync(ct);
         var people = await professionals.GetAsync(partnerIds, clock.Today, ct);
-        return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
-            ("code", r => r.Code), ("name", r => r.Name), ("trade_name", r => r.TradeName), ("tax_id", r => fullTaxIds ? r.TaxId : TaxId.MaskCpf(r.TaxId)),
-            ("stage", r => r.Stage.ToString()), ("status", r => r.Status.ToString()), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
-            ("responsible_partner_initials", r => ProfessionalRef.Of(r.ResponsiblePartnerId, people)?.Initials),
-            ("responsible_partner", r => ProfessionalRef.Of(r.ResponsiblePartnerId, people)?.Name),
-            ("client_group_code", r => r.ClientGroup?.Code), ("client_group", r => r.ClientGroup?.Name)]);
+        var projection = contacts ? ToExportRowWithContacts : ToExportRow;
+        List<(string, Func<ClientExportRow, object?>)> columns = [
+            ("code", r => r.Item.Code), ("name", r => r.Item.Name), ("trade_name", r => r.Item.TradeName),
+            ("tax_id", r => fullTaxIds ? r.Item.TaxId : TaxId.MaskCpf(r.Item.TaxId)),
+            ("stage", r => r.Item.Stage.ToString()), ("status", r => r.Item.Status.ToString()), ("opened_on", r => r.Item.OpenedOn),
+            ("open_issues", r => r.Item.OpenIssues),
+            ("responsible_partner_initials", r => ProfessionalRef.Of(r.Item.ResponsiblePartnerId, people)?.Initials),
+            ("responsible_partner", r => ProfessionalRef.Of(r.Item.ResponsiblePartnerId, people)?.Name),
+            ("client_group_code", r => r.Item.ClientGroup?.Code), ("client_group", r => r.Item.ClientGroup?.Name)];
+        if (contacts)
+        {
+            columns.AddRange([("email", r => r.Email), ("phone", r => r.Phone), ("social_profile", r => r.SocialProfile)]);
+        }
+
+        return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(projection).AsAsyncEnumerable(), ct), columns);
     }
+
+    private static readonly System.Linq.Expressions.Expression<Func<Client, ClientExportRow>> ToExportRow = c => new ClientExportRow(new ClientListItem(
+        c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn, c.OpenDataIssues + c.Person.OpenDataIssues,
+        c.ResponsiblePartnerId, null,
+        c.ClientGroup == null ? null : new EntryRef(c.ClientGroup.Id, c.ClientGroup.Code, c.ClientGroup.Name, c.ClientGroup.NameEn, c.ClientGroup.NameEs)),
+        null, null, null);
+
+    /// <summary>With the main e-mail and phone (kept on the Person) and the main Social Profile's handle (one indexed lookup per row).</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<Client, ClientExportRow>> ToExportRowWithContacts = c => new ClientExportRow(new ClientListItem(
+        c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn, c.OpenDataIssues + c.Person.OpenDataIssues,
+        c.ResponsiblePartnerId, null,
+        c.ClientGroup == null ? null : new EntryRef(c.ClientGroup.Id, c.ClientGroup.Code, c.ClientGroup.Name, c.ClientGroup.NameEn, c.ClientGroup.NameEs)),
+        c.Person.Email, c.Person.Phone,
+        c.Person.SocialProfiles.Where(p => p.Main && p.ArchivedAt == null).Select(p => p.Handle).FirstOrDefault());
 
     private static readonly System.Linq.Expressions.Expression<Func<Client, ClientListItem>> ToListItem = c => new ClientListItem(
         c.Id, c.Code, c.PersonId, c.Person.Name, c.Person.TradeName, c.Person.TaxId, c.Stage, c.Status, c.OpenedOn, c.OpenDataIssues + c.Person.OpenDataIssues,
@@ -463,6 +488,9 @@ public sealed record ProfessionalRef(Guid Id, string Initials, string Name)
         ? null
         : found.TryGetValue(i, out var p) ? new ProfessionalRef(i, p.Initials, p.Name) : new ProfessionalRef(i, "?", "");
 }
+
+/// <summary>A row of the Clients export: the list's row and, with <c>clients.export-contacts</c>, the main contacts.</summary>
+public sealed record ClientExportRow(ClientListItem Item, string? Email, string? Phone, string? SocialProfile);
 
 public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
 

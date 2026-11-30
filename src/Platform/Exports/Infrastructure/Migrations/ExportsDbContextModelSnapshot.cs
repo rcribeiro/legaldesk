@@ -37,6 +37,10 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("canceled_by");
 
+                    b.Property<bool>("Contacts")
+                        .HasColumnType("boolean")
+                        .HasColumnName("contacts");
+
                     b.Property<DateTimeOffset?>("DownloadTokenExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("download_token_expires_at");

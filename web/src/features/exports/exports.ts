@@ -12,6 +12,8 @@ export type ExportView = {
   mode: "Inline" | "Background";
   requestedBy: string;
   fullTaxIds: boolean;
+  /** The file has the Clients' main e-mail, phone and social profile (clients.export-contacts). */
+  contacts: boolean;
   state: ExportState;
   rowsExpected: number;
   rowsWritten: number;

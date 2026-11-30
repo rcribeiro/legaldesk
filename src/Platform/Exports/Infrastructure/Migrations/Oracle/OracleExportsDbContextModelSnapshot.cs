@@ -37,6 +37,10 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("CANCELED_BY");
 
+                    b.Property<bool>("Contacts")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("CONTACTS");
+
                     b.Property<DateTimeOffset?>("DownloadTokenExpiresAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("DOWNLOAD_TOKEN_EXPIRES_AT");

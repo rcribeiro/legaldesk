@@ -32,7 +32,7 @@ Uma pessoa pode ter vários **e-mails**, **telefones** e **redes sociais**, e ta
 
 O **endereço principal** também pode ter um rótulo. Endereços seguem a mesma regra: um endereço removido é arquivado, nunca apagado.
 
-Os e-mails e telefones não saem na exportação da lista, porque são dados pessoais (LGPD, Lei 13.709/2018, art. 6º, III: só o necessário para a finalidade).
+O e-mail, o telefone e a rede social **principais** saem na exportação da lista só para perfis com a permissão **Exportar e-mail, telefone e rede social na lista de clientes** (o Administrador e o Administrador de faturamento já vêm com ela). Sem ela, o arquivo não tem essas colunas, porque são dados pessoais (LGPD, Lei 13.709/2018, art. 6º, III: só o necessário para a finalidade). Uma exportação feita em segundo plano confere a permissão de novo ao começar e ao baixar o arquivo. Os meios de contato arquivados aparecem para todos que veem o cliente.
 
 ## Sócio responsável e grupo econômico
 

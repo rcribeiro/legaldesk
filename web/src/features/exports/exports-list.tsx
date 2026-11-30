@@ -166,6 +166,7 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
       options: Object.entries(LIST_NAMES).map(([value, names]) => ({ value, label: names[locale] })),
     },
     { key: "fullTaxIds", label: m.fullTaxIds, type: "boolean" },
+    { key: "contacts", label: m.contacts, type: "boolean" },
     { key: "rows", label: m.rows, type: "number" },
   ];
   const th = (_field: string, label: string) => <Th>{label}</Th>; // newest first only: the list reads in keyset pages
@@ -252,6 +253,11 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
                       {e.fullTaxIds && (
                         <Badge tone="warning" className="ml-2">
                           {m.fullTaxIds}
+                        </Badge>
+                      )}
+                      {e.contacts && (
+                        <Badge tone="warning" className="ml-2">
+                          {m.contacts}
                         </Badge>
                       )}
                     </Td>

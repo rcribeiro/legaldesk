@@ -75,7 +75,7 @@ internal sealed class ExportService(
 
         var inline = rows.Rows <= options.InlineRowLimit;
         var export = Export.Request(source.Key, query, Csv, access.Login, access.ActiveProfile.Id, signInAdministrator, plan.FullTaxIds, rows.Rows,
-            writer.FileName(source), inline, clock.GetUtcNow());
+            writer.FileName(source), inline, clock.GetUtcNow(), plan.Contacts);
         db.Exports.Add(export);
         await db.SaveChangesAsync(ct);
 
@@ -157,6 +157,7 @@ internal sealed class ExportService(
         .Text("list", e => e.ListKey, sortable: false)
         .Enum("state", e => e.State, sortable: false)
         .Boolean("fullTaxIds", e => e.FullTaxIds, sortable: false)
+        .Boolean("contacts", e => e.Contacts, sortable: false)
         .Number("rows", e => e.RowsExpected, sortable: false)
         .Instant("requestedAt", e => e.RequestedAt)
         .ThenBy(e => e.Id)
@@ -328,7 +329,8 @@ internal sealed class ExportService(
             return new(409, "export-not-ready", null);
         }
 
-        if (Source(export.ListKey) is not { } source || !MaySee(source, access) || (export.FullTaxIds && !access.Has(Permissions.ClientsExportTaxIds)))
+        if (Source(export.ListKey) is not { } source || !MaySee(source, access) || (export.FullTaxIds && !access.Has(Permissions.ClientsExportTaxIds))
+            || (export.Contacts && !access.Has(Permissions.ClientsExportContacts)))
         {
             return new(403, "permission-lost", null);
         }
@@ -405,7 +407,7 @@ internal sealed class ExportService(
         return new ExportView(
             e.Id, e.ListKey, source?.Names ?? new Dictionary<string, string>(), e.Query ?? "", e.Format, e.Mode.ToString(), e.RequestedBy, e.FullTaxIds,
             e.State.ToString(), e.RowsExpected, e.RowsWritten, percent, secondsLeft, e.Bytes, e.FileName, e.ErrorCode,
-            e.RequestedAt, e.StartedAt, e.FinishedAt, e.ExpiresAt, e.CanceledBy);
+            e.RequestedAt, e.StartedAt, e.FinishedAt, e.ExpiresAt, e.CanceledBy, e.Contacts);
     }
 }
 
@@ -448,7 +450,7 @@ internal readonly record struct ExportCursor(DateTimeOffset At, int SeenAtSameMo
 internal sealed record ExportView(
     Guid Id, string List, IReadOnlyDictionary<string, string> ListNames, string Query, string Format, string Mode, string RequestedBy, bool FullTaxIds,
     string State, int RowsExpected, int RowsWritten, int? Percent, int? SecondsLeft, long Bytes, string FileName, string? ErrorCode,
-    DateTimeOffset RequestedAt, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? ExpiresAt, string? CanceledBy);
+    DateTimeOffset RequestedAt, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? ExpiresAt, string? CanceledBy, bool Contacts);
 
 internal sealed record ExportTabCounts(int Running, int Ready, int All);
 

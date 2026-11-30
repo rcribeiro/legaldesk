@@ -32,7 +32,7 @@ A person can have several **emails**, **phones** and **social profiles**, as wel
 
 The **main address** can have a label too. Addresses follow the same rule: a removed address is archived, never deleted.
 
-Emails and phones are not in the list export, because they are personal data (Brazil's LGPD, Law 13,709/2018, art. 6, III: only what the purpose needs).
+The **primary** email, phone and social profile are in the list export only for profiles with the permission **Export email, phone and social profile from the clients list** (the Administrator and the Billing administrator have it out of the box). Without it, the file has no such columns, because they are personal data (Brazil's LGPD, Law 13,709/2018, art. 6, III: only what the purpose needs). A background export checks the permission again when it starts and when you download the file. Archived contacts are visible to everyone who can see the client.
 
 ## Responsible attorney and client group
 
