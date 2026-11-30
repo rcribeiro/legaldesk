@@ -32,12 +32,14 @@ public static class TimeExpenseModule
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
+        services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
+        services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
 
         // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4). The seams default to Monday-Friday and the month of
         // yesterday until the business-day calendar and the Cut-off (ADR-0042) replace them.

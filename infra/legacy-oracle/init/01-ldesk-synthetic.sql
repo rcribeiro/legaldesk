@@ -383,6 +383,12 @@ CREATE TABLE ldesk.sis_preferencia (
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
+-- The Cut-off (ADR-0042) as LegalDesk 12 ships it: monthly and weekly (Monday) on, tolerances 0/12:00, the rest off.
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-mensal', 'PERIODO_CORTE_MENSAL', 'Ativa o período de corte MENSAL para o lançamento de time sheets. S/N', 'B', 'S', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-semanal', 'PERIODO_CORTE_SEMANAL', 'Ativa o período de corte SEMANAL para o lançamento de time sheets. DOM/SEG/.../SAB/N', 'O', 'SEG', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-tol', 'PERIODO_CORTE_TOLERANCIA', 'Tolerância após a data de corte: dias/hora:minuto', 'C', '1/12:00', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-tol-sem', 'PERIODO_CORTE_TOLERANCIA_SEMANAL', 'Tolerância após a data de corte semanal: dias/hora:minuto', 'C', '0/12:00', 'Timesheet');
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-data', 'PERIODO_CORTE_DATA', 'Período de corte por dia do mês. 1/2/.../31/N', 'C', NULL, 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempots', 'TEMPO_TS', 'Exibir o tempo dos time sheets em <HM> horas e minutos ou <UT> UTs.', 'O', 'HM', 'Timesheet');
 COMMIT;
 -- Holidays (LDESK.CAD_FERIADO, "Instalação LegalDesk 01 - Estrutura Dados.sql":7202-7220, without tablespaces): yearly ones

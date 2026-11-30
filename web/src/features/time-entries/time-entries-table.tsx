@@ -52,6 +52,7 @@ export function TimeEntriesTable({
   onDelete,
   mayChange,
   mayChangeBilledAs,
+  closedThrough = null,
   sort,
   onSort,
   isDefaultSort,
@@ -65,6 +66,8 @@ export function TimeEntriesTable({
   mayChange: (entry: TimeEntry) => boolean;
   /** The Active Profile may change only who this entry is billed as (a reviewer's correction). */
   mayChangeBilledAs: (entry: TimeEntry) => boolean;
+  /** The last day closed by the Cut-off for this User (null when none is, or the User is exempt; ADR-0042). */
+  closedThrough?: string | null;
   onEdit: (entry: TimeEntry) => void;
   onDuplicate: (entry: TimeEntry) => void;
   onDelete: (entry: TimeEntry) => void;
@@ -109,11 +112,12 @@ export function TimeEntriesTable({
               const blocked = x.matter.timeEntriesBlocked ? m.matterBlocked : null;
               const permitted = mayChange(x);
               const notPermitted = permitted ? null : am.notPermitted;
-              const changeReason = x.locked ? m.lockedShort : (blocked ?? notPermitted);
+              const periodClosed = closedThrough && x.workedOn <= closedThrough ? m.periodClosedShort : null;
+              const changeReason = x.locked ? m.lockedShort : (blocked ?? notPermitted ?? periodClosed);
               const editReason = x.locked
                 ? m.lockedShort
                 : permitted
-                  ? blocked
+                  ? (blocked ?? periodClosed)
                   : mayChangeBilledAs(x)
                     ? null
                     : notPermitted;

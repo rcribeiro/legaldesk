@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -10,13 +11,8 @@ import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
 import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
 
+import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
-
-/**
- * GET/PUT /api/configuration/settings (ADR-0044): the published version, every setting's value (defaults applied) and the
- * stored values that no longer pass their checks (a Client or Matter that is gone), as warnings.
- */
-type SettingsResponse = { version: number; values: Record<string, unknown>; warnings?: ApiProblem[] };
 
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
@@ -30,7 +26,7 @@ type ClientRef = { id: string; code: string; name: string };
  */
 export function SettingsPage() {
   const api = useApiClient();
-  const { m, format } = useI18n(tenantSettingsMessages);
+  const { m, format, date } = useI18n(tenantSettingsMessages);
   const { m: pm } = useI18n(problemMessages);
   const [loaded, setLoaded] = useState<SettingsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,7 +66,7 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; apply only sets state
   }, [api]);
 
-  const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const problemText = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
 
   async function save() {
     if (!loaded) return;
@@ -208,6 +204,7 @@ export function SettingsPage() {
           </Button>
         </div>
       </form>
+      <CutoffSettings settings={loaded} onSaved={apply} />
     </section>
   );
 }

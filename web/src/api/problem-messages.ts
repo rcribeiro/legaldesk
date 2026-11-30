@@ -18,6 +18,11 @@ export const problemMessages = defineMessages({
     "duplicate-holiday": "Já existe um feriado neste dia.",
     "holiday-in-closed-period":
       "Este feriado mudaria dias já fechados pelo corte de timesheet (fechados até {date}). Só é possível alterar feriados depois dessa data.",
+    "period-closed":
+      "Este dia está no período de {from} a {to}, fechado pelo corte de timesheet em {closedAt}. Fale com quem revisa as horas do escritório.",
+    endOfDay: "fim do dia",
+    "invalid-time": "Informe um horário de 00:00 a 23:59.",
+    "invalid-weekday": "Escolha um dia da semana.",
     "before-open-date": "A data de encerramento não pode ser anterior à abertura.",
     "after-close-date": "A data de abertura não pode ser posterior ao encerramento.",
     "reason-required": "Informe o motivo.",
@@ -94,6 +99,11 @@ export const problemMessages = defineMessages({
     "duplicate-holiday": "There's already a holiday on this day.",
     "holiday-in-closed-period":
       "This holiday would change days the timesheet cut-off has already closed (closed through {date}). Only holidays after that date can change.",
+    "period-closed":
+      "This day is in the period from {from} to {to}, closed by the timesheet cut-off on {closedAt}. Talk to whoever reviews your firm's time.",
+    endOfDay: "end of day",
+    "invalid-time": "Enter a time from 00:00 to 23:59.",
+    "invalid-weekday": "Choose a day of the week.",
     "before-open-date": "The close date can't be before the open date.",
     "after-close-date": "The open date can't be after the close date.",
     "reason-required": "Enter a reason.",
@@ -172,6 +182,11 @@ export const problemMessages = defineMessages({
     "duplicate-holiday": "Ya hay un feriado en este día.",
     "holiday-in-closed-period":
       "Este feriado cambiaría días ya cerrados por el cierre de horas (cerrados hasta el {date}). Solo se pueden cambiar feriados posteriores a esa fecha.",
+    "period-closed":
+      "Este día está en el período del {from} al {to}, cerrado por el cierre de horas el {closedAt}. Habla con quien revisa las horas del estudio.",
+    endOfDay: "fin del día",
+    "invalid-time": "Ingresa una hora de 00:00 a 23:59.",
+    "invalid-weekday": "Elige un día de la semana.",
     "before-open-date": "La fecha de cierre no puede ser anterior a la de apertura.",
     "after-close-date": "La fecha de apertura no puede ser posterior a la de cierre.",
     "reason-required": "Indica el motivo.",

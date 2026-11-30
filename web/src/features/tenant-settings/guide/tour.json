@@ -31,6 +31,19 @@
             "en": "The billing increment time is rounded up to, and the complementary time client, whose matters accept future dates (such as vacation).",
             "es": "La unidad de tiempo para redondear las horas, y el cliente de tiempo complementario, cuyos asuntos aceptan fechas futuras (como vacaciones)."
           }
+        },
+        {
+          "target": "[data-tour='settings-cutoff']",
+          "title": {
+            "pt-BR": "Corte de timesheet",
+            "en": "Timesheet cut-off",
+            "es": "Cierre de horas"
+          },
+          "body": {
+            "pt-BR": "Escolha quando os dias passados fecham para lançamentos: mensal, quinzenal, num dia do mês, semanal ou por dias úteis, cada um com a sua tolerância.",
+            "en": "Choose when past days close to time entry: monthly, semi-monthly, on a day of the month, weekly or rolling business days, each with its grace period.",
+            "es": "Elige cuándo cierran los días pasados para registrar horas: mensual, quincenal, en un día del mes, semanal o por días hábiles, cada uno con su tolerancia."
+          }
         }
       ]
     }

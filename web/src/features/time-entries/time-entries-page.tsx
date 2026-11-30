@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe, wallClock } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
 import {
@@ -31,6 +32,7 @@ import {
   useMyProfessional,
   type PickedMatter,
   type ProfessionalOption,
+  type CutoffStatus,
   type TimeEntry,
   type TimeEntryPage,
   type TimeEntrySettings,
@@ -59,13 +61,17 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // Everyone's time: view-all or record-for-others (ADR-0036); recording for someone else: record-for-others.
   const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
   const recordsForOthers = can("time-entries.record-for-others");
-  const { m } = useI18n(timeEntryMessages);
+  const { m, date: dateOf } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
+  const cutoffResult = useApi<CutoffStatus>("/api/time-entries/cutoff/status");
+  const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
+  // The days the User can no longer record or change; none for exempt Profiles (time-entries.closed-period).
+  const closedThrough = cutoff && !cutoff.exempt ? cutoff.closedThrough : null;
   const {
     params,
     sort,
@@ -191,7 +197,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     r.status === 409
       ? pm.conflict
       : r.problems.length
-        ? r.problems.map((p) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message)).join(" ")
+        ? r.problems.map((p) => describe(p, pm, dateOf, pm.endOfDay)).join(" ")
         : r.message;
 
   async function duplicate(entry: TimeEntry) {
@@ -299,6 +305,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               me={me}
               settings={settings}
               today={today}
+              closedThrough={closedThrough}
               autoFocus
               onSaved={() => {
                 setBanner({ kind: "ok", text: m.entryUpdated });
@@ -320,12 +327,15 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             me={me}
             settings={settings}
             today={today}
+            closedThrough={closedThrough}
             autoFocus
             onSaved={() => setRefresh((x) => x + 1)}
             onCancel={closeQuickAdd}
           />
         </div>
       )}
+
+      {cutoff && <CutoffBanner status={cutoff} />}
 
       <WeekNavigator
         from={from}
@@ -397,6 +407,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
             showProfessional={seesAll && !professionalId}
+            closedThrough={closedThrough}
             sort={sort}
             onSort={setSort}
             isDefaultSort={isDefaultSort}
@@ -428,5 +439,33 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * The Cut-off banner (docs/specs/timesheet-policies.md, "Checks"): what is closed and when the next period closes, e.g.
+ * "O período de 16/11 a 30/11 fecha em 02/12 às 12:00". Exempt Profiles are told they may still record in closed periods.
+ */
+function CutoffBanner({ status }: { status: CutoffStatus }) {
+  const { m, format, date } = useI18n(timeEntryMessages);
+  const parts: string[] = [];
+  if (status.closedThrough) parts.push(format(m.cutoffClosedThrough, { date: date(status.closedThrough) }));
+  if (status.next) {
+    const next = status.next;
+    parts.push(
+      format(next.from === next.to ? m.cutoffNextDay : m.cutoffNextPeriod, {
+        from: date(next.from),
+        to: date(next.to),
+        // Closing instants come in the firm's time zone: its wall-clock date and time, or "30/11, fim do dia".
+        when: wallClock(next.closesAt, date, m.endOfDay),
+      }),
+    );
+  }
+  if (status.exempt) parts.push(m.cutoffExempt);
+  return (
+    <p role="note" data-tour="cutoff-banner" className="flex items-start gap-2 rounded-lg border bg-muted p-3 text-sm">
+      <Icon name="lock_clock" className="mt-0.5 shrink-0" />
+      <span>{parts.join(" ")}</span>
+    </p>
   );
 }

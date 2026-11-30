@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
@@ -18,7 +19,8 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// read through <see cref="IMatterDirectory"/> (ADR-0031 §4); this module never reads Legal's tables.
 /// </summary>
 internal sealed class TimeEntryService(
-    TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings)
+    TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
+    IBusinessDays businessDays)
 {
     /// <summary>Days returned with their totals: a range longer than this returns the totals only.</summary>
     private const int MaxDays = 62;
@@ -318,6 +320,11 @@ internal sealed class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid("id", "entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be deleted.");
         }
 
+        if (await ClosedCutoffAsync(actor, ct) is { } cutoff && cutoff.ClosedPeriodOf(entry.WorkedOn) is { } closed)
+        {
+            return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendar, stored: true)]);
+        }
+
         var matter = (await matters.GetAsync([entry.MatterId], ct)).GetValueOrDefault(entry.MatterId);
         if (matter?.TimeEntriesBlocked == true)
         {
@@ -400,6 +407,20 @@ internal sealed class TimeEntryService(
             && !actor.Can(Permissions.TimeEntriesClosedMatter))
         {
             problems.Add(new("matterId", "matter-closed", "This Matter is closed: it accepts time only up to its close date."));
+        }
+
+        // The Cut-off (ADR-0042 §3): the new day, and on an edit the stored day too, must be open: an entry can't be moved out
+        // of, or into, a closed period. Profiles with time-entries.closed-period are exempt (ADR-0036).
+        if (await ClosedCutoffAsync(actor, ct) is { } cutoff)
+        {
+            if (existing is not null && cutoff.ClosedPeriodOf(existing.WorkedOn) is { } stored)
+            {
+                problems.Add(ClosedProblem(stored, cutoff.Calendar, stored: true));
+            }
+            else if (workedOn is { } newDay && cutoff.ClosedPeriodOf(newDay) is { } closed)
+            {
+                problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: false));
+            }
         }
 
         // No future day, except on the Complementary Time Client's Matters (TimesheetFuturo.cs:55-72, CLIENTE_TEMPOCOMP).
@@ -548,6 +569,46 @@ internal sealed class TimeEntryService(
         }
     }
 
+    /// <summary>
+    /// The Cut-off the actor is bound by, with the Tenant's calendar and now; null when no period kind is on or the actor's
+    /// Active Profile grants <c>time-entries.closed-period</c>. Until offices exist, every Professional has the Tenant's calendar.
+    /// </summary>
+    private async Task<CutoffCheck?> ClosedCutoffAsync(Actor actor, CancellationToken ct)
+    {
+        if (actor.Can(Permissions.TimeEntriesClosedPeriod))
+        {
+            return null;
+        }
+
+        var rules = await CutoffPolicy.ReadAsync(settings, ct);
+        return rules.Count == 0 ? null : new CutoffCheck(rules, await businessDays.GetAsync(ct), clock.Now);
+    }
+
+    private static FieldProblem ClosedProblem(CutoffPeriod period, BusinessCalendar calendar, bool stored)
+    {
+        var closedAt = TimeZoneInfo.ConvertTime(period.ClosesAt, calendar.TimeZone);
+        var which = stored ? "This entry's day is" : "This day is";
+        var iso = System.Globalization.CultureInfo.InvariantCulture;
+        return new("workedOn", "period-closed",
+            $"{which} in a closed period ({period.From:yyyy-MM-dd} to {period.To:yyyy-MM-dd}, closed on {closedAt:yyyy-MM-dd HH:mm}).",
+            new Dictionary<string, string>
+            {
+                ["from"] = period.From.ToString("yyyy-MM-dd", iso),
+                ["to"] = period.To.ToString("yyyy-MM-dd", iso),
+                ["closedAt"] = closedAt.ToString("yyyy-MM-dd'T'HH:mm:sszzz", iso),
+            });
+    }
+
+    /// <summary>The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt.</summary>
+    public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, CancellationToken ct)
+    {
+        var rules = await CutoffPolicy.ReadAsync(settings, ct);
+        var calendar = await businessDays.GetAsync(ct);
+        var now = clock.Now;
+        return new CutoffStatus(rules.Count > 0, actor.Can(Permissions.TimeEntriesClosedPeriod), CutoffRules.ClosedThrough(rules, now, calendar),
+            CutoffRules.LastClosedPeriod(rules, now, calendar), CutoffRules.NextClose(rules, now, calendar), rules.Select(r => r.Kind).ToList());
+    }
+
     private const string BilledAsNotPermitted = "billed-as-not-permitted";
     private const string BilledAsOwnTime = "billed-as-own-time";
 
@@ -658,3 +719,15 @@ public sealed record TimeEntryDay(DateOnly Date, long Minutes);
 
 public sealed record TimeEntryPage(
     IReadOnlyList<TimeEntryView> Items, int Total, int Page, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
+
+/// <summary>The Cut-off rules with the calendar and the instant a save is checked at.</summary>
+internal sealed record CutoffCheck(IReadOnlyList<CutoffRule> Rules, BusinessCalendar Calendar, DateTimeOffset Now)
+{
+    public CutoffPeriod? ClosedPeriodOf(DateOnly day) => CutoffRules.ClosedPeriodOf(Rules, day, Now, Calendar);
+}
+
+/// <summary>
+/// The Cut-off for the Timesheet: whether any kind is on, whether the User is exempt, the last closed day and the period that
+/// closed it, and the next period to close (ADR-0042; docs/specs/timesheet-policies.md, "Checks").
+/// </summary>
+public sealed record CutoffStatus(bool Enabled, bool Exempt, DateOnly? ClosedThrough, CutoffPeriod? LastClosed, CutoffPeriod? Next, IReadOnlyList<CutoffKind> Kinds);

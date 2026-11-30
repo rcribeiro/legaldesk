@@ -36,6 +36,24 @@ O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do es
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
 - O **tipo de atividade** precisa estar ativo.
 
+## Corte de timesheet
+
+O escritório pode fechar os dias passados para lançamentos (em **Administração › Configurações**, **Corte de timesheet**). Quando um dia está fechado, **ninguém lança, altera, move ou exclui** horas dele: um lançamento de um dia fechado não pode ser editado nem excluído, e um lançamento aberto não pode ser movido para um dia fechado. No **Timesheet**, um aviso mostra até que dia os lançamentos estão fechados e quando fecha o próximo período, por exemplo: _O período de 01/11 a 30/11 fecha em 02/12 às 12:00._ O formulário não aceita datas fechadas, e **Editar** e **Excluir** ficam indisponíveis nesses lançamentos, com o motivo **período fechado**.
+
+Os tipos de corte, que podem estar ligados juntos (um dia fica fechado quando qualquer um deles o fechou):
+
+| Corte              | Quando o período fecha                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Mensal**         | Cada mês, depois do último dia mais a tolerância. Com 2 dias úteis às 12:00, novembro fecha em 02/12 às 12:00.                                                                                   |
+| **Quinzenal**      | Os dias 1 a 15 e 16 ao fim do mês, cada quinzena com a tolerância.                                                                                                                               |
+| **No dia**         | Períodos que terminam num dia do mês, por exemplo 25: de 26/10 a 25/11. Em meses mais curtos, no último dia.                                                                                     |
+| **Semanal**        | Semanas que começam no dia escolhido; com segunda-feira, de segunda a domingo. A semana fecha no dia escolhido (com tolerância 0), por exemplo na segunda às 12:00, ou tantos dias úteis depois. |
+| **Por dias úteis** | Um dia fecha quando fica esse número de dias úteis no passado: com 3, numa quarta-feira já não se lança a sexta-feira anterior.                                                                  |
+
+A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os feriados do escritório) depois do último dia do período, até o horário informado; sem horário, até o fim do dia. Com tolerância 0, o período fecha no fim do seu último dia (o aviso mostra, por exemplo, _30/11, fim do dia_). Por isso, um feriado na tolerância adia o fechamento: se 1º de janeiro é feriado numa sexta-feira, a segunda quinzena de dezembro com 1 dia útil de tolerância fecha só na segunda-feira, 04/01.
+
+Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte.
+
 ## Quem lança para quem
 
 Cada usuário lança horas para o **seu próprio profissional** e vê somente os seus lançamentos. Para isso, o administrador precisa informar o usuário de acesso no cadastro do profissional; sem isso, a tela explica que você ainda não pode lançar horas.

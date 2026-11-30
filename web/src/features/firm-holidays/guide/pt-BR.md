@@ -1,6 +1,8 @@
 # Feriados do escritório
 
-Em **Administração › Feriados do escritório**, os administradores cadastram os dias em que o escritório não trabalha. Com os sábados e domingos, os feriados definem os **dias úteis** do escritório: de segunda a sexta, menos os feriados. Por exemplo, se 1º de janeiro cai numa sexta-feira e é feriado, o primeiro dia útil depois de 31 de dezembro é a segunda-feira seguinte.
+Em **Administração › Feriados do escritório**, os administradores cadastram os dias em que o escritório não trabalha. Com os sábados e domingos, os feriados definem os **dias úteis** do escritório: de segunda a sexta, menos os feriados. O **corte de timesheet** conta dias úteis na tolerância e no corte por dias úteis. Por exemplo, se 1º de janeiro é feriado numa sexta-feira e o corte mensal tem tolerância de 1 dia útil, dezembro fecha só na segunda-feira seguinte.
+
+Alterar os feriados muda os dias úteis daqui para a frente: um período do corte que ainda não fechou pode fechar um dia antes ou depois. Para que períodos fechados nunca reabram, com o corte ligado **não é possível incluir, alterar nem excluir um feriado até o dia do último fechamento**, nem um feriado anual que reabriria dias fechados; a tela explica até que dia.
 
 ## Cadastrar um feriado
 

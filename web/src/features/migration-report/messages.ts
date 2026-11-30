@@ -177,6 +177,12 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day.help":
       "Havia outro feriado no mesmo dia (em geral a cópia de outra unidade). O LegalDesk guarda um feriado por dia; este registro fica no arquivo do sistema anterior.",
     "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
+    "divergence:cutoff-not-mapped": "Corte de timesheet não trazido",
+    "divergence:cutoff-not-mapped.help":
+      "Uma preferência de período de corte tinha um valor fora do formato esperado (por exemplo, a tolerância diferente de dias/hh:mm, ou mais de 30 dias úteis). Esse tipo de corte ficou desligado; o administrador pode configurá-lo em Configurações.",
+    "divergence:cutoff-incomplete-days-later": "Bloqueio por dias incompletos ainda não existe",
+    "divergence:cutoff-incomplete-days-later.help":
+      "O sistema anterior bloqueava os lançamentos enquanto houvesse dias úteis fechados com horas a menos. O LegalDesk ainda não tem esse bloqueio: vale só o corte por dias úteis. Acompanhe os timesheets atrasados enquanto isso.",
     "decision:adr-0044": "decisão de arquitetura ADR-0044 (configurações do lançamento de horas)",
     "divergence:branch-code": "Código do cliente com a loja",
     "divergence:branch-code.help":
@@ -385,6 +391,12 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day.help":
       "Another holiday fell on the same day (usually another office's copy). LegalDesk keeps one holiday per day; this row stays in the legacy archive.",
     "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
+    "divergence:cutoff-not-mapped": "Timesheet cut-off not brought over",
+    "divergence:cutoff-not-mapped.help":
+      "A cut-off preference held a value in an unexpected format (for example, a grace period other than days/hh:mm, or more than 30 business days). That kind of close stays off; an administrator can set it under Settings.",
+    "divergence:cutoff-incomplete-days-later": "Blocking while days are incomplete not applied yet",
+    "divergence:cutoff-incomplete-days-later.help":
+      "The legacy system blocked time entries while any closed business day had fewer hours than expected. LegalDesk doesn't have that block yet: only the rolling close applies. Keep an eye on missing time meanwhile.",
     "decision:adr-0044": "architecture decision ADR-0044 (time entry settings)",
     "divergence:branch-code": "Client code with its branch",
     "divergence:branch-code.help":
@@ -595,6 +607,12 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day.help":
       "Había otro feriado el mismo día (en general la copia de otra sede). LegalDesk guarda un feriado por día; este registro queda en el archivo del sistema anterior.",
     "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
+    "divergence:cutoff-not-mapped": "Cierre de horas no traído",
+    "divergence:cutoff-not-mapped.help":
+      "Una preferencia de período de cierre tenía un valor con un formato inesperado (por ejemplo, una tolerancia distinta de días/hh:mm, o más de 30 días hábiles). Ese tipo de cierre quedó desactivado; un administrador puede configurarlo en Configuración.",
+    "divergence:cutoff-incomplete-days-later": "Bloqueo por días incompletos aún no aplicado",
+    "divergence:cutoff-incomplete-days-later.help":
+      "El sistema anterior bloqueaba los registros mientras hubiera días hábiles cerrados con menos horas de las esperadas. LegalDesk todavía no tiene ese bloqueo: vale solo el cierre móvil. Mientras tanto, sigue las horas faltantes.",
     "decision:adr-0044": "decisión de arquitectura ADR-0044 (configuración del registro de horas)",
     "divergence:branch-code": "Código del cliente con la sucursal",
     "divergence:branch-code.help":

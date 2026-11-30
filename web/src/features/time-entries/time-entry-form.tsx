@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { EmptyState } from "@/components/list/list-controls";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ export function TimeEntryForm({
   me,
   settings,
   today,
+  closedThrough = null,
   autoFocus,
   onSaved,
   onCancel,
@@ -63,6 +65,8 @@ export function TimeEntryForm({
   me: MyProfessional | null;
   settings: TimeEntrySettings;
   today: string;
+  /** The last day closed by the Cut-off for this User (null when none is, or the User is exempt; ADR-0042). */
+  closedThrough?: string | null;
   autoFocus?: boolean;
   onSaved: (entry: TimeEntry) => void;
   onCancel?: () => void;
@@ -155,7 +159,7 @@ export function TimeEntryForm({
   }
 
   const clear = (field: string) => setErrors((e) => (e[field] ? { ...e, [field]: "" } : e));
-  const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const problemText = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
   const focusFirstError = () =>
     setTimeout(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(), 0);
 
@@ -168,6 +172,8 @@ export function TimeEntryForm({
     if (!workedOn) found.workedOn = pm.required;
     else if (workedOn > today && !futureAllowed) found.workedOn = pm["future-date"];
     else if (closedLimit && workedOn > closedLimit) found.workedOn = pm["matter-closed"];
+    else if (closedThrough && workedOn <= closedThrough)
+      found.workedOn = format(m.periodClosedThrough, { date: date(closedThrough) });
     if (rounded === null) found.minutes = timeText.trim() ? m.timeInvalid : pm.required;
     else if (rounded > maxMinutes) found.minutes = pm["invalid-duration"];
     if (!narrative.trim()) found.narrative = pm.required;
@@ -376,13 +382,21 @@ export function TimeEntryForm({
           id="te-date"
           label={m.date}
           required
-          help={futureAllowed ? m.futureDaysAllowed : undefined}
+          help={
+            [
+              futureAllowed ? m.futureDaysAllowed : null,
+              closedThrough ? format(m.periodClosedThrough, { date: date(closedThrough) }) : null,
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           error={errors.workedOn}
           className="lg:col-span-2"
         >
           <Input
             type="date"
             max={dateMax}
+            min={closedThrough ? nextDay(closedThrough) : undefined}
             value={workedOn}
             onChange={(e) => {
               setWorkedOn(e.target.value);
@@ -471,4 +485,11 @@ export function TimeEntryForm({
       </div>
     </form>
   );
+}
+
+/** The ISO day after `iso` (yyyy-MM-dd). */
+function nextDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
