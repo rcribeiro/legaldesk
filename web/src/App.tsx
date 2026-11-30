@@ -20,6 +20,7 @@ import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
 import { PersonMergePage } from "@/features/person-merge/person-merge-page";
+import { ReferenceListsPage } from "@/features/reference-lists/reference-lists-page";
 import { ProfileEditor } from "@/features/profiles/profile-editor";
 import { ProfilesPage } from "@/features/profiles/profiles-page";
 import { SettingsPage } from "@/features/tenant-settings/settings-page";
@@ -64,6 +65,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/profiles/:id": <ProfileEditor />,
   "/settings": <SettingsPage />,
   "/firm-holidays": <FirmHolidaysPage />,
+  "/reference-lists": <ReferenceListsPage />,
 };
 
 export default function App() {

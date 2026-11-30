@@ -226,6 +226,10 @@ _Avoid_: History row, resumo histórico, snapshot, version (a version is the rec
 A typed option that changes how the platform behaves for one **Tenant**.
 _Avoid_: Preferência, parameter, flag (a feature flag is a release tool, not a setting)
 
+**Reference List** (pt-BR: Tabela de apoio; es: Lista de referencia; English UI: Reference list):
+A list a **Tenant** keeps of the codes and names that records point to: **Offices**, **Practice Areas** and their sub-areas, **Practice Groups** and **Client Groups**. Each entry has an optional code, a name in pt-BR with optional English and Spanish names, and an active flag; an entry is deactivated, never deleted, so records keep it.
+_Avoid_: Cadastro (unqualified), lookup table, domain table, Custom Field choice list (the options of one Custom Field)
+
 **Custom Field**:
 An extra field a **Tenant** adds to a standard entity such as a **Client** or **Matter**.
 _Avoid_: Campo customizado, user field, extension column
@@ -281,27 +285,27 @@ How a **Matter** is written everywhere, built from its Client's code and its num
 _Avoid_: Pasta, CODIGO_SIMPLIFICADO, case number, process number (a Lawsuit's court number is another thing)
 
 **Responsible Partner** (pt-BR: Sócio responsável; es: Socio responsable; English UI: Responsible attorney):
-The **Professional** answerable for a **Client** or **Matter** and its billing: a partner, or a Professional allowed to review. A Client's is the default for its new Matters (proposed in `docs/legacy/field-gap-analysis.md`).
+The **Professional** answerable for a **Client** or **Matter** and its billing: a partner, or a Professional allowed to review. A Client's is the default for its new Matters.
 _Avoid_: Owner, gestor, billing partner (a role in Billing reports), SOCIO_RESPONSAVEL
 
 **Office** (pt-BR: Unidade do escritório; es: Oficina; English UI: Office):
-A location of the **Tenant**, with its own business days, where **Matters** are run and **Professionals** are based (proposed in `docs/legacy/field-gap-analysis.md`).
+A location of the **Tenant**, with its own business days, where **Matters** are run and **Professionals** are based.
 _Avoid_: Escritório alone (it also means the firm), branch, filial, ORGNCODIG
 
 **Practice Area** (pt-BR: Área jurídica; es: Área de práctica; English UI: Practice area):
-The area of law of a **Matter** (labour, tax, corporate), with optional sub-areas, that a **Tenant** defines (proposed in `docs/legacy/field-gap-analysis.md`).
+The area of law of a **Matter** (labour, tax, corporate), with optional sub-areas, that a **Tenant** defines.
 _Avoid_: Área (unqualified), department, Dossier Type
 
 **Practice Group** (pt-BR: Grupo jurídico; es: Grupo de práctica; English UI: Practice group):
-The team of the **Tenant** a **Professional** belongs to in a month, used to classify time and reports (proposed in `docs/legacy/field-gap-analysis.md`).
+The team of the **Tenant** a **Professional** belongs to in a month, used to classify time and reports.
 _Avoid_: Work Group (rights over others' time), setor, department, team
 
 **Client Group** (pt-BR: Grupo econômico; es: Grupo económico; English UI: Client group):
-**Clients** that belong to the same corporate group, for reports and numbering in blocks (proposed in `docs/legacy/field-gap-analysis.md`).
+**Clients** that belong to the same corporate group, for reports and numbering in blocks.
 _Avoid_: Grupo de empresas, holding, Work Group
 
 **Origination** (pt-BR: Originação; es: Originación):
-The dated credit shares, by origination type, of the **Professionals** who brought a **Client** or **Matter**; its main one is the Matter's Originating Professional (proposed in `docs/legacy/field-gap-analysis.md`).
+The dated credit shares, by origination type, of the **Professionals** who brought a **Client** or **Matter**; its main one is the Matter's Originating Professional.
 _Avoid_: Captação, participação (unqualified), PARTPAS
 
 **Dossier** (pt-BR: Assunto):

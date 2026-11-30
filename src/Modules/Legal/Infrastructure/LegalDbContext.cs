@@ -19,6 +19,11 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<PersonMerge> PersonMerges => Set<PersonMerge>();
     public DbSet<ClientStatusChange> ClientStatusChanges => Set<ClientStatusChange>();
     public DbSet<MatterStatusChange> MatterStatusChanges => Set<MatterStatusChange>();
+    public DbSet<Office> Offices => Set<Office>();
+    public DbSet<PracticeArea> PracticeAreas => Set<PracticeArea>();
+    public DbSet<PracticeSubarea> PracticeSubareas => Set<PracticeSubarea>();
+    public DbSet<PracticeGroup> PracticeGroups => Set<PracticeGroup>();
+    public DbSet<ClientGroup> ClientGroups => Set<ClientGroup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -153,6 +158,15 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             });
         }
 
+        // Reference Lists (docs/specs/pilot-fields.md §1): one table each, never deleted, so records reference them with foreign keys.
+        ReferenceList<Office>(modelBuilder, "office");
+        ReferenceList<PracticeArea>(modelBuilder, "practice_area");
+        ReferenceList<PracticeGroup>(modelBuilder, "practice_group");
+        ReferenceList<ClientGroup>(modelBuilder, "client_group");
+        var subarea = ReferenceList<PracticeSubarea>(modelBuilder, "practice_subarea");
+        subarea.HasOne<PracticeArea>().WithMany().HasForeignKey(s => s.PracticeAreaId).OnDelete(DeleteBehavior.Restrict);
+        subarea.HasIndex(s => new { s.PracticeAreaId, s.NameSearch });
+
         modelBuilder.Entity<Counter>(counter =>
         {
             counter.ToTable(this.PortableTable("counter"));
@@ -160,6 +174,29 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             counter.Property(c => c.Key).HasMaxLength(100).HasPortableName(this, "counter_key");
             counter.Property(c => c.Value).HasPortableName(this, "counter_value");
         });
+    }
+
+    private Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> ReferenceList<T>(ModelBuilder modelBuilder, string table)
+        where T : ReferenceListEntry
+    {
+        var entry = modelBuilder.Entity<T>();
+        entry.ToTable(this.PortableTable(table));
+        entry.HasKey(e => e.Id);
+        entry.Property(e => e.Id).ValueGeneratedNever();
+        entry.Property(e => e.Code).HasMaxLength(ReferenceListEntry.CodeMaxLength);
+        entry.Property(e => e.Name).HasMaxLength(ReferenceListEntry.NameMaxLength);
+        entry.Property(e => e.NameSearch).HasMaxLength(ReferenceListEntry.NameMaxLength); // search key, written by the application
+        entry.Property(e => e.NameEn).HasMaxLength(ReferenceListEntry.NameMaxLength);
+        entry.Property(e => e.NameEs).HasMaxLength(ReferenceListEntry.NameMaxLength);
+        entry.Property(e => e.CreatedBy).HasMaxLength(200);
+        entry.Property(e => e.UpdatedBy).HasMaxLength(200);
+        entry.Property(e => e.LegacySource).HasMaxLength(60);
+        entry.Property(e => e.LegacyId).HasMaxLength(100);
+        entry.Property(e => e.Version).IsConcurrencyToken();
+        entry.HasIndex(e => new { e.LegacySource, e.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        entry.HasIndex(e => e.NameSearch); // the screens' and pickers' order; the lists' sort by this entry's name
+        entry.HasIndex(e => e.Code); // not unique: migrated duplicates stay until renamed; the application refuses new ones
+        return entry;
     }
 
     /// <summary>Raises a counter to at least <paramref name="value"/> (never lowers it): new numbers continue after migrated ones.</summary>

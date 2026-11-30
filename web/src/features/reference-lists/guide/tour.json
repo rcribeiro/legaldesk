@@ -1,0 +1,48 @@
+{
+  "feature": "reference-lists",
+  "pages": ["/reference-lists"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/reference-lists"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-reference-lists']",
+          "title": { "pt-BR": "Tabelas de apoio", "en": "Reference lists", "es": "Listas de referencia" },
+          "body": {
+            "pt-BR": "As listas que clientes, casos e profissionais usam: unidades, áreas jurídicas, grupos jurídicos e grupos econômicos.",
+            "en": "The lists clients, matters and professionals use: offices, practice areas, practice groups and client groups.",
+            "es": "Las listas que usan clientes, asuntos y profesionales: oficinas, áreas de práctica, grupos de práctica y grupos económicos."
+          }
+        },
+        {
+          "target": "[data-tour='reference-list-tabs']",
+          "title": { "pt-BR": "Uma aba por tabela", "en": "One tab per list", "es": "Una pestaña por lista" },
+          "body": {
+            "pt-BR": "Escolha a tabela que quer ver ou alterar.",
+            "en": "Pick the list you want to see or change.",
+            "es": "Elige la lista que quieres ver o cambiar."
+          }
+        },
+        {
+          "target": "[data-tour='new-reference-entry']",
+          "title": { "pt-BR": "Novo item", "en": "New entry", "es": "Nuevo elemento" },
+          "body": {
+            "pt-BR": "Informe o nome em português e, se quiser, a sigla e os nomes em inglês e espanhol.",
+            "en": "Enter the Portuguese name and, optionally, the code and the English and Spanish names.",
+            "es": "Ingresa el nombre en portugués y, si quieres, la sigla y los nombres en inglés y español."
+          }
+        },
+        {
+          "target": "[data-tour='reference-list-filters']",
+          "title": { "pt-BR": "Buscar e filtrar", "en": "Search and filter", "es": "Buscar y filtrar" },
+          "body": {
+            "pt-BR": "Busque pelo nome ou pela sigla e filtre os itens ativos ou inativos. Itens não são excluídos: desative-os no menu Ações.",
+            "en": "Search by name or code and filter active or inactive entries. Entries are never deleted: deactivate them in the Actions menu.",
+            "es": "Busca por nombre o sigla y filtra los elementos activos o inactivos. Los elementos no se eliminan: desactívalos en el menú Acciones."
+          }
+        }
+      ]
+    }
+  ]
+}
