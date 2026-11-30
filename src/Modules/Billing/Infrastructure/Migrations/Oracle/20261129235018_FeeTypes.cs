@@ -54,6 +54,9 @@ public partial class FeeTypes : Migration
             table: "FEE_TYPE",
             column: "NAME_SEARCH");
 
+        // Codes are unique ignoring case (the service checks first; this refuses two saves at once).
+        migrationBuilder.Sql("CREATE UNIQUE INDEX UX_FEE_TYPE_CODE_UPPER ON FEE_TYPE (UPPER(CODE))");
+
         // Seeded Fee Types and the billing-arrangements.fee-types Permission (ADR-0045 §8, ADR-0036 §10); see FeeTypesSeed.
         FeeTypesSeed.Up(migrationBuilder, oracle: true);
     }
@@ -62,6 +65,7 @@ public partial class FeeTypes : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         FeeTypesSeed.Down(migrationBuilder);
+        migrationBuilder.Sql("DROP INDEX UX_FEE_TYPE_CODE_UPPER");
         migrationBuilder.DropTable(
             name: "FEE_TYPE");
     }
