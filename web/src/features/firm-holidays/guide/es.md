@@ -31,7 +31,7 @@ Un feriado puede ser de **medio día**: ingresa las **horas sin actividad** (por
 
 ## Consultar, cambiar y eliminar
 
-La lista muestra un año a la vez, con el día de la semana de cada feriado; usa las flechas para cambiar de año. Los feriados que se repiten aparecen en todos los años. En el menú **Acciones** de cada fila, **Editar** abre el feriado en el formulario y **Eliminar** pide confirmación en la misma fila. Al eliminar un feriado, el día vuelve a ser hábil si cae de lunes a viernes.
+La lista muestra un año a la vez, con el día de la semana de cada feriado; usa las flechas para cambiar de año. Los feriados que se repiten aparecen en todos los años. En el menú **Acciones** de cada fila, **Editar** abre el feriado en el formulario y **Eliminar** pide confirmación. Al eliminar un feriado, el día vuelve a ser hábil si cae de lunes a viernes.
 
 ## Quién puede
 

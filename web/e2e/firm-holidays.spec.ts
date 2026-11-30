@@ -44,7 +44,7 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
   await page.getByRole("tab", { name: /Todos/ }).click();
   await stateRow.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Excluir" }).click();
-  await page.getByRole("group", { name: "Excluir" }).getByRole("button", { name: "Excluir" }).click();
+  await page.getByTestId("confirm-dialog").getByRole("button", { name: "Excluir" }).click();
   await expect(page.getByRole("status")).toContainText("Feriado excluído.");
 
   // The same day again is refused.
@@ -64,7 +64,7 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
   const edited = page.getByRole("row", { name: new RegExp(`${name} alterado`) });
   await edited.getByRole("button", { name: "Ações" }).click();
   await page.getByRole("menuitem", { name: "Excluir" }).click();
-  await page.getByRole("group", { name: "Excluir" }).getByRole("button", { name: "Excluir" }).click();
+  await page.getByTestId("confirm-dialog").getByRole("button", { name: "Excluir" }).click();
   await expect(page.getByRole("status")).toContainText("Feriado excluído.");
   await expect(edited).toHaveCount(0);
 });

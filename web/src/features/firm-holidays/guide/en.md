@@ -31,7 +31,7 @@ A holiday may be a **partial day**: enter the **hours off** (for example, 4). Th
 
 ## Review, change and delete
 
-The list shows one year at a time, with each holiday's day of the week; use the arrows to change the year. Holidays that repeat show up in every year. In each row's **Actions** menu, **Edit** opens the holiday in the form and **Delete** asks you to confirm on the row itself. When you delete a holiday, the day becomes a business day again if it falls Monday to Friday.
+The list shows one year at a time, with each holiday's day of the week; use the arrows to change the year. Holidays that repeat show up in every year. In each row's **Actions** menu, **Edit** opens the holiday in the form and **Delete** asks you to confirm. When you delete a holiday, the day becomes a business day again if it falls Monday to Friday.
 
 ## Who can
 

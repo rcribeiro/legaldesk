@@ -31,7 +31,7 @@ Um feriado pode ser de **meio período**: informe as **horas sem expediente** (p
 
 ## Consultar, alterar e excluir
 
-A lista mostra um ano por vez, com o dia da semana de cada feriado; use as setas para mudar de ano. Os feriados que se repetem aparecem em todos os anos. No menu de **Ações** de cada linha, **Editar** abre o feriado no formulário e **Excluir** pede confirmação na própria linha. Ao excluir um feriado, o dia volta a ser útil se cair de segunda a sexta.
+A lista mostra um ano por vez, com o dia da semana de cada feriado; use as setas para mudar de ano. Os feriados que se repetem aparecem em todos os anos. No menu de **Ações** de cada linha, **Editar** abre o feriado no formulário e **Excluir** pede confirmação. Ao excluir um feriado, o dia volta a ser útil se cair de segunda a sexta.
 
 ## Quem pode
 

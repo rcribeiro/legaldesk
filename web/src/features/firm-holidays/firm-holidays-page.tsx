@@ -1,20 +1,21 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { MunicipalityCombobox } from "@/components/address/municipality-combobox";
-import { EmptyState, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
+import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
+import { RecordPicker, type PickerOption } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
-import { cn } from "@/lib/utils";
 import { useApi } from "@/useApi";
 
 import { dayIn, HOLIDAY_SCOPES, placeLabel, type FirmHoliday, type HolidayScope } from "./holidays";
@@ -30,13 +31,16 @@ type Editing = {
   uf: string;
   municipalityCode: string;
   municipalityText: string;
-  officeId: string;
+  office: PickerOption | null;
   hoursOff: string;
   countsForDeadlines: boolean;
   code: string;
 };
 
 type Office = { id: string; code: string | null; name: string; uf?: string | null; municipalityCode?: string | null };
+
+/** Hours off as typed: up to two digits and two decimals, comma or point. */
+const HOURS = /^\d{1,2}([.,]\d{1,2})?$/;
 type State = { uf: string; name: string };
 
 /**
@@ -58,13 +62,36 @@ export function FirmHolidaysPage() {
   const list = useApi<FirmHoliday[]>(
     `/api/firm-holidays?year=${year}${officeFilter ? `&officeId=${officeFilter}` : ""}&r=${refresh}`,
   );
-  const officePage = useApi<{ items: Office[] }>("/api/reference-lists/offices?pageSize=100&sort=name");
   const states = useApi<State[]>("/api/localities/states");
+  const { confirm, dialog } = useConfirm();
+  const [officeFilterOption, setOfficeFilterOption] = useState<PickerOption | null>(null);
+  // The Offices the shown holidays name, and the filtered one, active or not (a closed Office keeps its history).
+  const officeIds = useMemo(() => {
+    const ids = new Set(
+      list.status === "ok" ? list.data.map((h) => h.officeId).filter((id): id is string => !!id) : [],
+    );
+    if (officeFilter) ids.add(officeFilter);
+    return [...ids].sort();
+  }, [list, officeFilter]);
+  const officePage = useApi<{ items: Office[] }>(
+    officeIds.length
+      ? `/api/reference-lists/offices?pageSize=100&${officeIds.map((id) => `ids=${id}`).join("&")}`
+      : null,
+  );
   const offices = useMemo(() => (officePage.status === "ok" ? officePage.data.items : []), [officePage]);
   const officeNames = useMemo(() => Object.fromEntries(offices.map((o) => [o.id, o.name])), [offices]);
+  // Any Office by name or code, active or not.
+  const searchOffices = useCallback(
+    async (text: string) => {
+      const r = await api.get<{ items: Office[] }>(
+        `/api/reference-lists/offices?pageSize=10&search=${encodeURIComponent(text)}`,
+      );
+      return r.ok ? r.data.items.map((o) => ({ id: o.id, label: o.code ? `${o.code} · ${o.name}` : o.name })) : [];
+    },
+    [api],
+  );
   const [municipalities, setMunicipalities] = useState<Record<string, { name: string; uf: string }>>({});
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -136,7 +163,8 @@ export function FirmHolidaysPage() {
     if (!h.name.trim()) missing.name = pm.required;
     if (h.scope === "State" && !h.uf) missing.uf = pm.required;
     if (h.scope === "Municipality" && !h.municipalityCode) missing.municipalityCode = pm.required;
-    if (h.scope === "Office" && !h.officeId) missing.officeId = pm.required;
+    if (h.scope === "Office" && !h.office) missing.officeId = pm.required;
+    if (h.hoursOff.trim() && !HOURS.test(h.hoursOff.trim())) missing.hoursOff = m.invalidHours;
     if (Object.keys(missing).length) return setErrors(missing);
     setBusy(true);
     setBanner(null);
@@ -149,7 +177,7 @@ export function FirmHolidaysPage() {
       countryCode: h.scope === "National" ? "BR" : null,
       uf: h.scope === "State" ? h.uf : null,
       municipalityCode: h.scope === "Municipality" ? h.municipalityCode : null,
-      officeId: h.scope === "Office" ? h.officeId : null,
+      officeId: h.scope === "Office" ? (h.office?.id ?? null) : null,
       hoursOff: h.hoursOff.trim() ? Number(h.hoursOff.replace(",", ".")) : null,
       countsForDeadlines: h.countsForDeadlines,
       code: h.code.trim() || null,
@@ -166,8 +194,14 @@ export function FirmHolidaysPage() {
     setRefresh((r) => r + 1);
   }
 
-  async function remove(h: FirmHoliday) {
-    setConfirming(null);
+  async function remove(h: FirmHoliday & { day: string }) {
+    const yes = await confirm({
+      title: format(m.confirmDeleteTitle, { name: h.name }),
+      description: `${date(h.day)} · ${m.confirmDelete}`,
+      confirmLabel: m.delete,
+      destructive: true,
+    });
+    if (!yes) return;
     setBanner(null);
     const result = await api.del(`/api/firm-holidays/${h.id}?version=${h.version}`);
     if (!result.ok) return fail(result.status, result.problems, result.message);
@@ -183,7 +217,7 @@ export function FirmHolidaysPage() {
     uf: "",
     municipalityCode: "",
     municipalityText: "",
-    officeId: "",
+    office: null,
     hoursOff: "",
     countsForDeadlines: false,
     code: "",
@@ -205,7 +239,7 @@ export function FirmHolidaysPage() {
       uf: h.uf ?? city?.uf ?? "",
       municipalityCode: h.municipalityCode ?? "",
       municipalityText: city?.name ?? "",
-      officeId: h.officeId ?? "",
+      office: h.officeId ? { id: h.officeId, label: officeNames[h.officeId] ?? h.officeId } : null,
       hoursOff: h.hoursOff == null ? "" : String(h.hoursOff),
       countsForDeadlines: h.countsForDeadlines,
       code: h.code ?? "",
@@ -288,14 +322,13 @@ export function FirmHolidaysPage() {
       )}
       {editing.scope === "Office" && (
         <Field id="holiday-officeId" label={m.office} required error={errors.officeId} className="w-64">
-          <Select value={editing.officeId} onChange={(e) => setEditing({ ...editing, officeId: e.target.value })}>
-            <option value="">{m.chooseOffice}</option>
-            {offices.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.code ? `${o.code} · ${o.name}` : o.name}
-              </option>
-            ))}
-          </Select>
+          <RecordPicker
+            value={editing.office}
+            onChange={(o) => setEditing({ ...editing, office: o })}
+            search={searchOffices}
+            placeholder={m.chooseOffice}
+            clearLabel={m.cancel}
+          />
         </Field>
       )}
       <Field id="holiday-hoursOff" label={m.hoursOff} help={m.hoursOffHelp} error={errors.hoursOff} className="w-48">
@@ -352,25 +385,15 @@ export function FirmHolidaysPage() {
   );
 
   const tabs = (
-    <div role="tablist" aria-label={m.scope} className="flex flex-wrap gap-1 border-b" data-tour="firm-holiday-scopes">
-      {(["", ...HOLIDAY_SCOPES] as const).map((s) => (
-        <button
-          key={s || "all"}
-          type="button"
-          role="tab"
-          aria-selected={scopeTab === s}
-          onClick={() => setScopeTab(s)}
-          className={cn(
-            "-mb-px border-b-[3px] px-3 py-2 text-sm hover:bg-muted",
-            scopeTab === s
-              ? "border-primary font-semibold text-foreground"
-              : "border-transparent text-muted-foreground",
-          )}
-        >
-          {s ? scopeWord[s] : m.scopeAll}{" "}
-          <span className="text-muted-foreground tabular-nums">({s ? counts[s] : all.length})</span>
-        </button>
-      ))}
+    <div data-tour="firm-holiday-scopes" aria-label={m.scope}>
+      <StatusTabs
+        value={scopeTab}
+        onChange={(v) => setScopeTab(v as HolidayScope | "")}
+        tabs={[
+          { value: "", label: m.scopeAll, count: all.length },
+          ...HOLIDAY_SCOPES.map((sc) => ({ value: sc, label: scopeWord[sc], count: counts[sc] })),
+        ]}
+      />
     </div>
   );
 
@@ -417,14 +440,16 @@ export function FirmHolidaysPage() {
         </div>
         <div data-tour="firm-holiday-office">
           <Field id="holiday-office-filter" label={m.officeFilter} className="w-64">
-            <Select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
-              <option value="">{m.allOffices}</option>
-              {offices.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.code ? `${o.code} · ${o.name}` : o.name}
-                </option>
-              ))}
-            </Select>
+            <RecordPicker
+              value={officeFilterOption}
+              onChange={(o) => {
+                setOfficeFilterOption(o);
+                setOfficeFilter(o?.id ?? "");
+              }}
+              search={searchOffices}
+              placeholder={m.allOffices}
+              clearLabel={m.allOffices}
+            />
           </Field>
         </div>
       </div>
@@ -469,68 +494,50 @@ export function FirmHolidaysPage() {
               <SkeletonRows columns={6} />
             ) : (
               rows.map((h) => (
-                <Fragment key={h.id}>
-                  <tr className="hover:bg-muted">
-                    <Td className="tabular-nums">{date(h.day)}</Td>
-                    <Td className="capitalize">{weekday(h.day)}</Td>
-                    <Td>
-                      <span className="font-semibold">{h.name}</span>
-                      {h.hoursOff != null && (
-                        <span className="block text-xs text-muted-foreground">
-                          {format(m.hoursOffValue, { hours: number(h.hoursOff) })}
-                        </span>
-                      )}
-                      {h.source === "Preload" && (
-                        <span className="block text-xs text-muted-foreground">{m.sourcePreload}</span>
-                      )}
-                    </Td>
-                    <Td>
-                      <Badge tone="neutral">
-                        {placeLabel(h, { firm: m.scopeFirm, national: m.scopeNational }, municipalities, officeNames)}
-                      </Badge>
-                    </Td>
-                    <Td>
-                      <Badge tone={h.everyYear ? "success" : "neutral"}>{h.everyYear ? m.repeats : m.once}</Badge>
-                    </Td>
-                    <Td className="text-right">
-                      {canEdit && (
-                        <DropdownMenu>
-                          <RowActionsTrigger />
-                          <DropdownMenuContent>
-                            <DropdownMenuItem onSelect={() => edit(h)}>
-                              <Icon name="edit" size="sm" /> {m.edit}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setConfirming(h.id)}>
-                              <Icon name="delete" size="sm" /> {m.delete}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </Td>
-                  </tr>
-                  {confirming === h.id && (
-                    <tr className="bg-muted">
-                      <Td colSpan={6}>
-                        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={m.delete}>
-                          <span className="mr-auto text-sm">
-                            {m.confirmDelete} ({date(h.day)} · {h.name})
-                          </span>
-                          <Button size="sm" autoFocus onClick={() => void remove(h)}>
+                <tr key={h.id} className="hover:bg-muted">
+                  <Td className="tabular-nums">{date(h.day)}</Td>
+                  <Td className="capitalize">{weekday(h.day)}</Td>
+                  <Td>
+                    <span className="font-semibold">{h.name}</span>
+                    {h.hoursOff != null && (
+                      <span className="block text-xs text-muted-foreground">
+                        {format(m.hoursOffValue, { hours: number(h.hoursOff) })}
+                      </span>
+                    )}
+                    {h.source === "Preload" && (
+                      <span className="block text-xs text-muted-foreground">{m.sourcePreload}</span>
+                    )}
+                  </Td>
+                  <Td>
+                    <Badge tone="neutral">
+                      {placeLabel(h, { firm: m.scopeFirm, national: m.scopeNational }, municipalities, officeNames)}
+                    </Badge>
+                  </Td>
+                  <Td>
+                    <Badge tone={h.everyYear ? "success" : "neutral"}>{h.everyYear ? m.repeats : m.once}</Badge>
+                  </Td>
+                  <Td className="text-right">
+                    {canEdit && (
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => edit(h)}>
+                            <Icon name="edit" size="sm" /> {m.edit}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => void remove(h)}>
                             <Icon name="delete" size="sm" /> {m.delete}
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
-                            {m.cancel}
-                          </Button>
-                        </div>
-                      </Td>
-                    </tr>
-                  )}
-                </Fragment>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </Td>
+                </tr>
               ))
             )}
           </tbody>
         </Table>
       )}
+      {dialog}
     </section>
   );
 }
