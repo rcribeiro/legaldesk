@@ -31,6 +31,39 @@ public sealed class JobRunnerTests(DatabaseFixture database)
         Assert.Equal(1, job.Attempts);
         Assert.Null(job.LeaseOwner);
         Assert.Equal(1, TestJob.Runs.GetValueOrDefault(subject));
+        Assert.Equal(0, s.Runner.Running);
+        Assert.Equal(TestJob.Options.WorkerConcurrency, s.Runner.FreeSlots); // every slot back
+    }
+
+    [Fact]
+    public async Task A_run_that_lost_its_lease_stops_and_never_writes_over_the_run_that_took_it()
+    {
+        await using var s = await StartAsync("jobs_lease_lost");
+        var ct = TestContext.Current.CancellationToken;
+        var subject = Guid.NewGuid();
+        var started = new TaskCompletionSource();
+        var id = await s.EnqueueAsync(subject, async (_, token) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(TimeSpan.FromMinutes(5), token);
+        });
+
+        await s.StartOnlyAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        var other = Guid.NewGuid();
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            // Another worker claimed it (its lease had expired): a new token.
+            await scope.ServiceProvider.GetRequiredService<JobsDbContext>().Jobs.Where(j => j.Id == id)
+                .ExecuteUpdateAsync(u => u.SetProperty(j => j.LeaseToken, other).SetProperty(j => j.LeaseOwner, "other-worker"), ct);
+        }
+
+        await s.Runner.DrainAsync().WaitAsync(TimeSpan.FromSeconds(30), ct); // the renewal finds another token and stops the run
+        var job = await s.JobAsync(id);
+        Assert.Equal(JobState.Running, job.State);
+        Assert.Equal(other, job.LeaseToken);
+        Assert.False(TestJob.Ends.ContainsKey(subject));
+        Assert.Equal(TestJob.Options.WorkerConcurrency, s.Runner.FreeSlots);
     }
 
     [Fact]

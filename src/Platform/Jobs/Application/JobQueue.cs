@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Platform.Jobs.Application;
 
-internal sealed class JobQueue(JobsDbContext db, TimeProvider clock) : IJobQueue
+internal sealed class JobQueue(JobsDbContext db) : IJobQueue
 {
     public async Task<Guid> EnqueueAsync(string kind, Guid subjectId, string requestedBy, CancellationToken cancellationToken)
     {
-        var job = Job.Queue(kind, subjectId, requestedBy, clock.GetUtcNow());
+        var job = Job.Queue(kind, subjectId, requestedBy, await DatabaseTime.NowAsync(db, cancellationToken));
         db.Jobs.Add(job);
         await db.SaveChangesAsync(cancellationToken);
         return job.Id;
@@ -17,7 +17,7 @@ internal sealed class JobQueue(JobsDbContext db, TimeProvider clock) : IJobQueue
 
     public async Task<JobCancel> CancelAsync(Guid jobId, CancellationToken cancellationToken)
     {
-        var now = clock.GetUtcNow();
+        var now = await DatabaseTime.NowAsync(db, cancellationToken);
         if (await db.Jobs.Where(j => j.Id == jobId && j.State == JobState.Queued)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(j => j.State, JobState.Canceled)

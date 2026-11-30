@@ -30,7 +30,25 @@ internal sealed class NotificationService(NotificationsDbContext db, IEnumerable
         await db.SaveChangesAsync(cancellationToken);
         if (email)
         {
-            await jobs.EnqueueAsync(EmailJob.Kind, notification.Id, notice.Recipient, cancellationToken);
+            await QueueEmailAsync(notification.Id, notice.Recipient, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Queues a notification's e-mail and records it. A failure leaves it for the outbox, which queues it again a minute later;
+    /// the e-mail job sends a notification's e-mail once (it checks <c>EmailedAt</c>), so a duplicate queue sends nothing twice.
+    /// </summary>
+    public async Task QueueEmailAsync(Guid notificationId, string recipient, CancellationToken ct)
+    {
+        try
+        {
+            await jobs.EnqueueAsync(EmailJob.Kind, notificationId, recipient, ct);
+            var now = clock.GetUtcNow();
+            await db.Notifications.Where(n => n.Id == notificationId).ExecuteUpdateAsync(s => s.SetProperty(n => n.EmailQueuedAt, now), ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // Left for the outbox (NotificationsOutbox).
         }
     }
 

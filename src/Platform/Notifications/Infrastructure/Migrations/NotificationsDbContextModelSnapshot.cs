@@ -36,6 +36,10 @@ namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("EmailQueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_queued_at");
+
                     b.Property<DateTimeOffset?>("EmailedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("emailed_at");

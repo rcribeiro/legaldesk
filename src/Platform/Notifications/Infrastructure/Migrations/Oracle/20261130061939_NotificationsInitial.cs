@@ -23,6 +23,7 @@ public partial class NotificationsInitial : Migration
                 EMAIL = table.Column<bool>(type: "NUMBER(1)", nullable: false),
                 CREATED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false),
                 READ_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
+                EMAIL_QUEUED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
                 EMAILED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true)
             },
             constraints: table =>

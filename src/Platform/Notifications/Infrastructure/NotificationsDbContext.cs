@@ -27,7 +27,7 @@ public class NotificationsDbContext(DbContextOptions options) : DbContext(option
                 v => JsonSerializer.Deserialize<Dictionary<string, string>>(v, (JsonSerializerOptions?)null) ?? new Dictionary<string, string>(),
                 new ValueComparer<Dictionary<string, string>>((a, b) => a!.Count == b!.Count && !a.Except(b).Any(), v => v.Count, v => new Dictionary<string, string>(v)));
         notification.HasIndex(n => new { n.Recipient, n.CreatedAt }); // the bell: newest first, and the unread count
-        notification.HasIndex(n => n.CreatedAt); // clean-up after 90 days
+        notification.HasIndex(n => n.CreatedAt); // clean-up after 90 days; the e-mail outbox
 
         var preference = modelBuilder.Entity<NotificationPreference>();
         preference.ToTable(this.PortableTable("notification_preference"));

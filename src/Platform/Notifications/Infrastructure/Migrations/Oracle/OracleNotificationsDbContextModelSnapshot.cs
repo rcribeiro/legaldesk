@@ -36,6 +36,10 @@ namespace LegalDesk.Platform.Notifications.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("EMAIL");
 
+                    b.Property<DateTimeOffset?>("EmailQueuedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("EMAIL_QUEUED_AT");
+
                     b.Property<DateTimeOffset?>("EmailedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("EMAILED_AT");
