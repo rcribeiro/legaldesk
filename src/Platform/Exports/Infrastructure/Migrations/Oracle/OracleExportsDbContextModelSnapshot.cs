@@ -101,7 +101,6 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnName("PROFILE_ID");
 
                     b.Property<string>("Query")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("LIST_QUERY");

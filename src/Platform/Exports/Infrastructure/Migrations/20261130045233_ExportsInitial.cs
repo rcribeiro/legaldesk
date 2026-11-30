@@ -17,7 +17,7 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     list_key = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: false),
-                    list_query = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: false),
+                    list_query = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
                     format = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: false),
                     export_mode = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     requested_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
 {
     [DbContext(typeof(ExportsDbContext))]
-    [Migration("20261130035606_ExportsInitial")]
+    [Migration("20261130045233_ExportsInitial")]
     partial class ExportsInitial
     {
         /// <inheritdoc />
@@ -104,7 +104,6 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnName("profile_id");
 
                     b.Property<string>("Query")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("list_query");

@@ -28,7 +28,7 @@ test("a small export downloads at once and shows in My exports", async ({ page }
   await clientsNamed(page, prefix, 1);
 
   await page.goto(`/clients?search=${encodeURIComponent(prefix)}`);
-  await expect(page.getByTestId("result-count")).toHaveText("1 resultado");
+  await expect(page.getByTestId("result-count")).toHaveText("1 registro");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar" }).click();
   expect((await download).suggestedFilename()).toMatch(/^clientes-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
@@ -43,20 +43,21 @@ test("a small export downloads at once and shows in My exports", async ({ page }
 test("a large export runs in the background, shows progress, notifies and downloads from My exports", async ({
   page,
 }) => {
+  test.setTimeout(300_000); // the worker may still be starting when the suite begins
   await signIn(page, "ana.admin");
   const prefix = `Exportacao Grande ${Date.now() % 100_000_000}`;
   await clientsNamed(page, prefix, 6);
 
   await page.goto(`/clients?search=${encodeURIComponent(prefix)}`);
-  await expect(page.getByTestId("result-count")).toHaveText("6 resultados");
+  await expect(page.getByTestId("result-count")).toHaveText("6 registros");
   await page.getByRole("button", { name: "Exportar" }).click();
   await expect(page.getByText("Exportação iniciada.")).toBeVisible();
   const toast = page.getByTestId("export-toast").last();
   await expect(toast).toContainText(/Exportando Clientes|está pronta/);
 
   // The worker writes it; the toast follows it and the bell gets the notification.
-  await expect(toast).toContainText("Sua exportação de Clientes está pronta: 6 linhas.", { timeout: 60_000 });
-  await expect(page.getByTestId("notification-unread")).toBeVisible({ timeout: 70_000 });
+  await expect(toast).toContainText("Sua exportação de Clientes está pronta: 6 linhas.", { timeout: 180_000 });
+  await expect(page.getByTestId("notification-unread")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: /^Notificações/ }).click();
   await page
     .getByRole("dialog", { name: "Notificações" })

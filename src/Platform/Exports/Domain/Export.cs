@@ -19,15 +19,18 @@ public sealed class Export : IVersioned
 
     private Export()
     {
-        ListKey = Query = Format = RequestedBy = FileName = "";
+        ListKey = Format = RequestedBy = FileName = "";
     }
 
     public Guid Id { get; private set; }
 
     public string ListKey { get; private set; }
 
-    /// <summary>The list's query string as the User had it (filters, search, status tab, sort).</summary>
-    public string Query { get; private set; }
+    /// <summary>
+    /// The list's query string as the User had it (filters, search, status tab, sort); null for none (Oracle stores an empty text as
+    /// NULL, ADR-0026).
+    /// </summary>
+    public string? Query { get; private set; }
 
     /// <summary><c>csv</c> (XLSX later).</summary>
     public string Format { get; private set; }
@@ -89,7 +92,7 @@ public sealed class Export : IVersioned
         {
             Id = Guid.CreateVersion7(now),
             ListKey = listKey,
-            Query = query,
+            Query = query.Length == 0 ? null : query,
             Format = format,
             Mode = inline ? ExportMode.Inline : ExportMode.Background,
             RequestedBy = requestedBy,

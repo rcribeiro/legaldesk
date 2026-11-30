@@ -81,7 +81,7 @@ export const exportMessages = defineMessages({
     retentionHelp:
       "De 1 a 30 dias depois de prontos. Depois disso o arquivo é apagado e a exportação fica como Expirada; o registro de quem exportou o quê continua.",
     retentionInvalid: "Informe um número de 1 a 30.",
-    save: "Salvar",
+    save: "Salvar exportações",
     saved: "Configuração salva.",
     notifyReady: "Sua exportação de {list} está pronta: {count} linhas.",
     notifyFailed: "Não foi possível gerar sua exportação de {list}. Tente de novo.",
@@ -167,7 +167,7 @@ export const exportMessages = defineMessages({
     retentionHelp:
       "From 1 to 30 days after they're ready. After that the file is deleted and the export shows as Expired; the record of who exported what stays.",
     retentionInvalid: "Enter a number from 1 to 30.",
-    save: "Save",
+    save: "Save exports",
     saved: "Setting saved.",
     notifyReady: "Your {list} export is ready: {count} rows.",
     notifyFailed: "Couldn't create your {list} export. Try again.",
@@ -253,7 +253,7 @@ export const exportMessages = defineMessages({
     retentionHelp:
       "De 1 a 30 días después de que estén listos. Después el archivo se elimina y la exportación queda como Vencida; el registro de quién exportó qué se mantiene.",
     retentionInvalid: "Ingresa un número de 1 a 30.",
-    save: "Guardar",
+    save: "Guardar exportaciones",
     saved: "Configuración guardada.",
     notifyReady: "Tu exportación de {list} está lista: {count} filas.",
     notifyFailed: "No se pudo generar tu exportación de {list}. Inténtalo de nuevo.",

@@ -296,7 +296,7 @@ internal sealed class ExportService(
         }
 
         return new ExportView(
-            e.Id, e.ListKey, source?.Names ?? new Dictionary<string, string>(), e.Query, e.Format, e.Mode.ToString(), e.RequestedBy, e.FullTaxIds,
+            e.Id, e.ListKey, source?.Names ?? new Dictionary<string, string>(), e.Query ?? "", e.Format, e.Mode.ToString(), e.RequestedBy, e.FullTaxIds,
             e.State.ToString(), e.RowsExpected, e.RowsWritten, percent, secondsLeft, e.Bytes, e.FileName, e.ErrorCode,
             e.RequestedAt, e.StartedAt, e.FinishedAt, e.ExpiresAt, e.CanceledBy);
     }

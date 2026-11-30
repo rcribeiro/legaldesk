@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleExportsDbContext))]
-    [Migration("20261130035613_ExportsInitial")]
+    [Migration("20261130045241_ExportsInitial")]
     partial class ExportsInitial
     {
         /// <inheritdoc />
@@ -104,7 +104,6 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnName("PROFILE_ID");
 
                     b.Property<string>("Query")
-                        .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
                         .HasColumnName("LIST_QUERY");

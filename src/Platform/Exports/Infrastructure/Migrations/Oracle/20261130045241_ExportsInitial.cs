@@ -16,7 +16,7 @@ public partial class ExportsInitial : Migration
             {
                 ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
                 LIST_KEY = table.Column<string>(type: "NVARCHAR2(60)", maxLength: 60, nullable: false),
-                LIST_QUERY = table.Column<string>(type: "NVARCHAR2(2000)", maxLength: 2000, nullable: false),
+                LIST_QUERY = table.Column<string>(type: "NVARCHAR2(2000)", maxLength: 2000, nullable: true),
                 FORMAT = table.Column<string>(type: "NVARCHAR2(10)", maxLength: 10, nullable: false),
                 EXPORT_MODE = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false),
                 REQUESTED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),

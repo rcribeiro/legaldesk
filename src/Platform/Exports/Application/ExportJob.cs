@@ -40,7 +40,7 @@ internal sealed class ExportJob(
 
         // Never more than was asked for: a masked request stays masked even if the Profile now shows full CPFs.
         var permissions = export.FullTaxIds ? snapshot.Permissions : snapshot.Permissions.Where(p => p != Permissions.ClientsExportTaxIds).ToHashSet();
-        var plan = await source.PrepareAsync(export.Query, new ExportActor(export.RequestedBy, permissions), cancellationToken);
+        var plan = await source.PrepareAsync(export.Query ?? "", new ExportActor(export.RequestedBy, permissions), cancellationToken);
         if (plan.Export is not { } rows)
         {
             throw new JobFailedException("invalid-query");
