@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Calendar.Contracts;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.TestHost;
@@ -45,6 +46,13 @@ public sealed class FirmHolidayApiTests(DatabaseFixture database)
         Assert.Equal(["2026-12-25", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04"], days["businessDays"]!.AsArray().Select(d => (string)d!));
         Assert.Equal(["2026-12-24", "2027-01-01"], days["holidays"]!.AsArray().Select(h => (string)h!["date"]!));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await lawyer.GetAsync("/api/business-days?from=2026-01-01&to=2028-01-01", ct)).StatusCode);
+
+        // The contract already takes an Office; until Offices exist every Office has the Tenant's calendar (ADR-0042).
+        await using (var tenantScope = factory.Services.CreateTenantScope("cal_holidays"))
+        {
+            var businessDays = tenantScope.ServiceProvider.GetRequiredService<IBusinessDays>();
+            Assert.Equal((await businessDays.GetAsync(ct)).Holidays, (await businessDays.GetAsync(Guid.NewGuid(), ct)).Holidays);
+        }
 
         // Edit with the version read; a stale version is refused; delete needs the version.
         var id = (string)bridge["id"]!;

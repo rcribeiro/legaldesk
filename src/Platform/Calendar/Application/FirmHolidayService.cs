@@ -13,7 +13,8 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
 {
     private BusinessCalendar? _calendar;
 
-    public async Task<BusinessCalendar> GetAsync(CancellationToken ct) =>
+    /// <summary>Every Office shares the Tenant's list until Offices exist (ADR-0042, consequences).</summary>
+    public async Task<BusinessCalendar> GetAsync(Guid? officeId, CancellationToken ct) =>
         _calendar ??= new BusinessCalendar(await db.FirmHolidays.AsNoTracking()
             .Select(h => new FirmHolidayDay(h.Date, h.EveryYear, h.Name)).ToListAsync(ct));
 
@@ -136,7 +137,7 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
     /// </summary>
     private async Task<FieldProblem?> RefusalAsync(FirmHolidayDay? removed, FirmHolidayDay? added, CancellationToken ct)
     {
-        var current = await GetAsync(ct);
+        var current = await GetAsync(null, ct);
         var after = current.Holidays.ToList();
         if (removed is not null)
         {

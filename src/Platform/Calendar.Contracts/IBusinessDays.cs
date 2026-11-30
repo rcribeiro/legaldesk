@@ -7,8 +7,15 @@ namespace LegalDesk.Platform.Calendar.Contracts;
 /// </summary>
 public interface IBusinessDays
 {
-    /// <summary>The Tenant's calendar: every Firm Holiday (a Tenant has a few dozen), read once per request.</summary>
-    Task<BusinessCalendar> GetAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// The calendar of <paramref name="officeId"/>'s Office: today the Tenant's (every Firm Holiday, a few dozen, read once per
+    /// request), whatever the Office, because Offices don't exist yet. When they do, an Office's calendar will be the national,
+    /// state, municipal and firm holidays that apply to it (ADR-0042, consequences); null will still mean the Tenant's own days.
+    /// </summary>
+    Task<BusinessCalendar> GetAsync(Guid? officeId, CancellationToken cancellationToken);
+
+    /// <summary>The Tenant's calendar, for callers that don't know the Office.</summary>
+    Task<BusinessCalendar> GetAsync(CancellationToken cancellationToken) => GetAsync(null, cancellationToken);
 }
 
 /// <summary>A Firm Holiday: a day the firm doesn't work, on one date or on the same day and month every year.</summary>

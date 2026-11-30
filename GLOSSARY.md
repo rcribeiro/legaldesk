@@ -363,7 +363,7 @@ The **Matter** of the **Complementary Time Client** where vacation time is recor
 _Avoid_: CASO_FERIAS, holiday matter
 
 **Firm Holiday** (pt-BR: Feriado do escritório; es: Feriado del estudio):
-A day the **Tenant**'s firm doesn't work, on one date or on the same day and month every year, kept by its administrators (LegalDesk 12 `CAD_FERIADO`). Until offices exist, it is the whole Tenant's. Part of the **Court Holiday Calendar**.
+A day the **Tenant**'s firm doesn't work, on one date or on the same day and month every year, kept by its administrators (LegalDesk 12 `CAD_FERIADO`). Until offices exist, it is the whole Tenant's; then it will be national, state, municipal or the firm's own, and an Office's calendar the union of those that apply to it (ADR-0042). Part of the **Court Holiday Calendar**.
 _Avoid_: Feriado (unqualified), holiday table, office closure
 
 **Business Day** (pt-BR: Dia útil; es: Día hábil):
