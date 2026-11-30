@@ -24,6 +24,9 @@ public static class Permissions
 
     /// <summary>Full CPFs in the Clients export; without it they are masked (LGPD). Added for docs/ux/list-parity.md (ADR-0036 §8 amendment).</summary>
     public const string ClientsExportTaxIds = "clients.export-tax-ids";
+
+    /// <summary>The main e-mail, phone and Social Profile in the Clients export; without it the file has no contact columns (LGPD, ADR-0035).</summary>
+    public const string ClientsExportContacts = "clients.export-contacts";
     public const string ProfessionalsManage = "professionals.manage";
     public const string ActivityTypesManage = "activity-types.manage";
 
@@ -72,6 +75,7 @@ public static class Permissions
         new(ClientsEdit, PermissionArea.Registers),
         new(MattersEdit, PermissionArea.Registers),
         new(ClientsExportTaxIds, PermissionArea.Registers),
+        new(ClientsExportContacts, PermissionArea.Registers),
         new(ProfessionalsManage, PermissionArea.Registers),
         new(ActivityTypesManage, PermissionArea.Registers),
         new(WorkGroupsManage, PermissionArea.Registers),

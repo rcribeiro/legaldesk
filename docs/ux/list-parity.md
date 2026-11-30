@@ -62,6 +62,7 @@ LegalDesk 12 has two grid stacks, both on Telerik Kendo:
 - Data Issues: up to the safety limit of 1,000,000 rows (ADR-0048 §3); a Cutover's clean-up needs every issue. Time entries and Data Issues read one ordered query in pages, never `OFFSET` pages (ADR-0048 §5).
 - Every text cell goes through `ListCsv.Cell`: a value starting with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with `'` (CSV injection).
 - **CPFs in the Clients export** are masked (`***.456.789-**`) unless the User's Profile has `clients.export-tax-ids`, which the Administrator and the built-in Faturista hold (ADR-0036 §8 amendment). A CNPJ is public company data and is never masked. The Clients screen still shows the tax ID to everyone who can see the list, as before; only the bulk file is restricted. The Professionals export never has the CPF.
+- **Contacts in the Clients export**: the main e-mail, phone and Social Profile are columns only when the User's Profile has `clients.export-contacts` (Administrator, built-in Administrador de faturamento); otherwise the file has no contact columns (LGPD).
 - The Time entries export holds the actor's own time unless they may see everyone's (`time-entries.view-all`), as the list does.
 
 **Accessibility.**

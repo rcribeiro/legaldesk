@@ -59,7 +59,7 @@ internal sealed class ExportsListSource(ExportsDbContext db, ITenantScopeFactory
     private static readonly IReadOnlyList<(string, Func<Export, object?>)> Columns =
     [
         ("requested_at", e => e.RequestedAt), ("requested_by", e => e.RequestedBy), ("list", e => e.ListKey), ("filters", e => e.Query),
-        ("full_tax_ids", e => e.FullTaxIds), ("state", e => e.State.ToString()), ("rows", e => e.RowsWritten > 0 ? e.RowsWritten : e.RowsExpected),
+        ("full_tax_ids", e => e.FullTaxIds), ("contacts", e => e.Contacts), ("state", e => e.State.ToString()), ("rows", e => e.RowsWritten > 0 ? e.RowsWritten : e.RowsExpected),
         ("started_at", e => e.StartedAt), ("finished_at", e => e.FinishedAt), ("error", e => e.ErrorCode), ("canceled_by", e => e.CanceledBy),
     ];
 }

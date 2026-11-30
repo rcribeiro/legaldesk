@@ -130,7 +130,7 @@ Never the file, a signed link or record data in the notification.
 
 ### 4.7 Permissions and masking
 
-Exactly the list's: the same `IListExportSource` produces the rows for the screen's inline Export and the worker. Clients: CPF masked (`***.456.789-**`) unless the Active Profile has `clients.export-tax-ids`; the Export stores `full_tax_ids` and the audit shows it. Professionals: never the CPF. Time Entries: own time only without `time-entries.view-all`. The worker re-checks the Profile when it starts (`permission-lost`).
+Exactly the list's: the same `IListExportSource` produces the rows for the screen's inline Export and the worker. Clients: CPF masked (`***.456.789-**`) unless the Active Profile has `clients.export-tax-ids`; the Export stores `full_tax_ids` and the audit shows it. The main e-mail, phone and Social Profile are columns only with `clients.export-contacts` (docs/specs/person-contacts-and-names.md); the Export stores `contacts`, the audit shows it, and the worker and the download check it again as for full CPFs. Professionals: never the CPF. Time Entries: own time only without `time-entries.view-all`. The worker re-checks the Profile when it starts (`permission-lost`).
 
 ### 4.8 Retention and cleanup
 
