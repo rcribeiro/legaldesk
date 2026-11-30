@@ -550,9 +550,12 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         public decimal? Decimal(string column) =>
             Values.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : null;
 
-        /// <summary>An instant sent as ISO 8601 with its offset (<c>TO_CHAR(…, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM')</c>).</summary>
+        /// <summary>
+        /// An instant sent as ISO 8601 with its offset (<c>TO_CHAR(…, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM')</c>), in UTC: the same
+        /// instant, as both databases store it (Npgsql writes only UTC offsets).
+        /// </summary>
         public DateTimeOffset? Instant(string column) =>
-            Text(column) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+            Text(column) is { } s && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToUniversalTime() : null;
 
         public DateOnly? Date(string column) =>
             Text(column) is { } s && DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
