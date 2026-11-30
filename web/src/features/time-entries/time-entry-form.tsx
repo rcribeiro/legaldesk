@@ -365,6 +365,7 @@ export function TimeEntryForm({
           <MatterPicker
             value={matter}
             inputRef={matterRef}
+            forTime={{ professionalId: professionalId || undefined, workedOn: workedOn || undefined }}
             onChange={(picked) => {
               setMatter(picked);
               clear("matterId");

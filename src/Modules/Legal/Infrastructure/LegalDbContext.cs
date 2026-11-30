@@ -25,6 +25,22 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<PracticeGroup> PracticeGroups => Set<PracticeGroup>();
     public DbSet<ClientGroup> ClientGroups => Set<ClientGroup>();
 
+    public DbSet<MatterSearchTerm> MatterSearchTerms => Set<MatterSearchTerm>();
+    public DbSet<ClientSearchTerm> ClientSearchTerms => Set<ClientSearchTerm>();
+
+    /// <summary>Every save keeps the Matter picker's search terms in step, in the same transaction (docs/specs/matter-search.md).</summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await SearchTermsMaintenance.SyncAsync(this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        SearchTermsMaintenance.SyncAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var person = modelBuilder.Entity<Person>();
@@ -182,6 +198,36 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         var subarea = ReferenceList<PracticeSubarea>(modelBuilder, "practice_subarea");
         subarea.HasOne<PracticeArea>().WithMany().HasForeignKey(s => s.PracticeAreaId).OnDelete(DeleteBehavior.Restrict);
         subarea.HasIndex(s => new { s.PracticeAreaId, s.NameSearch });
+
+        // The Matter picker's search terms (docs/specs/matter-search.md). Terms compare byte by byte on both databases
+        // (PostgreSQL "C", Oracle BINARY), so a prefix is an index range scan (docs/ux/list-parity.md).
+        var matterTerm = modelBuilder.Entity<MatterSearchTerm>();
+        matterTerm.ToTable(this.PortableTable("matter_search_term"), t => t.HasCheckConstraint(
+            "CK_MATTER_SEARCH_TERM_SOURCE", this.IsOracle() ? "SOURCE IN ('title', 'code')" : "source IN ('title', 'code')"));
+        matterTerm.HasKey(t => new { t.MatterId, t.Term }); // also rewrites a Matter's rows by matter_id
+        matterTerm.Property(t => t.Term).HasMaxLength(SearchTerms.MaxLength);
+        matterTerm.Property(t => t.Source).HasMaxLength(10);
+        matterTerm.HasOne<Matter>().WithMany().HasForeignKey(t => t.MatterId).OnDelete(DeleteBehavior.Cascade);
+        matterTerm.HasOne<Client>().WithMany().HasForeignKey(t => t.ClientId).OnDelete(DeleteBehavior.Restrict);
+        matterTerm.HasIndex(t => new { t.Term, t.ClientId, t.MatterId }); // a word's Matters across the Tenant, index only
+        matterTerm.HasIndex(t => new { t.ClientId, t.Term, t.MatterId }); // a word's Matters of one Client (the chip), index only
+        var clientTerm = modelBuilder.Entity<ClientSearchTerm>();
+        clientTerm.ToTable(this.PortableTable("client_search_term"));
+        clientTerm.HasKey(t => new { t.ClientId, t.Term });
+        clientTerm.Property(t => t.Term).HasMaxLength(SearchTerms.MaxLength);
+        clientTerm.HasOne<Client>().WithMany().HasForeignKey(t => t.ClientId).OnDelete(DeleteBehavior.Cascade);
+        clientTerm.HasIndex(t => new { t.Term, t.ClientId });
+        matter.Property(m => m.NumberSort).HasMaxLength(50);
+        matter.HasIndex(m => new { m.ClientId, m.NumberSort }); // a Client's Matters, highest number first (the picker's Client chip)
+        if (!this.IsOracle())
+        {
+            matterTerm.Property(t => t.Term).UseCollation("C");
+            clientTerm.Property(t => t.Term).UseCollation("C");
+            // CNPJ/CPF prefixes are range scans too: byte order, as Oracle's BINARY (a CNPJ root ending in 9 must not depend on
+            // the locale's ordering of ':' after '9').
+            person.Property(p => p.TaxId).UseCollation("C");
+            matter.Property(m => m.NumberSort).UseCollation("C"); // byte order, as Oracle
+        }
 
         modelBuilder.Entity<Counter>(counter =>
         {

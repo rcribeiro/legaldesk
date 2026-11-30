@@ -5,7 +5,7 @@ Un **registro de horas** anota el tiempo que un profesional trabajó en un asunt
 ## Registrar horas rápidamente
 
 1. En **Hoja de tiempo**, haz clic en **Registrar horas** (o usa **Nuevo › Registro de horas**, o **Registrar horas** en el menú **Acciones** de un asunto o en la pantalla del asunto, que ya trae el asunto elegido).
-2. Busca el **asunto** por título, número o cliente y elígelo en la lista.
+2. Elige el **asunto** entre los recientes y favoritos, o escribe el código, el CNPJ del cliente o palabras del título o del cliente (ver Encontrar el asunto).
 3. Elige el **tipo de actividad**.
 4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo**.
 5. Escribe la **descripción**. Si quieres, haz clic en **Agregar nota interna** para una anotación que el cliente no ve.
@@ -13,6 +13,34 @@ Un **registro de horas** anota el tiempo que un profesional trabajó en un asunt
 7. Haz clic en **Guardar registro**.
 
 La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 100/0001 · Consultoría") y limpia el formulario, conservando el profesional y la fecha, para que registres el siguiente enseguida.
+
+## Encontrar el asunto
+
+Al hacer clic en el campo **Asunto**, antes de escribir, aparecen hasta tres grupos de hasta 10 asuntos:
+
+- **Recientes**: los asuntos en los que el profesional registró horas en los últimos 60 días, del más reciente al más antiguo.
+- **Favoritos**: los asuntos que marcó con la estrella (☆). Haz clic en la estrella de cualquier asunto de la lista para marcarlo o desmarcarlo; cada profesional tiene hasta 100 favoritos. La estrella solo aparece cuando las horas son de un profesional registrado.
+- **Mis asuntos**: los asuntos en los que es socio responsable, revisor, solicitante u originador.
+
+Los grupos son **del profesional cuyas horas estás registrando**: una secretaria que registra para un socio ve los recientes y favoritos del socio, no los suyos.
+
+En el mismo campo puedes escribir:
+
+| Escribes                                 | Encuentra                                                                                           |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `1023/7`, `1023-7` o `1023.7`            | el asunto 7 del cliente 1023, en primer lugar                                                       |
+| `1023/`                                  | los asuntos del cliente 1023 (el cliente queda como filtro en el campo)                             |
+| un CNPJ (con o sin puntuación) o su raíz | los asuntos de los clientes con ese CNPJ; la raíz trae todas las sucursales                         |
+| un CPF (con o sin puntuación)            | los asuntos de los clientes con ese CPF                                                             |
+| palabras, como `avila trab`              | asuntos en los que cada palabra empieza una palabra del título, del número o del nombre del cliente |
+
+No importan los acentos ni las mayúsculas, y se ignoran palabras como "de", "la" y "y". La búsqueda encuentra el **comienzo** de las palabras: `trab` encuentra "Trabalhista", pero `balhista` no. Primero aparecen los recientes y favoritos, luego los asuntos en curso y los que tienen las palabras en el título.
+
+Si aparece **Muchos resultados**, escribe otra palabra o elige uno de los clientes en **Clientes encontrados** (**Ver asuntos de …**). Para quitar el filtro de cliente, haz clic en la **×** a su lado o usa Retroceso.
+
+Los asuntos con **registros bloqueados** o **cerrados** antes de la fecha del registro aparecen en la lista, pero no se pueden elegir, y la lista dice por qué. Los asuntos inactivos no aparecen. La búsqueda por número de expediente llegará con el módulo de Expedientes.
+
+Usa las flechas para recorrer la lista, **Enter** para elegir y **Esc** para cerrar.
 
 ## Cómo ingresar el tiempo
 
@@ -103,3 +131,5 @@ En [Administración › Tipos de actividad](/time-entries/activity-types), agreg
 - **Exportar** genera un archivo CSV de la lista, con los filtros y el orden actuales, que se abre en Excel. Hasta 10.000 filas el archivo se descarga al instante; si hay más, LegalDesk pregunta si quieres exportar en segundo plano, prepara el archivo mientras sigues trabajando y te avisa en la campana cuando está listo. Los archivos están en [Mis exportaciones](/exports). El máximo es 1.000.000 de filas, lo que una planilla puede abrir.
 
 Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
+
+En el filtro **Asunto**, escribe el código, el CNPJ del cliente o palabras del título o del cliente, como en el campo Asunto del formulario, y marca los asuntos que quieres ver.

@@ -38,6 +38,7 @@ public static class LegalModule
         services.AddScoped<IReferenceLists, ReferenceListDirectory>();
         services.AddScoped<IPersonDirectory, PersonDirectory>();
         services.AddScoped<IMatterDirectory, MatterDirectory>();
+        services.AddScoped<IMatterSearch, MatterSearchService>();
         services.AddScoped<IClientDirectory, ClientDirectory>();
         services.AddScoped<IPreloadStep, ReferenceListsPreload>();
         services.AddScoped<IPreloadStep, ClientsAndMattersPreload>();

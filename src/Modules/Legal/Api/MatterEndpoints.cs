@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,6 +26,11 @@ internal static class MatterEndpoints
             MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues), criteria, ct))
                 : ListResults.Problems(problems));
+
+        // The Matter picker outside Time & Expense (docs/specs/matter-search.md): one request per keystroke, rate limited.
+        matters.MapGet("/lookup", async (string? q, Guid? clientId, int? limit, IMatterSearch search, CancellationToken ct) =>
+            Results.Ok(MatterLookupResponse.From(await search.SearchAsync(new MatterSearch(q, clientId, limit ?? 20), ct))))
+            .RequireRateLimiting(LookupRateLimit.Policy);
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
@@ -105,3 +112,19 @@ internal sealed record MatterResponse(
 }
 
 internal sealed record MatterClient(Guid Id, string Code, string Name, Guid PersonId);
+
+/// <summary>The picker's answer: Matters best first, the Client named by the text (for the chip), and Clients the words match.</summary>
+internal sealed record MatterLookupResponse(
+    IReadOnlyList<MatterLookupItem> Items, bool More, ClientSummary? Client, IReadOnlyList<ClientSummary> Clients, int ClientCount)
+{
+    public static MatterLookupResponse From(MatterSearchResult r) =>
+        new(r.Items.Select(h => MatterLookupItem.From(h.Matter, h.ExactCode)).ToList(), r.More, r.Client, r.Clients, r.ClientCount);
+}
+
+internal sealed record MatterLookupItem(
+    Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn, bool TimeEntriesBlocked,
+    bool ExactCode)
+{
+    public static MatterLookupItem From(MatterSummary m, bool exactCode) =>
+        new(m.Id, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Closed, m.ClosedOn, m.TimeEntriesBlocked, exactCode);
+}

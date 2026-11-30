@@ -40,6 +40,7 @@ import {
   type TimeEntrySettings,
 } from "./api";
 import { addDays, weekStart } from "./duration";
+import { useMatterFilter } from "./matter-filter";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
@@ -129,7 +130,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     if (changes.professionalId === "") changes = { ...changes, professionalId: "all" };
     goList(changes, next);
   };
+  const matterFilter = useMatterFilter("matterId", m.matter, conditions);
   const advanced: FilterField[] = [
+    matterFilter,
     { key: "workedOn", label: m.date, type: "date" },
     { key: "minutes", label: m.minutes, type: "number" },
     { key: "narrative", label: m.narrative, type: "longText" },

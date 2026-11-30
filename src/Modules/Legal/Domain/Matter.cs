@@ -12,7 +12,7 @@ public sealed class Matter : IVersioned
 {
     private Matter()
     {
-        Number = Title = NormalizedTitle = CreatedBy = UpdatedBy = "";
+        Number = NumberSort = Title = NormalizedTitle = CreatedBy = UpdatedBy = "";
         CustomFields = [];
     }
 
@@ -22,6 +22,15 @@ public sealed class Matter : IVersioned
 
     /// <summary>Sequential per Client; the legacy number is kept on migration (ADR-0016).</summary>
     public string Number { get; private set; }
+
+    /// <summary>
+    /// The number as it sorts (numbers zero-padded to 20 digits, anything else in upper case), so a Client's Matters are
+    /// listed highest number first from an index on both databases (docs/specs/matter-search.md, the Client chip).
+    /// </summary>
+    public string NumberSort { get; private set; }
+
+    public static string SortKeyOf(string number) =>
+        number.Length is > 0 and <= 20 && number.All(char.IsAsciiDigit) ? number.PadLeft(20, '0') : number.ToUpperInvariant();
 
     public string Title { get; private set; }
 
@@ -100,6 +109,7 @@ public sealed class Matter : IVersioned
             ClientId = client.Id,
             Client = client,
             Number = number,
+            NumberSort = SortKeyOf(number),
             Status = OpenStatus.Open,
             Active = true,
             CreatedBy = user,
