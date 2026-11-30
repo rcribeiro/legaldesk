@@ -30,6 +30,12 @@ Abre el grupo desde la lista y cambia lo que necesites; un solo **Guardar** grab
 
 Los grupos no se eliminan: desmarca **Activo** para **inactivarlo**. Un grupo inactivo no da ningún derecho a sus responsables, al instante; la pantalla pide confirmación antes. Para volver a usarlo, marca Activo otra vez.
 
+## Responsable e integrante a la vez
+
+Un profesional puede ser **responsable e integrante del mismo grupo**: agrégalo dos veces, una en cada función. Lidera a los integrantes del grupo, como cualquier responsable, y, como integrante, lo lideran los **demás** responsables, que ven, registran y aprueban sus horas con los derechos sobre los integrantes, aunque no esté marcado **Los responsables se ven entre sí**. Es el caso, por ejemplo, de un abogado sénior que coordina a los juniors y cuyas horas aprueba el socio del mismo grupo. Como en LegalDesk 12, esto no vale en los grupos de **Equipo jurídico (indicadores)**: en ellos cada profesional entra una sola vez y no puede estar en otro equipo jurídico.
+
+**Aprobación entre responsables:** un responsable aprueba las horas de otro responsable del grupo cuando el grupo marca **Los responsables se ven entre sí** y da **Modificar** en **Derechos entre responsables**. Nadie aprueba sus propias horas. Cuando las funciones y los derechos del grupo permiten que dos profesionales aprueben las horas del otro (por ejemplo, dos que son responsables e integrantes), la pantalla del grupo lo avisa, y el **Informe de migración** señala los grupos traídos de LegalDesk 12 en esa situación: LegalDesk 12 lo permitía y se mantuvo.
+
 ## Fechas de entrada y salida
 
 Cada participación tiene un **primer día** (columna **Desde**) y, cuando termina, un día de **salida**. Esas fechas deciden **quién ve, registra y aprueba las horas de qué días**: un responsable solo actúa sobre las horas de un integrante de los días en que **ambos** estaban en el grupo. Las horas de un día anterior a la entrada del responsable, o posterior a su salida (o a la del integrante), no son suyas.
@@ -38,7 +44,7 @@ Cada participación tiene un **primer día** (columna **Desde**) y, cuando termi
 - **Para corregir** cuándo entró alguien, cambia el **Desde** de una participación actual y guarda.
 - **Para terminar** una participación en un día ya pasado, completa **Salida el** y guarda: desde ese día el grupo deja de valer para el profesional (ese mismo día ya no cuenta). No puede ser después de hoy; para quien sale hoy, basta con quitarlo.
 - **Al cambiar la función**, la nueva función empieza hoy (o el día que elijas en **Desde**) y la anterior termina ese mismo día.
-- Un profesional tiene **una participación a la vez** en cada grupo: las fechas no pueden superponerse con otra participación suya en el mismo grupo, actual o terminada.
+- Un profesional tiene **una participación a la vez por función** en cada grupo: las fechas no pueden superponerse con otra participación suya en la misma función, actual o terminada. Una participación como responsable y otra como integrante pueden existir al mismo tiempo (ver arriba).
 
 Las participaciones terminadas aparecen en **Participaciones terminadas**, con el período de cada una, y todo cambio de fecha queda en el historial, por ejemplo `members: +BF (Leader) from 2026-10-01` o `members: BF (Member) from 2026-11-02 → 2026-10-01`.
 

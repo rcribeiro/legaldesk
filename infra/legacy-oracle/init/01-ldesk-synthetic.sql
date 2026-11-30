@@ -542,11 +542,21 @@ INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profis
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-3', 'gts-1', 'prof-6', 'R');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-4', 'gts-1', 'prof-3', 'X');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-5', 'gts-1', 'prof-99', 'I');
+-- prof-6 also as a Member of gts-1: Leader and Member at once, so the other Leaders (prof-1) review his time.
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-11', 'gts-1', 'prof-6', 'I');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-6', 'gts-2', 'prof-1', 'R');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-7', 'gts-2', 'prof-2', 'I');
--- gts-4: an expenses-only group with rights over members (LegalDesk 12 applied them to time too), with prof-6 twice.
+-- gts-4: an expenses-only group with rights over members (LegalDesk 12 applied them to time too), with prof-6 as Member and
+-- Leader (two memberships) and prof-2 twice as Member (one membership, a warning).
 INSERT INTO ldesk.cad_grupots (id_grupots, nome, grupo_timesheet, grupo_agenda, codigo) VALUES ('gts-4', 'Despesas Fictícias', 'N', 'N', 'G4');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo, data_inclusao) VALUES ('gtsp-8', 'gts-4', 'prof-6', 'I', TIMESTAMP '2022-05-02 09:00:00 -03:00');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo, data_inclusao) VALUES ('gtsp-9', 'gts-4', 'prof-6', 'R', TIMESTAMP '2023-01-09 09:00:00 -03:00');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-10', 'gts-4', 'prof-2', 'I');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-12', 'gts-4', 'prof-2', 'I');
+-- gts-5: prof-1 and prof-2 each Leader and Member of a time-entries group: they approve each other (a warning, kept).
+INSERT INTO ldesk.cad_grupots (id_grupots, nome, resp_altera, codigo) VALUES ('gts-5', 'Revisão Mútua Fictícia', 'N', 'G5');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-13', 'gts-5', 'prof-1', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-14', 'gts-5', 'prof-1', 'I');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-15', 'gts-5', 'prof-2', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-16', 'gts-5', 'prof-2', 'I');
 COMMIT;

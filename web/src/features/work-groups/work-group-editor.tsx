@@ -68,7 +68,9 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
   const { m, format, date } = useI18n(workGroupMessages);
   const { m: pm } = useI18n(problemMessages);
   const { today } = useCurrentUser();
-  const original = new Map((existing?.members ?? []).map((x) => [x.professional.id, x]));
+  // A Professional may be a Leader and a Member of the same group: two rows, one per role (ADR-0043 amendment).
+  const keyOf = (x: { professional: { id: string }; role: Role }) => `${x.professional.id}:${x.role}`;
+  const original = new Map((existing?.members ?? []).map((x) => [keyOf(x), x]));
   const labels = m as unknown as Record<string, string>;
   const [draft, setDraft] = useState<Draft>({
     name: existing?.name ?? "",
@@ -105,9 +107,18 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
     "left-before-joined": m.leftBeforeJoined,
     "role-change-before-start": m.roleChangeBeforeStart,
     "overlapping-membership": m.overlappingMembership,
+    "legal-team-duplicate": m.legalTeamDuplicate,
   };
-  const setMember = (id: string, change: (x: Member) => Member) =>
-    setDraft({ ...draft, members: draft.members.map((y) => (y.professional.id === id ? change(y) : y)) });
+  const setMember = (index: number, change: (x: Member) => Member) =>
+    setDraft({ ...draft, members: draft.members.map((y, j) => (j === index ? change(y) : y)) });
+  // Two people who approve each other's time through this group (LegalDesk 12 allowed it; ADR-0043 amendment): kept, but said.
+  const current = draft.members.filter((x) => !x.leftOn);
+  const leaders = new Set(current.filter((x) => x.role === "Leader").map((x) => x.professional.id));
+  const bothRoles = current.filter((x) => x.role === "Member" && leaders.has(x.professional.id));
+  const mutual =
+    draft.purposes.includes("TimeEntries") &&
+    (bothRoles.length >= 2 ||
+      (draft.leadersSeeLeaders && draft.leadersOverLeaders.includes("Change") && leaders.size >= 2));
   const toggle = <T extends string>(list: T[], value: T, on: boolean) =>
     on ? [...list.filter((v) => v !== value), value] : list.filter((v) => v !== value);
   const who = (p: WorkGroupProfessional) => `${p.initials} · ${p.displayName || p.name}`;
@@ -123,9 +134,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       setBanner(pm.attention);
       return;
     }
-    const removed = (existing?.members ?? []).filter(
-      (was) => !draft.members.some((now) => now.professional.id === was.professional.id),
-    );
+    const removed = (existing?.members ?? []).filter((was) => !draft.members.some((now) => keyOf(now) === keyOf(was)));
     if (
       removed.length > 0 &&
       !(await confirm({
@@ -139,7 +148,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
     // A first day set or moved far back gives Leaders those days (ADR-0043 amendment): ask before saving it.
     const limit = threeMonthsBefore(today);
     const backdated = draft.members.filter(
-      (x) => x.joinedOn && x.joinedOn < limit && original.get(x.professional.id)?.joinedOn !== x.joinedOn,
+      (x) => x.joinedOn && x.joinedOn < limit && original.get(keyOf(x))?.joinedOn !== x.joinedOn,
     );
     if (
       backdated.length > 0 &&
@@ -361,7 +370,9 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                   value={null}
                   onPick={(picked) => {
                     if (!picked) return;
-                    if (draft.members.some((x) => x.professional.id === picked.id)) {
+                    // Already there in one role: the new row takes the other (Leader and Member at once).
+                    const roles = draft.members.filter((x) => x.professional.id === picked.id).map((x) => x.role);
+                    if (roles.length >= 2) {
                       setNotice(null);
                       setErrors({ ...errors, members: m.alreadyMember });
                       return;
@@ -379,7 +390,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                             displayName: null,
                             status: "Active",
                           },
-                          role: "Member",
+                          role: roles.includes("Member") ? "Leader" : "Member",
                           joinedOn: today,
                         },
                       ],
@@ -410,7 +421,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
               </thead>
               <tbody>
                 {draft.members.map((x, i) => (
-                  <tr key={x.professional.id}>
+                  <tr key={`${x.professional.id}-${i}`}>
                     <Td className={x.professional.status === "Inactive" ? "text-muted-foreground" : undefined}>
                       {who(x.professional)}
                       {x.professional.status === "Inactive" && (
@@ -426,12 +437,12 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                         disabled={readOnly}
                         onChange={(e) => {
                           const role = e.target.value as Role;
-                          const was = original.get(x.professional.id);
+                          const was = original.get(`${x.professional.id}:${role}`);
                           // A new role starts today unless changed; back to the saved role, its saved first day.
-                          setMember(x.professional.id, (y) => ({
+                          setMember(i, (y) => ({
                             ...y,
                             role,
-                            joinedOn: was && was.role === role ? was.joinedOn : today,
+                            joinedOn: was ? was.joinedOn : today,
                           }));
                         }}
                       >
@@ -448,7 +459,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                           value={x.joinedOn ?? ""}
                           max={today}
                           error={errors[`members.${i}.joinedOn`]}
-                          onChange={(value) => setMember(x.professional.id, (y) => ({ ...y, joinedOn: value }))}
+                          onChange={(value) => setMember(i, (y) => ({ ...y, joinedOn: value }))}
                         />
                       )}
                     </Td>
@@ -461,7 +472,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                           min={x.joinedOn}
                           max={today}
                           error={errors[`members.${i}.leftOn`]}
-                          onChange={(value) => setMember(x.professional.id, (y) => ({ ...y, leftOn: value || null }))}
+                          onChange={(value) => setMember(i, (y) => ({ ...y, leftOn: value || null }))}
                         />
                       )}
                     </Td>
@@ -475,7 +486,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                           onClick={() =>
                             setDraft({
                               ...draft,
-                              members: draft.members.filter((y) => y.professional.id !== x.professional.id),
+                              members: draft.members.filter((_, j) => j !== i),
                             })
                           }
                         >
@@ -487,6 +498,12 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                 ))}
               </tbody>
             </Table>
+          )}
+          {mutual && (
+            <p className="rounded-lg border bg-muted p-3 text-sm" role="note" data-tour="work-group-mutual">
+              <Icon name="sync_alt" size="sm" className="mr-1 align-[-3px]" />
+              {m.mutualNote}
+            </p>
           )}
           {!readOnly && <p className="text-xs text-muted-foreground">{m.memberSinceHelp}</p>}
         </fieldset>

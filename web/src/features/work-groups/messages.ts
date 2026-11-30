@@ -36,14 +36,17 @@ export const workGroupMessages = defineMessages({
     "right.Change": "Alterar",
     "right.Delete": "Excluir",
     members: "Integrantes",
-    membersHelp: "Responsáveis agem pelos demais conforme os direitos acima; integrantes não agem por ninguém.",
+    membersHelp:
+      "Responsáveis agem pelos demais conforme os direitos acima; integrantes não agem por ninguém. Quem é responsável e também integrante (adicione o profissional duas vezes) lidera os integrantes e é liderado pelos outros responsáveis.",
     role: "Função",
     "role.Leader": "Responsável",
     "role.Member": "Integrante",
     leaders: "Responsáveis",
     addMember: "Adicionar profissional",
     addMemberHint: "Busque por nome ou sigla.",
-    alreadyMember: "Este profissional já está no grupo.",
+    alreadyMember: "Este profissional já está no grupo nesta função.",
+    legalTeamDuplicate:
+      "Num grupo de equipe jurídica, cada profissional entra uma vez só e não pode estar em outra equipe jurídica.",
     removeMember: "Remover {name}",
     noMembers: "Nenhum profissional no grupo ainda.",
     inactiveProfessional: "Profissional inativo",
@@ -67,6 +70,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Mostrar mais",
     inactiveMember: "Este profissional está inativo e não pode entrar no grupo.",
     memberSince: "Desde",
+    mutualNote:
+      "Com estas funções e direitos, dois profissionais deste grupo revisam as horas um do outro. O LegalDesk 12 permitia e o LegalDesk mantém; confira se é o que o escritório quer.",
     backdateTitle: "Dar ao grupo dias de mais de três meses atrás?",
     backdateBody:
       "O primeiro dia de {names} fica mais de três meses no passado. Os responsáveis passam a ver, alterar e revisar as horas desses dias, inclusive desfazendo revisões de outros responsáveis e encerrando desbloqueios antigos. A mudança fica no histórico.",
@@ -130,14 +135,16 @@ export const workGroupMessages = defineMessages({
     "right.Change": "Change",
     "right.Delete": "Delete",
     members: "Members",
-    membersHelp: "Leaders act for the others as the rights above allow; members act for no one.",
+    membersHelp:
+      "Leaders act for the others as the rights above allow; members act for no one. Someone who is a leader and also a member (add the timekeeper twice) leads the members and is led by the other leaders.",
     role: "Role",
     "role.Leader": "Leader",
     "role.Member": "Member",
     leaders: "Leaders",
     addMember: "Add timekeeper",
     addMemberHint: "Search by name or initials.",
-    alreadyMember: "This timekeeper is already in the group.",
+    alreadyMember: "This timekeeper already has this role in the group.",
+    legalTeamDuplicate: "In a legal team group, each timekeeper is in it once and in no other legal team.",
     removeMember: "Remove {name}",
     noMembers: "No timekeepers in the group yet.",
     inactiveProfessional: "Inactive timekeeper",
@@ -161,6 +168,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Show more",
     inactiveMember: "This timekeeper is inactive and can't join the group.",
     memberSince: "Since",
+    mutualNote:
+      "With these roles and rights, two timekeepers in this group approve each other's time. LegalDesk 12 allowed it and LegalDesk keeps it; check that this is what the firm wants.",
     backdateTitle: "Give the group days from more than three months ago?",
     backdateBody:
       "The first day of {names} is more than three months in the past. Leaders will see, change and approve the time of those days, including undoing other leaders' approvals and ending older unlocks. The change is kept in the history.",
@@ -227,14 +236,16 @@ export const workGroupMessages = defineMessages({
     "right.Delete": "Eliminar",
     members: "Integrantes",
     membersHelp:
-      "Los responsables actúan por los demás según los derechos de arriba; los integrantes no actúan por nadie.",
+      "Los responsables actúan por los demás según los derechos de arriba; los integrantes no actúan por nadie. Quien es responsable y también integrante (agrega al profesional dos veces) lidera a los integrantes y lo lideran los demás responsables.",
     role: "Función",
     "role.Leader": "Responsable",
     "role.Member": "Integrante",
     leaders: "Responsables",
     addMember: "Agregar profesional",
     addMemberHint: "Busca por nombre o sigla.",
-    alreadyMember: "Este profesional ya está en el grupo.",
+    alreadyMember: "Este profesional ya tiene esta función en el grupo.",
+    legalTeamDuplicate:
+      "En un grupo de equipo jurídico, cada profesional entra una sola vez y no puede estar en otro equipo jurídico.",
     removeMember: "Quitar a {name}",
     noMembers: "Todavía no hay profesionales en el grupo.",
     inactiveProfessional: "Profesional inactivo",
@@ -259,6 +270,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Mostrar más",
     inactiveMember: "Este profesional está inactivo y no puede entrar al grupo.",
     memberSince: "Desde",
+    mutualNote:
+      "Con estas funciones y derechos, dos profesionales de este grupo aprueban las horas del otro. LegalDesk 12 lo permitía y LegalDesk lo mantiene; revisa que sea lo que el estudio quiere.",
     backdateTitle: "¿Dar al grupo días de hace más de tres meses?",
     backdateBody:
       "El primer día de {names} queda más de tres meses en el pasado. Los responsables pasarán a ver, modificar y aprobar las horas de esos días, incluso deshaciendo aprobaciones de otros responsables y terminando desbloqueos antiguos. El cambio queda en el historial.",

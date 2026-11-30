@@ -122,29 +122,24 @@ public sealed class WorkGroup : IVersioned
         ApplyMembers(members.Select(m => new WantedMember(m.ProfessionalId, m.Role, null, null)), today, user, now).Count > 0;
 
     /// <summary>
-    /// Applies the member list the editor sends (ADR-0043 amendments): a current membership not in it ends today; a new one
-    /// starts on its <see cref="WantedMember.JoinedOn"/> (today when not given; it may be in the past, so a new Leader takes
-    /// over open months); a change of role ends the old membership the day the new one starts; a current membership's first
-    /// day may move; and a <see cref="WantedMember.LeftOn"/> ends it that day. Nothing is deleted, so the history of who led
-    /// whom stays. The caller validates first (<see cref="MemberProblem(WantedMember, DateOnly)"/>). Returns what changed, for the group's history.
+    /// Applies the member list the editor sends (ADR-0043 amendments). A membership is a Professional in one role, so a
+    /// Professional may be a Leader and a Member of the same group at once (two memberships, as LegalDesk 12 allowed): they
+    /// lead the Members, and the other Leaders lead them. A current membership not in the list ends today; a new one starts on
+    /// its <see cref="WantedMember.JoinedOn"/> (today when not given; it may be in the past, so a new Leader takes over open
+    /// months); when a Professional's only role is swapped for the other, the old membership ends the day the new one starts;
+    /// a current membership's first day may move; and a <see cref="WantedMember.LeftOn"/> ends it that day. Nothing is
+    /// deleted, so the history of who led whom stays. The caller validates first
+    /// (<see cref="MemberProblem(IReadOnlyList{WantedMember}, WantedMember, DateOnly)"/>). Returns what changed, for the history.
     /// </summary>
     public IReadOnlyList<MembershipChange> ApplyMembers(IEnumerable<WantedMember> members, DateOnly today, string user, DateTimeOffset now)
     {
         var wanted = members.ToList();
         var changes = new List<MembershipChange>();
-        foreach (var current in _members.Where(m => m.LeftOn is null).ToList())
-        {
-            if (wanted.All(w => w.ProfessionalId != current.ProfessionalId))
-            {
-                current.LeftOn = today;
-                changes.Add(new(current.ProfessionalId, MembershipChangeKind.Removed, current.Role, null, today, null, null));
-            }
-        }
-
+        var dropped = _members.Where(m => m.LeftOn is null && !wanted.Any(w => w.ProfessionalId == m.ProfessionalId && w.Role == m.Role)).ToList();
         foreach (var w in wanted)
         {
-            var current = _members.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId);
-            if (current is not null && current.Role == w.Role)
+            var current = _members.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId && m.Role == w.Role);
+            if (current is not null)
             {
                 if (w.JoinedOn is { } joined && joined != current.JoinedOn)
                 {
@@ -162,24 +157,36 @@ public sealed class WorkGroup : IVersioned
             }
 
             var start = w.JoinedOn ?? today;
-            if (current is not null && current.JoinedOn == start)
+            // A role swapped for the other (the Professional's only current role leaves, this one comes): the old one ends as this starts.
+            var swapped = wanted.Count(x => x.ProfessionalId == w.ProfessionalId) == 1
+                ? dropped.SingleOrDefault(m => m.ProfessionalId == w.ProfessionalId)
+                : null;
+            if (swapped is not null && swapped.JoinedOn == start)
             {
                 // The new role starts the day the old one did: the same membership with the other role, never an ended
                 // membership that covers no day.
-                changes.Add(new(w.ProfessionalId, MembershipChangeKind.RoleChanged, w.Role, current.Role, start, null, w.LeftOn));
-                current.ChangeRole(w.Role);
-                current.LeftOn = w.LeftOn;
+                dropped.Remove(swapped);
+                changes.Add(new(w.ProfessionalId, MembershipChangeKind.RoleChanged, w.Role, swapped.Role, start, null, w.LeftOn));
+                swapped.ChangeRole(w.Role);
+                swapped.LeftOn = w.LeftOn;
                 continue;
             }
 
-            if (current is not null)
+            if (swapped is not null)
             {
-                current.LeftOn = start;
+                swapped.LeftOn = start;
+                dropped.Remove(swapped);
             }
 
             _members.Add(new WorkGroupMember(Guid.CreateVersion7(now), w.ProfessionalId, w.Role, start) { LeftOn = w.LeftOn });
-            changes.Add(new(w.ProfessionalId, current is null ? MembershipChangeKind.Added : MembershipChangeKind.RoleChanged, w.Role, current?.Role, start,
+            changes.Add(new(w.ProfessionalId, swapped is null ? MembershipChangeKind.Added : MembershipChangeKind.RoleChanged, w.Role, swapped?.Role, start,
                 null, w.LeftOn));
+        }
+
+        foreach (var gone in dropped)
+        {
+            gone.LeftOn = today;
+            changes.Add(new(gone.ProfessionalId, MembershipChangeKind.Removed, gone.Role, null, today, null, null));
         }
 
         if (changes.Count > 0)
@@ -193,18 +200,17 @@ public sealed class WorkGroup : IVersioned
     /// <summary>
     /// What is wrong with one wanted membership, or null (codes for the editor's fields): a first day after
     /// <paramref name="today"/> (<c>joined-in-future</c>), an end after it (<c>left-in-future</c>) or not after the first day
-    /// (<c>left-before-joined</c>), a new role starting before the current one did (<c>role-change-before-start</c>), or days
-    /// that another membership of the same Professional in this group already covers (<c>overlapping-membership</c>: one
-    /// role per Professional and group on any day).
+    /// (<c>left-before-joined</c>), a role swapped for the other starting before the old one did (<c>role-change-before-start</c>),
+    /// or days that another membership of the same Professional in the same role already covers (<c>overlapping-membership</c>).
     /// </summary>
-    public (string Field, string Code)? MemberProblem(WantedMember w, DateOnly today) => MemberProblem(_members, w, today);
+    public (string Field, string Code)? MemberProblem(IReadOnlyList<WantedMember> wanted, WantedMember w, DateOnly today) =>
+        MemberProblem(_members, wanted, w, today);
 
     /// <summary>The same for a group not created yet (no memberships).</summary>
-    public static (string Field, string Code)? MemberProblem(IReadOnlyList<WorkGroupMember> memberships, WantedMember w, DateOnly today)
+    public static (string Field, string Code)? MemberProblem(IReadOnlyList<WorkGroupMember> memberships, IReadOnlyList<WantedMember> wanted, WantedMember w, DateOnly today)
     {
-        var current = memberships.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId);
-        var sameRole = current is not null && current.Role == w.Role;
-        var start = sameRole ? w.JoinedOn ?? current!.JoinedOn : w.JoinedOn ?? today;
+        var current = memberships.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId && m.Role == w.Role);
+        var start = current is not null ? w.JoinedOn ?? current.JoinedOn : w.JoinedOn ?? today;
         if (w.JoinedOn > today)
         {
             return ("joinedOn", "joined-in-future");
@@ -220,13 +226,16 @@ public sealed class WorkGroup : IVersioned
             return ("leftOn", "left-before-joined");
         }
 
-        if (current is not null && !sameRole && start < current.JoinedOn)
+        var swapped = current is null && wanted.Count(x => x.ProfessionalId == w.ProfessionalId) == 1
+            ? memberships.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId && m.Role != w.Role)
+            : null;
+        if (swapped is not null && start < swapped.JoinedOn)
         {
             return ("joinedOn", "role-change-before-start");
         }
 
         var end = w.LeftOn ?? DateOnly.MaxValue;
-        var others = memberships.Where(m => m.ProfessionalId == w.ProfessionalId && m != current && m.LeftOn is { } left && left > m.JoinedOn);
+        var others = memberships.Where(m => m.ProfessionalId == w.ProfessionalId && m.Role == w.Role && m != current && m.LeftOn is { } left && left > m.JoinedOn);
         return others.Any(o => o.JoinedOn < end && start < o.LeftOn) ? ("joinedOn", "overlapping-membership") : null;
     }
 

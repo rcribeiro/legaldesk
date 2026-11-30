@@ -54,7 +54,7 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         await WorkGroupTeam.AssertProblemAsync(admin.PutAsJsonAsync($"/api/work-groups/{id}/members", new
         {
             version = (int)created["version"]!,
-            members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Carla, role = "Member" } },
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Carla, role = "Leader" } },
         }, ct), "duplicate-member", ct);
         await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync($"/api/professionals/{team.Eva}/deactivate", new { reason = "Saiu do escritório", on = "2026-11-01" }, ct), ct);
         await WorkGroupTeam.AssertProblemAsync(admin.PutAsJsonAsync($"/api/work-groups/{id}/members", new
@@ -219,9 +219,86 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         // The clock stands still, so the rows share their instant: compared as a set.
         Assert.Equal(4, history.Count);
         Assert.Contains("members: +BF (Member) from 2026-11-15", history);
-        Assert.Contains("members: -BF on 2026-11-10", history);
+        Assert.Contains("members: -BF (Member) on 2026-11-10", history);
         Assert.Contains("members: CF (Leader) from 2026-11-20 → 2026-11-01", history);
         Assert.Contains(history, h => h.Contains("+CF (Leader) +BF (Member) from 2026-11-01", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_Leader_who_is_also_a_Member_is_approved_by_the_other_Leaders_and_fellow_Leaders_approve_each_other_with_the_change_right()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FixedClock(new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.FromHours(-3)));
+        await using var factory = new ApiFactory(database).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock)));
+        const string tenant = "wg_dual";
+        var team = await WorkGroupTeam.CreateAsync(factory, tenant, ct);
+        var admin = team.Admin;
+        var carla = factory.CreateClient().As("carla.lider", tenant, "user");
+        var davi = factory.CreateClient().As("davi.lider", tenant, "user");
+        async Task<JsonObject> RecordAsync(HttpClient who, string professionalId) =>
+            await WorkGroupTeam.JsonAsync(await who.PostAsJsonAsync("/api/time-entries", new
+            {
+                professionalId,
+                matterId = team.Matter,
+                activityTypeId = team.ActivityType,
+                workedOn = "2026-11-20",
+                minutes = 30,
+                narrative = "Pesquisa fictícia",
+            }, ct), ct, HttpStatusCode.Created);
+        Task<HttpResponseMessage> ApproveAsync(HttpClient who, JsonObject entry) =>
+            who.PostAsJsonAsync($"/api/time-entries/{(string)entry["id"]!}/approval", new { action = "Approve", version = (int)entry["version"]! }, ct);
+
+        // Davi leads Bruno and is also a Member, led by Carla; leaders don't see each other and have no rights over members.
+        var group = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Contencioso",
+            purposes = new[] { "TimeEntries" },
+            members = new object[]
+            {
+                new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Davi, role = "Leader" },
+                new { professionalId = team.Davi, role = "Member" }, new { professionalId = team.Bruno, role = "Member" },
+            },
+        }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(["CF:Leader", "DF:Leader", "BF:Member", "DF:Member"],
+            group["members"]!.AsArray().Select(x => $"{(string)x!["professional"]!["initials"]!}:{(string)x["role"]!}"));
+
+        var davis = await RecordAsync(davi, team.Davi);
+        var brunos = await RecordAsync(team.Lawyer, team.Bruno);
+        var carlas = await RecordAsync(carla, team.Carla);
+        Assert.Equal("Approved", (string)(await WorkGroupTeam.JsonAsync(await ApproveAsync(carla, davis), ct))["approval"]!["status"]!); // Davi as Member
+        Assert.Equal("Approved", (string)(await WorkGroupTeam.JsonAsync(await ApproveAsync(davi, brunos), ct))["approval"]!["status"]!); // Davi as Leader
+        Assert.Equal(HttpStatusCode.NotFound, (await ApproveAsync(davi, carlas)).StatusCode); // Carla is only a Leader: Davi doesn't see her time
+
+        // Leaders see each other and may change each other's time: fellow Leaders approve each other (LegalDesk 12).
+        await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{(string)group["id"]!}", new
+        {
+            version = (int)group["version"]!,
+            name = "Contencioso",
+            purposes = new[] { "TimeEntries" },
+            leadersSeeLeaders = true,
+            leadersOverLeaders = new[] { "Change" },
+        }, ct), ct);
+        Assert.Equal("Approved", (string)(await WorkGroupTeam.JsonAsync(await ApproveAsync(davi, carlas), ct))["approval"]!["status"]!);
+
+        // The legal team keeps LegalDesk 12's rule: once in the group, and in one legal team only.
+        await WorkGroupTeam.AssertProblemAsync(admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Equipe A",
+            purposes = new[] { "LegalTeam" },
+            members = new object[] { new { professionalId = team.Bruno, role = "Leader" }, new { professionalId = team.Bruno, role = "Member" } },
+        }, ct), "legal-team-duplicate", ct);
+        await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Equipe A",
+            purposes = new[] { "LegalTeam" },
+            members = new object[] { new { professionalId = team.Bruno, role = "Member" } },
+        }, ct), ct, HttpStatusCode.Created);
+        await WorkGroupTeam.AssertProblemAsync(admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Equipe B",
+            purposes = new[] { "LegalTeam" },
+            members = new object[] { new { professionalId = team.Bruno, role = "Leader" } },
+        }, ct), "legal-team-duplicate", ct);
     }
 
     /// <summary>A clock the test sets.</summary>

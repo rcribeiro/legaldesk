@@ -275,7 +275,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
             member.HasOne<Professional>().WithMany().HasForeignKey(m => m.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
             member.HasIndex(m => m.ProfessionalId); // a Professional's groups, and the directory's first query
             member.HasIndex("WorkGroupId");
-            // One current membership per Professional and group: a partial unique index written as SQL in the migration.
+            // One current membership per Professional, group and role (Leader and Member at once is two): a partial unique index
+            // written as SQL in the migrations.
             member.Property(m => m.Role).HasConversion<string>().HasMaxLength(10);
         });
         group.Navigation(g => g.Memberships).HasField("_members");

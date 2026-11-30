@@ -50,6 +50,7 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
         new("work-group-no-purpose", "adr-0043"),
         // A Professional twice in one legacy group: one membership, Leader if either row was (ADR-0043 amendment).
         new("work-group-duplicate-member", "adr-0043"),
+        new("work-group-mutual-approval", "adr-0043"),
         // A group migrated earlier that LegalDesk 12 no longer has: deactivated, never deleted.
         new("work-group-deleted-in-source", "adr-0043"),
     ];
@@ -135,13 +136,11 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 }
 
                 var role = type == "R" ? WorkGroupRole.Leader : WorkGroupRole.Member;
-                var index = wanted.FindIndex(w => w.Professional == professionalId);
-                if (index >= 0)
+                if (wanted.Any(w => w.Professional == professionalId && w.Role == role))
                 {
-                    // Twice in one group: one membership, Leader if either row was, from the earlier date.
+                    // The same role twice in one group: one membership. Leader and Member at once are two memberships, as in
+                    // LegalDesk 12 (ADR-0043 amendment "Leader and Member at once").
                     duplicated = true;
-                    var was = wanted[index];
-                    wanted[index] = (professionalId, was.Role == WorkGroupRole.Leader || role == WorkGroupRole.Leader ? WorkGroupRole.Leader : WorkGroupRole.Member, JoinedFloor);
                     continue;
                 }
 
@@ -155,6 +154,12 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
             if (duplicated)
             {
                 report.Warning("work-group-duplicate-member", legacy.Id); // once per group
+            }
+
+            if (MutualApproval(data, wanted.Select(w => (w.Professional, w.Role))))
+            {
+                // Two people approve each other's time through this group (LegalDesk 12 allowed it): kept, and shown.
+                report.Warning("work-group-mutual-approval", legacy.Id);
             }
 
             if (context.DryRun)
@@ -178,7 +183,7 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
                 foreach (var membership in group.Memberships)
                 {
-                    membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
+                    membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId && w.Role == membership.Role).Since);
                 }
 
                 db.WorkGroups.Add(group);
@@ -202,10 +207,11 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
                 foreach (var membership in group.Memberships.Where(m => !known.Contains(m.Id)))
                 {
-                    // A membership new to the group covers all migrated days; a role change starts today.
-                    if (!group.Memberships.Any(m => known.Contains(m.Id) && m.ProfessionalId == membership.ProfessionalId))
+                    // A membership new to the group covers all migrated days; a role swapped for the other (the old one ended
+                    // by this load) starts today.
+                    if (!group.Memberships.Any(m => known.Contains(m.Id) && m.ProfessionalId == membership.ProfessionalId && m.LeftOn is not null))
                     {
-                        membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
+                        membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId && w.Role == membership.Role).Since);
                     }
                 }
 
@@ -333,5 +339,23 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
             return new WorkGroupData(Name.Length == 0 ? Id : Name, true, purposes, Rights(GrupoInclui, GrupoAltera, GrupoExclui), RespVisual,
                 Rights(RespInclui, RespAltera, RespExclui));
         }
+    }
+
+    /// <summary>
+    /// Whether the group lets two Professionals approve each other's time (ADR-0043 amendment "Leader and Member at once"): a
+    /// time-entries group with two Professionals who are both Leader and Member, or with two Leaders when Leaders see each
+    /// other and may change each other's time.
+    /// </summary>
+    internal static bool MutualApproval(WorkGroupData data, IEnumerable<(Guid Professional, WorkGroupRole Role)> members)
+    {
+        if (!data.Purposes.Contains(WorkGroupPurpose.TimeEntries))
+        {
+            return false;
+        }
+
+        var list = members.ToList();
+        var leaders = list.Where(m => m.Role == WorkGroupRole.Leader).Select(m => m.Professional).ToHashSet();
+        var both = list.Where(m => m.Role == WorkGroupRole.Member).Select(m => m.Professional).Count(leaders.Contains);
+        return both >= 2 || (data.LeadersSeeLeaders && data.LeadersOverLeaders.Contains(WorkGroupRight.Change) && leaders.Count >= 2);
     }
 }

@@ -204,8 +204,27 @@ internal sealed class WorkGroupService(
 
     public async Task<Outcome<WorkGroupView>> CreateAsync(WorkGroupInput input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
     {
+        if (input.Purposes?.Contains(WorkGroupPurpose.LegalTeam) != true)
+        {
+            return await CreateCoreAsync(input, members, actor, ct);
+        }
+
+        // One legal team per Professional: checked and saved under the Professionals' locks, so two saves at once can't both pass.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockProfessionalsAsync(members?.Select(m => m.ProfessionalId) ?? [], ct);
+        var outcome = await CreateCoreAsync(input, members, actor, ct);
+        if (outcome.Value is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        return outcome;
+    }
+
+    private async Task<Outcome<WorkGroupView>> CreateCoreAsync(WorkGroupInput input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
+    {
         var (data, problems) = await ValidateAsync(input, null, ct);
-        var wanted = await ValidateMembersAsync(members ?? [], current: null, problems, ct);
+        var wanted = await ValidateMembersAsync(members ?? [], current: null, (input.Purposes ?? []).ToHashSet(), problems, ct);
         if (problems.Count > 0)
         {
             return Outcome<WorkGroupView>.Invalid(problems);
@@ -218,7 +237,7 @@ internal sealed class WorkGroupService(
         var change = "created: " + Describe(group);
         if (changes.Count > 0)
         {
-            change += "; " + await DescribeAsync(changes, clock.Today, ct);
+            change += "; " + await DescribeAsync(changes, clock.Today, group.Members.Select(m => m.ProfessionalId).ToHashSet(), ct);
         }
 
         db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, now));
@@ -230,6 +249,43 @@ internal sealed class WorkGroupService(
     /// version read (the editor's one Save). Each part that changed is a history row.
     /// </summary>
     public async Task<Outcome<WorkGroupView>> UpdateAsync(
+        Guid id, int? version, WorkGroupInput? input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
+    {
+        var legalTeam = input?.Purposes?.Contains(WorkGroupPurpose.LegalTeam) == true
+            || await db.WorkGroups.AsNoTracking().AnyAsync(g => g.Id == id && g.ForLegalTeam, ct);
+        if (!legalTeam)
+        {
+            return await UpdateCoreAsync(id, version, input, members, actor, ct);
+        }
+
+        // One legal team per Professional: checked and saved under the Professionals' locks (see CreateAsync).
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var ids = members?.Select(m => m.ProfessionalId).ToList()
+            ?? (await db.WorkGroups.AsNoTracking().Where(g => g.Id == id)
+                .SelectMany(g => g.Memberships.Where(m => m.LeftOn == null).Select(m => (Guid?)m.ProfessionalId)).ToListAsync(ct));
+        await LockProfessionalsAsync(ids, ct);
+        var outcome = await UpdateCoreAsync(id, version, input, members, actor, ct);
+        if (outcome.Value is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>
+    /// Locks the Professionals' rows until the transaction ends, in id order, with a no-op UPDATE (the same on PostgreSQL and
+    /// Oracle, as <c>TimeEntryService</c> does). Unknown ids lock nothing; validation reports them.
+    /// </summary>
+    private async Task LockProfessionalsAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        foreach (var professionalId in ids.OfType<Guid>().Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE professional SET open_data_issues = open_data_issues WHERE id = {professionalId}", ct);
+        }
+    }
+
+    private async Task<Outcome<WorkGroupView>> UpdateCoreAsync(
         Guid id, int? version, WorkGroupInput? input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
     {
         var group = await db.WorkGroups.FirstOrDefaultAsync(g => g.Id == id, ct);
@@ -251,7 +307,13 @@ internal sealed class WorkGroupService(
             problems.AddRange(settingsProblems);
         }
 
-        var wanted = members is null ? null : await ValidateMembersAsync(members, group, problems, ct);
+        var purposes = input?.Purposes is { } sent ? sent.ToHashSet() : group.Purposes.ToHashSet();
+        var wanted = members is null ? null : await ValidateMembersAsync(members, group, purposes, problems, ct);
+        if (members is null && purposes.Contains(WorkGroupPurpose.LegalTeam) && !group.ForLegalTeam
+            && (await LegalTeamRepeatsAsync(group.Members.Select((m, i) => (i, m.ProfessionalId)).ToList(), group.Id, ct)).Count > 0)
+        {
+            problems.Add(new("purposes", "legal-team-duplicate", "Each Professional is in one legal team only, once: fix the members first."));
+        }
         if (problems.Count > 0)
         {
             return Outcome<WorkGroupView>.Invalid(problems);
@@ -274,7 +336,7 @@ internal sealed class WorkGroupService(
             var changes = group.ApplyMembers(wanted, clock.Today, actor.Login, now);
             if (changes.Count > 0)
             {
-                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, await DescribeAsync(changes, clock.Today, ct), actor.Login, now));
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, await DescribeAsync(changes, clock.Today, group.Members.Select(m => m.ProfessionalId).ToHashSet(), ct), actor.Login, now));
             }
         }
 
@@ -364,13 +426,13 @@ internal sealed class WorkGroupService(
     /// make sense and never overlap another membership of the same Professional in the group (<see cref="WorkGroup.MemberProblem(WantedMember, DateOnly)"/>).
     /// </summary>
     private async Task<List<WantedMember>> ValidateMembersAsync(
-        IReadOnlyList<WorkGroupMemberInput> members, WorkGroup? current, List<FieldProblem> problems, CancellationToken ct)
+        IReadOnlyList<WorkGroupMemberInput> members, WorkGroup? current, IReadOnlySet<WorkGroupPurpose> purposes, List<FieldProblem> problems, CancellationToken ct)
     {
-        var wanted = new List<WantedMember>();
         var today = clock.Today;
         var ids = members.Where(m => m.ProfessionalId is not null).Select(m => m.ProfessionalId!.Value).Distinct().ToList();
         var known = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Status }).ToDictionaryAsync(p => p.Id, p => p.Status, ct);
-        var seen = new HashSet<Guid>();
+        var seen = new HashSet<(Guid, WorkGroupRole)>();
+        var parsed = new List<(int Index, WantedMember Member)>();
         for (var i = 0; i < members.Count; i++)
         {
             var member = members[i];
@@ -391,26 +453,57 @@ internal sealed class WorkGroupService(
             {
                 problems.Add(new($"{path}.professionalId", "professional-not-found", "This Professional doesn't exist."));
             }
-            else if (!seen.Add(professionalId))
+            else if (!seen.Add((professionalId, role)))
             {
-                problems.Add(new($"{path}.professionalId", "duplicate-member", "This Professional is already in the group."));
+                // Leader and Member at once is two memberships (ADR-0043 amendment); the same role twice is a mistake.
+                problems.Add(new($"{path}.professionalId", "duplicate-member", "This Professional already has this role in the group."));
             }
             else if (status != ProfessionalStatus.Active && current?.Members.Any(m => m.ProfessionalId == professionalId) != true)
             {
                 problems.Add(new($"{path}.professionalId", "inactive-member", "This Professional is inactive and can't join the group."));
             }
-            else if ((current is null ? WorkGroup.MemberProblem([], Wanted(member, professionalId, role), today)
-                         : current.MemberProblem(Wanted(member, professionalId, role), today)) is { } problem)
+            else
             {
-                problems.Add(new($"{path}.{problem.Field}", problem.Code, MemberMessages.GetValueOrDefault(problem.Code, "Check the dates.")));
+                parsed.Add((i, Wanted(member, professionalId, role)));
+            }
+        }
+
+        var all = parsed.Select(p => p.Member).ToList();
+        var wanted = new List<WantedMember>();
+        foreach (var (i, w) in parsed)
+        {
+            if ((current is null ? WorkGroup.MemberProblem([], all, w, today) : current.MemberProblem(all, w, today)) is { } problem)
+            {
+                problems.Add(new($"members[{i}].{problem.Field}", problem.Code, MemberMessages.GetValueOrDefault(problem.Code, "Check the dates.")));
             }
             else
             {
-                wanted.Add(Wanted(member, professionalId, role));
+                wanted.Add(w);
+            }
+        }
+
+        if (purposes.Contains(WorkGroupPurpose.LegalTeam))
+        {
+            foreach (var (i, professionalId) in await LegalTeamRepeatsAsync(parsed.Where(p => p.Member.LeftOn is null).Select(p => (p.Index, p.Member.ProfessionalId)).ToList(), current?.Id, ct))
+            {
+                problems.Add(new($"members[{i}].professionalId", "legal-team-duplicate", "Each Professional is in one legal team only, once."));
             }
         }
 
         return wanted;
+    }
+
+    /// <summary>
+    /// LegalDesk 12's one exception (<c>GrupoTrabalhoEquipeJuridicaDuplicidade</c>): in a group used for the legal team
+    /// (indicators) a Professional is there once, in one role, and in no other active legal-team group (an inactive group
+    /// counts for nothing, ADR-0043 §1). Returns the offending rows.
+    /// </summary>
+    private async Task<List<(int Index, Guid ProfessionalId)>> LegalTeamRepeatsAsync(IReadOnlyList<(int Index, Guid ProfessionalId)> current, Guid? groupId, CancellationToken ct)
+    {
+        var ids = current.Select(c => c.ProfessionalId).Distinct().ToList();
+        var elsewhere = (await db.WorkGroups.AsNoTracking().Where(g => g.Active && g.ForLegalTeam && g.Id != groupId)
+            .SelectMany(g => g.Memberships.Where(m => m.LeftOn == null && ids.Contains(m.ProfessionalId)).Select(m => m.ProfessionalId)).ToListAsync(ct)).ToHashSet();
+        return current.Where(c => elsewhere.Contains(c.ProfessionalId) || current.Count(x => x.ProfessionalId == c.ProfessionalId) > 1).ToList();
     }
 
     private static WantedMember Wanted(WorkGroupMemberInput input, Guid professionalId, WorkGroupRole role) => new(professionalId, role, input.JoinedOn, input.LeftOn);
@@ -453,7 +546,7 @@ internal sealed class WorkGroupService(
     /// The history text of membership changes, Professionals by initials: <c>members: +BF (Member) -CF DF Member → Leader</c>,
     /// with the day when it isn't today (<c>+BF (Leader) from 2026-10-01</c>, <c>-CF on 2026-11-20</c>, <c>DF from 2026-11-02 → 2026-10-01</c>).
     /// </summary>
-    private async Task<string> DescribeAsync(IReadOnlyList<MembershipChange> changes, DateOnly today, CancellationToken ct)
+    private async Task<string> DescribeAsync(IReadOnlyList<MembershipChange> changes, DateOnly today, IReadOnlySet<Guid> stays, CancellationToken ct)
     {
         var initials = await InitialsAsync(changes.Select(c => c.ProfessionalId), ct);
         string From(DateOnly day) => day == today ? "" : $" from {day:yyyy-MM-dd}";
@@ -467,8 +560,8 @@ internal sealed class WorkGroupService(
                 MembershipChangeKind.Added => $"+{who} ({c.Role}){From(c.Day)}{Until(c.LeftOn)}",
                 MembershipChangeKind.RoleChanged => $"{who} {c.FromRole} → {c.Role}{From(c.Day)}{Until(c.LeftOn)}",
                 MembershipChangeKind.StartMoved => $"{who} ({c.Role}) from {c.Was:yyyy-MM-dd} → {c.Day:yyyy-MM-dd}",
-                MembershipChangeKind.Ended => $"-{who} on {c.Day:yyyy-MM-dd}",
-                _ => c.Day == today ? $"-{who}" : $"-{who} on {c.Day:yyyy-MM-dd}",
+                MembershipChangeKind.Ended => $"-{who} ({c.Role}) on {c.Day:yyyy-MM-dd}",
+                _ => $"-{who}{(stays.Contains(c.ProfessionalId) ? $" ({c.Role})" : "")}{(c.Day == today ? "" : $" on {c.Day:yyyy-MM-dd}")}",
             };
         });
         return "members: " + string.Join(' ', parts);
