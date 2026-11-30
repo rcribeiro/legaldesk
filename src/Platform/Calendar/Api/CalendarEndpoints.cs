@@ -45,7 +45,12 @@ internal static class CalendarEndpoints
         });
 
         admin.MapPost("/import", async (HolidayImportRequest request, HolidayImportService import, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await import.ImportAsync(request.Lines ?? [], User(http), ct)));
+        {
+            var outcome = await import.ImportAsync(request.Year ?? 0, request.Csv, request.Keys ?? [], User(http), ct);
+            return outcome.Value is { } results
+                ? Results.Ok(results)
+                : Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems });
+        });
 
         admin.MapDelete("/{id:guid}", async (Guid id, int? version, FirmHolidayService service, CancellationToken ct) =>
         {
@@ -116,5 +121,5 @@ internal sealed record BusinessDaysResponse(IReadOnlyList<DateOnly> BusinessDays
 /// <summary>The year to import and, optionally, a CSV's text (at most 1 MB).</summary>
 internal sealed record HolidayImportPreviewRequest(int? Year, string? Csv);
 
-/// <summary>The preview lines the User ticked.</summary>
-internal sealed record HolidayImportRequest(IReadOnlyList<ImportLine>? Lines);
+/// <summary>The year and CSV previewed, and the keys of the lines the User ticked (the server builds the lines again).</summary>
+internal sealed record HolidayImportRequest(int? Year, string? Csv, IReadOnlyList<string>? Keys);

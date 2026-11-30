@@ -11,9 +11,10 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Platform.Calendar.Application;
 
 /// <summary>
-/// The yearly reminder (ADR-0054 §11): from 1 November, when next year has no national holiday yet, tell the Users who keep the
+/// The yearly reminder (ADR-0054 §11): from 1 November, when some of next year's national days by law aren't holidays in any
+/// scope yet, tell the Users who keep the
 /// holidays (<c>configuration.manage</c>), linking to the import for that year; with <c>calendar.autoAddNationalHolidays</c> on,
-/// add next year's national holidays by law instead (never the suggestions), each through the same rules, and tell them what
+/// add the missing national holidays by law instead (never the suggestions), through the same rules, and tell them what
 /// was added. Once per year (<see cref="CalendarReminder"/>), however often the worker runs it.
 /// </summary>
 internal sealed class HolidayReminder(
@@ -40,11 +41,11 @@ internal sealed class HolidayReminder(
             return;
         }
 
-        var start = new DateOnly(next, 1, 1);
-        var end = new DateOnly(next, 12, 31);
-        var hasNational = await db.FirmHolidays.AnyAsync(
-            h => h.Scope == HolidayScope.National && (h.EveryYear || (h.Date >= start && h.Date <= end)), cancellationToken);
-        if (hasNational)
+        // A national day counts as there in any scope: LegalDesk 12 firms kept them as whole-firm rows or as each Office's copy.
+        var all = await db.FirmHolidays.AsNoTracking().Select(h => new { h.Date, h.EveryYear }).ToListAsync(cancellationToken);
+        var missing = BrazilianHolidays.National(next)
+            .Where(n => !all.Any(h => h.EveryYear ? h.Date.Month == n.Date.Month && h.Date.Day == n.Date.Day : h.Date == n.Date)).ToList();
+        if (missing.Count == 0)
         {
             return;
         }
@@ -52,12 +53,11 @@ internal sealed class HolidayReminder(
         var added = 0;
         if ((await settings.GetAsync(cancellationToken)).Boolean(CalendarSettings.AutoAddNationalHolidays))
         {
-            foreach (var h in BrazilianHolidays.National(next))
-            {
-                var outcome = await holidays.CreateAsync(new FirmHolidayInput(h.Date, false, h.Name, HolidayScope.National, HolidayScopes.DefaultCountry),
-                    "system", cancellationToken, HolidaySource.Law);
-                added += outcome.Value is null ? 0 : 1;
-            }
+            var saved = await holidays.CreateManyAsync(
+                missing.Select(h => (h.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    new FirmHolidayInput(h.Date, false, h.Name, HolidayScope.National, HolidayScopes.DefaultCountry), HolidaySource.Law)).ToList(),
+                "system", cancellationToken);
+            added = saved.Count(r => r.Holiday is not null);
         }
 
         db.CalendarReminders.Add(new CalendarReminder(next, added, clock.GetUtcNow()));

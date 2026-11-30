@@ -53,8 +53,10 @@ public sealed class HolidayImportApiTests(DatabaseFixture database)
         Assert.Equal("invalid-line", (string)byOrigin["Csv"].Single(l => (string)l!["status"]! == "Refused")!["problem"]!); // unknown Office code
 
         // The ticked lines are saved; the same preview then shows them as already there.
-        var ticked = new JsonArray(preview.Where(l => (bool)l!["ticked"]!).Select(l => l!.DeepClone()).ToArray());
-        var results = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import", new JsonObject { ["lines"] = ticked }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
+        // Only the keys are sent: the server builds the lines again (a key it doesn't offer is ignored).
+        var keys = preview.Where(l => (bool)l!["ticked"]!).Select(l => (string)l!["key"]!).Append("Law:National:2028-01-01:Forjado").ToList();
+        var results = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import", new { year = 2028, csv, keys }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
+        Assert.Equal(11, results.Count);
         Assert.Equal(11, results.Count(r => r!["id"] is not null));
         var again = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import/preview", new { year = 2028 }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
         Assert.All(again.Where(l => (string)l!["origin"]! == "Law"), l => Assert.Equal("Exists", (string)l!["status"]!));
@@ -62,6 +64,37 @@ public sealed class HolidayImportApiTests(DatabaseFixture database)
         Assert.Equal(9, list.Count);
         Assert.All(list, h => Assert.Equal("Law", (string)h!["source"]!));
         Assert.DoesNotContain(list, h => ((string)h!["name"]!).Contains("Carnaval", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Two_thousand_CSV_lines_are_previewed_and_imported_in_one_transaction_within_the_budget()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("cal_import_big", "Synthetic Firm cal_import_big", ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", "cal_import_big", "tenant-admin", "user");
+        // 2,000 whole-firm days from 2030 on, one per line; a quoted name holds the separator.
+        var csv = new System.Text.StringBuilder("date;name;scope\n");
+        for (var i = 0; i < 2000; i++)
+        {
+            csv.Append(System.Globalization.CultureInfo.InvariantCulture, $"{new DateOnly(2030, 1, 1).AddDays(i):yyyy-MM-dd};\"Dia {i}; fictício\";todo\n");
+        }
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var preview = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import/preview", new { year = 2030, csv = csv.ToString() }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
+        var csvLines = preview.Where(l => (string)l!["origin"]! == "Csv").ToList();
+        Assert.Equal(2000, csvLines.Count(l => (string)l!["status"]! == "New"));
+        Assert.Equal("Dia 0; fictício", (string)csvLines[0]!["name"]!);
+        var results = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import",
+            new { year = 2030, csv = csv.ToString(), keys = csvLines.Select(l => (string)l!["key"]!).ToList() }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
+        watch.Stop();
+        Assert.Equal(2000, results.Count(r => r!["id"] is not null));
+        // Spec §4: under 2 s each on the reference environment; generous here, where CI shares its machine with the databases.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"preview + import took {watch.Elapsed}");
     }
 
     [Fact]

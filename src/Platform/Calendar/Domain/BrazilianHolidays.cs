@@ -7,7 +7,8 @@ namespace LegalDesk.Platform.Calendar.Domain;
 /// <item>Lei 662/1949, art. 1, as worded by Lei 10.607/2002 (in force from its publication, 19 December 2002): 1 January,
 /// 21 April, 1 May, 7 September, 2 November, 15 November and 25 December;</item>
 /// <item>Lei 6.802/1980, art. 1: 12 October (Nossa Senhora Aparecida);</item>
-/// <item>Lei 14.759/2023, art. 1: 20 November (Dia Nacional de Zumbi e da Consciência Negra), from 2024 (published 21 December 2023).</item>
+/// <item>Lei 14.759/2023 (dated 21 December 2023, published in the DOU on 22 December 2023), art. 1: 20 November (Dia Nacional de
+/// Zumbi e da Consciência Negra), from 2024.</item>
 /// </list>
 /// Suggestions, from Easter Sunday (Gregorian computus): Good Friday (a municipal religious holiday, Lei 9.093/1995, art. 2),
 /// Carnival Monday and Tuesday, Ash Wednesday and Corpus Christi (holidays only by state or municipal law).

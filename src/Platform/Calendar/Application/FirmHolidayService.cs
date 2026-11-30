@@ -272,7 +272,29 @@ internal sealed class FirmHolidayService(
         return null;
     }
 
-    private async Task<(FirmHolidayData? Data, List<FieldProblem> Problems)> ValidateAsync(FirmHolidayInput input, FirmHoliday? saved, CancellationToken ct)
+    private async Task<(FirmHolidayData? Data, List<FieldProblem> Problems)> ValidateAsync(FirmHolidayInput input, FirmHoliday? saved, CancellationToken ct) =>
+        Validate(input, saved, await LookupsAsync([input], ct));
+
+    /// <summary>
+    /// What validation reads, once for any number of holidays: every holiday (a few thousand at most), the known countries,
+    /// states, the Municipalities named and the Offices.
+    /// </summary>
+    private async Task<Lookups> LookupsAsync(IReadOnlyCollection<FirmHolidayInput> inputs, CancellationToken ct)
+    {
+        var existing = await db.FirmHolidays.AsNoTracking().ToListAsync(ct);
+        var countries = inputs.Any(i => i.Scope == HolidayScope.National)
+            ? (await localities.CountriesAsync(ct)).Select(c => c.IsoCode).ToHashSet(StringComparer.Ordinal)
+            : [];
+        var states = inputs.Any(i => i.Scope == HolidayScope.State) ? (await localities.StatesAsync(ct)).Select(st => st.Uf).ToHashSet(StringComparer.Ordinal) : [];
+        var codes = inputs.Where(i => i.Scope == HolidayScope.Municipality).Select(i => i.MunicipalityCode?.Trim()).OfType<string>().Distinct().ToList();
+        var municipalities = codes.Count == 0 ? new HashSet<string>(StringComparer.Ordinal) : (await localities.MunicipalitiesAsync(codes, ct)).Keys.ToHashSet(StringComparer.Ordinal);
+        var offices = inputs.Any(i => i.Scope == HolidayScope.Office)
+            ? (await officeLocations.ListOfficesAsync(ct)).Select(o => o.Id).ToHashSet()
+            : [];
+        return new Lookups(existing, countries, states, municipalities, offices);
+    }
+
+    private static (FirmHolidayData? Data, List<FieldProblem> Problems) Validate(FirmHolidayInput input, FirmHoliday? saved, Lookups lookups)
     {
         var problems = new List<FieldProblem>();
         var name = input.Name?.Trim() ?? "";
@@ -292,7 +314,7 @@ internal sealed class FirmHolidayService(
         {
             case HolidayScope.National:
                 country = string.IsNullOrWhiteSpace(input.CountryCode) ? HolidayScopes.DefaultCountry : input.CountryCode.Trim().ToUpperInvariant();
-                if (country != HolidayScopes.DefaultCountry && !(await localities.CountriesAsync(ct)).Any(c => c.IsoCode == country))
+                if (country != HolidayScopes.DefaultCountry && !lookups.Countries.Contains(country))
                 {
                     problems.Add(new("countryCode", "unknown-country", "Choose a country from the list."));
                 }
@@ -304,7 +326,7 @@ internal sealed class FirmHolidayService(
                 {
                     problems.Add(new("uf", "required", "Choose the state."));
                 }
-                else if (!(await localities.StatesAsync(ct)).Any(s => s.Uf == uf))
+                else if (!lookups.States.Contains(uf))
                 {
                     problems.Add(new("uf", "unknown-state", "Choose a state from the list."));
                 }
@@ -316,7 +338,7 @@ internal sealed class FirmHolidayService(
                 {
                     problems.Add(new("municipalityCode", "required", "Choose the Municipality."));
                 }
-                else if (!(await localities.MunicipalitiesAsync([municipality], ct)).ContainsKey(municipality))
+                else if (!lookups.Municipalities.Contains(municipality))
                 {
                     problems.Add(new("municipalityCode", "unknown-municipality", "Choose the Municipality from the list."));
                 }
@@ -328,7 +350,7 @@ internal sealed class FirmHolidayService(
                 {
                     problems.Add(new("officeId", "required", "Choose the Office."));
                 }
-                else if (!(await OfficesAsync(ct)).Any(o => o.Id == office) && !(await officeLocations.ListOfficesAsync(ct)).Any(o => o.Id == office))
+                else if (!lookups.Offices.Contains(office.Value))
                 {
                     problems.Add(new("officeId", "not-found", "This Office does not exist."));
                 }
@@ -341,12 +363,13 @@ internal sealed class FirmHolidayService(
             problems.Add(new("hoursOff", "invalid-hours", "Hours off are more than 0 and less than 24, with at most two decimals; leave empty for the whole day."));
         }
 
+        var id = saved?.Id;
         var code = string.IsNullOrWhiteSpace(input.Code) ? null : input.Code.Trim();
         if (code?.Length > FirmHoliday.CodeMaxLength)
         {
             problems.Add(new("code", "too-long", $"At most {FirmHoliday.CodeMaxLength} characters."));
         }
-        else if (code is not null && code != saved?.Code && await db.FirmHolidays.AnyAsync(h => h.Code == code && h.Id != (saved == null ? Guid.Empty : saved.Id), ct))
+        else if (code is not null && code != saved?.Code && lookups.Existing.Any(h => h.Code == code && h.Id != id))
         {
             problems.Add(new("code", "duplicate-code", "Another holiday already has this code."));
         }
@@ -360,15 +383,111 @@ internal sealed class FirmHolidayService(
         var data = new FirmHolidayData(date, input.EveryYear ?? false, name, scope, country, uf, municipality, office, input.HoursOff, input.CountsForDeadlines ?? false, code);
         // A second holiday on the same day and scope changes nothing; refused so the list stays readable (checked here, not
         // only by the index, to say why). Holidays of other scopes on the same day are fine: a calendar is a set of days.
-        var id = saved?.Id;
-        var sameScope = await db.FirmHolidays.AsNoTracking().Where(h => h.Id != id && h.ScopeKey == data.ScopeKey && h.EveryYear == data.EveryYear).ToListAsync(ct);
-        if (sameScope.Any(h => h.SameDayAs(data)))
+        if (lookups.Existing.Any(h => h.Id != id && h.SameDayAs(data)))
         {
             problems.Add(new("date", "duplicate-holiday", "There is already a holiday on this day."));
         }
 
         return problems.Count > 0 ? (null, problems) : (data, problems);
     }
+
+    /// <summary>
+    /// Creates many holidays at once (an import): validated together (a second line on a line's day and scope is a duplicate),
+    /// the guards asked once for all of them, saved in one transaction. A line the guards refuse alone is left out with its
+    /// refusal; the others are saved. Answers each key.
+    /// </summary>
+    public async Task<IReadOnlyList<(string Key, FirmHoliday? Holiday, FieldProblem? Problem)>> CreateManyAsync(
+        IReadOnlyList<(string Key, FirmHolidayInput Input, HolidaySource Source)> lines, string user, CancellationToken ct)
+    {
+        var (results, accepted) = await PlanAsync(lines, user, ct);
+        if (accepted.Count == 0)
+        {
+            return results;
+        }
+
+        db.FirmHolidays.AddRange(accepted.Select(a => a.Holiday));
+        try
+        {
+            await db.SaveChangesAsync(ct); // one transaction
+            Forget();
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            var conflict = new FieldProblem("date", "duplicate-holiday", "Another holiday was saved on one of these days meanwhile; nothing was imported.");
+            return [.. results, .. accepted.Select(a => (a.Key, (FirmHoliday?)null, (FieldProblem?)conflict))];
+        }
+
+        return [.. results, .. accepted.Select(a => (a.Key, (FirmHoliday?)a.Holiday, (FieldProblem?)null))];
+    }
+
+    /// <summary>The problem each line would meet if they were all created together (the import preview); null when none.</summary>
+    public async Task<IReadOnlyDictionary<string, FieldProblem?>> CheckManyAsync(IReadOnlyList<(string Key, FirmHolidayInput Input)> lines, CancellationToken ct)
+    {
+        var (results, accepted) = await PlanAsync(lines.Select(l => (l.Key, l.Input, HolidaySource.Import)).ToList(), "preview", ct);
+        return results.Select(r => (r.Key, r.Problem)).Concat(accepted.Select(a => (a.Key, (FieldProblem?)null))).ToDictionary(x => x.Key, x => x.Item2, StringComparer.Ordinal);
+    }
+
+    private async Task<(List<(string Key, FirmHoliday? Holiday, FieldProblem? Problem)> Refused, List<(string Key, FirmHoliday Holiday)> Accepted)> PlanAsync(
+        IReadOnlyList<(string Key, FirmHolidayInput Input, HolidaySource Source)> lines, string user, CancellationToken ct)
+    {
+        var lookups = await LookupsAsync(lines.Select(l => l.Input).ToList(), ct);
+        var now = time.GetUtcNow();
+        var results = new List<(string Key, FirmHoliday? Holiday, FieldProblem? Problem)>();
+        var accepted = new List<(string Key, FirmHoliday Holiday)>();
+        foreach (var (key, input, source) in lines)
+        {
+            var (data, problems) = Validate(input, null, lookups);
+            if (data is null)
+            {
+                results.Add((key, null, problems[0]));
+                continue;
+            }
+
+            var holiday = FirmHoliday.Create(data, user, now, source);
+            lookups.Existing.Add(holiday); // the next lines see it: one holiday per day and scope, one per code
+            accepted.Add((key, holiday));
+        }
+
+        var snapshot = await SnapshotAsync(ct);
+        var offices = snapshot.Offices.Select(o => o.Id).ToList();
+        async Task<FieldProblem?> GuardAsync(IEnumerable<FirmHoliday> added)
+        {
+            var after = snapshot.Holidays.Concat(added.Select(h => new Held(h.ToDay(), h.Place))).ToList();
+            return await AskGuardsAsync(snapshot.Calendars, Build(after, snapshot.Offices), offices, added.Select(h => h.ToDay()).ToList(), "date", ct);
+        }
+
+        if (accepted.Count > 0 && await GuardAsync(accepted.Select(a => a.Holiday)) is not null)
+        {
+            // Rare: some line would move a closed period. Each line alone says which; the others are asked again together.
+            var kept = new List<(string Key, FirmHoliday Holiday)>();
+            foreach (var a in accepted)
+            {
+                if (await GuardAsync([a.Holiday]) is { } refusal)
+                {
+                    results.Add((a.Key, null, refusal));
+                }
+                else
+                {
+                    kept.Add(a);
+                }
+            }
+
+            if (kept.Count > 0 && await GuardAsync(kept.Select(k => k.Holiday)) is { } together)
+            {
+                results.AddRange(kept.Select(k => (k.Key, (FirmHoliday?)null, (FieldProblem?)together)));
+                kept.Clear();
+            }
+
+            accepted = kept;
+        }
+
+        return (results, accepted);
+    }
+
+    /// <summary>What validation reads.</summary>
+    private sealed record Lookups(
+        List<FirmHoliday> Existing, HashSet<string> Countries, HashSet<string> States, HashSet<string> Municipalities, HashSet<Guid> Offices);
 
     /// <summary>A holiday as the calendars hold it: its day and where it applies.</summary>
     internal sealed record Held(FirmHolidayDay Day, HolidayPlace Place);

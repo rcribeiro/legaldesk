@@ -91,7 +91,8 @@ export function ImportPanel({
     if (ticked.length === 0) return setError(m.importNone);
     setBusy(true);
     setError(null);
-    const result = await api.post<Result[]>("/api/firm-holidays/import", { lines: ticked });
+    // The server builds the lines again from the year and the CSV; only the choice (the keys) is sent.
+    const result = await api.post<Result[]>("/api/firm-holidays/import", { year, csv, keys: ticked.map((l) => l.key) });
     setBusy(false);
     if (!result.ok) return setError(result.message);
     setResults(Object.fromEntries(result.data.map((r) => [r.key, r])));
