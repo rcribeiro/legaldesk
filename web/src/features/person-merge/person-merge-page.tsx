@@ -246,6 +246,7 @@ function MergeForm({ candidates }: { candidates: Candidate[] }) {
             ))}
           </tbody>
         </Table>
+        <p className="mt-2 text-xs text-muted-foreground">{m.contactsHint}</p>
       </div>
 
       <div>

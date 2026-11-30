@@ -23,6 +23,7 @@ internal sealed class ClientEntity : IConfigurableEntity
         new("municipalRegistration", ExpressionType.Text),
         new("email", ExpressionType.Text),
         new("phone", ExpressionType.Text),
+        new("socialProfiles", ExpressionType.Text), // the main Social Profile's handle; the list is edited in its place (ADR-0035)
         new("stage", ExpressionType.Text),
         new("status", ExpressionType.Text),
         new("openedOn", ExpressionType.Date),

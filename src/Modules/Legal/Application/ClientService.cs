@@ -24,7 +24,8 @@ internal sealed class ClientService(
         .Text("name", c => c.Person.Name, key: c => c.Person.NameSearch)
         .Text("tradeName", c => c.Person.TradeName, key: c => c.Person.TradeNameSearch)
         .Text("taxId", c => c.Person.TaxId)
-        .Text("email", c => c.Person.Email, sortable: false)
+        .Text("email", c => c.Person.Email, sortable: false) // the main e-mail (ADR-0035)
+        .Text("phone", c => c.Person.PhoneDigits, sortable: false) // the main phone's digits (indexed), see PhoneFilterDigits
         .Enum("kind", c => c.Person.Kind)
         .Enum("stage", c => c.Stage)
         .Enum("status", c => c.Status)
@@ -37,6 +38,19 @@ internal sealed class ClientService(
         .Reference("clientGroupId", c => c.ClientGroupId, sortKey: c => c.ClientGroup!.NameSearch)
         .ThenBy(c => c.Id)
         .SortByDefault("name,code");
+
+    /// <summary>
+    /// The phone filter compares digits only, so "(11) 98765" finds "11987654321": the typed value keeps its digits before the
+    /// list parses it (docs/specs/person-contacts-and-names.md, Volumes and performance).
+    /// </summary>
+    public static string[]? PhoneFilterDigits(string[]? filters) => filters?.Select(f =>
+        f.StartsWith("phone:", StringComparison.Ordinal) && f.Split(':', 3) is [_, var op, var value] ? $"phone:{op}:{ContactText.Digits(value)}" : f).ToArray();
+
+    /// <summary>A phone filter whose value has no digit can match nothing: refused with its own problem rather than an empty list.</summary>
+    public static ListProblem? PhoneFilterWithoutDigits(string[]? filters) => filters?
+        .Where(f => f.StartsWith("phone:", StringComparison.Ordinal) && f.Split(':', 3) is [_, _, var value] && ContactText.Digits(value).Length == 0)
+        .Select(f => new ListProblem("f", "phone-filter-no-digits", "Type at least one digit of the phone number."))
+        .FirstOrDefault();
 
     public async Task<ClientPage> ListAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
     {
@@ -117,7 +131,7 @@ internal sealed class ClientService(
     }
 
     public async Task<Client?> GetAsync(Guid id, CancellationToken ct) =>
-        await db.Clients.AsNoTracking().Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        await db.Clients.AsNoTracking().Include(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(c => c.Id == id, ct);
 
     /// <summary>A Client Group as a Client shows it.</summary>
     public async Task<EntryRef?> ClientGroupAsync(Guid id, CancellationToken ct) =>
@@ -133,7 +147,7 @@ internal sealed class ClientService(
         Person? person;
         if (command.PersonId is { } personId)
         {
-            person = await db.Persons.FirstOrDefaultAsync(p => p.Id == personId && p.MergedIntoId == null, ct);
+            person = await db.Persons.AsSplitQuery().FirstOrDefaultAsync(p => p.Id == personId && p.MergedIntoId == null, ct);
             if (person is null)
             {
                 return Outcome<Client>.Invalid("personId", "not-found", "This Person does not exist.");
@@ -194,13 +208,20 @@ internal sealed class ClientService(
             return Outcome<Client>.Invalid("code", "client-code-taken", "Another Client took this code a moment ago.");
         }
 
-        await transaction.CommitAsync(ct);
+        try
+        {
+            await transaction.CommitAsync(ct);
+        }
+        catch (Exception e) when (OneMainContactPoint.Refused(e))
+        {
+            return Outcome<Client>.Conflict(); // the database's one-main guard (deferred to the commit)
+        }
         return Outcome<Client>.Ok(client);
     }
 
     public async Task<Outcome<Client>> UpdateAsync(Guid id, UpdateClient command, Actor actor, CancellationToken ct)
     {
-        var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        var client = await db.Clients.Include(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(c => c.Id == id, ct);
         if (client is null)
         {
             return Outcome<Client>.Missing();
@@ -224,7 +245,7 @@ internal sealed class ClientService(
         // A tax ID another Person has is refused only when it is new or changed: a migrated duplicate stays editable until it
         // is merged (ADR-0028).
         var previousTaxId = client.Person.TaxId;
-        var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses));
+        var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses), saved: client.Person);
         problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, command.Person, client.Person.Addresses, "person", ct));
         if (problems.Count == 0 && NormalizedOrNull(command.Person.TaxId) != previousTaxId
             && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
@@ -259,6 +280,10 @@ internal sealed class ClientService(
         {
             return Outcome<Client>.Conflict();
         }
+        catch (Exception e) when (OneMainContactPoint.Refused(e))
+        {
+            return Outcome<Client>.Conflict(); // another writer changed the Person's main e-mail, phone or profile meanwhile
+        }
         await LegalDataIssues.ResolveAfterPersonSaveAsync(dataIssues, db, client.Person, previousTaxId, actor.Login, ct);
         // The open date, the Client Group and the Responsible Partner were saved as the User sees them.
         await dataIssues.ResolveAsync(LegalDataIssues.Client, client.Id,
@@ -268,7 +293,7 @@ internal sealed class ClientService(
 
     public async Task<Outcome<Client>> CloseAsync(Guid id, string? reason, DateOnly? closedOn, Actor actor, CancellationToken ct)
     {
-        var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        var client = await db.Clients.Include(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(c => c.Id == id, ct);
         if (client is null)
         {
             return Outcome<Client>.Missing();
@@ -292,7 +317,7 @@ internal sealed class ClientService(
 
     public async Task<Outcome<Client>> ReopenAsync(Guid id, string? reason, Actor actor, CancellationToken ct)
     {
-        var client = await db.Clients.Include(c => c.Person).FirstOrDefaultAsync(c => c.Id == id, ct);
+        var client = await db.Clients.Include(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(c => c.Id == id, ct);
         return client is null ? Outcome<Client>.Missing() : await ChangeAsync(client, () => client.Reopen(reason ?? "", actor.Login, clock.Now), actor.Login, ct);
     }
 
@@ -321,11 +346,12 @@ internal sealed class ClientService(
         return Outcome<Client>.Ok(client);
     }
 
-    /// <summary>An address a Payor bills to cannot be removed (the database refuses it too); say which Billing Arrangement uses it (ADR-0045 §4).</summary>
+    /// <summary>An address a Payor bills to cannot be removed; say which Billing Arrangement uses it (ADR-0045 §4).</summary>
     private async Task<FieldProblem?> AddressInUseAsync(Person person, PersonData edited, CancellationToken ct)
     {
-        var kept = (edited.Addresses ?? []).Select(a => a.Id).OfType<Guid>().ToHashSet();
-        var removed = person.Addresses.Where(a => !kept.Contains(a.Id)).Select(a => a.Id).ToList();
+        // Removing an address archives it (ADR-0035 §3); one a Payor bills to stays refused until roles fall back (slice 3).
+        var kept = (edited.Addresses ?? []).Where(a => !a.Archived).Select(a => a.Id).OfType<Guid>().ToHashSet();
+        var removed = person.Addresses.Where(a => a.ArchivedAt is null && !kept.Contains(a.Id)).Select(a => a.Id).ToList();
         if (removed.Count == 0)
         {
             return null;
@@ -400,6 +426,7 @@ internal sealed class ClientService(
             ["municipalRegistration"] = person.MunicipalRegistration,
             ["email"] = person.Email,
             ["phone"] = person.Phone,
+            ["socialProfiles"] = person.SocialProfiles.FirstOrDefault(p => p.Main && p.ArchivedAt is null)?.Handle,
             ["stage"] = data.Stage.ToString(),
             ["status"] = status.ToString(),
             ["openedOn"] = data.OpenedOn,

@@ -109,6 +109,40 @@ A PR that adds an entity with a foreign key to `person` (directly or through an 
 
 `tests/Architecture.Tests` checks item 1.
 
+## Volumes and performance
+
+Written before slice 1 (2026-11-30). Rows per Person are assumptions from LegalDesk 12's model (one `CAD_PESSOA` e-mail and phone, plus up to four phone/e-mail columns per `CAD_PESSOAENDERECO` row), to be confirmed by the Readiness Scan of slice 2.
+
+**Expected volumes per Tenant:**
+| Table | Typical now | Largest now | Largest in 5 years |
+|---|---|---|---|
+| person (Clients, Payors, Professionals; Parties later) | 20,000 | 500,000 | 3,000,000 (with Parties) |
+| person_address | 25,000 | 600,000 | 3,500,000 |
+| person_email (≈ 1.2 per Person) | 25,000 | 600,000 | 3,600,000 |
+| person_phone (≈ 1.5 per Person) | 30,000 | 750,000 | 4,500,000 |
+| person_social_profile (≈ 0.1 per Person) | 2,000 | 50,000 | 300,000 |
+| person_other_name (slice 4; ≈ 0.05 per Person) | 1,000 | 25,000 | 150,000 |
+
+**Queries and indexes:**
+- Reading one Person (Client screen, Person endpoints): one query per list by `person_id`, served by the unique `(person_id, id)` index of each table (also the index the roles' references use in slice 3). Persons, their addresses, e-mails, phones and Social Profiles are mapped as owned lists, so EF loads them with the Person; at a handful of rows per Person this is a few rows per request.
+- Reading many Persons as entities (the Pre-load's existing Persons, the directory's addresses in chunks of 500, the search-term maintenance) uses split queries (`AsSplitQuery`), one query per list, so the lists never multiply into a Cartesian product.
+- Lists and exports never load Contact Points: the Clients list keeps projecting from `person`, and its `email` and `phone` filters read the main values that the application keeps on `person` (no join). The phone filter compares digits only: the typed value keeps its digits, and it reads `person.phone_digits` (the main phone's digits, indexed on both providers), so the index serves "starts with" and "is" only; "contains" and "does not contain" are `LIKE '%x%'` and scan the Persons the list's other filters leave (like the e-mail filter), acceptable at 500,000 rows within the list's budget. A phone filter value without any digit is refused (`phone-filter-no-digits`, 400) rather than matching nothing. Main phone only, on purpose: one indexed column, no join. A search by any e-mail or phone of a Person comes with slice 3 and uses `person_phone.digits` (indexed now) and an index on the e-mail's lower-case address.
+- Saving: the Person row (version check) and only the changed Contact Point rows; uniqueness of a value within a Person is checked in memory on the few rows loaded, not with a database index (archived rows may repeat a value). "At most one main among the active entries" is also guarded by the database, per table, checked at commit (PostgreSQL: a deferred exclusion constraint on `person_id` where main and not archived; Oracle: a deferred unique constraint on a virtual column holding `person_id` for that row only), so the Pre-load, the merge or a manual SQL fix can't leave two; a save refused by it returns 409 (another writer changed the Person).
+- The data migration of slice 1 copies `person.email` / `person.phone` with one `INSERT … SELECT` per table: 500,000 Persons in a few seconds on both providers, inside the migration's transaction.
+- Merge: `UPDATE … WHERE person_id = ?` per table and merged Person, served by the `(person_id, id)` index.
+
+**Pagination:** none needed in slice 1: a Person's Contact Points are a few rows. The screens never list Contact Points across Persons. A later bulk screen ("Substituir como contato de faturamento") pages with keyset.
+
+**Memory per request:** server, one Person and its Contact Points (tens of rows at worst). Browser, the same lists on the Person screen.
+
+**Time and timeouts:** saving or reading a Person stays well under the 300 ms p95 of the screens; nothing runs in the worker.
+
+**Load on others:** one more row lock per changed Contact Point, inside the Person's save transaction; no new locks on the lists.
+
+**How it is tested:** API tests on PostgreSQL and Oracle (`ContactPointApiTests`, `PersonMergeApiTests`), validator unit tests (`PersonValidatorTests`), e2e (`clients.spec.ts`). The list performance case keeps covering the Clients list, whose queries this slice does not change.
+
+**Not in the lists or the export (slice 1).** The Clients list filters by the main e-mail (already) and the main phone (new); neither is sortable (a contact is not an order users need) and neither is exported: they are personal data of individuals (LGPD, Lei 13.709/2018, art. 6º, III, data minimisation), and exporting them needs a decision on a permission like `clients.export-tax-ids`. The other entries of each list and the Social Profiles are not list fields.
+
 ## Acceptance Examples
 
 1. **Two e-mails, two roles.** Ana has `ana@empresa.com.br` (main) and `ana.pessoal@email.com`. As a Client she uses the main one; as a Professional (former associate) she uses the personal one. Correcting the personal address on the Person changes the Professional's work e-mail, and the Client is unchanged.
@@ -126,7 +160,7 @@ A PR that adds an entity with a foreign key to `person` (directly or through an 
 
 Each slice ships its PostgreSQL and Oracle migrations, tests on both providers, its UI text in three languages and its Feature Guide update. Slices 1 to 7 are in Legal (and Time & Expense for slice 3); slices 8 to 10 come with their modules.
 
-1. **Contact points on the Person.**
+1. **Contact points on the Person.** *Delivered 2026-11-30.* A screen sends each list whole: an entry left out (or sent with `archived: true`) is archived, an archived one sent again is restored. A caller that sends no list keeps using `email` / `phone`, which then set the main entry (correcting it in place). Removing an address a Payor bills to stays refused until slice 3 gives roles their fallback. The merge moves e-mails, phones and Social Profiles with their ids and archives the moved ones the kept Person already has (e-mail ignoring case, phone by digits, profile by network and handle), keeping the kept Person's; the e-mail and phone chosen on the merge screen become the main ones when the kept Person has them, and a blank choice, or a value neither Person has (only possible through the API: the screen offers the candidates' values), changes nothing: the kept Person's main stays main, or the first active one becomes main. Social Profiles have no choice on the merge screen and follow the same fallback. The rest of slice 5 still applies. Archiving keeps an entry exactly as saved (values sent with it are ignored); a new entry can't be sent as archived (`contact-point-not-saved`); a restored entry is validated like a new one. A Social Profile is a handle or an http(s) address (`invalid-social-profile` otherwise). Social Profiles are a Layout field (`socialProfiles`, the main handle for Conditions), like `email` and `phone`.
    - Tables `person_email`, `person_phone`, `person_social_profile`, with id, person_id, main, label, archived_at and legacy_id; `person_address` gains label and archived_at.
    - A data migration copies `person.email` / `person.phone` into main entries.
    - `Person.Update` archives instead of deleting.

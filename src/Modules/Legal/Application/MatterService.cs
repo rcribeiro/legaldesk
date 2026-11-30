@@ -145,7 +145,7 @@ internal sealed partial class MatterService(
     }
 
     public async Task<Matter?> GetAsync(Guid id, CancellationToken ct) =>
-        await db.Matters.AsNoTracking().Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
+        await db.Matters.AsNoTracking().Include(m => m.Client).ThenInclude(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(m => m.Id == id, ct);
 
     /// <summary>The Professionals and Reference List entries a Matter shows (docs/specs/pilot-fields.md §2).</summary>
     public async Task<MatterReferenceViews> ReferencesAsync(Matter m, CancellationToken ct)
@@ -164,7 +164,7 @@ internal sealed partial class MatterService(
 
     public async Task<Outcome<Matter>> CreateAsync(Guid clientId, MatterData data, Actor actor, CancellationToken ct, string? typedNumber = null)
     {
-        var client = await db.Clients.Include(c => c.Person).ThenInclude(p => p.Addresses).FirstOrDefaultAsync(c => c.Id == clientId, ct);
+        var client = await db.Clients.Include(c => c.Person).ThenInclude(p => p.Addresses).AsSplitQuery().FirstOrDefaultAsync(c => c.Id == clientId, ct);
         if (client is null)
         {
             return Outcome<Matter>.Invalid("clientId", "not-found", "This Client does not exist.");
@@ -239,7 +239,7 @@ internal sealed partial class MatterService(
     /// <param name="keep">Reference fields the request left out: they keep their saved values (docs/specs/pilot-fields.md §2).</param>
     public async Task<Outcome<Matter>> UpdateAsync(Guid id, int version, MatterData data, Actor actor, CancellationToken ct, IReadOnlySet<string>? keep = null)
     {
-        var matter = await db.Matters.Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
+        var matter = await db.Matters.Include(m => m.Client).ThenInclude(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(m => m.Id == id, ct);
         if (matter is null)
         {
             return Outcome<Matter>.Missing();
@@ -285,7 +285,7 @@ internal sealed partial class MatterService(
     /// <summary>close, reopen, block-time-entries, unblock-time-entries, block-expenses, unblock-expenses, deactivate, reactivate.</summary>
     public async Task<Outcome<Matter>> ChangeStatusAsync(Guid id, string action, string? reason, DateOnly? on, Actor actor, CancellationToken ct)
     {
-        var matter = await db.Matters.Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
+        var matter = await db.Matters.Include(m => m.Client).ThenInclude(c => c.Person).AsSplitQuery().FirstOrDefaultAsync(m => m.Id == id, ct);
         if (matter is null)
         {
             return Outcome<Matter>.Missing();

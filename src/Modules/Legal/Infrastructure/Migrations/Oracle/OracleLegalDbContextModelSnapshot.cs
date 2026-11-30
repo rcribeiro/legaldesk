@@ -796,6 +796,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("PHONE");
 
+                    b.Property<string>("PhoneDigits")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("PHONE_DIGITS");
+
                     b.Property<string>("StateRegistration")
                         .HasMaxLength(30)
                         .HasColumnType("NVARCHAR2(30)")
@@ -839,6 +844,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("NameSearch")
                         .HasDatabaseName("IX_PERSON_NAME_SEARCH");
+
+                    b.HasIndex("PhoneDigits")
+                        .HasDatabaseName("IX_PERSON_PHONE_DIGITS");
 
                     b.HasIndex("TaxId")
                         .HasDatabaseName("IX_PERSON_TAX_ID");
@@ -1313,6 +1321,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                                 .HasColumnType("RAW(16)")
                                 .HasColumnName("ID");
 
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                                .HasColumnName("ARCHIVED_AT");
+
                             b1.Property<string>("City")
                                 .HasMaxLength(100)
                                 .HasColumnType("NVARCHAR2(100)")
@@ -1333,6 +1345,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                                 .HasMaxLength(100)
                                 .HasColumnType("NVARCHAR2(100)")
                                 .HasColumnName("DISTRICT");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("NVARCHAR2(60)")
+                                .HasColumnName("LABEL");
 
                             b1.Property<string>("LegacyId")
                                 .HasMaxLength(100)
@@ -1393,7 +1410,197 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                                 .HasConstraintName("FK_PERSON_ADDRESS_PERSON_PERSON_ID");
                         });
 
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.PersonEmail", "Emails", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("ID");
+
+                            b1.Property<string>("Address")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("NVARCHAR2(200)")
+                                .HasColumnName("ADDRESS");
+
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                                .HasColumnName("ARCHIVED_AT");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("NVARCHAR2(60)")
+                                .HasColumnName("LABEL");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("NVARCHAR2(100)")
+                                .HasColumnName("LEGACY_ID");
+
+                            b1.Property<bool>("Main")
+                                .HasColumnType("NUMBER(1)")
+                                .HasColumnName("MAIN");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("PERSON_ID");
+
+                            b1.HasKey("Id")
+                                .HasName("PK_PERSON_EMAIL");
+
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("IX_PERSON_EMAIL_PERSON_ID_ID");
+
+                            b1.ToTable("PERSON_EMAIL", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId")
+                                .HasConstraintName("FK_PERSON_EMAIL_PERSON_PERSON_ID");
+                        });
+
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.PersonPhone", "Phones", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("ID");
+
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                                .HasColumnName("ARCHIVED_AT");
+
+                            b1.Property<string>("Digits")
+                                .HasMaxLength(60)
+                                .HasColumnType("NVARCHAR2(60)")
+                                .HasColumnName("DIGITS");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("NVARCHAR2(20)")
+                                .HasColumnName("KIND");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("NVARCHAR2(60)")
+                                .HasColumnName("LABEL");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("NVARCHAR2(100)")
+                                .HasColumnName("LEGACY_ID");
+
+                            b1.Property<bool>("Main")
+                                .HasColumnType("NUMBER(1)")
+                                .HasColumnName("MAIN");
+
+                            b1.Property<string>("Number")
+                                .IsRequired()
+                                .HasMaxLength(60)
+                                .HasColumnType("NVARCHAR2(60)")
+                                .HasColumnName("PHONE_NUMBER");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("PERSON_ID");
+
+                            b1.Property<bool>("WhatsApp")
+                                .HasColumnType("NUMBER(1)")
+                                .HasColumnName("WHATSAPP");
+
+                            b1.HasKey("Id")
+                                .HasName("PK_PERSON_PHONE");
+
+                            b1.HasIndex("Digits")
+                                .HasDatabaseName("IX_PERSON_PHONE_DIGITS1");
+
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("IX_PERSON_PHONE_PERSON_ID_ID");
+
+                            b1.ToTable("PERSON_PHONE", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_PERSON_PHONE_KIND", "KIND IN ('Mobile', 'Landline', 'Fax', 'Other')");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId")
+                                .HasConstraintName("FK_PERSON_PHONE_PERSON_PERSON_ID");
+                        });
+
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.PersonSocialProfile", "SocialProfiles", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("ID");
+
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                                .HasColumnName("ARCHIVED_AT");
+
+                            b1.Property<string>("ExternalId")
+                                .HasMaxLength(200)
+                                .HasColumnType("NVARCHAR2(200)")
+                                .HasColumnName("EXTERNAL_ID");
+
+                            b1.Property<string>("Handle")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("NVARCHAR2(300)")
+                                .HasColumnName("HANDLE");
+
+                            b1.Property<string>("HandleKey")
+                                .HasMaxLength(300)
+                                .HasColumnType("NVARCHAR2(300)")
+                                .HasColumnName("HANDLE_KEY");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("NVARCHAR2(60)")
+                                .HasColumnName("LABEL");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("NVARCHAR2(100)")
+                                .HasColumnName("LEGACY_ID");
+
+                            b1.Property<bool>("Main")
+                                .HasColumnType("NUMBER(1)")
+                                .HasColumnName("MAIN");
+
+                            b1.Property<string>("Network")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("NVARCHAR2(20)")
+                                .HasColumnName("NETWORK");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("PERSON_ID");
+
+                            b1.HasKey("Id")
+                                .HasName("PK_PERSON_SOCIAL_PROFILE");
+
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("IX_PERSON_SOCIAL_PROFILE_PERSON_ID_ID");
+
+                            b1.ToTable("PERSON_SOCIAL_PROFILE", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_PERSON_SOCIAL_PROFILE_NETWORK", "NETWORK IN ('LinkedIn', 'Instagram', 'Facebook', 'X', 'YouTube', 'TikTok', 'Website', 'Other')");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId")
+                                .HasConstraintName("FK_PERSON_SOCIAL_PROFILE_PERSON_PERSON_ID");
+                        });
+
                     b.Navigation("Addresses");
+
+                    b.Navigation("Emails");
+
+                    b.Navigation("Phones");
+
+                    b.Navigation("SocialProfiles");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PersonMerge", b =>

@@ -18,6 +18,8 @@ export const mergeMessages = defineMessages({
     payorOf: "Pagador em {count} regra(s) de faturamento",
     issues: "{count} pendência(s)",
     addresses: "Endereços (todos serão mantidos)",
+    contactsHint:
+      "Todos os e-mails, telefones e redes sociais são mantidos. O e-mail e o telefone escolhidos passam a ser os principais; os repetidos são arquivados.",
     main: "principal",
     empty: "—",
     summary:
@@ -55,6 +57,8 @@ export const mergeMessages = defineMessages({
     payorOf: "Payor on {count} billing arrangement(s)",
     issues: "{count} data issue(s)",
     addresses: "Addresses (all of them are kept)",
+    contactsHint:
+      "Every email, phone and social profile is kept. The email and phone you choose become the primary ones; duplicates are archived.",
     main: "main",
     empty: "—",
     summary:
@@ -92,6 +96,8 @@ export const mergeMessages = defineMessages({
     payorOf: "Pagador en {count} acuerdo(s) de facturación",
     issues: "{count} pendiente(s)",
     addresses: "Direcciones (se conservan todas)",
+    contactsHint:
+      "Se conservan todos los correos, teléfonos y redes sociales. El correo y el teléfono que elijas pasan a ser los principales; los repetidos se archivan.",
     main: "principal",
     empty: "—",
     summary:

@@ -28,7 +28,12 @@ internal sealed class ClientExportSource(ClientService service) : IListExportSou
         var stage = q.Enum<ClientStage>("stage");
         var kind = q.Enum<PersonKind>("kind");
         var withIssues = q.Boolean("withIssues");
-        if (!ClientService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        if (ClientService.PhoneFilterWithoutDigits(q.All("f")) is { } noDigits)
+        {
+            return ListExportPlan.Invalid([noDigits]);
+        }
+
+        if (!ClientService.Fields.TryParse(q.Text("sort"), ClientService.PhoneFilterDigits(q.All("f")), out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
         }

@@ -23,7 +23,8 @@ internal static class ClientEndpoints
         // sort: "name" or "-openedOn" (several with commas); f: "field:operator:value", repeated, all must hold (docs/ux/list-parity.md).
         clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, int? page, int? pageSize,
             string? sort, string[]? f, ClientService service, CancellationToken ct) =>
-            ClientService.Fields.TryParse(sort, f, out var criteria, out var problems)
+            ClientService.PhoneFilterWithoutDigits(f) is { } noDigits ? ListResults.Problems([noDigits])
+            : ClientService.Fields.TryParse(sort, ClientService.PhoneFilterDigits(f), out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), criteria, ct))
                 : ListResults.Problems(problems));
 
@@ -146,14 +147,33 @@ internal sealed record ClientResponse(
     }
 }
 
+/// <summary>
+/// A Person as the API returns it. <c>email</c> and <c>phone</c> are the main ones (compatibility, ADR-0035); every Contact Point
+/// list holds the archived entries too (<c>archived: true</c>), which screens hide unless the User asks for them.
+/// </summary>
 internal sealed record PersonResponse(
     Guid Id, int Version, PersonKind Kind, string Name, string? TradeName, string? TaxId, string? StateRegistration,
-    string? MunicipalRegistration, string? Email, string? Phone, IReadOnlyList<AddressResponse> Addresses)
+    string? MunicipalRegistration, string? Email, string? Phone, IReadOnlyList<AddressResponse> Addresses,
+    IReadOnlyList<EmailResponse> Emails, IReadOnlyList<PhoneResponse> Phones, IReadOnlyList<SocialProfileResponse> SocialProfiles)
 {
     public static PersonResponse From(Person p, IReadOnlyDictionary<string, MunicipalityView> municipalities) => new(
         p.Id, p.Version, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone,
-        p.Addresses.Select(a => AddressResponse.From(a, municipalities)).ToList());
+        p.Addresses.OrderBy(a => a.ArchivedAt is not null).ThenByDescending(a => a.Main).ThenBy(a => a.Id).Select(a => AddressResponse.From(a, municipalities)).ToList(),
+        Ordered(p.Emails).Select(e => new EmailResponse(e.Id, e.Address, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList(),
+        Ordered(p.Phones).Select(e => new PhoneResponse(e.Id, e.Number, e.Kind, e.WhatsApp, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList(),
+        Ordered(p.SocialProfiles).Select(e => new SocialProfileResponse(e.Id, e.Network, e.Handle, e.ExternalId, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList());
+
+    /// <summary>Main first, then the others in the order they were added (ids are time-ordered), archived last.</summary>
+    private static IEnumerable<T> Ordered<T>(IEnumerable<T> items) where T : IContactPoint =>
+        items.OrderBy(i => i.ArchivedAt is not null).ThenByDescending(i => i.Main).ThenBy(i => i.Id);
 }
+
+internal sealed record EmailResponse(Guid Id, string Address, string? Label, bool Main, bool Archived, DateTimeOffset? ArchivedAt);
+
+internal sealed record PhoneResponse(Guid Id, string Number, PhoneKind Kind, bool WhatsApp, string? Label, bool Main, bool Archived, DateTimeOffset? ArchivedAt);
+
+internal sealed record SocialProfileResponse(
+    Guid Id, SocialNetwork Network, string Handle, string? ExternalId, string? Label, bool Main, bool Archived, DateTimeOffset? ArchivedAt);
 
 /// <summary>
 /// An address as the API returns it. A Brazilian address with a Municipality shows the Municipality's name and UF as its city
@@ -161,12 +181,12 @@ internal sealed record PersonResponse(
 /// </summary>
 internal sealed record AddressResponse(
     Guid Id, string Street, string? Number, string? Complement, string? District, string? PostalCode, string? City, string? State,
-    string Country, string? MunicipalityCode, bool Main, string? LegacyId)
+    string Country, string? MunicipalityCode, bool Main, string? LegacyId, string? Label, bool Archived)
 {
     public static AddressResponse From(Address a, IReadOnlyDictionary<string, MunicipalityView> municipalities)
     {
         var m = a.MunicipalityCode is { } code ? municipalities.GetValueOrDefault(code) : null;
         return new(a.Id, a.Street, a.Number, a.Complement, a.District, a.PostalCode, m?.Name ?? a.City, m?.Uf ?? a.State, a.Country,
-            a.MunicipalityCode, a.Main, a.LegacyId);
+            a.MunicipalityCode, a.Main, a.LegacyId, a.Label, a.ArchivedAt is not null);
     }
 }

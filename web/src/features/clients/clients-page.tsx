@@ -87,6 +87,7 @@ export function ClientsPage() {
     { key: "tradeName", label: m.tradeName, type: "text" },
     { key: "taxId", label: m.taxId, type: "text" },
     { key: "email", label: m.email, type: "text" },
+    { key: "phone", label: m.phone, type: "text" },
     { key: "kind", label: m.kind, type: "enum", options: kinds },
     { key: "stage", label: m.stage, type: "enum", options: stages },
     { key: "openedOn", label: m.openedOn, type: "date" },

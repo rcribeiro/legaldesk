@@ -17,6 +17,9 @@ public enum PersonKind
 public sealed class Person : IVersioned
 {
     private readonly List<Address> _addresses = [];
+    private readonly List<PersonEmail> _emails = [];
+    private readonly List<PersonPhone> _phones = [];
+    private readonly List<PersonSocialProfile> _socialProfiles = [];
 
     private Person()
     {
@@ -39,9 +42,21 @@ public sealed class Person : IVersioned
 
     public string? StateRegistration { get; private set; }
     public string? MunicipalRegistration { get; private set; }
+    /// <summary>The main e-mail's address, kept by the application for compatibility until the column is dropped (ADR-0035).</summary>
     public string? Email { get; private set; }
+
+    /// <summary>The main phone's number, kept by the application for compatibility until the column is dropped (ADR-0035).</summary>
     public string? Phone { get; private set; }
+
+    /// <summary>The main phone's digits (the Clients list's phone filter, indexed), kept by the application.</summary>
+    public string? PhoneDigits { get; private set; }
+
+    /// <summary>Every address, archived ones included (ADR-0035 §3); screens and pickers show <see cref="ActiveAddresses"/>.</summary>
     public IReadOnlyList<Address> Addresses => _addresses;
+    public IReadOnlyList<PersonEmail> Emails => _emails;
+    public IReadOnlyList<PersonPhone> Phones => _phones;
+    public IReadOnlyList<PersonSocialProfile> SocialProfiles => _socialProfiles;
+    public IEnumerable<Address> ActiveAddresses => _addresses.Where(a => a.ArchivedAt is null);
 
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_cliente</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
@@ -87,6 +102,167 @@ public sealed class Person : IVersioned
     {
         SetIdentity(data, user, now);
         UpdateAddresses(data, now);
+        if (data.Emails is { } emails)
+        {
+            ContactPointList.Sync(_emails, emails, id => new PersonEmail(id), (e, d) => e.Set(d), now);
+        }
+        else
+        {
+            SetMainEmail(data.Email, now);
+        }
+
+        if (data.Phones is { } phones)
+        {
+            ContactPointList.Sync(_phones, phones, id => new PersonPhone(id), (p, d) => p.Set(d), now);
+        }
+        else
+        {
+            SetMainPhone(data.Phone, now);
+        }
+
+        if (data.SocialProfiles is { } profiles)
+        {
+            ContactPointList.Sync(_socialProfiles, profiles, id => new PersonSocialProfile(id), (p, d) => p.Set(d), now);
+        }
+
+        MirrorMainContacts();
+    }
+
+    /// <summary>
+    /// The single e-mail of a caller that sends no list (the Professional screen, the Pre-load): it becomes the main e-mail. The
+    /// same address already on the Person becomes main; otherwise the main one is corrected in place, or added; blank archives it.
+    /// </summary>
+    internal void SetMainEmail(string? email, DateTimeOffset now)
+    {
+        var active = _emails.Where(e => e.ArchivedAt is null).ToList();
+        var main = active.FirstOrDefault(e => e.Main);
+        if (Blank(email) is not { } address)
+        {
+            main?.Archive(now);
+            if (main is not null && active.FirstOrDefault(e => e != main) is { } next)
+            {
+                next.SetMain(true);
+            }
+        }
+        else if (active.FirstOrDefault(e => e.SameAs(address)) is { } same)
+        {
+            active.ForEach(e => e.SetMain(e == same));
+        }
+        else if (main is not null)
+        {
+            main.SetAddress(address);
+        }
+        else
+        {
+            var added = new PersonEmail(Guid.CreateVersion7(now));
+            added.Set(new EmailData(address, Main: true));
+            active.ForEach(e => e.SetMain(false));
+            _emails.Add(added);
+        }
+
+        MirrorMainContacts();
+    }
+
+    /// <summary>The single phone of a caller that sends no list, as <see cref="SetMainEmail"/>; the same digits mean the same phone.</summary>
+    internal void SetMainPhone(string? phone, DateTimeOffset now)
+    {
+        var active = _phones.Where(p => p.ArchivedAt is null).ToList();
+        var main = active.FirstOrDefault(p => p.Main);
+        var number = Blank(phone);
+        var digits = number is null ? "" : ContactText.Digits(number);
+        if (number is null)
+        {
+            main?.Archive(now);
+            if (main is not null && active.FirstOrDefault(p => p != main) is { } next)
+            {
+                next.SetMain(true);
+            }
+        }
+        else if (active.FirstOrDefault(p => digits.Length > 0 ? p.Digits == digits : p.Number == number) is { } same)
+        {
+            active.ForEach(p => p.SetMain(p == same));
+        }
+        else if (main is not null)
+        {
+            main.SetNumber(number);
+        }
+        else
+        {
+            var added = new PersonPhone(Guid.CreateVersion7(now));
+            added.Set(new PhoneData(number, Main: true));
+            active.ForEach(p => p.SetMain(false));
+            _phones.Add(added);
+        }
+
+        MirrorMainContacts();
+    }
+
+    /// <summary>
+    /// After a merge moved Contact Points here: the main e-mail and phone are those chosen on the merge screen, when the Person
+    /// has them (a value it doesn't have is ignored); otherwise each kind keeps its main one, or its first active one becomes main.
+    /// </summary>
+    internal void ChooseMainContacts(string? email, string? phone)
+    {
+        var emails = _emails.Where(e => e.ArchivedAt is null).ToList();
+        if (Blank(email) is { } address && emails.FirstOrDefault(e => e.SameAs(address)) is { } chosenEmail)
+        {
+            emails.ForEach(e => e.SetMain(e == chosenEmail));
+        }
+        else if (emails.Count > 0 && !emails.Any(e => e.Main))
+        {
+            emails[0].SetMain(true);
+        }
+
+        var phones = _phones.Where(p => p.ArchivedAt is null).ToList();
+        var digits = Blank(phone) is { } number ? ContactText.Digits(number) : "";
+        if (digits.Length > 0 && phones.FirstOrDefault(p => p.Digits == digits) is { } chosenPhone)
+        {
+            phones.ForEach(p => p.SetMain(p == chosenPhone));
+        }
+        else if (phones.Count > 0 && !phones.Any(p => p.Main))
+        {
+            phones[0].SetMain(true);
+        }
+
+        // No choice on the merge screen for Social Profiles: the kept Person's main stays main, or the first active one becomes it.
+        var profiles = _socialProfiles.Where(p => p.ArchivedAt is null).OrderBy(p => p.Id).ToList();
+        if (profiles.Count > 0 && !profiles.Any(p => p.Main))
+        {
+            profiles[0].SetMain(true);
+        }
+
+        MirrorMainContacts();
+    }
+
+    private void MirrorMainContacts()
+    {
+        Email = _emails.FirstOrDefault(e => e.ArchivedAt is null && e.Main)?.Address;
+        var mainPhone = _phones.FirstOrDefault(p => p.ArchivedAt is null && p.Main);
+        Phone = mainPhone?.Number;
+        PhoneDigits = mainPhone?.Digits;
+    }
+
+    /// <summary>
+    /// After a merge moved other Persons' Contact Points here: each one this Person already has (e-mail ignoring case, phone by
+    /// digits, Social Profile by network and handle) is archived, keeping this Person's own (ADR-0035 §6).
+    /// </summary>
+    internal void ArchiveDuplicates(IReadOnlySet<Guid> own, DateTimeOffset now)
+    {
+        static void Dedupe<T>(IEnumerable<T> items, IReadOnlySet<Guid> own, Func<T, string?> key, DateTimeOffset now) where T : IContactPoint
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in items.Where(i => i.ArchivedAt is null).OrderByDescending(i => own.Contains(i.Id)).ThenByDescending(i => i.Main).ThenBy(i => i.Id))
+            {
+                if (key(item) is { Length: > 0 } k && !seen.Add(k))
+                {
+                    item.Archive(now);
+                }
+            }
+        }
+
+        Dedupe(_emails, own, e => ContactText.EmailKey(e.Address), now);
+        Dedupe(_phones, own, p => p.Digits, now);
+        Dedupe(_socialProfiles, own, p => $"{p.Network}:{p.HandleKey}", now);
     }
 
     /// <summary>The identity fields only (addresses untouched), e.g. the values chosen when merging.</summary>
@@ -100,8 +276,6 @@ public sealed class Person : IVersioned
         TaxId = data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId) ? null : Domain.TaxId.Normalize(data.TaxId);
         StateRegistration = Blank(data.StateRegistration);
         MunicipalRegistration = Blank(data.MunicipalRegistration);
-        Email = Blank(data.Email);
-        Phone = Blank(data.Phone);
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -116,20 +290,8 @@ public sealed class Person : IVersioned
 
     private void UpdateAddresses(PersonData data, DateTimeOffset now)
     {
-        // Addresses keep their identity when the caller sends their id (a Payor may point at one).
-        var incoming = data.Addresses ?? [];
-        _addresses.RemoveAll(a => incoming.All(i => i.Id != a.Id && (i.LegacyId is null || i.LegacyId != a.LegacyId)));
-        foreach (var input in incoming)
-        {
-            var existing = input.Id is { } id ? _addresses.FirstOrDefault(a => a.Id == id)
-                : input.LegacyId is { } legacyId ? _addresses.FirstOrDefault(a => a.LegacyId == legacyId) : null;
-            if (existing is null)
-            {
-                existing = new Address(Guid.CreateVersion7(now));
-                _addresses.Add(existing);
-            }
-            existing.Set(input);
-        }
+        // Addresses keep their identity when the caller sends their id (a Payor may point at one); one left out is archived.
+        ContactPointList.Sync(_addresses, data.Addresses ?? [], id => new Address(id), (a, d) => a.Set(d), now);
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -141,7 +303,7 @@ public sealed class Person : IVersioned
 /// and region. A migrated Brazilian address that matched no Municipality keeps its legacy text until a User picks one
 /// (Data Issue <c>unknown-municipality</c>).
 /// </summary>
-public sealed class Address(Guid id)
+public sealed class Address(Guid id) : IContactPoint
 {
     public Guid Id { get; private set; } = id;
     public string Street { get; private set; } = "";
@@ -164,8 +326,22 @@ public sealed class Address(Guid id)
 
     public bool Main { get; private set; }
 
+    /// <summary>A short name for the address, e.g. "Financeiro" (ADR-0035 §1).</summary>
+    public string? Label { get; private set; }
+
+    /// <summary>Set when a User removed the address: hidden from screens and pickers, never deleted (ADR-0035 §3).</summary>
+    public DateTimeOffset? ArchivedAt { get; private set; }
+
     /// <summary>The legacy address key (ADR-0016), so migrated Payors can find their billing address.</summary>
     public string? LegacyId { get; private set; }
+
+    public void Archive(DateTimeOffset now)
+    {
+        ArchivedAt ??= now;
+        Main = false;
+    }
+
+    public void Restore() => ArchivedAt = null;
 
     internal void Set(AddressData data)
     {
@@ -180,6 +356,7 @@ public sealed class Address(Guid id)
         // With a Municipality, city and state are its own (shown from the Localities module), never stored twice.
         City = MunicipalityCode is null ? Blank(data.City) : null;
         State = MunicipalityCode is null ? Blank(data.State)?.ToUpperInvariant() : null;
+        Label = Blank(data.Label);
         Main = data.Main;
     }
 
@@ -191,6 +368,9 @@ public sealed class Address(Guid id)
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
+/// <param name="Email">The main e-mail, for callers that send no <paramref name="Emails"/> list (it is then ignored).</param>
+/// <param name="Phone">The main phone, for callers that send no <paramref name="Phones"/> list (it is then ignored).</param>
+/// <param name="Emails">Every Contact Point of the kind the screen keeps (ADR-0035): one left out is archived. Null leaves the list as it is.</param>
 public sealed record PersonData(
     PersonKind Kind,
     string Name,
@@ -200,7 +380,10 @@ public sealed record PersonData(
     string? MunicipalRegistration = null,
     string? Email = null,
     string? Phone = null,
-    IReadOnlyList<AddressData>? Addresses = null);
+    IReadOnlyList<AddressData>? Addresses = null,
+    IReadOnlyList<EmailData>? Emails = null,
+    IReadOnlyList<PhoneData>? Phones = null,
+    IReadOnlyList<SocialProfileData>? SocialProfiles = null);
 
 public sealed record AddressData(
     string Street,
@@ -214,4 +397,6 @@ public sealed record AddressData(
     bool Main = false,
     Guid? Id = null,
     string? LegacyId = null,
-    string? MunicipalityCode = null);
+    string? MunicipalityCode = null,
+    string? Label = null,
+    bool Archived = false) : IContactPointData;

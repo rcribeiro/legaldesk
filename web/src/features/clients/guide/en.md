@@ -19,6 +19,21 @@ An address brought over from the previous system whose city wasn't recognized sh
 
 If the CNPJ/CPF is already registered, you'll be told. To add a **branch** of the same company, use the existing person.
 
+## Emails, phones and social profiles
+
+A person can have several **emails**, **phones** and **social profiles**, as well as several addresses. Each can have a short **label**, such as "Accounts payable" or "Personal", so you know what it is for.
+
+- **Primary:** in each kind, one is the primary one. It is the email and phone the client uses, and the list's **Email** and **Phone** filters search them. In the phone filter, type the number any way you like: only the digits count.
+- **They belong to the person, not to the client.** If the same person is also one of your timekeepers, the primary email is the same on both screens: correcting it here corrects it there.
+- **Removing archives.** A saved email, phone or social profile is never deleted: **Archive** takes it off the screen but keeps it. Click **Show archived**, then **Restore**, to bring it back. A new entry that was never saved is simply removed. Changes apply when you click **Save**.
+- **No duplicates:** a person can't have the same email twice (case doesn't matter), or the same phone typed another way: "(11) 98765-4321" and "11 987654321" are the same number. A phone has at least 8 digits.
+- **Phone:** choose the type (**Mobile**, **Landline**, **Fax** or **Other**) and tick **WhatsApp** when the number takes WhatsApp.
+- **Social profiles:** paste the profile's URL and the network is recognised (LinkedIn, Instagram, Facebook, X, YouTube, TikTok); any other web address becomes **Website**. For an @handle, choose the network. Only web addresses starting with http:// or https:// are accepted as a profile address.
+
+The **main address** can have a label too. Addresses follow the same rule: a removed address is archived, never deleted.
+
+Emails and phones are not in the list export, because they are personal data (Brazil's LGPD, Law 13,709/2018, art. 6, III: only what the purpose needs).
+
 ## Responsible attorney and client group
 
 - **Responsible attorney:** the professional answerable for the client and its billing. You can choose an active partner, or an active professional flagged **reviewer**, as in LegalDesk 12. A new matter of the client starts with this attorney, and you can change it there.

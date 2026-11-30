@@ -11,7 +11,13 @@ export function clientFields(
   m: ClientMessages,
   kind: string | undefined,
   taxIdAddon?: ReactNode,
-  pickers?: { responsiblePartnerId?: ReferenceControl; clientGroupId?: ReferenceControl },
+  pickers?: {
+    responsiblePartnerId?: ReferenceControl;
+    clientGroupId?: ReferenceControl;
+    email?: ReferenceControl;
+    phone?: ReferenceControl;
+    socialProfiles?: ReferenceControl;
+  },
 ): StandardField[] {
   return [
     { name: "code", kind: "text", label: m.code, readOnly: true },
@@ -39,8 +45,18 @@ export function clientFields(
     },
     { name: "stateRegistration", kind: "text", label: m.stateRegistration, maxLength: 30 },
     { name: "municipalRegistration", kind: "text", label: m.municipalRegistration, maxLength: 30 },
-    { name: "email", kind: "text", label: m.email, maxLength: 200 },
-    { name: "phone", kind: "text", label: m.phone, maxLength: 60 },
+    // The Person's main e-mail and phone (what Layouts and Conditions see), edited in their lists of Contact Points (ADR-0035).
+    {
+      name: "email",
+      kind: "text",
+      label: m.emails,
+      maxLength: 200,
+      help: m.contactHelp,
+      reference: pickers?.email,
+      wide: true,
+    },
+    { name: "phone", kind: "text", label: m.phones, maxLength: 60, reference: pickers?.phone, wide: true },
+    { name: "socialProfiles", kind: "text", label: m.socialProfiles, reference: pickers?.socialProfiles, wide: true },
     {
       name: "stage",
       kind: "choice",
@@ -103,7 +119,11 @@ export const defaultClientLayout: Layout = {
         field,
       })),
     },
-    { key: "contact", label: text("contact"), fields: ["email", "phone"].map((field) => ({ field })) },
+    {
+      key: "contact",
+      label: text("contact"),
+      fields: ["email", "phone", "socialProfiles"].map((field) => ({ field })),
+    },
     {
       key: "relationship",
       label: text("relationship"),

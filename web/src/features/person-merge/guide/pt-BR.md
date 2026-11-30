@@ -14,6 +14,6 @@ O sistema anterior permitia vários cadastros de pessoa com o mesmo CPF/CNPJ (po
 
 - Os **clientes** dos cadastros unificados passam a ser clientes do cadastro mantido.
 - Nas **regras de faturamento** em que eles eram pagadores, o pagador passa a ser o cadastro mantido; se os dois pagavam a mesma regra, os percentuais são somados.
-- **Todos os endereços** são mantidos.
+- **Todos os endereços** são mantidos, assim como **todos os e-mails, telefones e redes sociais**. O e-mail e o telefone escolhidos passam a ser os principais do cadastro mantido; se nenhum valor for escolhido, o principal do cadastro mantido continua. Um e-mail, telefone ou rede social que o cadastro mantido já tinha não fica repetido: o que veio do outro cadastro é arquivado.
 - As pendências de possível duplicidade se resolvem. O histórico guarda o que veio de cada cadastro.
 - A unificação **não pode ser desfeita**. Apenas administradores do escritório podem unificar.

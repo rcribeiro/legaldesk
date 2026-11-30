@@ -34,8 +34,13 @@ export type StandardField = {
   maxLength?: number;
   /** Rendered beside the input, e.g. the "Buscar dados" button next to the CNPJ. */
   addon?: ReactNode;
-  /** The picker of a `reference` field (e.g. the Responsible Partner, an Office). */
+  /**
+   * The picker of a `reference` field (e.g. the Responsible Partner, an Office), or the editor of a field whose value is
+   * derived from a list (e.g. a Person's main e-mail, edited in its e-mail list, ADR-0035).
+   */
   reference?: ReferenceControl;
+  /** Takes the section's full width (a list editor). */
+  wide?: boolean;
 };
 
 const messages = defineMessages({
@@ -128,7 +133,7 @@ export function LayoutForm({
               const options = custom
                 ? (custom.options ?? []).map((o) => ({ value: o.key, label: text(o.label) }))
                 : (standard?.options ?? []);
-              const wide = kind === "longText";
+              const wide = kind === "longText" || standard?.wide === true;
               const input = (
                 <Field
                   key={field}
@@ -139,7 +144,7 @@ export function LayoutForm({
                   error={errors[field]}
                   className={standard?.addon ? "flex-1" : wide ? "sm:col-span-2" : undefined}
                 >
-                  {kind === "reference" && standard?.reference ? (
+                  {standard?.reference ? (
                     <ReferenceField
                       control={standard.reference}
                       value={(value as string | null) ?? null}

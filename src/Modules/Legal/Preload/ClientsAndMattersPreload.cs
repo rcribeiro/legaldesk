@@ -200,7 +200,7 @@ internal sealed class ClientsAndMattersPreload(
         var mainAddress = clientRows.Where(c => c.Text("ID_PESSOAENDERECO_PRINCIPAL") is not null)
             .GroupBy(c => c.Text("ID_PESSOA")!).ToDictionary(g => g.Key, g => g.First().Text("ID_PESSOAENDERECO_PRINCIPAL")!);
         var addressesByPerson = addressRows.GroupBy(a => a.Text("ID_PESSOA")!).ToDictionary(g => g.Key, g => g.ToList());
-        var existing = await db.Persons.Where(p => p.LegacySource == PersonSource).ToDictionaryAsync(p => p.LegacyId!, ct);
+        var existing = await db.Persons.AsSplitQuery().Where(p => p.LegacySource == PersonSource).ToDictionaryAsync(p => p.LegacyId!, ct);
         var result = new Dictionary<string, Person>(StringComparer.Ordinal);
 
         // Persons the Tenant merged (ADR-0028) stay as tombstones: their legacy rows resolve to the kept Person, which also
@@ -292,7 +292,7 @@ internal sealed class ClientsAndMattersPreload(
         var byId = persons.ToDictionary(p => p.Id);
         while (byId.Values.Select(p => p.MergedIntoId).OfType<Guid>().Where(id => !byId.ContainsKey(id)).Distinct().ToList() is { Count: > 0 } missing)
         {
-            foreach (var kept in await db.Persons.Where(p => missing.Contains(p.Id)).ToListAsync(ct))
+            foreach (var kept in await db.Persons.AsSplitQuery().Where(p => missing.Contains(p.Id)).ToListAsync(ct))
             {
                 byId[kept.Id] = kept;
             }
