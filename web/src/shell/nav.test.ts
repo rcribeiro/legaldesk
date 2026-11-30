@@ -16,6 +16,7 @@ const labels: Record<string, string> = {
   feeTypes: "Tipos de honorário",
   billing: "Faturamento",
   arrangements: "Regras de faturamento",
+  billingIssues: "Pendências de faturamento",
   dataIssues: "Pendências de cadastro",
   profiles: "Perfis",
   migrationReport: "Relatório de migração",
@@ -30,7 +31,7 @@ test("normalize drops accents, case and extra spaces", () => {
 });
 
 test("an empty search shows every item the User may see", () => {
-  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 20);
+  assert.equal(names(filterNav(NAV_GROUPS, "", labelOf, admin)).length, 21);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "perfis", labelOf, (p) => p === "profiles.manage")), ["profiles"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "", labelOf, lawyer)), [
     "clients",
@@ -43,7 +44,7 @@ test("an empty search shows every item the User may see", () => {
 
 test("the search matches translated labels without accents, and group names", () => {
   assert.deepEqual(names(filterNav(NAV_GROUPS, "migracao", labelOf, admin)), ["migrationReport"]);
-  assert.deepEqual(names(filterNav(NAV_GROUPS, "pendencias", labelOf, admin)), ["dataIssues"]);
+  assert.deepEqual(names(filterNav(NAV_GROUPS, "pendencias", labelOf, admin)), ["billingIssues", "dataIssues"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "juridico", labelOf, admin)), ["clients", "matters"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "tipos ativ", labelOf, admin)), ["activityTypes"]);
   assert.deepEqual(names(filterNav(NAV_GROUPS, "categ", labelOf, lawyer)), []);

@@ -15,6 +15,7 @@ import { ArrangementEditor } from "@/features/billing-arrangements/arrangement-e
 import { ArrangementsPage } from "@/features/billing-arrangements/arrangements-page";
 import { FeeTypesPage } from "@/features/billing-arrangements/fee-types-page";
 import { CodeSetsPage } from "@/features/ebilling/code-sets-page";
+import { BillingIssuesPage } from "@/features/billing-issues/billing-issues-page";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
 import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
@@ -67,6 +68,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/billing-arrangements/fee-types": <FeeTypesPage />,
   "/ebilling/code-sets": <CodeSetsPage />,
   "/billing-arrangements/:id": <ArrangementEditor />,
+  "/billing-issues": <BillingIssuesPage />,
   "/data-issues": <DataIssuesPage />,
   "/persons/merge": <PersonMergePage />,
   "/migration-report": <MigrationReportPage />,

@@ -69,6 +69,10 @@ It's hours only: the amount depends on the rates, which come with billing. **Vie
 
 For profiles that handle data issues (such as the built-in Administrador). It shows how many data issues are **open** and how many of each type (the record type and the problem, named as on the Data issues screen). Click a type to open the list filtered by it. Issues resolved or accepted as they are don't count.
 
+## Billing issues
+
+For profiles that handle billing (out of the box, Faturista, Sócio revisor and Administrador de faturamento). It shows how many [billing issues](/billing-issues) are **open** and how many of each type, such as entries with no billing arrangement. Click a type to open the list filtered by it. Resolved or dismissed issues don't count.
+
 ## Migration status
 
 For profiles that follow the migration report (such as the built-in Administrador). It shows the latest **readiness scan** and the latest **pre-load** that finished: when, how many records were migrated, how many were left behind and how many warnings there were.

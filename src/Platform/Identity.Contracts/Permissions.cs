@@ -40,6 +40,12 @@ public static class Permissions
     /// <summary>Code Sets and E-billing Profiles (ADR-0037; the ebilling.* family goes to the Administrador de faturamento, ADR-0036 §10).</summary>
     public const string EbillingManage = "ebilling.manage";
 
+    /// <summary>See the Billing Issues list (ADR-0045 §11; spec billing-arrangements §13a). Faturista, Sócio revisor, Administrador de faturamento.</summary>
+    public const string BillingIssuesView = "billing-issues.view";
+
+    /// <summary>Dismiss Billing Issues with a reason, and reopen dismissed ones (spec §13a). Faturista.</summary>
+    public const string BillingIssuesDismiss = "billing-issues.dismiss";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
@@ -85,6 +91,8 @@ public static class Permissions
         new(BillingArrangementsEdit, PermissionArea.Billing),
         new(BillingArrangementsFeeTypes, PermissionArea.Billing),
         new(EbillingManage, PermissionArea.Billing),
+        new(BillingIssuesView, PermissionArea.Billing),
+        new(BillingIssuesDismiss, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),

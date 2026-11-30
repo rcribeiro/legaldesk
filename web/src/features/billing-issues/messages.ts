@@ -1,0 +1,424 @@
+import type { ItemKind } from "@/features/billing-arrangements/api";
+import { defineMessages, interpolate } from "@/i18n/locale";
+
+/**
+ * Billing Issues (glossary; ADR-0045 §11, docs/specs/billing-arrangements.md §13): pt-BR "Pendências de faturamento", en
+ * "Billing issues", es "Pendientes de facturación". Every code of spec §13 has its name, what it means and where to fix it
+ * ("Onde corrigir"); the codes Pre-bill emission will raise are here already, so the list, its chips and the Home Dashboard
+ * name them the day they appear.
+ */
+export const BILLING_ISSUE_CODES = [
+  "not-covered",
+  "arrangement-repaired",
+  "missing-rate",
+  "missing-professional-period",
+  "missing-rate-table",
+  "rate-table-currency",
+  "missing-exchange-rate",
+  "discounts-exceed-amount",
+  "arrangement-not-ready",
+  "fixed-fee-incomplete",
+  "missing-correction-index",
+] as const;
+
+export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
+
+export type BillingIssueState = "Open" | "Resolved" | "Dismissed";
+
+export type BillingIssue = {
+  id: string;
+  code: string;
+  state: BillingIssueState;
+  itemKind: ItemKind;
+  month: string;
+  items: number;
+  matter: { id: string; code: string; title: string } | null;
+  client: { id: string; code: string; name: string } | null;
+  arrangement: { id: string; code: string; name: string; active: boolean } | null;
+  batchId: string | null;
+  openedBy: string;
+  openedAt: string;
+  closedBy: string | null;
+  closedAt: string | null;
+  dismissReason: string | null;
+};
+
+export type BillingIssuePage = {
+  items: BillingIssue[];
+  total: number;
+  next: string | null;
+  pageSize: number;
+  counts: { open: number; resolved: number; dismissed: number; all: number };
+  codes: { code: string; count: number }[];
+};
+
+export type BillingIssueEvent = {
+  kind: "Raised" | "Resolved" | "Dismissed" | "Reopened" | "Recurred";
+  at: string;
+  by: string;
+  reason: string | null;
+  items: number | null;
+};
+
+/** The "Onde corrigir" link of an issue, when its screen exists; null when the code names a screen still to come. */
+export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangement">): string | null {
+  switch (issue.code) {
+    case "not-covered":
+      return issue.matter ? `/matters/${issue.matter.id}` : null;
+    case "arrangement-repaired":
+    case "discounts-exceed-amount":
+    case "arrangement-not-ready":
+    case "fixed-fee-incomplete":
+      return issue.arrangement ? `/billing-arrangements/${issue.arrangement.id}` : null;
+    default:
+      return null;
+  }
+}
+
+export const billingIssueMessages = defineMessages({
+  "pt-BR": {
+    title: "Pendências de faturamento",
+    intro:
+      "O que impede o faturamento correto de um caso ou de uma regra de faturamento. Corrija a causa em Onde corrigir: a pendência se resolve sozinha. Se não for para faturar, descarte-a informando o motivo.",
+    byType: "Por tipo",
+    tabOpen: "Abertas",
+    tabResolved: "Resolvidas",
+    tabDismissed: "Descartadas",
+    tabAll: "Todas",
+    issue: "Pendência",
+    client: "Cliente",
+    matter: "Caso",
+    arrangement: "Regra de faturamento",
+    itemKind: "Tipo de lançamento",
+    month: "Mês",
+    items: "Lançamentos",
+    openedOn: "Aberta em",
+    openedBy: "Aberta por",
+    state: "Situação",
+    batch: "Lote",
+    whereToFix: "Onde corrigir",
+    stateOpen: "Aberta",
+    stateResolved: "Resolvida",
+    stateDismissed: "Descartada",
+    closedInfo: "{state} por {by} em {date}",
+    dismissedReason: "Motivo: {reason}",
+    system: "verificação automática",
+    actionFix: "Corrigir",
+    actionRecheck: "Verificar de novo",
+    actionDismiss: "Descartar",
+    actionReopen: "Reabrir",
+    actionHistory: "Histórico",
+    noFixScreen: "A tela para corrigir esta pendência ainda não existe; veja Onde corrigir.",
+    onlyOpen: "Somente pendências abertas podem ser descartadas.",
+    onlyDismissed: "Somente pendências descartadas podem ser reabertas.",
+    onlyNotCovered:
+      "Só as pendências de lançamentos sem regra são verificadas de novo; as demais, ao reprocessar o lote.",
+    notPermittedDismiss: "Seu perfil ativo não pode descartar nem reabrir pendências.",
+    dismissTitle: "Descartar a pendência?",
+    dismissBody:
+      "Ela sai da aba Abertas e fica no histórico com o seu motivo. Se aparecerem novos lançamentos com a mesma causa, ela é reaberta.",
+    reopenTitle: "Reabrir a pendência?",
+    reopenBody: "Ela volta para a aba Abertas. Se a causa já tiver sido corrigida, a próxima verificação a resolve.",
+    reason: "Motivo",
+    reasonHelp: "Por exemplo: Cliente pediu para não faturar este mês.",
+    reasonOptional: "Motivo (opcional)",
+    confirmDismiss: "Descartar",
+    confirmReopen: "Reabrir",
+    cancel: "Cancelar",
+    close: "Fechar",
+    dismissed: "Pendência descartada.",
+    reopened: "Pendência reaberta.",
+    rechecked: "Verificação concluída: {open} continuam abertas.",
+    recheckedResolved: "Verificação concluída: a pendência foi resolvida.",
+    changed: "Esta pendência mudou desde que a lista foi carregada. A lista foi atualizada; tente de novo.",
+    actionError: "Não foi possível concluir agora. Tente novamente em instantes.",
+    historyTitle: "Histórico da pendência",
+    historyEmpty: "Sem histórico.",
+    "event.Raised": "Aberta",
+    "event.Resolved": "Resolvida",
+    "event.Dismissed": "Descartada",
+    "event.Reopened": "Reaberta",
+    "event.Recurred": "Reaberta pela verificação",
+    eventItems: "{count} lançamentos",
+    emptyTitle: "Nenhuma pendência de faturamento",
+    emptyBody: "Tudo o que foi lançado tem uma regra de faturamento. Quando algo impedir o faturamento, aparece aqui.",
+    emptyFiltered: "Nenhuma pendência com estes filtros.",
+    loadError: "Não foi possível carregar as pendências.",
+    newer: "Mais recentes",
+    older: "Mais antigas",
+    pages: "Páginas",
+    clientFilter: "Cliente",
+    removeFilter: "Remover filtro {name}",
+    "code.not-covered": "Lançamentos sem regra de faturamento",
+    "help.not-covered": "{count} lançamentos de {kind} em {month} que nenhuma regra fatura. Não serão faturados.",
+    "fix.not-covered": "No caso, cartão Faturamento › Trocar regra…",
+    "code.arrangement-repaired": "Regra criada automaticamente",
+    "help.arrangement-repaired":
+      "O caso estava sem regra de faturamento; o LegalDesk criou a regra própria dele. Revise-a e salve.",
+    "fix.arrangement-repaired": "A regra de faturamento",
+    "code.missing-rate": "Categoria sem valor na tabela",
+    "help.missing-rate": "Uma categoria de profissional não tem valor na tabela de honorários do caso para o mês.",
+    "fix.missing-rate": "Tabela de honorários, mês e categoria",
+    "code.missing-professional-period": "Profissional sem período",
+    "help.missing-professional-period": "O profissional não tem categoria definida para o mês dos lançamentos.",
+    "fix.missing-professional-period": "O cadastro do profissional",
+    "code.missing-rate-table": "Caso sem tabela de honorários",
+    "help.missing-rate-table": "O caso não tem tabela de honorários para o mês.",
+    "fix.missing-rate-table": "Os termos de honorários do caso",
+    "code.rate-table-currency": "Tabelas em moedas diferentes",
+    "help.rate-table-currency": "As horas do caso usam tabelas de honorários em mais de uma moeda.",
+    "fix.rate-table-currency": "Os termos de honorários do caso",
+    "code.missing-exchange-rate": "Câmbio não cadastrado",
+    "help.missing-exchange-rate": "Falta a taxa de câmbio de uma conversão que a pré-fatura precisa.",
+    "fix.missing-exchange-rate": "Cotações de moedas",
+    "code.discounts-exceed-amount": "Descontos acima do valor",
+    "help.discounts-exceed-amount": "Os descontos da regra são maiores que o valor ao qual se aplicam.",
+    "fix.discounts-exceed-amount": "A regra de faturamento, aba Descontos",
+    "code.arrangement-not-ready": "Regra incompleta",
+    "help.arrangement-not-ready": "A regra de faturamento ainda não está pronta para faturar.",
+    "fix.arrangement-not-ready": "A regra de faturamento (os campos que faltam)",
+    "code.fixed-fee-incomplete": "Honorário fixo incompleto",
+    "help.fixed-fee-incomplete": "Uma parcela de honorário fixo venceu, mas faltam dados das condições do fixo.",
+    "fix.fixed-fee-incomplete": "A regra de faturamento, aba Honorário fixo",
+    "code.missing-correction-index": "Índice de correção sem valor",
+    "help.missing-correction-index": "O índice de correção não tem valor para um mês necessário.",
+    "fix.missing-correction-index": "Os valores do índice",
+  },
+  en: {
+    title: "Billing issues",
+    intro:
+      "What keeps a matter or a billing arrangement from being billed correctly. Fix the cause under Where to fix: the issue resolves on its own. If it isn't to be billed, dismiss it with a reason.",
+    byType: "By type",
+    tabOpen: "Open",
+    tabResolved: "Resolved",
+    tabDismissed: "Dismissed",
+    tabAll: "All",
+    issue: "Issue",
+    client: "Client",
+    matter: "Matter",
+    arrangement: "Billing arrangement",
+    itemKind: "Item kind",
+    month: "Month",
+    items: "Entries",
+    openedOn: "Raised on",
+    openedBy: "Raised by",
+    state: "Status",
+    batch: "Batch",
+    whereToFix: "Where to fix",
+    stateOpen: "Open",
+    stateResolved: "Resolved",
+    stateDismissed: "Dismissed",
+    closedInfo: "{state} by {by} on {date}",
+    dismissedReason: "Reason: {reason}",
+    system: "automatic check",
+    actionFix: "Fix",
+    actionRecheck: "Check again",
+    actionDismiss: "Dismiss",
+    actionReopen: "Reopen",
+    actionHistory: "History",
+    noFixScreen: "The screen to fix this issue doesn't exist yet; see Where to fix.",
+    onlyOpen: "Only open issues can be dismissed.",
+    onlyDismissed: "Only dismissed issues can be reopened.",
+    onlyNotCovered:
+      "Only issues about entries with no arrangement are checked again here; the others when the batch is reprocessed.",
+    notPermittedDismiss: "Your active profile can't dismiss or reopen issues.",
+    dismissTitle: "Dismiss this issue?",
+    dismissBody:
+      "It leaves the Open tab and stays in the history with your reason. If new entries come in with the same cause, it reopens.",
+    reopenTitle: "Reopen this issue?",
+    reopenBody: "It goes back to the Open tab. If the cause has been fixed already, the next check resolves it.",
+    reason: "Reason",
+    reasonHelp: "For example: The client asked not to be billed this month.",
+    reasonOptional: "Reason (optional)",
+    confirmDismiss: "Dismiss",
+    confirmReopen: "Reopen",
+    cancel: "Cancel",
+    close: "Close",
+    dismissed: "Issue dismissed.",
+    reopened: "Issue reopened.",
+    rechecked: "Check finished: {open} are still open.",
+    recheckedResolved: "Check finished: the issue was resolved.",
+    changed: "This issue changed since the list was loaded. The list was refreshed; try again.",
+    actionError: "That couldn't be done right now. Try again in a moment.",
+    historyTitle: "Issue history",
+    historyEmpty: "No history.",
+    "event.Raised": "Raised",
+    "event.Resolved": "Resolved",
+    "event.Dismissed": "Dismissed",
+    "event.Reopened": "Reopened",
+    "event.Recurred": "Reopened by the check",
+    eventItems: "{count} entries",
+    emptyTitle: "No billing issues",
+    emptyBody:
+      "Everything recorded has a billing arrangement. When something keeps work from being billed, it shows up here.",
+    emptyFiltered: "No issues match these filters.",
+    loadError: "The issues couldn't be loaded.",
+    newer: "Newer",
+    older: "Older",
+    pages: "Pages",
+    clientFilter: "Client",
+    removeFilter: "Remove filter {name}",
+    "code.not-covered": "Entries with no billing arrangement",
+    "help.not-covered": "{count} {kind} entries in {month} that no arrangement bills. They won't be billed.",
+    "fix.not-covered": "On the matter, Billing card › Change arrangement…",
+    "code.arrangement-repaired": "Arrangement created automatically",
+    "help.arrangement-repaired":
+      "The matter had no billing arrangement; LegalDesk created its own one. Review it and save.",
+    "fix.arrangement-repaired": "The billing arrangement",
+    "code.missing-rate": "Category with no rate",
+    "help.missing-rate": "A timekeeper category has no rate in the matter's rate table for the month.",
+    "fix.missing-rate": "Rate table, month and category",
+    "code.missing-professional-period": "Timekeeper with no period",
+    "help.missing-professional-period": "The timekeeper has no category for the month of the entries.",
+    "fix.missing-professional-period": "The timekeeper's record",
+    "code.missing-rate-table": "Matter with no rate table",
+    "help.missing-rate-table": "The matter has no rate table for the month.",
+    "fix.missing-rate-table": "The matter's rate terms",
+    "code.rate-table-currency": "Rate tables in different currencies",
+    "help.rate-table-currency": "The matter's time uses rate tables in more than one currency.",
+    "fix.rate-table-currency": "The matter's rate terms",
+    "code.missing-exchange-rate": "Missing exchange rate",
+    "help.missing-exchange-rate": "An exchange rate the pre-bill needs is missing.",
+    "fix.missing-exchange-rate": "Exchange rates",
+    "code.discounts-exceed-amount": "Discounts above the amount",
+    "help.discounts-exceed-amount": "The arrangement's discounts are larger than the amount they apply to.",
+    "fix.discounts-exceed-amount": "The billing arrangement, Discounts tab",
+    "code.arrangement-not-ready": "Incomplete arrangement",
+    "help.arrangement-not-ready": "The billing arrangement isn't ready to bill yet.",
+    "fix.arrangement-not-ready": "The billing arrangement (the missing fields)",
+    "code.fixed-fee-incomplete": "Incomplete flat fee",
+    "help.fixed-fee-incomplete": "A flat-fee installment is due, but the flat-fee terms are missing data.",
+    "fix.fixed-fee-incomplete": "The billing arrangement, Flat fee tab",
+    "code.missing-correction-index": "Index with no value",
+    "help.missing-correction-index": "The adjustment index has no value for a month it needs.",
+    "fix.missing-correction-index": "The index's values",
+  },
+  es: {
+    title: "Pendientes de facturación",
+    intro:
+      "Lo que impide facturar correctamente un asunto o un acuerdo de facturación. Corrige la causa en Dónde corregir: el pendiente se resuelve solo. Si no se debe facturar, descártalo indicando el motivo.",
+    byType: "Por tipo",
+    tabOpen: "Abiertos",
+    tabResolved: "Resueltos",
+    tabDismissed: "Descartados",
+    tabAll: "Todos",
+    issue: "Pendiente",
+    client: "Cliente",
+    matter: "Asunto",
+    arrangement: "Acuerdo de facturación",
+    itemKind: "Tipo de registro",
+    month: "Mes",
+    items: "Registros",
+    openedOn: "Abierto el",
+    openedBy: "Abierto por",
+    state: "Estado",
+    batch: "Lote",
+    whereToFix: "Dónde corregir",
+    stateOpen: "Abierto",
+    stateResolved: "Resuelto",
+    stateDismissed: "Descartado",
+    closedInfo: "{state} por {by} el {date}",
+    dismissedReason: "Motivo: {reason}",
+    system: "verificación automática",
+    actionFix: "Corregir",
+    actionRecheck: "Verificar de nuevo",
+    actionDismiss: "Descartar",
+    actionReopen: "Reabrir",
+    actionHistory: "Historial",
+    noFixScreen: "La pantalla para corregir este pendiente todavía no existe; mira Dónde corregir.",
+    onlyOpen: "Solo se pueden descartar pendientes abiertos.",
+    onlyDismissed: "Solo se pueden reabrir pendientes descartados.",
+    onlyNotCovered:
+      "Aquí solo se verifican de nuevo los pendientes de registros sin acuerdo; los demás, al reprocesar el lote.",
+    notPermittedDismiss: "Tu perfil activo no puede descartar ni reabrir pendientes.",
+    dismissTitle: "¿Descartar el pendiente?",
+    dismissBody:
+      "Sale de la pestaña Abiertos y queda en el historial con tu motivo. Si aparecen nuevos registros con la misma causa, se reabre.",
+    reopenTitle: "¿Reabrir el pendiente?",
+    reopenBody: "Vuelve a la pestaña Abiertos. Si la causa ya se corrigió, la próxima verificación lo resuelve.",
+    reason: "Motivo",
+    reasonHelp: "Por ejemplo: El cliente pidió no facturar este mes.",
+    reasonOptional: "Motivo (opcional)",
+    confirmDismiss: "Descartar",
+    confirmReopen: "Reabrir",
+    cancel: "Cancelar",
+    close: "Cerrar",
+    dismissed: "Pendiente descartado.",
+    reopened: "Pendiente reabierto.",
+    rechecked: "Verificación terminada: {open} siguen abiertos.",
+    recheckedResolved: "Verificación terminada: el pendiente se resolvió.",
+    changed: "Este pendiente cambió desde que se cargó la lista. La lista se actualizó; inténtalo de nuevo.",
+    actionError: "No se pudo completar ahora. Inténtalo de nuevo en unos instantes.",
+    historyTitle: "Historial del pendiente",
+    historyEmpty: "Sin historial.",
+    "event.Raised": "Abierto",
+    "event.Resolved": "Resuelto",
+    "event.Dismissed": "Descartado",
+    "event.Reopened": "Reabierto",
+    "event.Recurred": "Reabierto por la verificación",
+    eventItems: "{count} registros",
+    emptyTitle: "Ningún pendiente de facturación",
+    emptyBody: "Todo lo registrado tiene un acuerdo de facturación. Cuando algo impida facturar, aparece aquí.",
+    emptyFiltered: "Ningún pendiente con estos filtros.",
+    loadError: "No se pudieron cargar los pendientes.",
+    newer: "Más recientes",
+    older: "Más antiguos",
+    pages: "Páginas",
+    clientFilter: "Cliente",
+    removeFilter: "Quitar filtro {name}",
+    "code.not-covered": "Registros sin acuerdo de facturación",
+    "help.not-covered": "{count} registros de {kind} en {month} que ningún acuerdo factura. No se facturarán.",
+    "fix.not-covered": "En el asunto, tarjeta Facturación › Cambiar acuerdo…",
+    "code.arrangement-repaired": "Acuerdo creado automáticamente",
+    "help.arrangement-repaired":
+      "El asunto no tenía acuerdo de facturación; LegalDesk creó el suyo propio. Revísalo y guárdalo.",
+    "fix.arrangement-repaired": "El acuerdo de facturación",
+    "code.missing-rate": "Categoría sin tarifa",
+    "help.missing-rate":
+      "Una categoría de profesional no tiene tarifa en la tabla de honorarios del asunto para el mes.",
+    "fix.missing-rate": "Tabla de honorarios, mes y categoría",
+    "code.missing-professional-period": "Profesional sin período",
+    "help.missing-professional-period": "El profesional no tiene categoría para el mes de los registros.",
+    "fix.missing-professional-period": "El registro del profesional",
+    "code.missing-rate-table": "Asunto sin tabla de honorarios",
+    "help.missing-rate-table": "El asunto no tiene tabla de honorarios para el mes.",
+    "fix.missing-rate-table": "Las condiciones de honorarios del asunto",
+    "code.rate-table-currency": "Tablas en monedas distintas",
+    "help.rate-table-currency": "Las horas del asunto usan tablas de honorarios en más de una moneda.",
+    "fix.rate-table-currency": "Las condiciones de honorarios del asunto",
+    "code.missing-exchange-rate": "Falta el tipo de cambio",
+    "help.missing-exchange-rate": "Falta un tipo de cambio que la prefactura necesita.",
+    "fix.missing-exchange-rate": "Tipos de cambio",
+    "code.discounts-exceed-amount": "Descuentos mayores que el monto",
+    "help.discounts-exceed-amount": "Los descuentos del acuerdo superan el monto al que se aplican.",
+    "fix.discounts-exceed-amount": "El acuerdo de facturación, pestaña Descuentos",
+    "code.arrangement-not-ready": "Acuerdo incompleto",
+    "help.arrangement-not-ready": "El acuerdo de facturación todavía no está listo para facturar.",
+    "fix.arrangement-not-ready": "El acuerdo de facturación (los campos que faltan)",
+    "code.fixed-fee-incomplete": "Honorario fijo incompleto",
+    "help.fixed-fee-incomplete": "Venció una cuota de honorario fijo, pero faltan datos de sus condiciones.",
+    "fix.fixed-fee-incomplete": "El acuerdo de facturación, pestaña Honorario fijo",
+    "code.missing-correction-index": "Índice de ajuste sin valor",
+    "help.missing-correction-index": "El índice de ajuste no tiene valor para un mes que se necesita.",
+    "fix.missing-correction-index": "Los valores del índice",
+  },
+});
+
+type Messages = (typeof billingIssueMessages)["pt-BR"];
+
+const isKnown = (code: string): code is BillingIssueCode => (BILLING_ISSUE_CODES as readonly string[]).includes(code);
+
+/** A code's name, what it means for this issue and where to fix it; an unknown code (a newer server) shows as itself. */
+export function describeCode(
+  m: Messages,
+  code: string,
+  detail?: { count: string; kind: string; month: string },
+): { label: string; help: string; fix: string } {
+  if (!isKnown(code)) return { label: code, help: "", fix: "" };
+  const help = m[`help.${code}`];
+  return {
+    label: m[`code.${code}`],
+    help: detail ? interpolate(help, detail) : help,
+    fix: m[`fix.${code}`],
+  };
+}

@@ -1,0 +1,51 @@
+# Billing issues
+
+A **billing issue** is something that keeps the firm from billing work correctly. LegalDesk doesn't bill it wrong and doesn't silently leave the work behind: it records the issue, states the cause and shows where to fix it. It's under **Billing › Billing issues**.
+
+## What shows up today
+
+- **Entries with no billing arrangement**: a matter has unbilled entries of one kind (fees, flat-fee services, expenses or success fees) in a month that no [billing arrangement](/billing-arrangements) covers. They won't go on any pre-bill until an arrangement covers them. The issue is raised as soon as the entry is saved, and also by the nightly check.
+- **Arrangement created automatically**: a matter was left with no arrangement at all (for example, because creating it failed part-way) and LegalDesk created its own one. Open the arrangement, check its payors and terms and save it: the issue resolves.
+
+Once pre-bills are generated, generation also records here whatever stops an arrangement's pre-bill (for example, a category with no rate in the rate table, or discounts larger than the amount). That arrangement gets no pre-bill at all, and the others carry on as usual.
+
+## Where to fix
+
+Every issue says **where to fix** it. Use **Actions › Fix** to go straight to that screen:
+
+- Entries with no arrangement: the matter's **Billing** card, with **Change arrangement…**. As soon as an arrangement covers the month, the issue resolves on its own. It also resolves when the entries leave that month or are billed.
+- Arrangement created automatically: the billing arrangement itself.
+
+The matter's **Billing** card also lists the months with no arrangement, with a link to the matter's issues.
+
+## Check again
+
+**Actions › Check again** checks the issue's matter right away, without waiting for the nightly check. The screen tells you whether the issue was resolved or is still open.
+
+## Dismiss and reopen
+
+If the work isn't to be billed now (for example, "The client asked not to be billed this month"), use **Actions › Dismiss** and give the reason. The issue leaves the **Open** tab and moves to **Dismissed**, with who dismissed it, when and why.
+
+- If **new entries** arrive with the same cause (more entries on the same matter, kind and month), the issue **reopens** on its own, so no new work is lost. The same entries as before don't reopen it.
+- **Actions › Reopen** puts a dismissed issue back under **Open**.
+- **Actions › History** shows everything that happened to the issue: when it was raised, who dismissed it and why, when it was reopened or resolved.
+
+## Who sees and who dismisses
+
+- Seeing the list: profiles with the **See billing issues** permission (out of the box, Faturista, Sócio revisor and Administrador de faturamento; the Administrator always).
+- Dismissing and reopening: profiles with **Dismiss and reopen billing issues** (out of the box, the Faturista; the Administrator always).
+
+The firm's Administrator can change this under **Administration › Profiles**.
+
+## On Home
+
+The **Billing issues** widget shows how many issues are open, by type. Click a type to open the list filtered by it.
+
+## Filter and export
+
+- **Tabs**: Open, Resolved, Dismissed and All, each with its count.
+- **By type**: click a type to see only that one; click it again to clear the filter.
+- **Client**: pick a client in the field next to the filters.
+- **Advanced filter**: matter, item kind, month, date raised, raised by and number of entries. Each condition becomes a chip; click its × to remove it.
+- The list shows the newest first. Use **Older** and **Newer** to move between pages.
+- **Export** creates a CSV file (opens in Excel) with the issues of the current filter and tab. Large files are prepared in the background and kept in [My exports](/exports).

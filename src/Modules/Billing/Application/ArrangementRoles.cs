@@ -25,11 +25,12 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
         await transaction.CommitAsync(ct);
     }
 
-    private async Task CreateOwnAsync(NewMatter matter, string user, CancellationToken ct)
+    /// <summary>The Matter's own arrangement, created now; null when the Matter already had coverage.</summary>
+    private async Task<Guid?> CreateOwnAsync(NewMatter matter, string user, CancellationToken ct)
     {
         if (await db.Coverage.AnyAsync(c => c.MatterId == matter.MatterId, ct))
         {
-            return; // already done (a repair or a retry got there first)
+            return null; // already done (a repair or a retry got there first)
         }
 
         var name = (await FreeNamesAsync([(matter.ClientId, OwnName(matter.Number, matter.Title))], ct))[0];
@@ -47,6 +48,7 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
         db.Arrangements.Add(arrangement);
         db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Created, null, null, user, now));
         await db.SaveChangesAsync(ct);
+        return arrangement.Id;
     }
 
     /// <summary>
@@ -70,15 +72,21 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
         }
 
         var main = (await persons.AddressesAsync([client.PersonId], ct)).GetValueOrDefault(client.PersonId)?.FirstOrDefault(a => a.Main)?.Id;
+        var arrangementId = await CreateOwnAsync(
+            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), CoverageCheck.SystemUser, ct);
+
         // The issue that tells the billing team is saved with the arrangement, in one transaction: if either fails, neither is
         // kept and the next check tries again.
         var month = Months.Start(matter.OpenedOn);
-        if (!await db.Issues.AnyAsync(i => i.Code == BillingIssue.ArrangementRepaired && i.MatterId == matterId && i.Month == month, ct))
+        if (arrangementId is { } created
+            && !await db.Issues.AnyAsync(i => i.Code == BillingIssue.ArrangementRepaired && i.MatterId == matterId && i.Month == month, ct))
         {
-            db.Issues.Add(BillingIssue.Repaired(matterId, matter.OpenedOn, CoverageCheck.SystemUser, clock.Now));
+            var issue = BillingIssue.Repaired(matterId, matter.ClientId, created, matter.OpenedOn, CoverageCheck.SystemUser, clock.Now, clock.Today);
+            db.Issues.Add(issue);
+            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, CoverageCheck.SystemUser, clock.Now));
+            await db.SaveChangesAsync(ct);
         }
 
-        await CreateOwnAsync(new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), CoverageCheck.SystemUser, ct);
         await transaction.CommitAsync(ct);
         return matter.OpenedOn;
     }

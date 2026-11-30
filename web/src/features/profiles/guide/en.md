@@ -54,6 +54,8 @@ Users with these permissions aren't bound by the matching rule. Give them to who
 
 **Mark time as billable or non-billable** is a separate permission too, held by Administrador, Administrador de faturamento, Faturista and Sócio revisor. Without it, new time is **billable** and editing an entry keeps its stored value; the **Billable** box shows but can't be changed, with the reason. As with the billed-as timekeeper, nobody marks their **own** time, even with the permission. In a closed period, changing whether time is billable needs an unlock, a reclassification window or the closed-period exception.
 
+**Billing issues.** Seeing the [billing issues](/billing-issues) list belongs to Faturista, Sócio revisor, Administrador de faturamento and Administrador; dismissing and reopening issues, to Faturista and Administrador.
+
 **Change the billed-as timekeeper** is a separate permission: with it you can change only the billed-as timekeeper of the time you can see, even without the right to record that timekeeper's time (for example, a reviewing partner). Nobody changes who their own time is billed as, even with it. Administrador has all of these permissions.
 
 ## Give users roles

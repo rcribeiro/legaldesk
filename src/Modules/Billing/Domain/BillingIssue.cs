@@ -12,10 +12,10 @@ public enum BillingIssueState
 }
 
 /// <summary>
-/// A condition that keeps billable work from being billed correctly (glossary: Billing Issue; ADR-0045 §11, spec §13). This
-/// slice raises one kind, <see cref="NotCovered"/>: a Matter has unbilled work of a kind in a month that no Billing Arrangement
-/// covers (ADR-0045 §2, Coverage Check). One per Matter, kind and month; it closes by itself when the work is covered or billed.
-/// Pre-bill emission adds the per-arrangement codes of spec §13 later.
+/// A condition that keeps billable work from being billed correctly (glossary: Billing Issue; ADR-0045 §11, spec §13, §13a). The
+/// Coverage Check raises <see cref="NotCovered"/>: a Matter has unbilled work of a kind in a month that no Billing Arrangement
+/// covers (ADR-0045 §2). One per Matter, kind and month; it closes by itself when the work is covered or billed. Pre-bill emission
+/// adds the per-arrangement codes of spec §13 later (<see cref="Codes"/> lists them all, so the list and its filters know them).
 /// </summary>
 public sealed class BillingIssue
 {
@@ -23,6 +23,15 @@ public sealed class BillingIssue
 
     /// <summary>A Matter had no Billing Arrangement at all (its creation failed part-way); the Coverage Check made its own one.</summary>
     public const string ArrangementRepaired = "arrangement-repaired";
+
+    /// <summary>Every code of spec §13, in the order the screen lists them. Only the first two are raised before Pre-bill emission.</summary>
+    public static readonly IReadOnlyList<string> Codes =
+    [
+        NotCovered, ArrangementRepaired, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
+        "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
+    ];
+
+    public const int ReasonMaxLength = 500;
 
     private BillingIssue()
     {
@@ -32,6 +41,16 @@ public sealed class BillingIssue
     public Guid Id { get; private set; }
     public string Code { get; private set; }
     public Guid MatterId { get; private set; }
+
+    /// <summary>The Matter's Client, copied when raised and refreshed by every check, so the list filters without asking Legal.</summary>
+    public Guid? ClientId { get; private set; }
+
+    /// <summary>The arrangement the issue is about: the repaired one; for emission codes, the one whose Pre-bill was not generated.</summary>
+    public Guid? ArrangementId { get; private set; }
+
+    /// <summary>The Pre-bill Batch that raised or last met it (ADR-0047); empty for issues the Coverage Check raised.</summary>
+    public Guid? BatchId { get; private set; }
+
     public ItemKind ItemKind { get; private set; }
     public DateOnly Month { get; private set; }
 
@@ -41,48 +60,72 @@ public sealed class BillingIssue
     public BillingIssueState State { get; private set; }
     public string OpenedBy { get; private set; }
     public DateTimeOffset OpenedAt { get; private set; }
+
+    /// <summary>The day it was raised, in the Tenant's time zone (the "raised on" filter).</summary>
+    public DateOnly OpenedOn { get; private set; }
+
     public DateTimeOffset CheckedAt { get; private set; }
+
+    /// <summary>When and by whom it was resolved or dismissed.</summary>
     public DateTimeOffset? ClosedAt { get; private set; }
+
     public string? ClosedBy { get; private set; }
 
-    public static BillingIssue OpenNotCovered(Guid matterId, ItemKind kind, DateOnly month, int items, string user, DateTimeOffset now) => new()
+    /// <summary>Why a User dismissed it (required to dismiss).</summary>
+    public string? DismissReason { get; private set; }
+
+    public static BillingIssue OpenNotCovered(Guid matterId, Guid? clientId, ItemKind kind, DateOnly month, int items, string user, DateTimeOffset now, DateOnly today) => new()
     {
         Id = Guid.CreateVersion7(now),
         Code = NotCovered,
         MatterId = matterId,
+        ClientId = clientId,
         ItemKind = kind,
         Month = Months.Start(month),
         Items = items,
         State = BillingIssueState.Open,
         OpenedBy = user,
         OpenedAt = now,
+        OpenedOn = today,
         CheckedAt = now,
     };
 
-    public static BillingIssue Repaired(Guid matterId, DateOnly openedOn, string user, DateTimeOffset now) => new()
+    public static BillingIssue Repaired(Guid matterId, Guid clientId, Guid arrangementId, DateOnly openedOn, string user, DateTimeOffset now, DateOnly today) => new()
     {
         Id = Guid.CreateVersion7(now),
         Code = ArrangementRepaired,
         MatterId = matterId,
+        ClientId = clientId,
+        ArrangementId = arrangementId,
         ItemKind = ItemKind.Fees,
         Month = Months.Start(openedOn),
         State = BillingIssueState.Open,
         OpenedBy = user,
         OpenedAt = now,
+        OpenedOn = today,
         CheckedAt = now,
     };
 
-    /// <summary>Still uncovered: counted again, and reopened if it had been closed.</summary>
-    internal void StillOpen(int items, DateTimeOffset now)
+    /// <summary>
+    /// Still uncovered: counted again, and reopened if it had been resolved. A dismissed one reopens only when the check finds more
+    /// items than it last did (new work arrived since; spec §13a), so a dismissal survives the nightly check. True when reopened.
+    /// </summary>
+    internal bool StillOpen(int items, Guid? clientId, DateTimeOffset now)
     {
+        var grew = items > Items;
         Items = items;
         CheckedAt = now;
-        if (State != BillingIssueState.Open)
+        ClientId = clientId ?? ClientId;
+        if (State == BillingIssueState.Open || (State == BillingIssueState.Dismissed && !grew))
         {
-            State = BillingIssueState.Open;
-            ClosedAt = null;
-            ClosedBy = null;
+            return false;
         }
+
+        State = BillingIssueState.Open;
+        ClosedAt = null;
+        ClosedBy = null;
+        DismissReason = null;
+        return true;
     }
 
     internal void Resolve(string user, DateTimeOffset now)
@@ -92,6 +135,67 @@ public sealed class BillingIssue
         ClosedBy = user;
         CheckedAt = now;
     }
+
+    internal void Dismiss(string reason, string user, DateTimeOffset now)
+    {
+        State = BillingIssueState.Dismissed;
+        DismissReason = reason;
+        ClosedAt = now;
+        ClosedBy = user;
+    }
+
+    internal void Reopen()
+    {
+        State = BillingIssueState.Open;
+        DismissReason = null;
+        ClosedAt = null;
+        ClosedBy = null;
+    }
+}
+
+/// <summary>What happened to a Billing Issue (its history, spec §13a).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BillingIssueEventKind>))]
+public enum BillingIssueEventKind
+{
+    Raised,
+    Resolved,
+    Dismissed,
+
+    /// <summary>A User reopened a dismissed issue.</summary>
+    Reopened,
+
+    /// <summary>A check met the cause again and reopened a resolved or dismissed issue.</summary>
+    Recurred,
+}
+
+/// <summary>One change of a Billing Issue's state, append-only: who, when, and the reason a User gave.</summary>
+public sealed class BillingIssueEvent
+{
+    private BillingIssueEvent()
+    {
+        By = "";
+    }
+
+    public Guid Id { get; private set; }
+    public Guid IssueId { get; private set; }
+    public BillingIssueEventKind Kind { get; private set; }
+    public DateTimeOffset At { get; private set; }
+    public string By { get; private set; }
+    public string? Reason { get; private set; }
+
+    /// <summary>The items the check counted at that moment, when it was the check.</summary>
+    public int? Items { get; private set; }
+
+    public static BillingIssueEvent Record(Guid issueId, BillingIssueEventKind kind, string by, DateTimeOffset now, string? reason = null, int? items = null) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        IssueId = issueId,
+        Kind = kind,
+        At = now,
+        By = by,
+        Reason = reason,
+        Items = items,
+    };
 }
 
 /// <summary>

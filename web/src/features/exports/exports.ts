@@ -64,6 +64,7 @@ export const LIST_NAMES: Record<string, Record<Locale, string>> = {
     es: "Acuerdos de facturación",
   },
   "fee-types": { "pt-BR": "Tipos de honorário", en: "Fee types", es: "Tipos de honorarios" },
+  "billing-issues": { "pt-BR": "Pendências de faturamento", en: "Billing issues", es: "Pendientes de facturación" },
   "migration-problems": {
     "pt-BR": "Registros que ficaram para trás",
     en: "Records left behind",

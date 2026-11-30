@@ -74,26 +74,45 @@ internal sealed partial class CoverageCheck(
             Add(await db.Issues.Where(i => i.Code == BillingIssue.NotCovered && chunk.Contains(i.MatterId)).ToListAsync(ct));
         }
 
+        // Each Matter's Client, copied on the issue so the list filters by Client without asking Legal (spec §13a).
+        var clientOf = new Dictionary<Guid, Guid>();
+        foreach (var chunk in uncovered.Select(u => u.MatterId).Distinct().Chunk(500))
+        {
+            foreach (var (id, matter) in await matters.GetAsync(chunk, ct))
+            {
+                clientOf[id] = matter.ClientId;
+            }
+        }
+
         var found = new List<BillingIssue>();
         foreach (var gap in uncovered)
         {
+            var clientId = clientOf.TryGetValue(gap.MatterId, out var c) ? c : (Guid?)null;
             if (existing.Remove((gap.MatterId, gap.Kind, gap.Month), out var issue))
             {
-                issue.StillOpen(gap.Items, now);
+                if (issue.StillOpen(gap.Items, clientId, now))
+                {
+                    db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Recurred, user, now, items: gap.Items));
+                }
             }
             else
             {
-                issue = BillingIssue.OpenNotCovered(gap.MatterId, gap.Kind, gap.Month, gap.Items, user, now);
+                issue = BillingIssue.OpenNotCovered(gap.MatterId, clientId, gap.Kind, gap.Month, gap.Items, user, now, clock.Today);
                 db.Issues.Add(issue);
+                db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, user, now, items: gap.Items));
             }
 
-            found.Add(issue);
+            if (issue.State == BillingIssueState.Open)
+            {
+                found.Add(issue);
+            }
         }
 
-        // Covered since, or billed: resolved (a dismissed one stays dismissed unless it comes back).
+        // Covered since, or billed: resolved (a dismissed one stays dismissed unless it comes back with more items).
         foreach (var gone in existing.Values.Where(i => i.State == BillingIssueState.Open))
         {
             gone.Resolve(user, now);
+            db.IssueEvents.Add(BillingIssueEvent.Record(gone.Id, BillingIssueEventKind.Resolved, user, now));
         }
 
         await db.SaveChangesAsync(ct);

@@ -124,6 +124,15 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
             ))}
           </ul>
           <p className="text-xs text-muted-foreground">{m.uncoveredHelp}</p>
+          {can("billing-issues.view") && (
+            <Link
+              to={`/billing-issues?state=Open&f=matterId:in:${matterId}`}
+              className="text-xs text-[var(--ds-foreground-brand)] hover:underline"
+              data-testid="uncovered-issues-link"
+            >
+              {m.uncoveredIssues}
+            </Link>
+          )}
         </div>
       )}
       {!canEdit && <p className="text-xs text-muted-foreground">{am.notPermittedLong}</p>}
