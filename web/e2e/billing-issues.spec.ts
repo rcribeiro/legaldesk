@@ -4,7 +4,7 @@ import { randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /**
  * Billing Issues (docs/specs/billing-arrangements.md §13, §13a) through the screens: a Matter whose fees are covered only from
- * next month gets time today, so a "not covered" issue opens; the Matter's Billing card links to it, and the Faturista's list
+ * June 2025 gets time in May 2025, so a "not covered" issue opens; the Matter's Billing card links to it, and the Faturista's list
  * dismisses it with a reason (a DS dialog) and shows it in its history. Set up through the API with the page's own session, on
  * the shared demo Tenant, with unique names so the spec can run again. Synthetic data only.
  */
@@ -13,15 +13,13 @@ test("an uncovered matter's billing issue is reached from its Billing card and d
 }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now();
-  const today = new Date().toISOString().slice(0, 10);
-  const next = new Date();
-  next.setUTCDate(1);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  const nextMonth = next.toISOString().slice(0, 10);
+  // A past month, so the current week's totals other specs read stay as they were (time-approval.spec does the same).
+  const day = "2025-05-05";
+  const coveredFrom = "2025-06-01";
   const title = `Consultoria pendente ${stamp}`;
 
   const outcome = await page.evaluate(
-    async ({ stamp, cnpj, cpf, today, nextMonth, title }) => {
+    async ({ stamp, cnpj, cpf, day, coveredFrom, title }) => {
       const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
       const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
       const call = async (method: string, path: string, body?: unknown) => {
@@ -67,7 +65,7 @@ test("an uncovered matter's billing issue is reached from its Billing card and d
         },
       });
       if (!client.ok) return `client: ${client.status}`;
-      const matter = await call("POST", "/api/matters", { clientId: client.data.id, title, openedOn: today });
+      const matter = await call("POST", "/api/matters", { clientId: client.data.id, title, openedOn: "2024-01-02" });
       if (!matter.ok) return `matter: ${matter.status}`;
       const card = await call("GET", `/api/matters/${matter.data.id}/billing-coverage`);
       const fees = card.data.kinds.find((k: { itemKind: string }) => k.itemKind === "Fees").arrangement.id;
@@ -77,7 +75,7 @@ test("an uncovered matter's billing issue is reached from its Billing card and d
         coverage: own.data.coverage.map((c: { matterId: string; itemKind: string; fromMonth: string }) => ({
           matterId: c.matterId,
           itemKind: c.itemKind,
-          fromMonth: c.itemKind === "Fees" ? nextMonth : c.fromMonth,
+          fromMonth: c.itemKind === "Fees" ? coveredFrom : c.fromMonth,
         })),
       });
       if (!coverage.ok) return `coverage: ${coverage.status}`;
@@ -86,14 +84,14 @@ test("an uncovered matter's billing issue is reached from its Billing card and d
         professionalId: me.data.id,
         matterId: matter.data.id,
         activityTypeId: type.data.id,
-        workedOn: today,
+        workedOn: day,
         minutes: 60,
         narrative: "Pesquisa fictícia",
         billable: true,
       });
       return entry.ok ? `matter:${matter.data.id}` : `entry: ${entry.status}`;
     },
-    { stamp, cnpj: randomCnpj(), cpf: randomCpf(), today, nextMonth, title },
+    { stamp, cnpj: randomCnpj(), cpf: randomCpf(), day, coveredFrom, title },
   );
   expect(outcome).toMatch(/^matter:/);
   const matterId = outcome.slice("matter:".length);
