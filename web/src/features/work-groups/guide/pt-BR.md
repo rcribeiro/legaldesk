@@ -1,0 +1,37 @@
+# Grupos de trabalho
+
+Um **grupo de trabalho** reúne profissionais do escritório para dizer quem lança, altera, exclui e vê as horas de quem. Cada profissional do grupo é **Responsável** ou **Integrante**: os responsáveis agem pelos integrantes (e, se o grupo permitir, uns pelos outros); os integrantes não agem por ninguém. Um profissional pode estar em vários grupos. Por exemplo, a secretária é responsável e o sócio é integrante: ela lança as horas dele.
+
+Os grupos ficam em [Administração › Grupos de trabalho](/work-groups). Todos os usuários consultam os grupos; incluir e alterar exige um perfil com a permissão **Cadastrar grupos de trabalho** (por padrão, só o **Administrador**).
+
+## Criar um grupo
+
+1. Clique em **Novo grupo**.
+2. Informe o **nome**. Não pode haver dois grupos com o mesmo nome (maiúsculas e minúsculas não contam).
+3. Marque os **módulos** para que o grupo serve: Timesheet (horas), Despesas, Agenda, Controle de prazos, Agendamento de férias, RH e Equipe jurídica (indicadores). Marque ao menos um.
+4. Em **Direitos sobre a equipe**, marque o que os responsáveis podem fazer nos lançamentos dos integrantes: **Incluir**, **Alterar** e **Excluir**. Os responsáveis sempre **veem** os lançamentos dos integrantes.
+5. Em **Direitos dos responsáveis**, marque **Visualizar responsáveis** para que os responsáveis vejam os lançamentos uns dos outros e, se quiser, o que um pode fazer nos lançamentos do outro. Sem Visualizar responsáveis, um responsável não age por outro.
+6. Em **Integrantes**, busque o profissional por nome ou sigla e escolha a **função** (Responsável ou Integrante). Só profissionais ativos podem ser adicionados.
+7. Clique em **Salvar**: a tela confirma e volta para a lista.
+
+## Os direitos valem só nos módulos do grupo
+
+Os direitos de um responsável sobre os integrantes valem **somente nos módulos marcados no grupo**. Um grupo feito só para a agenda não deixa o responsável lançar, alterar nem excluir as horas dos integrantes; para isso, o grupo precisa ter o módulo Timesheet. No LegalDesk 12, os direitos sobre os integrantes valiam em qualquer grupo, mesmo nos que não eram de timesheet; aqui não, para que ninguém ganhe acesso às horas de outra pessoa sem que o escritório tenha decidido isso.
+
+## Alterar, inativar e remover
+
+Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grava tudo. Para tirar alguém do grupo, use o botão de remover na linha do profissional: ao salvar, a tela pede confirmação. Um profissional que foi inativado depois de entrar no grupo continua na lista, em cinza.
+
+Grupos não são excluídos: desmarque **Ativo** para **inativar**. Um grupo inativo não dá direito nenhum aos responsáveis, na hora; a tela pede confirmação antes. Para voltar a usá-lo, marque Ativo de novo.
+
+## Histórico
+
+Cada grupo guarda o seu **Histórico**: quem alterou, quando e o quê, por exemplo `members: +BF (Member) -CF` (entrou BF como integrante, saiu CF) ou `deactivated` (inativado). Os profissionais aparecem pela sigla. O histórico não pode ser alterado.
+
+## Na tela do profissional
+
+A página de cada profissional mostra a seção **Grupos de trabalho**: os grupos de que ele faz parte, a função em cada um e os módulos. Clique no nome para abrir o grupo.
+
+## Buscar, filtrar e exportar
+
+Busque pelo nome e use as abas **Ativos**, **Inativos** e **Todos**. Em **Mais filtros**, filtre por módulo; no **Filtro avançado**, combine condições como "Despesas é sim" ou "Integrantes maior que 10". Clique no título de uma coluna para ordenar. **Exportar** baixa a lista como está na tela, em CSV.

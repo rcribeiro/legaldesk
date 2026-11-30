@@ -35,6 +35,9 @@ export const PAGES = {
   "/preferences/notifications": "features/notifications/notification-preferences-page",
   "/exports": "features/exports/my-exports-page",
   "/administration/exports": "features/exports/my-exports-page",
+  "/work-groups": "features/work-groups/work-groups-page",
+  "/work-groups/new": "features/work-groups/work-group-editor",
+  "/work-groups/:id": "features/work-groups/work-group-editor",
 } as const;
 
 export type PagePath = keyof typeof PAGES;

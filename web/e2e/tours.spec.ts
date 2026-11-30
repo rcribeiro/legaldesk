@@ -75,6 +75,11 @@ async function recordFor(page: Page, route: string): Promise<string> {
           permissions: ["clients.edit"],
         }),
       );
+    case "/work-groups/:id":
+      return route.replace(
+        ":id",
+        await post("/api/work-groups", { name: `Grupo Tour ${run}`, purposes: ["TimeEntries"] }),
+      );
     default:
       throw new Error(`No synthetic record for ${route}: add one here.`);
   }

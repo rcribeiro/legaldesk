@@ -37,6 +37,35 @@ Leaders always **see** their members' records for the group's purposes. Members 
 **Grupos de trabalho** (Administração): list with search and status tabs (Active, Inactive, All), a group page with purposes, rights and the member list (add Professionals, change role, remove), and on the Professional screen a "Grupos de trabalho" tab with the same links. Maintained by Users with `work-groups.manage` (Administrator Profile). Every change goes to `work_group_history`.
 `GET/POST /api/work-groups`, `GET/PUT /api/work-groups/{id}`, `PUT /api/work-groups/{id}/members`, `GET /api/professionals/{id}/work-groups`, `GET /api/professionals/managed?purpose=&right=` (the picker).
 
+Details of the API: `PUT /api/work-groups/{id}` changes the name, active flag, purposes and rights; `PUT /{id}/members` replaces the member list; both send the version read (409 otherwise). `GET /api/work-groups/{id}/history` lists the group's changes, newest first; `GET /api/work-groups/export` is the list as CSV. Reading groups needs only a sign-in (the Professional tab and the pickers show them); every change needs `work-groups.manage`. Rights are sent as lists: `leadersOverMembers: ["Record", "Change", "Delete"]`, purposes as `["TimeEntries", "Expenses", …]`. A Professional added to a group must be active; one who leaves later stays listed, greyed. Every change is a `work_group_history` row: who, when and what (`+Contencioso`, `name: A → B`, `+TimeEntries`, `members: +BF (Member) -CF`, `deactivated`), naming Professionals by initials only.
+
+## Volumes and performance
+
+**Expected volumes per Tenant** (assumption from LegalDesk 12 customers' Professional counts; confirmed by the Readiness Scan's row counts of `CAD_GRUPOTS` and `CAD_GRUPOTSPROFISSIONAL`):
+
+| Table | Typical now | Largest now | Largest in 5 years |
+|---|---|---|---|
+| work_group | 20 | 500 | 2,000 |
+| work_group_member | 200 | 10,000 (2,000 Professionals × 5 groups) | 40,000 |
+| work_group_history | 500 | 20,000 | 200,000 (append-only) |
+
+**Queries and indexes:**
+- *Groups list* (`GET /api/work-groups`): reads every group with its member counts (at most 2,000 rows, 40,000 memberships counted in the database by `GROUP BY work_group_id`), then searches, filters, counts the status tabs and sorts in memory, as the Professionals list does. Acceptable: the whole set is a few hundred kB at the largest.
+- *Group page*: the group by id (PK), its members by `work_group_id` (the PK `work_group_id, professional_id` serves it), their Professionals by id and Persons through `IPersonDirectory` (one call per page).
+- *A Professional's groups* (`GET /api/professionals/{id}/work-groups`) and *the Work Group directory*: memberships by `professional_id` (new index `work_group_member (professional_id)`), then the members of the groups where the actor leads, by `work_group_id` (PK). Two queries per request at most: `IWorkGroupDirectory` is scoped to the request and caches the actor's rights per purpose, so a list of 200 entries asks once, not 200 times.
+- *History*: by `work_group_id, changed_at` (new index), newest first, 200 rows a page.
+- *Team time*: Time Entries of the actor's team are `professional_id IN (...)` on the existing index `time_entry (professional_id, worked_on)`, in IN lists of 500 OR-ed together (Oracle allows 1,000 values per list), as `WhereMatterIn` does for Matters. A leader's team is at most a few hundred Professionals.
+
+**Pagination:** the groups list pages in memory (25 a page, up to 100) over at most 2,000 rows; the member list of one group is shown whole (at most a few hundred, sorted by role and name); history 200 a page; the managed-Professionals picker returns at most 20 matches per search.
+
+**Memory per request:** server: the groups list holds every group and its counts (≤ 2,000 small rows); a group page its members (≤ a few hundred); the directory one dictionary of the actor's managed Professionals per purpose (≤ a few hundred Guids). Browser: one page of groups, one group's members, the picker's 20 matches.
+
+**Time and timeouts:** every request under 300 ms at the largest volume (two indexed queries for the directory, one scan of ≤ 2,000 groups for the list). Saving members replaces at most a few hundred rows in one transaction. No background jobs. The Pre-load reads `CAD_GRUPOTS` and `CAD_GRUPOTSPROFISSIONAL` whole (≤ 50,000 rows) and saves in one transaction per group.
+
+**Load on others:** one short transaction per save; the directory adds two indexed reads to a time-entries request, well inside the screens' p95 < 300 ms. No locks beyond the saved group's rows.
+
+**How it is tested:** API tests on PostgreSQL (CI runs them on Oracle too) for every Acceptance Example, the purpose fix and the inactive group; a test that the directory reads the database at most twice per request whatever the number of entries (`QueryCounter`); the Pre-load against the synthetic legacy Oracle, run twice (idempotent).
+
 ## Acceptance Examples
 
 Professionals BF (`bruno.lawyer`), CF, DF, EF. Group "Contencioso" (timeEntries): CF and DF leaders, BF member; leaders over members record/change; leaders see leaders on, rights over leaders: record. Group "Agenda Sócios" (agenda only): EF leader, BF member, leaders over members record/change/delete.

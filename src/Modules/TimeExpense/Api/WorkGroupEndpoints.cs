@@ -1,0 +1,79 @@
+using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace LegalDesk.Modules.TimeExpense.Api;
+
+/// <summary>
+/// Work Groups API (docs/specs/work-groups.md, "Screens and API"). Any signed-in User reads them (the Professional screen and
+/// the pickers show them); only Users whose Active Profile grants <c>work-groups.manage</c> change them (ADR-0043 §6).
+/// </summary>
+internal static class WorkGroupEndpoints
+{
+    public static void Map(IEndpointRouteBuilder endpoints)
+    {
+        var read = endpoints.MapGroup("/api/work-groups").RequireAuthorization().WithTags("Work groups");
+        var admin = endpoints.MapGroup("/api/work-groups").RequirePermission(Permissions.WorkGroupsManage).WithTags("Work groups");
+
+        read.MapGet("/", async (string? search, bool? active, WorkGroupPurpose? purpose, int? page, int? pageSize, string? sort, string[]? f,
+            WorkGroupService service, CancellationToken ct) =>
+            WorkGroupService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new WorkGroupQuery(search, active, purpose, page ?? 1, pageSize ?? 25), criteria, ct))
+                : ListResults.Problems(problems));
+
+        read.MapGet("/export", async (string? search, bool? active, WorkGroupPurpose? purpose, string? sort, string[]? f,
+            WorkGroupService service, TimeExpenseClock clock, CancellationToken ct) =>
+            WorkGroupService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? ListResults.Export(await service.ExportAsync(new WorkGroupQuery(search, active, purpose, 1, 1), criteria, ct), ListCsv.FileName("grupos-de-trabalho", clock.Today), ct)
+                : ListResults.Problems(problems));
+
+        read.MapGet("/{id:guid}", async (Guid id, WorkGroupService service, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } group ? Results.Ok(group) : Results.NotFound());
+
+        read.MapGet("/{id:guid}/history", async (Guid id, WorkGroupService service, CancellationToken ct) =>
+            Results.Ok(await service.HistoryAsync(id, ct)));
+
+        admin.MapPost("/", async (CreateWorkGroupRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.CreateAsync(request.ToInput(), request.Members, ActorOf(http), ct), created: true));
+
+        admin.MapPut("/{id:guid}", async (Guid id, UpdateWorkGroupRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.UpdateAsync(id, request.Version, request.ToInput(), ActorOf(http), ct)));
+
+        admin.MapPut("/{id:guid}/members", async (Guid id, WorkGroupMembersRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.SetMembersAsync(id, request.Version, request.Members, ActorOf(http), ct)));
+
+        endpoints.MapGet("/api/professionals/{id:guid}/work-groups", async (Guid id, WorkGroupService service, CancellationToken ct) =>
+            Results.Ok(await service.OfProfessionalAsync(id, ct))).RequireAuthorization().WithTags("Work groups");
+    }
+
+    private static Actor ActorOf(HttpContext http) =>
+        new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
+
+    private static IResult ToHttp(Outcome<WorkGroupView> outcome, bool created = false) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true } => Results.Conflict(new { message = "This Work Group changed since you loaded it. Reload it and try again." }),
+        { Value: { } group } => created ? Results.Created($"/api/work-groups/{group.Id}", group) : Results.Ok(group),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
+}
+
+internal sealed record CreateWorkGroupRequest(
+    string? Name, bool? Active, IReadOnlyList<WorkGroupPurpose>? Purposes, IReadOnlyList<WorkGroupRight>? LeadersOverMembers, bool? LeadersSeeLeaders,
+    IReadOnlyList<WorkGroupRight>? LeadersOverLeaders, IReadOnlyList<WorkGroupMemberInput>? Members)
+{
+    public WorkGroupInput ToInput() => new(Name, Active, Purposes, LeadersOverMembers, LeadersSeeLeaders, LeadersOverLeaders);
+}
+
+internal sealed record UpdateWorkGroupRequest(
+    int? Version, string? Name, bool? Active, IReadOnlyList<WorkGroupPurpose>? Purposes, IReadOnlyList<WorkGroupRight>? LeadersOverMembers,
+    bool? LeadersSeeLeaders, IReadOnlyList<WorkGroupRight>? LeadersOverLeaders)
+{
+    public WorkGroupInput ToInput() => new(Name, Active, Purposes, LeadersOverMembers, LeadersSeeLeaders, LeadersOverLeaders);
+}
+
+internal sealed record WorkGroupMembersRequest(int? Version, IReadOnlyList<WorkGroupMemberInput>? Members);

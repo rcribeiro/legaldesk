@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<CutoffUnlock> CutoffUnlocks => Set<CutoffUnlock>();
     public DbSet<ReclassificationWindow> ReclassificationWindows => Set<ReclassificationWindow>();
     public DbSet<TimeEntryCutoffUse> TimeEntryCutoffUses => Set<TimeEntryCutoffUse>();
+    public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
+    public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -181,6 +184,41 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         use.Property(u => u.Permission).HasMaxLength(100);
         use.Property(u => u.Reason).HasMaxLength(TimeEntryCutoffUse.ReasonMaxLength);
         use.Property(u => u.UsedBy).HasMaxLength(200);
+
+        // Work Groups (ADR-0043; docs/specs/work-groups.md).
+        var group = modelBuilder.Entity<WorkGroup>();
+        group.ToTable(this.PortableTable("work_group"));
+        group.Property(g => g.Id).ValueGeneratedNever();
+        group.Property(g => g.Name).HasMaxLength(WorkGroup.NameMaxLength); // unique ignoring case in the app only: legacy duplicates are kept
+        group.Property(g => g.NameSearch).HasMaxLength(WorkGroup.NameMaxLength);
+        group.Ignore(g => g.Purposes);
+        group.Ignore(g => g.LeadersOverMembers);
+        group.Ignore(g => g.LeadersOverLeaders);
+        group.Property(g => g.CreatedBy).HasMaxLength(200);
+        group.Property(g => g.UpdatedBy).HasMaxLength(200);
+        group.Property(g => g.LegacySource).HasMaxLength(60);
+        group.Property(g => g.LegacyId).HasMaxLength(100);
+        group.HasIndex(g => new { g.LegacySource, g.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        group.Property(g => g.Version).IsConcurrencyToken();
+        group.OwnsMany(g => g.Members, member =>
+        {
+            member.ToTable(this.PortableTable("work_group_member"), t => t.HasAllowedValues<WorkGroupRole, WorkGroup, WorkGroupMember>(this, "role"));
+            member.WithOwner().HasForeignKey("WorkGroupId");
+            member.Property<Guid>("WorkGroupId").HasPortableName(this, "work_group_id");
+            member.HasKey("WorkGroupId", nameof(WorkGroupMember.ProfessionalId));
+            member.HasOne<Professional>().WithMany().HasForeignKey(m => m.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+            member.HasIndex(m => m.ProfessionalId); // a Professional's groups, and the directory's first query
+            member.Property(m => m.Role).HasConversion<string>().HasMaxLength(10);
+        });
+        group.Navigation(g => g.Members).HasField("_members");
+
+        var groupChange = modelBuilder.Entity<WorkGroupChange>();
+        groupChange.ToTable(this.PortableTable("work_group_history"));
+        groupChange.Property(c => c.Id).ValueGeneratedNever();
+        groupChange.HasOne<WorkGroup>().WithMany().HasForeignKey(c => c.WorkGroupId).OnDelete(DeleteBehavior.Restrict);
+        groupChange.HasIndex(c => new { c.WorkGroupId, c.ChangedAt });
+        groupChange.Property(c => c.Change).HasPortableName(this, "change_text").HasMaxLength(WorkGroupChange.ChangeMaxLength);
+        groupChange.Property(c => c.ChangedBy).HasMaxLength(200);
     }
 }
 

@@ -91,6 +91,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "professionals.manage",
       },
       {
+        to: "/work-groups",
+        label: "workGroups",
+        icon: "diversity_3",
+        tour: "nav-work-groups",
+        permission: "work-groups.manage",
+      },
+      {
         to: "/time-entries/activity-types",
         label: "activityTypes",
         icon: "work_history",
