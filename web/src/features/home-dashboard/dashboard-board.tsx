@@ -84,7 +84,7 @@ export default function DashboardBoard({
     if (refreshAllSignal === lastRefresh.current) return;
     lastRefresh.current = refreshAllSignal;
     load(
-      visible.map((w) => w.key),
+      visible.slice(0, MAX_WIDGETS).map((w) => w.key),
       true,
     );
   }, [refreshAllSignal, visible, load]);
@@ -92,6 +92,15 @@ export default function DashboardBoard({
   const finishEditing = () => {
     setDraft(null);
     setEditing(false);
+  };
+
+  /** Cancel: back to the stored arrangement; Widgets whose settings changed load again with the stored ones. */
+  const cancel = () => {
+    const stored = new Map(visible.map((w) => [w.key, JSON.stringify(w.settings ?? {})]));
+    draft
+      .filter((w) => stored.has(w.key) && stored.get(w.key) !== JSON.stringify(w.settings ?? {}))
+      .forEach((w) => forget(w.key));
+    finishEditing();
   };
 
   const save = async () => {
@@ -130,15 +139,24 @@ export default function DashboardBoard({
     setBanner({ kind: "ok", text: m.resetDone });
   };
 
-  const moveTo = (from: number, to: number, announce = true) => {
-    const next = move(draft, from, to);
-    setDraft(next);
-    const position = next.findIndex((w) => w.key === draft[from]?.key) + 1;
-    if (announce) setAnnouncement(format(m.moved, { position, total: next.length }));
-    return position;
-  };
-
   const shown = widgets.filter((w) => states[w.key]?.status !== "hidden");
+
+  /**
+   * Moves a Widget to a position among the Widgets on screen, by keys: Widgets hidden because their data is no longer
+   * available keep their place in the arrangement and never shift a move.
+   */
+  const moveTo = (key: string, toShown: number, announce = true) => {
+    const target = shown[Math.max(0, Math.min(shown.length - 1, toShown))];
+    if (!target) return;
+    const next = move(
+      draft,
+      draft.findIndex((w) => w.key === key),
+      draft.findIndex((w) => w.key === target.key),
+    );
+    setDraft(next);
+    const position = next.filter((w) => states[w.key]?.status !== "hidden").findIndex((w) => w.key === key) + 1;
+    if (announce) setAnnouncement(format(m.moved, { position, total: shown.length }));
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -155,7 +173,7 @@ export default function DashboardBoard({
           <Button variant="ghost" onClick={() => void reset()}>
             <Icon name="restart_alt" /> {m.resetDefault}
           </Button>
-          <Button variant="ghost" onClick={() => setEditing(false)}>
+          <Button variant="ghost" onClick={cancel} data-testid="dashboard-cancel">
             {m.cancel}
           </Button>
           <Button onClick={() => void save()} disabled={saving} data-testid="dashboard-done">
@@ -209,13 +227,7 @@ export default function DashboardBoard({
               want={want}
               onRetry={() => load([w.key])}
               onRefresh={() => load([w.key], true)}
-              onMove={(to, announce) =>
-                moveTo(
-                  draft.findIndex((d) => d.key === w.key),
-                  to,
-                  announce,
-                )
-              }
+              onMove={(to, announce) => moveTo(w.key, to, announce)}
               onAnnounce={setAnnouncement}
               onRemove={() => {
                 setDraft(remove(draft, w.key));
@@ -231,11 +243,15 @@ export default function DashboardBoard({
                 const next = setSetting(visible, w.key, "view", view);
                 if (editing) setDraft(setSetting(draft, w.key, "view", view));
                 else
-                  void api.put<Layout>("/api/dashboard", { version: layout.version, widgets: next }).then((r) => {
+                  void api.put<Layout>("/api/dashboard", { version: layout.version, widgets: next }).then(async (r) => {
                     if (r.ok) onLayout(r.data);
+                    else if (r.status === 409) {
+                      await reload();
+                      setBanner({ kind: "error", text: m.stale });
+                    } else setBanner({ kind: "error", text: format(m.saveFailed, { reason: r.message }) });
                   });
               }}
-              onDragTo={(from) => moveTo(from, index)}
+              onDragTo={(fromKey) => moveTo(fromKey, index)}
             />
           ))}
         </ol>
@@ -249,8 +265,13 @@ export default function DashboardBoard({
         full={draft.length >= MAX_WIDGETS}
         titleOf={(item) => rendererFor(item.key, item.visual)}
         onAdd={(item) => {
-          setDraft(add(draft, item));
-          setAnnouncement(format(m.moved, { position: draft.length + 1, total: draft.length + 1 }));
+          const next = add(draft, item);
+          setDraft(next);
+          setAnnouncement(
+            next.length > draft.length
+              ? format(m.addedAt, { title: titleOf(item.key), position: next.length, total: next.length })
+              : m.full,
+          );
         }}
       />
     </div>
@@ -268,13 +289,13 @@ type CardProps = {
   want: (key: string) => void;
   onRetry: () => void;
   onRefresh: () => void;
-  onMove: (to: number, announce?: boolean) => number;
+  onMove: (to: number, announce?: boolean) => void;
   onAnnounce: (text: string) => void;
   onRemove: () => void;
   onResize: (size: WidgetSize) => void;
   onSetting: (name: string, value: string) => void;
   onView: (view: ChartView) => void;
-  onDragTo: (from: number) => void;
+  onDragTo: (fromKey: string) => void;
 };
 
 /** One Widget: a region with a heading, its ⋮ menu, its data (or skeleton, empty, error) and "Atualizado às". */
@@ -352,11 +373,11 @@ function WidgetCard(props: CardProps) {
       className={cn(SIZE_CLASSES[widget.size], "list-none")}
       data-testid={`widget-${widget.key}`}
       draggable={editing}
-      onDragStart={(e) => e.dataTransfer.setData("text/x-widget-index", String(index))}
+      onDragStart={(e) => e.dataTransfer.setData("text/x-widget-key", widget.key)}
       onDragOver={(e) => editing && e.preventDefault()}
       onDrop={(e) => {
-        const from = Number(e.dataTransfer.getData("text/x-widget-index"));
-        if (editing && Number.isInteger(from)) props.onDragTo(from);
+        const from = e.dataTransfer.getData("text/x-widget-key");
+        if (editing && from) props.onDragTo(from);
       }}
     >
       <section

@@ -83,7 +83,7 @@ function HomeDashboard() {
   }, []);
   const reload = useCallback(() => fetchAll().then(apply), [fetchAll, apply]);
 
-  const profileId = access?.activeProfile?.id ?? "none";
+  const profileId = `${access?.login ?? ""}|${access?.activeProfile?.id ?? "none"}`;
   useEffect(() => {
     let alive = true;
     void loadOnce(profileId, fetchAll).then((result) => {

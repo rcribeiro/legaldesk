@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "react-oidc-context";
 
-import { streamBatch, type BatchError, type LayoutWidget } from "./api";
+import { MAX_WIDGETS, streamBatch, type BatchError, type LayoutWidget } from "./api";
 
 export type WidgetState =
   | { status: "loading"; previous?: Loaded }
@@ -95,7 +95,7 @@ export function useWidgetData(widgets: readonly LayoutWidget[]) {
         flushTimer.current = null;
         const keys = [...queue.current];
         queue.current.clear();
-        load(keys);
+        for (let i = 0; i < keys.length; i += MAX_WIDGETS) load(keys.slice(i, i + MAX_WIDGETS)); // the server takes 24 keys a batch
       }, 30);
     },
     [load],
