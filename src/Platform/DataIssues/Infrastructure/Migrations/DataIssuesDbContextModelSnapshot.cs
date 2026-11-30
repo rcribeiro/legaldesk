@@ -87,6 +87,9 @@ namespace LegalDesk.Platform.DataIssues.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_data_issue");
 
+                    b.HasIndex("Status", "Code")
+                        .HasDatabaseName("ix_data_issue_status_code");
+
                     b.HasIndex("Entity", "RecordId", "Code")
                         .IsUnique()
                         .HasDatabaseName("ix_data_issue_entity_record_id_code");

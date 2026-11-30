@@ -53,6 +53,30 @@ Lista los días hábiles ya pasados a los que aún les **faltan horas**: un día
 
 Tus horas de este mes por asunto, de mayor a menor. Con más de 7 asuntos, el resto se suma en **Otros**. **Ver como tabla** lista cada asunto con su total; haz clic en un asunto para ver sus registros.
 
+## Horas no facturadas
+
+Para los perfiles que ven las horas de todos (como los perfiles Sócio revisor y Faturista). Muestra las horas **facturables** de todos los profesionales que aún **no se facturaron** y **no están en una prefactura**, de cualquier fecha:
+
+- el total en h:mm y en cuántos asuntos;
+- las horas por cliente, de mayor a menor, con el resto sumado en **Otros**.
+
+Son solo horas: el monto depende de las tarifas, que llegan con la facturación. **Ver todos** abre el Timesheet con todo el período y los mismos filtros (_Facturable es Sí_, _Facturación es No facturado_, _En prefactura es No_), con el mismo total.
+
+## Pendientes de registro
+
+Para los perfiles que atienden los pendientes de registro (como el perfil Administrador). Muestra cuántos pendientes están **abiertos** y cuántos hay de cada tipo (el registro y el problema, con los nombres de la pantalla Pendientes de registro). Haz clic en un tipo para abrir la lista filtrada por él. Los pendientes resueltos o aceptados tal como están no cuentan.
+
+## Estado de la migración
+
+Para los perfiles que siguen el informe de migración (como el perfil Administrador). Muestra el último **análisis de preparación** y la última **precarga** que terminaron: cuándo, cuántos registros se migraron, cuántos quedaron pendientes y cuántos avisos hubo.
+
+- **Aceptada** (✓): la firma aceptó el informe de esa precarga; se muestran el nombre escrito y la fecha.
+- **Lista para aceptar** (⚠): ningún registro quedó pendiente y el informe aún no se aceptó.
+- **Sin problemas** (✓): el análisis no encontró registros que quedarían pendientes. Un análisis nunca se acepta.
+- **Con problemas** (✕): quedaron registros pendientes. Bloquean el cambio de sistema hasta que se corrijan en el sistema anterior.
+
+Haz clic en una ejecución para abrir el informe de migración.
+
 ## Navegar
 
 - El **menú** de la izquierda agrupa las pantallas por área: Jurídico, Tiempo y Administración. Haz clic en el nombre de un área para mostrar u ocultar sus elementos.

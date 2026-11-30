@@ -52,6 +52,7 @@ public static class TimeExpenseModule
         services.AddWidget<MyHoursTargetWidget>();
         services.AddWidget<MissingTimeWidget>();
         services.AddWidget<MyHoursByMatterWidget>();
+        services.AddWidget<UnbilledWidget>();
         return services;
     }
 

@@ -13,7 +13,8 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// The <c>time-entries</c> Dataset (docs/specs/home-dashboard.md §4): Time Entries grouped by one dimension and measured in
 /// minutes or counted. Row scope is <see cref="TimeEntryScope"/>, the time entries list's own rule. The filter value
 /// <see cref="Me"/> on <c>professional</c> means the session User's Professional, resolved inside the query from the session's
-/// sign-in (never from the request). Two groupings arrive with Custom Widgets (slice 2).
+/// sign-in (never from the request). Two groupings arrive with Custom Widgets (slice 2). The measure <c>matters</c> counts the
+/// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
 internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock) : IDataset, IDatasetKey
 {
@@ -39,6 +40,7 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
         DatasetField.Dimension("billingStatus", FieldType.Enum),
         DatasetField.Dimension("onPreBill", FieldType.Boolean),
         DatasetField.Measure("minutes", FieldType.Minutes, MeasureKind.Sum, MeasureKind.Average),
+        DatasetField.Measure("matters", FieldType.Count, MeasureKind.Count),
     ];
 
     public string ScopeKey(AccessSnapshot access) => TimeEntryScope.SeesAll(access.Permissions) ? "all" : "own:" + access.Login;
@@ -53,6 +55,11 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
 
         var entries = await ScopedAsync(query, access, ct);
         var group = query.GroupBy.FirstOrDefault();
+        if (query.Measures.Any(m => m.Field == "matters") && group?.Field is not ("matter" or "client"))
+        {
+            throw new DatasetQueryException("The 'matters' measure needs a grouping by matter or client.");
+        }
+
         List<Aggregate> rows = group?.Field switch
         {
             null => await GroupAsync(entries, e => 1, k => "all", ct),
@@ -69,7 +76,7 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
         var labels = await LabelsAsync(group?.Field, rows, ct);
         if (group?.Field == "client")
         {
-            rows = [.. rows.GroupBy(r => labels.ClientOf.GetValueOrDefault(r.Key, r.Key)).Select(g => new Aggregate(g.Key, g.Sum(r => r.Sum), g.Sum(r => r.Count)))];
+            rows = [.. rows.GroupBy(r => labels.ClientOf.GetValueOrDefault(r.Key, r.Key)).Select(g => new Aggregate(g.Key, g.Sum(r => r.Sum), g.Sum(r => r.Count), g.Sum(r => r.Matters)))];
         }
 
         var ordered = rows.OrderByDescending(r => r.Sum).ThenBy(r => r.Key, StringComparer.Ordinal).ToList();
@@ -77,7 +84,7 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
         if (query.TopN is { } top && ordered.Count > top)
         {
             var rest = ordered.Skip(top).ToList();
-            ordered = [.. ordered.Take(top), new Aggregate(DimensionValue.OthersKey, rest.Sum(r => r.Sum), rest.Sum(r => r.Count))];
+            ordered = [.. ordered.Take(top), new Aggregate(DimensionValue.OthersKey, rest.Sum(r => r.Sum), rest.Sum(r => r.Count), rest.Sum(r => r.Matters))];
             truncated = true;
         }
 
@@ -139,7 +146,7 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
     private static async Task<List<Aggregate>> GroupAsync<TKey>(
         IQueryable<TimeEntry> entries, Expression<Func<TimeEntry, TKey>> key, Func<TKey, string> text, CancellationToken ct) =>
         [.. (await entries.GroupBy(key).Select(g => new { g.Key, Sum = g.Sum(e => (long)e.Minutes), Count = g.Count() }).ToListAsync(ct))
-            .Select(g => new Aggregate(text(g.Key), g.Sum, g.Count))];
+            .Select(g => new Aggregate(text(g.Key), g.Sum, g.Count, 1))];
 
     /// <summary>Days folded into weeks (starting on Monday) or months.</summary>
     private static List<Aggregate> Regrain(List<Aggregate> days, DateGrain grain) =>
@@ -150,11 +157,12 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
                     var day = DateOnly.ParseExact(d.Key, "yyyy-MM-dd");
                     var start = grain == DateGrain.Month ? Professional.Month(day) : day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
                     return start.ToString("yyyy-MM-dd", null);
-                }).Select(g => new Aggregate(g.Key, g.Sum(d => d.Sum), g.Sum(d => d.Count)))];
+                }).Select(g => new Aggregate(g.Key, g.Sum(d => d.Sum), g.Sum(d => d.Count), 1))];
 
     private static decimal Measure(DatasetMeasure measure, Aggregate row) => measure.Kind switch
     {
-        MeasureKind.Count => row.Count,
+        MeasureKind.Count when measure.Field == "matters" => row.Matters,
+        MeasureKind.Count when measure.Field is null => row.Count,
         MeasureKind.Sum when measure.Field == "minutes" => row.Sum,
         MeasureKind.Average when measure.Field == "minutes" => row.Count == 0 ? 0 : (decimal)row.Sum / row.Count,
         _ => throw new DatasetQueryException($"Measure {measure.Kind} of '{measure.Field}' isn't available."),
@@ -196,5 +204,6 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
         return (label, clientOf);
     }
 
-    private sealed record Aggregate(string Key, long Sum, int Count);
+    /// <summary>A row's minutes, entries and distinct Matters (1 per row until rows are folded into Clients or "others").</summary>
+    private sealed record Aggregate(string Key, long Sum, int Count, int Matters);
 }

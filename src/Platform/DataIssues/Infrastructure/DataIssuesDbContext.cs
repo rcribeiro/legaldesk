@@ -26,6 +26,7 @@ public class DataIssuesDbContext(DbContextOptions options) : DbContext(options)
         issue.Property(i => i.Note).HasMaxLength(2000);
         issue.HasIndex(i => new { i.Entity, i.RecordId, i.Code }).IsUnique();
         issue.HasIndex(i => new { i.Status, i.Entity, i.Code });
+        issue.HasIndex(i => new { i.Status, i.Code }); // the Home Dashboard's open issues by code (spec §7.8)
     }
 }
 

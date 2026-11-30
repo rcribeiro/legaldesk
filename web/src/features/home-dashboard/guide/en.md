@@ -53,6 +53,30 @@ Lists past working days that still have **missing time**: a day with fewer hours
 
 Your hours this month by matter, largest first. With more than 7 matters, the rest are added up under **Other**. **View as table** lists each matter with its total; click a matter to see its time entries.
 
+## Unbilled time
+
+For profiles that see everyone's time (such as the built-in Sócio revisor and Faturista). It shows every timekeeper's **billable** time that **hasn't been billed** and **isn't on a pre-bill**, from any date:
+
+- the total in h:mm and on how many matters;
+- the hours by client, largest first, with the rest added up in **Other**.
+
+It's hours only: the amount depends on the rates, which come with billing. **View all** opens the Timesheet with all dates and the same filters (_Billable is Yes_, _Billing status is Unbilled_, _On a pre-bill is No_), with the same total.
+
+## Data issues
+
+For profiles that handle data issues (such as the built-in Administrador). It shows how many data issues are **open** and how many of each type (the record type and the problem, named as on the Data issues screen). Click a type to open the list filtered by it. Issues resolved or accepted as they are don't count.
+
+## Migration status
+
+For profiles that follow the migration report (such as the built-in Administrador). It shows the latest **readiness scan** and the latest **pre-load** that finished: when, how many records were migrated, how many were left behind and how many warnings there were.
+
+- **Accepted** (✓): the firm accepted that pre-load's report; the name typed and the date are shown.
+- **Ready for acceptance** (⚠): no record was left behind and the report hasn't been accepted yet.
+- **No problems** (✓): the scan found no records that would be left behind. A scan is never accepted.
+- **Has problems** (✕): records were left behind. They block the cutover until they're fixed in the legacy system.
+
+Click a run to open the migration report.
+
 ## Get around
 
 - The **menu** on the left groups screens by area: Legal, Time and Administration. Click an area's name to show or hide its items.

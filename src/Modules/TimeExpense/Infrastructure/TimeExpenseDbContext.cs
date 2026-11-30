@@ -106,6 +106,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
         entry.HasIndex(e => new { e.ProfessionalId, e.WorkedOn }); // the timesheet and the 24-hour check
         entry.HasIndex(e => new { e.MatterId, e.WorkedOn });
+        entry.HasIndex(e => new { e.BillingStatus, e.Billable, e.WorkedOn }); // unbilled time (Home Dashboard time.unbilled, spec §7.8)
         entry.HasIndex(e => new { e.WorkedOn, e.CreatedAt }); // everyone's time (Tenant Admins), newest first: the list's default sort (docs/ux/list-parity.md)
         entry.Property(e => e.Minutes).HasPortableName(this, "duration_minutes");
         entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);

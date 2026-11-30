@@ -53,6 +53,30 @@ Lista os dias úteis que já passaram e ainda têm **horas faltando**: um dia co
 
 As suas horas deste mês por caso, do maior para o menor. Com mais de 7 casos, os demais aparecem somados em **Outros**. **Ver como tabela** lista cada caso com o seu total; clique num caso para ver os lançamentos dele.
 
+## Horas não faturadas
+
+Para quem vê as horas de todos (como Sócio revisor e Faturista). Mostra as horas **faturáveis** de todos os profissionais que ainda **não foram faturadas** e **não estão numa pré-fatura**, de qualquer data:
+
+- o total em h:mm e em quantos casos;
+- as horas por cliente, do maior para o menor, com os demais somados em **Outros**.
+
+São só horas: o valor em reais depende das tabelas de honorários, que chegam com o faturamento. **Ver todos** abre o Timesheet com todo o período e os mesmos filtros (_Cobrável é Sim_, _Faturamento é Não faturado_, _Em pré-fatura é Não_), com o mesmo total.
+
+## Pendências de cadastro
+
+Para quem cuida das pendências de cadastro (como o Administrador). Mostra quantas pendências estão **em aberto** e quantas há de cada tipo (o cadastro e o problema, com os nomes da tela Pendências de cadastro). Clique num tipo para abrir a lista filtrada por ele. Pendências resolvidas ou aceitas como estão não contam.
+
+## Situação da migração
+
+Para quem acompanha o relatório de migração (como o Administrador). Mostra a última **varredura de prontidão** e a última **pré-carga** que terminaram: quando, quantos registros foram migrados, quantos ficaram para trás e quantos avisos houve.
+
+- **Aceita** (✓): o escritório aceitou o relatório dessa pré-carga; aparecem o nome digitado e a data.
+- **Pronta para aceite** (⚠): nenhum registro ficou para trás e o relatório ainda não foi aceito.
+- **Sem problemas** (✓): a varredura não encontrou registros que ficariam para trás. Uma varredura não é aceita.
+- **Com problemas** (✕): registros ficaram para trás. Eles bloqueiam a virada até serem corrigidos no sistema anterior.
+
+Clique numa execução para abrir o relatório de migração.
+
 ## Navegar
 
 - O **menu** à esquerda agrupa as telas por área: Jurídico, Tempo e Administração. Clique no nome de uma área para abrir ou fechar seus itens.
