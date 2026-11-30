@@ -448,6 +448,10 @@ _Avoid_: Job, cron, rotina, recurring batch
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
 
+**Draft Invoice** (pt-BR: Minuta; es: Borrador de factura):
+The draft of an **Invoice**, laid out with its number, due date, withheld taxes and net amount, sent to the **Client** to approve before the Invoice is issued. A **Pre-bill** is forwarded either for a Draft Invoice or straight for the Invoice; a **Billing Arrangement** can require the draft (SISJURI `RCR.FATURAMINUTA`; LegalDesk 12 `EM`/`ME`; ADR-0047).
+_Avoid_: Pre-bill (reviewed inside the firm; the Draft Invoice is approved by the Client), pro-forma, prévia, rascunho
+
 **Invoice** (pt-BR: Fatura):
 The amount a **Tenant** bills a **Client**, issued from an approved **Pre-bill**, which becomes a receivable.
 _Avoid_: Bill, nota (a nota is the **Service Tax Invoice**)

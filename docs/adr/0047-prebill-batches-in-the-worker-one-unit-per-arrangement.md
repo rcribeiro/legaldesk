@@ -1,6 +1,6 @@
 # Pre-bill Batches: run in the worker, one independent unit per Billing Arrangement, saved filters and schedules
 
-**Status:** Proposed 2026-11-29, from the product owner's request of the same day (below). Builds on ADR-0045 §11 (Billing Issues) and refines its last bullet (technical failures). Legacy research: `docs/legacy/prebill-batch-research.md` ("research"); behaviour, Acceptance Examples and plan: `docs/specs/prebill-batches.md`.
+**Status:** Proposed 2026-11-29, from the product owner's request of the same day (below); amended the same day with the product owner's answers on replacing Pre-bills, skipping review, correcting fixed amounts and the Faturista's Permissions (§13a-13c, §14), after an exhaustive re-check of SISJURI's filters (research §2). Builds on ADR-0045 §11 (Billing Issues) and refines its last bullet (technical failures). Legacy research: `docs/legacy/prebill-batch-research.md` ("research"); behaviour, Acceptance Examples and plan: `docs/specs/prebill-batches.md`.
 
 After the timesheet period closes, a billing operator (faturista) opens SISJURI v11's Pre-bill emission, applies many filters and starts a batch, then waits until all Pre-bills are generated or until an error interrupts the whole batch. The product owner asked that:
 
@@ -47,7 +47,7 @@ What the research found:
    - Units run **in parallel**, up to the Tenant Setting `billing.prebillBatchParallelism` (ADR-0044; 1 to 16, default 4), shared by all of the Tenant's running batches. Operations sets a ceiling per installation and a worker-wide cap; the worker serves Tenants and batches **round-robin**, so one firm's big batch never starves another.
    - Units are ordered **largest first** by their **weight** (the number of billable items counted at expansion), so the batch does not end waiting on one huge arrangement.
    - Each unit loads rate data, Professional Periods and Exchange Rates **once per batch** (a per-batch read cache invalidated by the revaluation messages of §7), reads items with set-based queries, and writes lines in batches. No per-item round trips.
-   - **Target (to be confirmed on the staging environment):** 5,000 arrangements with 250,000 Time Entries and 25,000 expenses in **15 minutes or less** at parallelism 4; expansion of 10,000 arrangements in 30 s; the first Pre-bill within 30 s of the start; PLAN's 1,000-line Pre-bill in less than 5 s per unit. A **performance suite** generates that volume of synthetic data deterministically and asserts the budgets nightly on PostgreSQL and weekly on Oracle; a regression fails the job.
+   - **Target (to be confirmed on the staging environment):** 5,000 arrangements with 250,000 Time Entries and 25,000 expenses in **15 minutes or less** at parallelism 4; expansion of 10,000 arrangements in 30 s; the first Pre-bill within 30 s of the start; PLAN's 1,000-line Pre-bill in less than 5 s per unit; at most 20 statements and 64 MB of worker memory per unit (items streamed in pages, never loaded whole) and a size-capped per-batch cache. The browser only ever receives progress payloads of about 1 KB (SSE or polling) and paged lists; exports are built by the worker. Budgets per measure: Spec §15. A **performance suite** generates that volume of synthetic data deterministically and asserts the budgets nightly on PostgreSQL and weekly on Oracle; a regression fails the job.
 
 9. **Progress that anyone allowed can follow.**
    - Counts by outcome (done, generated, nothing to bill, Billing Issues, failed, skipped, remaining), the **percentage by weight**, the current throughput and an **estimated time to finish**: remaining weight divided by the weight processed per second over the last 2 minutes (exponentially smoothed), shown as "calculando…" until 10 units or 30 s have passed.
@@ -72,11 +72,19 @@ What the research found:
 
 13. **Check only** (SISJURI *Somente conferência*, LegalDesk 12's pre-check): a batch option that runs every unit to the end without saving Pre-bills or raising Billing Issues; each unit records the totals it would generate and the Issues it would raise. Operators run it before the real batch; it also replaces SISJURI's "categorias não cadastradas" prompt.
 
-14. **Permissions** (ADR-0036; new family `prebill-batches.*`, granted by migration to the built-in **Faturista**; the Administrator has them all):
+13a. **A batch never replaces an existing Pre-bill** (*decided by the product owner 2026-11-29*). It never cancels, replaces or changes a Pre-bill in any status, nor a Draft Invoice; items already on an open Pre-bill are not selected, and the arrangement's other pending items get a new Pre-bill. SISJURI's "Apagar / Substituir pré-faturas (minutas)", on by default, cancelled even reviewed Pre-bills and lost the review (research §2.1 rows 23-24); to redo a Pre-bill, someone cancels it and runs the batch again (Spec §3.4).
+
+13b. **A batch may skip review** (*decided 2026-11-29*). Option *initial status*: *Em revisão* (default), *Encaminhada para minuta* or *Encaminhada para faturar* (SISJURI's "Situação da Pré-Fatura", LegalDesk 12 `P`/`EM`/`EF`). The last two need `prebill-batches.skip-review` (§14). An arrangement that requires a Draft Invoice (*minuta*, glossary) is forwarded for draft even when invoice was asked (Spec §3.3, §3.5).
+
+13c. **Fixed amounts are corrected automatically** (*decided 2026-11-29*). There is no "Corrigir valor base" option: every fixed amount a unit bills is corrected from its base date by the arrangement's index or conversion table at each correction periodicity that falls in the period billed, with its trace on the line; a missing index value is a Billing Issue `missing-correction-index`. SISJURI corrected only when the operator ticked the box (research §2.1 row 26). Formula and parity: the fixed-fee Spec (Spec §3.6).
+
+14. **Permissions** (ADR-0036; new family `prebill-batches.*`, **all five granted by migration to the built-in Faturista**; the Administrator has them all; every one is configurable per Profile):
     - `prebill-batches.run`: start, pause, resume and cancel **own** batches, re-run, save and share own Batch Filters. It is the "Pre-bill generation Permission" of ADR-0045 §11 (Billing Issues: re-process).
     - `prebill-batches.schedule`: create and change own Batch Schedules.
     - `prebill-batches.view-all`: see every batch of the Tenant (otherwise one's own and those one follows).
-    - `prebill-batches.manage-all`: pause, resume or cancel anyone's batch; change or suspend anyone's shared filter or schedule.
+    - `prebill-batches.manage-all`: pause, resume, cancel or re-run anyone's batch; change, suspend or delete anyone's shared filter or schedule.
+    - `prebill-batches.skip-review`: start or schedule a batch whose Pre-bills start forwarded for draft invoice or invoice (§13b).
+    **Why the Faturista gets `manage-all`** (*product owner, 2026-11-29*, reversing the first draft, which kept it for Administrators): faturistas are the ones who generate the batches, split the work by filter and cover for each other. When one is away, another must be able to pause a colleague's batch that is failing, re-run its failures once the cause is fixed, or move a shared schedule, without waiting for an Administrator. Each such act is audited (§15) and notifies the batch's or filter's owner. A firm that wants operators limited to their own batches removes `manage-all` from its Faturista Profile or creates a narrower Profile; the platform imposes neither choice.
     Generating a Pre-bill is a firm-wide billing act: a batch sees every arrangement its filter matches, whatever the operator's own Matter visibility.
 
 15. **Audit.** Each batch keeps its parameters, owner and Profile, every state change (started, paused, resumed, canceled; who and when) and each unit's outcome, attempts and error code. Batch Filters and Schedules keep a history row per change (who, when, before, after). Batches are never deleted; units of batches older than 24 months may be compacted to their counts by a retention job.
@@ -93,14 +101,18 @@ What the research found:
 - **Lock the Tenant's billing while a batch runs.** Rejected: operators split work and run batches at the same time; the per-arrangement claim (§6) prevents the only real conflict.
 - **Queue overlapping arrangements behind the other batch** instead of skipping them. Rejected: the second batch would wait on work the first one is already doing and then usually find nothing to bill; "Skipped: in another batch" with a link says what happened.
 - **ETA from units per second.** Rejected: arrangements differ by orders of magnitude in size; weighting by items keeps the estimate honest.
+- **Keep SISJURI's "Apagar / Substituir" options.** Rejected by the product owner: they cancel reviewed Pre-bills and lose the reviewer's work.
+- **"Corrigir valor base" as a batch option.** Rejected by the product owner: forgetting it bills a stale amount; the terms already say when to correct.
+- **Keep `manage-all` for Administrators only.** Rejected by the product owner: operators cover for each other, and a Profile can still remove it.
 - **Notify every Billing Issue as it happens.** Rejected: a batch of thousands could send hundreds of messages; one first alert plus a digest is enough to act on.
 
 ## Consequences
 
-- **Glossary:** new terms **Pre-bill Batch**, **Batch Filter**, **Batch Schedule**; Billing Issue's "run" is the batch. `docs/terminology.md` gets the three terms.
+- **Glossary:** new terms **Pre-bill Batch**, **Batch Filter**, **Batch Schedule** and **Draft Invoice** (*minuta*, §13b); Billing Issue's "run" is the batch. `docs/terminology.md` gets the terms and the two forwarded statuses.
 - **ADR-0045 §11 / billing-arrangements Spec §13:** the "run" field is the batch; technical failures retry the unit and "Re-run failed" re-runs only those units; "Pre-bill generation Permission" is `prebill-batches.run`.
 - **New platform pieces:** a lease-based unit runner in the worker (Tenant loop, round-robin, per-Tenant cap; reused by later job types) and `Platform/Notifications` (bell, preferences, e-mail sender abstraction). MailKit (MIT) is the likely SMTP library.
 - **New tables** (Billing, both migrations): `prebill_batch`, `prebill_batch_unit`, `prebill_arrangement_claim`, `prebill_batch_filter` (+ `_history`), `prebill_batch_schedule` (+ `_history`); a unique index on the Pre-bill's `batch_unit_id`.
+- **Billing Issue code** `missing-correction-index` (§13c) joins billing-arrangements Spec §13.
 - **Tenant Setting** `billing.prebillBatchParallelism`. **Operations:** installation ceiling and worker cap; an alert when a batch pauses itself or a lease expires repeatedly.
 - **Cross-module contract:** Time & Expense exposes a versioned "link items to a Pre-bill" operation usable inside the caller's transaction; the Pre-bill emission Spec (billing-arrangements plan step 9) builds on it.
 - The batch runner can ship before Pre-bill amounts exist, driven by a test generator, so its guarantees (independence, resume, overlap, progress) are proven before billing methods land.

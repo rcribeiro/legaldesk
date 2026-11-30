@@ -293,7 +293,8 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Pre-bill review | Revisão de Pré-Faturas | Revisión de prefacturas | |
 | Generate pre-invoice | Emitir (pré-fatura) | Generar prefactura | BKO uses *emitir* for both pré-fatura and fatura. In en, *issue* applies only to invoices. |
 | Pre-bill statuses | Em revisão (P), Revisada (R), Em ajuste (AF), Encaminhada (EF/EM), Faturada (FT), Cancelada (C) | En revisión, revisada, en ajuste, enviada a facturar, facturada, anulada | en: In review, Reviewed, Returned for changes, Ready to bill, Billed, Canceled (US spelling, one *l*). |
-| Draft invoice | Minuta (status EM/ME in BKO) | Borrador | The glossary avoids *Minuta* for Pre-bill, but LD12 has a distinct "emitir minuta" step. The Domain Expert should name it. |
+| Draft invoice | Minuta (status EM/ME in BKO; SISJURI menu "Minutas") | Borrador de factura | Glossary **Draft Invoice** (ADR-0047, 2026-11-29): the invoice draft the Client approves, distinct from the Pre-bill. en: *draft invoice*. es: *borrador de factura*. |
+| Forwarded for draft invoice / for invoice (Pre-bill statuses) | Encaminhada para minuta / Encaminhada para faturar (BKO `EM` / `EF`; SISJURI "Marcado p/ Emitir Minuta / Fatura") | Enviada a borrador / Enviada a facturar | ADR-0047 §13b. en: *Ready for draft invoice* / *Ready to bill*. |
 | Forward / recall / return to review | Encaminhar / Recolher / Retornar à revisão | Enviar / retirar / devolver a revisión | |
 | Request changes | Solicitar ajuste | Solicitar ajuste | |
 | Mark reviewed / zero out | Marcar revisado / Zerar | Marcar como revisado / poner en cero | en: "Mark as reviewed" / "No charge". |

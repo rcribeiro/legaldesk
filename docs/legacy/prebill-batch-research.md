@@ -23,6 +23,11 @@ Research for ADR-0047 and `docs/specs/prebill-batches.md`. It answers: how SISJU
 | CTR | `/mnt/e/Projetos/_trunk/LegalDesk/WebAPI/MotorFaturamento/ContratoPreFaturaV1.cs` |
 | CON | `/mnt/e/Projetos/_trunk/LegalDesk/WebAPI/Controllers/EmissaoPreFaturaBkoController.cs` |
 | FIL | `/mnt/e/Projetos/_trunk/LegalDesk/ServiceFatFin/Filas.cs` |
+| OPFP | `/mnt/e/Projetos/sisjuriv11/BCSFaturamento/Forms/OperacaoPreFaturaF.pas` |
+| VW | `/mnt/e/Projetos/sisjuriv11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql` lines 4520-5127 (`RCR.VW_PASTASTIMESHEET`, `VW_PASTASLANCTABELADO`, `VW_PASTASDESPESA`, `VW_PASTASHD`), cited as ATU:line |
+| GRP | the same file, `SSJR.FAT_PD_AGRUPACASOSPREFATURA`, ATU:7739-8100 |
+| COR | the same file, `SSJR.FAT_CORRECAOCASOMISTO`, ATU:11066-11118 |
+| CVC | `/mnt/e/Projetos/sisjuriv11/BCSCadastro/Frames/CasoCondicoesTipoFatFA.dfm:150-270` (fixed-fee terms: periodicities, "Atualizar por") and `CasoVencCondCobFA.pas:545-600` (corrected instalment value) |
 
 ## 1. Summary
 
@@ -32,45 +37,114 @@ Research for ADR-0047 and `docs/specs/prebill-batches.md`. It answers: how SISJU
 - **Each Pre-bill is its own transaction.** The frame opens no transaction (no `StartTransaction` or `Commit` in EPF) and `SSJR.FAT_FATURAMENTO` has no `COMMIT` (OBJ:6810-9700), so each `FAT_PD_EXECUTAPREFAT` call (EPF:629-695, OBJ:4205-4251) is committed by dbExpress's auto-commit. Pre-bills generated before an error stay.
 - **LegalDesk 12 BackOffice already moved to batches per Regra, idempotent, queued and with a problem list** (R01, BER:68-75), but its engine runs behind an HTTPS service whose code is not in `_trunk` (`WebAPI/MotorFaturamento/TransporteMotorFaturamentoHttps.cs`), its queued mode is off by default (BDE:32), and its screen is an echo that emits nothing (R01:110-117).
 
-## 2. SISJURI v11: the filters of "Emissão de Pré-Fatura"
+## 2. SISJURI v11: every filter of "Emissão de Pré-Fatura" (re-verified 2026-11-29)
 
-All from EPFD (control and caption lines), EPF (how each becomes SQL) and EPFF (defaults). The selection reads `rcr.vw_pastashd`, one row per Caso and kind (H = fees, D = expenses) with pending items (EPF:230-282).
+Re-read in full on 2026-11-29 because the product owner asked whether every filter was captured: the form (EPFD, 831 lines), the frame (EPF, 1,670 lines), the window (EPFF), its data module (`DMs/EmissaoPreFaturaDM.pas/.dfm`: a placeholder query ending in `AND 1=2`, never used for the selection), the views the selection reads (VW), the grouping procedure (GRP), the emission procedures (OBJ) and "Operação em Pré-Fatura" (OPF, OPFP). `Frames/EmissaoPreFatFA.pas/.dfm` and `Frames/EmissaoPreFat.dfm` are **not in the project** (`BCSFaturamento.dpr:216-286` lists only `EmissaoPreFaturaFA`): dead code, ignored. No control is created or hidden at run time, except the extra initial status "7 - Em Revisão" (EPFF:79-80). The "Platform" column points to `docs/specs/prebill-batches.md` ("Spec").
 
-| Group | Control (EPFD) | Caption | What it does (EPF) |
-|---|---|---|---|
-| Item kinds | `chbHonorario` :208, `gpHonorarios` :193 | Honorários (Time Sheet e Lanc. Tabelado) | Includes fees: time entries **and** flat-fee services (`HD = 'H'`, `LANCTAB`), EPF:1144-1214. Default on (EPFF) |
-| | `chbDespesas` :183, `gbDespesa` :136 | Despesas | Includes expenses (`HD = 'D'`), EPF:1216-1275. Default on. At least one of the two is required (EPF:160-164) |
-| Periods | `dtpDataInicialHonorario` / `dtpDataFinalHonorario` :217, :238 | Data Inicial / Data Final (fees) | `Data between` start and end, **or** the Caso has a remaining cap balance (`saldolimite = 'S'`), EPF:1155-1157. Defaults: 01/07/1900 to today (EPFF), so "everything pending up to today" |
-| | `dtpDataInicialDespesa` / `dtpDataFinalDespesa` :159, :171 | Data Inicial / Data Final (expenses) | Own range for expenses, EPF:1225-1226 |
-| Billing method | `chkHora` :101, `chkFixo` :111, `chkNaoCobrar` :119 in `gbSomenteConferencia` :94 | Tipo de Cobrança de Honorários: Hora / Fixo / Não Cobrar | Combines the Caso's `tpcobhora`, `tpcobfixo`, `tpcobncobrar` flags (EPF:1170-1185, 1232-1245). None ticked = hourly. "Não Cobrar" counts only in "Somente Conferência" |
-| Who | `dblcbRespFatu` :310 | Sócio Responsável | `SOCIO_RESPONSAVEL = :socio` (EPF:846-847). Also the outer loop: one pass per partner (EPF:404-411) |
-| | `edpsqExcetoSocios` :542 | Exceto Sócios | `SOCIO_RESPONSAVEL NOT IN (...)` (EPF:900-919); lookup limited to reviewers and partners (EPFF) |
-| | `rdgSituacaoSocio` :563 | Situação dos Sócios: Todos / Ativos / Inativos | Partner with no / with a leaving date (`DATA_SAIDA`, EPF:921-927) |
-| Client | `dblcbCliente` :402 | Cliente | `COD_CLIENTE = :cliente` (EPF:849-850) |
-| | `edpsqExcetoClientes` :470 | Exceto Clientes | `COD_CLIENTE NOT IN (...)` (EPF:894-895) |
-| | `dblcbGrupoEmpresa` :629 | Grupo de Empresa | Client's company group, `GRENCODIGO` (EPF:891-892) |
-| | `dblcbTipoFechamento` :577 | Tipo de Fechamento | Client's billing cycle, `SSJR.CAD_FN_TIPOFECHAMENTO(COD_CLIENTE)` (EPF:1193-1194, 1254-1255) |
-| Caso | `edpsqCaso` :454 | Caso (one, or a comma list) | Selects the Casos **and their billing groups**: the contract mother (`nvl(contrato, pasta)`), the expense group (`PASTADESPESA`) and the flat-fee group (`PASTAAGRUPATABELADO`) (EPF:865-889). A single Caso without a Client asks for the Client when it belongs to a group (EPF:142-158) |
-| Terms | `dblcbMoeda` :349 | Moeda | Caso's billing currency (EPF:859-860). The only way to split Brazilian-real from foreign-currency billing |
-| | `dblcbTipoHonorario` :265 | Tipo de Honorário | Caso's fee type (EPF:862-863) |
-| | `dblcbEscritorio` :482 | Escritório | Billing office, `ORGNCODIG` (EPF:897-898) |
-| | `chkLitisconsorcio` :533 | Litisconsórcio | Only Casos whose fees are split among several payors (`LITISCONSORCIO = 'S'`, EPF:900-901) |
-| | `edtPesqTipoDespesa` :518 | Tipo de Despesa | Expense types, through a per-user temporary table (EPF:221-223, 1250-1251, 1607-1656) |
-| Shortcut | `chbTudoPendente` :340 | Emitir Tudo Pendente | Clears and disables every Client, partner, currency, fee type, office, cycle and group filter (EPF:1103-1128) |
+**How a control becomes SQL.** Three queries read the controls:
 
-Options that are not filters:
+1. the **partner list**: `RCR.PASTA` joined to the Client, plus `fnMontaFiltroPreFaturaCaso('ST')` (EPF:399-411);
+2. the **Client list** of each partner: the same, plus Tipo de Fechamento (EPF:425-440);
+3. the **selection**: `rcr.vw_pastashd` (one row per pending item and Caso) with `fnMontaFiltroPreFaturaH` (fees), `fnMontaFiltroPreFaturaD` (expenses) and `fnMontaFiltroPreFaturaCaso('SA')` (shared), a `UNION ALL` of the two kinds (EPF:226-285). Its text goes to `FAT_PD_AGRUPACASOSPREFATURA`, which opens it with that partner's and Client's bind values (GRP:7789-7887) and groups the rows into Pre-bills.
 
-| Control (EPFD) | Caption | Effect |
+Kind-specific filters (period, billing method, expense types, Tipo de Fechamento, "not on a Pre-bill", provisional Casos) live in the H and D functions; the others in the shared Caso function. Lists 1 and 2 read every Caso, not only pending items, so the loop also visits partners and Clients with nothing to bill.
+
+### 2.1 Controls
+
+| # | Control (EPFD line) | Label the user sees | Meaning | SQL effect | Platform |
+|---|---|---|---|---|---|
+| 1 | `chbHonorario` :208, in group `gpHonorarios` :193 | Honorários (group "Honorários (Time Sheet e Lanc. Tabelado)") | Bill fees: time entries **and** flat-fee services | Adds the fees branch, `HD = 'H'` (EPF:231-258, 1155-1159). Default on (EPFF:72). Fees or expenses required (EPF:160-164) | Item Kinds *Fees* and *Flat-fee services* (Spec §3.1) |
+| 2 | `dtpDataInicialHonorario` :217, `dtpDataFinalHonorario` :238 | Data Inicial. / Data Final | Fees period | `(Data between :ini and :fim or saldolimite = 'S')` (EPF:1157-1158): rows of an invoice cap with a balance ignore the period. Defaults 01/07/1900 to today (EPFF:74-75), i.e. everything pending. The end date also bounds the missing-rate check (EPF:1397, 1440) and the base-value correction (OBJ:8560) | Period per Item Kind, "up to" required, relative in a Batch Filter; Flat-fee services use the fees period unless set (Spec §3.1) |
+| 3 | `chbDespesas` :183 | Despesas | Bill expenses | Adds the expenses branch, `HD = 'D'` (EPF:263-279, 1228-1229). **Default on** (EPFF:73) | Item Kind *Expenses*, default on (**the design had it off; corrected**) |
+| 4 | `dtpDataInicialDespesa` :159, `dtpDataFinalDespesa` :171 | Data Inicial / Data Final (Despesas) | Expenses period | `Data between` (EPF:1228), no cap exception. Same defaults (EPFF:76-77) | Period per Item Kind |
+| 5 | `chkHora` :101 (checked, :107), in `gbSomenteConferencia` :94 "Tipo de Cobrança de Honorários" | Hora | Casos billed by the hour | Fees: `tpcobhora = 'S' OR LANCTAB IS NOT NULL` (EPF:1186-1188), so **flat-fee services always come along**; expenses: `tpcobhora = 'S'` (EPF:1245-1246). Combinations with Fixo and Não Cobrar: EPF:1174-1185, 1233-1244 | Billing method criterion, over the arrangement's Fee Type method; flat-fee services are an Item Kind, never a method (Spec §3.2) |
+| 6 | `chkFixo` :111 | Fixo | Casos with a fixed fee (fixed, Misto, Valor mínimo) | `tpcobfixo = 'S'` (EPF:1184-1185, 1243-1244); with Hora or Não Cobrar also `OR LANCTAB IS NOT NULL` | Billing method: fixed instalments, mixed, minimum value |
+| 7 | `chkNaoCobrar` :119 | Não Cobrar | Casos marked not to bill | Fees: compares `tpcobncobrar` with `'S'` only in a check run, otherwise with `'X'`, which matches nothing (EPF:1163-1171): alone, it selects no fees in a real run. Expenses: always `tpcobncobrar = 'S'` (EPF:1241-1242) (**Suspect S1**). Nothing ticked: fees default to hourly (EPF:1186-1188), expenses are not filtered by method | Billing method *No charge*, offered only with Check only (Spec §3.2) |
+| 8 | `chbConferencia` :128 | Somente Conferência | Check run: groups and prints, creates nothing | `TIPO = 1` (EPF:636-639); `CONFERENCIA = 'S'` to the grouping, which keeps child Casos with their mother (EPF:479-482, GRP:7986-7988); lifts the provisional-Caso, overall-cap and "not on a Pre-bill" filters (EPF:255, 1160, 1190, 1230, 1248); with `RELCONFIGUALPREFAT = 'N'` it reports per child Caso (`Pasta_filha`, EPF:241-244, 268-271) | *Check only* (Spec §8), now also with a per-Matter breakdown (**added**) |
+| 9 | `dblcbRespFatu` :310 (lookup: lawyers with `REVISOR = 'S'` or `SOCIO = 'S'`, :324-328) | Sócio Responsável | The Caso's billing partner | `SOCIO_RESPONSAVEL = :SOCIO_RESPONSAVEL` in lists 1-2 (EPF:848-849); each pass binds the partner in the selection (EPF:856, 503) | *Billing attorney*, multi |
+| 10 | `edpsqExcetoSocios` :542 (lookup EPFF:66-70) | Exceto Sócios | Leave these partners out | `SOCIO_RESPONSAVEL NOT IN ('a','b')` (EPF:897-916) | *Except billing attorneys* |
+| 11 | `rdgSituacaoSocio` :563 (Todos, :570) | Situação dos Sócios: Todos / Ativos / Inativos | Partner still at the firm, or gone | `SOCIO_RESPONSAVEL IN (SELECT COD_ADVG FROM RCR.ADVOGADO WHERE DATA_SAIDA IS [NOT] NULL)` (EPF:918-924) | *Billing attorney status*: active or inactive Professional |
+| 12 | `dblcbCliente` :402 | Cliente | One Client | `COD_CLIENTE = :COD_CLIENTE` (EPF:851-852); also scopes the Caso lookup (EPF:1361-1370) and the missing-rate check (EPF:1405-1409) | *Client*, multi |
+| 13 | `edpsqExcetoClientes` :470 (lookup EPFF:60-64) | Exceto Clientes | Leave these Clients out | `COD_CLIENTE NOT IN (...)` (EPF:888-889); digits and commas only (EPF:1277-1283) | *Except Clients* |
+| 14 | `dblcbGrupoEmpresa` :629 | Grupo de Empresa | The Client's company group | `GRENCODIGO = n` (EPF:885-886), the Client's column (VW, ATU:4541) | *Corporate group* |
+| 15 | `dblcbTipoFechamento` :577 | Tipo de Fechamento | The Client's billing cycle | `SSJR.CAD_FN_TIPOFECHAMENTO(COD_CLIENTE) = n` in both selection branches (EPF:1193-1194, 1254-1255) and the Client list (EPF:434-435), not in the partner list | *Billing cycle* (the arrangement's `closingType`; SISJURI keeps it per Client) |
+| 16 | `edpsqCaso` :454 (lookup EPFF:54-58) | Caso (one, or a comma list; typing needs a Client first, EPF:341-354) | Casos **and the billing groups they belong to** | One: `nvl(contrato,pasta) = :VPICASO or PASTADESPESA = :VPICASODESP or PASTAAGRUPATABELADO = :VPICASOTAB`, by the kinds ticked (EPF:875-883); a list: the same with `IN` (EPF:866-874). Group Casos come from `fnRetornaPastaAgrupamento` (EPF:960-1037), which fails without a Client when the number is ambiguous (EPF:142-158). With a Caso, there is no resume prompt (EPF:380) and any error ends the run (EPF:712, 729-737) | *Matter*: "Regras que contêm o caso" |
+| 17 | `dblcbMoeda` :349 (currencies with `SISTEMA IN ('A','F')`, :363-366) | Moeda | The Caso's billing currency | `MOEDA = :VPCMOEDA` (EPF:860-861) | *Billing Currency*, multi, with "Real (R$)" / "Outras moedas" |
+| 18 | `dblcbTipoHonorario` :265 | Tipo de Honorário | The Caso's fee type | `ID_TIPOHONORARIO = :VPITIPOHONORARIO` (EPF:863-864) | *Fee Type*, multi |
+| 19 | `dblcbEscritorio` :482 | Escritorio | Billing office | `ORGNCODIG = :VPIESCRITORIO` (EPF:891-892) | *Billing office* |
+| 20 | `chkLitisconsorcio` :533 | Litisconsórcio | Casos whose fees are split among co-party payors | `LITISCONSORCIO = 'S'` (EPF:894-895) | *Multiple Payors* |
+| 21 | `edtPesqTipoDespesa` :518 (active types, :526) | Tipo de Despesa | Bill only these expense types | `TIPODESP IN (...)` in the expenses selection (EPF:1251-1252) **and** per item through `SSJR.FAT_TEMP_TIPO_DESPESA`, keyed by user (EPF:221-223, 311-313, 1607-1657; OBJ:7170-7215, 8266) | *Expense types* |
+| 22 | `chbTudoPendente` :340 | Emitir Tudo Pendente | "Everything pending" | Not a filter: clears **and disables** partner, Client, currency, fee type, office, cycle and group; clears (still enabled) except-Clients, except-partners, partner status and Litisconsórcio; **keeps** Caso, expense types, kinds, periods and billing methods (EPF:1103-1128) (**Suspect S2**) | *All pending*: clears every criterion, Matter and expense types included, and confirms with the count |
+| 23 | `chbApagarPreFat` :658 (**checked by default**, :664) | Apagar / Substituir Pré-Faturas existentes neste (s) caso (s) | Cancel the Casos' open Pre-bills and bill their items again | `VPCAPAGAPREFATANT` (EPF:665-668). Lifts `NUMEROPREFAT IS NULL` (EPF:1190, 1248). Cancels (status 6) Pre-bills of the same kinds and grouping whose period overlaps, in statuses **1 Análise, 3 Alterada, 8 Revisada, 9 Revisada com restrições**, and **4** only with preference `APAGAPREDEFINITIVA` and no live draft; **never 7 Em Revisão** (OBJ:7704-7745, 7818-7866) | **Not offered** (decided 2026-11-29, Spec §3.3) |
+| 24 | `chbApagarMinuta` :692 | Apagar / Substituir Minutas existentes neste (s) caso (s) | Cancel the Casos' drafts and their Pre-bills | `VPCAPAGAMINUTAANT` (EPF:669-672). Cancels drafts `P` (and `A` with `APAGAPREDEFINITIVA`) and sets their Pre-bills in 2 or 5 (and 4) to 0 (OBJ:7747-7810, 7868-7930) | **Not offered** (decided) |
+| 25 | `cbSituacao` :668 (1 Análise, :677) | Situação da Pré-Fatura: 1 - Análise / 2 - Marcado p/ Emitir Minuta / 4 - Marcado p/ Emitir Fatura (+ 7 - Em Revisão with `INTEGRACAOLEGALDESK`, EPFF:79-80) | Status the new Pre-bills start in | `VPISITUACAOPREFAT` (EPF:675-694) | *Initial status*: Em revisão / Encaminhada para minuta / Encaminhada para faturar; the last two need `prebill-batches.skip-review` (decided, Spec §3.3) |
+| 26 | `chbAtualizaValorBase` :700 | Corrigir Valor Base do (s) Caso (s) Misto (s) \ Mínimo (s) | Re-correct the fixed amount of Casos with **both** hourly and fixed flags (Misto, Valor mínimo) | `VPCCORRIGEVALORBASE` (EPF:698-701). Before the Pre-bill, for each such Caso with a correction index or conversion table, `fat_correcaocasomisto` (COR) corrects `VALORBASE` from `DATA_BASE` to the last open instalment's end (or the reference period end, the fees end date, or today) by index with the **correction periodicity in months** `PERCORRECAO` ("Periodicidade (meses) – Correção", CVC), or by conversion table, and writes it to `PASTA.VALORATUALIZADO` (OBJ:8546-8582); the next fixed instalment bills that value (OBJ:11669-11696) | **Automatic, never an option** (decided, Spec §3.6) |
+| 27 | `dblcbTipoRelatorio` :55 | Tipo de Relatório | Override every Pre-bill's report template | To the grouping (EPF:475-478): with an override, Casos with different templates may share a Pre-bill (GRP:7961, 7991); used for each report (EPF:617-620, 673) | *Invoice template* option (one arrangement = one Pre-bill, so grouping is unaffected) |
+| 28 | `cbResultado` :26 | Resultado: Impressora, Tela, Exportar - PDF / Word / Excel / RTF, Nenhum, Processamento Lote | Print or export each Pre-bill as it is generated | File dialog for exports (EPF:288-293); "Processamento Lote" asks for a folder and writes one sub-folder per partner (EPF:166-186, 757-758, 1372-1378); canceled or zero Pre-bills are not printed (EPF:742-747) | *PDF package* after the batch (ZIP per billing attorney); printer, screen, Word, Excel and RTF not supported: the web shows and downloads each Pre-bill |
+| 29 | `chkObservacao` :18 | Não Imprimir Observação dos Casos no Relatório | Report option | Passed to the report (EPF:764) | *PDF package* option "Omitir observações dos casos" (**added**) |
+| 30 | `spdCancelar` :740 | Cancelar | Stop the run | Flag read before the next Pre-bill (EPF:603, 785-793, 1096-1101) | *Cancel* (Spec §5) |
+
+### 2.2 Selection rules that are not controls
+
+Built into the views (VW) or applied by the frame whatever the operator chooses. They decide **what is billable**, not **which arrangements an operator takes**, so they belong to the Pre-bill emission Spec and the billing-method Specs, not to a Batch Filter.
+
+| Rule | Where | Platform |
 |---|---|---|
-| `chbConferencia` :128 | Somente Conferência | Check run: groups and prints without creating Pre-bills (`TIPO = 1`, EPF:633-636); includes provisional Casos and capped Casos (EPF:255, 1160) |
-| `cbSituacao` :668 | Situação da Pré-Fatura: 1 Análise / 2 Marcado p/ Emitir Minuta / 4 Marcado p/ Emitir Fatura (+ 7 Em Revisão with LegalDesk integration, EPFF) | Status the new Pre-bills start in (EPF:663-684) |
-| `chbApagarPreFat` :658, `chbApagarMinuta` :692 | Apagar / Substituir Pré-Faturas (Minutas) existentes neste(s) caso(s) | Cancels open Pre-bills or drafts of the Casos and bills their items again (OBJ:7704-7835, in `InsereTabelaTemp`); without them, items already on a Pre-bill are left out (`NUMEROPREFAT IS NULL`, EPF:1190-1191, 1248-1249) |
-| `chbAtualizaValorBase` :700 | Corrigir Valor Base do(s) Caso(s) Misto(s) / Mínimo(s) | Before grouping, re-indexes the base amount of Misto Casos by their index and percentage up to the fees end date (`fat_correcaocasomisto`, OBJ:8545-8580) |
-| `dblcbTipoRelatorio` :55 | Tipo de Relatório | Overrides each Caso's report template (EPF:607-610) |
-| `cbResultado` :26 | Resultado: Impressora, Tela, PDF, Word, Excel, RTF, Nenhum, Processamento Lote | Prints or exports each Pre-bill as it is generated; "Processamento Lote" writes one folder per partner (EPF:166-186, 757-765, 1372-1378) |
-| `chkObservacao` :18 | Não imprimir observação dos Casos | Report option |
+| Fees or expenses closed on the Caso are left out (`ENC_HONOR = 'N'`, `ENC_DESP = 'N'`) | ATU:4545, 4593-4594, 4974, 5019-5020 | Matter state from `IMatterDirectory` (closed, time entries blocked); emission Spec |
+| Only billable, unbilled items (`cobrar = 'S'`, `situacao = 'N'`) | ATU:4548-4549, 4973-4976 | Item status (time entries, expenses) |
+| An activity marked not billable for the Caso (`SSJR.CAD_PASTA_TIPOATIV`) is left out, unless preference `VINCTSATIVNCPREFAT` attaches it to the Pre-bill | ATU:4551-4561 | Emission Spec (LegalDesk 12's `timesheet.naoCobraveis`, R01) |
+| Expense types blocked for the Caso or the Client (`CAD_PASTA_TIPODESP`, `CAD_CLI_TIPODESP`) are left out | ATU:4978-4991 | Emission Spec |
+| The Caso bills expenses (`DESPESAS = 1`) or flat-fee services (`COBRARTABELADO = 1`); a flat-fee service must be concluded (`CONCLUIDO = 'S'`) | ATU:4972, 4881-4884 | Billing Coverage (`billing-arrangements.md` §8: not covered when `DESPESAS = 3` / `COBRARTABELADO = 2`) |
+| Valor mínimo: the contract offers itself when its reference period ends in the fees period, and only entries inside that period count | ATU:4665-4691, 4721, 4774 | `billing-arrangements.md` §4.2 |
+| Invoice cap with a balance (`saldolimite = 'S'`) is offered whatever the period | ATU:4797-4854; EPF:1157-1158 | `hourlyInvoiceCap`, emission Spec |
+| Items already on a Pre-bill are left out (`NUMEROPREFAT IS NULL`), unless "Apagar/Substituir" or a check run | EPF:1190-1191, 1248-1249 | Always: an item on an open Pre-bill is never selected (decision 1) |
+| Provisional Casos are left out (`pascsituacaocadastro = 'D'`) unless preference `FATUCASOPROV` or a check run | EPF:1160-1161, 1230-1231 | No provisional Matter state in the platform (`client-matter-mapping.md` Q2): not supported |
+| A Caso whose overall cap is used up is left out, unless preference `EMIPREFATLIMTOTALEXCEDIDO` or a check run | EPF:255-257 | `hourlyOverallCap`, emission Spec |
+| Missing-rate pre-check (dialog "Existem categorias não cadastradas…", report on "No") when Hora and Honorários are ticked | EPF:295-301, 1380-1455 | Check only and Billing Issue `missing-rate` |
 
-Preferences that change the selection: `FATUCASOPROV` (bill provisional Casos, EPF:1160, 1230), `EMIPREFATLIMTOTALEXCEDIDO` (leave out Casos whose overall cap is used up, EPF:255-257), `RELCONFIGUALPREFAT` (check run per child Caso, EPF:244), `INTEGRACAOPROTHEUS` / `INT_DESPESAS_PROTHEUS` (send expenses to Protheus and cancel the Pre-bill if that fails, EPF:750-771).
+### 2.3 Preferences read by the emission
+
+| Preference | Effect | Where |
+|---|---|---|
+| `FATUCASOPROV` | Bill provisional Casos | EPF:1160, 1230 |
+| `EMIPREFATLIMTOTALEXCEDIDO` | Bill Casos whose overall cap is used up | EPF:255; OBJ:7628 |
+| `RELCONFIGUALPREFAT` | Check run per child Caso or per Pre-bill | EPF:241, 268; OBJ:7628 |
+| `VINCTSATIVNCPREFAT` | Attach non-billable activities to the Pre-bill | ATU:4540, 4560 |
+| `APAGAPREDEFINITIVA` | "Apagar/Substituir" also cancels Pre-bills in 4 and approved drafts | OBJ:7628-7629, 7724, 7756 |
+| `INTEGRACAOLEGALDESK` | Offers initial status 7 Em Revisão | EPFF:79-80; EPF:685-689 |
+| `INTEGRACAOPROTHEUS`, `INT_DESPESAS_PROTHEUS` | Send expenses to Protheus; cancel the Pre-bill if that fails | EPF:750-771 |
+| `DIRPADPRELOTE` | Default folder of "Processamento Lote" | EPF:169 |
+| `DTCONVTABELADO`, `CALCVLTSPREFAT`, `VINCTSFATFIXO` | Amount rules (flat-fee conversion date, time value, time on fixed fees) | ATU:4867; OBJ:7628 |
+
+### 2.4 Suspects found while re-reading
+
+- **S1.** "Não Cobrar" in a real run selects no fees but does select the expenses of "não cobrar" Casos (EPF:1163-1171 vs 1241-1242). The platform offers "No charge" only with Check only.
+- **S2.** "Emitir Tudo Pendente" keeps the Caso and expense-type filters and leaves except-lists enabled (EPF:1103-1128), so "everything" can silently be one Caso. The platform clears every criterion.
+- **S3.** The missing-rate pre-check filters by partner, Client, group and Caso only (EPF:1395-1438), not by currency, fee type, office, cycle or except-lists, so it warns about Casos the run will not bill. The platform's Check only uses the batch's own filter.
+- **S4.** "Apagar / Substituir Pré-Faturas" is **on by default** (EPFD:664; LegalDesk 12's screen also starts both replace options on, R01) and cancels Pre-bills already **reviewed** (8, 9), losing the review. Decision 1 removes the option.
+- **S5.** "Hora" also means "and every flat-fee service" (EPF:1188); "Fixo" alone does not. The platform keeps Item Kinds and billing methods separate.
+
+### 2.5 "Operação em Pré-Fatura" and the other screens
+
+"Operação em Pré-Fatura" (OPF, OPFP) **does not generate**: it lists existing Pre-bills and acts on the ones selected.
+
+| Control (OPF line) | Label | SQL (OPFP) |
+|---|---|---|
+| `grbSituacao` :419, eleven check boxes :427-524 | Situação: 0 Minuta Cancelada, 1 Análise (default), 2 Marcado p/ Emitir Minuta, 3 Pré-Fatura Alterada, 4 Marcado p/ Emitir Fatura, 5 Minuta Emitida, 6 Pré-Fatura Substituída, 7 Em Revisão, 8 Revisada, 9 Revisada com Restrições, 10 Revisão Canc. pelo Fat. (7-10 only with `INTEGRACAOLEGALDESK`, OPFP:234-269) | `A.SITUACAO IN (...)` (OPFP:322) |
+| `edpsqCliente` :536 | Cliente (list) | `A.COD_CLIENTE IN (...)` (OPFP:325-326) |
+| `edpsqCaso` :559 | Caso (list) | Pre-bills with one of these Casos (OPFP:323-324) |
+| `rgCasoRevisado` :581 | Caso Revisado: Sim / Não / Todos | Pre-bills with a Caso reviewed or not (OPFP:328-331) |
+| `edpsqRevisor` :595 | Revisor | Pre-bills with a Caso of these reviewers (OPFP:332-333) |
+
+Actions on the selected Pre-bills (`pdAlteraSitPreFatura`, UFAT:3673-3700): **Executar** marks 1, 5, 8, 9 for invoice (4), or queues a status-2 Pre-bill for draft printing (OPFP:630-656); **Incluir** marks 1, 5, 8, 9 for draft (2) (OPFP:660-686); **Excluir** cancels (0), asking to cancel live drafts first (OPFP:577-628); **Desfazer** returns 2 or 4 to 1; **Retornar para Análise** returns 8, 9 to 1 (OPFP:1706-1711); **Retirar Caso** regenerates one Pre-bill without a Caso (`fnRefazPreFat`, `BCSFaturamento/Units/uFuncoesOperacaoPreFatura.pas:489`).
+
+What reaches the batch: the statuses set here decide what "Apagar/Substituir" cancels (row 23-24), and the draft and invoice emissions (menus Minutas › Emissão, Faturamento › Emissão, PRI:184-202) take Pre-bills in 2 and 4. Re-emission is one Pre-bill at a time. In the platform these are the Pre-bill list's bulk actions (Pre-bill review Spec), not Batch Filters; a batch never changes an existing Pre-bill (decision 1).
+
+Other screens: **Pré-Faturamento › Impressão Lote** (PRI:173-176, `Frames/PreProcessamentoLoteFA.pas:33-63`) prints every PDF in the folder tree a "Processamento Lote" run wrote; it has no filter. Platform: the PDF package.
+
+### 2.6 What a "minuta" is
+
+A **minuta** (`RCR.FATURAMINUTA`) is SISJURI's **draft invoice**: the invoice already laid out with its number, due date, taxes withheld (IRRF, PIS, Cofins, CSLL, ISS) and net amount (columns of `Forms/OperacaoMinutaF.dfm:31-170`), sent to the Client for approval **before** the real invoice is issued. A Pre-bill marked "2 - Marcado p/ Emitir Minuta" goes to **Minutas › Emissão** (PRI:184-195); the draft is then **P** pending, **A** approved for billing ("Minuta(s) Aprovada(s) para Faturamento", `OperacaoMinutaF.pas:751-775`), **F** billed or **C** canceled (`OperacaoMinutaF.pas:919-933`); the Pre-bill shows "5 - Minuta Emitida". A Pre-bill marked "4 - Marcado p/ Emitir Fatura" skips the draft and goes straight to invoice emission. LegalDesk 12 BackOffice calls the same steps `EM` (encaminhada para emitir minuta) and `ME` (minutas emitidas) (BER:13-14) and lets an arrangement require it (`MINUTA_OBRIGATORIA`, `PRAZO_APROVACAO_MINUTA`). Glossary: **Draft Invoice** (pt-BR *Minuta*), proposed with this research.
 
 ## 3. SISJURI v11: the emission loop
 
@@ -128,4 +202,6 @@ SISJURI has a Client question "O cliente é internacional (Estrangeiro ou Subsid
 | Filters typed every time | Saved Batch Filters per operator, schedules |
 | Every filter of §2 | Kept, mapped to arrangement fields (Spec §3), except those listed below |
 
-**Not carried over as batch options** (each goes to the Spec that owns the rule): "Corrigir valor base" (fixed-fee readjustment, the fixed-fee method Spec), printing during the run (the Pre-bill report is produced on demand or as an optional ZIP after the batch), Protheus integration (not in scope), the preferences `FATUCASOPROV` and `EMIPREFATLIMTOTALEXCEDIDO` (Pre-bill emission Spec: which Matters and arrangements are billable).
+**Product owner's decisions of 2026-11-29** (after this research): a batch **never replaces** a Pre-bill already in review (rows 23-24 are not offered); a batch **may skip review** and create Pre-bills already forwarded for draft invoice or invoice, behind Permission `prebill-batches.skip-review` (row 25); **"Corrigir valor base" is automatic** from the arrangement's correction terms, never an operator's choice (row 26). Spec §3.3-3.6.
+
+**Not carried over as batch options** (each goes to the Spec that owns the rule): printing during the run (the Pre-bill report is produced on demand or as the optional PDF package after the batch), Protheus integration (not in scope), the selection rules and preferences of §2.2-2.3 (Pre-bill emission Spec and the billing-method Specs: which Matters, items and arrangements are billable).
