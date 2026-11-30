@@ -48,7 +48,7 @@ public sealed class OfficeCalendarApiTests(DatabaseFixture database)
             new { code = "RJ", name = "Carioca", countryCode = "BR", municipalityCode = "3304557" }, ct), ct, HttpStatusCode.Created))["id"]!;
         await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-07-09", everyYear = true, name = "Revolução Constitucionalista", scope = "State", uf = "SP" }, ct), ct, HttpStatusCode.Created);
         await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-12-24", name = "Véspera de Natal", hoursOff = 4 }, ct), ct, HttpStatusCode.Created);
-        var rjOnly = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-07-05", name = "Ponto fictício", scope = "Office", officeId = rj }, ct), ct, HttpStatusCode.Created);
+        var rjOnly = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-07-05", name = "Ponto fictício", scope = "Municipality", municipalityCode = "3304557" }, ct), ct, HttpStatusCode.Created);
 
         var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
         async Task<string> ProfessionalAsync(string name, string taxId, string initials, string? login, string? office)
@@ -59,8 +59,8 @@ public sealed class OfficeCalendarApiTests(DatabaseFixture database)
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer", sp);
-        var carla = await ProfessionalAsync("Carla Fictícia", "11144477735", "CF", null, rj);
-        var dora = await ProfessionalAsync("Dora Fictícia", "52998224725", "DF", null, null);
+        var carla = await ProfessionalAsync("Carla Fictícia", "11144477735", "CF", "carla.lawyer", rj);
+        var dora = await ProfessionalAsync("Dora Fictícia", "52998224725", "DF", "dora.lawyer", null);
         var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
@@ -78,9 +78,12 @@ public sealed class OfficeCalendarApiTests(DatabaseFixture database)
         }, ct), ct);
 
         // Example 3: 9 July is open in SP (its holiday) and closed in RJ; without an Office, the Tenant calendar (like RJ here).
-        await JsonAsync(await admin.PostAsJsonAsync("/api/time-entries", Entry(bruno, "2027-07-09"), ct), ct, HttpStatusCode.Created);
-        await AssertProblemAsync(admin.PostAsJsonAsync("/api/time-entries", Entry(carla, "2027-07-09"), ct), "period-closed", ct);
-        await AssertProblemAsync(admin.PostAsJsonAsync("/api/time-entries", Entry(dora, "2027-07-09"), ct), "period-closed", ct);
+        // Each records their own time (the Administrator profile may record in closed periods).
+        var carlaApi = factory.CreateClient().As("carla.lawyer", tenant, "user");
+        var doraApi = factory.CreateClient().As("dora.lawyer", tenant, "user");
+        await JsonAsync(await lawyer.PostAsJsonAsync("/api/time-entries", Entry(bruno, "2027-07-09"), ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(carlaApi.PostAsJsonAsync("/api/time-entries", Entry(carla, "2027-07-09"), ct), "period-closed", ct);
+        await AssertProblemAsync(doraApi.PostAsJsonAsync("/api/time-entries", Entry(dora, "2027-07-09"), ct), "period-closed", ct);
 
         // Example 6: the status is on the User's own Office calendar and names it.
         var status = await JsonAsync(await lawyer.GetAsync("/api/time-entries/cutoff/status", ct), ct);
@@ -95,7 +98,7 @@ public sealed class OfficeCalendarApiTests(DatabaseFixture database)
         var problem = (await refused.Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]![0]!;
         Assert.Equal(("holiday-in-closed-period", "Paulista"), ((string)problem["code"]!, (string)problem["params"]!["office"]!));
         await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-07-20", name = "Y", scope = "Office", officeId = rj }, ct), ct, HttpStatusCode.Created);
-        // Deleting RJ's own closed day is refused too: it would move RJ's closes.
+        // Deleting Rio's closed day is refused too: it would move RJ's closes.
         await AssertProblemAsync(admin.DeleteAsync($"/api/firm-holidays/{(string)rjOnly["id"]!}?version={(int)rjOnly["version"]!}", ct), "holiday-in-closed-period", ct);
 
         // Example 7: moving SP's Office to Rio de Janeiro would give it RJ's closed day of 5 July: refused.
