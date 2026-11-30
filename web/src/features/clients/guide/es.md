@@ -55,6 +55,10 @@ Abre el cliente y haz clic en **Cerrar** (o **Reabrir**). El motivo es obligator
 
 El administrador del estudio define los campos personalizados y el diseño de la pantalla en **Configuración**. Los campos pueden mostrarse, volverse obligatorios o de solo lectura según reglas (por ejemplo, solo para personas jurídicas).
 
+## Facturación electrónica LEDES
+
+En la pantalla de un cliente ya guardado, la sección **Facturación electrónica LEDES** la activa para el cliente: marca **¿Usa facturación electrónica LEDES?**, elige el **conjunto de códigos**, el **formato LEDES** y los **códigos obligatorios** (tarea y actividad, por defecto). Desde entonces, quien registra horas en los asuntos del cliente elige esos códigos. Solo los perfiles con el permiso **Gestionar los códigos LEDES y la facturación electrónica LEDES de los clientes** cambian la sección; cambiarla nunca altera las horas ya registradas. Los códigos están en [Administración › Códigos LEDES](/ebilling/code-sets).
+
 ## Ordenar, filtrar y exportar
 
 - **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).

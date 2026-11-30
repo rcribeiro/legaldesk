@@ -27,6 +27,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
     public DbSet<TimeEntryApprovalChange> TimeEntryApprovalChanges => Set<TimeEntryApprovalChange>();
+    public DbSet<EbillingCodeSet> EbillingCodeSets => Set<EbillingCodeSet>();
+    public DbSet<EbillingCode> EbillingCodes => Set<EbillingCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -135,6 +137,12 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.Note).HasMaxLength(TimeEntry.NoteMaxLength);
         entry.Property(e => e.BillingStatus).HasConversion<string>().HasMaxLength(20);
         entry.Ignore(e => e.Locked);
+        // E-billing codes copied as text (ADR-0037 §4): no foreign key to ebilling_code, so a set's changes never touch them.
+        entry.Ignore(e => e.Ebilling);
+        entry.Property(e => e.EbillingCodeSet).HasMaxLength(EbillingCodeSet.KeyMaxLength);
+        entry.Property(e => e.EbillingPhase).HasMaxLength(EbillingCode.CodeMaxLength);
+        entry.Property(e => e.EbillingTask).HasMaxLength(EbillingCode.CodeMaxLength);
+        entry.Property(e => e.EbillingActivity).HasMaxLength(EbillingCode.CodeMaxLength);
         entry.Property(e => e.CreatedBy).HasMaxLength(200);
         entry.Property(e => e.UpdatedBy).HasMaxLength(200);
         entry.Property(e => e.LegacySource).HasMaxLength(60);
@@ -276,6 +284,32 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         groupChange.HasIndex(c => new { c.WorkGroupId, c.ChangedAt });
         groupChange.Property(c => c.Change).HasPortableName(this, "change_text").HasMaxLength(WorkGroupChange.ChangeMaxLength);
         groupChange.Property(c => c.ChangedBy).HasMaxLength(200);
+        // E-billing Code Sets (ADR-0037 §1): integrity only (unique keys, a task's phase inside its set); validity is the app's.
+        var codeSet = modelBuilder.Entity<EbillingCodeSet>();
+        codeSet.ToTable(this.PortableTable("ebilling_code_set"));
+        codeSet.Property(s => s.Id).ValueGeneratedNever();
+        codeSet.Property(s => s.Key).HasPortableName(this, "set_key").HasMaxLength(EbillingCodeSet.KeyMaxLength);
+        codeSet.HasIndex(s => s.Key).IsUnique(); // stored upper case, so unique ignoring case
+        codeSet.Property(s => s.Name).HasMaxLength(EbillingCodeSet.NameMaxLength);
+        codeSet.Property(s => s.Description).HasMaxLength(EbillingCodeSet.DescriptionMaxLength);
+        codeSet.Property(s => s.Source).HasMaxLength(EbillingCodeSet.SourceMaxLength);
+        codeSet.Property(s => s.SourceVersion).HasMaxLength(200);
+        codeSet.Property(s => s.Notice).HasMaxLength(EbillingCodeSet.NoticeMaxLength);
+        codeSet.Property(s => s.SeedKey).HasMaxLength(EbillingCodeSet.KeyMaxLength);
+        codeSet.Property(s => s.CreatedBy).HasMaxLength(200);
+        codeSet.Property(s => s.UpdatedBy).HasMaxLength(200);
+        codeSet.Property(s => s.Version).IsConcurrencyToken();
+        codeSet.HasMany(s => s.Codes).WithOne().HasForeignKey(c => c.CodeSetId).OnDelete(DeleteBehavior.Restrict);
+        codeSet.Navigation(s => s.Codes).HasField("_codes");
+
+        var code = modelBuilder.Entity<EbillingCode>();
+        code.ToTable(this.PortableTable("ebilling_code"), t => t.HasAllowedValues<EbillingCodeType>(this, "code_type"));
+        code.Property(c => c.Id).ValueGeneratedNever();
+        code.Property(c => c.Type).HasPortableName(this, "code_type").HasConversion<string>().HasMaxLength(20);
+        code.Property(c => c.Code).HasPortableName(this, "code_text").HasMaxLength(EbillingCode.CodeMaxLength);
+        code.Property(c => c.Name).HasMaxLength(EbillingCode.NameMaxLength);
+        code.HasIndex(c => new { c.CodeSetId, c.Type, c.Code }).IsUnique(); // the save's lookup and the pickers' list
+        code.HasOne<EbillingCode>().WithMany().HasForeignKey(c => c.PhaseId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

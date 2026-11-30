@@ -149,6 +149,10 @@ No menu **Ações** de cada lançamento:
 
 Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.
 
+## Códigos de e-billing
+
+Quando o caso é de um cliente que **utiliza e-billing**, o **Lançar horas** mostra a seção **E-billing**, com **Fase**, **Tarefa** e **Atividade**: digite parte do código ou do nome e escolha na lista. Escolher a tarefa preenche a fase. Os códigos que o cliente exige são obrigatórios, e precisam estar ativos no conjunto de códigos do cliente. Eles são copiados para o lançamento e não mudam depois, mesmo que o conjunto mude. A coluna **E-billing** do Timesheet mostra a tarefa e a atividade. Os conjuntos de códigos são cadastrados pelo administrador de faturamento.
+
 ## Tipos de atividade (administradores)
 
 Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.

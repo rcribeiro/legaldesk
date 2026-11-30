@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { useApiClient } from "@/api/http";
+import type { EntryCodes } from "@/features/ebilling/api";
 
 /** Shapes of the Time Entries API (src/Modules/TimeExpense/Api/TimeEntryEndpoints.cs). Dates are yyyy-MM-dd. */
 /** A new Time Entry's billable flag when the User may not choose it (TimeEntryRules.DefaultBillable on the server). */
@@ -65,6 +66,8 @@ export type TimeEntry = {
   approval: TimeEntryApproval;
   /** "not-covered": no Billing Arrangement bills this Matter's fees in this month (ADR-0045); the entry is saved anyway. */
   warnings?: string[] | null;
+  /** The e-billing codes copied onto the entry (ADR-0037 §4); null when its Matter was not e-billed when saved. */
+  ebilling?: EntryCodes | null;
 };
 
 export type TimeEntryPage = {

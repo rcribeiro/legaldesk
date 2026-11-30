@@ -149,6 +149,10 @@ En el menú **Acciones** de cada registro:
 
 Los registros **facturados**, **castigados**, **revisados** o **en una prefactura** muestran la etiqueta **Bloqueado** y no se pueden editar ni eliminar (el menú indica el motivo). Esto vale también para los registros traídos del sistema anterior en esas situaciones. Los registros migrados sin descripción necesitan una antes de volver a guardarse.
 
+## Códigos LEDES
+
+Cuando el asunto es de un cliente que **usa facturación electrónica LEDES**, **Registrar horas** muestra una sección con **Fase (LEDES)**, **Tarea (LEDES)** y **Actividad (LEDES)**: escribe parte del código o del nombre y elige de la lista. Elegir la tarea completa su fase. Los códigos que exige el cliente son obligatorios y deben estar activos en el conjunto de códigos del cliente. Se copian en el registro y no cambian después, aunque cambie el conjunto. La columna **LEDES** del Timesheet muestra la tarea y la actividad. Los conjuntos de códigos los registra el administrador de facturación.
+
 ## Tipos de actividad (administradores)
 
 En [Administración › Tipos de actividad](/time-entries/activity-types), agrega los tipos que clasifican cada registro (por ejemplo, Consultoría, Audiencia, Reunión). Edita el nombre en la misma lista. Un tipo **inactivo** ya no puede elegirse, pero los registros que ya lo usan lo conservan. No se eliminan. Sin ningún tipo activo, nadie puede registrar horas.

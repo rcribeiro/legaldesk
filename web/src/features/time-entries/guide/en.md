@@ -149,6 +149,10 @@ In each entry's **Actions** menu:
 
 Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** show a **Locked** badge and can't be edited or deleted (the menu says why). This also applies to entries brought over from the previous system in those states. Migrated entries without a narrative need one before they can be saved again.
 
+## E-billing codes
+
+When the matter belongs to a client that **uses e-billing**, **Record time** shows the **E-billing** section, with **Phase**, **Task code** and **Activity code**: type part of the code or the name and pick from the list. Choosing the task fills in its phase. The codes the client requires are mandatory, and they must be active in the client's code set. They are copied onto the entry and never change afterwards, even if the set changes. The Timesheet's **E-billing** column shows the task and the activity. Code sets are maintained by the billing administrator.
+
 ## Activity types (administrators)
 
 In [Administration › Activity types](/time-entries/activity-types), add the types that classify each entry (for example, Advice, Hearing, Meeting). Edit a name right in the list. An **inactive** type can no longer be chosen, but entries that already use it keep it. Nothing is deleted. With no active type, nobody can record time.

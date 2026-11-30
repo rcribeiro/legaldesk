@@ -37,6 +37,8 @@ public static class BillingModule
         services.AddScoped<IBillingCoverage, BillingCoverageDirectory>();
         services.AddListExportSource<Api.BillingArrangementExportSource>();
         services.AddListExportSource<Api.FeeTypeExportSource>();
+        services.AddScoped<EbillingProfileService>();
+        services.AddScoped<IEbillingProfiles, EbillingProfiles>(); // replaces Time & Expense's fallback (ADR-0037 §2)
         return services;
     }
 
@@ -52,6 +54,7 @@ public static class BillingModule
     {
         FeeTypeEndpoints.Map(endpoints);
         BillingArrangementEndpoints.Map(endpoints);
+        EbillingProfileEndpoints.Map(endpoints);
         return endpoints;
     }
 }

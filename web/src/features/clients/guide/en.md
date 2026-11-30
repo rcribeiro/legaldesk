@@ -55,6 +55,10 @@ Open the client and click **Close** (or **Reopen**). A reason is required, and i
 
 Your firm's administrator defines custom fields and the screen layout in **Configuration**. Fields can show, become required or become read-only based on rules (for example, only for companies).
 
+## E-billing
+
+On a saved client's page, the **E-billing** section turns on the client's LEDES e-billing: check **Uses e-billing**, choose the **code set**, the **LEDES format** and the **required codes** (task and activity, by default). From then on, timekeepers recording time on the client's matters pick those codes. Only roles with the permission **Manage e-billing codes and clients' e-billing** change the section; changing it never changes time already recorded. The codes are in [Administration › E-billing codes](/ebilling/code-sets).
+
 ## Sort, filter and export
 
 - **Sort:** click a column heading to sort ascending; click again for descending, and once more to go back to the default order. **Shift+click** adds the column as the next sort key (up to three), and a number next to the arrow shows the order. With the keyboard: Tab to the heading and press Enter (Shift+Enter to add).
