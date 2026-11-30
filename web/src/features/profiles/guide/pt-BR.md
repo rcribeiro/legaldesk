@@ -52,6 +52,8 @@ Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a 
 
 **Definir se as horas são cobráveis** também é uma permissão à parte, do Administrador, do Administrador de faturamento, do Faturista e do Sócio revisor. Sem ela, o lançamento novo fica **cobrável** e, ao alterar um lançamento, o que estava gravado é mantido; a caixa **Cobrável** aparece sem poder ser marcada, com o motivo. Como o profissional revisado, ninguém define se as **próprias** horas são cobráveis, mesmo com a permissão. Em período fechado, mudar se as horas são cobráveis exige desbloqueio, janela de reclassificação ou a exceção de período fechado.
 
+**Pendências de faturamento.** Consultar a lista de [pendências de faturamento](/billing-issues) é do Faturista, do Sócio revisor, do Administrador de faturamento e do Administrador; descartar e reabrir pendências, do Faturista e do Administrador.
+
 **Alterar o profissional revisado** é uma permissão à parte: quem a tem pode alterar só o profissional revisado das horas que vê, mesmo sem poder lançar horas para aquele profissional (por exemplo, o sócio revisor). Ninguém altera o profissional revisado das próprias horas, mesmo com ela. O Administrador tem todas estas permissões.
 
 ## Dar perfis aos usuários

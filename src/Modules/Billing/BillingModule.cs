@@ -4,6 +4,7 @@ using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -32,6 +33,9 @@ public static class BillingModule
         services.AddScoped<MatterBillingSetup>();
         services.AddScoped<IMatterBillingSetup>(sp => sp.GetRequiredService<MatterBillingSetup>());
         services.AddScoped<CoverageCheck>();
+        services.AddScoped<BillingIssueService>();
+        services.AddDataset<Dashboard.BillingIssuesDataset>();
+        services.AddWidget<Dashboard.BillingIssuesWidget>();
         services.AddScoped<IWorkRecordedHandler, WorkRecordedHandler>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IPersonRoleReferences, PersonRoleReferences>();
@@ -40,6 +44,7 @@ public static class BillingModule
         services.AddListExportSource<Api.FeeTypeExportSource>();
         services.AddScoped<EbillingProfileService>();
         services.AddScoped<IEbillingProfiles, EbillingProfiles>(); // replaces Time & Expense's fallback (ADR-0037 §2)
+        services.AddListExportSource<Api.BillingIssueExportSource>();
         return services;
     }
 

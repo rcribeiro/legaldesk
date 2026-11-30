@@ -54,6 +54,8 @@ Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos 
 
 **Definir si las horas son facturables** también es un permiso aparte, del Administrador, el Administrador de faturamento, el Faturista y el Sócio revisor. Sin él, el registro nuevo queda **facturable** y, al modificar un registro, se mantiene lo guardado; la casilla **Facturable** aparece sin poder cambiarse, con el motivo. Como con el profesional facturado, nadie define si sus **propias** horas son facturables, aunque tenga el permiso. En un período cerrado, cambiar si las horas son facturables requiere un desbloqueo, una ventana de reclasificación o la excepción de período cerrado.
 
+**Pendientes de facturación.** Consultar la lista de [pendientes de facturación](/billing-issues) es del Faturista, el Sócio revisor, el Administrador de faturamento y el Administrador; descartar y reabrir pendientes, del Faturista y el Administrador.
+
 **Cambiar el profesional facturado** es un permiso aparte: con él puedes cambiar solo el profesional facturado de las horas que ves, aunque no puedas registrar horas de ese profesional (por ejemplo, un socio revisor). Nadie cambia el profesional facturado de sus propias horas, aunque lo tenga. El Administrador tiene todos estos permisos.
 
 ## Dar perfiles a los usuarios

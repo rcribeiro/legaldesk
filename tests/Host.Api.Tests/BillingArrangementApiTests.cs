@@ -307,7 +307,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             factory.CreateClient().As("ana.admin", "ba_safety", "tenant-admin", "user").PostAsJsonAsync("/api/time-entries", Entry("2026-10-15"), ct).OkAsync(ct, HttpStatusCode.Created)));
         Assert.All(both, saved => Assert.Equal(["not-covered"], saved["warnings"]!.AsArray().Select(w => (string)w!).ToArray()));
         var uncovered = both[0];
-        var issues = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!;
+        var issues = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!["items"]!.AsArray();
         var issue = Assert.Single(issues)!;
         Assert.Equal(("not-covered", "Fees", "2026-10-01"), ((string)issue["code"]!, (string)issue["itemKind"]!, (string)issue["month"]!));
 
@@ -324,7 +324,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             billable = true,
         }, ct).OkAsync(ct);
         Assert.True(moved["warnings"] is null || moved["warnings"]!.AsArray().Count == 0);
-        Assert.Equal(1, (int)(await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}&state=Open", ct))![0]!["items"]!);
+        Assert.Equal(1, (int)(await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!["items"]!.AsArray()[0]!["items"]!);
         var card = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{matterId}/billing-coverage", ct))!;
         Assert.Single(card["uncovered"]!.AsArray());
 
@@ -344,7 +344,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Mensal", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
             .OkAsync(ct, HttpStatusCode.Created);
         await api.PostAsJsonAsync($"/api/matters/{matterId}/billing-coverage/move", new { itemKind = "Fees", arrangementId = (string)other["id"]!, fromMonth = "2026-10-01", reason = "Mensal" }, ct).OkAsync(ct);
-        Assert.Empty((await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!);
+        Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={matterId}&state=Open", ct))!["items"]!.AsArray());
 
         // A check asked for on screen is queued for the Worker, which finds nothing left uncovered.
         var request = await api.PostAsJsonAsync("/api/billing-issues/coverage-check", new { }, ct).OkAsync(ct, HttpStatusCode.Accepted);
@@ -392,7 +392,14 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
 
         var repaired = await api.OwnArrangementAsync(matterId.ToString(), ct);
         Assert.Equal(4, repaired["coverage"]!.AsArray().Count);
-        Assert.Single((await api.GetFromJsonAsync<JsonArray>($"/api/billing-issues?matterId={matterId}", ct))!, i => (string)i!["code"]! == "arrangement-repaired");
+        var repairedIssue = Assert.Single((await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={matterId}", ct))!["items"]!.AsArray(),
+            i => (string)i!["code"]! == "arrangement-repaired")!;
+        Assert.Equal((string)repaired["id"]!, (string)repairedIssue["arrangement"]!["id"]!);
+        Assert.Equal((string)client["id"]!, (string)repairedIssue["client"]!["id"]!);
+
+        // Saving the repaired arrangement is reviewing it: its issue is resolved (spec §13a).
+        await api.PutPayorsAsync(repaired, [.. repaired["payors"]!.AsArray().Select(p => (object)new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! })], ct).OkAsync(ct);
+        Assert.Equal("Resolved", (string)(await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?arrangementId={repaired["id"]}", ct))!["items"]![0]!["state"]!);
 
         // Two Users move the Matter's expenses to two arrangements at once: one wins, and coverage never overlaps.
         var targets = new List<string>();

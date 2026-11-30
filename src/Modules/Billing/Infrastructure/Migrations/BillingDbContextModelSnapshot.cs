@@ -288,9 +288,21 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ArrangementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("arrangement_id");
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
                     b.Property<DateTimeOffset>("CheckedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("checked_at");
+
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
 
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone")
@@ -307,6 +319,15 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("code");
 
+                    b.Property<string>("DismissReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("dismiss_reason");
+
+                    b.Property<DateTimeOffset?>("DismissedThrough")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dismissed_through");
+
                     b.Property<string>("ItemKind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -316,6 +337,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.Property<int>("Items")
                         .HasColumnType("integer")
                         .HasColumnName("items");
+
+                    b.Property<DateTimeOffset?>("ItemsChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("items_changed_at");
 
                     b.Property<Guid>("MatterId")
                         .HasColumnType("uuid")
@@ -335,6 +360,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("opened_by");
 
+                    b.Property<DateOnly>("OpenedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("opened_on");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -344,8 +373,32 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_billing_issue");
 
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_billing_issue_batch_id");
+
+                    b.HasIndex("OpenedOn")
+                        .HasDatabaseName("ix_billing_issue_opened_on");
+
+                    b.HasIndex("ArrangementId", "State")
+                        .HasDatabaseName("ix_billing_issue_arrangement_id_state");
+
+                    b.HasIndex("ClientId", "State")
+                        .HasDatabaseName("ix_billing_issue_client_id_state");
+
+                    b.HasIndex("OpenedAt", "Id")
+                        .HasDatabaseName("ix_billing_issue_opened_at_id");
+
+                    b.HasIndex("State", "Code")
+                        .HasDatabaseName("ix_billing_issue_state_code");
+
                     b.HasIndex("State", "MatterId")
                         .HasDatabaseName("ix_billing_issue_state_matter_id");
+
+                    b.HasIndex("MatterId", "OpenedAt", "Id")
+                        .HasDatabaseName("ix_billing_issue_matter_id_opened_at_id");
+
+                    b.HasIndex("State", "OpenedAt", "Id")
+                        .HasDatabaseName("ix_billing_issue_state_opened_at_id");
 
                     b.HasIndex("Code", "MatterId", "ItemKind", "Month")
                         .IsUnique()
@@ -356,6 +409,53 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_BILLING_ISSUE_ITEM_KIND", "item_kind IN ('Fees', 'Services', 'Expenses', 'SuccessFees')");
 
                             t.HasCheckConstraint("CK_BILLING_ISSUE_STATE", "state IN ('Open', 'Resolved', 'Dismissed')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingIssueEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<Guid>("IssueId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issue_id");
+
+                    b.Property<int?>("Items")
+                        .HasColumnType("integer")
+                        .HasColumnName("items");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_billing_issue_event");
+
+                    b.HasIndex("IssueId", "At")
+                        .HasDatabaseName("ix_billing_issue_event_issue_id_at");
+
+                    b.ToTable("billing_issue_event", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BILLING_ISSUE_EVENT_KIND", "kind IN ('Raised', 'Resolved', 'Dismissed', 'Reopened', 'Recurred')");
                         });
                 });
 
@@ -663,6 +763,25 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_billing_coverage_billing_arrangement_arrangement_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingIssue", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_billing_issue_billing_arrangement_arrangement_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingIssueEvent", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingIssue", null)
+                        .WithMany()
+                        .HasForeignKey("IssueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_billing_issue_event_billing_issue_issue_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingArrangement", b =>

@@ -48,6 +48,7 @@ O escritório nunca deve perder faturamento porque um caso ficou sem regra. Por 
 
 - **Ao lançar horas** num caso, tipo e mês que nenhuma regra cobre, o lançamento é salvo normalmente, mas a tela avisa que ele não será faturado até que uma regra o cubra, e uma **pendência de faturamento** é aberta na hora. O quadro **Faturamento** do caso lista esses meses.
 - **Toda noite**, o sistema confere todos os casos e abre uma pendência para cada caso, tipo de lançamento e mês com lançamentos não faturados sem regra. Quando uma regra passa a cobri-los, ou eles são faturados, a pendência se resolve sozinha.
+- Essas pendências ficam em [Pendências de faturamento](/billing-issues), com o caso, o mês e onde corrigir.
 - Um caso sempre mantém ao menos uma linha de abrangência: ela pode ser encerrada, não apagada. Se um caso ficar sem regra por uma falha ao criá-lo, a conferência da noite cria a regra própria dele e abre uma pendência avisando.
 - **Encerrar ou tirar abrangência** (salvar a abrangência ou inativar a regra) é recusado se deixaria sem regra lançamentos ainda não faturados; a mensagem diz quais casos e meses. Primeiro passe esses lançamentos para outra regra com **Trocar regra…** no caso, que faz as duas coisas numa ação só.
 

@@ -154,6 +154,7 @@ All dates are the Tenant's calendar (Brasília until the Tenant Setting exists, 
 | `time.unbilled` | Horas não faturadas / Unbilled time / Horas no facturadas | kpi + bar; M, L | Billable, Unbilled entries not on a Pre-bill: the total `h:mm`, the number of Matters, and minutes by Client (top 7 + Outros). **Hours only:** the value needs rates (Billing) | `time-entries.view-all` | Time entries list, `billable=true&status=Unbilled` |
 | `admin.data-issues` | Pendências de cadastro / Data issues / Pendientes de registro | kpi + bar; M, L | Open Data Issues: total, and by code (top 7 + Outros), with the code's label from the Data Issues screen | — (Dataset's) | Data Issues list filtered by code |
 | `admin.migration-status` | Situação da migração / Migration status / Estado de la migración | list; M | The latest Readiness Scan and the latest Pre-load: when, ok or not, problems (blocking) and warnings, accepted or not. A status badge with an icon: ✓ "Aceita", ⚠ "Pronta para aceite", ✕ "Com problemas" | — (Dataset's) | Migration Report |
+| `billing.billing-issues` | Pendências de faturamento / Billing issues / Pendientes de facturación | kpi + bar; M, L | Open Billing Issues: total, and by code (top 7 + Outros), with the code's label from the Billing Issues screen (added with that screen, `billing-arrangements.md` §13a) | — (Dataset's; `billing-issues.view`) | Billing Issues list filtered by code |
 
 ### Billing-clerk and admin Widgets as built (PR 5, 2026-11-30)
 
