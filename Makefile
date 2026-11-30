@@ -73,7 +73,7 @@ test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL 
 	$(TOOL) env LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln --max-parallel-test-modules 1
 
 test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1|2 (halves of Host.Api.Tests) or 3 (every other test project)
-	$(TOOL) scripts/test-oracle-shard.sh $(SHARD)
+	$(TOOL) bash scripts/test-oracle-shard.sh $(SHARD)
 
 lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
 	$(TOOL) dotnet format LegalDesk.sln --verify-no-changes
