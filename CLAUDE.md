@@ -40,7 +40,8 @@ New engineer: follow `docs/ONBOARDING.md`, then run `/bootstrap` in Claude Code 
 
 ```bash
 devcontainer up --workspace-folder .   # or VS Code: "Reopen in Container". Toolchain: .NET 10, Node, Playwright
-make up seed                           # start the stack, provision the synthetic 'demo' Tenant
+make up seed                           # start the stack (reinstalls web deps if package-lock.json changed, syncs the Keycloak realm file), provision the synthetic 'demo' Tenant
+make realm-sync                        # re-apply infra/keycloak/realm-dev.json to the existing realm (no user loss; docs/ONBOARDING.md)
 make lint test e2e                     # what CI runs
 make help                              # every command (down, logs, migrate, format, reset)
 ```
