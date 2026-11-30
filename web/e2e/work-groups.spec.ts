@@ -92,7 +92,7 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await page.getByRole("searchbox", { name: "Buscar por nome" }).press("Enter");
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("Inativo");
   // The ended membership stays listed, with its period.
-  await page.getByRole("row", { name: new RegExp(name) }).getByRole("link", { name }).click();
+  await row.getByRole("link", { name }).click();
   await expect(page.getByRole("region", { name: "Participações encerradas" })).toContainText(member!);
 });
 

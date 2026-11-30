@@ -97,8 +97,8 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
             : p.code in dateProblems
               ? dateProblems[p.code]
               : p.code in pm
-              ? pm[p.code as keyof typeof pm]
-              : p.message;
+                ? pm[p.code as keyof typeof pm]
+                : p.message;
   const dateProblems: Record<string, string> = {
     "joined-in-future": m.joinedInFuture,
     "left-in-future": m.leftInFuture,

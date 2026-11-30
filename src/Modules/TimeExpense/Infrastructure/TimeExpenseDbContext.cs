@@ -264,6 +264,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         group.HasIndex(g => new { g.LegacySource, g.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         group.Property(g => g.Version).IsConcurrencyToken();
         group.Ignore(g => g.Members);
+        group.Ignore(g => g.PastMembers);
         group.OwnsMany(g => g.Memberships, member =>
         {
             member.ToTable(this.PortableTable("work_group_member"), t => t.HasAllowedValues<WorkGroupRole, WorkGroup, WorkGroupMember>(this, "role"));
