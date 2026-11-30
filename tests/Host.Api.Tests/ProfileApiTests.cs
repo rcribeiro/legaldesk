@@ -100,9 +100,9 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         // The Profiles history records each change, by "system".
         var history = (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=100", ct))!["items"]!.AsArray();
         Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Sócio revisor"
-            && (string?)h["detail"] == "-clients.edit -matters.edit +time-entries.set-billable (description)");
-        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Advogado" && (string?)h["detail"] == "-clients.edit -matters.edit (description)");
-        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Faturista" && (string?)h["detail"] == "+time-entries.set-billable (description)");
+            && (string?)h["detail"] == "-clients.edit -matters.edit +time-entries.set-billable (description) (defaults-2026-11-30)");
+        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Advogado" && (string?)h["detail"] == "-clients.edit -matters.edit (description) (defaults-2026-11-30)");
+        Assert.Contains(history, h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == "Faturista" && (string?)h["detail"] == "+time-entries.set-billable (description) (defaults-2026-11-30)");
         Assert.DoesNotContain(history, h => (string?)h!["profileName"] == "Estagiário"); // it never had them: nothing changed
     }
 
@@ -363,7 +363,13 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.DoesNotContain(Permissions.ClientsEdit, before["trainee"].Permissions); // it never had them
         Assert.DoesNotContain(Permissions.TimeEntriesSetBillable, before["partner"].Permissions);
         Assert.StartsWith("Cadastra clientes e casos", before["lawyer"].Description!, StringComparison.Ordinal);
-        Assert.DoesNotContain((await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=100", ct))!["items"]!.AsArray(), h => (string)h!["changedBy"]! == "system");
+        // The history stays append-only: Down adds a compensating row by "system".
+        async Task<List<string?>> SystemDetailsAsync(string profileName) =>
+            (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=200", ct))!["items"]!.AsArray()
+                .Where(h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == profileName).Select(h => (string?)h!["detail"]).ToList();
+        Assert.Equal(
+            ["+clients.edit +matters.edit (description) (defaults-2026-11-30-undone)", "-clients.edit -matters.edit (description) (defaults-2026-11-30)"],
+            await SystemDetailsAsync("Advogado"));
 
         // Up again gives the same result; a Tenant's own edit of a built-in Profile between Up and Down survives the Down.
         await RunAsync(up: true);
@@ -385,6 +391,26 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var restored = await BuiltInAsync();
         Assert.Equal("Descrição do escritório", restored["paralegal"].Description);
         Assert.Equal([Permissions.ClientsEdit, Permissions.MattersEdit, Permissions.TimeEntriesRecord], restored["paralegal"].Permissions);
+
+        // A customised Profile keeps the Tenant's choices: the lawyer's Profile, saved by a Tenant Admin, is left alone by Up.
+        var lawyerProfile = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string?)p!["builtInKey"] == BuiltInProfiles.Lawyer)!;
+        await JsonAsync(await admin.PutAsJsonAsync($"/api/access/profiles/{(string)lawyerProfile["id"]!}", new
+        {
+            version = (int)lawyerProfile["version"]!,
+            name = (string)lawyerProfile["name"]!,
+            description = (string?)lawyerProfile["description"],
+            isDefault = true,
+            permissions = lawyerProfile["permissions"]!.AsArray().Select(x => (string)x!).ToArray(),
+        }, ct), ct);
+        var lawyerHistory = await SystemDetailsAsync("Advogado");
+        await RunAsync(up: true);
+        var customised = await BuiltInAsync();
+        Assert.Equal(restored["lawyer"].Permissions, customised["lawyer"].Permissions);
+        Assert.Equal(restored["lawyer"].Description, customised["lawyer"].Description);
+        Assert.Contains(Permissions.ClientsEdit, customised["lawyer"].Permissions);
+        Assert.Equal(lawyerHistory, await SystemDetailsAsync("Advogado")); // no history row: nothing changed
+        Assert.Equal(restored["paralegal"].Permissions, customised["paralegal"].Permissions);
+        Assert.DoesNotContain(Permissions.ClientsEdit, customised["secretary"].Permissions); // untouched: revoked again
     }
 
     [Fact]

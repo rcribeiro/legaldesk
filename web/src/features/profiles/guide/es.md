@@ -52,7 +52,7 @@ Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos 
 
 **Quién registra clientes y asuntos.** Entre los perfiles que vienen listos, solo **Faturista**, **Administrador de faturamento** y el Administrador registran y modifican clientes y asuntos; los demás los consultan. Para cambiarlo, marca **Registrar y modificar clientes** y **Registrar y modificar asuntos** en el perfil.
 
-**Definir si las horas son facturables** también es un permiso aparte, del Administrador, el Administrador de faturamento, el Faturista y el Sócio revisor. Sin él, el registro nuevo queda **facturable** y, al modificar un registro, se mantiene lo guardado; la casilla **Facturable** aparece sin poder cambiarse, con el motivo.
+**Definir si las horas son facturables** también es un permiso aparte, del Administrador, el Administrador de faturamento, el Faturista y el Sócio revisor. Sin él, el registro nuevo queda **facturable** y, al modificar un registro, se mantiene lo guardado; la casilla **Facturable** aparece sin poder cambiarse, con el motivo. Como con el profesional facturado, nadie define si sus **propias** horas son facturables, aunque tenga el permiso. En un período cerrado, cambiar si las horas son facturables requiere un desbloqueo, una ventana de reclasificación o la excepción de período cerrado.
 
 **Cambiar el profesional facturado** es un permiso aparte: con él puedes cambiar solo el profesional facturado de las horas que ves, aunque no puedas registrar horas de ese profesional (por ejemplo, un socio revisor). Nadie cambia el profesional facturado de sus propias horas, aunque lo tenga. El Administrador tiene todos estos permisos.
 

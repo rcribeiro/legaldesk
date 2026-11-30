@@ -4,6 +4,8 @@ El asunto es la unidad de trabajo y de facturación de un cliente: en él se reg
 
 ## Abrir un asunto
 
+Solo los perfiles con el permiso **Registrar y modificar asuntos** abren y modifican asuntos; entre los perfiles del sistema, Faturista, Administrador de faturamento y Administrador. Los demás consultan los asuntos.
+
 1. En **Asuntos**, haz clic en **Nuevo asunto** (o en **Nuevo asunto** en la pantalla del cliente).
 2. Elige el **cliente** e ingresa el **título**. Si quieres, indica el **asunto principal**.
 3. Haz clic en **Guardar**. El número se asigna automáticamente.

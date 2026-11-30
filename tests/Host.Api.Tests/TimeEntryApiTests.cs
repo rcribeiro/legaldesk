@@ -9,6 +9,8 @@ using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,7 +19,18 @@ namespace LegalDesk.Host.Api.Tests;
 /// <summary>Time Entries and Activity Types (docs/specs/time-entries.md, ADR-0034). Synthetic data only.</summary>
 public sealed class TimeEntryApiTests(DatabaseFixture database)
 {
-    private static readonly DateOnly Today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime);
+    /// <summary>Noon of the real day in Brasília, frozen for the whole run, so no test straddles midnight.</summary>
+    private static readonly DateTimeOffset Noon = new(
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime).ToDateTime(new TimeOnly(12, 0)),
+        TimeSpan.FromHours(-3));
+
+    private static readonly DateOnly Today = DateOnly.FromDateTime(Noon.DateTime);
+
+    /// <summary>The server's clock in these tests: always <see cref="Noon"/>.</summary>
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Noon.ToUniversalTime();
+    }
 
     [Fact]
     public async Task Activity_types_are_a_Tenant_Admin_list_with_unique_names()
@@ -360,9 +373,14 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, otherField.StatusCode);
         Assert.Contains("time-entries-not-permitted", await otherField.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
+        // Never on one's own time, like the billed-as Professional: Bruno as Sócio revisor can't mark his own time.
         await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { ProfileId("partner") } }, ct), ct);
-        var partners = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Não cobrável", billable: false), ct), ct, HttpStatusCode.Created);
-        Assert.False((bool)partners["billable"]!);
+        var ownRefused = await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Não cobrável", billable: false), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, ownRefused.StatusCode);
+        Assert.Contains("billable-own-time", await ownRefused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        var ownEdit = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)reviewed["id"]!}", Entry(s, Today, 20, "Sem o campo") with { version = (int)reviewed["version"]! }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, ownEdit.StatusCode);
+        Assert.Contains("billable-own-time", await ownEdit.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -609,7 +627,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     }
 
     private sealed record Setup(
-        ApiFactory Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
+        WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
 
     private sealed record EntryRequest(
         int? version, string professionalId, string matterId, string activityTypeId, string workedOn, int minutes, string narrative, string? note, bool billable,
@@ -625,7 +643,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     private async Task<Setup> StartAsync(string tenant)
     {
         var ct = TestContext.Current.CancellationToken;
-        var factory = new ApiFactory(database);
+        var factory = new ApiFactory(database).WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(new FixedClock())));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, $"Synthetic Firm {tenant}", ct);

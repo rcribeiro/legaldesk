@@ -9,7 +9,7 @@ Um **lançamento de horas** registra o tempo que um profissional trabalhou em um
 3. Escolha o **tipo de atividade**.
 4. Confira a **data** (hoje, por padrão) e informe o **tempo**.
 5. Escreva a **descrição**. Se quiser, clique em **Adicionar observação interna** para uma anotação que o cliente não vê.
-6. Desmarque **Cobrável** se o tempo não deve ser cobrado do cliente. Só perfis com a permissão **Definir se as horas são cobráveis** (nos perfis que já vêm prontos: Administrador, Administrador de faturamento, Faturista e Sócio revisor) alteram este campo. Para os demais, o lançamento novo fica cobrável e, ao alterar um lançamento, o que estava gravado é mantido; a caixa aparece sem poder ser marcada, com o motivo.
+6. Desmarque **Cobrável** se o tempo não deve ser cobrado do cliente. Só perfis com a permissão **Definir se as horas são cobráveis** (nos perfis que já vêm prontos: Administrador, Administrador de faturamento, Faturista e Sócio revisor) alteram este campo. Para os demais, o lançamento novo fica cobrável e, ao alterar um lançamento, o que estava gravado é mantido; a caixa aparece sem poder ser marcada, com o motivo. Ninguém define se as próprias horas são cobráveis: peça a um revisor ou ao faturamento.
 7. Clique em **Salvar lançamento**.
 
 A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Consultoria") e limpa o formulário, mantendo o profissional e a data, para você lançar o próximo em seguida.

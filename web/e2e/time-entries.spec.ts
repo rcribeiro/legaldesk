@@ -154,3 +154,52 @@ test("a matter with time entries blocked shows Lançar horas disabled, with the 
   await expect(action).toBeDisabled();
   await expect(action).toHaveAccessibleDescription("bloqueado neste caso");
 });
+
+// ADR-0036 §8 amendment: without time-entries.set-billable (the lawyer's default Profile), Cobrável is read-only with the reason.
+test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browser }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  // Bruno must be a Professional with an Activity Type to pick: set up through the API with the admin's token (idempotent).
+  const outcome = await page.evaluate(
+    async ({ stamp, cpf }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      await call("POST", "/api/activity-types", { name: `Atividade cobrável ${stamp}` });
+      const category = await call("POST", "/api/professional-categories", {
+        code: `B${stamp}`.slice(0, 10),
+        name: `Categoria B ${stamp}`,
+      });
+      const person = await call("POST", "/api/persons", { kind: "Individual", name: `Bruno E2E ${stamp}`, taxId: cpf });
+      if (!category.ok || !person.ok) return `setup failed: ${category.status} ${person.status}`;
+      const professional = await call("POST", "/api/professionals", {
+        personId: ((await person.json()) as { id: string }).id,
+        initials: `B${stamp}`.slice(0, 10),
+        login: "bruno.lawyer",
+        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+      });
+      if (professional.ok) return "created";
+      const text = await professional.text();
+      return text.includes("duplicate-login") ? "exists" : `professional failed: ${professional.status} ${text}`;
+    },
+    { stamp, cpf: randomCpf() },
+  );
+  expect(["exists", "created"]).toContain(outcome);
+
+  const context = await browser.newContext();
+  const lawyer = await context.newPage();
+  await signIn(lawyer, "bruno.lawyer");
+  await lawyer.goto("/time-entries/new");
+  const billable = lawyer.getByRole("checkbox", { name: "Cobrável" });
+  await expect(billable).toBeChecked();
+  await expect(billable).toBeDisabled();
+  await expect(
+    lawyer.getByText("Só perfis com a permissão Definir se as horas são cobráveis alteram este campo."),
+  ).toBeVisible();
+  await context.close();
+});

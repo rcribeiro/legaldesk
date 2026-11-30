@@ -50,7 +50,7 @@ Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a 
 
 **Quem cadastra clientes e casos.** Nos perfis que já vêm prontos, só o **Faturista**, o **Administrador de faturamento** e o Administrador cadastram e alteram clientes e casos; os demais os consultam. Para mudar isso, marque **Cadastrar e alterar clientes** e **Cadastrar e alterar casos** no perfil.
 
-**Definir se as horas são cobráveis** também é uma permissão à parte, do Administrador, do Administrador de faturamento, do Faturista e do Sócio revisor. Sem ela, o lançamento novo fica **cobrável** e, ao alterar um lançamento, o que estava gravado é mantido; a caixa **Cobrável** aparece sem poder ser marcada, com o motivo.
+**Definir se as horas são cobráveis** também é uma permissão à parte, do Administrador, do Administrador de faturamento, do Faturista e do Sócio revisor. Sem ela, o lançamento novo fica **cobrável** e, ao alterar um lançamento, o que estava gravado é mantido; a caixa **Cobrável** aparece sem poder ser marcada, com o motivo. Como o profissional revisado, ninguém define se as **próprias** horas são cobráveis, mesmo com a permissão. Em período fechado, mudar se as horas são cobráveis exige desbloqueio, janela de reclassificação ou a exceção de período fechado.
 
 **Alterar o profissional revisado** é uma permissão à parte: quem a tem pode alterar só o profissional revisado das horas que vê, mesmo sem poder lançar horas para aquele profissional (por exemplo, o sócio revisor). Ninguém altera o profissional revisado das próprias horas, mesmo com ela. O Administrador tem todas estas permissões.
 

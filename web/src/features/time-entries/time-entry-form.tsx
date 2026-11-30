@@ -110,9 +110,10 @@ export function TimeEntryForm({
   const [narrative, setNarrative] = useState(entry?.narrative ?? "");
   const [note, setNote] = useState(entry?.note ?? "");
   const [showNote, setShowNote] = useState(!!entry?.note);
-  // Billable (ADR-0036 §8 amendment): only with time-entries.set-billable; otherwise a new entry takes the default and an edit
-  // keeps the stored value, and the field is not sent.
-  const setsBillable = can("time-entries.set-billable");
+  // Billable (ADR-0036 §8 amendment): only with time-entries.set-billable and never on the User's own time; otherwise a new
+  // entry takes the default and an edit keeps the stored value, and the field is not sent.
+  const ownTime = !!professionalId && professionalId === me?.id;
+  const setsBillable = can("time-entries.set-billable") && !ownTime;
   const [billable, setBillable] = useState(entry?.billable ?? DEFAULT_BILLABLE);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -501,7 +502,7 @@ export function TimeEntryForm({
           </label>
           {!setsBillable && (
             <p id="billable-locked" className="text-xs text-muted-foreground">
-              {m.billableLocked}
+              {can("time-entries.set-billable") ? m.billableOwnTime : m.billableLocked}
             </p>
           )}
           {errors.billable && (
