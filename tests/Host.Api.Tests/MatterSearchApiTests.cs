@@ -42,6 +42,8 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         var chip = await LookupAsync(s.Lawyer, "1023/", ct);
         Assert.Equal("1023", (string)chip["client"]!["code"]!);
         Assert.Equal(["1023/2", "1023/1"], Codes(chip["items"]!));
+        // Highest number first after the Favourite (an index on both databases), here with numbers 1 to 5.
+        Assert.Equal(["2001/5", "2001/4", "2001/3", "2001/2", "2001/1"], Codes((await LookupAsync(s.Lawyer, "2001/", ct))["items"]!));
 
         // 4. Words of the Client and of the title, accents ignored.
         Assert.Equal(["1023/1"], Codes((await LookupAsync(s.Lawyer, "avila trab", ct))["items"]!));

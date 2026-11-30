@@ -23,6 +23,18 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                 oldMaxLength: 14,
                 oldNullable: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "number_sort",
+                table: "matter",
+                type: "character varying(50)",
+                maxLength: 50,
+                nullable: true,
+                collation: "C");
+
+            // The sortable number of the Matters already here (set-based); the application writes it from now on.
+            migrationBuilder.Sql("UPDATE matter SET number_sort = CASE WHEN matter_number ~ '^[0-9]{1,20}$' THEN lpad(matter_number, 20, '0') ELSE upper(matter_number) END");
+            migrationBuilder.Sql("ALTER TABLE matter ALTER COLUMN number_sort SET NOT NULL");
+
             migrationBuilder.CreateTable(
                 name: "client_search_term",
                 columns: table => new
@@ -69,9 +81,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "ix_matter_client_id_id",
+                name: "ix_matter_client_id_number_sort",
                 table: "matter",
-                columns: new[] { "client_id", "id" });
+                columns: new[] { "client_id", "number_sort" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_client_search_term_term_client_id",
@@ -105,7 +117,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                 name: "matter_search_term");
 
             migrationBuilder.DropIndex(
-                name: "ix_matter_client_id_id",
+                name: "ix_matter_client_id_number_sort",
+                table: "matter");
+
+            migrationBuilder.DropColumn(
+                name: "number_sort",
                 table: "matter");
 
             migrationBuilder.AlterColumn<string>(

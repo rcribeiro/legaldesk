@@ -383,6 +383,12 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(50)")
                         .HasColumnName("MATTER_NUMBER");
 
+                    b.Property<string>("NumberSort")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("NVARCHAR2(50)")
+                        .HasColumnName("NUMBER_SORT");
+
                     b.Property<Guid?>("OfficeId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("OFFICE_ID");
@@ -497,9 +503,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("IX_MATTER_TITLE_SEARCH");
 
-                    b.HasIndex("ClientId", "Id")
-                        .HasDatabaseName("IX_MATTER_CLIENT_ID_ID");
-
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
                         .HasDatabaseName("IX_MATTER_CLIENT_ID_NORMALIZED_TITLE");
@@ -507,6 +510,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasIndex("ClientId", "Number")
                         .IsUnique()
                         .HasDatabaseName("IX_MATTER_CLIENT_ID_MATTER_NUMBER");
+
+                    b.HasIndex("ClientId", "NumberSort")
+                        .HasDatabaseName("IX_MATTER_CLIENT_ID_NUMBER_SORT");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()

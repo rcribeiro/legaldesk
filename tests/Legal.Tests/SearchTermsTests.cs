@@ -50,3 +50,14 @@ public sealed class SearchTermsTests
     [InlineData("1023/7", null)]
     public void Tax_ids_are_recognised(string text, string? expected) => Assert.Equal(expected, MatterSearchService.TaxIdPrefix(text));
 }
+
+/// <summary>The number's sort key: the Client chip lists highest numbers first from an index on both databases.</summary>
+public sealed class MatterNumberSortTests
+{
+    [Fact]
+    public void Numbers_sort_by_value_and_other_numbers_after_them()
+    {
+        string[] numbers = ["9", "10", "007", "A7", "104233"];
+        Assert.Equal(["A7", "104233", "10", "9", "007"], numbers.OrderByDescending(Matter.SortKeyOf, StringComparer.Ordinal));
+    }
+}

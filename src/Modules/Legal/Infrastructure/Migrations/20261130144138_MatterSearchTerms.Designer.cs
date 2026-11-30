@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 {
     [DbContext(typeof(LegalDbContext))]
-    [Migration("20261130074440_MatterSearchTerms")]
+    [Migration("20261130144138_MatterSearchTerms")]
     partial class MatterSearchTerms
     {
         /// <inheritdoc />
@@ -382,6 +382,13 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("matter_number");
 
+                    b.Property<string>("NumberSort")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("number_sort")
+                        .UseCollation("C");
+
                     b.Property<Guid?>("OfficeId")
                         .HasColumnType("uuid")
                         .HasColumnName("office_id");
@@ -495,9 +502,6 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("ix_matter_title_search");
 
-                    b.HasIndex("ClientId", "Id")
-                        .HasDatabaseName("ix_matter_client_id_id");
-
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
                         .HasDatabaseName("ix_matter_client_id_normalized_title");
@@ -505,6 +509,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("ClientId", "Number")
                         .IsUnique()
                         .HasDatabaseName("ix_matter_client_id_matter_number");
+
+                    b.HasIndex("ClientId", "NumberSort")
+                        .HasDatabaseName("ix_matter_client_id_number_sort");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()

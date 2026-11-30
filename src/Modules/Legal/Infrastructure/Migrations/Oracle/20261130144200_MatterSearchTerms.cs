@@ -10,6 +10,17 @@ public partial class MatterSearchTerms : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddColumn<string>(
+            name: "NUMBER_SORT",
+            table: "MATTER",
+            type: "NVARCHAR2(50)",
+            maxLength: 50,
+            nullable: true);
+
+        // The sortable number of the Matters already here (set-based); the application writes it from now on.
+        migrationBuilder.Sql("UPDATE MATTER SET NUMBER_SORT = CASE WHEN REGEXP_LIKE(MATTER_NUMBER, '^[0-9]{1,20}$') THEN LPAD(MATTER_NUMBER, 20, '0') ELSE UPPER(MATTER_NUMBER) END");
+        migrationBuilder.Sql("ALTER TABLE MATTER MODIFY (NUMBER_SORT NOT NULL)"); // plain DDL: the provider's AlterColumn misses a Tenant schema
+
         migrationBuilder.CreateTable(
             name: "CLIENT_SEARCH_TERM",
             columns: table => new
@@ -56,9 +67,9 @@ public partial class MatterSearchTerms : Migration
             });
 
         migrationBuilder.CreateIndex(
-            name: "IX_MATTER_CLIENT_ID_ID",
+            name: "IX_MATTER_CLIENT_ID_NUMBER_SORT",
             table: "MATTER",
-            columns: new[] { "CLIENT_ID", "ID" });
+            columns: new[] { "CLIENT_ID", "NUMBER_SORT" });
 
         migrationBuilder.CreateIndex(
             name: "IX_CLIENT_SEARCH_TERM_TERM_CLIENT_ID",
@@ -92,7 +103,11 @@ public partial class MatterSearchTerms : Migration
             name: "MATTER_SEARCH_TERM");
 
         migrationBuilder.DropIndex(
-            name: "IX_MATTER_CLIENT_ID_ID",
+            name: "IX_MATTER_CLIENT_ID_NUMBER_SORT",
+            table: "MATTER");
+
+        migrationBuilder.DropColumn(
+            name: "NUMBER_SORT",
             table: "MATTER");
     }
 }

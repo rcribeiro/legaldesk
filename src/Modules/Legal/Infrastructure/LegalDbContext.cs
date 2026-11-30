@@ -217,7 +217,8 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         clientTerm.Property(t => t.Term).HasMaxLength(SearchTerms.MaxLength);
         clientTerm.HasOne<Client>().WithMany().HasForeignKey(t => t.ClientId).OnDelete(DeleteBehavior.Cascade);
         clientTerm.HasIndex(t => new { t.Term, t.ClientId });
-        matter.HasIndex(m => new { m.ClientId, m.Id }); // a Client's Matters, newest first (the picker's Client chip)
+        matter.Property(m => m.NumberSort).HasMaxLength(50);
+        matter.HasIndex(m => new { m.ClientId, m.NumberSort }); // a Client's Matters, highest number first (the picker's Client chip)
         if (!this.IsOracle())
         {
             matterTerm.Property(t => t.Term).UseCollation("C");
@@ -225,6 +226,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             // CNPJ/CPF prefixes are range scans too: byte order, as Oracle's BINARY (a CNPJ root ending in 9 must not depend on
             // the locale's ordering of ':' after '9').
             person.Property(p => p.TaxId).UseCollation("C");
+            matter.Property(m => m.NumberSort).UseCollation("C"); // byte order, as Oracle
         }
 
         modelBuilder.Entity<Counter>(counter =>

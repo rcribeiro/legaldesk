@@ -101,10 +101,10 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
             ids.AddRange(await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active && chunk.Contains(m.Id)).Select(m => m.Id).ToListAsync(ct));
         }
 
-        // The Client's newest Matters (ids are time-ordered, so this follows the Matter numbers), a backward range scan of
-        // matter(client_id, id) that stops at the page: no sort of a Client's whole set, however large.
+        // The Client's Matters, highest number first: a backward range scan of matter(client_id, number_sort) that stops at the
+        // page, the same order on both databases, with no sort of a Client's whole set however large.
         ids.AddRange(await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active)
-            .OrderByDescending(m => m.Id).Select(m => m.Id).Take(limit + ids.Count).ToListAsync(ct));
+            .OrderByDescending(m => m.NumberSort).Select(m => m.Id).Take(limit + ids.Count).ToListAsync(ct));
         var tiers = Tiers(boosts);
         var order = ids.Distinct().Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
         var hits = (await HitsAsync(order.Keys.ToList(), ct))
