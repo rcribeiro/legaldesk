@@ -31,6 +31,28 @@ Se você salvar em duas abas ao mesmo tempo, a segunda avisa que a área de trab
 
 Cada widget carrega por conta própria: uma lenta ou com problema não atrasa as outras. Se aparecer "Demorou demais" ou "Não foi possível carregar esta widget", clique em **Tentar de novo**.
 
+## Minhas horas x meta
+
+Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste mês, contra a sua **meta de horas**.
+
+- A meta de cada dia útil são as **horas por dia** do seu cadastro de profissional naquele mês. Se as horas por dia mudaram de um mês para o outro, cada mês usa as suas.
+- Por enquanto, dia útil é de **segunda a sexta, sem descontar feriados**. Os feriados do escritório entram quando o calendário de feriados estiver disponível.
+- Contam todas as horas lançadas, faturáveis ou não, inclusive em fins de semana.
+- A marca na barra é a **meta até hoje**: os dias úteis até hoje, inclusive. Você está **Na meta** quando o lançado chega a ela; senão, aparece **Abaixo do esperado** e quanto falta.
+- Escolha **Esta semana** ou **Este mês** em **Personalizar**.
+
+## Timesheets atrasados
+
+Lista os dias úteis que já passaram e ainda têm **horas faltando**: um dia com menos horas lançadas do que as horas por dia, ou sem nenhum lançamento.
+
+- Olha o **período em aberto**: o mês de ontem, do dia 1º até ontem. No dia 1º, mostra o mês anterior inteiro.
+- O dia de hoje nunca aparece, nem os fins de semana.
+- Mostra os 8 dias mais recentes e quantos mais existem. Clique num dia para abrir o timesheet nele.
+
+## Minhas horas por caso
+
+As suas horas deste mês por caso, do maior para o menor. Com mais de 7 casos, os demais aparecem somados em **Outros**. **Ver como tabela** lista cada caso com o seu total; clique num caso para ver os lançamentos dele.
+
 ## Navegar
 
 - O **menu** à esquerda agrupa as telas por área: Jurídico, Tempo e Administração. Clique no nome de uma área para abrir ou fechar seus itens.

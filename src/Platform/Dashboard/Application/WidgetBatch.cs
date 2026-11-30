@@ -38,6 +38,9 @@ internal sealed class WidgetBatch(
 
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> TenantGates = new(StringComparer.Ordinal);
     private static readonly Meter Meter = new("LegalDesk.Dashboard");
+
+    /// <summary>Traces each Widget run (tag <c>dashboard.widget</c>); the query-count tests read its database calls from it.</summary>
+    internal static readonly ActivitySource Activities = new("LegalDesk.Dashboard");
     private static readonly Histogram<double> Duration = Meter.CreateHistogram<double>("legaldesk.dashboard.widget.duration", "ms");
 
     public TimeSpan WidgetTimeout => options.WidgetTimeout;
@@ -118,6 +121,10 @@ internal sealed class WidgetBatch(
         {
             return BatchLine.Ok(request.Key, cached);
         }
+
+        using var activity = Activities.StartActivity("dashboard.widget");
+        activity?.SetTag("dashboard.widget", definition.Key);
+        activity?.SetTag("dashboard.tenant", tenant);
 
         // The 3 s are the Widget's own: they start once it has its turn. Waiting for a turn has its own, longer bound.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);

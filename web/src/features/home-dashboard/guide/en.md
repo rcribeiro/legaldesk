@@ -31,6 +31,28 @@ If you save in two tabs at once, the second one tells you the dashboard changed 
 
 Each widget loads on its own: a slow or failing one never holds up the others. If you see "This took too long" or "This widget couldn't load", click **Try again**.
 
+## My hours vs target
+
+Shows the hours you recorded this week (Monday to Sunday) or this month against your **target hours**.
+
+- Each working day's target is the **hours per day** on your professional record for that month. If your hours per day changed from one month to the next, each month uses its own.
+- For now, working days are **Monday to Friday, without excluding holidays**. The firm's holidays will count once the holiday calendar is available.
+- All recorded time counts, billable or not, weekends included.
+- The mark on the bar is the **target to date**: the working days up to and including today. You are **On target** when your recorded time reaches it; otherwise you see **Behind** and by how much.
+- Choose **This week** or **This month** in **Customize**.
+
+## Missing time
+
+Lists past working days that still have **missing time**: a day with fewer hours recorded than your hours per day, or with nothing recorded.
+
+- It looks at the **open period**: yesterday's month, from the 1st up to yesterday. On the 1st, it shows the whole previous month.
+- Today never appears, and neither do weekends.
+- It shows the 8 most recent days and how many more there are. Click a day to open your timesheet on it.
+
+## My hours by matter
+
+Your hours this month by matter, largest first. With more than 7 matters, the rest are added up under **Other**. **View as table** lists each matter with its total; click a matter to see its time entries.
+
 ## Get around
 
 - The **menu** on the left groups screens by area: Legal, Time and Administration. Click an area's name to show or hide its items.

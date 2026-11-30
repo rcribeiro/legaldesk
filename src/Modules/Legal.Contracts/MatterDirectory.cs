@@ -13,6 +13,9 @@ public interface IMatterDirectory
     /// <summary>The ids of a Client's Matters (to filter records by Client).</summary>
     Task<IReadOnlyList<Guid>> IdsOfClientAsync(Guid clientId, CancellationToken cancellationToken);
 
+    /// <summary>The ids of several Clients' Matters, in one query per 500 Clients.</summary>
+    Task<IReadOnlyList<Guid>> IdsOfClientsAsync(IReadOnlyCollection<Guid> clientIds, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Matters migrated from these legacy rows (source <c>ldesk.cad_caso</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }

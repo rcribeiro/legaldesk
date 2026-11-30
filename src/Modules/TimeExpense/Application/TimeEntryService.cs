@@ -560,17 +560,12 @@ internal sealed class TimeEntryService(
         || (actor.Can(Permissions.TimeEntriesRecord) && await OwnProfessionalIdAsync(actor, ct) == professionalId);
 
     /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.record-for-others</c>.</summary>
-    private static bool SeesAll(Actor actor) =>
-        actor.Can(Permissions.TimeEntriesViewAll) || actor.Can(Permissions.TimeEntriesRecordForOthers);
+    private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 
     private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
         SeesAll(actor) || await OwnProfessionalIdAsync(actor, ct) == professionalId;
 
-    private async Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct)
-    {
-        var login = Professional.NormalizeLogin(actor.Login);
-        return login is null ? null : await db.Professionals.AsNoTracking().Where(p => p.Login == login).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(ct);
-    }
+    private Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct) => TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
 
     private static Outcome<TimeEntryView> NotPermitted() =>
         new(default, [new("professionalId", "time-entries-not-permitted", "Your profile doesn't allow recording or changing this time.")], Forbidden: true);
