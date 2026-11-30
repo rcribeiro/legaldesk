@@ -21,6 +21,7 @@
     <ProjectReference Include="../Modules/Billing/Billing.csproj" />
     <ProjectReference Include="../Modules/ReceivablesPayables/ReceivablesPayables.csproj" />
     <ProjectReference Include="../Modules/AccountingExport/AccountingExport.csproj" />
+    <ProjectReference Include="../Platform/Dashboard/Dashboard.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Host.Api/ModuleRegistration.cs" Link="ModuleRegistration.cs" />
