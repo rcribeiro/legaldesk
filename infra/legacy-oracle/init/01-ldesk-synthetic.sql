@@ -404,3 +404,67 @@ INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano)
 INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-4', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal (filial)', 'esc-2', 'V', 25, 12, NULL);
 INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-5', TIMESTAMP '2015-01-25 00:00:00 -02:00', 'Aniversário da cidade fictícia', 'esc-2', 'V', NULL, NULL, NULL);
 COMMIT;
+
+-- Reference Lists (docs/specs/pilot-fields.md §5). Table shapes copied from "Instalação LegalDesk 01 - Estrutura Dados.sql"
+-- (CAD_ESCRITORIO :4599, CAD_AREAJURIDICA :4262, CAD_SUBAREAJURIDICA :4769, CAD_GRUPOJURIDICO :4689, CAD_GRUPOEMPRESA :6065),
+-- without tablespaces or foreign keys. Invented names. Two active offices and an inactive one (no SIGLA: its CODIGO is the
+-- code); two areas, a sub-area each and one whose area doesn't exist (a damaged copy); a practice group; two client groups,
+-- one without a code.
+CREATE TABLE ldesk.cad_escritorio (
+  id_escritorio VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_empresa VARCHAR2(50) NOT NULL,
+  nome VARCHAR2(100) NOT NULL, ativo VARCHAR2(1) NOT NULL, data_inativo TIMESTAMP WITH TIME ZONE,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50), logradouro VARCHAR2(200), cep VARCHAR2(10), id_pais VARCHAR2(50), id_estado VARCHAR2(50), id_cidade VARCHAR2(50),
+  telefone VARCHAR2(60), filial VARCHAR2(50), sigla VARCHAR2(5), virtual VARCHAR2(1) DEFAULT 'N' NOT NULL);
+CREATE TABLE ldesk.cad_areajuridica (
+  id_areajuridica VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
+  sigla VARCHAR2(20) NOT NULL, ativo VARCHAR2(1) NOT NULL, data_inativo TIMESTAMP WITH TIME ZONE,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50), processo VARCHAR2(1) DEFAULT 'S' NOT NULL);
+CREATE TABLE ldesk.cad_subareajuridica (
+  id_subareajuridica VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_areajuridica VARCHAR2(50) NOT NULL,
+  nome VARCHAR2(100) NOT NULL, sigla VARCHAR2(10), ativo VARCHAR2(1) NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50));
+CREATE TABLE ldesk.cad_grupojuridico (
+  id_grupojuridico VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_escritorio VARCHAR2(50) NOT NULL,
+  nome VARCHAR2(100) NOT NULL, sigla VARCHAR2(20) NOT NULL, id_profissional VARCHAR2(50), ativo VARCHAR2(1) NOT NULL,
+  data_inativo TIMESTAMP WITH TIME ZONE, email_grupo VARCHAR2(50),
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50), id_grupojuridico_sup VARCHAR2(50), tipo_equipe VARCHAR2(1) DEFAULT 'T' NOT NULL, nomegrupopadrao VARCHAR2(100),
+  virtual VARCHAR2(1) DEFAULT 'N' NOT NULL);
+CREATE TABLE ldesk.cad_grupoempresa (
+  id_grupoempresa VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
+  codigo VARCHAR2(50));
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla) VALUES ('esc-sp', 'emp-1', 'Unidade Fictícia Paulista', 'S', '001', 'SP');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla) VALUES ('esc-rj', 'emp-1', 'Unidade Fictícia Carioca', 'S', '002', 'RJ');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo) VALUES ('esc-2', 'emp-1', 'Unidade Fictícia Antiga', 'N', '003');
+INSERT INTO ldesk.cad_areajuridica (id_areajuridica, nome, sigla, ativo) VALUES ('area-trab', 'Trabalhista Fictício', 'TRAB', 'S');
+INSERT INTO ldesk.cad_areajuridica (id_areajuridica, nome, sigla, ativo) VALUES ('area-trib', 'Tributário Fictício', 'TRIB', 'S');
+INSERT INTO ldesk.cad_subareajuridica (id_subareajuridica, id_areajuridica, nome, sigla, ativo) VALUES ('sub-trab-cons', 'area-trab', 'Consultivo', 'CONS', 'S');
+INSERT INTO ldesk.cad_subareajuridica (id_subareajuridica, id_areajuridica, nome, ativo) VALUES ('sub-trib-cont', 'area-trib', 'Contencioso', 'N');
+INSERT INTO ldesk.cad_subareajuridica (id_subareajuridica, id_areajuridica, nome, ativo) VALUES ('sub-orfa', 'area-inexistente', 'Subárea Sem Área', 'S');
+INSERT INTO ldesk.cad_grupojuridico (id_grupojuridico, id_escritorio, nome, sigla, ativo) VALUES ('gj-1', 'esc-sp', 'Grupo Fictício Empresarial', 'EMP', 'S');
+INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome, codigo) VALUES ('ge-1', 'Grupo Econômico Fictício', 'GE1');
+INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome) VALUES ('ge-2', 'Outro Grupo Fictício');
+-- The same name twice (migrated as it is; the Migration Report counts it).
+INSERT INTO ldesk.cad_grupoempresa (id_grupoempresa, nome) VALUES ('ge-3', 'OUTRO GRUPO FICTICIO');
+COMMIT;
+
+-- The pilot fields on Clients and Matters (docs/specs/pilot-fields.md §5): a Client Group and Professionals found and not
+-- found, a Matter fully classified (its originator left: kept as it was), one whose Office doesn't exist.
+UPDATE ldesk.cad_cliente SET id_grupoempresa = 'ge-1' WHERE id_cliente = 'c-acme-01';
+UPDATE ldesk.cad_cliente SET id_grupoempresa = 'ge-inexistente' WHERE id_cliente = 'c-maria';
+UPDATE ldesk.cad_cliente SET id_profissional_resp = 'prof-inexistente' WHERE id_cliente = 'c-globex';
+UPDATE ldesk.cad_caso SET id_escritorio = 'esc-sp', id_areajuridica = 'area-trab', id_subareajuridica = 'sub-trab-cons',
+  id_profissional_resp = 'prof-1', id_profissional_solic = 'prof-2', id_profissional_originador = 'prof-3', id_profissional_revisor = 'prof-inexistente'
+  WHERE id_caso = 'm-1';
+UPDATE ldesk.cad_caso SET id_escritorio = 'esc-inexistente' WHERE id_caso = 'm-2';
+COMMIT;
+
+-- Office and Practice Group of a Professional (docs/specs/pilot-fields.md §3): prof-2's current office and legal group, and
+-- a history row of prof-6 pointing at an office that doesn't exist.
+UPDATE ldesk.cad_profissional SET id_escritorio = 'esc-rj', id_grupojuridico = 'gj-1' WHERE id_profissional = 'prof-2';
+UPDATE ldesk.cad_resumohistorico SET id_escritorio = 'esc-inexistente' WHERE id_resumohistorico = 'rh-6c';
+COMMIT;

@@ -88,12 +88,16 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             ana.Periods.Select(p => (p.StartsOn, p.CategoryId, p.Partner, p.DailyHours)));
         Assert.Equal(categories["cat-adv"].Id, ana.PeriodFor(new DateOnly(2019, 12, 31)).CategoryId);
 
-        // A gap is bridged by the earlier period; rows differing only by office merge; current hours start a new period.
+        // A gap is bridged by the earlier period; a change of office starts a period (docs/specs/pilot-fields.md §3); the
+        // current hours and legal group start a new one.
         var bruno = professionals["prof-2"];
         var thisMonth = Professional.Month(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime));
+        var offices = await legal.Offices.AsNoTracking().ToDictionaryAsync(o => o.Id, o => o.LegacyId!, ct);
+        var groups = await legal.PracticeGroups.AsNoTracking().ToDictionaryAsync(g => g.Id, g => g.LegacyId!, ct);
         Assert.Equal(
-            [(new DateOnly(2021, 5, 1), categories["cat-est"].Id, 6m), (new DateOnly(2022, 9, 1), categories["cat-adv"].Id, 8m), (thisMonth, categories["cat-adv"].Id, 7.5m)],
-            bruno.Periods.Select(p => (p.StartsOn, p.CategoryId, p.DailyHours)));
+            [(new DateOnly(2021, 5, 1), categories["cat-est"].Id, 6m, (string?)null, (string?)null), (new DateOnly(2022, 9, 1), categories["cat-adv"].Id, 8m, "esc-sp", null),
+             (new DateOnly(2025, 1, 1), categories["cat-adv"].Id, 8m, "esc-rj", null), (thisMonth, categories["cat-adv"].Id, 7.5m, "esc-rj", "gj-1")],
+            bruno.Periods.Select(p => (p.StartsOn, p.CategoryId, p.DailyHours, p.OfficeId is { } o ? offices[o] : null, p.PracticeGroupId is { } g ? groups[g] : null)));
 
         // A row nested inside another interrupts it; the outer row resumes the month after (no false gap).
         Assert.Equal(
@@ -130,7 +134,7 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
 
     private static readonly string[] Expected =
     [
-        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6", "shared-person:prof-1",
+        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6", "office-not-found:prof-6", "shared-person:prof-1",
         "shared-person:prof-5", "virtual-professional:prof-4",
     ];
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
@@ -20,7 +20,14 @@ import { MatterBillingCard } from "@/features/billing-arrangements/matter-billin
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 
 import { ClientPicker, type PickedClient } from "./client-picker";
-import { defaultMatterLayout, matterFields } from "./fields";
+import type { PickerOption } from "@/components/record-picker";
+import type { ReferenceControl } from "@/configuration/layout-form";
+import { ProfessionalPicker } from "@/features/professionals/professional-picker";
+import { professionalOption, type ProfessionalRef } from "@/features/professionals/professional-ref";
+import { entryOption, type EntryRef } from "@/features/reference-lists/entry-ref";
+import { ReferencePicker } from "@/features/reference-lists/reference-picker";
+
+import { defaultMatterLayout, MATTER_REFERENCES, matterFields, type MatterReference } from "./fields";
 import { matterMessages, type MatterMessages } from "./messages";
 
 type MatterResponse = {
@@ -39,9 +46,45 @@ type MatterResponse = {
   confidential: boolean;
   custom: Record<string, unknown>;
   client: { id: string; code: string; name: string; personId: string };
+  responsiblePartner: ProfessionalRef | null;
+  requestingProfessional: ProfessionalRef | null;
+  originatingProfessional: ProfessionalRef | null;
+  reviewerProfessional: ProfessionalRef | null;
+  office: EntryRef | null;
+  practiceArea: EntryRef | null;
+  practiceSubarea: EntryRef | null;
 };
 
-type ClientSummary = { id: string; code: string; stage: string; person: { name: string; kind: string } };
+type ClientSummary = {
+  id: string;
+  code: string;
+  stage: string;
+  person: { name: string; kind: string };
+  responsiblePartner: ProfessionalRef | null;
+};
+
+/** The records a Matter's reference fields point at, as the API returns them, by field. */
+function refsOf(x: MatterResponse): Record<MatterReference, ProfessionalRef | EntryRef | null> {
+  return {
+    responsiblePartnerId: x.responsiblePartner,
+    requestingProfessionalId: x.requestingProfessional,
+    originatingProfessionalId: x.originatingProfessional,
+    reviewerProfessionalId: x.reviewerProfessional,
+    officeId: x.office,
+    practiceAreaId: x.practiceArea,
+    practiceSubareaId: x.practiceSubarea,
+  };
+}
+
+function pickedOf(x: MatterResponse, locale: string): Record<string, PickerOption | null> {
+  const refs = refsOf(x);
+  return Object.fromEntries(
+    MATTER_REFERENCES.map((f) => {
+      const ref = refs[f];
+      return [f, ref && "initials" in ref ? professionalOption(ref) : entryOption(ref as EntryRef | null, locale)];
+    }),
+  );
+}
 
 type Action =
   | "close"
@@ -62,6 +105,7 @@ function toValues(x: MatterResponse): Values {
     openedOn: x.openedOn,
     closedOn: x.closedOn,
     confidential: x.confidential,
+    ...Object.fromEntries(Object.entries(refsOf(x)).map(([f, ref]) => [f, ref?.id ?? null])),
     custom: x.custom ?? {},
   };
 }
@@ -93,8 +137,10 @@ export function MatterEditor() {
   const navigate = useNavigate();
   const api = useApiClient();
   const { user, today } = useCurrentUser();
-  const { m } = useI18n(matterMessages);
+  const { m, locale } = useI18n(matterMessages);
   const { m: pm } = useI18n(problemMessages);
+  // The labels of the records the pickers show (the values hold only their ids).
+  const [picked, setPicked] = useState<Record<string, PickerOption | null>>({});
   const configuration = useApi<PublishedConfiguration>("/api/configuration");
 
   const [loaded, setLoaded] = useState<MatterResponse | null>(null);
@@ -109,19 +155,29 @@ export function MatterEditor() {
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
 
-  const loadClient = (clientId: string) =>
-    void api.get<ClientSummary>(`/api/clients/${clientId}`).then((r) => r.ok && setClient(r.data));
+  const loadClient = (clientId: string, fillDefaults = false) =>
+    void api.get<ClientSummary>(`/api/clients/${clientId}`).then((r) => {
+      if (!r.ok) return;
+      setClient(r.data);
+      // A new Matter's Responsible Partner comes from its Client (docs/specs/pilot-fields.md §2); the User may change it.
+      const partner = r.data.responsiblePartner;
+      if (fillDefaults && partner) {
+        setValues((v) => (v.responsiblePartnerId ? v : { ...v, responsiblePartnerId: partner.id }));
+        setPicked((x) => (x.responsiblePartnerId ? x : { ...x, responsiblePartnerId: professionalOption(partner) }));
+      }
+    });
 
   useEffect(() => {
     if (isNew) {
       const clientId = params.get("clientId");
-      if (clientId) loadClient(clientId);
+      if (clientId) loadClient(clientId, true);
       return;
     }
     void api.get<MatterResponse>(`/api/matters/${id}`).then((r) => {
       if (!r.ok) return setNotFound(true);
       setLoaded(r.data);
       setValues(toValues(r.data));
+      setPicked(pickedOf(r.data, locale));
       setParentId(r.data.parentMatterId ?? "");
       loadClient(r.data.client.id);
     });
@@ -139,7 +195,32 @@ export function MatterEditor() {
       });
   }, [api, client, id]);
 
-  const fields = useMemo(() => matterFields(m), [m]);
+  const picker =
+    (field: MatterReference): ReferenceControl =>
+    ({ id: inputId, value, onChange, readOnly, ...aria }) => {
+      const pick = (o: PickerOption | null) => {
+        setPicked((x) => ({ ...x, [field]: o, ...(field === "practiceAreaId" ? { practiceSubareaId: null } : {}) }));
+        onChange(o?.id ?? null);
+        if (field === "practiceAreaId") setValues((v) => ({ ...v, practiceSubareaId: null }));
+      };
+      const shown = value ? (picked[field] ?? null) : null;
+      const common = { id: inputId, value: shown, onPick: pick, readOnly, ...aria };
+      if (field === "officeId") return <ReferencePicker list="offices" {...common} />;
+      if (field === "practiceAreaId") return <ReferencePicker list="practice-areas" {...common} />;
+      if (field === "practiceSubareaId") {
+        const area = (values.practiceAreaId as string | null) ?? null;
+        return (
+          <ReferencePicker list="practice-subareas" practiceAreaId={area} {...common} readOnly={readOnly || !area} />
+        );
+      }
+      return (
+        <ProfessionalPicker
+          responsible={field === "responsiblePartnerId" || field === "reviewerProfessionalId"}
+          {...common}
+        />
+      );
+    };
+  const fields = matterFields(m, Object.fromEntries(MATTER_REFERENCES.map((f) => [f, picker(f)])));
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("matter", document, defaultMatterLayout);
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
@@ -157,6 +238,7 @@ export function MatterEditor() {
       parentMatterId: parentId || null,
       openedOn: values.openedOn,
       confidential: values.confidential,
+      ...Object.fromEntries(MATTER_REFERENCES.map((f) => [f, (values[f] as string | null) || null])),
       custom: values.custom,
     };
     const result = await (
@@ -171,6 +253,7 @@ export function MatterEditor() {
       else {
         setLoaded(result.data);
         setValues(toValues(result.data));
+        setPicked(pickedOf(result.data, locale));
       }
       return;
     }
@@ -193,6 +276,7 @@ export function MatterEditor() {
     }
     setLoaded({ ...loaded, ...result.data });
     setValues(toValues(result.data));
+    setPicked(pickedOf(result.data, locale));
     setPending(null);
     setReason("");
     setBanner({ kind: "ok", text: m.saved });
@@ -301,7 +385,11 @@ export function MatterEditor() {
             {client ? (
               <Input value={`${client.code} · ${client.person.name}`} readOnly />
             ) : (
-              <ClientPicker id="matter-client" label={m.chooseClient} onPick={(c: PickedClient) => loadClient(c.id)} />
+              <ClientPicker
+                id="matter-client"
+                label={m.chooseClient}
+                onPick={(c: PickedClient) => loadClient(c.id, true)}
+              />
             )}
           </Field>
           <Field id="matter-parent" label={m.parentMatter} error={errors.parentMatterId}>

@@ -273,7 +273,8 @@ public sealed class Professional : IVersioned
 
 /// <summary>
 /// From <see cref="StartsOn"/> (the first day of a month) until the next period starts, the values that classify the
-/// Professional's work (glossary: Professional Period). Office and practice group join when those entities exist (ADR-0033).
+/// Professional's work (glossary: Professional Period): Category, partner flag, hours per day, Office and Practice Group
+/// (ADR-0033; docs/specs/pilot-fields.md §3).
 /// </summary>
 public sealed class ProfessionalPeriod
 {
@@ -296,20 +297,28 @@ public sealed class ProfessionalPeriod
     /// <summary>Expected hours per working day, 0 to 24, two decimals.</summary>
     public decimal DailyHours { get; private set; }
 
-    public PeriodValues Values => new(CategoryId, Partner, DailyHours);
+    /// <summary>The home Office that month (a Legal Reference List; cross-module foreign key, ADR-0031).</summary>
+    public Guid? OfficeId { get; private set; }
+
+    /// <summary>The Practice Group that month (a Legal Reference List; cross-module foreign key, ADR-0031).</summary>
+    public Guid? PracticeGroupId { get; private set; }
+
+    public PeriodValues Values => new(CategoryId, Partner, DailyHours, OfficeId, PracticeGroupId);
 
     internal void Set(PeriodValues values)
     {
         CategoryId = values.CategoryId;
         Partner = values.Partner;
         DailyHours = values.DailyHours;
+        OfficeId = values.OfficeId;
+        PracticeGroupId = values.PracticeGroupId;
     }
 
     internal void MoveStart(DateOnly startsOn) => StartsOn = startsOn;
 }
 
 /// <summary>What a Professional Period carries.</summary>
-public sealed record PeriodValues(Guid CategoryId, bool Partner, decimal DailyHours);
+public sealed record PeriodValues(Guid CategoryId, bool Partner, decimal DailyHours, Guid? OfficeId = null, Guid? PracticeGroupId = null);
 
 /// <summary>A Professional's fields that are not versioned by month.</summary>
 public sealed record ProfessionalData(

@@ -10,9 +10,13 @@ public interface IDataIssues
     /// <summary>
     /// The Pre-load's view of <paramref name="entity"/>: <paramref name="issues"/> are raised (or refreshed, reopened when
     /// they had been resolved; an accepted issue stays accepted), and every other open migration issue of the given records
-    /// is resolved, because the legacy data was fixed.
+    /// is resolved, because the legacy data was fixed. When several steps raise issues on the same records (e.g. Legal's step
+    /// 100 and its Professional references, step 205), each passes <paramref name="owns"/>, the codes it raises, so it never
+    /// resolves another step's issues.
     /// </summary>
-    Task SyncMigrationIssuesAsync(string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken cancellationToken);
+    Task SyncMigrationIssuesAsync(
+        string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken cancellationToken,
+        Func<string, bool>? owns = null);
 
     /// <summary>
     /// Raises one migration issue outside a Pre-load, e.g. when a Person merge moves migrated data that still has the issue

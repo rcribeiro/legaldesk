@@ -19,6 +19,15 @@ An address brought over from the previous system whose city wasn't recognized sh
 
 If the CNPJ/CPF is already registered, you'll be told. To add a **branch** of the same company, use the existing person.
 
+## Responsible attorney and client group
+
+- **Responsible attorney:** the professional answerable for the client and its billing. You can choose an active partner, or an active professional flagged **reviewer**, as in LegalDesk 12. A new matter of the client starts with this attorney, and you can change it there.
+- **Client group:** the corporate group the client belongs to. Your firm's administrator keeps the groups under **Administration › Reference lists**.
+
+A client keeps its responsible attorney and group when the attorney later leaves the firm or stops being a partner, or when the group is deactivated; to choose them again, they must be active. Both fields are optional; your firm can make them required in the screen layout.
+
+In the list, filter by **Responsible attorney** and **Client group** under **Advanced filter**; the list sorts by the client group's name. The export includes both.
+
 ## Find a client
 
 Search by name, trade name, client number or CNPJ/CPF. Filter by status.

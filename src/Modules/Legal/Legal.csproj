@@ -8,6 +8,8 @@
     <InternalsVisibleTo Include="LegalDesk.Legal.Tests" />
     <InternalsVisibleTo Include="LegalDesk.Migration.Tests" />
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
+    <!-- IProfessionalDirectory (ADR-0051): Legal → TimeExpense.Contracts, which references nothing of Legal's. -->
+    <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Configuration.Contracts/Configuration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />

@@ -44,6 +44,28 @@ public sealed class Matter : IVersioned
 
     public bool Confidential { get; private set; }
 
+    /// <summary>
+    /// The Professionals of the Matter (docs/specs/pilot-fields.md §2): plain ids whose foreign keys to Time &amp; Expense's
+    /// <c>professional</c> are added by that module's migration <c>ProfessionalReferences</c> (ADR-0051).
+    /// </summary>
+    public Guid? ResponsiblePartnerId { get; private set; }
+
+    public Guid? RequestingProfessionalId { get; private set; }
+    public Guid? OriginatingProfessionalId { get; private set; }
+
+    /// <summary>Reviews the Matter's time before billing (glossary: Matter Reviewer).</summary>
+    public Guid? ReviewerProfessionalId { get; private set; }
+
+    public Guid? OfficeId { get; private set; }
+    public Office? Office { get; private set; }
+    public Guid? PracticeAreaId { get; private set; }
+    public PracticeArea? PracticeArea { get; private set; }
+
+    /// <summary>A sub-area of <see cref="PracticeAreaId"/> (checked on save).</summary>
+    public Guid? PracticeSubareaId { get; private set; }
+
+    public PracticeSubarea? PracticeSubarea { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_cliente</c>; null for rows created here.</summary>
     public string? LegacySource { get; private set; }
 
@@ -97,6 +119,13 @@ public sealed class Matter : IVersioned
         ParentMatterId = data.ParentMatterId;
         OpenedOn = data.OpenedOn;
         Confidential = data.Confidential;
+        ResponsiblePartnerId = data.ResponsiblePartnerId;
+        RequestingProfessionalId = data.RequestingProfessionalId;
+        OriginatingProfessionalId = data.OriginatingProfessionalId;
+        ReviewerProfessionalId = data.ReviewerProfessionalId;
+        OfficeId = data.OfficeId;
+        PracticeAreaId = data.PracticeAreaId;
+        PracticeSubareaId = data.PracticeSubareaId;
         CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
         UpdatedBy = user;
         UpdatedAt = now;
@@ -113,6 +142,15 @@ public sealed class Matter : IVersioned
     }
 
     internal void SetParent(Guid? parentMatterId) => ParentMatterId = parentMatterId;
+
+    /// <summary>Pre-load only: the Professionals as the legacy system has them (ADR-0017), whatever their role today.</summary>
+    internal void ApplyLegacyProfessionals(Guid? responsible, Guid? requesting, Guid? originating, Guid? reviewer)
+    {
+        ResponsiblePartnerId = responsible;
+        RequestingProfessionalId = requesting;
+        OriginatingProfessionalId = originating;
+        ReviewerProfessionalId = reviewer;
+    }
 
     public StatusChange Close(DateOnly closedOn, string reason, string user, DateTimeOffset now)
     {
@@ -186,4 +224,11 @@ public sealed record MatterData(
     Guid? ParentMatterId,
     DateOnly OpenedOn,
     bool Confidential,
-    JsonObject? CustomFields);
+    JsonObject? CustomFields,
+    Guid? ResponsiblePartnerId = null,
+    Guid? RequestingProfessionalId = null,
+    Guid? OriginatingProfessionalId = null,
+    Guid? ReviewerProfessionalId = null,
+    Guid? OfficeId = null,
+    Guid? PracticeAreaId = null,
+    Guid? PracticeSubareaId = null);

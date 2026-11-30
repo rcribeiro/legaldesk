@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 
 import type { LocalizedText } from "@/i18n/locale";
-import type { StandardField } from "@/configuration/layout-form";
+import type { ReferenceControl, StandardField } from "@/configuration/layout-form";
 import type { Layout } from "@/configuration/types";
 
 import { clientMessages, type ClientMessages } from "./messages";
 
 /** The Client's standard fields as Layouts and Conditions see them (same names as ClientEntity on the server). */
-export function clientFields(m: ClientMessages, kind: string | undefined, taxIdAddon?: ReactNode): StandardField[] {
+export function clientFields(
+  m: ClientMessages,
+  kind: string | undefined,
+  taxIdAddon?: ReactNode,
+  pickers?: { responsiblePartnerId?: ReferenceControl; clientGroupId?: ReferenceControl },
+): StandardField[] {
   return [
     { name: "code", kind: "text", label: m.code, readOnly: true },
     {
@@ -62,6 +67,20 @@ export function clientFields(m: ClientMessages, kind: string | undefined, taxIdA
     { name: "acceptsNewMatters", kind: "boolean", label: m.acceptsNewMatters, required: true },
     { name: "confidential", kind: "boolean", label: m.confidential, required: true },
     { name: "notes", kind: "longText", label: m.notes },
+    {
+      name: "responsiblePartnerId",
+      kind: "reference",
+      label: m.responsiblePartner,
+      help: m.responsiblePartnerHelp,
+      reference: pickers?.responsiblePartnerId,
+    },
+    {
+      name: "clientGroupId",
+      kind: "reference",
+      label: m.clientGroup,
+      help: m.clientGroupHelp,
+      reference: pickers?.clientGroupId,
+    },
   ];
 }
 
@@ -88,7 +107,15 @@ export const defaultClientLayout: Layout = {
     {
       key: "relationship",
       label: text("relationship"),
-      fields: ["stage", "openedOn", "acceptsNewMatters", "confidential", "notes"].map((field) => ({ field })),
+      fields: [
+        "stage",
+        "responsiblePartnerId",
+        "clientGroupId",
+        "openedOn",
+        "acceptsNewMatters",
+        "confidential",
+        "notes",
+      ].map((field) => ({ field })),
     },
   ],
 };

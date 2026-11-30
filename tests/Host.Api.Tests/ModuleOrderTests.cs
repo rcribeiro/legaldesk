@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using LegalDesk.Platform.Tenancy.Contracts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -58,6 +59,74 @@ public sealed partial class ModuleOrderTests
         Assert.Equal(["legal references unknown_table, which no module creates"],
             Violations([localities, legal with { References = ["unknown_table"] }]));
     }
+
+    /// <summary>
+    /// ADR-0051: Legal's columns that reference a Professional get their foreign key from a Time &amp; Expense migration (migrated
+    /// after Legal). The columns are the ones Legal's model marks with <c>ReferencesProfessional()</c> (an explicit registry, not
+    /// a naming convention); each must have its key on either provider.
+    /// </summary>
+    [Fact]
+    public void Every_Legal_column_that_references_a_Professional_has_its_foreign_key_from_a_later_module()
+    {
+        var registered = RegisteredModules();
+        foreach (var (provider, context) in new (string, Microsoft.EntityFrameworkCore.DbContext)[]
+        {
+            (PostgreSql, new LegalDesk.Modules.Legal.Infrastructure.LegalDbContextDesignTimeFactory().CreateDbContext([])),
+            (Oracle, new LegalDesk.Modules.Legal.Infrastructure.OracleLegalDbContextDesignTimeFactory().CreateDbContext([])),
+        })
+        {
+            using (context)
+            {
+                var columns = ProfessionalColumns(context.Model);
+                Assert.Equal(5, columns.Count); // client.responsible, matter.responsible/requesting/originating/reviewer
+                var sql = registered.SkipWhile(m => m.Module != "legal").Skip(1).SelectMany(m => Sql(m.Context, provider)).ToList();
+                Assert.Empty(MissingProfessionalKeys(columns, sql));
+            }
+        }
+    }
+
+    /// <summary>The columns Legal's model marks as referencing a Professional (lower-cased table and column).</summary>
+    private static List<(string Table, string Column)> ProfessionalColumns(Microsoft.EntityFrameworkCore.Metadata.IModel model) =>
+        model.GetEntityTypes()
+            .SelectMany(e => e.GetProperties()
+                .Where(p => (string?)p.FindAnnotation(LegalDesk.Modules.Legal.Infrastructure.ProfessionalReferences.Annotation)?.Value == "professional")
+                .Select(p => (e.GetTableName()!.ToLowerInvariant(),
+                    p.GetColumnName(Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(e.GetTableName()!, e.GetSchema()))!.ToLowerInvariant())))
+            .ToList();
+
+    [Fact]
+    public void A_professional_column_without_its_foreign_key_is_reported()
+    {
+        (string, string)[] columns = [("matter", "reviewer_professional_id"), ("client", "responsible_professional_id")];
+        string[] sql = ["ALTER TABLE CLIENT ADD CONSTRAINT FK_X FOREIGN KEY (RESPONSIBLE_PROFESSIONAL_ID) REFERENCES PROFESSIONAL (ID)"];
+        Assert.Equal(["matter.reviewer_professional_id has no foreign key to professional"], MissingProfessionalKeys(columns, sql));
+    }
+
+    internal static List<string> MissingProfessionalKeys(IEnumerable<(string Table, string Column)> columns, IEnumerable<string> sql)
+    {
+        var keyed = sql.SelectMany(s => ProfessionalForeignKey().Matches(s))
+            .Select(m => (m.Groups["table"].Value.ToLowerInvariant(), m.Groups["column"].Value.ToLowerInvariant()))
+            .ToHashSet();
+        return columns.Where(c => !keyed.Contains(c)).Select(c => $"{c.Table}.{c.Column} has no foreign key to professional").Order(StringComparer.Ordinal).ToList();
+    }
+
+    private static IEnumerable<string> Sql(Type context, string provider) => Operations(context, provider).OfType<SqlOperation>().Select(o => o.Sql);
+
+    /// <summary>A module's migrations for one provider (the PostgreSQL context, or its Oracle subclass).</summary>
+    private static IEnumerable<MigrationOperation> Operations(Type context, string provider) =>
+        context.Assembly.GetTypes()
+            .Where(t => typeof(Migration).IsAssignableFrom(t) && !t.IsAbstract)
+            .Select(t => (Type: t, Context: t.GetCustomAttribute<DbContextAttribute>()?.ContextType))
+            .Where(m => m.Context is not null && context.IsAssignableFrom(m.Context) && (m.Context == context) == (provider == PostgreSql))
+            .SelectMany(m =>
+            {
+                var migration = (Migration)Activator.CreateInstance(m.Type)!;
+                migration.ActiveProvider = provider;
+                return migration.UpOperations;
+            });
+
+    [GeneratedRegex("""ALTER\s+TABLE\s+"?(?<table>[A-Za-z_][A-Za-z0-9_]*)"?\s+ADD\s+CONSTRAINT\s+\S+\s+FOREIGN\s+KEY\s*\(\s*"?(?<column>[A-Za-z_][A-Za-z0-9_]*)"?\s*\)\s*REFERENCES\s+"?professional"?\b""", RegexOptions.IgnoreCase)]
+    private static partial Regex ProfessionalForeignKey();
 
     internal sealed record ModuleTables(string Module, IReadOnlyCollection<string> Owns, IReadOnlyCollection<string> References);
 

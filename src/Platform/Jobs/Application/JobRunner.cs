@@ -106,12 +106,19 @@ internal sealed partial class JobRunner(ITenantScopeFactory scopes, JobsOptions 
 
         var db = scope.ServiceProvider.GetRequiredService<JobsDbContext>();
         var now = await DatabaseTime.NowAsync(db, stopping);
-        var kinds = handlers.Keys.ToList();
-        var candidates = await db.Jobs.AsNoTracking()
-            .Where(j => kinds.Contains(j.Kind) && ((j.State == JobState.Queued && j.NextAttemptAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now)))
-            .OrderBy(j => j.NextAttemptAt).ThenBy(j => j.Id)
-            .Take(20)
-            .ToListAsync(stopping);
+        // Light kinds are read on their own, so 20 due Exports never hide an e-mail from the reserved slots (or the reverse).
+        var light = handlers.Values.Where(h => h.Limits.Light).Select(h => h.Kind).ToList();
+        var heavy = handlers.Values.Where(h => !h.Limits.Light).Select(h => h.Kind).ToList();
+        var candidates = new List<Job>();
+        foreach (var kinds in new[] { light, heavy }.Where(k => k.Count > 0))
+        {
+            candidates.AddRange(await db.Jobs.AsNoTracking()
+                .Where(j => kinds.Contains(j.Kind) && ((j.State == JobState.Queued && j.NextAttemptAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now)))
+                .OrderBy(j => j.NextAttemptAt).ThenBy(j => j.Id)
+                .Take(20)
+                .ToListAsync(stopping));
+        }
+
         if (candidates.Count == 0)
         {
             return false;

@@ -32,6 +32,16 @@ internal static class LegalDataIssues
     public const string PayorContactAddressOfOtherPerson = MatterPayorIssues.ContactAddressOfOtherPerson;
     public const string PayorAddressNotFound = MatterPayorIssues.AddressNotFound;
 
+    // A legacy reference the Pre-load can't find: the field is left empty (docs/specs/pilot-fields.md §5).
+    public const string ClientGroupNotFound = "client-group-not-found";
+    public const string OfficeNotFound = "office-not-found";
+    public const string PracticeAreaNotFound = "practice-area-not-found";
+    public const string PracticeSubareaNotFound = "practice-subarea-not-found";
+    public const string ResponsiblePartnerNotFound = "responsible-partner-not-found";
+    public const string RequestingProfessionalNotFound = "requesting-professional-not-found";
+    public const string OriginatingProfessionalNotFound = "originating-professional-not-found";
+    public const string ReviewerNotFound = "reviewer-not-found";
+
     /// <summary>The name given to a Person the legacy system had without one (with a <see cref="MissingName"/> issue).</summary>
     public const string NoNamePlaceholder = "(sem nome)";
 

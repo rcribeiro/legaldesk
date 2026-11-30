@@ -70,6 +70,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "configuration.manage",
       },
       {
+        to: "/reference-lists",
+        label: "referenceLists",
+        icon: "list_alt",
+        tour: "nav-reference-lists",
+        permission: "configuration.manage",
+      },
+      {
         to: "/professionals/categories",
         label: "categories",
         icon: "category",

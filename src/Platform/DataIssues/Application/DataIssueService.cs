@@ -12,7 +12,8 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     public const string MigrationOrigin = "migration";
 
     public async Task SyncMigrationIssuesAsync(
-        string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken ct)
+        string entity, IReadOnlyCollection<Guid> recordIds, IReadOnlyCollection<DataIssueInput> issues, CancellationToken ct,
+        Func<string, bool>? owns = null)
     {
         var now = clock.GetUtcNow();
         // Matched whatever raised them (one issue per record and code), but only the Pre-load's own are resolved when gone.
@@ -48,7 +49,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
             }
         }
 
-        foreach (var gone in existing.Values.Where(i => i.Origin == MigrationOrigin))
+        foreach (var gone in existing.Values.Where(i => i.Origin == MigrationOrigin && (owns is null || owns(i.Code))))
         {
             gone.Resolve(MigrationOrigin, "Fixed in the legacy system.", now);
         }

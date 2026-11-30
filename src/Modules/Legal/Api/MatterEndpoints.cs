@@ -35,20 +35,20 @@ internal static class MatterEndpoints
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } matter
-                ? Results.Ok(MatterResponse.From(matter))
+                ? Results.Ok(MatterResponse.From(matter, await service.ReferencesAsync(matter, ct)))
                 : Results.NotFound());
 
         matters.MapPost("/", async (CreateMatterRequest request, MatterService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct), created: true))
+            await ToHttpAsync(service, await service.CreateAsync(request.ClientId, request.ToData(clock.Today), ClientEndpoints.ActorOf(http), ct), ct, created: true))
             .RequirePermission(Permissions.MattersEdit);
 
         matters.MapPut("/{id:guid}", async (Guid id, UpdateMatterRequest request, MatterService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, request.Version, request.ToData(), ClientEndpoints.ActorOf(http), ct)))
+            await ToHttpAsync(service, await service.UpdateAsync(id, request.Version, request.ToData(), ClientEndpoints.ActorOf(http), ct, request.Keep()), ct))
             .RequirePermission(Permissions.MattersEdit);
 
         matters.MapPost("/{id:guid}/{action}", async (Guid id, string action, StatusRequest request, MatterService service, HttpContext http, CancellationToken ct) =>
             Actions.Contains(action)
-                ? ToHttp(await service.ChangeStatusAsync(id, action, request.Reason, request.On, ClientEndpoints.ActorOf(http), ct))
+                ? await ToHttpAsync(service, await service.ChangeStatusAsync(id, action, request.Reason, request.On, ClientEndpoints.ActorOf(http), ct), ct)
                 : Results.NotFound())
             .RequirePermission(Permissions.MattersEdit);
 
@@ -56,37 +56,60 @@ internal static class MatterEndpoints
             Results.Ok(await service.HistoryAsync(id, ct)));
     }
 
-    private static IResult ToHttp(Outcome<Matter> outcome, bool created = false) => outcome switch
+    private static async Task<IResult> ToHttpAsync(MatterService service, Outcome<Matter> outcome, CancellationToken ct, bool created = false) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
         { Stale: true } => Results.Conflict(new { message = "This Matter changed since you loaded it. Reload it and try again." }),
-        { Value: { } matter } => created ? Results.Created($"/api/matters/{matter.Id}", MatterResponse.From(matter)) : Results.Ok(MatterResponse.From(matter)),
+        { Value: { } matter } => created
+            ? Results.Created($"/api/matters/{matter.Id}", MatterResponse.From(matter, await service.ReferencesAsync(matter, ct)))
+            : Results.Ok(MatterResponse.From(matter, await service.ReferencesAsync(matter, ct))),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 }
 
 internal sealed record CreateMatterRequest(
-    Guid ClientId, string Title, string? Description, Guid? ParentMatterId, DateOnly? OpenedOn, bool? Confidential, JsonObject? Custom)
+    Guid ClientId, string Title, string? Description, Guid? ParentMatterId, DateOnly? OpenedOn, bool? Confidential, JsonObject? Custom,
+    Guid? ResponsiblePartnerId = null, Guid? RequestingProfessionalId = null, Guid? OriginatingProfessionalId = null, Guid? ReviewerProfessionalId = null,
+    Guid? OfficeId = null, Guid? PracticeAreaId = null, Guid? PracticeSubareaId = null)
 {
-    public MatterData ToData(DateOnly today) => new(Title, Description, ParentMatterId, OpenedOn ?? today, Confidential ?? false, Custom);
+    public MatterData ToData(DateOnly today) => new(Title, Description, ParentMatterId, OpenedOn ?? today, Confidential ?? false, Custom,
+        ResponsiblePartnerId, RequestingProfessionalId, OriginatingProfessionalId, ReviewerProfessionalId, OfficeId, PracticeAreaId, PracticeSubareaId);
 }
 
 internal sealed record UpdateMatterRequest(
-    int Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, JsonObject? Custom)
+    int Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, JsonObject? Custom,
+    Optional<Guid?> ResponsiblePartnerId = default, Optional<Guid?> RequestingProfessionalId = default, Optional<Guid?> OriginatingProfessionalId = default,
+    Optional<Guid?> ReviewerProfessionalId = default, Optional<Guid?> OfficeId = default, Optional<Guid?> PracticeAreaId = default,
+    Optional<Guid?> PracticeSubareaId = default)
 {
-    public MatterData ToData() => new(Title, Description, ParentMatterId, OpenedOn, Confidential, Custom);
+    public MatterData ToData() => new(Title, Description, ParentMatterId, OpenedOn, Confidential, Custom,
+        ResponsiblePartnerId.Value, RequestingProfessionalId.Value, OriginatingProfessionalId.Value, ReviewerProfessionalId.Value, OfficeId.Value,
+        PracticeAreaId.Value, PracticeSubareaId.Value);
+
+    /// <summary>The reference fields left out (absent means unchanged; null clears).</summary>
+    public IReadOnlySet<string> Keep() => new[]
+    {
+        ("responsiblePartnerId", ResponsiblePartnerId.IsSet), ("requestingProfessionalId", RequestingProfessionalId.IsSet),
+        ("originatingProfessionalId", OriginatingProfessionalId.IsSet), ("reviewerProfessionalId", ReviewerProfessionalId.IsSet),
+        ("officeId", OfficeId.IsSet), ("practiceAreaId", PracticeAreaId.IsSet), ("practiceSubareaId", PracticeSubareaId.IsSet),
+    }.Where(f => !f.Item2).Select(f => f.Item1).ToHashSet(StringComparer.Ordinal);
 }
 
 internal sealed record MatterResponse(
     Guid Id, string Number, int Version, string Title, string? Description, Guid? ParentMatterId, OpenStatus Status, DateOnly OpenedOn,
     DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential,
-    JsonObject Custom, MatterClient Client, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
+    JsonObject Custom, MatterClient Client,
+    ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
+    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea,
+    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    public static MatterResponse From(Matter m) => new(
+    public static MatterResponse From(Matter m, MatterReferenceViews r) => new(
         m.Id, m.Number, m.Version, m.Title, m.Description, m.ParentMatterId, m.Status, m.OpenedOn, m.ClosedOn, m.TimeEntriesBlocked,
         m.ExpensesBlocked, m.Active, m.Confidential,
         m.CustomFields,
-        new MatterClient(m.Client.Id, m.Client.Code, m.Client.Person.Name, m.Client.PersonId), m.CreatedBy, m.CreatedAt, m.UpdatedBy, m.UpdatedAt);
+        new MatterClient(m.Client.Id, m.Client.Code, m.Client.Person.Name, m.Client.PersonId),
+        r.ResponsiblePartner, r.RequestingProfessional, r.OriginatingProfessional, r.ReviewerProfessional, r.Office, r.PracticeArea, r.PracticeSubarea,
+        m.CreatedBy, m.CreatedAt, m.UpdatedBy, m.UpdatedAt);
 }
 
 internal sealed record MatterClient(Guid Id, string Code, string Name, Guid PersonId);

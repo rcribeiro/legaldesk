@@ -86,9 +86,9 @@
             "es": "Datos del cliente"
           },
           "body": {
-            "pt-BR": "Escolha o tipo de pessoa, informe o CPF ou CNPJ e o nome. Os campos obrigatórios têm asterisco e a ajuda de cada campo fica logo abaixo dele.",
-            "en": "Choose the person type, then enter the CPF or CNPJ and the name. Required fields have an asterisk, and each field's help sits right below it.",
-            "es": "Elige el tipo de persona e ingresa el CPF o CNPJ y el nombre. Los campos obligatorios tienen asterisco y la ayuda de cada campo está justo debajo."
+            "pt-BR": "Escolha o tipo de pessoa, informe o CPF ou CNPJ e o nome. Os campos obrigatórios têm asterisco e a ajuda de cada campo fica logo abaixo dele. Em Relacionamento, escolha o sócio responsável e o grupo econômico.",
+            "en": "Choose the person type, then enter the CPF or CNPJ and the name. Required fields have an asterisk, and each field's help sits right below it. Under Relationship, choose the responsible attorney and the client group.",
+            "es": "Elige el tipo de persona e ingresa el CPF o CNPJ y el nombre. Los campos obligatorios tienen asterisco y la ayuda de cada campo está justo debajo. En Relación, elige el socio responsable y el grupo económico."
           }
         },
         {

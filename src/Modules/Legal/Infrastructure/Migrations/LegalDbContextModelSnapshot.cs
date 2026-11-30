@@ -33,6 +33,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("accepts_new_matters");
 
+                    b.Property<Guid?>("ClientGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_group_id");
+
                     b.Property<DateOnly?>("ClosedOn")
                         .HasColumnType("date")
                         .HasColumnName("closed_on");
@@ -89,6 +93,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("person_id");
 
+                    b.Property<Guid?>("ResponsiblePartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_professional_id")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
                     b.Property<string>("Stage")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -119,6 +128,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_client");
 
+                    b.HasIndex("ClientGroupId")
+                        .HasDatabaseName("ix_client_client_group_id");
+
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("ix_client_code");
@@ -128,6 +140,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
                     b.HasIndex("PersonId")
                         .HasDatabaseName("ix_client_person_id");
+
+                    b.HasIndex("ResponsiblePartnerId")
+                        .HasDatabaseName("ix_client_responsible_professional_id");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
@@ -139,6 +154,94 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_CLIENT_STATUS", "status IN ('Open', 'Closed')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_en");
+
+                    b.Property<string>("NameEs")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_es");
+
+                    b.Property<string>("NameSearch")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_client_group");
+
+                    b.HasIndex("Code")
+                        .HasDatabaseName("ix_client_group_code");
+
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_client_group_name_search");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_client_group_legacy_source_legacy_id");
+
+                    b.ToTable("client_group", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
@@ -255,6 +358,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("matter_number");
 
+                    b.Property<Guid?>("OfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("office_id");
+
                     b.Property<int>("OpenDataIssues")
                         .HasColumnType("integer")
                         .HasColumnName("open_data_issues");
@@ -263,9 +370,37 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("opened_on");
 
+                    b.Property<Guid?>("OriginatingProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("originating_professional_id")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
                     b.Property<Guid?>("ParentMatterId")
                         .HasColumnType("uuid")
                         .HasColumnName("parent_matter_id");
+
+                    b.Property<Guid?>("PracticeAreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("practice_area_id");
+
+                    b.Property<Guid?>("PracticeSubareaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("practice_subarea_id");
+
+                    b.Property<Guid?>("RequestingProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requesting_professional_id")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
+                    b.Property<Guid?>("ResponsiblePartnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("responsible_professional_id")
+                        .HasAnnotation("LegalDesk:References", "professional");
+
+                    b.Property<Guid?>("ReviewerProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewer_professional_id")
+                        .HasAnnotation("LegalDesk:References", "professional");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -306,11 +441,32 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_matter");
 
+                    b.HasIndex("OfficeId")
+                        .HasDatabaseName("ix_matter_office_id");
+
                     b.HasIndex("OpenedOn")
                         .HasDatabaseName("ix_matter_opened_on");
 
+                    b.HasIndex("OriginatingProfessionalId")
+                        .HasDatabaseName("ix_matter_originating_professional_id");
+
                     b.HasIndex("ParentMatterId")
                         .HasDatabaseName("ix_matter_parent_matter_id");
+
+                    b.HasIndex("PracticeAreaId")
+                        .HasDatabaseName("ix_matter_practice_area_id");
+
+                    b.HasIndex("PracticeSubareaId")
+                        .HasDatabaseName("ix_matter_practice_subarea_id");
+
+                    b.HasIndex("RequestingProfessionalId")
+                        .HasDatabaseName("ix_matter_requesting_professional_id");
+
+                    b.HasIndex("ResponsiblePartnerId")
+                        .HasDatabaseName("ix_matter_responsible_professional_id");
+
+                    b.HasIndex("ReviewerProfessionalId")
+                        .HasDatabaseName("ix_matter_reviewer_professional_id");
 
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("ix_matter_title_search");
@@ -376,6 +532,94 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_MATTER_STATUS_CHANGE_KIND", "kind IN ('Closed', 'Reopened', 'TimeEntriesBlocked', 'TimeEntriesUnblocked', 'ExpensesBlocked', 'ExpensesUnblocked', 'Deactivated', 'Reactivated')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Office", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_en");
+
+                    b.Property<string>("NameEs")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_es");
+
+                    b.Property<string>("NameSearch")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_office");
+
+                    b.HasIndex("Code")
+                        .HasDatabaseName("ix_office_code");
+
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_office_name_search");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_office_legacy_source_legacy_id");
+
+                    b.ToTable("office", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
@@ -548,6 +792,277 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.ToTable("person_merge", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PracticeArea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_en");
+
+                    b.Property<string>("NameEs")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_es");
+
+                    b.Property<string>("NameSearch")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_practice_area");
+
+                    b.HasIndex("Code")
+                        .HasDatabaseName("ix_practice_area_code");
+
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_practice_area_name_search");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_practice_area_legacy_source_legacy_id");
+
+                    b.ToTable("practice_area", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PracticeGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_en");
+
+                    b.Property<string>("NameEs")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_es");
+
+                    b.Property<string>("NameSearch")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_practice_group");
+
+                    b.HasIndex("Code")
+                        .HasDatabaseName("ix_practice_group_code");
+
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_practice_group_name_search");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_practice_group_legacy_source_legacy_id");
+
+                    b.ToTable("practice_group", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PracticeSubarea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameEn")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_en");
+
+                    b.Property<string>("NameEs")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_es");
+
+                    b.Property<string>("NameSearch")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<Guid>("PracticeAreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("practice_area_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_practice_subarea");
+
+                    b.HasIndex("Code")
+                        .HasDatabaseName("ix_practice_subarea_code");
+
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_practice_subarea_name_search");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_practice_subarea_legacy_source_legacy_id");
+
+                    b.HasIndex("PracticeAreaId", "NameSearch")
+                        .HasDatabaseName("ix_practice_subarea_practice_area_id_name_search");
+
+                    b.ToTable("practice_subarea", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Infrastructure.Counter", b =>
                 {
                     b.Property<string>("Key")
@@ -567,12 +1082,20 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Client", b =>
                 {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.ClientGroup", "ClientGroup")
+                        .WithMany()
+                        .HasForeignKey("ClientGroupId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_client_client_groups_client_group_id");
+
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Person", "Person")
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_client_person_person_id");
+
+                    b.Navigation("ClientGroup");
 
                     b.Navigation("Person");
                 });
@@ -596,13 +1119,37 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_matter_client_client_id");
 
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Office", "Office")
+                        .WithMany()
+                        .HasForeignKey("OfficeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_matter_offices_office_id");
+
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
                         .WithMany()
                         .HasForeignKey("ParentMatterId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_matter_matter_parent_matter_id");
 
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.PracticeArea", "PracticeArea")
+                        .WithMany()
+                        .HasForeignKey("PracticeAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_matter_practice_areas_practice_area_id");
+
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.PracticeSubarea", "PracticeSubarea")
+                        .WithMany()
+                        .HasForeignKey("PracticeSubareaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_matter_practice_subareas_practice_subarea_id");
+
                     b.Navigation("Client");
+
+                    b.Navigation("Office");
+
+                    b.Navigation("PracticeArea");
+
+                    b.Navigation("PracticeSubarea");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>
@@ -727,6 +1274,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_person_merge_person_merged_person_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PracticeSubarea", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.PracticeArea", null)
+                        .WithMany()
+                        .HasForeignKey("PracticeAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_practice_subarea_practice_area_practice_area_id");
                 });
 #pragma warning restore 612, 618
         }

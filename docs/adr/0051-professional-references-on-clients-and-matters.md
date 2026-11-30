@@ -1,6 +1,6 @@
 # Clients and Matters reference Professionals: Legal owns the columns, Time & Expense adds their foreign keys
 
-**Status:** Proposed on 2026-11-30, for the product owner. Amends ADR-0031 §2-3 (who writes a cross-module foreign key). The product owner decided on 2026-11-30 that the Responsible Partner, Requesting and Originating Professionals and the Matter Reviewer (`docs/legacy/field-gap-analysis.md` §4) reference the **Professional** record itself, not its Person.
+**Status:** Accepted 2026-11-30 (product owner: option C). Amends ADR-0031 §2-3 (who writes a cross-module foreign key). The product owner decided on 2026-11-30 that the Responsible Partner, Requesting and Originating Professionals and the Matter Reviewer (`docs/legacy/field-gap-analysis.md` §4) reference the **Professional** record itself, not its Person.
 
 ## The problem
 
@@ -17,7 +17,7 @@
 | C | **Legal owns the columns; Time & Expense's migration adds their foreign keys** | No code moves; the database still refuses a missing Professional; ADR-0033 stands; the order works for new and existing schemas (Legal adds the columns, Time & Expense, migrated after, adds `fk_matter_responsible_professional` etc. once `professional` exists) | A constraint on a Legal table is written by another module's migration, which ADR-0031 didn't foresee; Legal's lists can't join Professional names (ADR-0007) |
 | D | **Soft reference** (Legal stores the id, the application checks it, a nightly integrity check reports orphans) | Simplest | ADR-0031 already rejected checks after the fact for billing data: the Responsible Partner drives review and billing |
 
-## Decision (recommended)
+## Decision
 
 **Option C.**
 

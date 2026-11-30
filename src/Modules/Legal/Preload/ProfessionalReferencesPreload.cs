@@ -1,0 +1,212 @@
+using LegalDesk.Modules.Legal.Application;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Migration.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Legal.Preload;
+
+/// <summary>
+/// Pre-load of the Professionals on Clients and Matters (ADR-0051 §6; docs/specs/pilot-fields.md §5): runs after
+/// Professionals (step 200), reads the legacy columns by legacy key and finds each Professional through
+/// <see cref="IProfessionalDirectory"/>. The legacy value is kept whatever the Professional's role today (ADR-0017); one the
+/// Pre-load can't find leaves the field empty and raises a Data Issue with the legacy value, never a skipped row (ADR-0028).
+/// Streams the Matters in batches of 1,000. Reports carry legacy IDs only.
+/// </summary>
+internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessionalDirectory professionals, IDataIssues dataIssues) : IPreloadStep
+{
+    private const int BatchSize = 1_000;
+    private const string ProfessionalSource = "ldesk.cad_profissional";
+
+    /// <summary>The Data Issue codes this step raises (step 100 leaves them alone).</summary>
+    public static readonly IReadOnlySet<string> Codes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        LegalDataIssues.ResponsiblePartnerNotFound,
+        LegalDataIssues.RequestingProfessionalNotFound,
+        LegalDataIssues.OriginatingProfessionalNotFound,
+        LegalDataIssues.ReviewerNotFound,
+    };
+
+    public string Name => "legal.professional-references";
+
+    /// <summary>After Professionals (200); Clients and Matters (100) exist by then.</summary>
+    public int Order => 205;
+
+    public IReadOnlyCollection<string> MappedColumns { get; } =
+    [
+        "CAD_CLIENTE.ID_PROFISSIONAL_RESP",
+        "CAD_CASO.ID_PROFISSIONAL_RESP", "CAD_CASO.ID_PROFISSIONAL_SOLIC", "CAD_CASO.ID_PROFISSIONAL_ORIGINADOR", "CAD_CASO.ID_PROFISSIONAL_REVISOR",
+    ];
+
+    public async Task RunAsync(PreloadContext context, CancellationToken ct)
+    {
+        var s = context.Source.Schema;
+        await ClientsAsync(context, s, ct);
+        await MattersAsync(context, s, ct);
+    }
+
+    private async Task ClientsAsync(PreloadContext context, string s, CancellationToken ct)
+    {
+        var report = context.Report.For("client-professionals");
+        report.RowForRow = false; // fields of rows step 100 migrated, not records of their own
+        var rows = new List<(string Id, string? Responsible)>();
+        await foreach (var row in context.Source.QueryAsync($"""
+            SELECT c.id_cliente, c.id_profissional_resp, {Exists(s, "c.id_profissional_resp")} AS resp_existe FROM {s}.cad_cliente c ORDER BY c.id_cliente
+            """, ct))
+        {
+            report.CountRead();
+            if (context.DryRun)
+            {
+                // Nothing was written by the earlier steps: whether the legacy Professional exists decides.
+                DryRun(report, Text(row, "ID_CLIENTE")!, (Text(row, "ID_PROFISSIONAL_RESP"), Text(row, "RESP_EXISTE"), LegalDataIssues.ResponsiblePartnerNotFound));
+                continue;
+            }
+
+            rows.Add((Text(row, "ID_CLIENTE")!, Text(row, "ID_PROFISSIONAL_RESP")));
+            if (rows.Count == BatchSize)
+            {
+                await ClientBatchAsync(report, rows, ct); // streamed, like the Matters: never the whole table in memory
+                rows.Clear();
+            }
+        }
+
+        if (rows.Count > 0)
+        {
+            await ClientBatchAsync(report, rows, ct);
+        }
+    }
+
+    private async Task ClientBatchAsync(EntityReport report, List<(string Id, string? Responsible)> batch, CancellationToken ct)
+    {
+        var found = await professionals.FindByLegacyIdsAsync(ProfessionalSource, batch.Select(r => r.Responsible).OfType<string>().ToList(), ct);
+        var ids = batch.Select(r => r.Id).ToList();
+        var clients = await db.Clients.Where(c => c.LegacySource == "ldesk.cad_cliente" && ids.Contains(c.LegacyId!)).ToDictionaryAsync(c => c.LegacyId!, ct);
+        var issues = new List<DataIssueInput>();
+        foreach (var (legacyId, responsible) in batch)
+        {
+            if (!clients.TryGetValue(legacyId, out var client))
+            {
+                continue; // not migrated by step 100 (its report says why)
+            }
+
+            client.ApplyLegacyResponsiblePartner(Resolve(found, responsible, LegalDataIssues.ResponsiblePartnerNotFound, LegalDataIssues.Client, client.Id, legacyId, report, issues));
+            report.CountUpdated();
+        }
+
+        await SaveAsync(LegalDataIssues.Client, clients.Values.Select(c => c.Id).ToList(), issues, ct);
+    }
+
+    private async Task MattersAsync(PreloadContext context, string s, CancellationToken ct)
+    {
+        var report = context.Report.For("matter-professionals");
+        report.RowForRow = false;
+        var batch = new List<(string Id, string? Responsible, string? Requesting, string? Originating, string? Reviewer)>(BatchSize);
+        await foreach (var row in context.Source.QueryAsync($"""
+            SELECT m.id_caso, m.id_profissional_resp, m.id_profissional_solic, m.id_profissional_originador, m.id_profissional_revisor,
+                   {Exists(s, "m.id_profissional_resp")} AS resp_existe, {Exists(s, "m.id_profissional_solic")} AS solic_existe,
+                   {Exists(s, "m.id_profissional_originador")} AS originador_existe, {Exists(s, "m.id_profissional_revisor")} AS revisor_existe
+            FROM {s}.cad_caso m ORDER BY m.id_caso
+            """, ct))
+        {
+            report.CountRead();
+            if (context.DryRun)
+            {
+                DryRun(report, Text(row, "ID_CASO")!,
+                    (Text(row, "ID_PROFISSIONAL_RESP"), Text(row, "RESP_EXISTE"), LegalDataIssues.ResponsiblePartnerNotFound),
+                    (Text(row, "ID_PROFISSIONAL_SOLIC"), Text(row, "SOLIC_EXISTE"), LegalDataIssues.RequestingProfessionalNotFound),
+                    (Text(row, "ID_PROFISSIONAL_ORIGINADOR"), Text(row, "ORIGINADOR_EXISTE"), LegalDataIssues.OriginatingProfessionalNotFound),
+                    (Text(row, "ID_PROFISSIONAL_REVISOR"), Text(row, "REVISOR_EXISTE"), LegalDataIssues.ReviewerNotFound));
+                continue;
+            }
+
+            batch.Add((Text(row, "ID_CASO")!, Text(row, "ID_PROFISSIONAL_RESP"), Text(row, "ID_PROFISSIONAL_SOLIC"),
+                Text(row, "ID_PROFISSIONAL_ORIGINADOR"), Text(row, "ID_PROFISSIONAL_REVISOR")));
+            if (batch.Count == BatchSize)
+            {
+                await MatterBatchAsync(report, batch, ct);
+                batch.Clear();
+            }
+        }
+
+        if (batch.Count > 0)
+        {
+            await MatterBatchAsync(report, batch, ct);
+        }
+    }
+
+    private async Task MatterBatchAsync(
+        EntityReport report, List<(string Id, string? Responsible, string? Requesting, string? Originating, string? Reviewer)> batch, CancellationToken ct)
+    {
+        var legacy = batch.SelectMany(r => new[] { r.Responsible, r.Requesting, r.Originating, r.Reviewer }).OfType<string>().ToList();
+        var found = await professionals.FindByLegacyIdsAsync(ProfessionalSource, legacy, ct);
+        var ids = batch.Select(r => r.Id).ToList();
+        var matters = await db.Matters.Where(m => m.LegacySource == "ldesk.cad_caso" && ids.Contains(m.LegacyId!)).ToDictionaryAsync(m => m.LegacyId!, ct);
+        var issues = new List<DataIssueInput>();
+        foreach (var (legacyId, responsible, requesting, originating, reviewer) in batch)
+        {
+            if (!matters.TryGetValue(legacyId, out var matter))
+            {
+                continue; // not migrated by step 100 (its report says why)
+            }
+
+            Guid? Map(string? value, string code) => Resolve(found, value, code, LegalDataIssues.Matter, matter.Id, legacyId, report, issues);
+            matter.ApplyLegacyProfessionals(
+                Map(responsible, LegalDataIssues.ResponsiblePartnerNotFound), Map(requesting, LegalDataIssues.RequestingProfessionalNotFound),
+                Map(originating, LegalDataIssues.OriginatingProfessionalNotFound), Map(reviewer, LegalDataIssues.ReviewerNotFound));
+            report.CountUpdated();
+        }
+
+        await SaveAsync(LegalDataIssues.Matter, matters.Values.Select(m => m.Id).ToList(), issues, ct);
+    }
+
+    /// <summary>The legacy Professional's id when its row exists (a dry run checks the legacy table, not the migrated rows).</summary>
+    private static string Exists(string schema, string column) =>
+        $"(SELECT p.id_profissional FROM {schema}.cad_profissional p WHERE p.id_profissional = {column})";
+
+    /// <summary>A dry run: a value whose legacy Professional doesn't exist will become a Data Issue.</summary>
+    private static void DryRun(EntityReport report, string legacyId, params (string? Value, string? Exists, string Code)[] fields)
+    {
+        foreach (var (value, exists, code) in fields)
+        {
+            if (value is not null && exists is null)
+            {
+                report.Issue(code, legacyId);
+            }
+        }
+    }
+
+    /// <summary>The Professional migrated from <paramref name="legacyValue"/>; none found: a Data Issue with the legacy value.</summary>
+    private static Guid? Resolve(
+        IReadOnlyDictionary<string, Guid> found, string? legacyValue, string code, string entity, Guid recordId, string legacyId, EntityReport report,
+        List<DataIssueInput> issues)
+    {
+        if (legacyValue is null)
+        {
+            return null;
+        }
+
+        if (found.TryGetValue(legacyValue, out var id))
+        {
+            report.Count("professional:found");
+            return id;
+        }
+
+        report.Issue(code, legacyId);
+        issues.Add(new DataIssueInput(entity, recordId, code, legacyId, legacyValue));
+        return null;
+    }
+
+    private async Task SaveAsync(string entity, IReadOnlyCollection<Guid> ids, List<DataIssueInput> issues, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear(); // batches: keep the tracker small
+        await dataIssues.SyncMigrationIssuesAsync(entity, ids, issues, ct, owns: Codes.Contains);
+    }
+
+    private static string? Text(IReadOnlyDictionary<string, object?> row, string column) =>
+        row.TryGetValue(column, out var value) && value is not null and not DBNull && Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) is { } text
+            && !string.IsNullOrWhiteSpace(text)
+            ? text.Trim()
+            : null;
+}

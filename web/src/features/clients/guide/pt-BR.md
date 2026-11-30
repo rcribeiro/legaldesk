@@ -19,6 +19,15 @@ Um endereço trazido do sistema anterior cuja cidade não foi reconhecida aparec
 
 Se o CNPJ/CPF já existir, o sistema avisa. Para cadastrar uma **filial** da mesma empresa, use a pessoa já cadastrada.
 
+## Sócio responsável e grupo econômico
+
+- **Sócio responsável:** o profissional que responde pelo cliente e pelo seu faturamento. Pode ser um sócio ativo, ou um profissional ativo marcado como **revisor**, como no LegalDesk 12. Os casos novos do cliente começam com esse sócio, e você pode trocá-lo no caso.
+- **Grupo econômico:** o grupo de empresas a que o cliente pertence. O administrador do escritório mantém os grupos em **Administração › Tabelas de apoio**.
+
+O cliente mantém o sócio e o grupo quando o profissional depois deixa o escritório ou deixa de ser sócio, ou quando o grupo é desativado; para escolhê-los de novo, eles precisam estar ativos. Os dois campos são opcionais; o escritório pode torná-los obrigatórios no layout da tela.
+
+Na lista, filtre por **Sócio responsável** e **Grupo econômico** no **Filtro avançado**; a lista ordena pelo nome do grupo econômico. A exportação traz os dois.
+
 ## Encontrar um cliente
 
 Busque por nome, nome fantasia, código ou CNPJ/CPF. Filtre pela situação.
