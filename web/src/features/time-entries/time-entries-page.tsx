@@ -431,7 +431,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
 
       <FilterBar
         filters={filters}
-        values={{ professionalId, withIssues, matterId }}
+        values={{ professionalId: teamView ? "team" : professionalId, withIssues, matterId }}
         onChange={go}
         advanced={{ fields: advanced, conditions }}
       />
