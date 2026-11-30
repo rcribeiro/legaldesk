@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # One command for the Pre-load (ADR-0017): `make preload-check` (dry run = Readiness Scan) or `make preload` (load).
+# `make legacy-structure OBJECTS="A,OWNER.B"` (mode `structure`) prints the code and DDL of named objects, never rows.
 # Reads the legacy connection from .env.legacy (git-ignored), runs the migration tool in the dev container against the
 # local database, saves the report in migration-reports/ and prints only counts and codes (ADR-0025).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-check}"
+objects="${2:-}"
+if [[ $mode == structure && -z "$objects" ]]; then
+  echo 'Name the objects: make legacy-structure OBJECTS="SSJR.CAD_PK_HISTORICO,FAT_CORRECAOINDICE"'
+  exit 1
+fi
 
 if [[ ! -f .env.legacy ]]; then
   cp .env.legacy.example .env.legacy
@@ -25,8 +31,10 @@ if (( ${#missing[@]} )); then
   exit 1
 fi
 
-echo "Starting the local stack (if needed)…"
-make -s up >/dev/null 2>&1 || { echo "Could not start the local stack. Is Docker Desktop running? Try: make up"; exit 1; }
+if [[ $mode != structure ]]; then # the structure command needs only the dev container, not the stack
+  echo "Starting the local stack (if needed)…"
+  make -s up >/dev/null 2>&1 || { echo "Could not start the local stack. Is Docker Desktop running? Try: make up"; exit 1; }
+fi
 
 container=$(docker ps -q --filter "label=devcontainer.local_folder=$PWD" | head -n1)
 if [[ -z "$container" ]]; then
@@ -57,6 +65,22 @@ if ! docker exec "$container" getent hosts "$legacy_host" >/dev/null 2>&1; then
 fi
 
 mkdir -p migration-reports
+if [[ $mode == structure ]]; then
+  # Code and DDL only: the tool reads Oracle's dictionary views (ALL_SOURCE, ALL_VIEWS, ALL_TAB_COLUMNS…), never table rows.
+  report="migration-reports/structure-$(date +%Y%m%d-%H%M%S).txt"
+  docker exec -u ubuntu -w "$PWD" \
+    -e LEGACY_CONNECTION="User Id=${LEGACY_DB_USER};Password=${LEGACY_DB_PASSWORD};Data Source=${legacy_host}:${LEGACY_DB_PORT:-1521}/${LEGACY_DB_SERVICE}" \
+    -e Logging__LogLevel__Default=Error \
+    "$container" bash -c 'out=/tmp/legaldesk-preload; dotnet build src/Host.Migration -v q -nologo --artifacts-path $out > $out.log 2>&1 || { grep -E "error" $out.log | sort -u | head -5; echo "The migration tool did not build (see above)."; exit 1; }; dotnet $out/bin/Host.Migration/debug/LegalDesk.Host.Migration.dll structure --objects "$0" --output "$1" 2>&1 | grep -v -E "^   at |^--- End of stack|^https://docs.oracle"' \
+    "$objects" "$PWD/$report" || true
+  if [[ ! -s "$report" ]]; then
+    echo "→ Nothing was written. Paste the lines above into the chat (they contain no data from the copy)."
+    exit 1
+  fi
+  echo
+  echo "Saved: $report (code and structure only, no rows: safe to share)."
+  exit 0
+fi
 report="migration-reports/$( [[ $mode == check ]] && echo readiness || echo preload )-$(date +%Y%m%d-%H%M%S).json"
 details="${report%.json}-details.csv"
 flags=(--details "$PWD/$details"); [[ $mode == check ]] && flags+=(--dry-run)

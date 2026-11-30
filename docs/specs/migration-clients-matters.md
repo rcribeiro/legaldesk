@@ -176,6 +176,19 @@ The script (`scripts/preload.sh`) does the rest:
 
 Only the printed summary and the report are shared with engineering and agents.
 
+### Reading legacy code and DDL: `make legacy-structure`
+
+Some legacy rules live in database objects whose source is not in the repositories (e.g. `SSJR.CAD_FN_NUMERACAOCASO`). The person who holds the copy can print their code and structure, never their rows:
+
+```bash
+make legacy-structure OBJECTS="SSJR.CAD_FN_NUMERACAOCASO,FAT_CORRECAOINDICE"
+```
+
+- It uses the same `.env.legacy` login and dev container as `make preload-check` (it does not start the stack).
+- Each name is `NAME` (searched in every schema the login sees, except Oracle's own) or `OWNER.NAME`. Functions, procedures, packages (spec and body), triggers and types print their source from `ALL_SOURCE`; views their query from `ALL_VIEWS` plus columns; tables their columns (type, nullability, default, comment), constraints, indexes and the names of their triggers. A synonym is followed one step. A name the login cannot see says so.
+- The tool (`structure` command of `src/Host.Migration`, `LegacyStructure.cs`) reads only Oracle dictionary views from a whitelist in code, checked before every query and by `LegacyStructureTests`; it never reads a table's rows. Anything that looks like a CPF, CNPJ or e-mail address in the source is masked.
+- Output goes to the console and to `migration-reports/structure-<timestamp>.txt`. It holds code only, so it can be shared with engineering and agents. To see the source of objects in another schema, the login needs `EXECUTE` on them (or `SELECT ANY DICTIONARY`).
+
 ### The manual way (any environment)
 
 1. **A read-only legacy user:** `SELECT` on `LDESK.CAD_PESSOA`, `CAD_PESSOAENDERECO`, `CAD_CLIENTE`, `CAD_CLIENTEPAGADOR`, `CAD_CASO`, `CAD_CIDADE`, `CAD_ESTADO` and `CAD_PAIS`. To check whether `CAD_CIDADE.CODIGO_IBGE` exists, the tool reads `ALL_TAB_COLUMNS`, which every login can. The tool never writes to the legacy database.

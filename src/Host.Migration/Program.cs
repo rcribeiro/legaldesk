@@ -8,13 +8,41 @@ using LegalDesk.Host.Migration;
 // The legacy connection string is read from the environment only, so it never lands in shell history or logs.
 // Reports hold counts, codes and legacy IDs, never personal data (ADR-0025).
 
+// Structure only (code and DDL, never rows) of named legacy objects:
+//   LEGACY_CONNECTION=... dotnet run --project src/Host.Migration -- structure --objects SSJR.CAD_PK_HISTORICO,FAT_CORRECAOINDICE [--output structure.txt]
+
+var legacy = Environment.GetEnvironmentVariable("LEGACY_CONNECTION");
+if (args.Length > 0 && args[0] == "structure")
+{
+    var objects = Array.IndexOf(args, "--objects") is var o and >= 0 && o + 1 < args.Length ? args[o + 1] : null;
+    var output = Array.IndexOf(args, "--output") is var f and >= 0 && f + 1 < args.Length ? args[f + 1] : null;
+    if (string.IsNullOrWhiteSpace(objects) || string.IsNullOrWhiteSpace(legacy))
+    {
+        Console.Error.WriteLine("Usage (LEGACY_CONNECTION in the environment): structure --objects NAME1,OWNER.NAME2 [--output <file.txt>]");
+        return 64;
+    }
+
+    var source = new OracleLegacySource(legacy, "LDESK");
+    var text = new StringWriter();
+    await new LegacyStructure(source.QueryAsync).WriteAsync(
+        objects.Split(',', StringSplitOptions.RemoveEmptyEntries), text,
+        OracleLegacySource.OracleSchemas.ToHashSet(StringComparer.Ordinal), CancellationToken.None);
+    Console.Write(text.ToString());
+    if (output is not null)
+    {
+        await File.WriteAllTextAsync(output, text.ToString());
+    }
+
+    return 0;
+}
+
 var options = PreloadOptions.Parse(args);
 if (options is null)
 {
     Console.Error.WriteLine("Usage: preload --tenant <slug> [--name <Tenant name>] [--legacy-schema LDESK] [--dry-run] [--report <file.json>] [--details <file.csv>]");
+    Console.Error.WriteLine("   or: structure --objects NAME1,OWNER.NAME2 [--output <file.txt>]");
     return 64;
 }
-var legacy = Environment.GetEnvironmentVariable("LEGACY_CONNECTION");
 if (string.IsNullOrWhiteSpace(legacy))
 {
     Console.Error.WriteLine("Set LEGACY_CONNECTION to the legacy Oracle connection string (environment only).");
