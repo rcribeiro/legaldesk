@@ -39,7 +39,10 @@ internal sealed class CutoffExceptionService(
     private async Task<bool> LeaderMayUnlockAsync(Actor actor, TeamAuthority team, Guid professionalId, DateOnly first, DateOnly last, CancellationToken ct) =>
         team.LeadsMemberThroughout(professionalId, first, last, WorkGroupRight.Change) && !await LeadsActorAsync(actor, professionalId, first, last, ct);
 
-    /// <summary>True when <paramref name="professionalId"/> led, on a day of the range, an active time-entries group the actor was in.</summary>
+    /// <summary>
+    /// True when <paramref name="professionalId"/> led the actor, on a day of the range, in an active time-entries group: the
+    /// actor was a Member there, or a Leader in a group where Leaders see each other (no mutual unlocking).
+    /// </summary>
     private async Task<bool> LeadsActorAsync(Actor actor, Guid professionalId, DateOnly first, DateOnly last, CancellationToken ct)
     {
         if (await OwnProfessionalIdAsync(actor, ct) is not { } own)
@@ -54,7 +57,9 @@ internal sealed class CutoffExceptionService(
         {
             foreach (var leading in group.Memberships.Where(l => l.ProfessionalId == professionalId && l.Role == WorkGroupRole.Leader))
             {
-                foreach (var mine in group.Memberships.Where(m => m.ProfessionalId == own))
+                // Only memberships the other Leader has rights over: the actor as a Member, or as a Leader when Leaders see
+                // each other (a Leader who is also a Member is led only through the Member membership).
+                foreach (var mine in group.Memberships.Where(m => m.ProfessionalId == own && (m.Role == WorkGroupRole.Member || group.LeadersSeeLeaders)))
                 {
                     var from = new[] { leading.JoinedOn, mine.JoinedOn, first }.Max();
                     var to = new[] { leading.LeftOn ?? DateOnly.MaxValue, mine.LeftOn ?? DateOnly.MaxValue, last.AddDays(1) }.Min();

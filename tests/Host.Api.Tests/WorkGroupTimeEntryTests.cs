@@ -130,6 +130,16 @@ public sealed class WorkGroupTimeEntryTests(DatabaseFixture database)
         }, ct), ct, HttpStatusCode.Created);
         Assert.Equal(HttpStatusCode.Forbidden, (await carla.PostAsJsonAsync("/api/cutoff-unlocks", new { professionalId = team.Bruno, from = "2026-12-10", to = "2026-12-10", until = "2099-01-01T18:00", reason = "Correção" }, ct)).StatusCode);
         await WorkGroupTeam.JsonAsync(await team.Admin.PutAsJsonAsync($"/api/work-groups/{(string)mutual["id"]!}/members", new { version = (int)mutual["version"]!, members = Array.Empty<object>() }, ct), ct);
+        // Leading side by side is not leading her: in a group where both only lead and leaders don't see each other, Bruno has
+        // no rights over Carla, so she may still reopen his days (the team check passes; the days aren't closed: 422).
+        await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync("/api/work-groups", new
+        {
+            name = "Pares",
+            purposes = new[] { "TimeEntries" },
+            leadersOverMembers = new[] { "Change" },
+            members = new object[] { new { professionalId = team.Bruno, role = "Leader" }, new { professionalId = team.Carla, role = "Leader" } },
+        }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await carla.PostAsJsonAsync("/api/cutoff-unlocks", new { professionalId = team.Bruno, from = "2026-12-10", to = "2026-12-10", until = "2099-01-01T18:00", reason = "Correção" }, ct)).StatusCode);
 
         // The day counts: Bruno's own entry of yesterday, before Carla led him, is not hers to see or change.
         var yesterday = await WorkGroupTeam.JsonAsync(await bruno.PostAsJsonAsync("/api/time-entries", Entry(team.Bruno, 15, day: "2026-12-09"), ct), ct, HttpStatusCode.Created);

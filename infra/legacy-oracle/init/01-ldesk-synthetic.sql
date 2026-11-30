@@ -553,4 +553,10 @@ INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profis
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo, data_inclusao) VALUES ('gtsp-9', 'gts-4', 'prof-6', 'R', TIMESTAMP '2023-01-09 09:00:00 -03:00');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-10', 'gts-4', 'prof-2', 'I');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-12', 'gts-4', 'prof-2', 'I');
+-- gts-5: prof-1 and prof-2 each Leader and Member of a time-entries group: they approve each other (a warning, kept).
+INSERT INTO ldesk.cad_grupots (id_grupots, nome, resp_altera, codigo) VALUES ('gts-5', 'Revisão Mútua Fictícia', 'N', 'G5');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-13', 'gts-5', 'prof-1', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-14', 'gts-5', 'prof-1', 'I');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-15', 'gts-5', 'prof-2', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-16', 'gts-5', 'prof-2', 'I');
 COMMIT;

@@ -34,7 +34,7 @@ Groups are never deleted: clear **Active** to **deactivate** one. An inactive gr
 
 A timekeeper may be **a leader and a member of the same group**: add them twice, once in each role. They lead the group's members, as any leader, and, as a member, are led by the **other** leaders, who see, record and approve their time with the leader rights over members, even without **Leaders see each other**. A typical case is a senior lawyer who coordinates the juniors and whose time the partner in the same group approves. As in LegalDesk 12, this doesn't apply to **Legal team (indicators)** groups: there each timekeeper is in once and in no other legal team.
 
-**Approval between leaders:** a leader approves another leader's time in the group when the group has **Leaders see each other** on and gives **Change** under **Leader rights over other leaders**. Nobody approves their own time.
+**Approval between leaders:** a leader approves another leader's time in the group when the group has **Leaders see each other** on and gives **Change** under **Leader rights over other leaders**. Nobody approves their own time. When the group's roles and rights let two timekeepers approve each other's time (for example, two who are both leaders and members), the group page says so, and the **Migration report** lists the groups brought from LegalDesk 12 in that situation: LegalDesk 12 allowed it, and it was kept.
 
 ## Join and leave dates
 
@@ -44,7 +44,7 @@ Each membership has a **first day** (the **Since** column) and, once it ends, a 
 - **To fix** when someone joined, change the **Since** of a current membership and save.
 - **To end** a membership on a day already past, fill in **Left on** and save: from that day on the group no longer applies to the timekeeper (that day itself no longer counts). It can't be after today; for someone leaving today, just remove them.
 - **When you change the role**, the new role starts today (or on the day you choose in **Since**) and the previous one ends that same day.
-- A timekeeper has **one membership at a time** in each group: the dates can't overlap another membership of theirs in the same group, current or past.
+- A timekeeper has **one membership at a time per role** in each group: the dates can't overlap another membership of theirs in the same role, current or past. A membership as leader and another as member may exist at the same time (see above).
 
 Past memberships are listed under **Past memberships**, with each one's period, and every date change is in the history, for example `members: +BF (Leader) from 2026-10-01` or `members: BF (Member) from 2026-11-02 → 2026-10-01`.
 

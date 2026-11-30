@@ -111,6 +111,14 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
   };
   const setMember = (index: number, change: (x: Member) => Member) =>
     setDraft({ ...draft, members: draft.members.map((y, j) => (j === index ? change(y) : y)) });
+  // Two people who approve each other's time through this group (LegalDesk 12 allowed it; ADR-0043 amendment): kept, but said.
+  const current = draft.members.filter((x) => !x.leftOn);
+  const leaders = new Set(current.filter((x) => x.role === "Leader").map((x) => x.professional.id));
+  const bothRoles = current.filter((x) => x.role === "Member" && leaders.has(x.professional.id));
+  const mutual =
+    draft.purposes.includes("TimeEntries") &&
+    (bothRoles.length >= 2 ||
+      (draft.leadersSeeLeaders && draft.leadersOverLeaders.includes("Change") && leaders.size >= 2));
   const toggle = <T extends string>(list: T[], value: T, on: boolean) =>
     on ? [...list.filter((v) => v !== value), value] : list.filter((v) => v !== value);
   const who = (p: WorkGroupProfessional) => `${p.initials} · ${p.displayName || p.name}`;
@@ -140,7 +148,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
     // A first day set or moved far back gives Leaders those days (ADR-0043 amendment): ask before saving it.
     const limit = threeMonthsBefore(today);
     const backdated = draft.members.filter(
-      (x) => x.joinedOn && x.joinedOn < limit && original.get(x.professional.id)?.joinedOn !== x.joinedOn,
+      (x) => x.joinedOn && x.joinedOn < limit && original.get(keyOf(x))?.joinedOn !== x.joinedOn,
     );
     if (
       backdated.length > 0 &&
@@ -490,6 +498,12 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                 ))}
               </tbody>
             </Table>
+          )}
+          {mutual && (
+            <p className="rounded-lg border bg-muted p-3 text-sm" role="note" data-tour="work-group-mutual">
+              <Icon name="sync_alt" size="sm" className="mr-1 align-[-3px]" />
+              {m.mutualNote}
+            </p>
           )}
           {!readOnly && <p className="text-xs text-muted-foreground">{m.memberSinceHelp}</p>}
         </fieldset>

@@ -70,6 +70,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Mostrar mais",
     inactiveMember: "Este profissional está inativo e não pode entrar no grupo.",
     memberSince: "Desde",
+    mutualNote:
+      "Com estas funções e direitos, dois profissionais deste grupo revisam as horas um do outro. O LegalDesk 12 permitia e o LegalDesk mantém; confira se é o que o escritório quer.",
     backdateTitle: "Dar ao grupo dias de mais de três meses atrás?",
     backdateBody:
       "O primeiro dia de {names} fica mais de três meses no passado. Os responsáveis passam a ver, alterar e revisar as horas desses dias, inclusive desfazendo revisões de outros responsáveis e encerrando desbloqueios antigos. A mudança fica no histórico.",
@@ -166,6 +168,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Show more",
     inactiveMember: "This timekeeper is inactive and can't join the group.",
     memberSince: "Since",
+    mutualNote:
+      "With these roles and rights, two timekeepers in this group approve each other's time. LegalDesk 12 allowed it and LegalDesk keeps it; check that this is what the firm wants.",
     backdateTitle: "Give the group days from more than three months ago?",
     backdateBody:
       "The first day of {names} is more than three months in the past. Leaders will see, change and approve the time of those days, including undoing other leaders' approvals and ending older unlocks. The change is kept in the history.",
@@ -266,6 +270,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Mostrar más",
     inactiveMember: "Este profesional está inactivo y no puede entrar al grupo.",
     memberSince: "Desde",
+    mutualNote:
+      "Con estas funciones y derechos, dos profesionales de este grupo aprueban las horas del otro. LegalDesk 12 lo permitía y LegalDesk lo mantiene; revisa que sea lo que el estudio quiere.",
     backdateTitle: "¿Dar al grupo días de hace más de tres meses?",
     backdateBody:
       "El primer día de {names} queda más de tres meses en el pasado. Los responsables pasarán a ver, modificar y aprobar las horas de esos días, incluso deshaciendo aprobaciones de otros responsables y terminando desbloqueos antiguos. El cambio queda en el historial.",

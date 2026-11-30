@@ -204,6 +204,25 @@ internal sealed class WorkGroupService(
 
     public async Task<Outcome<WorkGroupView>> CreateAsync(WorkGroupInput input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
     {
+        if (input.Purposes?.Contains(WorkGroupPurpose.LegalTeam) != true)
+        {
+            return await CreateCoreAsync(input, members, actor, ct);
+        }
+
+        // One legal team per Professional: checked and saved under the Professionals' locks, so two saves at once can't both pass.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockProfessionalsAsync(members?.Select(m => m.ProfessionalId) ?? [], ct);
+        var outcome = await CreateCoreAsync(input, members, actor, ct);
+        if (outcome.Value is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        return outcome;
+    }
+
+    private async Task<Outcome<WorkGroupView>> CreateCoreAsync(WorkGroupInput input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
+    {
         var (data, problems) = await ValidateAsync(input, null, ct);
         var wanted = await ValidateMembersAsync(members ?? [], current: null, (input.Purposes ?? []).ToHashSet(), problems, ct);
         if (problems.Count > 0)
@@ -230,6 +249,43 @@ internal sealed class WorkGroupService(
     /// version read (the editor's one Save). Each part that changed is a history row.
     /// </summary>
     public async Task<Outcome<WorkGroupView>> UpdateAsync(
+        Guid id, int? version, WorkGroupInput? input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
+    {
+        var legalTeam = input?.Purposes?.Contains(WorkGroupPurpose.LegalTeam) == true
+            || await db.WorkGroups.AsNoTracking().AnyAsync(g => g.Id == id && g.ForLegalTeam, ct);
+        if (!legalTeam)
+        {
+            return await UpdateCoreAsync(id, version, input, members, actor, ct);
+        }
+
+        // One legal team per Professional: checked and saved under the Professionals' locks (see CreateAsync).
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var ids = members?.Select(m => m.ProfessionalId).ToList()
+            ?? (await db.WorkGroups.AsNoTracking().Where(g => g.Id == id)
+                .SelectMany(g => g.Memberships.Where(m => m.LeftOn == null).Select(m => (Guid?)m.ProfessionalId)).ToListAsync(ct));
+        await LockProfessionalsAsync(ids, ct);
+        var outcome = await UpdateCoreAsync(id, version, input, members, actor, ct);
+        if (outcome.Value is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>
+    /// Locks the Professionals' rows until the transaction ends, in id order, with a no-op UPDATE (the same on PostgreSQL and
+    /// Oracle, as <c>TimeEntryService</c> does). Unknown ids lock nothing; validation reports them.
+    /// </summary>
+    private async Task LockProfessionalsAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        foreach (var professionalId in ids.OfType<Guid>().Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"UPDATE professional SET open_data_issues = open_data_issues WHERE id = {professionalId}", ct);
+        }
+    }
+
+    private async Task<Outcome<WorkGroupView>> UpdateCoreAsync(
         Guid id, int? version, WorkGroupInput? input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
     {
         var group = await db.WorkGroups.FirstOrDefaultAsync(g => g.Id == id, ct);
@@ -439,12 +495,13 @@ internal sealed class WorkGroupService(
 
     /// <summary>
     /// LegalDesk 12's one exception (<c>GrupoTrabalhoEquipeJuridicaDuplicidade</c>): in a group used for the legal team
-    /// (indicators) a Professional is there once, in one role, and in no other legal-team group. Returns the offending rows.
+    /// (indicators) a Professional is there once, in one role, and in no other active legal-team group (an inactive group
+    /// counts for nothing, ADR-0043 §1). Returns the offending rows.
     /// </summary>
     private async Task<List<(int Index, Guid ProfessionalId)>> LegalTeamRepeatsAsync(IReadOnlyList<(int Index, Guid ProfessionalId)> current, Guid? groupId, CancellationToken ct)
     {
         var ids = current.Select(c => c.ProfessionalId).Distinct().ToList();
-        var elsewhere = (await db.WorkGroups.AsNoTracking().Where(g => g.ForLegalTeam && g.Id != groupId)
+        var elsewhere = (await db.WorkGroups.AsNoTracking().Where(g => g.Active && g.ForLegalTeam && g.Id != groupId)
             .SelectMany(g => g.Memberships.Where(m => m.LeftOn == null && ids.Contains(m.ProfessionalId)).Select(m => m.ProfessionalId)).ToListAsync(ct)).ToHashSet();
         return current.Where(c => elsewhere.Contains(c.ProfessionalId) || current.Count(x => x.ProfessionalId == c.ProfessionalId) > 1).ToList();
     }
