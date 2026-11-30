@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleTimeExpenseDbContext))]
-    [Migration("20261130043559_FavoriteMatters")]
+    [Migration("20261130073659_FavoriteMatters")]
     partial class FavoriteMatters
     {
         /// <inheritdoc />
@@ -673,6 +673,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("WorkedOn", "CreatedAt")
                         .HasDatabaseName("IX_TIME_ENTRY_WORKED_ON_CREATED_AT");
 
+                    b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
+                        .HasDatabaseName("IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_MINUTES");
+
                     b.ToTable("TIME_ENTRY", null, t =>
                         {
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "BILLING_STATUS IN ('Unbilled', 'Billed', 'WrittenOff')");
@@ -776,9 +779,17 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                                 .HasColumnType("DECIMAL(4,2)")
                                 .HasColumnName("DAILY_HOURS");
 
+                            b1.Property<Guid?>("OfficeId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("OFFICE_ID");
+
                             b1.Property<bool>("Partner")
                                 .HasColumnType("NUMBER(1)")
                                 .HasColumnName("PARTNER");
+
+                            b1.Property<Guid?>("PracticeGroupId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("PRACTICE_GROUP_ID");
 
                             b1.Property<Guid>("ProfessionalId")
                                 .HasColumnType("RAW(16)")
@@ -794,6 +805,12 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                             b1.HasIndex("CategoryId")
                                 .HasDatabaseName("IX_PROFESSIONAL_PERIOD_CATEGORY_ID");
+
+                            b1.HasIndex("OfficeId")
+                                .HasDatabaseName("IX_PROFESSIONAL_PERIOD_OFFICE_ID");
+
+                            b1.HasIndex("PracticeGroupId")
+                                .HasDatabaseName("IX_PROFESSIONAL_PERIOD_PRACTICE_GROUP_ID");
 
                             b1.HasIndex("ProfessionalId", "StartsOn")
                                 .IsUnique()

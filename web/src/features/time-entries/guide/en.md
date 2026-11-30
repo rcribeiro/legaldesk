@@ -129,3 +129,5 @@ In [Administration › Activity types](/time-entries/activity-types), add the ty
 - **Export** creates a CSV file of the list, with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
 
 For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.
+
+In the **Matter** filter, type the matter number, the client's CNPJ or words of the title or client, as in the form's Matter field, and tick the matters you want to see.

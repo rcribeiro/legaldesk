@@ -129,3 +129,5 @@ En [Administración › Tipos de actividad](/time-entries/activity-types), agreg
 - **Exportar** genera un archivo CSV de la lista, con los filtros y el orden actuales, que se abre en Excel. Hasta 10.000 filas el archivo se descarga al instante; si hay más, LegalDesk pregunta si quieres exportar en segundo plano, prepara el archivo mientras sigues trabajando y te avisa en la campana cuando está listo. Los archivos están en [Mis exportaciones](/exports). El máximo es 1.000.000 de filas, lo que una planilla puede abrir.
 
 Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
+
+En el filtro **Asunto**, escribe el código, el CNPJ del cliente o palabras del título o del cliente, como en el campo Asunto del formulario, y marca los asuntos que quieres ver.

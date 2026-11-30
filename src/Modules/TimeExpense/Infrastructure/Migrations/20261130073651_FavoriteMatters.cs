@@ -42,7 +42,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 name: "ix_favorite_matter_matter_id",
                 table: "favorite_matter",
                 column: "matter_id");
-
+        
             // Legal's matter, registered earlier (ADR-0031).
             migrationBuilder.Sql("ALTER TABLE favorite_matter ADD CONSTRAINT fk_favorite_matter_matter FOREIGN KEY (matter_id) REFERENCES matter (id) ON DELETE RESTRICT");
         }

@@ -249,6 +249,26 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.ToTable("CLIENT_GROUP", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientSearchTerm", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(40)
+                        .HasColumnType("NVARCHAR2(40)")
+                        .HasColumnName("TERM");
+
+                    b.HasKey("ClientId", "Term")
+                        .HasName("PK_CLIENT_SEARCH_TERM");
+
+                    b.HasIndex("Term", "ClientId")
+                        .HasDatabaseName("IX_CLIENT_SEARCH_TERM_TERM_CLIENT_ID");
+
+                    b.ToTable("CLIENT_SEARCH_TERM", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -495,6 +515,42 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_MATTER_CUSTOM_FIELDS", "CUSTOM_FIELDS IS JSON");
 
                             t.HasCheckConstraint("CK_MATTER_STATUS", "STATUS IN ('Open', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
+                {
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(40)
+                        .HasColumnType("NVARCHAR2(40)")
+                        .HasColumnName("TERM");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("SOURCE");
+
+                    b.HasKey("MatterId", "Term")
+                        .HasName("PK_MATTER_SEARCH_TERM");
+
+                    b.HasIndex("ClientId", "Term", "MatterId")
+                        .HasDatabaseName("IX_MATTER_SEARCH_TERM_CLIENT_ID_TERM_MATTER_ID");
+
+                    b.HasIndex("Term", "ClientId", "MatterId")
+                        .HasDatabaseName("IX_MATTER_SEARCH_TERM_TERM_CLIENT_ID_MATTER_ID");
+
+                    b.ToTable("MATTER_SEARCH_TERM", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_SEARCH_TERM_SOURCE", "SOURCE IN ('title', 'code')");
                         });
                 });
 
@@ -1117,6 +1173,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.Navigation("Person");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientSearchTerm", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CLIENT_SEARCH_TERM_CLIENT_CLIENT_ID");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.ClientStatusChange", b =>
                 {
                     b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
@@ -1167,6 +1233,23 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.Navigation("PracticeArea");
 
                     b.Navigation("PracticeSubarea");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterSearchTerm", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MATTER_SEARCH_TERM_CLIENT_CLIENT_ID");
+
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                        .WithMany()
+                        .HasForeignKey("MatterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_MATTER_SEARCH_TERM_MATTER_MATTER_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.MatterStatusChange", b =>

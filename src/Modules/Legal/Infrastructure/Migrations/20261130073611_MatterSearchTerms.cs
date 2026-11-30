@@ -70,7 +70,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                 name: "ix_matter_search_term_term_client_id_matter_id",
                 table: "matter_search_term",
                 columns: new[] { "term", "client_id", "matter_id" });
-
+        
             // The terms of the Matters and Clients already here (set-based); the application keeps them from now on.
             foreach (var sql in LegalDesk.Modules.Legal.Infrastructure.SearchTermsBackfill.Sql(oracle: false))
             {
