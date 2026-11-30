@@ -151,7 +151,7 @@ internal sealed partial class TimeEntryService(
     {
         await using var scope = scopes.CreateTenantScope(tenant.Slug ?? throw new InvalidOperationException("No Tenant is set."));
         var reader = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-        if (await FilteredAsync(q, criteria, actor, ct, reader.TimeEntries.AsNoTracking()) is not { } query)
+        if (await FilteredAsync(q, criteria, actor, ct, reader) is not { } query)
         {
             yield break;
         }
@@ -165,16 +165,18 @@ internal sealed partial class TimeEntryService(
 
     /// <summary>The list's filters; null when the actor may see none of the entries asked for.</summary>
     private async Task<IQueryable<TimeEntry>?> FilteredAsync(
-        TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct, IQueryable<TimeEntry>? source = null)
+        TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct, TimeExpenseDbContext? context = null)
     {
-        var query = source ?? db.TimeEntries.AsNoTracking();
+        // One context for the whole query: the visibility filter's subquery reads Work Groups from the same one.
+        var source = context ?? db;
+        var query = source.TimeEntries.AsNoTracking();
         var professionalId = q.ProfessionalId;
         if (!SeesAll(actor) || q.Team == true)
         {
             // Without view-all: the User's own time and their team's (Work Groups with the time-entries purpose, ADR-0043).
             // "Minha equipe" (team) narrows anyone's view to the same set.
             // Each entry is checked against its own day: a Leader sees a member's days while both were in the group.
-            if (await TimeEntryScope.VisibleAsync(db, actor.Login, ct) is not { } visible)
+            if (await TimeEntryScope.VisibleAsync(source, actor.Login, ct) is not { } visible)
             {
                 return null;
             }

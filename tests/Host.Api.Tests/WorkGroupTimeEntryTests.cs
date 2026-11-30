@@ -81,6 +81,9 @@ public sealed class WorkGroupTimeEntryTests(DatabaseFixture database)
         Assert.Equal(["CF", "BF"], (await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/professionals/managed?right=Record&search=f", ct), ct))["items"]!.AsArray().Select(p => (string)p!["initials"]!).Take(2));
         await WorkGroupTeam.JsonAsync(await bruno.PostAsJsonAsync("/api/time-entries", Entry(team.Bruno, 30), ct), ct, HttpStatusCode.Created);
         Assert.Equal(3, (int)(await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries?from=2026-12-01&to=2026-12-31", ct), ct))["total"]!);
+        // The export shows her the same rows (it reads on a context of its own, ADR-0048).
+        var csv = await carla.ExportStringAsync("time-entries", "from=2026-12-01&to=2026-12-31&team=true", ct);
+        Assert.Equal(4, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length); // header and three rows
         Assert.Equal(2, (int)(await WorkGroupTeam.JsonAsync(await carla.GetAsync($"/api/time-entries?from=2026-12-01&to=2026-12-31&professionalId={team.Bruno}", ct), ct))["total"]!);
         Assert.Equal(2, (int)(await WorkGroupTeam.JsonAsync(await bruno.GetAsync("/api/time-entries?from=2026-12-01&to=2026-12-31", ct), ct))["total"]!); // his own: Carla's for him, and his
         Assert.Equal(0, (int)(await WorkGroupTeam.JsonAsync(await bruno.GetAsync($"/api/time-entries?professionalId={team.Davi}", ct), ct))["total"]!);
