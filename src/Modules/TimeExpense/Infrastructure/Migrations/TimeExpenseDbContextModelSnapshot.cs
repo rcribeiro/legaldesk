@@ -804,6 +804,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("ebilling_task");
 
+                    b.Property<bool>("HasApprovalResponse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_approval_response");
+
                     b.Property<string>("LegacyId")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -914,6 +918,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.HasIndex("ApprovalStatus", "WorkedOn", "CreatedAt", "Id")
                         .HasDatabaseName("ix_time_entry_approval_status_worked_on_created_at_id");
+
+                    b.HasIndex("HasApprovalResponse", "WorkedOn", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_time_entry_has_approval_response_worked_on_created_at_id");
 
                     b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
                         .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_mi");

@@ -382,13 +382,16 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
   SELECT 'ts-bulk-' || LPAD(level, 4, '0'), 'm-12', FROM_TZ(CAST(DATE '2024-02-12' + MOD(level, 300) AS TIMESTAMP) + INTERVAL '12' HOUR, '-03:00'),
          'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
   FROM dual CONNECT BY level <= 1005;
--- Their review (FLUXO_APROVACAO P/A/R): ts-1 rejected by Bruno (prof-2) with two reasons and a note; ts-2 approved; ts-4 rejected
--- by its own worker (prof-2: a self-approval); ts-7 an unknown value; ts-8 pending again after a resubmission with a response.
+-- Their review (FLUXO_APROVACAO P/A/R): ts-1 rejected by Bruno (prof-2) with two reasons and a note, then justified by its worker
+-- and waiting for Bruno's decision on it (SITUACAO_JUSTIFICATIVA P: Pending here, with the response); ts-2 approved; ts-4 rejected
+-- by its own worker (prof-2: a self-approval), its justification refused (R: stays Rejected); ts-7 an unknown value; ts-8 pending
+-- again after a resubmission with a response.
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', motivo_reprovacao = 'Detalhe a pesquisa',
-  data_reprovacao = TIMESTAMP '2024-03-05 10:00:00 -03:00' WHERE id_timesheet = 'ts-1';
+  data_reprovacao = TIMESTAMP '2024-03-05 10:00:00 -03:00', justificativa_profissional = 'A pesquisa está na descrição',
+  possui_justificativa = 'S', situacao_justificativa = 'P', data_alteracao = TIMESTAMP '2024-03-06 15:30:00 -03:00' WHERE id_timesheet = 'ts-1';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'A' WHERE id_timesheet = 'ts-2';
-UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', data_reprovacao = TIMESTAMP '2022-05-03 09:00:00 -03:00'
-  WHERE id_timesheet = 'ts-4';
+UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', data_reprovacao = TIMESTAMP '2022-05-03 09:00:00 -03:00',
+  justificativa_profissional = 'Discordo', possui_justificativa = 'S', situacao_justificativa = 'R' WHERE id_timesheet = 'ts-4';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'X' WHERE id_timesheet = 'ts-7';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'P', data_reenvio_revisao = TIMESTAMP '2018-11-06 23:59:59 -02:00',
   justificativa_profissional = 'Descrição corrigida', possui_justificativa = 'S' WHERE id_timesheet = 'ts-8';

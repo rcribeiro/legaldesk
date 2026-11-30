@@ -115,39 +115,123 @@ public sealed class WorkGroup : IVersioned
     }
 
     /// <summary>
-    /// Makes these the current members, from <paramref name="today"/>: a membership no longer wanted ends today, a new one
-    /// starts today, and a change of role ends the old membership and starts one with the new role, so the rights each day
-    /// had stay as they were (ADR-0043 amendment). A Professional once per group (the caller validates). True when anything changed.
+    /// Makes these the current members, from <paramref name="today"/> (the Pre-load: LegalDesk 12 has no dates). See
+    /// <see cref="ApplyMembers"/>. True when anything changed.
     /// </summary>
-    public bool SetMembers(IEnumerable<(Guid ProfessionalId, WorkGroupRole Role)> members, DateOnly today, string user, DateTimeOffset now)
+    public bool SetMembers(IEnumerable<(Guid ProfessionalId, WorkGroupRole Role)> members, DateOnly today, string user, DateTimeOffset now) =>
+        ApplyMembers(members.Select(m => new WantedMember(m.ProfessionalId, m.Role, null, null)), today, user, now).Count > 0;
+
+    /// <summary>
+    /// Applies the member list the editor sends (ADR-0043 amendments): a current membership not in it ends today; a new one
+    /// starts on its <see cref="WantedMember.JoinedOn"/> (today when not given; it may be in the past, so a new Leader takes
+    /// over open months); a change of role ends the old membership the day the new one starts; a current membership's first
+    /// day may move; and a <see cref="WantedMember.LeftOn"/> ends it that day. Nothing is deleted, so the history of who led
+    /// whom stays. The caller validates first (<see cref="MemberProblem(WantedMember, DateOnly)"/>). Returns what changed, for the group's history.
+    /// </summary>
+    public IReadOnlyList<MembershipChange> ApplyMembers(IEnumerable<WantedMember> members, DateOnly today, string user, DateTimeOffset now)
     {
-        var wanted = members.ToDictionary(m => m.ProfessionalId, m => m.Role);
-        var changed = false;
+        var wanted = members.ToList();
+        var changes = new List<MembershipChange>();
         foreach (var current in _members.Where(m => m.LeftOn is null).ToList())
         {
-            if (!wanted.TryGetValue(current.ProfessionalId, out var role) || role != current.Role)
+            if (wanted.All(w => w.ProfessionalId != current.ProfessionalId))
             {
                 current.LeftOn = today;
-                changed = true;
+                changes.Add(new(current.ProfessionalId, MembershipChangeKind.Removed, current.Role, null, today, null, null));
             }
         }
 
-        foreach (var (professionalId, role) in wanted)
+        foreach (var w in wanted)
         {
-            if (!_members.Any(m => m.LeftOn is null && m.ProfessionalId == professionalId))
+            var current = _members.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId);
+            if (current is not null && current.Role == w.Role)
             {
-                _members.Add(new WorkGroupMember(Guid.CreateVersion7(now), professionalId, role, today));
-                changed = true;
+                if (w.JoinedOn is { } joined && joined != current.JoinedOn)
+                {
+                    changes.Add(new(w.ProfessionalId, MembershipChangeKind.StartMoved, w.Role, null, joined, current.JoinedOn, null));
+                    current.SetJoinedOn(joined);
+                }
+
+                if (w.LeftOn is { } left)
+                {
+                    current.LeftOn = left;
+                    changes.Add(new(w.ProfessionalId, MembershipChangeKind.Ended, w.Role, null, left, null, null));
+                }
+
+                continue;
             }
+
+            var start = w.JoinedOn ?? today;
+            if (current is not null && current.JoinedOn == start)
+            {
+                // The new role starts the day the old one did: the same membership with the other role, never an ended
+                // membership that covers no day.
+                changes.Add(new(w.ProfessionalId, MembershipChangeKind.RoleChanged, w.Role, current.Role, start, null, w.LeftOn));
+                current.ChangeRole(w.Role);
+                current.LeftOn = w.LeftOn;
+                continue;
+            }
+
+            if (current is not null)
+            {
+                current.LeftOn = start;
+            }
+
+            _members.Add(new WorkGroupMember(Guid.CreateVersion7(now), w.ProfessionalId, w.Role, start) { LeftOn = w.LeftOn });
+            changes.Add(new(w.ProfessionalId, current is null ? MembershipChangeKind.Added : MembershipChangeKind.RoleChanged, w.Role, current?.Role, start,
+                null, w.LeftOn));
         }
 
-        if (changed)
+        if (changes.Count > 0)
         {
             Touch(user, now);
         }
 
-        return changed;
+        return changes;
     }
+
+    /// <summary>
+    /// What is wrong with one wanted membership, or null (codes for the editor's fields): a first day after
+    /// <paramref name="today"/> (<c>joined-in-future</c>), an end after it (<c>left-in-future</c>) or not after the first day
+    /// (<c>left-before-joined</c>), a new role starting before the current one did (<c>role-change-before-start</c>), or days
+    /// that another membership of the same Professional in this group already covers (<c>overlapping-membership</c>: one
+    /// role per Professional and group on any day).
+    /// </summary>
+    public (string Field, string Code)? MemberProblem(WantedMember w, DateOnly today) => MemberProblem(_members, w, today);
+
+    /// <summary>The same for a group not created yet (no memberships).</summary>
+    public static (string Field, string Code)? MemberProblem(IReadOnlyList<WorkGroupMember> memberships, WantedMember w, DateOnly today)
+    {
+        var current = memberships.FirstOrDefault(m => m.LeftOn is null && m.ProfessionalId == w.ProfessionalId);
+        var sameRole = current is not null && current.Role == w.Role;
+        var start = sameRole ? w.JoinedOn ?? current!.JoinedOn : w.JoinedOn ?? today;
+        if (w.JoinedOn > today)
+        {
+            return ("joinedOn", "joined-in-future");
+        }
+
+        if (w.LeftOn > today)
+        {
+            return ("leftOn", "left-in-future");
+        }
+
+        if (w.LeftOn <= start)
+        {
+            return ("leftOn", "left-before-joined");
+        }
+
+        if (current is not null && !sameRole && start < current.JoinedOn)
+        {
+            return ("joinedOn", "role-change-before-start");
+        }
+
+        var end = w.LeftOn ?? DateOnly.MaxValue;
+        var others = memberships.Where(m => m.ProfessionalId == w.ProfessionalId && m != current && m.LeftOn is { } left && left > m.JoinedOn);
+        return others.Any(o => o.JoinedOn < end && start < o.LeftOn) ? ("joinedOn", "overlapping-membership") : null;
+    }
+
+    /// <summary>The ended memberships, latest first (the editor's "past members").</summary>
+    public IReadOnlyList<WorkGroupMember> PastMembers => _members.Where(m => m.LeftOn is not null).OrderByDescending(m => m.LeftOn).ThenBy(m => m.JoinedOn).ToList();
 
     /// <summary>A membership that already ended (tests, and data set up outside the screens).</summary>
     internal void AddEndedMembership(Guid professionalId, WorkGroupRole role, DateOnly joinedOn, DateOnly leftOn, DateTimeOffset now) =>
@@ -234,7 +318,33 @@ public sealed class WorkGroupMember
 
     /// <summary>Pre-load: the first day LegalDesk 12 knew of the membership.</summary>
     internal void SetJoinedOn(DateOnly day) => JoinedOn = day;
+
+    /// <summary>A role change that starts the day the membership did (see <see cref="WorkGroup.ApplyMembers"/>).</summary>
+    internal void ChangeRole(WorkGroupRole role) => Role = role;
 }
+
+/// <summary>
+/// One membership as the editor sends it: the Professional, the role, and optionally its first day (today when new and not
+/// given; unchanged when current) and the day it ends (the first day no longer covered).
+/// </summary>
+public sealed record WantedMember(Guid ProfessionalId, WorkGroupRole Role, DateOnly? JoinedOn, DateOnly? LeftOn);
+
+public enum MembershipChangeKind
+{
+    Added,
+    Removed,
+    RoleChanged,
+    StartMoved,
+    Ended,
+}
+
+/// <summary>
+/// One change of a group's memberships: <see cref="Day"/> is the first day of an added or moved membership, or the day a
+/// removed or ended one ended; <see cref="Was"/> a moved membership's old first day; <see cref="LeftOn"/> the end sent with
+/// an added one.
+/// </summary>
+public sealed record MembershipChange(
+    Guid ProfessionalId, MembershipChangeKind Kind, WorkGroupRole Role, WorkGroupRole? FromRole, DateOnly Day, DateOnly? Was, DateOnly? LeftOn);
 
 /// <summary>A group's settings as sent (members are sent apart).</summary>
 public sealed record WorkGroupData(

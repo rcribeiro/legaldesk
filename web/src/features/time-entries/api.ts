@@ -99,7 +99,8 @@ export type RejectionReason = { id: string; version: number; name: string; activ
 /** A page of the review list (GET /api/time-entries/review): one status, newest day first, by keyset. */
 export type ReviewPageData = {
   items: TimeEntry[];
-  counts: { pending: number; rejected: number; approved: number };
+  /** Each status under the filters, and the Pending entries resubmitted with a response ("Com resposta"). */
+  counts: { pending: number; rejected: number; approved: number; withResponse: number };
   /** The cursor of the next page; null on the last. */
   next: string | null;
 };

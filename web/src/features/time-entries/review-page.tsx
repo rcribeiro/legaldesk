@@ -76,6 +76,8 @@ export function ReviewPage() {
   const to = ISO_DATE.test(params.get("to") ?? "") ? params.get("to")! : today;
   const professionalId = params.get("professionalId") ?? "";
   const matterId = params.get("matterId") ?? "";
+  // "Com resposta": Pending entries the worker resubmitted with a response (only a Pending entry has one).
+  const withResponse = params.get("withResponse") === "true" ? "true" : "";
   const after = params.get("after") ?? "";
   const pageSize = Number(params.get("pageSize") ?? "50");
   const [refresh, setRefresh] = useState(0);
@@ -95,6 +97,7 @@ export function ReviewPage() {
       to,
       professionalId,
       matterId,
+      withResponse,
       after,
       pageSize: String(pageSize),
       r: String(refresh),
@@ -108,8 +111,13 @@ export function ReviewPage() {
   // A new page or filter starts with nothing selected (ids of other pages never count: only this page's rows are sent).
   const change = (changes: Record<string, string>) => {
     setSelected(new Set());
-    go({ after: "", ...changes });
+    // Only Pending entries carry a response: choosing the filter opens the Pending tab.
+    go({ after: "", ...changes, ...(changes.withResponse === "true" ? { status: "Pending" } : {}) });
   };
+  const withResponseLabel =
+    list.status === "ok"
+      ? format(m.withResponseCount, { count: count(list.data.counts.withResponse) })
+      : m.withResponse;
   const chosen = items?.filter((e) => selected.has(e.id)) ?? [];
   const reasonFor = (code: string | null) => (code ? ((m as Record<string, string>)[`code.${code}`] ?? code) : "");
 
@@ -166,6 +174,9 @@ export function ReviewPage() {
         ? list.data.counts[s === "Pending" ? "pending" : s === "Rejected" ? "rejected" : "approved"]
         : undefined,
     tone: s === "Approved" ? ("success" as const) : undefined,
+    // Only Pending entries carry a response: with "Com resposta" on, the other tabs have nothing to show.
+    disabled: !!withResponse && s !== "Pending",
+    title: withResponse && s !== "Pending" ? m.onlyPendingWithResponse : undefined,
   }));
   const allOnPage = !!items?.length && items.every((e) => selected.has(e.id));
   const columns = 9;
@@ -235,6 +246,14 @@ export function ReviewPage() {
             }}
           />
         </div>
+        <Button
+          variant={withResponse ? "default" : "outline"}
+          aria-pressed={!!withResponse}
+          data-tour="review-with-response"
+          onClick={() => change({ withResponse: withResponse ? "" : "true" })}
+        >
+          <Icon name="forum" /> {withResponseLabel}
+        </Button>
       </div>
       <FilterBar
         filters={[
@@ -250,8 +269,13 @@ export function ReviewPage() {
             chipOnly: true,
             options: matter ? [{ value: matter.id, label: matterLabel(matter) }] : [],
           },
+          {
+            key: "withResponse",
+            label: m.responseFilter,
+            options: [{ value: "true", label: m.withResponse }],
+          },
         ]}
-        values={{ professionalId, matterId }}
+        values={{ professionalId, matterId, withResponse }}
         onChange={(changes) => change(changes)}
       />
 

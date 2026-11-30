@@ -30,6 +30,18 @@ Open the group from the list and change what you need; one **Save** records ever
 
 Groups are never deleted: clear **Active** to **deactivate** one. An inactive group gives its leaders no rights, right away; the page asks you to confirm first. To use it again, check Active again.
 
+## Join and leave dates
+
+Each membership has a **first day** (the **Since** column) and, once it ends, a **left on** day. These dates decide **who sees, records and approves the time of which days**: a leader acts on a member's time only for the days when **both** were in the group. Time of a day before the leader joined, or after they (or the member) left, isn't theirs.
+
+- **When you add** someone, the first day is today. You can choose a day **in the past**: for example, so that a new leader approves the months that are still open, set the first day to the start of those months. It can't be after today. Keep in mind the leader gets those days: they see and change the time, approve and undo other leaders' approvals and end older unlocks; so for a first day more than three months back, the page asks you to confirm.
+- **To fix** when someone joined, change the **Since** of a current membership and save.
+- **To end** a membership on a day already past, fill in **Left on** and save: from that day on the group no longer applies to the timekeeper (that day itself no longer counts). It can't be after today; for someone leaving today, just remove them.
+- **When you change the role**, the new role starts today (or on the day you choose in **Since**) and the previous one ends that same day.
+- A timekeeper has **one membership at a time** in each group: the dates can't overlap another membership of theirs in the same group, current or past.
+
+Past memberships are listed under **Past memberships**, with each one's period, and every date change is in the history, for example `members: +BF (Leader) from 2026-10-01` or `members: BF (Member) from 2026-11-02 → 2026-10-01`.
+
 ## History
 
 Each group keeps its **History**: who changed it, when and what, for example `members: +BF (Member) -CF` (BF joined as a member, CF left) or `deactivated`. Timekeepers are shown by their initials. The history can't be changed.

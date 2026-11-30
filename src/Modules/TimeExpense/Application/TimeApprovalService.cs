@@ -58,7 +58,7 @@ internal sealed partial class TimeApprovalService(
         }
 
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
-        var empty = new ReviewPage([], new ReviewCounts(0, 0, 0), null);
+        var empty = new ReviewPage([], new ReviewCounts(0, 0, 0, 0), null);
         var query = db.TimeEntries.AsNoTracking().Where(e => e.WorkedOn >= from && e.WorkedOn <= to);
         if (!actor.Can(Permissions.TimeEntriesApproveAny))
         {
@@ -85,11 +85,21 @@ internal sealed partial class TimeApprovalService(
             query = query.WhereMatterIn(clientMatters);
         }
 
+        // "Com resposta": Pending entries the worker resubmitted with a response (only a Pending entry carries one). Counted
+        // under the other filters whatever the chosen status, so the chip shows how many wait; an index range read of
+        // (has_approval_response, worked_on, …) or of the Leader's branches.
+        var withResponse = await query.CountAsync(e => e.HasApprovalResponse && e.ApprovalStatus == ApprovalStatus.Pending, ct);
+        if (q.WithResponse)
+        {
+            query = query.Where(e => e.HasApprovalResponse && e.ApprovalStatus == ApprovalStatus.Pending);
+        }
+
         // One COUNT per status: each an index range read of (approval_status, worked_on, …) or of the Leader's branches.
         var counts = new ReviewCounts(
             await query.CountAsync(e => e.ApprovalStatus == ApprovalStatus.Pending, ct),
             await query.CountAsync(e => e.ApprovalStatus == ApprovalStatus.Rejected, ct),
-            await query.CountAsync(e => e.ApprovalStatus == ApprovalStatus.Approved, ct));
+            await query.CountAsync(e => e.ApprovalStatus == ApprovalStatus.Approved, ct),
+            withResponse);
 
         var status = q.Status;
         var page = query.Where(e => e.ApprovalStatus == status);
@@ -390,11 +400,16 @@ public sealed record ApprovalItemResult(Guid Id, bool Ok, ApprovalStatus? Status
 
 public sealed record BulkApprovalResult(IReadOnlyList<ApprovalItemResult> Results, int Done);
 
-/// <summary>The review list's filters: a status, a period (required, ≤ 366 days), and optionally a Professional, a Matter or a Client (its Matters' ids).</summary>
+/// <summary>
+/// The review list's filters: a status, a period (required, ≤ 366 days), and optionally a Professional, a Matter or a Client
+/// (its Matters' ids), and only the entries resubmitted with a response (<see cref="WithResponse"/>, "Com resposta").
+/// </summary>
 public sealed record ReviewQuery(
-    ApprovalStatus Status, DateOnly? From, DateOnly? To, Guid? ProfessionalId, Guid? MatterId, IReadOnlyCollection<Guid>? ClientMatterIds, string? After, int PageSize);
+    ApprovalStatus Status, DateOnly? From, DateOnly? To, Guid? ProfessionalId, Guid? MatterId, IReadOnlyCollection<Guid>? ClientMatterIds, string? After, int PageSize,
+    bool WithResponse = false);
 
-public sealed record ReviewCounts(int Pending, int Rejected, int Approved);
+/// <summary>The count of each status under the filters, and of the Pending entries with a worker's response (the chip).</summary>
+public sealed record ReviewCounts(int Pending, int Rejected, int Approved, int WithResponse);
 
 /// <summary>A page of the review list: the entries, the count of each status, and the cursor of the next page (null on the last).</summary>
 public sealed record ReviewPage(IReadOnlyList<TimeEntryView> Items, ReviewCounts Counts, string? Next);

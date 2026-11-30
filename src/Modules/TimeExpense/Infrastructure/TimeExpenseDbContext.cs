@@ -125,6 +125,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.HasIndex(e => new { e.WorkedOn, e.CreatedAt }); // everyone's time (Tenant Admins), newest first: the list's default sort (docs/ux/list-parity.md)
         // Time Approval's review list for approve-any: one status in a period, newest first, by keyset (docs/specs/timesheet-policies.md).
         entry.HasIndex(e => new { e.ApprovalStatus, e.WorkedOn, e.CreatedAt, e.Id });
+        // Its "Com resposta" filter and count: Pending entries resubmitted with a response, in a period, newest first.
+        entry.HasIndex(e => new { e.HasApprovalResponse, e.WorkedOn, e.CreatedAt, e.Id });
         entry.Property(e => e.ApprovalStatus).HasConversion<string>().HasMaxLength(10); // existing rows become Pending in the migration
         entry.Property(e => e.ApprovedBy).HasMaxLength(200);
         entry.Property(e => e.RejectedBy).HasMaxLength(200);
@@ -262,6 +264,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         group.HasIndex(g => new { g.LegacySource, g.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         group.Property(g => g.Version).IsConcurrencyToken();
         group.Ignore(g => g.Members);
+        group.Ignore(g => g.PastMembers);
         group.OwnsMany(g => g.Memberships, member =>
         {
             member.ToTable(this.PortableTable("work_group_member"), t => t.HasAllowedValues<WorkGroupRole, WorkGroup, WorkGroupMember>(this, "role"));

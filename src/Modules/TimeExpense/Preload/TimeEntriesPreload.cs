@@ -37,19 +37,22 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO"),
         .. Columns("FAT_TIMESHEET", "ID_TIMESHEET", "ID_CASO", "DATA", "ID_PROFISSIONAL_TRAB", "ID_PROFISSIONAL_REV", "ID_TIPOATIVIDADE",
             "HORA_TRABALHADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
-            "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL"),
+            "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL",
+            "SITUACAO_JUSTIFICATIVA", "DATA_ALTERACAO"),
         .. Columns("CAD_MOTIVO_REPROVACAO", "ID_MOTIVO_REPROVACAO", "DESCRICAO", "ATIVO"),
         .. Columns("FAT_TIMESHEET_FLUXO_APROV", "ID_TIMESHEET", "ID_MOTIVO_REPROVACAO"),
     ];
 
     /// <summary>
     /// Time Approval's Intentional Divergences (docs/specs/timesheet-policies.md, "Pre-load"): approval is never Cut-off checked,
-    /// self-approval needs a Permission, and the Grace Window applies with the monthly close too (reported by the Cut-off step).
+    /// self-approval needs a Permission, the Grace Window applies with the monthly close too (reported by the Cut-off step), and
+    /// a rejection the worker answered with a justification is Pending again, with that response (no separate decision on it).
     /// </summary>
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
         new("approval-not-cutoff", "adr-0042"),
         new("self-approval", "adr-0042"),
+        new("justified-rejection-pending", "adr-0042"),
     ];
 
     /// <summary>
@@ -96,6 +99,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                    t.id_prefatura, t.id_revisao_fixo, t.fluxo_aprovacao, t.motivo_reprovacao, t.id_profissional_reprovacao,
                    TO_CHAR(t.data_reprovacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reprovado_em,
                    TO_CHAR(t.data_reenvio_revisao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reenviado_em, t.justificativa_profissional,
+                   t.situacao_justificativa, TO_CHAR(t.data_alteracao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS alterado_em,
                    c.id_caso AS caso_legado, pt.id_profissional AS trab_legado, pr.id_profissional AS rev_legado
             FROM {s}.fat_timesheet t
             LEFT JOIN {s}.cad_caso c ON c.id_caso = t.id_caso
@@ -488,7 +492,8 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     /// <summary>
     /// The approval state (docs/specs/timesheet-policies.md, "Pre-load"): P (or none) Pending, A Approved, R Rejected with the
     /// reviewer, when, the reviewer's note (<c>MOTIVO_REPROVACAO</c>); <c>DATA_REENVIO_REVISAO</c> is the resubmission and
-    /// <c>JUSTIFICATIVA_PROFISSIONAL</c> the worker's response. Anything else is Pending with a Data Issue. A rejection by the
+    /// <c>JUSTIFICATIVA_PROFISSIONAL</c> the worker's response; an R the worker justified and LegalDesk 12 still waits on
+    /// (<c>SITUACAO_JUSTIFICATIVA</c> P) is Pending, resubmitted with that response. Anything else is Pending with a Data Issue. A rejection by the
     /// entry's own worker is reported (<c>self-approval</c>): here it needs <c>time-entries.approve-any</c>. LegalDesk 12 keeps
     /// no approver, so a migrated approval has none.
     /// </summary>
@@ -513,8 +518,25 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                     report.Warning("self-approval", legacyId);
                 }
 
-                return new(ApprovalStatus.Rejected, reviewer is null ? null : reviewers.GetValueOrDefault(reviewer) ?? $"ldesk:{reviewer}",
-                    row.Instant("REPROVADO_EM"), Clip(row.Text("MOTIVO_REPROVACAO")), resubmitted, response);
+                var rejectedBy = reviewer is null ? null : reviewers.GetValueOrDefault(reviewer) ?? $"ldesk:{reviewer}";
+                var rejectedAt = row.Instant("REPROVADO_EM");
+                var note = Clip(row.Text("MOTIVO_REPROVACAO"));
+                if (response is not null && row.Text("SITUACAO_JUSTIFICATIVA") is null or "P")
+                {
+                    // The worker answered the rejection with a justification and LegalDesk 12 waits for the reviewer's decision
+                    // on it (TimesheetViewsController.cs:239-260 leaves such an entry R). Here an answered rejection is a
+                    // resubmission: Pending with the response, the rejection kept so the reviewer sees why it came back. LegalDesk
+                    // 12 keeps no date of the justification: its resubmission date, else the rejection's, else the row's last
+                    // change (which any later edit moves), else the entry's day.
+                    report.Warning("justified-rejection-pending", legacyId);
+                    var answeredAt = resubmitted ?? rejectedAt ?? row.Instant("ALTERADO_EM")
+                        ?? new DateTimeOffset(row.Date("DIA")!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+                    return new(ApprovalStatus.Pending, rejectedBy, rejectedAt, note, answeredAt, response);
+                }
+
+                // A justification the reviewer already decided on (SITUACAO_JUSTIFICATIVA not P) left the entry Rejected: here a
+                // Rejected entry carries no response (the next save asks for one); the text stays in the Legacy Archive.
+                return new(ApprovalStatus.Rejected, rejectedBy, rejectedAt, note, resubmitted, null);
             default:
                 issue = (TimeExpenseDataIssues.UnknownApprovalStatus, code);
                 return new(ApprovalStatus.Pending, null, null, null, resubmitted, response);

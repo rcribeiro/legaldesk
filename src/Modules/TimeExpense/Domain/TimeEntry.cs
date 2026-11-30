@@ -111,7 +111,23 @@ public sealed class TimeEntry : IVersioned
     public DateTimeOffset? ResubmittedAt { get; private set; }
 
     /// <summary>The worker's response on resubmitting.</summary>
-    public string? ApprovalResponse { get; private set; }
+    public string? ApprovalResponse
+    {
+        get => _approvalResponse;
+        private set
+        {
+            _approvalResponse = value;
+            HasApprovalResponse = !string.IsNullOrWhiteSpace(value); // a blank response is no response
+        }
+    }
+
+    private string? _approvalResponse;
+
+    /// <summary>
+    /// Whether the worker answered on resubmitting (<see cref="ApprovalResponse"/> set; only a Pending entry has one): the review
+    /// list's "Com resposta" filter reads it through its own index, never the response text.
+    /// </summary>
+    public bool HasApprovalResponse { get; private set; }
 
     /// <summary>Approved entries are frozen for everyone except a reviewer's undo (ADR-0042 §5).</summary>
     public bool Approved => ApprovalStatus == ApprovalStatus.Approved;

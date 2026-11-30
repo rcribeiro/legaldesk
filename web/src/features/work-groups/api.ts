@@ -15,6 +15,14 @@ export type WorkGroupProfessional = {
   status: "Active" | "Inactive";
 };
 
+/** A membership: from `joinedOn` until the day before `leftOn` (null while current). */
+export type WorkGroupMembership = {
+  professional: WorkGroupProfessional;
+  role: Role;
+  joinedOn: string;
+  leftOn?: string | null;
+};
+
 export type WorkGroup = {
   id: string;
   version: number;
@@ -24,7 +32,9 @@ export type WorkGroup = {
   leadersOverMembers: Right[];
   leadersSeeLeaders: boolean;
   leadersOverLeaders: Right[];
-  members: { professional: WorkGroupProfessional; role: Role; joinedOn?: string }[];
+  members: WorkGroupMembership[];
+  /** Ended memberships, latest first (at most 200). */
+  pastMembers: WorkGroupMembership[];
   legacyId: string | null;
   updatedBy: string;
   updatedAt: string;

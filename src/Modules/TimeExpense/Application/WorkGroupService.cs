@@ -213,13 +213,12 @@ internal sealed class WorkGroupService(
 
         var now = clock.Now;
         var group = WorkGroup.Create(data!, actor.Login, now);
-        group.SetMembers(wanted, clock.Today, actor.Login, now);
+        var changes = group.ApplyMembers(wanted, clock.Today, actor.Login, now);
         db.WorkGroups.Add(group);
-        var initials = await InitialsAsync(wanted.Select(w => w.ProfessionalId), ct);
         var change = "created: " + Describe(group);
-        if (wanted.Count > 0)
+        if (changes.Count > 0)
         {
-            change += "; members: " + string.Join(' ', wanted.Select(w => $"+{initials.GetValueOrDefault(w.ProfessionalId)} ({w.Role})"));
+            change += "; " + await DescribeAsync(changes, clock.Today, ct);
         }
 
         db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, now));
@@ -272,26 +271,10 @@ internal sealed class WorkGroupService(
 
         if (wanted is not null)
         {
-            var before = group.Members.ToDictionary(m => m.ProfessionalId, m => m.Role);
-            group.SetMembers(wanted, clock.Today, actor.Login, now);
-            var initials = await InitialsAsync(before.Keys.Concat(wanted.Select(w => w.ProfessionalId)), ct);
-            var parts = new List<string>();
-            foreach (var (professionalId, role) in wanted)
+            var changes = group.ApplyMembers(wanted, clock.Today, actor.Login, now);
+            if (changes.Count > 0)
             {
-                if (!before.TryGetValue(professionalId, out var was))
-                {
-                    parts.Add($"+{initials.GetValueOrDefault(professionalId)} ({role})");
-                }
-                else if (was != role)
-                {
-                    parts.Add($"{initials.GetValueOrDefault(professionalId)} {was} → {role}");
-                }
-            }
-
-            parts.AddRange(before.Keys.Where(k => wanted.All(w => w.ProfessionalId != k)).Select(k => $"-{initials.GetValueOrDefault(k)}"));
-            if (parts.Count > 0)
-            {
-                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, "members: " + string.Join(' ', parts), actor.Login, now));
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, await DescribeAsync(changes, clock.Today, ct), actor.Login, now));
             }
         }
 
@@ -376,11 +359,15 @@ internal sealed class WorkGroupService(
         return problems.Count > 0 ? (null, problems) : (new WorkGroupData(name, input.Active ?? true, purposes, overMembers, seeLeaders, overLeaders), problems);
     }
 
-    /// <summary>Each Professional once; every one exists; one added now must be active (one already there stays, greyed).</summary>
-    private async Task<List<(Guid ProfessionalId, WorkGroupRole Role)>> ValidateMembersAsync(
+    /// <summary>
+    /// Each Professional once; every one exists; one added now must be active (one already there stays, greyed); the dates
+    /// make sense and never overlap another membership of the same Professional in the group (<see cref="WorkGroup.MemberProblem(WantedMember, DateOnly)"/>).
+    /// </summary>
+    private async Task<List<WantedMember>> ValidateMembersAsync(
         IReadOnlyList<WorkGroupMemberInput> members, WorkGroup? current, List<FieldProblem> problems, CancellationToken ct)
     {
-        var wanted = new List<(Guid, WorkGroupRole)>();
+        var wanted = new List<WantedMember>();
+        var today = clock.Today;
         var ids = members.Where(m => m.ProfessionalId is not null).Select(m => m.ProfessionalId!.Value).Distinct().ToList();
         var known = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Status }).ToDictionaryAsync(p => p.Id, p => p.Status, ct);
         var seen = new HashSet<Guid>();
@@ -412,32 +399,79 @@ internal sealed class WorkGroupService(
             {
                 problems.Add(new($"{path}.professionalId", "inactive-member", "This Professional is inactive and can't join the group."));
             }
+            else if ((current is null ? WorkGroup.MemberProblem([], Wanted(member, professionalId, role), today)
+                         : current.MemberProblem(Wanted(member, professionalId, role), today)) is { } problem)
+            {
+                problems.Add(new($"{path}.{problem.Field}", problem.Code, MemberMessages.GetValueOrDefault(problem.Code, "Check the dates.")));
+            }
             else
             {
-                wanted.Add((professionalId, role));
+                wanted.Add(Wanted(member, professionalId, role));
             }
         }
 
         return wanted;
     }
 
+    private static WantedMember Wanted(WorkGroupMemberInput input, Guid professionalId, WorkGroupRole role) => new(professionalId, role, input.JoinedOn, input.LeftOn);
+
+    private static readonly Dictionary<string, string> MemberMessages = new()
+    {
+        ["joined-in-future"] = "The first day can't be after today.",
+        ["left-in-future"] = "The membership can't end after today: remove the Professional on that day.",
+        ["left-before-joined"] = "The membership must end after its first day.",
+        ["role-change-before-start"] = "The new role can't start before the current one did: change the first day instead.",
+        ["overlapping-membership"] = "This Professional was already in the group on some of these days.",
+    };
+
+    /// <summary>At most this many ended memberships come with a group (the latest first).</summary>
+    public const int PastMembersShown = 200;
+
     private async Task<WorkGroupView> ViewAsync(WorkGroup group, CancellationToken ct)
     {
-        var ids = group.Members.Select(m => m.ProfessionalId).ToList();
+        var past = group.PastMembers.Take(PastMembersShown).ToList();
+        var ids = group.Members.Concat(past).Select(m => m.ProfessionalId).Distinct().ToList();
         var professionals = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id))
             .Select(p => new { p.Id, p.PersonId, p.Initials, p.DisplayName, p.Status }).ToListAsync(ct);
         var people = await persons.GetAsync(professionals.Select(p => p.PersonId).Distinct().ToList(), ct);
-        var members = group.Members.Select(m =>
-            {
-                var p = professionals.FirstOrDefault(x => x.Id == m.ProfessionalId);
-                return new WorkGroupMemberView(
-                    new WorkGroupProfessional(m.ProfessionalId, p?.Initials ?? "", people.GetValueOrDefault(p?.PersonId ?? Guid.Empty)?.Name ?? "", p?.DisplayName,
-                        p?.Status ?? ProfessionalStatus.Inactive),
-                    m.Role, m.JoinedOn);
-            })
+        WorkGroupMemberView View(WorkGroupMember m)
+        {
+            var p = professionals.FirstOrDefault(x => x.Id == m.ProfessionalId);
+            return new WorkGroupMemberView(
+                new WorkGroupProfessional(m.ProfessionalId, p?.Initials ?? "", people.GetValueOrDefault(p?.PersonId ?? Guid.Empty)?.Name ?? "", p?.DisplayName,
+                    p?.Status ?? ProfessionalStatus.Inactive),
+                m.Role, m.JoinedOn, m.LeftOn);
+        }
+
+        var members = group.Members.Select(View)
             .OrderBy(m => m.Role).ThenBy(m => m.Professional.DisplayName ?? m.Professional.Name, ListText.Comparer).ToList();
         return new WorkGroupView(group.Id, group.Version, group.Name, group.Active, group.Purposes, group.LeadersOverMembers, group.LeadersSeeLeaders,
-            group.LeadersOverLeaders, members, group.LegacyId, group.CreatedBy, group.CreatedAt, group.UpdatedBy, group.UpdatedAt);
+            group.LeadersOverLeaders, members, past.Select(View).ToList(), group.LegacyId, group.CreatedBy, group.CreatedAt, group.UpdatedBy, group.UpdatedAt);
+    }
+
+    /// <summary>
+    /// The history text of membership changes, Professionals by initials: <c>members: +BF (Member) -CF DF Member → Leader</c>,
+    /// with the day when it isn't today (<c>+BF (Leader) from 2026-10-01</c>, <c>-CF on 2026-11-20</c>, <c>DF from 2026-11-02 → 2026-10-01</c>).
+    /// </summary>
+    private async Task<string> DescribeAsync(IReadOnlyList<MembershipChange> changes, DateOnly today, CancellationToken ct)
+    {
+        var initials = await InitialsAsync(changes.Select(c => c.ProfessionalId), ct);
+        string From(DateOnly day) => day == today ? "" : $" from {day:yyyy-MM-dd}";
+        string Until(DateOnly? day) => day is { } d ? $" until {d:yyyy-MM-dd}" : "";
+        // Removals last, as the history has always written them.
+        var parts = changes.OrderBy(c => c.Kind == MembershipChangeKind.Removed).Select(c =>
+        {
+            var who = initials.GetValueOrDefault(c.ProfessionalId);
+            return c.Kind switch
+            {
+                MembershipChangeKind.Added => $"+{who} ({c.Role}){From(c.Day)}{Until(c.LeftOn)}",
+                MembershipChangeKind.RoleChanged => $"{who} {c.FromRole} → {c.Role}{From(c.Day)}{Until(c.LeftOn)}",
+                MembershipChangeKind.StartMoved => $"{who} ({c.Role}) from {c.Was:yyyy-MM-dd} → {c.Day:yyyy-MM-dd}",
+                MembershipChangeKind.Ended => $"-{who} on {c.Day:yyyy-MM-dd}",
+                _ => c.Day == today ? $"-{who}" : $"-{who} on {c.Day:yyyy-MM-dd}",
+            };
+        });
+        return "members: " + string.Join(' ', parts);
     }
 
     private async Task<Dictionary<Guid, string>> InitialsAsync(IEnumerable<Guid> ids, CancellationToken ct)
@@ -529,7 +563,11 @@ public sealed record WorkGroupInput(
     string? Name, bool? Active, IReadOnlyList<WorkGroupPurpose>? Purposes, IReadOnlyList<WorkGroupRight>? LeadersOverMembers, bool? LeadersSeeLeaders,
     IReadOnlyList<WorkGroupRight>? LeadersOverLeaders);
 
-public sealed record WorkGroupMemberInput(Guid? ProfessionalId, WorkGroupRole? Role);
+/// <summary>
+/// One member as the editor sends it: <see cref="JoinedOn"/> is the first day (today when new and not sent, unchanged when
+/// current; never after today), <see cref="LeftOn"/> ends the membership that day (not after today).
+/// </summary>
+public sealed record WorkGroupMemberInput(Guid? ProfessionalId, WorkGroupRole? Role, DateOnly? JoinedOn = null, DateOnly? LeftOn = null);
 
 public sealed record WorkGroupListItem(
     Guid Id, string Name, [property: System.Text.Json.Serialization.JsonIgnore] string? NameSearch, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes,
@@ -542,11 +580,12 @@ public sealed record WorkGroupPage(IReadOnlyList<WorkGroupListItem> Items, int T
 
 public sealed record WorkGroupProfessional(Guid Id, string Initials, string Name, string? DisplayName, ProfessionalStatus Status);
 
-public sealed record WorkGroupMemberView(WorkGroupProfessional Professional, WorkGroupRole Role, DateOnly JoinedOn);
+/// <summary>A membership: from <see cref="JoinedOn"/>, until the day before <see cref="LeftOn"/> (null while current).</summary>
+public sealed record WorkGroupMemberView(WorkGroupProfessional Professional, WorkGroupRole Role, DateOnly JoinedOn, DateOnly? LeftOn);
 
 public sealed record WorkGroupView(
     Guid Id, int Version, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, IReadOnlySet<WorkGroupRight> LeadersOverMembers,
-    bool LeadersSeeLeaders, IReadOnlySet<WorkGroupRight> LeadersOverLeaders, IReadOnlyList<WorkGroupMemberView> Members, string? LegacyId,
+    bool LeadersSeeLeaders, IReadOnlySet<WorkGroupRight> LeadersOverLeaders, IReadOnlyList<WorkGroupMemberView> Members, IReadOnlyList<WorkGroupMemberView> PastMembers, string? LegacyId,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
 
 public sealed record ProfessionalWorkGroup(Guid Id, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, WorkGroupRole Role);
