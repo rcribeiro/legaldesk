@@ -35,6 +35,7 @@ O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do es
 - **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Perfis com a exceção **Pode lançar em caso encerrado** (Administrador e Faturista, de início) não estão sujeitos a isso. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
 - O **tipo de atividade** precisa estar ativo.
+- **Caso sem regra de faturamento:** se nenhuma regra de faturamento cobre os honorários do caso no mês do lançamento, ele é salvo mesmo assim, mas a tela avisa que não será faturado até que uma regra o cubra, e o faturamento recebe uma pendência (veja o guia de Regras de faturamento).
 
 ## Quem lança para quem
 

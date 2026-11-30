@@ -62,6 +62,21 @@ public sealed class BillingArrangement : IVersioned
     public bool Active { get; private set; }
     public string? InactiveReason { get; private set; }
 
+    /// <summary>
+    /// Ready to bill, incomplete or inactive (spec §2 rule 7), as of <see cref="StatusMonth"/>. Computed by the application after
+    /// every save and when the month turns (BillingDbContext.RefreshStatusAsync), never typed; stored so lists count it cheaply.
+    /// </summary>
+    public ArrangementStatus Status { get; private set; }
+
+    /// <summary>The month <see cref="Status"/> was computed for: coverage in force changes only when the month turns.</summary>
+    public DateOnly StatusMonth { get; private set; }
+
+    /// <summary>
+    /// A User changed the Payors on this arrangement: the Pre-load, run again, no longer replaces them with the legacy Payor
+    /// (ADR-0017: the Tenant's edits made in the platform win).
+    /// </summary>
+    public bool PayorsChangedByUser { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_caso</c> for a migrated Matter's own arrangement.</summary>
     public string? LegacySource { get; private set; }
 
@@ -90,6 +105,8 @@ public sealed class BillingArrangement : IVersioned
             ClientId = clientId,
             Code = code,
             Active = true,
+            Status = ArrangementStatus.Incomplete,
+            StatusMonth = DateOnly.MinValue,
             CreatedBy = user,
             CreatedAt = now,
         };
@@ -113,10 +130,13 @@ public sealed class BillingArrangement : IVersioned
         Touch(user, now);
     }
 
+    internal void MarkPayorsChangedByUser() => PayorsChangedByUser = true;
+
     /// <summary>Replaces the Payors, keeping the row (and its id) of a Person that stays.</summary>
     public void SetPayors(IReadOnlyList<PayorData> payors, DateTimeOffset now)
     {
-        var existing = _payors.ToDictionary(p => p.PersonId);
+        // A migrated duplicate (same Person twice) keeps its first row; the save that removes the other fixes it.
+        var existing = _payors.GroupBy(p => p.PersonId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.Id).First());
         _payors.Clear();
         foreach (var p in payors)
         {
@@ -299,6 +319,15 @@ public sealed record ArrangementData(
 
 /// <summary>A Payor as sent: <see cref="AddressId"/> null means the Person's main address.</summary>
 public sealed record PayorData(Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber = null);
+
+/// <summary>Whether an arrangement can bill (spec §2 rule 7). Declared in the order the list's tabs show them.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ArrangementStatus>))]
+public enum ArrangementStatus
+{
+    Ready,
+    Incomplete,
+    Inactive,
+}
 
 /// <summary>What happened to an arrangement, for its history (spec §2 rule 11).</summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ArrangementChangeKind>))]

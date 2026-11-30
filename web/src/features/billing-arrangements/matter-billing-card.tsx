@@ -22,7 +22,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
   const api = useApiClient();
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
-  const { m } = useI18n(billingMessages);
+  const { m, format } = useI18n(billingMessages);
   const { m: pm } = useI18n(problemMessages);
   const [refresh, setRefresh] = useState(0);
   const coverage = useApi<MatterCoverage>(`/api/matters/${matterId}/billing-coverage?r=${refresh}`);
@@ -108,6 +108,23 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
             );
           })}
         </dl>
+      )}
+      {coverage.status === "ok" && coverage.data.uncovered.length > 0 && (
+        <div role="alert" className="rounded-sm border border-destructive p-2 text-sm" data-testid="uncovered">
+          <p className="font-semibold text-destructive">{m.uncoveredTitle}</p>
+          <ul className="list-disc pl-5">
+            {coverage.data.uncovered.map((u) => (
+              <li key={`${u.itemKind}-${u.month}`}>
+                {format(m.uncoveredItem, {
+                  kind: m[`kind.${u.itemKind}`],
+                  month: `${u.month.slice(5, 7)}/${u.month.slice(0, 4)}`,
+                  count: String(u.items),
+                })}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{m.uncoveredHelp}</p>
+        </div>
       )}
       {!canEdit && <p className="text-xs text-muted-foreground">{am.notPermittedLong}</p>}
       {moving && (

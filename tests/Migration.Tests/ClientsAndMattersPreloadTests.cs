@@ -11,6 +11,7 @@ using LegalDesk.Platform.Migration.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -48,8 +49,24 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
 
         var first = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         AssertReport(first, created: true);
+        // A Tenant pre-loaded before Billing Arrangements: its Matter Payors were moved by the migration (Down and Up here), and the
+        // Pre-load run again finds each Matter's arrangement by the Matter's legacy key, never making a second one.
+        await using (var scope = services.CreateTenantScope("preload"))
+        {
+            var migrator = scope.ServiceProvider.GetRequiredService<BillingDbContext>().GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+            await migrator.MigrateAsync("FeeTypes", ct);
+            await migrator.MigrateAsync(null, ct);
+        }
+
         var second = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         AssertReport(second, created: false);
+        await using (var scope = services.CreateTenantScope("preload"))
+        {
+            var arrangements = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().ToListAsync(ct);
+            Assert.DoesNotContain(arrangements, a => a.Name.EndsWith("(2)", StringComparison.Ordinal));
+            Assert.Equal(arrangements.Count, arrangements.Select(a => a.LegacyId).Distinct().Count());
+            Assert.All(arrangements, a => Assert.Equal("ldesk.cad_caso", a.LegacySource));
+        }
         await AssertStoredRunsAsync(services, ct);
 
         await using var tenant = services.CreateTenantScope("preload");

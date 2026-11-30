@@ -14,7 +14,7 @@ import {
 } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
-import { SortableTh } from "@/components/list/sort-filter";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,8 @@ import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
+
+import { ClientPicker } from "@/features/matters/client-picker";
 
 import { feeTypeName, type ArrangementPage, type ArrangementStatus, type FeeType } from "./api";
 import { billingMessages } from "./messages";
@@ -51,6 +53,9 @@ export function ArrangementsPage() {
     `/api/billing-arrangements?page=${page}&pageSize=${pageSize}&${filters}${api}`,
   );
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
+  const clientName = useApi<{ code: string; person: { name: string } }>(
+    values.clientId ? `/api/clients/${values.clientId}` : null,
+  );
   const clientId = values.clientId ?? "";
   const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]) || conditions.length > 0;
   const canEdit = can("billing-arrangements.edit");
@@ -74,6 +79,7 @@ export function ArrangementsPage() {
         <h1 id="arrangements-heading" className="mr-auto text-xl font-semibold">
           {m.arrangements}
         </h1>
+        <ExportButton path={`/api/billing-arrangements/export?${filters}${api}`} fileName="regras-de-faturamento.csv" />
         {canEdit ? (
           <Button asChild data-tour="new-arrangement">
             <Link to={newLink}>
@@ -101,6 +107,35 @@ export function ArrangementsPage() {
         advanced={{ fields: advanced, conditions }}
         filters={[{ key: "feeTypeId", label: m.feeType, options: typeOptions }]}
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {clientId && (
+          <span
+            className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs"
+            data-testid="client-chip"
+          >
+            {m.clientFilter}:{" "}
+            {clientName.status === "ok" ? `${clientName.data.code} · ${clientName.data.person.name}` : "…"}
+            <button
+              type="button"
+              aria-label={m.removeClientFilter}
+              className="ml-1 rounded-full hover:bg-muted"
+              onClick={() => go({ clientId: "", page: "1" })}
+            >
+              <Icon name="close" size="sm" />
+            </button>
+          </span>
+        )}
+        {!clientId && (
+          <div className="w-64">
+            <ClientPicker
+              id="arrangements-client"
+              label={m.clientFilter}
+              onPick={(c) => go({ clientId: c.id, page: "1" })}
+            />
+          </div>
+        )}
+      </div>
 
       <StatusTabs
         value={values.status ?? ""}
@@ -182,6 +217,14 @@ export function ArrangementsPage() {
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => navigate(`/billing-arrangements?clientId=${x.client.id}`)}>
                             <Icon name="request_quote" size="sm" /> {m.clientArrangements} · {x.client.code}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={!canEdit || !x.active}
+                            onSelect={() => navigate(`/billing-arrangements/${x.id}?deactivate=1`)}
+                          >
+                            <Icon name="block" size="sm" /> {m.deactivate}
+                            {!canEdit && <span className="text-xs">— {am.notPermitted}</span>}
+                            {canEdit && !x.active && <span className="text-xs">— {m["status.Inactive"]}</span>}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             disabled={!canEdit}

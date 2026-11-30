@@ -6,6 +6,7 @@ using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -104,6 +105,20 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
         Assert.Single((await admin.GetFromJsonAsync<JsonArray>($"/api/persons/merge-candidates?taxId={Cnpj}", ct))!);
         var again = await admin.PostAsJsonAsync("/api/persons/merge", new { keepId = keptId, mergeIds = new[] { mergedId }, person = new { kind = "Company", name = "X", taxId = Cnpj } }, ct);
         Assert.Contains("already-merged", await again.Content.ReadAsStringAsync(ct));
+        // If Billing's move had not run (a failure after Legal's merge), the next read repairs it: the Payor goes to the kept Person.
+        await using (var scope = factory.Services.CreateTenantScope("merge"))
+        {
+            var billingDb = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Billing.Infrastructure.BillingDbContext>();
+            var undo = billingDb.IsOracle()
+                ? $"UPDATE BILLING_ARRANGEMENT_PAYOR SET PERSON_ID = HEXTORAW('{Convert.ToHexString(mergedId.ToByteArray())}')"
+                : $"UPDATE billing_arrangement_payor SET person_id = '{mergedId}'";
+            await billingDb.Database.ExecuteSqlRawAsync(undo, ct); // ids as literals only
+        }
+
+        var repaired = (await admin.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        Assert.Equal(keptId.ToString(), (string)Assert.Single(repaired["payors"]!.AsArray())!["personId"]!);
+        m2 = repaired;
+
         var payTombstone = await admin.PutPayorsAsync(m2, [new { personId = mergedId, share = 100m }], ct);
         Assert.Contains("merged-person", await payTombstone.Content.ReadAsStringAsync(ct));
     }

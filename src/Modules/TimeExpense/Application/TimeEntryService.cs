@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
@@ -18,8 +19,30 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// read through <see cref="IMatterDirectory"/> (ADR-0031 §4); this module never reads Legal's tables.
 /// </summary>
 internal sealed class TimeEntryService(
-    TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings)
+    TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
+    IEnumerable<IWorkRecordedHandler> recorded)
 {
+    /// <summary>
+    /// The entry's view, with the warnings of the module that bills it (ADR-0045 §2: "not covered by any Billing Arrangement").
+    /// Saving never fails because of them.
+    /// </summary>
+    private async Task<TimeEntryView> SavedViewAsync(TimeEntry entry, string user, CancellationToken ct)
+    {
+        var view = (await ViewsAsync([entry], ct))[0];
+        if (!entry.Billable || entry.BillingStatus != BillingStatus.Unbilled)
+        {
+            return view;
+        }
+
+        var warnings = new List<string>();
+        foreach (var handler in recorded)
+        {
+            warnings.AddRange(await handler.OnWorkRecordedAsync(entry.MatterId, WorkKinds.Fees, entry.WorkedOn, user, ct));
+        }
+
+        return warnings.Count == 0 ? view : view with { Warnings = warnings.Distinct(StringComparer.Ordinal).ToList() };
+    }
+
     /// <summary>Days returned with their totals: a range longer than this returns the totals only.</summary>
     private const int MaxDays = 62;
 
@@ -185,7 +208,7 @@ internal sealed class TimeEntryService(
         db.TimeEntries.Add(entry);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Outcome<TimeEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
+        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct));
     }
 
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
@@ -244,7 +267,7 @@ internal sealed class TimeEntryService(
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
-        return Outcome<TimeEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
+        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct));
     }
 
     /// <summary>True when the request sends the entry's own values and a different billed-as Professional.</summary>
@@ -648,7 +671,7 @@ public sealed record ActivityTypeRef(Guid Id, string Name);
 public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
     int Minutes, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
-    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
+    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, IReadOnlyList<string>? Warnings = null);
 
 /// <summary>Minutes of every entry matching the filters, and of the billable ones.</summary>
 public sealed record TimeEntryTotals(long Minutes, long BillableMinutes);

@@ -42,6 +42,14 @@ Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el m
 
 En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
 
+## Ningún registro queda sin acuerdo
+
+El estudio nunca debe perder facturación porque un asunto quedó sin acuerdo. Por eso:
+
+- **Al registrar horas** en un asunto, tipo y mes que ningún acuerdo cubre, el registro se guarda normalmente, pero la pantalla avisa que no se facturará hasta que un acuerdo lo cubra, y se abre al instante un **pendiente de facturación**. El recuadro **Facturación** del asunto lista esos meses.
+- **Cada noche**, el sistema revisa todos los asuntos y abre un pendiente por cada asunto, tipo de registro y mes con registros sin facturar que ningún acuerdo cubre. Cuando un acuerdo los cubre, o se facturan, el pendiente se resuelve solo.
+- **Terminar o quitar cobertura** (guardar la cobertura o desactivar el acuerdo) se rechaza si dejaría sin acuerdo registros todavía no facturados; el mensaje dice qué asuntos y meses. Primero pasa esos registros a otro acuerdo con **Cambiar acuerdo…** en el asunto, que hace ambas cosas en una sola acción.
+
 ## Desactivar un acuerdo
 
 Usa **Desactivar**, indica el **último mes** que factura el acuerdo y el motivo. La cobertura termina ese mes; los registros de meses siguientes necesitan otro acuerdo. **Activar** de nuevo no reabre la cobertura terminada.
@@ -52,7 +60,11 @@ Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuan
 
 ## Quién modifica los acuerdos
 
-Quien tiene el permiso **Registrar y modificar acuerdos de facturación** en su perfil activo: Administrador y Administrador de faturamento, al comienzo. Todos los usuarios ven los acuerdos y el recuadro Facturación de los asuntos. Quien registra asuntos también crea, sin ese permiso, el acuerdo propio de cada asunto nuevo.
+Quien tiene el permiso **Registrar y modificar acuerdos de facturación** en su perfil activo: Administrador, Administrador de faturamento y Faturista, al comienzo. Todos los usuarios ven los acuerdos y el recuadro Facturación de los asuntos. Quien registra asuntos también crea, sin ese permiso, el acuerdo propio de cada asunto nuevo. La búsqueda de pagadores muestra el CPF completo solo a quien puede exportar CPF completos; a los demás, enmascarado.
+
+## Asuntos traídos del sistema anterior
+
+Los pagadores de cada asunto migrado pasaron al acuerdo propio del asunto tal como estaban. Si el sistema anterior tenía a la misma persona dos veces como pagadora de un asunto, se mantuvieron las dos filas, con un **pendiente de registro** en el asunto que menciona ambas: revisa los porcentajes y deja solo una antes de guardar el acuerdo (el sistema no guarda a una persona dos veces).
 
 ## Tipos de honorario
 
@@ -63,6 +75,8 @@ En [Administración › Tipos de honorario](/billing-arrangements/fee-types), el
 - un **método de cobro**, elegido de la lista de abajo.
 
 Todo estudio empieza con un tipo por método (códigos `HORA`, `HORA-LG`, `HORA-LF`, `FIXO`, `MISTO`, `MINIMO` y `NCOBRAR`). Renómbralos, desactívalos o crea otros cuando quieras. No hay eliminación: un tipo **inactivo** ya no se puede elegir en nuevos acuerdos, pero los acuerdos que ya lo usan lo mantienen.
+
+El acuerdo propio de cada asunto nuevo empieza con el tipo **Por hora** (`HORA`). Si lo desactivas, los nuevos acuerdos usan el primer tipo activo con el método Por hora; sin ninguno, el acuerdo queda incompleto hasta que alguien elija el tipo.
 
 El **método de cobro** no cambia después de guardado, porque los acuerdos con ese tipo se cobran según él. Para usar otro método, crea otro tipo.
 

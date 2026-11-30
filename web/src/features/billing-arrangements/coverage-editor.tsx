@@ -50,7 +50,11 @@ export function CoverageEditor({
     `/api/matters?clientId=${arrangement.client.id}&pageSize=100&sort=number`,
   );
   const message = (p: ApiProblem) =>
-    p.code === "coverage-overlap" ? p.message : p.code in pm ? pm[p.code as keyof typeof pm] : p.message;
+    p.code === "coverage-overlap" || p.code === "would-leave-items-uncovered"
+      ? p.message
+      : p.code in pm
+        ? pm[p.code as keyof typeof pm]
+        : p.message;
   const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const known = new Map(arrangement.coverage.map((c) => [c.matterId, `${c.matterNumber} · ${c.matterTitle}`]));
   const options = matters.status === "ok" ? matters.data.items.map((x) => [x.id, `${x.number} · ${x.title}`]) : [];

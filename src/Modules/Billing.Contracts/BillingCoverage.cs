@@ -30,7 +30,13 @@ public interface IBillingCoverage
     /// expense's date); null when none does, and then the item is not billed.
     /// </summary>
     Task<CoveringArrangement?> ArrangementForAsync(Guid matterId, ItemKind kind, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>The same for many items at once (a Pre-bill's, a report's), in one query per 500 Matters.</summary>
+    Task<IReadOnlyDictionary<CoverageQuestion, CoveringArrangement?>> ArrangementsForAsync(IReadOnlyCollection<CoverageQuestion> items, CancellationToken cancellationToken);
 }
+
+/// <summary>Which arrangement bills this kind of item of this Matter on this day.</summary>
+public sealed record CoverageQuestion(Guid MatterId, ItemKind Kind, DateOnly Day);
 
 /// <summary>An arrangement as other modules see it.</summary>
 public sealed record CoveringArrangement(Guid Id, string Code, string Name, bool Active);

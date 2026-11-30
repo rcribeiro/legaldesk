@@ -42,6 +42,14 @@ An arrangement is **ready to bill** when it covers at least one matter this mont
 
 On the list, the **Ready to bill**, **Incomplete** and **Inactive** tabs show how many arrangements are in each.
 
+## No item is left without an arrangement
+
+Your firm must never lose billing because a matter has no arrangement. So:
+
+- **When you record time** on a matter, kind and month that no arrangement covers, the entry is saved as usual, but the page warns that it won't be billed until an arrangement covers it, and a **billing issue** opens at once. The matter's **Billing** card lists those months.
+- **Every night**, the system checks every matter and opens a billing issue for each matter, kind of item and month with unbilled items that no arrangement covers. Once an arrangement covers them, or they're billed, the issue resolves by itself.
+- **Ending or removing coverage** (saving coverage or deactivating the arrangement) is refused when it would leave unbilled items without an arrangement; the message names the matters and months. First move those items to another arrangement with **Change arrangement…** on the matter, which does both in one action.
+
 ## Deactivate an arrangement
 
 Use **Deactivate**, enter the **last month** the arrangement bills and the reason. Coverage ends that month; items of later months need another arrangement. **Activate** again doesn't reopen coverage that ended.
@@ -52,7 +60,11 @@ Every change is recorded on the arrangement, with who, when, the reason (when as
 
 ## Who changes arrangements
 
-Anyone whose active role has the **Add and change billing arrangements** permission: Administrador and Administrador de faturamento, to begin with. Everyone sees the arrangements and each matter's Billing card. Whoever adds matters also creates each new matter's own arrangement, without that permission.
+Anyone whose active role has the **Add and change billing arrangements** permission: Administrador, Administrador de faturamento and Faturista, to begin with. Everyone sees the arrangements and each matter's Billing card. Whoever adds matters also creates each new matter's own arrangement, without that permission. The payor search shows the full CPF only to those who may export full CPFs; others see it masked.
+
+## Matters brought over from the previous system
+
+Each migrated matter's payors moved to the matter's own arrangement exactly as they were. If the previous system had the same person twice as a payor of a matter, both rows were kept, with a **data issue** on the matter naming both: check the shares and keep only one before saving the arrangement (the system doesn't save a person twice).
 
 ## Fee types
 
@@ -63,6 +75,8 @@ Under [Administration › Fee types](/billing-arrangements/fee-types), your firm
 - a **billing method**, chosen from the list below.
 
 Every firm starts with one fee type per method (codes `HORA`, `HORA-LG`, `HORA-LF`, `FIXO`, `MISTO`, `MINIMO` and `NCOBRAR`). Rename them, deactivate them or add others as you need. There is no delete: an **inactive** fee type can no longer be chosen for new arrangements, but the arrangements that already use it keep it.
+
+Each new matter's own arrangement starts with the **Hourly** fee type (`HORA`). If you deactivate it, new arrangements use the first active fee type with the Hourly method; with none, the arrangement stays incomplete until someone chooses a fee type.
 
 The **billing method** can't change once saved, because the arrangements with that fee type are billed by it. To use another method, add another fee type.
 

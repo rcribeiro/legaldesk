@@ -28,6 +28,9 @@ public partial class BillingArrangements : Migration
                 NOTES = table.Column<string>(type: "NCLOB", maxLength: 4000, nullable: true),
                 ACTIVE = table.Column<bool>(type: "NUMBER(1)", nullable: false),
                 INACTIVE_REASON = table.Column<string>(type: "NVARCHAR2(2000)", maxLength: 2000, nullable: true),
+                STATUS = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false),
+                STATUS_MONTH = table.Column<string>(type: "NVARCHAR2(10)", nullable: false),
+                PAYORS_CHANGED_BY_USER = table.Column<bool>(type: "NUMBER(1)", nullable: false),
                 LEGACY_SOURCE = table.Column<string>(type: "NVARCHAR2(60)", maxLength: 60, nullable: true),
                 LEGACY_ID = table.Column<string>(type: "NVARCHAR2(100)", maxLength: 100, nullable: true),
                 CREATED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),
@@ -39,6 +42,7 @@ public partial class BillingArrangements : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_BILLING_ARRANGEMENT", x => x.ID);
+                table.CheckConstraint("CK_BILLING_ARRANGEMENT_STATUS", "STATUS IN ('Ready', 'Incomplete', 'Inactive')");
                 table.ForeignKey(
                     name: "FK_BILLING_ARRANGEMENT_FEE_TYPE_FEE_TYPE_ID",
                     column: x => x.FEE_TYPE_ID,
@@ -57,6 +61,30 @@ public partial class BillingArrangements : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_BILLING_COUNTER", x => x.COUNTER_KEY);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "BILLING_ISSUE",
+            columns: table => new
+            {
+                ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
+                CODE = table.Column<string>(type: "NVARCHAR2(60)", maxLength: 60, nullable: false),
+                MATTER_ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
+                ITEM_KIND = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false),
+                MONTH = table.Column<string>(type: "NVARCHAR2(10)", nullable: false),
+                ITEMS = table.Column<int>(type: "NUMBER(10)", nullable: false),
+                STATE = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false),
+                OPENED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),
+                OPENED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false),
+                CHECKED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false),
+                CLOSED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
+                CLOSED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_BILLING_ISSUE", x => x.ID);
+                table.CheckConstraint("CK_BILLING_ISSUE_ITEM_KIND", "ITEM_KIND IN ('Fees', 'Services', 'Expenses', 'SuccessFees')");
+                table.CheckConstraint("CK_BILLING_ISSUE_STATE", "STATE IN ('Open', 'Resolved', 'Dismissed')");
             });
 
         migrationBuilder.CreateTable(
@@ -132,6 +160,11 @@ public partial class BillingArrangements : Migration
             });
 
         migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ARRANGEMENT_CLIENT_ID",
+            table: "BILLING_ARRANGEMENT",
+            column: "CLIENT_ID");
+
+        migrationBuilder.CreateIndex(
             name: "IX_BILLING_ARRANGEMENT_CLIENT_ID_NAME_KEY",
             table: "BILLING_ARRANGEMENT",
             columns: new[] { "CLIENT_ID", "NAME_KEY" },
@@ -161,6 +194,11 @@ public partial class BillingArrangements : Migration
             column: "NAME_SEARCH");
 
         migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ARRANGEMENT_STATUS",
+            table: "BILLING_ARRANGEMENT",
+            column: "STATUS");
+
+        migrationBuilder.CreateIndex(
             name: "IX_BILLING_ARRANGEMENT_CHANGE_ARRANGEMENT_ID_CHANGED_AT",
             table: "BILLING_ARRANGEMENT_CHANGE",
             columns: new[] { "ARRANGEMENT_ID", "CHANGED_AT" });
@@ -173,8 +211,7 @@ public partial class BillingArrangements : Migration
         migrationBuilder.CreateIndex(
             name: "IX_BILLING_ARRANGEMENT_PAYOR_ARRANGEMENT_ID_PERSON_ID",
             table: "BILLING_ARRANGEMENT_PAYOR",
-            columns: new[] { "ARRANGEMENT_ID", "PERSON_ID" },
-            unique: true);
+            columns: new[] { "ARRANGEMENT_ID", "PERSON_ID" });
 
         migrationBuilder.CreateIndex(
             name: "IX_BILLING_ARRANGEMENT_PAYOR_PERSON_ID",
@@ -192,14 +229,21 @@ public partial class BillingArrangements : Migration
             columns: new[] { "MATTER_ID", "ITEM_KIND", "FROM_MONTH" },
             unique: true);
 
-        // Foreign keys to Legal, one arrangement per Matter with its Payors, matter_payor dropped, Permission granted; see PayorsToArrangements.
-        PayorsToArrangements.Up(migrationBuilder, oracle: true);
+        migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ISSUE_CODE_MATTER_ID_ITEM_KIND_MONTH",
+            table: "BILLING_ISSUE",
+            columns: new[] { "CODE", "MATTER_ID", "ITEM_KIND", "MONTH" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ISSUE_STATE_MATTER_ID",
+            table: "BILLING_ISSUE",
+            columns: new[] { "STATE", "MATTER_ID" });
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        PayorsToArrangements.Down(migrationBuilder, oracle: true);
         migrationBuilder.DropTable(
             name: "BILLING_ARRANGEMENT_CHANGE");
 
@@ -211,6 +255,9 @@ public partial class BillingArrangements : Migration
 
         migrationBuilder.DropTable(
             name: "BILLING_COVERAGE");
+
+        migrationBuilder.DropTable(
+            name: "BILLING_ISSUE");
 
         migrationBuilder.DropTable(
             name: "BILLING_ARRANGEMENT");

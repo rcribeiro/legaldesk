@@ -98,6 +98,7 @@ export function TimeEntryForm({
   const [billable, setBillable] = useState(entry?.billable ?? true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [notCovered, setNotCovered] = useState(false);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const matterRef = useRef<HTMLInputElement>(null);
@@ -223,6 +224,7 @@ export function TimeEntryForm({
       return;
     }
     setErrors({});
+    setNotCovered(!!result.data.warnings?.includes("not-covered"));
     onSaved(result.data);
     if (entry) return;
     const saved = result.data;
@@ -299,6 +301,12 @@ export function TimeEntryForm({
         void submit();
       }}
     >
+      {notCovered && (
+        <p role="alert" className="rounded-sm border border-warning p-2 text-sm" data-testid="not-covered-warning">
+          <Icon name="warning" className="mr-1 align-[-2px]" />
+          {m.notCoveredWarning}
+        </p>
+      )}
       {banner && (
         <p
           role={banner.kind === "error" ? "alert" : "status"}

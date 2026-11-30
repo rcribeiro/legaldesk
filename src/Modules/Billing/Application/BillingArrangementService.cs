@@ -1,9 +1,9 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +16,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// the Matters are the arrangement's Client's.
 /// </summary>
 internal sealed class BillingArrangementService(
-    BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues)
+    BillingDbContext db, BillingClock clock, IPersonDirectory persons, IClientDirectory clients, IMatterDirectory matters, IDataIssues dataIssues,
+    IUnbilledWork work, CoverageCheck coverageCheck, MatterBillingSetup setup)
 {
     /// <summary>The fields the list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<BillingArrangement> Fields = new ListFields<BillingArrangement>()
@@ -30,34 +31,50 @@ internal sealed class BillingArrangementService(
         .ThenBy(a => a.Id)
         .SortByDefault("name,code");
 
-    /// <summary>The methods whose terms the platform stores today; the others need terms that arrive with their Specs (§4).</summary>
-    private static readonly BillingMethod[] MethodsWithoutTerms = [BillingMethod.Hourly, BillingMethod.NoCharge];
-
     public async Task<ArrangementPage> ListAsync(ArrangementQuery q, ListCriteria<BillingArrangement> criteria, CancellationToken ct)
     {
         var pageSize = Math.Clamp(q.PageSize, 1, 100);
         var page = Math.Max(q.Page, 1);
+
+        // The stored status is this month's once the month has turned (three set-based updates, once a month per Tenant).
+        await db.RefreshStatusAsync(db.Arrangements, Months.Start(clock.Today), force: false, ct);
         var query = Filtered(q, criteria);
-        var ready = Ready(Months.Start(clock.Today));
 
-        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md).
-        var readyCount = await query.Where(ready).CountAsync(ct);
-        var inactiveCount = await query.CountAsync(a => !a.Active, ct);
-        var all = await query.CountAsync(ct);
-        var counts = new ArrangementCounts(readyCount, all - readyCount - inactiveCount, inactiveCount, all);
-
-        query = q.Status switch
+        // Counts per status for the status tabs, with every other filter applied (docs/ux/reference-patterns.md): one grouped
+        // count over an indexed column.
+        var byStatus = await query.GroupBy(a => a.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        var counts = new ArrangementCounts(byStatus.GetValueOrDefault(ArrangementStatus.Ready), byStatus.GetValueOrDefault(ArrangementStatus.Incomplete),
+            byStatus.GetValueOrDefault(ArrangementStatus.Inactive), byStatus.Values.Sum());
+        if (q.Status is { } status)
         {
-            ArrangementStatus.Ready => query.Where(ready),
-            ArrangementStatus.Incomplete => query.Where(a => a.Active).Where(Not(ready)),
-            ArrangementStatus.Inactive => query.Where(a => !a.Active),
-            _ => query,
-        };
+            query = query.Where(a => a.Status == status);
+        }
+
         var total = await query.CountAsync(ct);
         var rows = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize)
             .Include(a => a.Coverage).ToListAsync(ct);
         var views = await SummariesAsync(rows, ct);
         return new ArrangementPage(views, total, page, pageSize, counts);
+    }
+
+    /// <summary>Every arrangement the list shows with these filters, in its order, as a CSV export.</summary>
+    public async Task<ListExport> ExportAsync(ArrangementQuery q, ListCriteria<BillingArrangement> criteria, CancellationToken ct)
+    {
+        await db.RefreshStatusAsync(db.Arrangements, Months.Start(clock.Today), force: false, ct);
+        var query = Filtered(q, criteria);
+        if (q.Status is { } status)
+        {
+            query = query.Where(a => a.Status == status);
+        }
+
+        var rows = await criteria.Order(query, db.Database).Take(ListCsv.MaxRows + 1).ToListAsync(ct);
+        var clientInfo = await clients.GetAsync(rows.Select(r => r.ClientId).Distinct().ToList(), ct);
+        var feeTypeIds = rows.Select(r => r.FeeTypeId).OfType<Guid>().Distinct().ToList();
+        var feeTypes = await db.FeeTypes.AsNoTracking().Where(t => feeTypeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Code, ct);
+        return ListExport.Of(await query.CountAsync(ct), () => rows.ToAsyncEnumerable(), [
+            ("code", a => a.Code), ("name", a => a.Name), ("client_code", a => clientInfo.GetValueOrDefault(a.ClientId)?.Code),
+            ("client_name", a => clientInfo.GetValueOrDefault(a.ClientId)?.Name), ("fee_type", a => a.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
+            ("currency", a => a.Currency), ("status", a => a.Status.ToString()), ("active", a => a.Active)]);
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
@@ -90,20 +107,46 @@ internal sealed class BillingArrangementService(
         return criteria.Filter(query);
     }
 
-    /// <summary>Ready to bill, as SQL (spec §2 rule 7): active, coverage in force, shares adding up to 100.00, a Fee Type whose terms are there.</summary>
-    private Expression<Func<BillingArrangement, bool>> Ready(DateOnly month) => a =>
-        a.Active
-        && a.FeeTypeId != null
-        && db.FeeTypes.Any(t => t.Id == a.FeeTypeId && MethodsWithoutTerms.Contains(t.Method))
-        && a.Payors.Sum(p => p.Share) == 100m
-        && a.Coverage.Any(c => c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month));
-
-    private static Expression<Func<T, bool>> Not<T>(Expression<Func<T, bool>> e) => Expression.Lambda<Func<T, bool>>(Expression.Not(e.Body), e.Parameters);
-
     public async Task<ArrangementView?> GetAsync(Guid id, CancellationToken ct)
     {
-        var arrangement = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
-        return arrangement is null ? null : await ViewAsync(arrangement, ct);
+        var arrangement = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (arrangement is null)
+        {
+            return null;
+        }
+
+        await RepairMergedPayorsAsync(arrangement, ct);
+        return await ViewAsync(arrangement, ct);
+    }
+
+    /// <summary>
+    /// A Payor still on a merged Person (the merge handler didn't run, or failed) moves to the Person it was merged into, now
+    /// (ADR-0028 §5): no arrangement stays stuck with <c>merged-person</c>. Idempotent; the merge handler does the same.
+    /// </summary>
+    internal async Task<bool> RepairMergedPayorsAsync(BillingArrangement arrangement, CancellationToken ct)
+    {
+        var people = await persons.GetAsync(arrangement.Payors.Select(p => p.PersonId).ToList(), ct);
+        var merged = people.Values.Where(p => p.MergedIntoId is not null).ToList();
+        if (merged.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var person in merged)
+        {
+            var survivor = person.MergedIntoId!.Value;
+            for (var depth = 0; depth < 20 && (await persons.GetAsync([survivor], ct)).GetValueOrDefault(survivor)?.MergedIntoId is { } next; depth++)
+            {
+                survivor = next;
+            }
+
+            arrangement.MovePayors(new HashSet<Guid> { person.Id }, survivor);
+        }
+
+        arrangement.Touch(PersonsMergedHandler.Actor, clock.Now);
+        db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.PayorsMerged, null, null, PersonsMergedHandler.Actor, clock.Now));
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<Outcome<ArrangementView>> CreateAsync(Guid clientId, ArrangementData data, IReadOnlyList<PayorData>? payors, Actor actor, CancellationToken ct)
@@ -151,8 +194,14 @@ internal sealed class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid(problems);
         }
 
+        var payorsBefore = PayorsKey(arrangement.Payors);
         var before = await DescribeAsync(arrangement, ct);
         arrangement.Update(data, payors, actor.Login, clock.Now);
+        if (PayorsKey(arrangement.Payors) != payorsBefore)
+        {
+            arrangement.MarkPayorsChangedByUser(); // the Pre-load no longer replaces them (ADR-0017)
+        }
+
         var after = await DescribeAsync(arrangement, ct);
         var detail = Diff(before, after);
         if (detail is not null)
@@ -169,8 +218,9 @@ internal sealed class BillingArrangementService(
             return Outcome<ArrangementView>.Conflict();
         }
 
-        // Valid Payors settle the legacy Payor issues of the Matters it bills (ADR-0028; they were raised on the Matter).
-        foreach (var matterId in arrangement.Coverage.Select(c => c.MatterId).Distinct())
+        // Valid Payors settle the legacy Payor issues of the Matters whose fees it bills (ADR-0028; raised on the Matter, whose
+        // fees the legacy Payor paid).
+        foreach (var matterId in arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).Select(c => c.MatterId).Distinct())
         {
             await dataIssues.ResolveAsync(MatterPayorIssues.Entity, matterId, MatterPayorIssues.Codes, actor.Login, ct);
         }
@@ -194,6 +244,11 @@ internal sealed class BillingArrangementService(
         if (arrangement.Version != version)
         {
             return Outcome<ArrangementView>.Conflict();
+        }
+
+        if (!arrangement.Active)
+        {
+            return Outcome<ArrangementView>.Invalid("coverage", "arrangement-inactive", "The arrangement is inactive; activate it before changing its coverage.");
         }
 
         var problems = new List<FieldProblem>();
@@ -235,12 +290,12 @@ internal sealed class BillingArrangementService(
         }
 
         // Lock each Matter's coverage (in a fixed order, so two saves never wait on each other), then check the other arrangements.
-        foreach (var matterId in rows.Select(r => r.MatterId).Distinct().Order())
+        foreach (var matterId in matterIds.Order())
         {
             await db.NextAsync(LockKey(matterId), ct);
         }
 
-        var others = await OtherCoverageAsync(rows.Select(r => r.MatterId).Distinct().ToList(), arrangement.Id, ct);
+        var others = await OtherCoverageAsync(matterIds, arrangement.Id, ct);
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
@@ -253,6 +308,16 @@ internal sealed class BillingArrangementService(
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
+        }
+
+        // Never leave unbilled work without an arrangement (owner decision 2026-11-30): what this arrangement stops covering
+        // must be covered by another one, or have no unbilled items.
+        var otherRows = others.Select(o => o.Row).ToList();
+        if (await LeftUncoveredAsync(matterIds, arrangement.Coverage.Concat(otherRows).ToList(),
+            rows.Select(r => (r.MatterId, r.ItemKind, Months.Start(r.FromMonth), r.ToMonth is { } t ? Months.Start(t) : (DateOnly?)null))
+                .Concat(otherRows.Select(o => (o.MatterId, o.ItemKind, o.FromMonth, o.ToMonth))).ToList(), found, ct) is { } uncovered)
+        {
+            return Outcome<ArrangementView>.Invalid([uncovered]);
         }
 
         var before = CoverageText(arrangement.Coverage, found);
@@ -299,6 +364,7 @@ internal sealed class BillingArrangementService(
         }
 
         await transaction.CommitAsync(ct);
+        await coverageCheck.CheckAsync(matterIds, actor.Login, ct); // settles the "not covered" issues this coverage now covers
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
     }
 
@@ -383,8 +449,17 @@ internal sealed class BillingArrangementService(
         var inLines = touched.GetValueOrDefault(target.Id) ?? [];
         inLines.Add($"{move.ItemKind} {matter.ClientCode}/{matter.Number}: → {Months.Text(from)}..");
         db.ArrangementChanges.Add(ArrangementChange.Record(target.Id, ArrangementChangeKind.CoverageMovedIn, move.Reason, string.Join('\n', inLines), actor.Login, now));
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<MatterCoverageView>.Conflict();
+        }
+
         await transaction.CommitAsync(ct);
+        await coverageCheck.CheckAsync([matterId], actor.Login, ct);
         return Outcome<MatterCoverageView>.Ok(await MatterCoverageAsync(matterId, clock.Today, ct));
     }
 
@@ -392,6 +467,12 @@ internal sealed class BillingArrangementService(
     public async Task<MatterCoverageView> MatterCoverageAsync(Guid matterId, DateOnly month, CancellationToken ct)
     {
         var rows = await db.Coverage.AsNoTracking().Where(c => c.MatterId == matterId).OrderBy(c => c.ItemKind).ThenBy(c => c.FromMonth).ToListAsync(ct);
+        if (rows.Count == 0 && await setup.EnsureOwnArrangementAsync(matterId, ct))
+        {
+            // A Matter never stays without its own arrangement: the one its creation didn't finish is made now (repair).
+            rows = await db.Coverage.AsNoTracking().Where(c => c.MatterId == matterId).OrderBy(c => c.ItemKind).ThenBy(c => c.FromMonth).ToListAsync(ct);
+        }
+
         var ids = rows.Select(r => r.ArrangementId).Distinct().ToList();
         var arrangements = await db.Arrangements.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id, ct);
         ArrangementRef Ref(Guid id) => arrangements.TryGetValue(id, out var a) ? new(a.Id, a.Code, a.Name, a.Active) : new(id, "", "", false);
@@ -401,7 +482,9 @@ internal sealed class BillingArrangementService(
             return new KindCoverage(kind, current is null ? null : Ref(current.ArrangementId));
         }).ToList();
         var history = rows.Select(r => new MatterCoverageRow(r.Id, r.ItemKind, Ref(r.ArrangementId), r.FromMonth, r.ToMonth)).ToList();
-        return new MatterCoverageView(matterId, Months.Start(month), kinds, history);
+        var issues = await db.Issues.AsNoTracking().Where(i => i.MatterId == matterId && i.State == BillingIssueState.Open)
+            .OrderBy(i => i.Month).ThenBy(i => i.ItemKind).Select(i => new UncoveredMonth(i.ItemKind, i.Month, i.Items)).ToListAsync(ct);
+        return new MatterCoverageView(matterId, Months.Start(month), kinds, history, issues);
     }
 
     /// <summary>Deactivate (spec §2 rule 9): coverage ends at <paramref name="lastMonth"/>; rows starting after it are removed.</summary>
@@ -424,7 +507,17 @@ internal sealed class BillingArrangementService(
         }
 
         var last = Months.Start(lastMonth);
-        var found = await matters.GetAsync(arrangement.Coverage.Select(c => c.MatterId).Distinct().ToList(), ct);
+        var matterIds = arrangement.Coverage.Select(c => c.MatterId).Distinct().ToList();
+        var found = await matters.GetAsync(matterIds, ct);
+        var otherRows = (await OtherCoverageAsync(matterIds, arrangement.Id, ct)).Select(o => o.Row).ToList();
+        var after = arrangement.Coverage.Where(c => c.FromMonth <= last)
+            .Select(c => (c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth is { } t && t <= last ? t : (DateOnly?)last))
+            .Concat(otherRows.Select(o => (o.MatterId, o.ItemKind, o.FromMonth, o.ToMonth))).ToList();
+        if (await LeftUncoveredAsync(matterIds, arrangement.Coverage.Concat(otherRows).ToList(), after, found, ct) is { } uncovered)
+        {
+            return Outcome<ArrangementView>.Invalid([uncovered with { Path = "lastMonth" }]);
+        }
+
         var before = CoverageText(arrangement.Coverage, found);
         foreach (var row in arrangement.Coverage.ToList())
         {
@@ -440,10 +533,17 @@ internal sealed class BillingArrangementService(
         }
 
         arrangement.Deactivate(reason.Trim(), actor.Login, clock.Now);
-        var after = CoverageText(arrangement.Coverage, found);
+        var afterText = CoverageText(arrangement.Coverage, found);
         db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Deactivated, reason,
-            before == after ? null : $"coverage: {before} → {after}", actor.Login, clock.Now));
-        await db.SaveChangesAsync(ct);
+            before == afterText ? null : $"coverage: {before} → {afterText}", actor.Login, clock.Now));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<ArrangementView>.Conflict();
+        }
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
     }
 
@@ -469,15 +569,58 @@ internal sealed class BillingArrangementService(
     public async Task<IReadOnlyList<ArrangementChange>> HistoryAsync(Guid id, CancellationToken ct) =>
         await db.ArrangementChanges.AsNoTracking().Where(c => c.ArrangementId == id).OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
 
-    /// <summary>Persons to choose as a Payor (any Person not merged; spec §1.2), by name or CPF/CNPJ.</summary>
-    public async Task<IReadOnlyList<PayorCandidate>> PayorCandidatesAsync(string search, CancellationToken ct)
+    /// <summary>
+    /// Persons to choose as a Payor (any Person not merged; spec §1.2), by name or CPF/CNPJ. A CPF is masked unless the User may
+    /// export full CPFs (ADR-0036 §8 amendment); a CNPJ is public company data and never masked.
+    /// </summary>
+    public async Task<IReadOnlyList<PayorCandidate>> PayorCandidatesAsync(string search, Actor actor, CancellationToken ct)
     {
         var found = await persons.SearchAsync(search, 10, ct);
         var addresses = await persons.AddressesAsync(found.Select(p => p.Id).ToList(), ct);
-        return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, p.TaxId, addresses.GetValueOrDefault(p.Id) ?? [])).ToList();
+        var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
+        return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [])).ToList();
+    }
+
+    /// <summary>***.456.789-** for a CPF; anything else as it is (the same rule as the Clients export).</summary>
+    internal static string? MaskCpf(string? taxId) =>
+        taxId is { Length: 11 } cpf && cpf.All(char.IsAsciiDigit) ? $"***.{cpf[3..6]}.{cpf[6..9]}-**" : taxId;
+
+    /// <summary>
+    /// The unbilled work that the coverage <paramref name="before"/> bills and <paramref name="after"/> (every arrangement's rows
+    /// for these Matters once the change is made) would leave without an arrangement; null when there is none.
+    /// </summary>
+    private async Task<FieldProblem?> LeftUncoveredAsync(
+        IReadOnlyCollection<Guid> matterIds, IReadOnlyList<BillingCoverage> before, IReadOnlyList<(Guid MatterId, ItemKind Kind, DateOnly From, DateOnly? To)> after,
+        IReadOnlyDictionary<Guid, MatterSummary> found, CancellationToken ct)
+    {
+        var left = new List<string>();
+        foreach (var u in await work.UnbilledMonthsAsync(matterIds, ct))
+        {
+            if (!Enum.TryParse<ItemKind>(u.Kind, out var kind))
+            {
+                continue;
+            }
+
+            var month = Months.Start(u.Month);
+            var wasCovered = before.Any(r => r.MatterId == u.MatterId && r.ItemKind == kind && r.Covers(month));
+            var staysCovered = after.Any(r => r.MatterId == u.MatterId && r.Kind == kind && Months.Overlap(r.From, r.To, month, month));
+            if (wasCovered && !staysCovered)
+            {
+                left.Add($"{found.GetValueOrDefault(u.MatterId)?.Number ?? u.MatterId.ToString()} {kind} {Months.Text(month)} ({u.Items})");
+            }
+        }
+
+        return left.Count == 0
+            ? null
+            : new FieldProblem("coverage", "would-leave-items-uncovered",
+                "This change would leave unbilled items without a Billing Arrangement: " + string.Join("; ", left.Take(20)) + (left.Count > 20 ? "; …" : "")
+                + ". Cover them with another arrangement first (Change arrangement on the Matter), or keep them here.");
     }
 
     internal const string CodeCounter = "arrangement";
+
+    private static string PayorsKey(IEnumerable<ArrangementPayor> payors) =>
+        string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"));
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
 
@@ -624,6 +767,7 @@ internal sealed class BillingArrangementService(
     /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>
     private async Task<IReadOnlyList<PayorData>> WithMainAddressesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
     {
+        payors = payors.Select(p => p with { PoNumber = string.IsNullOrWhiteSpace(p.PoNumber) ? null : p.PoNumber.Trim() }).ToList();
         var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
         if (missing.Count == 0)
         {
@@ -633,7 +777,7 @@ internal sealed class BillingArrangementService(
         var addresses = await persons.AddressesAsync(missing, ct);
         return payors.Select(p => p.AddressId is null && (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(a => a.Main) is { } main
             ? p with { AddressId = main.Id }
-            : p with { PoNumber = string.IsNullOrWhiteSpace(p.PoNumber) ? null : p.PoNumber.Trim() }).ToList();
+            : p).ToList();
     }
 
     /// <summary>What is missing for the arrangement to bill (spec §2 rule 7), as codes the screen explains.</summary>
@@ -748,14 +892,6 @@ internal sealed class BillingArrangementService(
             .Select(r => $"{found.GetValueOrDefault(r.MatterId)?.Number ?? "?"} {r.ItemKind} {Months.Text(r.FromMonth)}..{(r.ToMonth is { } t ? Months.Text(t) : "")}"));
 }
 
-[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ArrangementStatus>))]
-public enum ArrangementStatus
-{
-    Ready,
-    Incomplete,
-    Inactive,
-}
-
 public sealed record ArrangementQuery(Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, int Page, int PageSize);
 
 public sealed record ArrangementCounts(int Ready, int Incomplete, int Inactive, int All);
@@ -794,6 +930,10 @@ public sealed record KindCoverage(ItemKind ItemKind, ArrangementRef? Arrangement
 
 public sealed record MatterCoverageRow(Guid Id, ItemKind ItemKind, ArrangementRef Arrangement, DateOnly FromMonth, DateOnly? ToMonth);
 
-public sealed record MatterCoverageView(Guid MatterId, DateOnly Month, IReadOnlyList<KindCoverage> Kinds, IReadOnlyList<MatterCoverageRow> Rows);
+public sealed record MatterCoverageView(
+    Guid MatterId, DateOnly Month, IReadOnlyList<KindCoverage> Kinds, IReadOnlyList<MatterCoverageRow> Rows, IReadOnlyList<UncoveredMonth> Uncovered);
+
+/// <summary>An open "not covered" Billing Issue of the Matter: unbilled items of a kind in a month that no arrangement bills.</summary>
+public sealed record UncoveredMonth(ItemKind ItemKind, DateOnly Month, int Items);
 
 public sealed record PayorCandidate(Guid Id, string Name, string Kind, string? TaxId, IReadOnlyList<PersonAddressSummary> Addresses);

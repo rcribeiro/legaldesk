@@ -35,6 +35,7 @@ Time is **rounded up** to the firm's **billing increment**, **10 minutes** by de
 - **Closed matters** accept time only up to their close date; the form tells you and limits the date. Roles with the exception **May record time in a closed matter** (Administrador and Faturista, out of the box) aren't bound by this. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
 - The **activity type** must be active.
+- **Matter with no billing arrangement:** if no billing arrangement covers the matter's fees in the entry's month, the entry is saved anyway, but the page warns that it won't be billed until an arrangement covers it, and billing gets a billing issue (see the Billing arrangements guide).
 
 ## Who records time for whom
 

@@ -29,6 +29,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     notes = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
                     active = table.Column<bool>(type: "boolean", nullable: false),
                     inactive_reason = table.Column<string>(type: "character varying(2000)", maxLength: 2000, nullable: true),
+                    status = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    status_month = table.Column<DateOnly>(type: "date", nullable: false),
+                    payors_changed_by_user = table.Column<bool>(type: "boolean", nullable: false),
                     legacy_source = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true),
                     legacy_id = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     created_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -40,6 +43,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_billing_arrangement", x => x.id);
+                    table.CheckConstraint("CK_BILLING_ARRANGEMENT_STATUS", "status IN ('Ready', 'Incomplete', 'Inactive')");
                     table.ForeignKey(
                         name: "fk_billing_arrangement_fee_type_fee_type_id",
                         column: x => x.fee_type_id,
@@ -58,6 +62,30 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_billing_counter", x => x.counter_key);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "billing_issue",
+                columns: table => new
+                {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
+                    code = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: false),
+                    matter_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    item_kind = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    month = table.Column<DateOnly>(type: "date", nullable: false),
+                    items = table.Column<int>(type: "integer", nullable: false),
+                    state = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
+                    opened_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    opened_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    checked_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    closed_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    closed_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_billing_issue", x => x.id);
+                    table.CheckConstraint("CK_BILLING_ISSUE_ITEM_KIND", "item_kind IN ('Fees', 'Services', 'Expenses', 'SuccessFees')");
+                    table.CheckConstraint("CK_BILLING_ISSUE_STATE", "state IN ('Open', 'Resolved', 'Dismissed')");
                 });
 
             migrationBuilder.CreateTable(
@@ -133,6 +161,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_billing_arrangement_client_id",
+                table: "billing_arrangement",
+                column: "client_id");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_billing_arrangement_client_id_name_key",
                 table: "billing_arrangement",
                 columns: new[] { "client_id", "name_key" },
@@ -161,6 +194,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 column: "name_search");
 
             migrationBuilder.CreateIndex(
+                name: "ix_billing_arrangement_status",
+                table: "billing_arrangement",
+                column: "status");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_billing_arrangement_change_arrangement_id_changed_at",
                 table: "billing_arrangement_change",
                 columns: new[] { "arrangement_id", "changed_at" });
@@ -173,8 +211,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
             migrationBuilder.CreateIndex(
                 name: "ix_billing_arrangement_payor_arrangement_id_person_id",
                 table: "billing_arrangement_payor",
-                columns: new[] { "arrangement_id", "person_id" },
-                unique: true);
+                columns: new[] { "arrangement_id", "person_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_billing_arrangement_payor_person_id",
@@ -192,14 +229,21 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 columns: new[] { "matter_id", "item_kind", "from_month" },
                 unique: true);
 
-            // Foreign keys to Legal, one arrangement per Matter with its Payors, matter_payor dropped, Permission granted; see PayorsToArrangements.
-            PayorsToArrangements.Up(migrationBuilder, oracle: false);
+            migrationBuilder.CreateIndex(
+                name: "ix_billing_issue_code_matter_id_item_kind_month",
+                table: "billing_issue",
+                columns: new[] { "code", "matter_id", "item_kind", "month" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "ix_billing_issue_state_matter_id",
+                table: "billing_issue",
+                columns: new[] { "state", "matter_id" });
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            PayorsToArrangements.Down(migrationBuilder, oracle: false);
             migrationBuilder.DropTable(
                 name: "billing_arrangement_change");
 
@@ -211,6 +255,9 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "billing_coverage");
+
+            migrationBuilder.DropTable(
+                name: "billing_issue");
 
             migrationBuilder.DropTable(
                 name: "billing_arrangement");

@@ -1,3 +1,4 @@
+using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Tenancy.Contracts;
@@ -17,6 +18,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<BillingCoverage> Coverage => Set<BillingCoverage>();
     public DbSet<ArrangementChange> ArrangementChanges => Set<ArrangementChange>();
     public DbSet<BillingCounter> Counters => Set<BillingCounter>();
+    public DbSet<BillingIssue> Issues => Set<BillingIssue>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,7 +43,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         // Billing Arrangements (ADR-0045). client_id references Legal's client, and the Payors' person_id and address_id
         // Legal's person and person_address: cross-module foreign keys written as SQL in the migration (ADR-0031).
         var arrangement = modelBuilder.Entity<BillingArrangement>();
-        arrangement.ToTable(this.PortableTable("billing_arrangement"));
+        arrangement.ToTable(this.PortableTable("billing_arrangement"), t => t.HasAllowedValues<ArrangementStatus>(this, "status"));
         arrangement.Property(a => a.Id).ValueGeneratedNever();
         arrangement.Property(a => a.Code).HasMaxLength(20);
         arrangement.HasIndex(a => a.Code).IsUnique();
@@ -57,6 +59,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Property(a => a.Narrative).HasMaxLength(BillingArrangement.TextMaxLength);
         arrangement.Property(a => a.Notes).HasMaxLength(BillingArrangement.TextMaxLength);
         arrangement.Property(a => a.InactiveReason).HasMaxLength(2000);
+        arrangement.Property(a => a.Status).HasConversion<string>().HasMaxLength(20);
+        arrangement.HasIndex(a => a.Status); // the list's status tabs count by it
+        arrangement.HasIndex(a => a.ClientId);
         arrangement.Property(a => a.CreatedBy).HasMaxLength(200);
         arrangement.Property(a => a.UpdatedBy).HasMaxLength(200);
         arrangement.Property(a => a.LegacySource).HasMaxLength(60);
@@ -71,7 +76,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             payor.Property(p => p.Id).ValueGeneratedNever();
             payor.Property(p => p.Share).HasPrecision(5, 2).HasPortableName(this, "share_percent");
             payor.Property(p => p.PoNumber).HasMaxLength(ArrangementPayor.PoNumberMaxLength);
-            payor.HasIndex("ArrangementId", nameof(ArrangementPayor.PersonId)).IsUnique(); // a Person pays an arrangement once
+            // A Person pays an arrangement once: checked on save. Not unique in the database, because the migration keeps legacy
+            // duplicates as they are, with a Data Issue, for the Tenant to fix (owner decision 2026-11-30: migration never merges).
+            payor.HasIndex("ArrangementId", nameof(ArrangementPayor.PersonId));
             payor.HasIndex(p => p.PersonId);
             payor.HasIndex(p => p.AddressId);
         });
@@ -97,11 +104,94 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         change.Property(c => c.Detail).HasMaxLength(BillingArrangement.TextMaxLength);
         change.Property(c => c.ChangedBy).HasMaxLength(200);
 
+        var issue = modelBuilder.Entity<BillingIssue>();
+        issue.ToTable(this.PortableTable("billing_issue"), t =>
+        {
+            t.HasAllowedValues<BillingIssueState>(this, "state");
+            t.HasAllowedValues<ItemKind>(this, "item_kind");
+        });
+        issue.Property(i => i.Id).ValueGeneratedNever();
+        issue.Property(i => i.Code).HasMaxLength(60);
+        issue.Property(i => i.ItemKind).HasConversion<string>().HasMaxLength(20);
+        issue.Property(i => i.State).HasConversion<string>().HasMaxLength(20);
+        issue.Property(i => i.OpenedBy).HasMaxLength(200);
+        issue.Property(i => i.ClosedBy).HasMaxLength(200);
+        issue.HasIndex(i => new { i.Code, i.MatterId, i.ItemKind, i.Month }).IsUnique();
+        issue.HasIndex(i => new { i.State, i.MatterId });
+
         var counter = modelBuilder.Entity<BillingCounter>();
         counter.ToTable(this.PortableTable("billing_counter"));
         counter.HasKey(c => c.Key);
         counter.Property(c => c.Key).HasMaxLength(100).HasPortableName(this, "counter_key");
         counter.Property(c => c.Value).HasPortableName(this, "counter_value");
+    }
+
+    /// <summary>
+    /// After every save, the stored <see cref="BillingArrangement.Status"/> of the arrangements it touched (settings, Payors or
+    /// coverage) is computed again for this month, in SQL (spec §2 rule 7).
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var touched = ChangeTracker.Entries<BillingArrangement>().Where(e => e.State is EntityState.Added or EntityState.Modified).Select(e => e.Entity.Id)
+            .Concat(ChangeTracker.Entries<BillingCoverage>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).Select(e => e.Entity.ArrangementId))
+            .Distinct().ToList();
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (touched.Count > 0)
+        {
+            var clock = StatusClock;
+            foreach (var chunk in touched.Chunk(500))
+            {
+                await RefreshStatusAsync(Arrangements.Where(a => chunk.Contains(a.Id)), Months.Start(clock()), force: true, cancellationToken);
+            }
+        }
+
+        return saved;
+    }
+
+    /// <summary>Today in the Tenant's time zone; set by the module so saves can compute the status for the right month.</summary>
+    internal Func<DateOnly> StatusClock { get; set; } = () => BillingClock.TodayIn(TimeProvider.System);
+
+    /// <summary>
+    /// Computes the status of these arrangements for <paramref name="month"/>, in three set-based updates; without
+    /// <paramref name="force"/>, only those computed for another month (the month turned). Ready: active, coverage in force,
+    /// Payor shares adding up to 100.00, a Fee Type whose method needs no terms the platform doesn't store yet.
+    /// </summary>
+    public async Task RefreshStatusAsync(IQueryable<BillingArrangement> arrangements, DateOnly month, bool force, CancellationToken cancellationToken)
+    {
+        var stale = force ? arrangements : arrangements.Where(a => a.StatusMonth != month);
+        var ready = stale.Where(a => a.Active
+            && a.FeeTypeId != null
+            && FeeTypes.Any(t => t.Id == a.FeeTypeId && (t.Method == BillingMethod.Hourly || t.Method == BillingMethod.NoCharge))
+            && a.Payors.Sum(p => p.Share) == 100m
+            && Coverage.Any(c => c.ArrangementId == a.Id && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month)));
+        if (force)
+        {
+            await stale.ExecuteUpdateAsync(s => s
+                .SetProperty(a => a.Status, a => a.Active ? ArrangementStatus.Incomplete : ArrangementStatus.Inactive)
+                .SetProperty(a => a.StatusMonth, month), cancellationToken);
+            await ready.ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, ArrangementStatus.Ready), cancellationToken);
+            return;
+        }
+
+        // The month turned: ready ones first (they leave the stale set), then the rest.
+        await ready.ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, ArrangementStatus.Ready).SetProperty(a => a.StatusMonth, month), cancellationToken);
+        await arrangements.Where(a => a.StatusMonth != month).ExecuteUpdateAsync(s => s
+            .SetProperty(a => a.Status, a => a.Active ? ArrangementStatus.Incomplete : ArrangementStatus.Inactive)
+            .SetProperty(a => a.StatusMonth, month), cancellationToken);
+    }
+
+    /// <summary>Reserves <paramref name="count"/> numbers for a key at once and returns the first (the Pre-load's batches).</summary>
+    public async Task<long> NextRangeAsync(string key, int count, CancellationToken cancellationToken)
+    {
+        if (count <= 1)
+        {
+            return await NextAsync(key, cancellationToken);
+        }
+
+        // One increment, then move the counter on by the rest, under the same row lock.
+        var first = await NextAsync(key, cancellationToken);
+        await Counters.Where(c => c.Key == key).ExecuteUpdateAsync(s => s.SetProperty(c => c.Value, c => c.Value + (count - 1)), cancellationToken);
+        return first;
     }
 
     /// <summary>

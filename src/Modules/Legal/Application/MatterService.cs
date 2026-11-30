@@ -14,8 +14,9 @@ namespace LegalDesk.Modules.Legal.Application;
 /// Matters (docs/specs/clients-and-matters.md, ADR-0024). A new Matter gets its own Billing Arrangement, which holds its Payors
 /// (ADR-0045 §2, §4), through <see cref="IMatterBillingSetup"/>.
 /// </summary>
-internal sealed class MatterService(
-    LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing)
+internal sealed partial class MatterService(
+    LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing,
+    Microsoft.Extensions.Logging.ILogger<MatterService> logger)
 {
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
@@ -144,7 +145,16 @@ internal sealed class MatterService(
             client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id);
         foreach (var setup in billing)
         {
-            await setup.OnMatterCreatedAsync(created, actor.Login, ct);
+            try
+            {
+                await setup.OnMatterCreatedAsync(created, actor.Login, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // The Matter is saved; its arrangement is made again on the next read of its Billing card or by the nightly
+                // Coverage Check (ADR-0045 §2), so the User's work is never lost to a failure here.
+                LogBillingSetupFailed(logger, matter.Id, e);
+            }
         }
 
         return Outcome<Matter>.Ok(matter);
@@ -307,6 +317,9 @@ internal sealed class MatterService(
         problems.AddRange(configured.Select(p => new FieldProblem(p.Path, p.Code, p.Message)));
         return problems;
     }
+
+    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "The Billing Arrangement of new Matter {MatterId} was not created; it will be repaired")]
+    private static partial void LogBillingSetupFailed(Microsoft.Extensions.Logging.ILogger logger, Guid matterId, Exception exception);
 
     private async Task<bool> IsDescendantAsync(Guid candidate, Guid ancestor, CancellationToken ct)
     {

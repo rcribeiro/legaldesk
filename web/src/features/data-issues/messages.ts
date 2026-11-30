@@ -79,6 +79,9 @@ export const dataIssueMessages = defineMessages({
     "invalid-parent": "Caso principal não vinculado",
     "invalid-parent.help":
       "O caso principal do sistema anterior não pôde ser vinculado. Escolha-o, se houver, e salve.",
+    "payor-duplicate": "Mesma pessoa duas vezes como pagadora",
+    "payor-duplicate.help":
+      "O sistema anterior tinha esta pessoa duas vezes como pagadora do caso; as duas linhas foram mantidas na regra de faturamento do caso. Deixe uma só e salve a regra.",
     "payor-fallback-to-client": "Pagador substituído pelo cliente",
     "payor-fallback-to-client.help":
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
@@ -211,6 +214,9 @@ export const dataIssueMessages = defineMessages({
     "invalid-parent": "Parent matter not linked",
     "invalid-parent.help":
       "The parent matter from the legacy system couldn't be linked. Choose it, if there is one, and save.",
+    "payor-duplicate": "Same person twice as a payor",
+    "payor-duplicate.help":
+      "The previous system had this person twice as a payor of the matter; both rows were kept on the matter's billing arrangement. Keep only one and save the arrangement.",
     "payor-fallback-to-client": "Payor replaced by the client",
     "payor-fallback-to-client.help":
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
@@ -342,6 +348,9 @@ export const dataIssueMessages = defineMessages({
     "invalid-parent": "Asunto principal no vinculado",
     "invalid-parent.help":
       "No se pudo vincular el asunto principal del sistema anterior. Elígelo, si existe, y guarda.",
+    "payor-duplicate": "Misma persona dos veces como pagadora",
+    "payor-duplicate.help":
+      "El sistema anterior tenía a esta persona dos veces como pagadora del asunto; se mantuvieron ambas filas en el acuerdo de facturación del asunto. Deja solo una y guarda el acuerdo.",
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
     "payor-fallback-to-client.help":
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",

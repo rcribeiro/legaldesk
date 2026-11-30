@@ -26,4 +26,4 @@ public interface IMatterDirectory
 /// </summary>
 public sealed record MatterSummary(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
-    bool TimeEntriesBlocked, bool Active);
+    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default);

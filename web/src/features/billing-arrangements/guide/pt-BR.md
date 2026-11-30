@@ -42,6 +42,14 @@ Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês 
 
 Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
 
+## Nenhum lançamento fica sem regra
+
+O escritório nunca deve perder faturamento porque um caso ficou sem regra. Por isso:
+
+- **Ao lançar horas** num caso, tipo e mês que nenhuma regra cobre, o lançamento é salvo normalmente, mas a tela avisa que ele não será faturado até que uma regra o cubra, e uma **pendência de faturamento** é aberta na hora. O quadro **Faturamento** do caso lista esses meses.
+- **Toda noite**, o sistema confere todos os casos e abre uma pendência para cada caso, tipo de lançamento e mês com lançamentos não faturados sem regra. Quando uma regra passa a cobri-los, ou eles são faturados, a pendência se resolve sozinha.
+- **Encerrar ou tirar abrangência** (salvar a abrangência ou inativar a regra) é recusado se deixaria sem regra lançamentos ainda não faturados; a mensagem diz quais casos e meses. Primeiro passe esses lançamentos para outra regra com **Trocar regra…** no caso, que faz as duas coisas numa ação só.
+
 ## Inativar uma regra
 
 Use **Inativar**, informe o **último mês** que a regra fatura e o motivo. A abrangência termina nesse mês; lançamentos de meses seguintes precisam de outra regra. **Ativar** de novo não reabre a abrangência encerrada.
@@ -52,7 +60,11 @@ Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pe
 
 ## Quem altera as regras
 
-Quem tem a permissão **Cadastrar e alterar regras de faturamento** no perfil ativo: o Administrador e o Administrador de faturamento, de início. Todos os usuários veem as regras e o quadro Faturamento dos casos. Quem cadastra casos também cria, sem precisar dessa permissão, a regra própria de cada caso novo.
+Quem tem a permissão **Cadastrar e alterar regras de faturamento** no perfil ativo: o Administrador, o Administrador de faturamento e o Faturista, de início. Todos os usuários veem as regras e o quadro Faturamento dos casos. Quem cadastra casos também cria, sem precisar dessa permissão, a regra própria de cada caso novo. A busca de pagadores mostra o CPF completo só a quem pode exportar CPFs completos; aos demais, mascarado.
+
+## Casos trazidos do sistema anterior
+
+Os pagadores de cada caso migrado vieram para a regra própria do caso, exatamente como estavam. Se o sistema anterior tinha a mesma pessoa duas vezes como pagadora de um caso, as duas linhas foram mantidas, com uma **pendência de cadastro** no caso que cita as duas: confira os percentuais e deixe uma só antes de salvar a regra (o sistema não salva uma pessoa duas vezes).
 
 ## Tipos de honorário
 
@@ -63,6 +75,8 @@ Em [Administração › Tipos de honorário](/billing-arrangements/fee-types), o
 - um **método de cobrança**, escolhido na lista abaixo.
 
 Todo escritório começa com um tipo para cada método (códigos `HORA`, `HORA-LG`, `HORA-LF`, `FIXO`, `MISTO`, `MINIMO` e `NCOBRAR`). Renomeie, inative ou crie outros à vontade. Não há exclusão: um tipo **inativo** não pode mais ser escolhido em novas regras, mas as regras que já o usam continuam com ele.
+
+A regra própria de cada caso novo começa com o tipo **Hora** (`HORA`). Se você inativá-lo, as novas regras usam o primeiro tipo ativo com o método Hora; sem nenhum, a regra fica incompleta até alguém escolher o tipo.
 
 O **método de cobrança** não muda depois de salvo, porque as regras com aquele tipo são cobradas por ele. Para usar outro método, crie outro tipo.
 

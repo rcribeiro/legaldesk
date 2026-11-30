@@ -7,6 +7,12 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const billingMessages = defineMessages({
   "pt-BR": {
+    uncoveredTitle: "Lançamentos sem regra de faturamento (não serão faturados):",
+    uncoveredItem: "{kind} de {month}: {count} lançamento(s)",
+    uncoveredHelp: "Use Trocar regra… para que uma regra os cubra a partir desse mês.",
+    exportList: "Exportar",
+    clientFilter: "Cliente",
+    removeClientFilter: "Tirar o filtro de cliente",
     // Billing Arrangements
     arrangements: "Regras de faturamento",
     arrangementsIntro:
@@ -154,6 +160,12 @@ export const billingMessages = defineMessages({
     "method.NoCharge": "Não cobrar",
   },
   en: {
+    uncoveredTitle: "Items with no billing arrangement (they won't be billed):",
+    uncoveredItem: "{kind} of {month}: {count} item(s)",
+    uncoveredHelp: "Use Change arrangement… so an arrangement covers them from that month.",
+    exportList: "Export",
+    clientFilter: "Client",
+    removeClientFilter: "Remove the client filter",
     // Billing Arrangements
     arrangements: "Billing arrangements",
     arrangementsIntro:
@@ -301,6 +313,12 @@ export const billingMessages = defineMessages({
     "method.NoCharge": "No charge",
   },
   es: {
+    uncoveredTitle: "Registros sin acuerdo de facturación (no se facturarán):",
+    uncoveredItem: "{kind} de {month}: {count} registro(s)",
+    uncoveredHelp: "Usa Cambiar acuerdo… para que un acuerdo los cubra desde ese mes.",
+    exportList: "Exportar",
+    clientFilter: "Cliente",
+    removeClientFilter: "Quitar el filtro de cliente",
     // Billing Arrangements
     arrangements: "Acuerdos de facturación",
     arrangementsIntro:

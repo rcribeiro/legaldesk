@@ -300,8 +300,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               settings={settings}
               today={today}
               autoFocus
-              onSaved={() => {
-                setBanner({ kind: "ok", text: m.entryUpdated });
+              onSaved={(saved) => {
+                setBanner({
+                  kind: "ok",
+                  text: saved.warnings?.includes("not-covered")
+                    ? `${m.entryUpdated} ${m.notCoveredWarning}`
+                    : m.entryUpdated,
+                });
                 go({ entry: "" });
                 setRefresh((x) => x + 1);
               }}

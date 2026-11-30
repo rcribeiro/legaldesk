@@ -3,6 +3,7 @@ using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,12 +27,19 @@ public static class BillingModule
         services.AddSingleton<BillingClock>();
         services.AddScoped<FeeTypeService>();
         services.AddScoped<BillingArrangementService>();
-        services.AddScoped<IMatterBillingSetup, MatterBillingSetup>();
+        services.AddScoped<MatterBillingSetup>();
+        services.AddScoped<IMatterBillingSetup>(sp => sp.GetRequiredService<MatterBillingSetup>());
+        services.AddScoped<CoverageCheck>();
+        services.AddScoped<IWorkRecordedHandler, WorkRecordedHandler>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IPersonRoleReferences, PersonRoleReferences>();
         services.AddScoped<IBillingCoverage, BillingCoverageDirectory>();
         return services;
     }
+
+    /// <summary>Runs the Coverage Check for the Tenant of this scope (the Worker's nightly job).</summary>
+    public static Task<CoverageCheckResult> RunCoverageCheckAsync(IServiceProvider tenantServices, CancellationToken ct) =>
+        tenantServices.GetRequiredService<CoverageCheck>().CheckAsync(null, CoverageCheck.SystemUser, ct);
 
     public static IEndpointRouteBuilder MapBillingEndpoints(this IEndpointRouteBuilder endpoints)
     {

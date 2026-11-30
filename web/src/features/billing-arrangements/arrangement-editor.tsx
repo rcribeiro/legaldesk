@@ -81,7 +81,7 @@ export function ArrangementEditor() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
-  const [deactivating, setDeactivating] = useState(false);
+  const [deactivating, setDeactivating] = useState(params.get("deactivate") === "1");
   const [lastMonth, setLastMonth] = useState(new Date().toISOString().slice(0, 7));
   const [reason, setReason] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -109,10 +109,20 @@ export function ArrangementEditor() {
   }, [api, id, isNew]);
 
   const message = (p: ApiProblem) =>
-    p.code === "duplicate-name" ? m.duplicateName : p.code in pm ? pm[p.code as keyof typeof pm] : p.message;
+    p.code === "duplicate-name"
+      ? m.duplicateName
+      : p.code === "would-leave-items-uncovered"
+        ? p.message
+        : p.code in pm
+          ? pm[p.code as keyof typeof pm]
+          : p.message;
   const fail = (status: number, problems: ApiProblem[], text: string) => {
     setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
-    setBanner({ kind: "error", text: status === 409 ? pm.conflict : problems.length ? pm.attention : text });
+    const leaves = problems.find((p) => p.code === "would-leave-items-uncovered");
+    setBanner({
+      kind: "error",
+      text: status === 409 ? pm.conflict : leaves ? leaves.message : problems.length ? pm.attention : text,
+    });
   };
 
   async function save() {

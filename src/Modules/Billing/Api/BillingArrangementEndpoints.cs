@@ -1,9 +1,12 @@
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Api;
 
@@ -25,8 +28,16 @@ internal static class BillingArrangementEndpoints
                 ? Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, page ?? 1, pageSize ?? 25), criteria, ct))
                 : ListResults.Problems(problems));
 
-        read.MapGet("/payor-candidates", async (string? search, BillingArrangementService service, CancellationToken ct) =>
-            Results.Ok(await service.PayorCandidatesAsync(search ?? "", ct)));
+        read.MapGet("/export", async (Guid? clientId, Guid? feeTypeId, Guid? matterId, string? search, ArrangementStatus? status,
+            string? sort, string[]? f, BillingArrangementService service, BillingClock clock, CancellationToken ct) =>
+            BillingArrangementService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? ListResults.Export(await service.ExportAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, 1, 1), criteria, ct),
+                    ListCsv.FileName("regras-de-faturamento", clock.Today), ct)
+                : ListResults.Problems(problems));
+
+        // Only for those who choose Payors; CPFs masked as in the Clients export (ADR-0036 §8 amendment).
+        edit.MapGet("/payor-candidates", async (string? search, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.PayorCandidatesAsync(search ?? "", await ActorAsync(http), ct)));
 
         read.MapGet("/{id:guid}", async (Guid id, BillingArrangementService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } arrangement ? Results.Ok(arrangement) : Results.NotFound());
@@ -54,14 +65,39 @@ internal static class BillingArrangementEndpoints
         matters.MapGet("/", async (Guid matterId, DateOnly? month, BillingArrangementService service, BillingClock clock, CancellationToken ct) =>
             Results.Ok(await service.MatterCoverageAsync(matterId, month ?? clock.Today, ct))).RequireAuthorization();
 
+        // Billing Issues "not covered" (ADR-0045 §2, Coverage Check): the list, and a check run now.
+        var issues = endpoints.MapGroup("/api/billing-issues").RequireAuthorization().WithTags("Billing arrangements");
+        issues.MapGet("/", async (BillingIssueState? state, Guid? matterId, BillingDbContext db, CancellationToken ct) =>
+        {
+            var query = db.Issues.AsNoTracking();
+            if (state is { } s)
+            {
+                query = query.Where(i => i.State == s);
+            }
+
+            if (matterId is { } m)
+            {
+                query = query.Where(i => i.MatterId == m);
+            }
+
+            return Results.Ok(await query.OrderByDescending(i => i.Month).ThenBy(i => i.MatterId).Take(500).ToListAsync(ct));
+        });
+        issues.MapPost("/coverage-check", async (CoverageCheck check, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await check.CheckAsync(null, http.User.Identity?.Name ?? CoverageCheck.SystemUser, ct)))
+            .RequirePermission(Permissions.BillingArrangementsEdit);
+
         matters.MapPost("/move", async (Guid matterId, MoveCoverage request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await service.MoveAsync(matterId, request, FeeTypeEndpoints.ActorOf(http), ct) switch
             {
                 { NotFound: true } => Results.NotFound(),
+                { Stale: true } => Results.Conflict(new { message = "The coverage changed since you loaded it. Reload and try again." }),
                 { Value: { } view } => Results.Ok(view),
                 var outcome => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
             }).RequirePermission(Permissions.BillingArrangementsEdit);
     }
+
+    private static async Task<Actor> ActorAsync(HttpContext http) =>
+        new(http.User.Identity?.Name ?? "unknown", (await http.AccessAsync()).Permissions);
 
     private static IResult ToHttp(Outcome<ArrangementView> outcome, bool created = false) => outcome switch
     {

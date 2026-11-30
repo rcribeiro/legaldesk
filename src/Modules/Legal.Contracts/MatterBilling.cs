@@ -56,5 +56,8 @@ public static class MatterPayorIssues
     public const string ContactAddressOfOtherPerson = "payor-contact-address-of-other-person";
     public const string AddressNotFound = "payor-address-not-found";
 
-    public static IReadOnlyList<string> Codes { get; } = [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound];
+    /// <summary>The legacy had the same Person twice as a Payor of the Matter; both rows were migrated (raised by Billing's migration).</summary>
+    public const string Duplicate = "payor-duplicate";
+
+    public static IReadOnlyList<string> Codes { get; } = [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate];
 }

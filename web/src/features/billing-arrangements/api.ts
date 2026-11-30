@@ -145,6 +145,8 @@ export type MatterCoverage = {
   month: string;
   kinds: { itemKind: ItemKind; arrangement: ArrangementRef | null }[];
   rows: { id: string; itemKind: ItemKind; arrangement: ArrangementRef; fromMonth: string; toMonth: string | null }[];
+  /** Open "not covered" Billing Issues: unbilled items of a kind in a month that no arrangement bills. */
+  uncovered: { itemKind: ItemKind; month: string; items: number }[];
 };
 
 export type PayorCandidate = {

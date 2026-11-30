@@ -104,6 +104,7 @@ The screen shows coverage as a grid: one row per Matter, one column per Item Kin
 11. **History:** every change records who, when, the reason when asked, and before/after values.
 12. **Delete:** only with no Pre-bill ever emitted; otherwise deactivate.
 13. **Merge of Persons** (ADR-0028 §5, ADR-0035 §6): Payors and Invoice Contacts move to the kept Person, adding the shares of a Person that paid twice, exactly as `Matter.MovePayors` does today.
+15. **Never uncovered** (decided 2026-11-30, ADR-0045 §2): a save that ends or removes coverage (coverage grid, deactivation) is refused with 422 `would-leave-items-uncovered`, naming each Matter, kind and month with unbilled items it would leave without an arrangement; "Change arrangement…" (move) is the one action that hands them over. Saving a Time Entry on an uncovered Matter, kind and month saves it, returns the warning `not-covered` and opens Billing Issue `not-covered` at once. The **Coverage Check** (Worker, nightly at 02:00 Brasília, and `POST /api/billing-issues/coverage-check`) opens or resolves those issues for every Matter. A Matter with no coverage at all (its creation failed after saving the Matter) gets its own arrangement on the next read of its Billing card.
 14. **Changing the Fee Type** clears the fields the new method doesn't use, after a confirmation that lists them, and is refused while pending instalments exist (fixes LegalDesk 12's commented-out rule, research §8.3).
 
 ## 3. Discounts (ADR-0045 §5)
@@ -240,7 +241,7 @@ Effective Profile for an item, field by field: Matter override (client matter ID
 | Same kind of a Matter covered by two LegalDesk 12 rules | The kind goes to the rule whose Pre-bill last billed that Matter's items of that kind, else the most recently created rule | Data Issue `coverage-conflict` naming both rules. **Not a Problem: it doesn't block the Cutover** |
 | Matter in no rule (LegalDesk 12 BackOffice) | Own arrangement covering all kinds | Data Issue `arrangement-created` |
 | SISJURI Misto with `TIPOCOBEXCE = 'V'` and excess periodicity (`PERCOBEXCEDENTE`) longer than the fixed periodicity (`PERCOBFIXO`) | Value allowance = the mother Caso's `VALORBASE` (one fixed instalment), as SISJURI computes it | Data Issue `misto-allowance-one-instalment` with the legacy values (`VALORBASE`, both periodicities) and the period's fixed fees as the suggested allowance; resolved when the firm saves the arrangement, keeping or changing the allowance. Not a Problem. The Readiness Scan counts them |
-| Today's migrated Matter Payors | Payors of the Matter's fees arrangement | |
+| Today's migrated Matter Payors | Payors of the Matter's fees arrangement (the data migration gives it the Matter's id and legacy key) | Every row as it is (migration never merges, decided 2026-11-30); a Person twice on one Matter keeps both rows with Data Issue `payor-duplicate` naming the Matter and both rows. A Pre-load run after the migration finds the arrangement by legacy key, else by the Matter's own arrangement, and replaces its Payors only while no User changed them |
 | `CAD_CONTRATO`, `CAD_CASO_CONTRATO` | Not mapped (copies of SISJURI) | Archived; Parity Run compares group membership |
 | `CAD_CASOJUNCAOALOCACAO*` | Not here | Management reporting |
 
@@ -284,7 +285,7 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 
 1. **This PR** (`internal`): research, ADR-0045, this Spec, glossary and terminology; amendment notes in ADR-0024 and ADR-0035.
 2. **Billing module skeleton and Fee Types** (`feature`): module, `ModuleRegistration` after Legal and Time & Expense, `fee_type` with both migrations, Tenant Admin list, Feature Guide.
-3. **Arrangement core and coverage** (`feature`): header, coverage with overlap validation and the lock, routing service `IBillingCoverage.ArrangementFor(matter, kind, month)` in `Billing.Contracts`, Payors; API; list and form; Client tab and Matter Billing card; history; ready-to-bill; merge handler. Data migration: one arrangement per existing Matter covering all kinds, with its Payors; remove `MatterPayor` from Legal (PostgreSQL and Oracle migrations); Matter creation creates or joins arrangements. Examples 1-6, 14, 15.
+3. **Arrangement core and coverage** (`feature`, `breaking`: Payors leave the Matter API; built here with the Coverage Check, the not-covered warning on Time Entries and the never-uncovered rule of §2 rule 15): header, coverage with overlap validation and the lock, routing service `IBillingCoverage.ArrangementFor(matter, kind, month)` in `Billing.Contracts`, Payors; API; list and form; Client tab and Matter Billing card; history; ready-to-bill; merge handler. Data migration: one arrangement per existing Matter covering all kinds, with its Payors; remove `MatterPayor` from Legal (PostgreSQL and Oracle migrations); Matter creation creates or joins arrangements. Examples 1-6, 14, 15.
 4. **Invoice Contacts and per-Payor overrides** (`feature`): ADR-0035 slice 6 retargeted (`billing_arrangement_payor_contact`), delivery address defaulting to the billing address; the override columns with effective-value display; examples 7 and 8.
 5. **Discounts and presentation** (`feature`): discount list, Matter discount, the computation of §3 as a pure, tested function shared with the Pre-bill (decimal only, one rounding rule); presentation settings. Examples 11-13 at function level.
 6. **Fixed fee terms, instalments and caps** (`feature`): storage, generation, locks; amounts wait for the method Specs. Example 9.
@@ -306,6 +307,13 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 | Glossary **Pre-bill** | "of one or more Matters" | Emitted per arrangement | Updated |
 | `client-matter-mapping.md` | `CONTRATO` flags "model Contract explicitly"; `ValidaCasoEmJuncao` under "Billing module" | Junção is management allocation | Updated |
 | `docs/terminology.md` | "Umbrella matter / O caso é um contrato?" | The flag becomes coverage and presentation | Note added |
+
+## 12a. Volumes and performance
+
+- **Data migration** (`PayorsToArrangements`): one pass per table, INSERT … SELECT with the search key computed in the same statement; the cross-module foreign keys are added after the rows, on PostgreSQL `NOT VALID` then `VALIDATE` (a share-update lock, writes continue), on Oracle `ENABLE NOVALIDATE` then `VALIDATE`. Every insert is guarded (`NOT EXISTS`) and the Oracle DDL ignores "already exists", so a run that failed part-way (Oracle commits DDL) runs again. A Tenant with millions of Matters should run it in a maintenance window: it writes about six rows per Matter (arrangement, four coverage rows, Payors, history); expect minutes per million Matters and plan the window from the Readiness Scan's Matter count.
+- **List:** each arrangement stores its status (Ready, Incomplete, Inactive) for a month, recomputed in SQL after every save and, set-based, the first time the list is read in a new month; the status tabs are one grouped count over an indexed column.
+- **Routing:** `IBillingCoverage.ArrangementsForAsync` answers many items in one query per 500 Matters (Pre-bills, reports, the Coverage Check).
+- **Pre-load:** batches of 500 Matters; codes reserved per batch, names checked in one query per batch.
 
 ## 13. Billing Issues (ADR-0045 §11)
 
@@ -329,6 +337,7 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 | `rate-table-currency` | The Matter's hours use Rate Tables in more than one currency (SISJURI OBJ:8255) | Matter's Rate Terms |
 | `missing-exchange-rate` | No Exchange Rate for a conversion the Pre-bill needs | Exchange Rates |
 | `discounts-exceed-amount` | The arrangement's discounts exceed the amount they apply to (§3 step 8) | Arrangement, Discounts tab |
+| `not-covered` | A Matter has unbilled items of a kind in a month that no coverage includes (Coverage Check, on recording, and in Pre-bill batches); one per Matter, kind and month, resolved by itself once covered or billed | The Matter's Billing card, "Change arrangement…" |
 | `arrangement-not-ready` | The arrangement is not ready to bill (§2 rule 7) | Arrangement, with the missing fields |
 | `fixed-fee-incomplete` | A fixed-fee instalment is due but the terms it needs are missing | Arrangement, Fixed fee tab |
 
