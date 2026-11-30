@@ -20,18 +20,26 @@ type Country = { isoCode: string; name: string };
 
 /**
  * Country, then for Brazil the UF and the Municipality (searchable list), otherwise free-text city and region. Errors use
- * the API's field names (`address.municipalityCode`, `address.country`...).
+ * the API's field names under `errorPrefix` (`address.municipalityCode`, `address.country`...). An Office's place
+ * (ADR-0054) has an optional Municipality (`municipalityRequired={false}`).
  */
 export function PlaceFields({
   idPrefix,
   value,
   onChange,
   errors,
+  errorPrefix = "address",
+  municipalityRequired = true,
+  foreignFields = true,
 }: {
   idPrefix: string;
   value: Place;
   onChange: (change: Partial<Place>) => void;
   errors: Record<string, string>;
+  errorPrefix?: string;
+  municipalityRequired?: boolean;
+  /** Free-text city and region outside Brazil (an address has them; an Office keeps only its country). */
+  foreignFields?: boolean;
 }) {
   const { m, locale, format } = useI18n(placeMessages);
   const states = useApi<State[]>("/api/localities/states");
@@ -57,7 +65,7 @@ export function PlaceFields({
 
   return (
     <>
-      <Field id={`${idPrefix}-country`} label={m.country} error={errors["address.country"]}>
+      <Field id={`${idPrefix}-country`} label={m.country} error={errors[`${errorPrefix}.country`]}>
         <Select
           value={country}
           onChange={(e) => onChange({ country: e.target.value, municipalityCode: null, city: null, state: null })}
@@ -71,7 +79,7 @@ export function PlaceFields({
       </Field>
       {brazil ? (
         <>
-          <Field id={`${idPrefix}-state`} label={m.state} error={errors["address.state"]}>
+          <Field id={`${idPrefix}-state`} label={m.state} error={errors[`${errorPrefix}.state`]}>
             <Select
               value={value.state ?? ""}
               onChange={(e) =>
@@ -97,13 +105,13 @@ export function PlaceFields({
           <Field
             id={`${idPrefix}-municipalityCode`}
             label={m.municipality}
-            required
+            required={municipalityRequired}
             help={
               !value.municipalityCode && legacyCity && value.city === legacyCity
                 ? format(m.municipalityLegacy, { city: legacyCity })
                 : m.municipalityHelp
             }
-            error={errors["address.municipalityCode"]}
+            error={errors[`${errorPrefix}.municipalityCode`]}
             className="sm:col-span-2"
           >
             <MunicipalityCombobox
@@ -116,12 +124,12 @@ export function PlaceFields({
             />
           </Field>
         </>
-      ) : (
+      ) : !foreignFields ? null : (
         <>
-          <Field id={`${idPrefix}-city`} label={m.city} error={errors["address.city"]}>
+          <Field id={`${idPrefix}-city`} label={m.city} error={errors[`${errorPrefix}.city`]}>
             <Input value={value.city ?? ""} onChange={(e) => onChange({ city: e.target.value })} />
           </Field>
-          <Field id={`${idPrefix}-state`} label={m.region} error={errors["address.state"]}>
+          <Field id={`${idPrefix}-state`} label={m.region} error={errors[`${errorPrefix}.state`]}>
             <Input value={value.state ?? ""} onChange={(e) => onChange({ state: e.target.value })} />
           </Field>
         </>

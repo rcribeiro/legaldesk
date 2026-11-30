@@ -43,6 +43,13 @@ export const dataIssueMessages = defineMessages({
     person: "Pessoa",
     client: "Cliente",
     matter: "Caso",
+    office: "Unidade do escritório",
+    "office-municipality-not-found": "Unidade sem município",
+    "office-municipality-not-found.help":
+      "A cidade da unidade no sistema anterior não corresponde a nenhum município do IBGE, então a unidade ficou sem município. Em Tabelas de apoio, edite a unidade, escolha o município e salve.",
+    "office-country-unknown": "País da unidade não reconhecido",
+    "office-country-unknown.help":
+      "O país da unidade no sistema anterior não é um país conhecido, então ela ficou no Brasil. Em Tabelas de apoio, confira o país da unidade e salve.",
     "invalid-tax-id": "CPF/CNPJ inválido",
     "invalid-tax-id.help": "O CPF/CNPJ do sistema anterior não é válido e ficou em branco. Informe o correto e salve.",
     "missing-tax-id": "Sem CPF/CNPJ",
@@ -216,6 +223,13 @@ export const dataIssueMessages = defineMessages({
     person: "Person",
     client: "Client",
     matter: "Matter",
+    office: "Office",
+    "office-municipality-not-found": "Office without a municipality",
+    "office-municipality-not-found.help":
+      "The office's city in the legacy system matches no IBGE municipality, so the office was left without one. In Reference lists, edit the office, pick its municipality and save.",
+    "office-country-unknown": "Office country not recognized",
+    "office-country-unknown.help":
+      "The office's country in the legacy system is not a known country, so it was kept in Brazil. In Reference lists, check the office's country and save.",
     "invalid-tax-id": "Invalid CPF/CNPJ",
     "invalid-tax-id.help":
       "The CPF/CNPJ from the legacy system isn't valid and was left blank. Enter the correct one and save.",
@@ -389,6 +403,13 @@ export const dataIssueMessages = defineMessages({
     person: "Persona",
     client: "Cliente",
     matter: "Asunto",
+    office: "Oficina",
+    "office-municipality-not-found": "Oficina sin municipio",
+    "office-municipality-not-found.help":
+      "La ciudad de la oficina en el sistema anterior no corresponde a ningún municipio del IBGE, así que la oficina quedó sin municipio. En Listas de referencia, edita la oficina, elige el municipio y guarda.",
+    "office-country-unknown": "País de la oficina no reconocido",
+    "office-country-unknown.help":
+      "El país de la oficina en el sistema anterior no es un país conocido, así que quedó en Brasil. En Listas de referencia, revisa el país de la oficina y guarda.",
     "invalid-tax-id": "CPF/CNPJ inválido",
     "invalid-tax-id.help":
       "El CPF/CNPJ del sistema anterior no es válido y quedó en blanco. Ingresa el correcto y guarda.",
@@ -549,6 +570,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         person: m.person,
         client: m.client,
         matter: m.matter,
+        office: m.office,
         professional: m.professional,
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,

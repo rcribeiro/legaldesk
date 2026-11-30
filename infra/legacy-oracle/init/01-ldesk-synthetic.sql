@@ -485,9 +485,9 @@ CREATE TABLE ldesk.cad_grupoempresa (
   id_grupoempresa VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
   data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
   codigo VARCHAR2(50));
-INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla) VALUES ('esc-sp', 'emp-1', 'Unidade Fictícia Paulista', 'S', '001', 'SP');
-INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla) VALUES ('esc-rj', 'emp-1', 'Unidade Fictícia Carioca', 'S', '002', 'RJ');
-INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo) VALUES ('esc-2', 'emp-1', 'Unidade Fictícia Antiga', 'N', '003');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla, id_pais, id_estado, id_cidade) VALUES ('esc-sp', 'emp-1', 'Unidade Fictícia Paulista', 'S', '001', 'SP', 'pais-br', 'uf-sp', 'cid-sp');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla, id_pais, id_cidade) VALUES ('esc-rj', 'emp-1', 'Unidade Fictícia Carioca', 'S', '002', 'RJ', 'pais-br', 'cid-rj');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, id_pais, id_cidade) VALUES ('esc-2', 'emp-1', 'Unidade Fictícia Antiga', 'N', '003', 'pais-br', 'cid-ficticia');
 INSERT INTO ldesk.cad_areajuridica (id_areajuridica, nome, sigla, ativo) VALUES ('area-trab', 'Trabalhista Fictício', 'TRAB', 'S');
 INSERT INTO ldesk.cad_areajuridica (id_areajuridica, nome, sigla, ativo) VALUES ('area-trib', 'Tributário Fictício', 'TRIB', 'S');
 INSERT INTO ldesk.cad_subareajuridica (id_subareajuridica, id_areajuridica, nome, sigla, ativo) VALUES ('sub-trab-cons', 'area-trab', 'Consultivo', 'CONS', 'S');

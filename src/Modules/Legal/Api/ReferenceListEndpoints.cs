@@ -71,13 +71,13 @@ internal static class ReferenceListEndpoints
     private sealed class CreateVisitor(ReferenceListService service, ReferenceEntryRequest request, Actor actor, string list, CancellationToken ct) : IVisitor
     {
         public async Task<IResult> RunAsync<T>() where T : ReferenceListEntry, new() =>
-            ToHttp(await service.CreateAsync<T>(request.ToData(), request.PracticeAreaId, actor, ct), list, created: true);
+            ToHttp(await service.CreateAsync<T>(request.ToData(), request.PracticeAreaId, request.Location(), actor, ct), list, created: true);
     }
 
     private sealed class UpdateVisitor(ReferenceListService service, Guid id, ReferenceEntryRequest request, Actor actor, CancellationToken ct) : IVisitor
     {
         public async Task<IResult> RunAsync<T>() where T : ReferenceListEntry, new() =>
-            ToHttp(await service.UpdateAsync<T>(id, request.Version ?? -1, request.ToData(), actor, ct), list: null);
+            ToHttp(await service.UpdateAsync<T>(id, request.Version ?? -1, request.ToData(), request.Location(), actor, ct), list: null);
     }
 
     private static IResult ToHttp(Outcome<ReferenceEntryView> outcome, string? list, bool created = false) => outcome switch
@@ -89,8 +89,15 @@ internal static class ReferenceListEndpoints
     };
 }
 
-/// <summary>An entry as sent; <see cref="PracticeAreaId"/> only when creating a sub-area (it is fixed afterwards).</summary>
-internal sealed record ReferenceEntryRequest(int? Version, string? Code, string? Name, string? NameEn, string? NameEs, bool? Active, Guid? PracticeAreaId)
+/// <summary>
+/// An entry as sent; <see cref="PracticeAreaId"/> only when creating a sub-area (it is fixed afterwards); <see cref="CountryCode"/>
+/// and <see cref="MunicipalityCode"/> only for Offices (ADR-0054 §2): without a country, an update keeps the Office's location.
+/// </summary>
+internal sealed record ReferenceEntryRequest(
+    int? Version, string? Code, string? Name, string? NameEn, string? NameEs, bool? Active, Guid? PracticeAreaId,
+    string? CountryCode = null, string? MunicipalityCode = null)
 {
     public ReferenceEntryData ToData() => new(Code, Name ?? "", NameEn, NameEs, Active ?? true);
+
+    public OfficeLocationInput? Location() => CountryCode is null ? null : new(CountryCode, MunicipalityCode);
 }

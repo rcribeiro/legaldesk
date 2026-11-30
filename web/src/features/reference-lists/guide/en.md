@@ -16,6 +16,14 @@ Under **Administration › Reference lists** are the lists records use: **office
 
 Codes and names don't repeat within a list (case and accents don't count). Two different areas may have sub-areas with the same name.
 
+## Office location
+
+Each **office** has a **location**: its country and, in Brazil, its **municipality** (from IBGE's list; the state comes from the municipality).
+
+To set it, edit the office and choose the country, state and municipality under **Location**. The **Municipality** column shows where each office is; **Advanced filter** filters by country and by the municipality's IBGE code. Activating or deactivating an office doesn't change its location.
+
+When migrating, the location comes from the office's city in LegalDesk 12. When that city matches no IBGE municipality, the office has none and appears under **Data issues** with the old city, until an administrator picks the municipality.
+
 ## Deactivate instead of delete
 
 Entries are never deleted, because clients, matters and professionals point at them. In each row's **Actions** menu, **Deactivate** removes the entry from the choices: it can't be chosen again, and records that already have it keep it. **Reactivate** brings it back.

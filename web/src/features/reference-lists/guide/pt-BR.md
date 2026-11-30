@@ -16,6 +16,14 @@ Em **Administração › Tabelas de apoio** ficam as listas que os cadastros usa
 
 A sigla e o nome não se repetem na mesma tabela (maiúsculas e acentos não contam). Duas áreas diferentes podem ter subáreas com o mesmo nome.
 
+## Localização da unidade
+
+Cada **unidade do escritório** tem uma **localização**: o país e, no Brasil, o **município** (da lista do IBGE; a UF vem do município).
+
+Para informar, edite a unidade e escolha o país, a UF e o município em **Localização**. A coluna **Município** mostra onde cada unidade fica; o **Filtro avançado** filtra pelo país e pelo código IBGE do município. Ativar ou desativar a unidade não muda a localização.
+
+Na migração, a localização vem da cidade da unidade no LegalDesk 12. Quando a cidade não corresponde a nenhum município do IBGE, a unidade fica sem município e aparece em **Pendências de cadastro** com a cidade de lá, até que um administrador escolha o município.
+
 ## Desativar em vez de excluir
 
 Itens não são excluídos, porque clientes, casos e profissionais apontam para eles. No menu **Ações** de cada linha, **Desativar** tira o item das escolhas: ele não pode ser escolhido de novo, e os cadastros que já o usam o mantêm. **Reativar** o devolve.

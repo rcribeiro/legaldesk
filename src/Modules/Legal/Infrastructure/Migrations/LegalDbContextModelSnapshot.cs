@@ -646,6 +646,14 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("code");
 
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasDefaultValue("BR")
+                        .HasColumnName("country_code");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -665,6 +673,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("legacy_source");
+
+                    b.Property<string>("MunicipalityCode")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("municipality_code");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -709,6 +722,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("Code")
                         .HasDatabaseName("ix_office_code");
 
+                    b.HasIndex("MunicipalityCode")
+                        .HasDatabaseName("ix_office_municipality_code");
+
                     b.HasIndex("NameSearch")
                         .HasDatabaseName("ix_office_name_search");
 
@@ -716,7 +732,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_office_legacy_source_legacy_id");
 
-                    b.ToTable("office", (string)null);
+                    b.ToTable("office", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OFFICE_MUNICIPALITY_CODE", "municipality_code IS NULL OR country_code = 'BR'");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>
