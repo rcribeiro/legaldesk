@@ -41,3 +41,7 @@ A página de cada profissional mostra a seção **Grupos de trabalho**: os grupo
 ## Buscar, filtrar e exportar
 
 Busque pelo nome e use as abas **Ativos**, **Inativos** e **Todos**. Em **Mais filtros**, filtre por módulo; no **Filtro avançado**, combine condições como "Despesas é sim" ou "Integrantes maior que 10". Clique no título de uma coluna para ordenar. **Exportar** baixa a lista como está na tela, em CSV.
+
+## Migração do LegalDesk 12
+
+Os grupos de trabalho e seus integrantes vêm do LegalDesk 12 como estão: o "R" vira Responsável e o "I", Integrante. Os indicadores "Oportunidades" e "Assuntos jurídicos" do LegalDesk 12 não eram usados em nenhuma tela e não são trazidos como módulos. Grupos cujos responsáveis tinham direitos sobre os integrantes sem o grupo ser de timesheet ou despesas aparecem no **Relatório de migração**: no LegalDesk esses direitos só valem nos módulos do grupo, então confira se o grupo precisa do módulo Timesheet. Um integrante cujo profissional não veio na migração, ou com função desconhecida, vira uma **pendência de cadastro** do grupo; ela se resolve quando você confere os integrantes e salva o grupo. Até a virada, cada nova carga atualiza os grupos com o que está no LegalDesk 12, mas mantém o Ativo que o escritório escolheu aqui.

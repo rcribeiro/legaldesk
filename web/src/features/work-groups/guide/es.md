@@ -41,3 +41,7 @@ La página de cada profesional muestra la sección **Grupos de trabajo**: los gr
 ## Buscar, filtrar y exportar
 
 Busca por nombre y usa las pestañas **Activos**, **Inactivos** y **Todos**. En **Más filtros**, filtra por uso; en **Filtro avanzado**, combina condiciones como "Gastos es sí" o "Integrantes mayor que 10". Haz clic en el título de una columna para ordenar. **Exportar** descarga la lista tal como está en pantalla, en CSV.
+
+## Migración desde LegalDesk 12
+
+Los grupos de trabajo y sus integrantes vienen de LegalDesk 12 tal como están: la "R" pasa a Responsable y la "I", a Integrante. Los indicadores "Oportunidades" y "Asuntos jurídicos" de LegalDesk 12 no los usaba ninguna pantalla y no se traen como usos. Los grupos cuyos responsables tenían derechos sobre los integrantes sin que el grupo se usara para horas o gastos aparecen en el **Informe de migración**: en LegalDesk esos derechos valen solo en los usos del grupo, así que revisa si el grupo necesita el Registro de horas. Un integrante cuyo profesional no vino en la migración, o con función desconocida, pasa a ser un **pendiente de registro** del grupo; se resuelve cuando revisas los integrantes y guardas el grupo. Hasta el cambio definitivo, cada nueva carga actualiza los grupos con lo que hay en LegalDesk 12, pero mantiene el Activo que el estudio eligió aquí.

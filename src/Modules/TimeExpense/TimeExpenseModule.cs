@@ -48,6 +48,7 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
+        services.AddScoped<IPreloadStep, WorkGroupsPreload>();
 
         // Home Dashboard (ADR-0040, docs/specs/home-dashboard.md §4): working days from the business-day calendar (holidays
         // excluded) and the Missing Time window from the Cut-off (ADR-0042).

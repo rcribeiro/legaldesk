@@ -467,4 +467,33 @@ COMMIT;
 -- a history row of prof-6 pointing at an office that doesn't exist.
 UPDATE ldesk.cad_profissional SET id_escritorio = 'esc-rj', id_grupojuridico = 'gj-1' WHERE id_profissional = 'prof-2';
 UPDATE ldesk.cad_resumohistorico SET id_escritorio = 'esc-inexistente' WHERE id_resumohistorico = 'rh-6c';
+-- Work Groups (LDESK.CAD_GRUPOTS 01:5625-5690 and CAD_GRUPOTSPROFISSIONAL 01:6115-6129, without tablespaces). gts-1: a
+-- time-entries group with two leaders, two members, a member of unknown type (X) and one whose Professional doesn't exist.
+-- gts-2: an agenda-only group whose member rights LegalDesk 12 applied to time anyway (the ADR-0043 fix). gts-3: only the
+-- flags no LegalDesk 12 code reads (opportunities, legal matters).
+CREATE TABLE ldesk.cad_grupots (
+  id_grupots VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
+  resp_inclui VARCHAR2(1) DEFAULT 'S' NOT NULL, resp_altera VARCHAR2(1) DEFAULT 'S' NOT NULL, resp_exclui VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  resp_visual VARCHAR2(1) DEFAULT 'S' NOT NULL, grupo_inclui VARCHAR2(1) DEFAULT 'S' NOT NULL, grupo_altera VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  grupo_exclui VARCHAR2(1) DEFAULT 'S' NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50), codigo VARCHAR2(50),
+  grupo_timesheet VARCHAR2(1) DEFAULT 'S' NOT NULL, grupo_despesa VARCHAR2(1) DEFAULT 'S' NOT NULL, grupo_agenda VARCHAR2(1) DEFAULT 'S' NOT NULL,
+  grupo_oportunidades VARCHAR2(1) DEFAULT 'S' NOT NULL, grupo_agend_ferias VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  assunto_juridico VARCHAR2(1) DEFAULT 'S' NOT NULL, rh VARCHAR2(1) DEFAULT 'N' NOT NULL, controle_prazo VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  equipe_juridica VARCHAR2(1) DEFAULT 'N' NOT NULL);
+CREATE TABLE ldesk.cad_grupotsprofissional (
+  id_grupotsprof VARCHAR2(50) NOT NULL PRIMARY KEY, id_grupots VARCHAR2(50) NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
+  id_licenca INTEGER DEFAULT 1 NOT NULL, tipo VARCHAR2(1) NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50), codigo VARCHAR2(50));
+INSERT INTO ldesk.cad_grupots (id_grupots, nome, resp_altera, resp_exclui, grupo_exclui, codigo) VALUES ('gts-1', 'Contencioso Fictício', 'N', 'N', 'N', 'G1');
+INSERT INTO ldesk.cad_grupots (id_grupots, nome, grupo_timesheet, grupo_despesa, grupo_oportunidades, assunto_juridico, codigo) VALUES ('gts-2', 'Agenda Sócios Fictícia', 'N', 'N', 'N', 'N', 'G2');
+INSERT INTO ldesk.cad_grupots (id_grupots, nome, grupo_inclui, grupo_altera, grupo_exclui, grupo_timesheet, grupo_despesa, grupo_agenda, codigo)
+  VALUES ('gts-3', 'Oportunidades Fictícias', 'N', 'N', 'N', 'N', 'N', 'N', 'G3');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-1', 'gts-1', 'prof-1', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-2', 'gts-1', 'prof-2', 'I');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-3', 'gts-1', 'prof-6', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-4', 'gts-1', 'prof-3', 'X');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-5', 'gts-1', 'prof-99', 'I');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-6', 'gts-2', 'prof-1', 'R');
+INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-7', 'gts-2', 'prof-2', 'I');
 COMMIT;

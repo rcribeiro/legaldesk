@@ -90,6 +90,8 @@ Professionals BF (`bruno.lawyer`), CF, DF, EF. Group "Contencioso" (timeEntries)
 
 Intentional Divergence `work-group-member-rights-purpose`: groups with member rights on but neither timeEntries nor expenses purpose.
 
+Delivered (step 3, `WorkGroupsPreload`, order 220, after the Professionals): matched by `ldesk.cad_grupots` + `ID_GRUPOTS`, so it runs again; each run sets the name, purposes, rights and members as LegalDesk 12 has them (it is authoritative until the Cutover, ADR-0017) but keeps the Tenant's **active** flag, which LegalDesk 12 doesn't have; a change is one `Pre-load: …` history row. Data Issues on the group (`work-group`), with the legacy value: `work-group-unknown-professional` (the membership's Professional wasn't migrated: left out, the group keeps the others), `work-group-unknown-role` (TIPO not R/I: Member), `work-group-duplicate-member` (a Professional twice: once, Leader if either row was); saving the members resolves them. A second warning, `work-group-no-purpose`, lists groups whose only flags are the archived ones (they grant nothing). Archived: `CAD_GRUPOTS`, `CAD_GRUPOTSPROFISSIONAL`, `RCR.GRUPOSTS`, `RCR.TS_GTSEXCEPTS`.
+
 ## Implementation plan (PR-sized, in order)
 
 1. **Work Groups**: entities, history, admin screens and Professional tab with Feature Guides. *(feature)*

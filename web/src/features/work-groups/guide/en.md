@@ -41,3 +41,7 @@ Each timekeeper's page shows a **Work groups** section: the groups they're in, t
 ## Search, filter and export
 
 Search by name and use the **Active**, **Inactive** and **All** tabs. Under **More filters**, filter by what the group is used for; in **Advanced filter**, combine conditions such as "Expenses is yes" or "Members greater than 10". Click a column heading to sort. **Export** downloads the list as it is on screen, as CSV.
+
+## Migration from LegalDesk 12
+
+Work groups and their members come from LegalDesk 12 as they are: "R" becomes Leader and "I" becomes Member. LegalDesk 12's "Opportunities" and "Legal matters" flags weren't used by any screen and don't come over as areas. Groups whose leaders had rights over members even though the group wasn't used for time entries or expenses show on the **Migration report**: in LegalDesk those rights apply only to what the group is used for, so check whether the group needs Time entries. A member whose timekeeper didn't come over, or whose role was unknown, becomes a **data issue** on the group; it's resolved when you check the members and save the group. Until the cutover, each new load updates the groups from LegalDesk 12, but keeps the Active flag your firm chose here.
