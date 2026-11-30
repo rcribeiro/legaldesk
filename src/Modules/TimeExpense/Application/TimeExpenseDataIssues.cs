@@ -15,6 +15,15 @@ internal static class TimeExpenseDataIssues
     /// <summary>Time Entries migrated with imperfect legacy values (docs/specs/time-entries.md, "Pre-load").</summary>
     public const string TimeEntry = "time-entry";
 
+    /// <summary>Work Groups migrated with memberships that need a look (docs/specs/work-groups.md, "Pre-load").</summary>
+    public const string WorkGroup = "work-group";
+
+    /// <summary>A legacy membership whose Professional wasn't migrated: the group keeps its other members.</summary>
+    public const string WorkGroupUnknownProfessional = "work-group-unknown-professional";
+
+    /// <summary>A legacy membership whose type is neither R (Leader) nor I (Member): the Professional is a Member.</summary>
+    public const string WorkGroupUnknownRole = "work-group-unknown-role";
+
     /// <summary>A legacy time worked with a fraction of a minute: rounded up to the whole minute.</summary>
     public const string FractionalMinutes = "fractional-minutes";
 
@@ -113,11 +122,24 @@ internal static class TimeExpenseDataIssues
 /// <summary>Labels and screen links of Professionals in the Data Issues list (glossary: Data Issue).</summary>
 internal sealed class TimeExpenseDataIssueRecords(TimeExpenseDbContext db, IPersonDirectory persons) : IDataIssueRecords
 {
-    public IReadOnlyCollection<string> Entities { get; } = [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry];
+    public IReadOnlyCollection<string> Entities { get; } = [TimeExpenseDataIssues.Professional, TimeExpenseDataIssues.TimeEntry, TimeExpenseDataIssues.WorkGroup];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, DataIssueRecord>();
+        if (entity == TimeExpenseDataIssues.WorkGroup)
+        {
+            foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+            {
+                foreach (var g in await db.WorkGroups.AsNoTracking().Where(g => chunk.Contains(g.Id)).Select(g => new { g.Id, g.Name }).ToListAsync(ct))
+                {
+                    result[g.Id] = new(g.Name, $"/work-groups/{g.Id}");
+                }
+            }
+
+            return result;
+        }
+
         if (entity == TimeExpenseDataIssues.TimeEntry)
         {
             foreach (var chunk in recordIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list

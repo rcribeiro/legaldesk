@@ -80,6 +80,7 @@ export const migrationReportMessages = defineMessages({
     "entity:client-group": "Grupos econômicos",
     "entity:client-professionals": "Profissionais dos clientes",
     "entity:matter-professionals": "Profissionais dos casos",
+    "entity:work-group": "Grupos de trabalho",
     "total:status:Unbilled": "Lançamentos pendentes",
     "total:status:Billed": "Lançamentos faturados",
     "total:status:WrittenOff": "Lançamentos em write-off",
@@ -188,6 +189,22 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day.help":
       "Havia outro feriado no mesmo dia (em geral a cópia de outra unidade). O LegalDesk guarda um feriado por dia; este registro fica no arquivo do sistema anterior.",
     "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
+    "decision:adr-0043": "decisão de arquitetura ADR-0043 (grupos de trabalho)",
+    "divergence:work-group-member-rights-purpose": "Direitos sobre a equipe só nos módulos do grupo",
+    "divergence:work-group-member-rights-purpose.help":
+      "No sistema anterior, os responsáveis deste grupo podiam lançar, alterar ou excluir as horas e despesas dos integrantes mesmo sem o grupo ser de timesheet ou despesas. No LegalDesk, os direitos valem só nos módulos marcados no grupo. Se o escritório quer manter esse acesso, marque Timesheet (horas) ou Despesas no grupo.",
+    "divergence:work-group-member-rights-expenses-only": "Grupo de despesas não dá mais acesso às horas",
+    "divergence:work-group-member-rights-expenses-only.help":
+      "No sistema anterior, os responsáveis deste grupo de despesas também podiam lançar, alterar ou excluir as horas dos integrantes. No LegalDesk, um grupo só de despesas não dá acesso às horas. Se o escritório quer manter esse acesso, marque Timesheet (horas) no grupo.",
+    "divergence:work-group-duplicate-member": "Profissional repetido no grupo",
+    "divergence:work-group-duplicate-member.help":
+      "O mesmo profissional aparecia mais de uma vez neste grupo no sistema anterior. Ele ficou uma vez só, como Responsável se uma das linhas era. Confira a função dele no grupo.",
+    "divergence:work-group-deleted-in-source": "Grupo excluído no sistema anterior",
+    "divergence:work-group-deleted-in-source.help":
+      "Este grupo veio numa carga anterior, mas não existe mais no sistema anterior. Ele foi inativado (não excluído) e deixa de dar direitos; o histórico dele continua guardado.",
+    "divergence:work-group-no-purpose": "Grupo sem módulo",
+    "divergence:work-group-no-purpose.help":
+      "O grupo só tinha marcados indicadores que o sistema anterior não usava (oportunidades, assuntos jurídicos). Ele foi trazido sem módulo e não dá direito nenhum; marque os módulos para que ele serve ou inative-o.",
     "divergence:cutoff-not-mapped": "Corte de timesheet não trazido",
     "divergence:cutoff-not-mapped.help":
       "Uma preferência de período de corte tinha um valor fora do formato esperado (por exemplo, a tolerância diferente de dias/hh:mm, ou mais de 30 dias úteis). Esse tipo de corte ficou desligado; o administrador pode configurá-lo em Configurações.",
@@ -319,6 +336,7 @@ export const migrationReportMessages = defineMessages({
     "entity:client-group": "Client groups",
     "entity:client-professionals": "Clients' attorneys",
     "entity:matter-professionals": "Matters' attorneys",
+    "entity:work-group": "Work groups",
     "total:status:Unbilled": "Unbilled entries",
     "total:status:Billed": "Billed entries",
     "total:status:WrittenOff": "Written-off entries",
@@ -427,6 +445,22 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day.help":
       "Another holiday fell on the same day (usually another office's copy). LegalDesk keeps one holiday per day; this row stays in the legacy archive.",
     "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
+    "decision:adr-0043": "architecture decision ADR-0043 (work groups)",
+    "divergence:work-group-member-rights-purpose": "Leader rights apply only to what the group is used for",
+    "divergence:work-group-member-rights-purpose.help":
+      "In the previous system, this group's leaders could record, change or delete their members' time and expenses even though the group wasn't used for time entries or expenses. In LegalDesk, rights apply only to the areas checked on the group. If the firm wants to keep that access, check Time entries or Expenses on the group.",
+    "divergence:work-group-member-rights-expenses-only": "Expenses group no longer gives access to time",
+    "divergence:work-group-member-rights-expenses-only.help":
+      "In the previous system, this expenses group's leaders could also record, change or delete their members' time. In LegalDesk, an expenses-only group gives no access to time. If the firm wants to keep that access, check Time entries on the group.",
+    "divergence:work-group-duplicate-member": "Timekeeper twice in the group",
+    "divergence:work-group-duplicate-member.help":
+      "The same timekeeper was in this group more than once in the previous system. They're in it once, as a Leader if either row was. Check their role in the group.",
+    "divergence:work-group-deleted-in-source": "Group deleted in the previous system",
+    "divergence:work-group-deleted-in-source.help":
+      "This group came over in an earlier load, but the previous system no longer has it. It was deactivated (not deleted) and gives no rights; its history is kept.",
+    "divergence:work-group-no-purpose": "Group not used for anything",
+    "divergence:work-group-no-purpose.help":
+      "The group only had flags the previous system didn't use (opportunities, legal matters). It came over with no area and gives no rights; check what it is used for, or deactivate it.",
     "divergence:cutoff-not-mapped": "Timesheet cut-off not brought over",
     "divergence:cutoff-not-mapped.help":
       "A cut-off preference held a value in an unexpected format (for example, a grace period other than days/hh:mm, or more than 30 business days). That kind of close stays off; an administrator can set it under Settings.",
@@ -560,6 +594,7 @@ export const migrationReportMessages = defineMessages({
     "entity:client-group": "Grupos económicos",
     "entity:client-professionals": "Profesionales de los clientes",
     "entity:matter-professionals": "Profesionales de los asuntos",
+    "entity:work-group": "Grupos de trabajo",
     "total:status:Unbilled": "Registros pendientes",
     "total:status:Billed": "Registros facturados",
     "total:status:WrittenOff": "Registros castigados",
@@ -668,6 +703,22 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day.help":
       "Había otro feriado el mismo día (en general la copia de otra sede). LegalDesk guarda un feriado por día; este registro queda en el archivo del sistema anterior.",
     "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
+    "decision:adr-0043": "decisión de arquitectura ADR-0043 (grupos de trabajo)",
+    "divergence:work-group-member-rights-purpose": "Derechos sobre los integrantes solo en los usos del grupo",
+    "divergence:work-group-member-rights-purpose.help":
+      "En el sistema anterior, los responsables de este grupo podían registrar, modificar o eliminar las horas y gastos de los integrantes aunque el grupo no se usara para horas ni gastos. En LegalDesk, los derechos valen solo en las áreas marcadas en el grupo. Si el estudio quiere mantener ese acceso, marca Registro de horas o Gastos en el grupo.",
+    "divergence:work-group-member-rights-expenses-only": "El grupo de gastos ya no da acceso a las horas",
+    "divergence:work-group-member-rights-expenses-only.help":
+      "En el sistema anterior, los responsables de este grupo de gastos también podían registrar, modificar o eliminar las horas de los integrantes. En LegalDesk, un grupo solo de gastos no da acceso a las horas. Si el estudio quiere mantener ese acceso, marca Registro de horas en el grupo.",
+    "divergence:work-group-duplicate-member": "Profesional repetido en el grupo",
+    "divergence:work-group-duplicate-member.help":
+      "El mismo profesional aparecía más de una vez en este grupo en el sistema anterior. Quedó una sola vez, como Responsable si alguna de las filas lo era. Revisa su función en el grupo.",
+    "divergence:work-group-deleted-in-source": "Grupo eliminado en el sistema anterior",
+    "divergence:work-group-deleted-in-source.help":
+      "Este grupo vino en una carga anterior, pero el sistema anterior ya no lo tiene. Se inactivó (no se eliminó) y deja de dar derechos; su historial se conserva.",
+    "divergence:work-group-no-purpose": "Grupo sin uso",
+    "divergence:work-group-no-purpose.help":
+      "El grupo solo tenía indicadores que el sistema anterior no usaba (oportunidades, asuntos jurídicos). Se trajo sin uso y no da ningún derecho; marca para qué sirve o inactívalo.",
     "divergence:cutoff-not-mapped": "Cierre de horas no traído",
     "divergence:cutoff-not-mapped.help":
       "Una preferencia de período de cierre tenía un valor con un formato inesperado (por ejemplo, una tolerancia distinta de días/hh:mm, o más de 30 días hábiles). Ese tipo de cierre quedó desactivado; un administrador puede configurarlo en Configuración.",

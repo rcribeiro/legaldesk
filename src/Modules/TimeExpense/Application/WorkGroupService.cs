@@ -11,7 +11,8 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// Work Groups (ADR-0043; docs/specs/work-groups.md): leaders and members, purposes and rights. Changed by Users with
 /// <c>work-groups.manage</c> (the endpoints check it); every change is a <see cref="WorkGroupChange"/> row.
 /// </summary>
-internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock, WorkGroupDirectory directory)
+internal sealed class WorkGroupService(
+    TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock, WorkGroupDirectory directory, LegalDesk.Platform.DataIssues.Contracts.IDataIssues dataIssues)
 {
     /// <summary>
     /// The Professionals the User may act for through Work Groups with <paramref name="purpose"/> and <paramref name="right"/>
@@ -294,7 +295,14 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
             }
         }
 
-        return await SaveAsync(group, ct);
+        var saved = await SaveAsync(group, ct);
+        if (saved.Value is not null)
+        {
+            // A valid member list settles the Pre-load's issues about the group's memberships (ADR-0028).
+            await dataIssues.ResolveAsync(TimeExpenseDataIssues.WorkGroup, group.Id, null, actor.Login, ct);
+        }
+
+        return saved;
     }
 
     private async Task<Outcome<WorkGroupView>> SaveAsync(WorkGroup group, CancellationToken ct)

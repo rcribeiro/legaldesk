@@ -117,6 +117,13 @@ export const dataIssueMessages = defineMessages({
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
     professional: "Profissional",
     timeEntry: "Lançamento de horas",
+    workGroup: "Grupo de trabalho",
+    "work-group-unknown-professional": "Integrante não encontrado",
+    "work-group-unknown-professional.help":
+      "No sistema anterior, o grupo tinha um integrante cujo profissional não veio na migração. Ele ficou de fora; se ainda faz parte do grupo, adicione-o e salve.",
+    "work-group-unknown-role": "Função desconhecida no grupo",
+    "work-group-unknown-role.help":
+      "A função do profissional no grupo não era Responsável nem Integrante no sistema anterior; ele ficou como Integrante. Confira a função e salve o grupo.",
     "shared-person": "Pessoa com mais de um profissional",
     "shared-person.help":
       "Outro profissional é a mesma pessoa. Inative o cadastro que não é mais usado, ou aceite a pendência se os dois devem continuar.",
@@ -281,6 +288,13 @@ export const dataIssueMessages = defineMessages({
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
     professional: "Timekeeper",
     timeEntry: "Time entry",
+    workGroup: "Work group",
+    "work-group-unknown-professional": "Member not found",
+    "work-group-unknown-professional.help":
+      "In the previous system, the group had a member whose timekeeper didn't come over in the migration. They were left out; if they still belong to the group, add them and save.",
+    "work-group-unknown-role": "Unknown role in the group",
+    "work-group-unknown-role.help":
+      "The timekeeper's role in the group was neither Leader nor Member in the previous system; they became a Member. Check the role and save the group.",
     "shared-person": "Person with more than one timekeeper",
     "shared-person.help":
       "Another timekeeper is the same person. Deactivate the record that's no longer used, or accept the issue if both should stay.",
@@ -445,6 +459,13 @@ export const dataIssueMessages = defineMessages({
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",
     professional: "Profesional",
     timeEntry: "Registro de horas",
+    workGroup: "Grupo de trabajo",
+    "work-group-unknown-professional": "Integrante no encontrado",
+    "work-group-unknown-professional.help":
+      "En el sistema anterior, el grupo tenía un integrante cuyo profesional no vino en la migración. Quedó afuera; si todavía es parte del grupo, agrégalo y guarda.",
+    "work-group-unknown-role": "Función desconocida en el grupo",
+    "work-group-unknown-role.help":
+      "La función del profesional en el grupo no era Responsable ni Integrante en el sistema anterior; quedó como Integrante. Revisa la función y guarda el grupo.",
     "shared-person": "Persona con más de un profesional",
     "shared-person.help":
       "Otro profesional es la misma persona. Inactiva el registro que ya no se usa, o acepta el pendiente si ambos deben seguir.",
@@ -521,6 +542,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         matter: m.matter,
         professional: m.professional,
         "time-entry": m.timeEntry,
+        "work-group": m.workGroup,
       } as Record<string, string>
     )[entity] ?? entity
   );
