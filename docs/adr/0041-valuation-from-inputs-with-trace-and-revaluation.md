@@ -1,5 +1,7 @@
 # Valuation: computed from its inputs, traced, revalued in the worker, frozen once billed
 
+> **Note (2026-11-30):** SISJURI's printed `FAT_PD_REVALORIZATS` confirms §1, §4 and §5: it revalues only Unbilled entries, at the Matter's rate table of the entry's month, and skips entries on an open draft invoice (here they are revalued and the Pre-bill flagged, §5). Its silent value 0 on failure and its skipping of entries with a null value are not reproduced. Evidence: `docs/legacy/rate-exceptions-research.md` §6.3-6.4.
+
 A Time Entry's value depends on many records that change independently: the Rate Table and its versions, Rate Rules (ADR-0039), the Matter Rate Terms (table, flat hourly rate, maximum hourly rate, parent), the billed-as Professional's Professional Period and Category (ADR-0033), the entry's own minutes, day, Matter and billed-as Professional. SISJURI v11 values an entry once, in a database trigger, and leaves the clerk to find and "Revalorizar" pending entries after any change (`TimeSheetF.pas:283-316`); a missed revaluation is a wrong invoice. The product owner requires billing to be reliable, accurate, robust and performant: every change that affects a value must be tracked and validated, without punishing the user or performance.
 
 ## Decision
