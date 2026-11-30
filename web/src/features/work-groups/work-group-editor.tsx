@@ -13,7 +13,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import { ProfessionalPicker } from "@/features/time-entries/professional-picker";
+import { ProfessionalPicker } from "@/features/professionals/professional-picker";
 
 import {
   ordered,
@@ -24,11 +24,12 @@ import {
   type Role,
   type WorkGroup,
   type WorkGroupChange,
+  type WorkGroupHistoryPage,
   type WorkGroupProfessional,
 } from "./api";
 import { workGroupMessages } from "./messages";
 
-type Member = { professional: WorkGroupProfessional; role: Role };
+type Member = { professional: WorkGroupProfessional; role: Role; joinedOn?: string };
 type Draft = {
   name: string;
   active: boolean;
@@ -41,7 +42,7 @@ type Draft = {
 
 /**
  * Creates or edits a Work Group (ADR-0043): name, active flag, purposes, leaders' rights and the members, each a Leader or
- * a Member. One Save sends the settings and then the members; removing members or deactivating the group asks first.
+ * a Member. One Save sends the settings and the members together; removing members or deactivating the group asks first.
  * Users without `work-groups.manage` see it read-only. The group's history is listed below.
  */
 export function WorkGroupEditor() {
@@ -62,7 +63,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
   const navigate = useNavigate();
   const { confirm, dialog } = useConfirm();
   const canManage = useAccess().can("work-groups.manage");
-  const { m, format } = useI18n(workGroupMessages);
+  const { m, format, date } = useI18n(workGroupMessages);
   const { m: pm } = useI18n(problemMessages);
   const labels = m as unknown as Record<string, string>;
   const [draft, setDraft] = useState<Draft>({
@@ -87,9 +88,11 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
         ? m.alreadyMember
         : p.code === "leaders-rights-need-see"
           ? m.needSee
-          : p.code in pm
-            ? pm[p.code as keyof typeof pm]
-            : p.message;
+          : p.code === "inactive-member"
+            ? m.inactiveMember
+            : p.code in pm
+              ? pm[p.code as keyof typeof pm]
+              : p.message;
   const toggle = <T extends string>(list: T[], value: T, on: boolean) =>
     on ? [...list.filter((v) => v !== value), value] : list.filter((v) => v !== value);
   const who = (p: WorkGroupProfessional) => `${p.initials} · ${p.displayName || p.name}`;
@@ -140,15 +143,10 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       leadersOverLeaders: draft.leadersSeeLeaders ? draft.leadersOverLeaders : [],
     };
     const members = draft.members.map((x) => ({ professionalId: x.professional.id, role: x.role }));
-    let result = existing
-      ? await api.put<WorkGroup>(`/api/work-groups/${existing.id}`, { version: existing.version, ...settings })
+    // One save for the settings and the members: both are kept, or neither.
+    const result = existing
+      ? await api.put<WorkGroup>(`/api/work-groups/${existing.id}`, { version: existing.version, ...settings, members })
       : await api.post<WorkGroup>("/api/work-groups", { ...settings, members });
-    if (result.ok && existing) {
-      result = await api.put<WorkGroup>(`/api/work-groups/${existing.id}/members`, {
-        version: result.data.version,
-        members,
-      });
-    }
     setBusy(false);
     if (!result.ok) {
       setErrors(
@@ -316,37 +314,37 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           )}
           {!readOnly && (
             <div className="w-full max-w-sm">
-              <ProfessionalPicker
-                value={null}
-                label={m.addMember}
-                placeholder={m.addMember}
-                onChange={(picked) => {
-                  if (!picked) return;
-                  if (draft.members.some((x) => x.professional.id === picked.id)) {
-                    setNotice(null);
-                    setErrors({ ...errors, members: m.alreadyMember });
-                    return;
-                  }
-                  setErrors({ ...errors, members: "" });
-                  setDraft({
-                    ...draft,
-                    members: [
-                      ...draft.members,
-                      {
-                        professional: {
-                          id: picked.id,
-                          initials: picked.initials,
-                          name: picked.name,
-                          displayName: picked.displayName,
-                          status: "Active",
+              <Field id="work-group-add-member" label={m.addMember} help={m.addMemberHint}>
+                <ProfessionalPicker
+                  key={draft.members.length}
+                  value={null}
+                  onPick={(picked) => {
+                    if (!picked) return;
+                    if (draft.members.some((x) => x.professional.id === picked.id)) {
+                      setNotice(null);
+                      setErrors({ ...errors, members: m.alreadyMember });
+                      return;
+                    }
+                    setErrors({ ...errors, members: "" });
+                    setDraft({
+                      ...draft,
+                      members: [
+                        ...draft.members,
+                        {
+                          professional: {
+                            id: picked.id,
+                            initials: picked.label,
+                            name: picked.detail ?? "",
+                            displayName: null,
+                            status: "Active",
+                          },
+                          role: "Member",
                         },
-                        role: "Member",
-                      },
-                    ],
-                  });
-                }}
-              />
-              <p className="mt-1 text-xs text-muted-foreground">{m.addMemberHint}</p>
+                      ],
+                    });
+                  }}
+                />
+              </Field>
             </div>
           )}
           {draft.members.length === 0 ? (
@@ -357,6 +355,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                 <tr>
                   <Th>{m.name}</Th>
                   <Th>{m.role}</Th>
+                  <Th>{m.memberSince}</Th>
                   <Th>
                     <span className="sr-only">{m.removeMember}</span>
                   </Th>
@@ -391,6 +390,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                         <option value="Member">{m["role.Member"]}</option>
                       </Select>
                     </Td>
+                    <Td className="whitespace-nowrap tabular-nums">{x.joinedOn ? date(x.joinedOn) : ""}</Td>
                     <Td className="text-right">
                       {!readOnly && (
                         <Button
@@ -474,15 +474,20 @@ function RightsFieldset({
   );
 }
 
+/** The group's history, newest first, 50 at a time ("Mostrar mais" reads the next page by cursor). */
 function History({ id, version }: { id: string; version: number }) {
+  const api = useApiClient();
   const { m, dateTime } = useI18n(workGroupMessages);
-  const history = useApi<WorkGroupChange[]>(`/api/work-groups/${id}/history?v=${version}`);
+  const first = useApi<WorkGroupHistoryPage>(`/api/work-groups/${id}/history?v=${version}`);
+  const [more, setMore] = useState<{ items: WorkGroupChange[]; next: string | null } | null>(null);
+  const items = [...(first.status === "ok" ? first.data.items : []), ...(more?.items ?? [])];
+  const next = more ? more.next : first.status === "ok" ? first.data.next : null;
   return (
     <section className="flex flex-col gap-2" aria-labelledby="work-group-history" data-tour="work-group-history">
       <h2 id="work-group-history" className="text-base font-semibold">
         {m.history}
       </h2>
-      {history.status === "ok" && history.data.length === 0 ? (
+      {first.status === "ok" && items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{m.historyEmpty}</p>
       ) : (
         <Table>
@@ -494,16 +499,30 @@ function History({ id, version }: { id: string; version: number }) {
             </tr>
           </thead>
           <tbody>
-            {history.status === "ok" &&
-              history.data.map((h, i) => (
-                <tr key={`${h.changedAt}-${i}`}>
-                  <Td className="whitespace-nowrap tabular-nums">{dateTime(h.changedAt)}</Td>
-                  <Td>{h.changedBy}</Td>
-                  <Td className="break-words">{h.change}</Td>
-                </tr>
-              ))}
+            {items.map((h, i) => (
+              <tr key={`${h.changedAt}-${i}`}>
+                <Td className="whitespace-nowrap tabular-nums">{dateTime(h.changedAt)}</Td>
+                <Td>{h.changedBy}</Td>
+                <Td className="break-words">{h.change}</Td>
+              </tr>
+            ))}
           </tbody>
         </Table>
+      )}
+      {next && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() =>
+            void api.get<WorkGroupHistoryPage>(`/api/work-groups/${id}/history?before=${next}`).then((r) => {
+              if (r.ok) setMore({ items: [...(more?.items ?? []), ...r.data.items], next: r.data.next });
+            })
+          }
+        >
+          {m.showMore}
+        </Button>
       )}
     </section>
   );

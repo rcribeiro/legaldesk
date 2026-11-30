@@ -20,7 +20,7 @@ A leader's rights over members apply **only to the areas checked on the group**.
 
 ## Change, deactivate and remove
 
-Open the group from the list and change what you need; one **Save** records everything. To take someone out of the group, use the remove button on their row: when you save, the page asks you to confirm. A timekeeper who was deactivated after joining stays on the list, greyed out.
+Open the group from the list and change what you need; one **Save** records everything. To take someone out of the group, use the remove button on their row: when you save, the page asks you to confirm. A timekeeper who was deactivated after joining stays on the list, greyed out. The **Since** column shows the day each one joined. Taking someone out ends their membership that day, and changing someone's role ends the old membership and starts a new one the same day; someone who leaves and comes back starts again. None of it is lost: it stays in the history.
 
 Groups are never deleted: clear **Active** to **deactivate** one. An inactive group gives its leaders no rights, right away; the page asks you to confirm first. To use it again, check Active again.
 

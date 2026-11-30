@@ -85,7 +85,7 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
             g.LeadersDelete,
             g.UpdatedAt,
         }).ToListAsync(ct);
-        var counts = (await db.WorkGroups.AsNoTracking().SelectMany(g => g.Members.Select(m => new { GroupId = g.Id, m.Role }))
+        var counts = (await db.WorkGroups.AsNoTracking().SelectMany(g => g.Memberships.Where(m => m.LeftOn == null).Select(m => new { GroupId = g.Id, m.Role }))
                 .GroupBy(m => new { m.GroupId, m.Role }).Select(x => new { x.Key.GroupId, x.Key.Role, Count = x.Count() }).ToListAsync(ct))
             .ToLookup(x => x.GroupId);
         IEnumerable<WorkGroupListItem> rows = groups.Select(g =>
@@ -124,15 +124,30 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
     /// <summary>The groups a Professional is in, with their role, by name (the Professional's "Grupos de trabalho" tab).</summary>
     public async Task<IReadOnlyList<ProfessionalWorkGroup>> OfProfessionalAsync(Guid professionalId, CancellationToken ct)
     {
-        var groups = await db.WorkGroups.AsNoTracking().Where(g => g.Members.Any(m => m.ProfessionalId == professionalId)).ToListAsync(ct);
+        var groups = await db.WorkGroups.AsNoTracking().Where(g => g.Memberships.Any(m => m.ProfessionalId == professionalId && m.LeftOn == null)).ToListAsync(ct);
         return groups
             .Select(g => new ProfessionalWorkGroup(g.Id, g.Name, g.Active, g.Purposes, g.Members.First(m => m.ProfessionalId == professionalId).Role))
             .OrderBy(g => g.Name, ListText.Comparer).ToList();
     }
 
-    public async Task<IReadOnlyList<WorkGroupChangeView>> HistoryAsync(Guid id, CancellationToken ct) =>
-        await db.WorkGroupChanges.AsNoTracking().Where(c => c.WorkGroupId == id).OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).Take(200)
-            .Select(c => new WorkGroupChangeView(c.ChangedAt, c.ChangedBy, c.Change)).ToListAsync(ct);
+    /// <summary>
+    /// The group's changes, newest first, a page at a time: <paramref name="before"/> is the previous page's <c>next</c> cursor
+    /// (keyset on the history's id, a version-7 Guid in time order, never OFFSET).
+    /// </summary>
+    public async Task<WorkGroupHistoryPage> HistoryAsync(Guid id, Guid? before, int pageSize, CancellationToken ct)
+    {
+        var size = Math.Clamp(pageSize, 1, 200);
+        var query = db.WorkGroupChanges.AsNoTracking().Where(c => c.WorkGroupId == id);
+        if (before is { } cursor && await db.WorkGroupChanges.AsNoTracking().Where(c => c.Id == cursor).Select(c => (DateTimeOffset?)c.ChangedAt).FirstOrDefaultAsync(ct) is { } at)
+        {
+            query = query.Where(c => c.ChangedAt < at || (c.ChangedAt == at && c.Id.CompareTo(cursor) < 0));
+        }
+
+        var rows = await query.OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).Take(size + 1)
+            .Select(c => new { c.Id, c.ChangedAt, c.ChangedBy, c.Change }).ToListAsync(ct);
+        var items = rows.Take(size).Select(c => new WorkGroupChangeView(c.ChangedAt, c.ChangedBy, c.Change)).ToList();
+        return new WorkGroupHistoryPage(items, rows.Count > size ? rows[size - 1].Id : null);
+    }
 
     public async Task<Outcome<WorkGroupView>> CreateAsync(WorkGroupInput input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
     {
@@ -145,7 +160,7 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
 
         var now = clock.Now;
         var group = WorkGroup.Create(data!, actor.Login, now);
-        group.SetMembers(wanted, actor.Login, now);
+        group.SetMembers(wanted, clock.Today, actor.Login, now);
         db.WorkGroups.Add(group);
         var initials = await InitialsAsync(wanted.Select(w => w.ProfessionalId), ct);
         var change = "created: " + Describe(group);
@@ -155,41 +170,15 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
         }
 
         db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, now));
-        await db.SaveChangesAsync(ct);
-        return Outcome<WorkGroupView>.Ok(await ViewAsync(group, ct));
-    }
-
-    public async Task<Outcome<WorkGroupView>> UpdateAsync(Guid id, int? version, WorkGroupInput input, Actor actor, CancellationToken ct)
-    {
-        var group = await db.WorkGroups.FirstOrDefaultAsync(g => g.Id == id, ct);
-        if (group is null)
-        {
-            return Outcome<WorkGroupView>.Missing();
-        }
-
-        if (version != group.Version)
-        {
-            return Outcome<WorkGroupView>.Conflict();
-        }
-
-        var (data, problems) = await ValidateAsync(input, group, ct);
-        if (problems.Count > 0)
-        {
-            return Outcome<WorkGroupView>.Invalid(problems);
-        }
-
-        var before = Snapshot(group);
-        group.Update(data!, actor.Login, clock.Now);
-        var change = Diff(before, Snapshot(group));
-        if (change.Length > 0)
-        {
-            db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, clock.Now));
-        }
-
         return await SaveAsync(group, ct);
     }
 
-    public async Task<Outcome<WorkGroupView>> SetMembersAsync(Guid id, int? version, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// Saves the group's settings and, when <paramref name="members"/> is sent, its members, in one save checked against the
+    /// version read (the editor's one Save). Each part that changed is a history row.
+    /// </summary>
+    public async Task<Outcome<WorkGroupView>> UpdateAsync(
+        Guid id, int? version, WorkGroupInput? input, IReadOnlyList<WorkGroupMemberInput>? members, Actor actor, CancellationToken ct)
     {
         var group = await db.WorkGroups.FirstOrDefaultAsync(g => g.Id == id, ct);
         if (group is null)
@@ -203,33 +192,54 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
         }
 
         var problems = new List<FieldProblem>();
-        var wanted = await ValidateMembersAsync(members ?? [], group, problems, ct);
+        WorkGroupData? data = null;
+        if (input is not null)
+        {
+            (data, var settingsProblems) = await ValidateAsync(input, group, ct);
+            problems.AddRange(settingsProblems);
+        }
+
+        var wanted = members is null ? null : await ValidateMembersAsync(members, group, problems, ct);
         if (problems.Count > 0)
         {
             return Outcome<WorkGroupView>.Invalid(problems);
         }
 
-        var before = group.Members.ToDictionary(m => m.ProfessionalId, m => m.Role);
-        group.SetMembers(wanted, actor.Login, clock.Now);
-        var initials = await InitialsAsync(before.Keys.Concat(wanted.Select(w => w.ProfessionalId)), ct);
-        var parts = new List<string>();
-        foreach (var (professionalId, role) in wanted)
+        var now = clock.Now;
+        if (data is not null)
         {
-            if (!before.TryGetValue(professionalId, out var was))
+            var before = Snapshot(group);
+            group.Update(data, actor.Login, now);
+            var change = Diff(before, Snapshot(group));
+            if (change.Length > 0)
             {
-                parts.Add($"+{initials.GetValueOrDefault(professionalId)} ({role})");
-            }
-            else if (was != role)
-            {
-                parts.Add($"{initials.GetValueOrDefault(professionalId)} {was} → {role}");
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, change, actor.Login, now));
             }
         }
 
-        parts.AddRange(before.Keys.Where(k => wanted.All(w => w.ProfessionalId != k)).Select(k => $"-{initials.GetValueOrDefault(k)}"));
-        if (parts.Count > 0)
+        if (wanted is not null)
         {
-            db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, "members: " + string.Join(' ', parts), actor.Login, clock.Now));
-            db.Entry(group).Property(g => g.UpdatedAt).IsModified = true; // the version moves with the members
+            var before = group.Members.ToDictionary(m => m.ProfessionalId, m => m.Role);
+            group.SetMembers(wanted, clock.Today, actor.Login, now);
+            var initials = await InitialsAsync(before.Keys.Concat(wanted.Select(w => w.ProfessionalId)), ct);
+            var parts = new List<string>();
+            foreach (var (professionalId, role) in wanted)
+            {
+                if (!before.TryGetValue(professionalId, out var was))
+                {
+                    parts.Add($"+{initials.GetValueOrDefault(professionalId)} ({role})");
+                }
+                else if (was != role)
+                {
+                    parts.Add($"{initials.GetValueOrDefault(professionalId)} {was} → {role}");
+                }
+            }
+
+            parts.AddRange(before.Keys.Where(k => wanted.All(w => w.ProfessionalId != k)).Select(k => $"-{initials.GetValueOrDefault(k)}"));
+            if (parts.Count > 0)
+            {
+                db.WorkGroupChanges.Add(WorkGroupChange.Of(group.Id, "members: " + string.Join(' ', parts), actor.Login, now));
+            }
         }
 
         return await SaveAsync(group, ct);
@@ -244,6 +254,14 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
         catch (DbUpdateConcurrencyException)
         {
             return Outcome<WorkGroupView>.Conflict();
+        }
+        catch (DbUpdateException)
+        {
+            // Another User saved the same name (the native-name unique index) or the same membership in between.
+            db.ChangeTracker.Clear();
+            return await db.WorkGroups.AsNoTracking().AnyAsync(g => g.Id != group.Id && g.NameSearch == group.NameSearch && g.LegacySource == null, ct)
+                ? Outcome<WorkGroupView>.Invalid("name", "duplicate-name", "Another Work Group already has this name.")
+                : Outcome<WorkGroupView>.Conflict();
         }
 
         return Outcome<WorkGroupView>.Ok(await ViewAsync(group, ct));
@@ -265,11 +283,12 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
         {
             problems.Add(new("name", "too-long", $"At most {WorkGroup.NameMaxLength} characters."));
         }
-        else if (!string.Equals(current?.Name, name, StringComparison.OrdinalIgnoreCase))
+        else if (ListText.SearchKey(current?.Name) != ListText.SearchKey(name))
         {
-            var upper = name.ToUpperInvariant();
+            // Ignoring case and accents, as the native-name unique index does (search key).
+            var key = ListText.SearchKey(name);
             var exceptId = current?.Id;
-            if (await db.WorkGroups.AsNoTracking().AnyAsync(g => g.Id != exceptId && g.Name.ToUpper() == upper, ct))
+            if (await db.WorkGroups.AsNoTracking().AnyAsync(g => g.Id != exceptId && g.NameSearch == key, ct))
             {
                 problems.Add(new("name", "duplicate-name", "Another Work Group already has this name."));
             }
@@ -331,7 +350,7 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
             }
             else if (status != ProfessionalStatus.Active && current?.Members.Any(m => m.ProfessionalId == professionalId) != true)
             {
-                problems.Add(new($"{path}.professionalId", "professional-inactive", "This Professional is inactive and can't be added."));
+                problems.Add(new($"{path}.professionalId", "inactive-member", "This Professional is inactive and can't join the group."));
             }
             else
             {
@@ -354,7 +373,7 @@ internal sealed class WorkGroupService(TimeExpenseDbContext db, IPersonDirectory
                 return new WorkGroupMemberView(
                     new WorkGroupProfessional(m.ProfessionalId, p?.Initials ?? "", people.GetValueOrDefault(p?.PersonId ?? Guid.Empty)?.Name ?? "", p?.DisplayName,
                         p?.Status ?? ProfessionalStatus.Inactive),
-                    m.Role);
+                    m.Role, m.JoinedOn);
             })
             .OrderBy(m => m.Role).ThenBy(m => m.Professional.DisplayName ?? m.Professional.Name, ListText.Comparer).ToList();
         return new WorkGroupView(group.Id, group.Version, group.Name, group.Active, group.Purposes, group.LeadersOverMembers, group.LeadersSeeLeaders,
@@ -463,7 +482,7 @@ public sealed record WorkGroupPage(IReadOnlyList<WorkGroupListItem> Items, int T
 
 public sealed record WorkGroupProfessional(Guid Id, string Initials, string Name, string? DisplayName, ProfessionalStatus Status);
 
-public sealed record WorkGroupMemberView(WorkGroupProfessional Professional, WorkGroupRole Role);
+public sealed record WorkGroupMemberView(WorkGroupProfessional Professional, WorkGroupRole Role, DateOnly JoinedOn);
 
 public sealed record WorkGroupView(
     Guid Id, int Version, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, IReadOnlySet<WorkGroupRight> LeadersOverMembers,
@@ -471,5 +490,7 @@ public sealed record WorkGroupView(
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
 
 public sealed record ProfessionalWorkGroup(Guid Id, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, WorkGroupRole Role);
+
+public sealed record WorkGroupHistoryPage(IReadOnlyList<WorkGroupChangeView> Items, Guid? Next);
 
 public sealed record WorkGroupChangeView(DateTimeOffset ChangedAt, string ChangedBy, string Change);

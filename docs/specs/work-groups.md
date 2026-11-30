@@ -12,7 +12,7 @@ ADR-0043 decides the model. Legacy research: `docs/legacy/timesheet-policies-res
 | leadersOverMembers | Direitos sobre a equipe | Leader rights over members | Derechos sobre los integrantes | record / change / delete | LegalDesk 12 `GRUPO_INCLUI/ALTERA/EXCLUI` |
 | leadersSeeLeaders | Visualizar responsáveis | Leaders see each other | Los responsables se ven entre sí | yes/no | `RESP_VISUAL` |
 | leadersOverLeaders | Direitos dos responsáveis | Leader rights over other leaders | Derechos entre responsables | record / change / delete | `RESP_INCLUI/ALTERA/EXCLUI`; only with leadersSeeLeaders |
-| members | Integrantes | Members | Integrantes | Professional + Leader or Member | a Professional once per group; inactive Professionals stay listed, greyed |
+| members | Integrantes | Members | Integrantes | Professional + Leader or Member, since (joined_on), until (left_on) | a Professional once per group at a time; inactive Professionals stay listed, greyed; removing ends the membership that day, adding again starts a new one, a role change ends one and starts another (ADR-0043 amendment) |
 
 ## Rights
 
@@ -37,7 +37,7 @@ Leaders always **see** their members' records for the group's purposes. Members 
 **Grupos de trabalho** (Administração): list with search and status tabs (Active, Inactive, All), a group page with purposes, rights and the member list (add Professionals, change role, remove), and on the Professional screen a "Grupos de trabalho" tab with the same links. Maintained by Users with `work-groups.manage` (Administrator Profile). Every change goes to `work_group_history`.
 `GET/POST /api/work-groups`, `GET/PUT /api/work-groups/{id}`, `PUT /api/work-groups/{id}/members`, `GET /api/professionals/{id}/work-groups`, `GET /api/professionals/managed?purpose=&right=` (the picker).
 
-Details of the API: `PUT /api/work-groups/{id}` changes the name, active flag, purposes and rights; `PUT /{id}/members` replaces the member list; both send the version read (409 otherwise). `GET /api/work-groups/{id}/history` lists the group's changes, newest first; `GET /api/work-groups/export` is the list as CSV. Reading groups needs only a sign-in (the Professional tab and the pickers show them); every change needs `work-groups.manage`. Rights are sent as lists: `leadersOverMembers: ["Record", "Change", "Delete"]`, purposes as `["TimeEntries", "Expenses", …]`. A Professional added to a group must be active; one who leaves later stays listed, greyed. Every change is a `work_group_history` row: who, when and what (`+Contencioso`, `name: A → B`, `+TimeEntries`, `members: +BF (Member) -CF`, `deactivated`), naming Professionals by initials only.
+Details of the API: `PUT /api/work-groups/{id}` changes the name, active flag, purposes and rights and, when `members` is sent, the member list, in one save (the editor's one Save); `PUT /{id}/members` replaces only the member list; both send the version read (409 otherwise). A native group's name is unique ignoring case and accents also in the database (a partial unique index on the search key; a concurrent duplicate answers `duplicate-name`), and one current membership per Professional and group (partial unique index where `left_on` is null). `GET /api/work-groups/{id}/history?before=&pageSize=` lists the group's changes, newest first, 50 a page by keyset (`next` cursor); `GET /api/work-groups/export` is the list as CSV. Reading groups needs only a sign-in (the Professional tab and the pickers show them); every change needs `work-groups.manage`. Rights are sent as lists: `leadersOverMembers: ["Record", "Change", "Delete"]`, purposes as `["TimeEntries", "Expenses", …]`. A Professional added to a group must be active; one who leaves later stays listed, greyed. Every change is a `work_group_history` row: who, when and what (`+Contencioso`, `name: A → B`, `+TimeEntries`, `members: +BF (Member) -CF`, `deactivated`), naming Professionals by initials only.
 
 ## Volumes and performance
 
@@ -46,7 +46,7 @@ Details of the API: `PUT /api/work-groups/{id}` changes the name, active flag, p
 | Table | Typical now | Largest now | Largest in 5 years |
 |---|---|---|---|
 | work_group | 20 | 500 | 2,000 |
-| work_group_member | 200 | 10,000 (2,000 Professionals × 5 groups) | 40,000 |
+| work_group_member | 200 | 10,000 (2,000 Professionals × 5 groups) | 80,000 (ended memberships stay) |
 | work_group_history | 500 | 20,000 | 200,000 (append-only) |
 
 **Queries and indexes:**
@@ -56,7 +56,7 @@ Details of the API: `PUT /api/work-groups/{id}` changes the name, active flag, p
 - *History*: by `work_group_id, changed_at` (new index), newest first, 200 rows a page.
 - *Team time*: Time Entries of the actor's team are `professional_id IN (...)` on the existing index `time_entry (professional_id, worked_on)`, in IN lists of 500 OR-ed together (Oracle allows 1,000 values per list), as `WhereMatterIn` does for Matters. A leader's team is at most a few hundred Professionals.
 
-**Pagination:** the groups list pages in memory (25 a page, up to 100) over at most 2,000 rows; the member list of one group is shown whole (at most a few hundred, sorted by role and name); history 200 a page; the managed-Professionals picker returns at most 20 matches per search.
+**Pagination:** the groups list pages in memory (25 a page, up to 100) over at most 2,000 rows; the member list of one group is shown whole (at most a few hundred, sorted by role and name); history 50 a page by keyset (`before` = the last row's id); the managed-Professionals picker returns at most 20 matches per search.
 
 **Memory per request:** server: the groups list holds every group and its counts (≤ 2,000 small rows); a group page its members (≤ a few hundred); the directory one dictionary of the actor's managed Professionals per purpose (≤ a few hundred Guids). Browser: one page of groups, one group's members, the picker's 20 matches.
 

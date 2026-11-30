@@ -20,7 +20,7 @@ Los derechos de un responsable sobre los integrantes valen **solo en las áreas 
 
 ## Modificar, inactivar y quitar
 
-Abre el grupo desde la lista y cambia lo que necesites; un solo **Guardar** graba todo. Para sacar a alguien del grupo, usa el botón de quitar en su fila: al guardar, la pantalla pide confirmación. Un profesional inactivado después de entrar al grupo sigue en la lista, en gris.
+Abre el grupo desde la lista y cambia lo que necesites; un solo **Guardar** graba todo. Para sacar a alguien del grupo, usa el botón de quitar en su fila: al guardar, la pantalla pide confirmación. Un profesional inactivado después de entrar al grupo sigue en la lista, en gris. La columna **Desde** muestra el día en que cada uno entró al grupo. Sacar a alguien del grupo termina su participación ese día, y cambiar su función termina la participación anterior y empieza una nueva el mismo día; quien sale y vuelve empieza de nuevo. Nada se pierde: queda en el historial.
 
 Los grupos no se eliminan: desmarca **Activo** para **inactivarlo**. Un grupo inactivo no da ningún derecho a sus responsables, al instante; la pantalla pide confirmación antes. Para volver a usarlo, marca Activo otra vez.
 

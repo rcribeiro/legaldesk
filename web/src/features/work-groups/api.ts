@@ -24,7 +24,7 @@ export type WorkGroup = {
   leadersOverMembers: Right[];
   leadersSeeLeaders: boolean;
   leadersOverLeaders: Right[];
-  members: { professional: WorkGroupProfessional; role: Role }[];
+  members: { professional: WorkGroupProfessional; role: Role; joinedOn?: string }[];
   legacyId: string | null;
   updatedBy: string;
   updatedAt: string;
@@ -52,6 +52,8 @@ export type WorkGroupPage = {
 };
 
 export type WorkGroupChange = { changedAt: string; changedBy: string; change: string };
+
+export type WorkGroupHistoryPage = { items: WorkGroupChange[]; next: string | null };
 
 export type ProfessionalWorkGroup = { id: string; name: string; active: boolean; purposes: Purpose[]; role: Role };
 

@@ -70,13 +70,16 @@ public partial class WorkGroups : Migration
             name: "WORK_GROUP_MEMBER",
             columns: table => new
             {
+                ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
                 PROFESSIONAL_ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
-                WORK_GROUP_ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
-                ROLE = table.Column<string>(type: "NVARCHAR2(10)", maxLength: 10, nullable: false)
+                ROLE = table.Column<string>(type: "NVARCHAR2(10)", maxLength: 10, nullable: false),
+                JOINED_ON = table.Column<string>(type: "NVARCHAR2(10)", nullable: false),
+                LEFT_ON = table.Column<string>(type: "NVARCHAR2(10)", nullable: true),
+                WORK_GROUP_ID = table.Column<Guid>(type: "RAW(16)", nullable: false)
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_WORK_GROUP_MEMBER", x => new { x.WORK_GROUP_ID, x.PROFESSIONAL_ID });
+                table.PrimaryKey("PK_WORK_GROUP_MEMBER", x => x.ID);
                 table.CheckConstraint("CK_WORK_GROUP_MEMBER_ROLE", "ROLE IN ('Leader', 'Member')");
                 table.ForeignKey(
                     name: "FK_WORK_GROUP_MEMBER_PROFESSIONAL_PROFESSIONAL_ID",
@@ -108,11 +111,24 @@ public partial class WorkGroups : Migration
             name: "IX_WORK_GROUP_MEMBER_PROFESSIONAL_ID",
             table: "WORK_GROUP_MEMBER",
             column: "PROFESSIONAL_ID");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_WORK_GROUP_MEMBER_WORK_GROUP_ID",
+            table: "WORK_GROUP_MEMBER",
+            column: "WORK_GROUP_ID");
+
+        // Integrity only (ADR-0003): a native group's name is unique ignoring case and accents (migrated groups keep LegalDesk 12's
+        // duplicates, ADR-0028), and a Professional has at most one current membership per group.
+        migrationBuilder.Sql("CREATE UNIQUE INDEX UX_WORK_GROUP_NATIVE_NAME ON WORK_GROUP (CASE WHEN LEGACY_SOURCE IS NULL THEN NAME_SEARCH END)");
+        migrationBuilder.Sql("CREATE UNIQUE INDEX UX_WORK_GROUP_MEMBER_CURRENT ON WORK_GROUP_MEMBER (CASE WHEN LEFT_ON IS NULL THEN WORK_GROUP_ID END, CASE WHEN LEFT_ON IS NULL THEN PROFESSIONAL_ID END)");
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("DROP INDEX UX_WORK_GROUP_NATIVE_NAME");
+        migrationBuilder.Sql("DROP INDEX UX_WORK_GROUP_MEMBER_CURRENT");
+
         migrationBuilder.DropTable(
             name: "WORK_GROUP_HISTORY");
 

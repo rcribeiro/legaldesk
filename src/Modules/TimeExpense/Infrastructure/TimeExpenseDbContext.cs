@@ -190,7 +190,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         group.ToTable(this.PortableTable("work_group"));
         group.Property(g => g.Id).ValueGeneratedNever();
         group.Property(g => g.Name).HasMaxLength(WorkGroup.NameMaxLength); // unique ignoring case in the app only: legacy duplicates are kept
-        group.Property(g => g.NameSearch).HasMaxLength(WorkGroup.NameMaxLength);
+        group.Property(g => g.NameSearch).HasMaxLength(WorkGroup.NameMaxLength); // unique among native groups: SQL in the migration
         group.Ignore(g => g.Purposes);
         group.Ignore(g => g.LeadersOverMembers);
         group.Ignore(g => g.LeadersOverLeaders);
@@ -200,17 +200,21 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         group.Property(g => g.LegacyId).HasMaxLength(100);
         group.HasIndex(g => new { g.LegacySource, g.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         group.Property(g => g.Version).IsConcurrencyToken();
-        group.OwnsMany(g => g.Members, member =>
+        group.Ignore(g => g.Members);
+        group.OwnsMany(g => g.Memberships, member =>
         {
             member.ToTable(this.PortableTable("work_group_member"), t => t.HasAllowedValues<WorkGroupRole, WorkGroup, WorkGroupMember>(this, "role"));
             member.WithOwner().HasForeignKey("WorkGroupId");
             member.Property<Guid>("WorkGroupId").HasPortableName(this, "work_group_id");
-            member.HasKey("WorkGroupId", nameof(WorkGroupMember.ProfessionalId));
+            member.HasKey(m => m.Id);
+            member.Property(m => m.Id).ValueGeneratedNever();
             member.HasOne<Professional>().WithMany().HasForeignKey(m => m.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
             member.HasIndex(m => m.ProfessionalId); // a Professional's groups, and the directory's first query
+            member.HasIndex("WorkGroupId");
+            // One current membership per Professional and group: a partial unique index written as SQL in the migration.
             member.Property(m => m.Role).HasConversion<string>().HasMaxLength(10);
         });
-        group.Navigation(g => g.Members).HasField("_members");
+        group.Navigation(g => g.Memberships).HasField("_members");
 
         var groupChange = modelBuilder.Entity<WorkGroupChange>();
         groupChange.ToTable(this.PortableTable("work_group_history"));

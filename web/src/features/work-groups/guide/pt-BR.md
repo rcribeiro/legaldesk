@@ -20,7 +20,7 @@ Os direitos de um responsável sobre os integrantes valem **somente nos módulos
 
 ## Alterar, inativar e remover
 
-Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grava tudo. Para tirar alguém do grupo, use o botão de remover na linha do profissional: ao salvar, a tela pede confirmação. Um profissional que foi inativado depois de entrar no grupo continua na lista, em cinza.
+Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grava tudo. Para tirar alguém do grupo, use o botão de remover na linha do profissional: ao salvar, a tela pede confirmação. Um profissional que foi inativado depois de entrar no grupo continua na lista, em cinza. A coluna **Desde** mostra o dia em que cada um entrou no grupo. Tirar alguém do grupo encerra a participação naquele dia, e mudar a função de alguém encerra a participação antiga e começa uma nova no mesmo dia; quem sai e volta começa de novo. Nada disso se perde: fica no histórico.
 
 Grupos não são excluídos: desmarque **Ativo** para **inativar**. Um grupo inativo não dá direito nenhum aos responsáveis, na hora; a tela pede confirmação antes. Para voltar a usá-lo, marque Ativo de novo.
 

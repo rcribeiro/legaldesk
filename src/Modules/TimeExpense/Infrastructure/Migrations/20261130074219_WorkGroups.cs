@@ -71,13 +71,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 name: "work_group_member",
                 columns: table => new
                 {
+                    id = table.Column<Guid>(type: "uuid", nullable: false),
                     professional_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    work_group_id = table.Column<Guid>(type: "uuid", nullable: false),
-                    role = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: false)
+                    role = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: false),
+                    joined_on = table.Column<DateOnly>(type: "date", nullable: false),
+                    left_on = table.Column<DateOnly>(type: "date", nullable: true),
+                    work_group_id = table.Column<Guid>(type: "uuid", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_work_group_member", x => new { x.work_group_id, x.professional_id });
+                    table.PrimaryKey("pk_work_group_member", x => x.id);
                     table.CheckConstraint("CK_WORK_GROUP_MEMBER_ROLE", "role IN ('Leader', 'Member')");
                     table.ForeignKey(
                         name: "fk_work_group_member_professional_professional_id",
@@ -108,11 +111,24 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                 name: "ix_work_group_member_professional_id",
                 table: "work_group_member",
                 column: "professional_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_work_group_member_work_group_id",
+                table: "work_group_member",
+                column: "work_group_id");
+
+            // Integrity only (ADR-0003): a native group's name is unique ignoring case and accents (migrated groups keep LegalDesk 12's
+            // duplicates, ADR-0028), and a Professional has at most one current membership per group.
+            migrationBuilder.Sql("CREATE UNIQUE INDEX ux_work_group_native_name ON work_group (name_search) WHERE legacy_source IS NULL");
+            migrationBuilder.Sql("CREATE UNIQUE INDEX ux_work_group_member_current ON work_group_member (work_group_id, professional_id) WHERE left_on IS NULL");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("DROP INDEX IF EXISTS ux_work_group_native_name");
+            migrationBuilder.Sql("DROP INDEX IF EXISTS ux_work_group_member_current");
+
             migrationBuilder.DropTable(
                 name: "work_group_history");
 

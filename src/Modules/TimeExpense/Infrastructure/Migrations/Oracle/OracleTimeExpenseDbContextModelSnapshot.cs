@@ -1011,11 +1011,20 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroup", b =>
                 {
-                    b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.WorkGroupMember", "Members", b1 =>
+                    b.OwnsMany("LegalDesk.Modules.TimeExpense.Domain.WorkGroupMember", "Memberships", b1 =>
                         {
-                            b1.Property<Guid>("WorkGroupId")
+                            b1.Property<Guid>("Id")
                                 .HasColumnType("RAW(16)")
-                                .HasColumnName("WORK_GROUP_ID");
+                                .HasColumnName("ID");
+
+                            b1.Property<string>("JoinedOn")
+                                .IsRequired()
+                                .HasColumnType("NVARCHAR2(10)")
+                                .HasColumnName("JOINED_ON");
+
+                            b1.Property<string>("LeftOn")
+                                .HasColumnType("NVARCHAR2(10)")
+                                .HasColumnName("LEFT_ON");
 
                             b1.Property<Guid>("ProfessionalId")
                                 .HasColumnType("RAW(16)")
@@ -1027,11 +1036,18 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                                 .HasColumnType("NVARCHAR2(10)")
                                 .HasColumnName("ROLE");
 
-                            b1.HasKey("WorkGroupId", "ProfessionalId")
+                            b1.Property<Guid>("WorkGroupId")
+                                .HasColumnType("RAW(16)")
+                                .HasColumnName("WORK_GROUP_ID");
+
+                            b1.HasKey("Id")
                                 .HasName("PK_WORK_GROUP_MEMBER");
 
                             b1.HasIndex("ProfessionalId")
                                 .HasDatabaseName("IX_WORK_GROUP_MEMBER_PROFESSIONAL_ID");
+
+                            b1.HasIndex("WorkGroupId")
+                                .HasDatabaseName("IX_WORK_GROUP_MEMBER_WORK_GROUP_ID");
 
                             b1.ToTable("WORK_GROUP_MEMBER", null, t =>
                                 {
@@ -1050,7 +1066,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                                 .HasConstraintName("FK_WORK_GROUP_MEMBER_WORK_GROUP_WORK_GROUP_ID");
                         });
 
-                    b.Navigation("Members");
+                    b.Navigation("Memberships");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.WorkGroupChange", b =>

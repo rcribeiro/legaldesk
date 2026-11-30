@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -58,7 +60,7 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         {
             version = (int)created["version"]!,
             members = new object[] { new { professionalId = team.Eva, role = "Member" } },
-        }, ct), "professional-inactive", ct);
+        }, ct), "inactive-member", ct);
 
         var changed = await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{id}/members", new
         {
@@ -80,7 +82,9 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         Assert.False((bool)renamed["active"]!);
         Assert.Empty(renamed["leadersOverLeaders"]!.AsArray());
 
-        var history = (await admin.GetFromJsonAsync<JsonArray>($"/api/work-groups/{id}/history", ct))!.Select(h => (string)h!["change"]!).ToList();
+        var historyPage = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history", ct))!;
+        var history = historyPage["items"]!.AsArray().Select(h => (string)h!["change"]!).ToList();
+        Assert.Null(historyPage["next"]?.GetValue<Guid?>());
         Assert.Equal(3, history.Count);
         Assert.Contains("name: Contencioso → Contencioso Cível", history[0], StringComparison.Ordinal);
         Assert.Contains("deactivated", history[0], StringComparison.Ordinal);
@@ -89,20 +93,52 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         Assert.StartsWith("created: Contencioso;", history[2], StringComparison.Ordinal);
         Assert.Contains("+CF (Leader)", history[2], StringComparison.Ordinal);
 
+        // The history pages by keyset: two rows, then the third.
+        var page1 = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history?pageSize=2", ct))!;
+        Assert.Equal(2, page1["items"]!.AsArray().Count);
+        var page2 = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history?pageSize=2&before={(string)page1["next"]!}", ct))!;
+        Assert.StartsWith("created:", (string)page2["items"]![0]!["change"]!, StringComparison.Ordinal);
+
+        // One save for settings and members; memberships have periods: removed ones end, re-added ones start again.
+        var oneSave = await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{id}", new
+        {
+            version = (int)renamed["version"]!,
+            name = "Contencioso Cível",
+            active = true,
+            purposes = new[] { "TimeEntries" },
+            leadersOverMembers = new[] { "Record" },
+            members = new object[] { new { professionalId = team.Carla, role = "Leader" }, new { professionalId = team.Davi, role = "Member" } },
+        }, ct), ct);
+        Assert.Equal(["CF", "DF"], oneSave["members"]!.AsArray().Select(x => (string)x!["professional"]!["initials"]!));
+        Assert.NotNull((string?)oneSave["members"]![1]!["joinedOn"]);
+        await using (var scope = factory.Services.CreateTenantScope("wg_model"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
+            var group = await db.WorkGroups.AsNoTracking().SingleAsync(g => g.Id == Guid.Parse(id), ct);
+            Assert.Equal(2, group.Memberships.Count(x => x.ProfessionalId == Guid.Parse(team.Davi))); // left, then joined again
+            Assert.Equal((2, 0), (group.Memberships.Count(x => x.ProfessionalId == Guid.Parse(team.Bruno) && x.LeftOn != null), group.Members.Count(x => x.ProfessionalId == Guid.Parse(team.Bruno)))); // Member, then Leader, then out
+            Assert.Equal(2, group.Members.Count);
+        }
+
+        // Accents and case don't make a new name.
+        await WorkGroupTeam.AssertProblemAsync(admin.PostAsJsonAsync("/api/work-groups", new { name = "CONTENCIOSO CIVEL", purposes = new[] { "Agenda" } }, ct), "duplicate-name", ct);
+
         // A Professional's groups; the list with its status tabs, search and export.
         var ofBruno = (await team.Lawyer.GetFromJsonAsync<JsonArray>($"/api/professionals/{team.Bruno}/work-groups", ct))!;
-        Assert.Equal(("Contencioso Cível", "Leader"), ((string)ofBruno[0]!["name"]!, (string)ofBruno[0]!["role"]!));
+        Assert.Empty(ofBruno); // he left the group
+        var ofDavi = (await team.Lawyer.GetFromJsonAsync<JsonArray>($"/api/professionals/{team.Davi}/work-groups", ct))!;
+        Assert.Equal(("Contencioso Cível", "Member"), ((string)ofDavi[0]!["name"]!, (string)ofDavi[0]!["role"]!));
         await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/work-groups", new { name = "Agenda Sócios", purposes = new[] { "Agenda" } }, ct), ct, HttpStatusCode.Created);
-        var list = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/work-groups?active=true", ct), ct);
-        Assert.Equal((1, 1, 2), ((int)list["counts"]!["active"]!, (int)list["counts"]!["inactive"]!, (int)list["counts"]!["all"]!));
-        Assert.Equal("Agenda Sócios", (string)list["items"]![0]!["name"]!);
+        var list = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/work-groups?active=false", ct), ct);
+        Assert.Equal((2, 0, 2), ((int)list["counts"]!["active"]!, (int)list["counts"]!["inactive"]!, (int)list["counts"]!["all"]!));
+        Assert.Empty(list["items"]!.AsArray());
         var searched = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/work-groups?search=civel", ct), ct);
-        Assert.Equal(2, (int)searched["items"]![0]!["leaders"]!);
+        Assert.Equal((1, 1), ((int)searched["items"]![0]!["leaders"]!, (int)searched["items"]![0]!["members"]!));
         var filtered = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/work-groups?f=expenses:eq:true", ct), ct);
-        Assert.Equal(1, (int)filtered["total"]!);
+        Assert.Equal(0, (int)filtered["total"]!);
         var csv = await admin.GetStringAsync("/api/work-groups/export?sort=name", ct);
         Assert.Contains("name;active;purposes", csv.Split('\n')[0], StringComparison.Ordinal);
-        Assert.Contains("\"Contencioso Cível\";\"false\";\"TimeEntries Expenses\"", csv, StringComparison.Ordinal);
+        Assert.Contains("\"Contencioso Cível\";\"true\";\"TimeEntries\"", csv, StringComparison.Ordinal);
     }
 }
 

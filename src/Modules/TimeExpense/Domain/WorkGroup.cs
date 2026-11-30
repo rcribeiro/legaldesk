@@ -49,7 +49,11 @@ public sealed class WorkGroup : IVersioned
     public bool LeadersChange { get; private set; }
     public bool LeadersDelete { get; private set; }
 
-    public IReadOnlyList<WorkGroupMember> Members => _members;
+    /// <summary>Every membership, current and ended: a Leader's rights over a day need both memberships on that day (ADR-0043 amendment).</summary>
+    public IReadOnlyList<WorkGroupMember> Memberships => _members;
+
+    /// <summary>The current members (memberships not ended).</summary>
+    public IReadOnlyList<WorkGroupMember> Members => _members.Where(m => m.LeftOn is null).ToList();
 
     /// <summary>Where a migrated row came from (ADR-0016), <c>ldesk.cad_grupots</c>; null for groups created here.</summary>
     public string? LegacySource { get; private set; }
@@ -110,33 +114,39 @@ public sealed class WorkGroup : IVersioned
         Touch(user, now);
     }
 
-    /// <summary>Replaces the members; a Professional once per group (the caller validates).</summary>
-    public void SetMembers(IEnumerable<(Guid ProfessionalId, WorkGroupRole Role)> members, string user, DateTimeOffset now)
+    /// <summary>
+    /// Makes these the current members, from <paramref name="today"/>: a membership no longer wanted ends today, a new one
+    /// starts today, and a change of role ends the old membership and starts one with the new role, so the rights each day
+    /// had stay as they were (ADR-0043 amendment). A Professional once per group (the caller validates). True when anything changed.
+    /// </summary>
+    public bool SetMembers(IEnumerable<(Guid ProfessionalId, WorkGroupRole Role)> members, DateOnly today, string user, DateTimeOffset now)
     {
         var wanted = members.ToDictionary(m => m.ProfessionalId, m => m.Role);
-        _members.RemoveAll(m => !wanted.ContainsKey(m.ProfessionalId));
-        foreach (var member in _members)
+        var changed = false;
+        foreach (var current in _members.Where(m => m.LeftOn is null).ToList())
         {
-            member.Role = wanted[member.ProfessionalId];
+            if (!wanted.TryGetValue(current.ProfessionalId, out var role) || role != current.Role)
+            {
+                current.LeftOn = today;
+                changed = true;
+            }
         }
 
-        foreach (var (professionalId, role) in wanted.Where(w => _members.All(m => m.ProfessionalId != w.Key)))
+        foreach (var (professionalId, role) in wanted)
         {
-            _members.Add(new WorkGroupMember(professionalId, role));
+            if (!_members.Any(m => m.LeftOn is null && m.ProfessionalId == professionalId))
+            {
+                _members.Add(new WorkGroupMember(Guid.CreateVersion7(now), professionalId, role, today));
+                changed = true;
+            }
         }
 
-        Touch(user, now);
-    }
+        if (changed)
+        {
+            Touch(user, now);
+        }
 
-    /// <summary>
-    /// The rights the Leader <paramref name="leaderId"/> has over <paramref name="otherId"/> in this group, ignoring
-    /// <see cref="Active"/> and purposes (the directory filters those): none unless the first is a Leader.
-    /// </summary>
-    public IReadOnlySet<WorkGroupRight> RightsOf(Guid leaderId, Guid otherId)
-    {
-        var leader = _members.FirstOrDefault(m => m.ProfessionalId == leaderId);
-        var other = _members.FirstOrDefault(m => m.ProfessionalId == otherId);
-        return leader?.Role != WorkGroupRole.Leader || other is null || leaderId == otherId ? new HashSet<WorkGroupRight>() : RightsOver(other.Role);
+        return changed;
     }
 
     /// <summary>What a Leader may do with a fellow member of the given role.</summary>
@@ -197,14 +207,29 @@ public sealed class WorkGroupMember
     {
     }
 
-    internal WorkGroupMember(Guid professionalId, WorkGroupRole role)
+    internal WorkGroupMember(Guid id, Guid professionalId, WorkGroupRole role, DateOnly joinedOn)
     {
+        Id = id;
         ProfessionalId = professionalId;
         Role = role;
+        JoinedOn = joinedOn;
     }
 
+    public Guid Id { get; private set; }
     public Guid ProfessionalId { get; private set; }
-    public WorkGroupRole Role { get; internal set; }
+    public WorkGroupRole Role { get; private set; }
+
+    /// <summary>The first day of the membership.</summary>
+    public DateOnly JoinedOn { get; private set; }
+
+    /// <summary>The day it ended (removed, or the role changed): it covers the days before it; null while current.</summary>
+    public DateOnly? LeftOn { get; internal set; }
+
+    /// <summary>Whether the membership covers <paramref name="day"/>.</summary>
+    public bool Covers(DateOnly day) => JoinedOn <= day && (LeftOn is null || day < LeftOn);
+
+    /// <summary>Pre-load: the first day LegalDesk 12 knew of the membership.</summary>
+    internal void SetJoinedOn(DateOnly day) => JoinedOn = day;
 }
 
 /// <summary>A group's settings as sent (members are sent apart).</summary>

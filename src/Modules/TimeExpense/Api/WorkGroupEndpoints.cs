@@ -34,17 +34,18 @@ internal static class WorkGroupEndpoints
         read.MapGet("/{id:guid}", async (Guid id, WorkGroupService service, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } group ? Results.Ok(group) : Results.NotFound());
 
-        read.MapGet("/{id:guid}/history", async (Guid id, WorkGroupService service, CancellationToken ct) =>
-            Results.Ok(await service.HistoryAsync(id, ct)));
+        // Newest first, a page at a time: pass the previous page's `next` as `before`.
+        read.MapGet("/{id:guid}/history", async (Guid id, Guid? before, int? pageSize, WorkGroupService service, CancellationToken ct) =>
+            Results.Ok(await service.HistoryAsync(id, before, pageSize ?? 50, ct)));
 
         admin.MapPost("/", async (CreateWorkGroupRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.CreateAsync(request.ToInput(), request.Members, ActorOf(http), ct), created: true));
 
         admin.MapPut("/{id:guid}", async (Guid id, UpdateWorkGroupRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, request.Version, request.ToInput(), ActorOf(http), ct)));
+            ToHttp(await service.UpdateAsync(id, request.Version, request.ToInput(), request.Members, ActorOf(http), ct)));
 
         admin.MapPut("/{id:guid}/members", async (Guid id, WorkGroupMembersRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.SetMembersAsync(id, request.Version, request.Members, ActorOf(http), ct)));
+            ToHttp(await service.UpdateAsync(id, request.Version, null, request.Members ?? [], ActorOf(http), ct)));
 
         endpoints.MapGet("/api/professionals/{id:guid}/work-groups", async (Guid id, WorkGroupService service, CancellationToken ct) =>
             Results.Ok(await service.OfProfessionalAsync(id, ct))).RequireAuthorization().WithTags("Work groups");
@@ -69,9 +70,10 @@ internal sealed record CreateWorkGroupRequest(
     public WorkGroupInput ToInput() => new(Name, Active, Purposes, LeadersOverMembers, LeadersSeeLeaders, LeadersOverLeaders);
 }
 
+/// <summary>The settings and, when <see cref="Members"/> is sent, the members: saved together or not at all.</summary>
 internal sealed record UpdateWorkGroupRequest(
     int? Version, string? Name, bool? Active, IReadOnlyList<WorkGroupPurpose>? Purposes, IReadOnlyList<WorkGroupRight>? LeadersOverMembers,
-    bool? LeadersSeeLeaders, IReadOnlyList<WorkGroupRight>? LeadersOverLeaders)
+    bool? LeadersSeeLeaders, IReadOnlyList<WorkGroupRight>? LeadersOverLeaders, IReadOnlyList<WorkGroupMemberInput>? Members = null)
 {
     public WorkGroupInput ToInput() => new(Name, Active, Purposes, LeadersOverMembers, LeadersSeeLeaders, LeadersOverLeaders);
 }
