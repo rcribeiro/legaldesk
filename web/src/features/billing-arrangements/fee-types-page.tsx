@@ -204,8 +204,9 @@ export function FeeTypesPage() {
           {m.feeTypes}
         </h1>
         <ExportButton
-          path={`/api/fee-types/export?${listParams.replace(/^&/, "")}`}
-          fileName="tipos-de-honorario.csv"
+          list="fee-types"
+          query={listParams.replace(/^&/, "")}
+          count={list.status === "ok" ? list.data.length : null}
         />
         <Button onClick={() => setEditing({ ...EMPTY })} data-tour="new-fee-type">
           <Icon name="add" /> {m.newFeeType}

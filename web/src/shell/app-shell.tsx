@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Icon } from "@/components/ui/icon";
+import { ExportToasts } from "@/features/exports/export-toasts";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { notificationMessages } from "@/features/notifications/messages";
 import { ProfileSwitcher } from "@/features/profiles/profile-switcher";
@@ -157,6 +158,7 @@ function Layout({ onSignOut, children }: { onSignOut: () => void; children: Reac
           <div className="w-full px-4 py-4 md:px-6 md:py-5 print:p-0">{children}</div>
         </main>
       </div>
+      <ExportToasts />
     </div>
   );
 }
@@ -286,6 +288,13 @@ function Header({
                 <span className="truncate font-semibold">{user.login}</span>
               </div>
               <LanguageSelect className="self-start" />
+              <Link
+                to="/exports"
+                className="text-primary underline-offset-2 hover:underline"
+                data-tour="my-exports-link"
+              >
+                {m.myExports}
+              </Link>
               <Link to="/preferences/notifications" className="text-primary underline-offset-2 hover:underline">
                 {nm.preferencesLink}
               </Link>

@@ -1,0 +1,46 @@
+# Performance suites (docs/specs/exports.md §3; ADR-0047 §8 for Pre-bill Batches later): synthetic data at the largest expected
+# volume, budgets asserted. Nightly on PostgreSQL, weekly on Oracle; also on demand. A regression fails the job.
+name: Performance
+
+on:
+  schedule:
+    - cron: "0 5 * * *" # nightly, PostgreSQL
+    - cron: "0 6 * * 0" # Sundays, Oracle
+  workflow_dispatch:
+    inputs:
+      database:
+        description: "postgresql or oracle"
+        default: postgresql
+      rows:
+        description: "Time Entries to export"
+        default: "1000000"
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NUGET_PACKAGES: ${{ github.workspace }}/.cache/nuget
+
+jobs:
+  exports:
+    name: Exports at 1,000,000 Time Entries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build LegalDesk.sln
+
+      - name: Export performance suite
+        run: dotnet test --project tests/Host.Api.Tests -- --filter-class "*ExportPerformanceTests"
+        env:
+          LEGALDESK_PERF: "1"
+          LEGALDESK_PERF_ROWS: ${{ github.event.inputs.rows || '1000000' }}
+          LEGALDESK_TEST_DATABASE: ${{ (github.event.schedule == '0 6 * * 0' || github.event.inputs.database == 'oracle') && 'oracle' || '' }}

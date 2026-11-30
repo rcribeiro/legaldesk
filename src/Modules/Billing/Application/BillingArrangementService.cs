@@ -65,14 +65,19 @@ internal sealed partial class BillingArrangementService(
             query = query.Where(a => a.Status == status);
         }
 
-        var rows = await criteria.Order(query, db.Database).Take(ListCsv.MaxRows + 1).ToListAsync(ct);
-        var clientInfo = await clients.GetAsync(rows.Select(r => r.ClientId).Distinct().ToList(), ct);
-        var feeTypeIds = rows.Select(r => r.FeeTypeId).OfType<Guid>().Distinct().ToList();
-        var feeTypes = await db.FeeTypes.AsNoTracking().Where(t => feeTypeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Code, ct);
-        return ListExport.Of(await query.CountAsync(ct), () => rows.ToAsyncEnumerable(), [
-            ("code", a => a.Code), ("name", a => a.Name), ("client_code", a => clientInfo.GetValueOrDefault(a.ClientId)?.Code),
-            ("client_name", a => clientInfo.GetValueOrDefault(a.ClientId)?.Name), ("fee_type", a => a.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
-            ("currency", a => a.Currency), ("status", a => a.Status.ToString()), ("active", a => a.Active)]);
+        // A Tenant's Fee Types are a few dozen: read before the rows, since the reader holds this context's connection (ADR-0048 §5).
+        var feeTypes = await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Code, ct);
+        var ordered = criteria.Order(query, db.Database);
+        return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<BillingArrangement, (BillingArrangement A, ClientSummary? C)>(
+            ListSnapshot.ReadAsync(db.Database, ordered.AsAsyncEnumerable, ct),
+            async (page, t) =>
+            {
+                var info = await clients.GetAsync(page.Select(r => r.ClientId).Distinct().ToList(), t);
+                return page.Select(a => (a, info.GetValueOrDefault(a.ClientId))).ToList();
+            }, cancellationToken: ct), [
+            ("code", r => r.A.Code), ("name", r => r.A.Name), ("client_code", r => r.C?.Code), ("client_name", r => r.C?.Name),
+            ("fee_type", r => r.A.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
+            ("currency", r => r.A.Currency), ("status", r => r.A.Status.ToString()), ("active", r => r.A.Active)]);
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>

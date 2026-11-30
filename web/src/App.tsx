@@ -17,6 +17,7 @@ import { FeeTypesPage } from "@/features/billing-arrangements/fee-types-page";
 import { ClientEditor } from "@/features/clients/client-editor";
 import { ClientsPage } from "@/features/clients/clients-page";
 import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
+import { AllExportsPage, MyExportsPage } from "@/features/exports/my-exports-page";
 import { NotificationPreferencesPage } from "@/features/notifications/notification-preferences-page";
 import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
 import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
@@ -68,6 +69,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/firm-holidays": <FirmHolidaysPage />,
   "/reference-lists": <ReferenceListsPage />,
   "/preferences/notifications": <NotificationPreferencesPage />,
+  "/exports": <MyExportsPage />,
+  "/administration/exports": <AllExportsPage />,
 };
 
 export default function App() {

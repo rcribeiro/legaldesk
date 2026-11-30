@@ -112,7 +112,11 @@ export function ProfessionalsPage() {
         <h1 id="professionals-heading" className="mr-auto text-xl font-semibold">
           {m.professionals}
         </h1>
-        <ExportButton path={`/api/professionals/export?${filters}${api}`} fileName="profissionais.csv" />
+        <ExportButton
+          list="professionals"
+          query={`${filters}${api}`}
+          count={result.status === "ok" ? result.data.total : null}
+        />
         {isAdmin ? (
           newButton
         ) : (

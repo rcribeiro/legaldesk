@@ -70,6 +70,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "configuration.manage",
       },
       {
+        to: "/administration/exports",
+        label: "exports",
+        icon: "file_download",
+        tour: "nav-exports",
+        permission: "exports.view-all",
+      },
+      {
         to: "/reference-lists",
         label: "referenceLists",
         icon: "list_alt",

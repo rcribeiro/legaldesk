@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,13 +25,6 @@ internal static class ProfessionalEndpoints
             string? sort, string[]? f, bool? responsible, Guid[]? ids, ProfessionalService service, HttpContext http, CancellationToken ct) =>
             ProfessionalService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, page ?? 1, pageSize ?? 25, responsible, ids?.Take(100).ToList()), criteria, await SeesTaxIdsAsync(http), ct))
-                : ListResults.Problems(problems));
-
-        read.MapGet("/export", async (string? search, ProfessionalStatus? status, Guid? categoryId, bool? partner, bool? withLogin, bool? withIssues,
-            string? sort, string[]? f, ProfessionalService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
-            ProfessionalService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(new ProfessionalQuery(search, status, categoryId, partner, withLogin, withIssues, 1, 1), criteria, await SeesTaxIdsAsync(http), ct),
-                    ListCsv.FileName("profissionais", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         // The signed-in User's Professional (404 when the User is none: such a User can't record time).

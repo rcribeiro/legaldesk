@@ -55,7 +55,7 @@ public sealed class ReferenceListApiTests(DatabaseFixture database)
         Assert.Equal(0, (int)(await JsonAsync(await lawyer.GetAsync("/api/reference-lists/offices?search=S_", ct), ct))["total"]!);
         var byIds = await JsonAsync(await lawyer.GetAsync($"/api/reference-lists/offices?ids={(string)sp["id"]!}&ids={Guid.NewGuid()}", ct), ct);
         Assert.Equal(["São Paulo"], byIds["items"]!.AsArray().Select(o => (string)o!["name"]!));
-        var csv = await lawyer.GetStringAsync("/api/reference-lists/offices/export?sort=code", ct);
+        var csv = await lawyer.ExportStringAsync("reference-lists", "list=offices&sort=code", ct);
         Assert.Contains("code;name;name_en;name_es;active", csv.Replace(",", ";", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains("Sao Paulo HQ", csv, StringComparison.Ordinal);
 

@@ -626,6 +626,38 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         return new { basedOn, values };
     }
 
+    [Fact]
+    public async Task The_export_holds_every_entry_once_in_the_list_order_across_pages()
+    {
+        var s = await StartAsync("te_export_pages");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // More than one page (ListPages.Size), written straight to the table: the export reads one ordered query, never OFFSET pages.
+        const int Count = 2_150;
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_export_pages"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            for (var i = 0; i < Count; i++)
+            {
+                db.TimeEntries.Add(TimeEntry.Create(new TimeEntryData(
+                    Guid.Parse(s.Bruno), Guid.Parse(s.MatterId), Guid.Parse(s.ActivityTypeId), new DateOnly(2025, 1, 1).AddDays(i % 300), 10 + i % 7,
+                    $"Entrada sintética {i:D5}", null, true), "test", now));
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        var csv = await s.Admin.ExportStringAsync("time-entries", "sort=minutes,-workedOn", ct);
+        var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
+        Assert.Equal(Count, rows.Count);
+        Assert.Equal(Count, rows.Distinct(StringComparer.Ordinal).Count());
+        var minutes = rows.Select(r => int.Parse(r.Split(';')[8].Trim('"'), System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        Assert.Equal(minutes.Order().ToList(), minutes);
+        Assert.Contains("Bruno Fictício", rows[^1], StringComparison.Ordinal); // every page is described, the last one too
+    }
+
     private sealed record Setup(
         WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
 

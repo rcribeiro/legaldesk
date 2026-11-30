@@ -71,7 +71,7 @@ public sealed class FeeTypeApiTests(DatabaseFixture database)
             Assert.Equal("code:duplicate-code", await ProblemAsync(refused, ct));
         }
 
-        var csv = await admin.GetStringAsync("/api/fee-types/export?sort=code", ct);
+        var csv = await admin.ExportStringAsync("fee-types", "sort=code", ct);
         Assert.Contains("code", csv, StringComparison.Ordinal);
         Assert.Contains("HORA-LG", csv, StringComparison.Ordinal);
         Assert.Equal(8, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1);

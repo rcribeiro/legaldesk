@@ -6,6 +6,7 @@ using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Modules.Legal.Preload;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -57,6 +58,9 @@ public static class LegalModule
             http.Timeout = TimeSpan.FromSeconds(5);
             http.DefaultRequestHeaders.UserAgent.ParseAdd("LegalDesk/2027"); // a generic client name, no customer data
         });
+        services.AddListExportSource<ClientExportSource>();
+        services.AddListExportSource<MatterExportSource>();
+        services.AddListExportSource<ReferenceListExportSource>();
         return services;
     }
 

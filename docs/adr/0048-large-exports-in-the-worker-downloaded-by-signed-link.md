@@ -72,3 +72,13 @@ The product owner asked: what happens if someone exports tens of thousands of Cl
 - **Permission** `exports.view-all` (Administrator). **Tenant Setting** `exports.fileRetentionDays`. **Operations settings:** inline row limit, safety limit, per-Tenant and per-worker concurrency, timeout.
 - **Infrastructure:** S3 lifecycle rule for incomplete multipart uploads; the worker's connection string to the read replica.
 - **Feature Guide:** a guide for Minhas exportações and the export section of every list guide, in pt-BR, en and es.
+
+## Amendment (implementation, 2026-11-30; for the product owner to confirm)
+
+Decided while building it (`docs/specs/exports.md` §9), within this ADR's goals:
+
+- **§4, download call.** A browser navigation can't carry the Bearer token, so the API's step is `POST /api/exports/{id}/download`, which checks the User again and answers the 5-minute link; the browser opens it as a navigation, as §4 intends. The download is recorded when the API serves the file (its one-use link); a presigned link is recorded when issued, since the store can't tell the API it was used.
+- **§5, reading.** One forward-only ordered query inside the read-only snapshot, described a page at a time, instead of keyset pages: it sorts once and never uses `OFFSET`. **Accepted:** the names a page needs from other modules (a Client's name for a Matter, a Professional's for a Time Entry) are read through those modules' contracts, on their own connections, outside the snapshot. The rows, their filters, visibility and masking come from the snapshot; only a name changed during the export can be newer than its row.
+- **§5, queue.** The lease columns live once on the shared `worker_job` table (`docs/specs/notifications-and-jobs.md`); the Export links to its job. Delivery is at least once: a run that died is written again from the first row.
+- **§8, Permission check.** The worker resolves the requester's access with the stored Profile and their latest sign-in (the `tenant-admin` bootstrap included); a User the Tenant doesn't know fails with `permission-lost`. A User disabled in Keycloak but not in the Tenant isn't detected until the Identity module tracks it.
+

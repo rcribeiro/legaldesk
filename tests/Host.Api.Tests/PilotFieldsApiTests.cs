@@ -158,11 +158,11 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.BadRequest, (await api.GetAsync("/api/matters?sort=reviewerProfessionalId", ct)).StatusCode);
 
         // The export carries codes and names.
-        var clientsCsv = await api.GetStringAsync($"/api/clients/export?f=responsiblePartnerId:in:{partner}", ct);
+        var clientsCsv = await api.ExportStringAsync("clients", $"f=responsiblePartnerId:in:{partner}", ct);
         Assert.Contains("responsible_partner_initials", clientsCsv, StringComparison.Ordinal);
         Assert.Contains("AFS", clientsCsv, StringComparison.Ordinal);
         Assert.Contains("Grupo Fictício", clientsCsv, StringComparison.Ordinal);
-        var mattersCsv = await api.GetStringAsync("/api/matters/export?sort=officeId", ct);
+        var mattersCsv = await api.ExportStringAsync("matters", "sort=officeId", ct);
         Assert.Contains("office_code", mattersCsv, StringComparison.Ordinal);
         Assert.Contains("RFR", mattersCsv, StringComparison.Ordinal);
         Assert.Contains("Consultivo", mattersCsv, StringComparison.Ordinal);
@@ -213,7 +213,7 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
         var inTax = await JsonAsync(await api.GetAsync($"/api/professionals?f=practiceGroupId:in:{tax}", ct), ct);
         Assert.Equal(["AFS"], inTax["items"]!.AsArray().Select(p => (string)p!["initials"]!));
         Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/professionals?f=officeId:empty", ct), ct))["total"]!);
-        var csv = await api.GetStringAsync("/api/professionals/export?sort=officeId", ct);
+        var csv = await api.ExportStringAsync("professionals", "sort=officeId", ct);
         Assert.Contains("office_code", csv, StringComparison.Ordinal);
         Assert.Contains("Tributário", csv, StringComparison.Ordinal);
 

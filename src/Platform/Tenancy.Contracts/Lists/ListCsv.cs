@@ -12,10 +12,10 @@ namespace LegalDesk.Platform.Tenancy.Contracts.Lists;
 public static class ListCsv
 {
     /// <summary>
-    /// A list export holds at most this many rows. A larger one is refused (<see cref="ListExport.TooLarge"/>, 422
-    /// <c>export-too-large</c>), never cut short: the User narrows the filters instead.
+    /// No list export holds more than this many rows (ADR-0048 §3): Excel and LibreOffice open at most 1,048,576 rows, and a larger
+    /// extract belongs to the API, MCP or a report. A larger one is refused (422 <c>export-too-large</c>), never cut short.
     /// </summary>
-    public const int MaxRows = 50_000;
+    public const int SafetyLimit = 1_000_000;
 
     public const string ContentType = "text/csv; charset=utf-8";
 
@@ -23,12 +23,16 @@ public static class ListCsv
 
     private static readonly byte[] Bom = Encoding.UTF8.GetPreamble();
 
-    /// <summary>A file name like "clientes-2026-11-29.csv".</summary>
-    public static string FileName(string list, DateOnly today) => $"{list}-{today:yyyy-MM-dd}.csv";
+    /// <summary>A file name with the moment the rows were read, like "clientes-2026-11-29-1432.csv" (ADR-0048, Spec §4.1).</summary>
+    public static string FileName(string list, DateTime readAt) => $"{list}-{readAt:yyyy-MM-dd-HHmm}.csv";
 
-    /// <summary>Writes the BOM once, the header and then each row as it arrives, flushing as it goes.</summary>
+    /// <summary>
+    /// Writes the BOM once, the header and then each row as it arrives, flushing as it goes. <paramref name="progress"/>, when given,
+    /// hears the rows written so far after each page (<see cref="ListPages.Size"/> rows) and at the end.
+    /// </summary>
     public static async Task WriteAsync<TRow>(
-        Stream stream, IAsyncEnumerable<TRow> rows, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns, CancellationToken ct)
+        Stream stream, IAsyncEnumerable<TRow> rows, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns, CancellationToken ct,
+        Func<long, Task>? progress = null)
     {
         await stream.WriteAsync(Bom, ct);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 16 * 1024, leaveOpen: true);
@@ -41,9 +45,18 @@ public static class ListCsv
             {
                 await writer.FlushAsync(ct);
             }
+
+            if (progress is not null && count % ListPages.Size == 0)
+            {
+                await progress(count);
+            }
         }
 
         await writer.FlushAsync(ct);
+        if (progress is not null)
+        {
+            await progress(count);
+        }
     }
 
     /// <summary>One CSV cell: quoted, quotes doubled, formula-like text neutralised.</summary>
@@ -79,15 +92,12 @@ public static class ListCsv
 }
 
 /// <summary>
-/// An export ready to stream: how many rows it holds, and how to write them. <see cref="TooLarge"/> when it holds more than its
-/// limit; the API then answers 422 <c>export-too-large</c> and writes nothing.
+/// A list export ready to write (ADR-0048 §2): how many rows it holds now (counted with the list's filters), and how to write them
+/// in the list's order, with the screen's visibility and masking. The rows are read when it is written (a snapshot then).
 /// </summary>
-public sealed record ListExport(int Rows, int? Limit, Func<Stream, CancellationToken, Task> WriteAsync)
+public sealed record ListExport(int Rows, Func<Stream, Func<long, Task>?, CancellationToken, Task> WriteAsync)
 {
-    public bool TooLarge => Limit is { } limit && Rows > limit;
-
-    /// <summary>An export of the rows a query will stream, limited to <see cref="ListCsv.MaxRows"/>.</summary>
-    public static ListExport Of<TRow>(
-        int rows, Func<IAsyncEnumerable<TRow>> stream, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns, int? limit = ListCsv.MaxRows) =>
-        new(rows, limit, (output, ct) => ListCsv.WriteAsync(output, stream(), columns, ct));
+    /// <summary>An export of the rows a query will stream.</summary>
+    public static ListExport Of<TRow>(int rows, Func<IAsyncEnumerable<TRow>> stream, IReadOnlyList<(string Header, Func<TRow, object?> Value)> columns) =>
+        new(rows, (output, progress, ct) => ListCsv.WriteAsync(output, stream(), columns, ct, progress));
 }

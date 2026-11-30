@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../Calendar.Contracts/Calendar.Contracts.csproj" />
     <ProjectReference Include="../Dashboard.Contracts/Dashboard.Contracts.csproj" />
+    <ProjectReference Include="../Exports.Contracts/Exports.Contracts.csproj" />
     <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Migration.Contracts/Migration.Contracts.csproj" />
     <ProjectReference Include="../Storage.Contracts/Storage.Contracts.csproj" />

@@ -2,7 +2,6 @@ using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,13 +25,6 @@ internal static class BillingArrangementEndpoints
             string? sort, string[]? f, BillingArrangementService service, CancellationToken ct) =>
             BillingArrangementService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, page ?? 1, pageSize ?? 25), criteria, ct))
-                : ListResults.Problems(problems));
-
-        read.MapGet("/export", async (Guid? clientId, Guid? feeTypeId, Guid? matterId, string? search, ArrangementStatus? status,
-            string? sort, string[]? f, BillingArrangementService service, BillingClock clock, CancellationToken ct) =>
-            BillingArrangementService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, 1, 1), criteria, ct),
-                    ListCsv.FileName("regras-de-faturamento", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         // Only for those who choose Payors; CPFs masked as in the Clients export (ADR-0036 §8 amendment).

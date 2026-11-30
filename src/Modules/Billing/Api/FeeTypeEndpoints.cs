@@ -1,7 +1,6 @@
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -23,11 +22,6 @@ internal static class FeeTypeEndpoints
         types.MapGet("/", async (bool? active, string? sort, string[]? f, FeeTypeService service, CancellationToken ct) =>
             FeeTypeService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok((await service.ListAsync(active, criteria, ct)).Select(FeeTypeResponse.From))
-                : ListResults.Problems(problems));
-
-        types.MapGet("/export", async (bool? active, string? sort, string[]? f, FeeTypeService service, BillingClock clock, CancellationToken ct) =>
-            FeeTypeService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(active, criteria, ct), ListCsv.FileName("tipos-de-honorario", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         types.MapGet("/{id:guid}", async (Guid id, FeeTypeService service, CancellationToken ct) =>

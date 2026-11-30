@@ -11,6 +11,7 @@ export const PERMISSIONS = [
   "data-issues.manage",
   "migration-report.manage",
   "persons.merge",
+  "exports.view-all",
   "clients.edit",
   "matters.edit",
   "clients.export-tax-ids",

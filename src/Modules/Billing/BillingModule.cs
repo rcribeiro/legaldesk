@@ -4,6 +4,7 @@ using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,8 @@ public static class BillingModule
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
         services.AddScoped<IPersonRoleReferences, PersonRoleReferences>();
         services.AddScoped<IBillingCoverage, BillingCoverageDirectory>();
+        services.AddListExportSource<Api.BillingArrangementExportSource>();
+        services.AddListExportSource<Api.FeeTypeExportSource>();
         return services;
     }
 

@@ -4,6 +4,7 @@ using LegalDesk.Platform.DataIssues.Application;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Dashboard;
 using LegalDesk.Platform.DataIssues.Infrastructure;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,7 @@ public static class DataIssuesModule
         services.AddScoped<IDataIssues>(sp => sp.GetRequiredService<DataIssueService>());
         services.AddDataset<DataIssuesDataset>();
         services.AddWidget<DataIssuesWidget>();
+        services.AddListExportSource<DataIssueExportSource>();
         return services;
     }
 

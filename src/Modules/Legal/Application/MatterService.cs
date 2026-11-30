@@ -87,7 +87,7 @@ internal sealed partial class MatterService(
         var people = await professionals.GetAsync(ids, clock.Today, ct);
         string? Initials(Guid? id) => ProfessionalRef.Of(id, people)?.Initials;
         string? Name(Guid? id) => ProfessionalRef.Of(id, people)?.Name;
-        return ListExport.Of(await query.CountAsync(ct), () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), [
+        return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
             ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
             ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),

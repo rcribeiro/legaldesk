@@ -107,7 +107,11 @@ export function ClientsPage() {
         <h1 id="clients-heading" className="mr-auto text-xl font-semibold">
           {m.clients}
         </h1>
-        <ExportButton path={`/api/clients/export?${filters}${api}`} fileName="clientes.csv" />
+        <ExportButton
+          list="clients"
+          query={`${filters}${api}`}
+          count={result.status === "ok" ? result.data.total : null}
+        />
         {can("clients.edit") && (
           <Button asChild data-tour="new-client">
             <Link to="/clients/new">

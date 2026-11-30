@@ -21,11 +21,6 @@ internal static class MigrationReportEndpoints
         api.MapGet("/runs/{id:guid}", async (Guid id, MigrationReportService service, CancellationToken ct) =>
             await service.RunAsync(id, ct) is { } run ? Results.Ok(run) : Results.NotFound());
 
-        api.MapGet("/runs/{id:guid}/problems.csv", async (Guid id, MigrationReportService service, CancellationToken ct) =>
-            await service.ProblemsCsvAsync(id, ct) is { } csv
-                ? Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", "registros-para-tras.csv")
-                : Results.NotFound());
-
         // Signs the report of a run: immutable, one per run; there is no endpoint to change or remove it.
         api.MapPost("/runs/{id:guid}/acceptance", async (Guid id, AcceptReport request, MigrationReportService service, HttpContext http, CancellationToken ct) =>
             await service.AcceptAsync(id, request, http.User.Identity?.Name ?? "unknown", ct) switch

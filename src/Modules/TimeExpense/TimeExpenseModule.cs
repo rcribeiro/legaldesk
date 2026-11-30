@@ -8,6 +8,7 @@ using LegalDesk.Modules.TimeExpense.Preload;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -56,6 +57,8 @@ public static class TimeExpenseModule
         services.AddWidget<MissingTimeWidget>();
         services.AddWidget<MyHoursByMatterWidget>();
         services.AddWidget<UnbilledWidget>();
+        services.AddListExportSource<TimeEntryExportSource>();
+        services.AddListExportSource<ProfessionalExportSource>();
         return services;
     }
 

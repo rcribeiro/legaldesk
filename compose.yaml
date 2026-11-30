@@ -114,6 +114,8 @@ services:
       Email__SmtpPort: "1025"
       Email__UseTls: "false"
       Email__AppUrl: http://localhost:5173
+      # Exports above this many rows run in the worker (ADR-0048 §3); CI's e2e lowers it to exercise the background path.
+      Exports__InlineRowLimit: ${EXPORTS_INLINE_ROW_LIMIT:-10000}
       HOME: /tmp
       DOTNET_CLI_HOME: /tmp
       NUGET_PACKAGES: ${PWD}/.cache/nuget

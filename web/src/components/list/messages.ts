@@ -66,9 +66,8 @@ export const listMessages = defineMessages({
     exporting: "Exportando…",
     exported: "Arquivo exportado.",
     exportFailed: "Não foi possível exportar. Tente de novo.",
-    exportTooLarge: "A lista tem mais de 50.000 linhas. Use os filtros para reduzi-la e exporte de novo.",
     exportHint:
-      "Baixa a lista com os filtros e a ordenação atuais em CSV, que abre no Excel (até 50.000 linhas; se passar disso, filtre mais).",
+      "Exporta a lista com os filtros e a ordenação atuais em CSV, que abre no Excel. Até 10.000 linhas o arquivo sai na hora; acima disso, é gerado em segundo plano e avisamos quando estiver pronto.",
     badList: "Este endereço tem um filtro ou uma ordenação que a lista não aceita. Limpe os filtros e tente de novo.",
   },
   en: {
@@ -135,9 +134,8 @@ export const listMessages = defineMessages({
     exporting: "Exporting…",
     exported: "File exported.",
     exportFailed: "The export didn't work. Try again.",
-    exportTooLarge: "The list has more than 50,000 rows. Narrow it with the filters and export again.",
     exportHint:
-      "Downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows; above that, narrow the filters).",
+      "Exports the list with the current filters and sort as CSV, which opens in Excel. Up to 10,000 rows the file is ready at once; above that, it's created in the background and we let you know when it's ready.",
     badList: "This link has a filter or sort the list doesn't accept. Clear the filters and try again.",
   },
   es: {
@@ -204,9 +202,8 @@ export const listMessages = defineMessages({
     exporting: "Exportando…",
     exported: "Archivo exportado.",
     exportFailed: "No se pudo exportar. Inténtalo de nuevo.",
-    exportTooLarge: "La lista tiene más de 50.000 filas. Redúcela con los filtros y vuelve a exportar.",
     exportHint:
-      "Descarga la lista con los filtros y el orden actuales en CSV, que se abre en Excel (hasta 50.000 filas; si hay más, filtra más).",
+      "Exporta la lista con los filtros y el orden actuales en CSV, que se abre en Excel. Hasta 10.000 filas el archivo sale al instante; si hay más, se genera en segundo plano y te avisamos cuando esté listo.",
     badList: "Este enlace tiene un filtro o un orden que la lista no acepta. Borra los filtros e inténtalo de nuevo.",
   },
 });

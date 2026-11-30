@@ -37,10 +37,24 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
         return snapshot;
     }
 
+    public async Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, CancellationToken cancellationToken)
+    {
+        var normalized = TenantUser.NormalizeLogin(login);
+        var user = normalized is null ? null
+            : await db.Users.AsNoTracking().Where(u => u.Login == normalized).Select(u => new { u.SignInAdministrator }).FirstOrDefaultAsync(cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        var snapshot = await ResolveAsync(normalized!, user.SignInAdministrator, cancellationToken, profileId);
+        return snapshot.ActiveProfile?.Id == profileId ? snapshot : null;
+    }
+
     /// <summary>Forgets what was resolved in this request (after the User switched Profile).</summary>
     public void Forget(string login) => resolved.Remove(login);
 
-    private async Task<AccessSnapshot> ResolveAsync(string login, bool tenantAdmin, CancellationToken ct)
+    private async Task<AccessSnapshot> ResolveAsync(string login, bool tenantAdmin, CancellationToken ct, Guid? asProfile = null)
     {
         var stored = await db.Users.AsNoTracking().Where(u => u.Login == login)
             .Select(u => new { u.ActiveProfileId, Ids = u.Profiles.Select(p => p.ProfileId).ToList() })
@@ -63,7 +77,7 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
         }
 
         profiles = profiles.OrderBy(p => p.Name, StringComparer.InvariantCultureIgnoreCase).ThenBy(p => p.Id).ToList();
-        var active = profiles.FirstOrDefault(p => p.Id == stored?.ActiveProfileId)
+        var active = profiles.FirstOrDefault(p => p.Id == (asProfile ?? stored?.ActiveProfileId))
             ?? profiles.FirstOrDefault(p => p.AllPermissions)
             ?? profiles[0];
         return new AccessSnapshot(login, Ref(active), profiles.Select(Ref).ToList(), active.Granted(), defaultOnly, active.AllPermissions);

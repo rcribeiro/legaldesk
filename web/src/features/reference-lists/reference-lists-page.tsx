@@ -293,8 +293,9 @@ export function ReferenceListsPage() {
           {m.title}
         </h1>
         <ExportButton
-          path={`/api/reference-lists/${list}/export?${query.toString()}${listParams}`}
-          fileName={`${list}.csv`}
+          list="reference-lists"
+          query={`list=${list}&${query.toString()}${listParams}`}
+          count={entries.status === "ok" ? entries.data.total : null}
         />
         {canEdit ? (
           <Button onClick={() => open()} data-tour="new-reference-entry">

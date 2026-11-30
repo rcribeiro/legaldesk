@@ -1,0 +1,61 @@
+using LegalDesk.Modules.TimeExpense.Application;
+using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
+
+namespace LegalDesk.Modules.TimeExpense.Api;
+
+/// <summary>
+/// Time entries as an Export (ADR-0048 §2): the query string of <c>GET /api/time-entries</c>, and the same visibility: one's own
+/// time only without <c>time-entries.view-all</c>.
+/// </summary>
+internal sealed class TimeEntryExportSource(TimeEntryService service) : IListExportSource
+{
+    public string Key => "time-entries";
+
+    public string FileStem => "lancamentos";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Lançamentos de horas", ["en"] = "Time entries", ["es"] = "Registros de horas" };
+
+    public IReadOnlyList<string> Permissions => [];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var entries = new TimeEntryQuery(q.Id("professionalId"), q.Id("matterId"), q.Id("clientId"), q.Date("from"), q.Date("to"), q.Boolean("withIssues"), 1, 1);
+        if (!TimeEntryService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(entries, criteria, new Actor(actor.Login, [], actor.Permissions), cancellationToken), []);
+    }
+}
+
+/// <summary>Professionals as an Export: the query string of <c>GET /api/professionals</c>; never the CPF.</summary>
+internal sealed class ProfessionalExportSource(ProfessionalService service) : IListExportSource
+{
+    public string Key => "professionals";
+
+    public string FileStem => "profissionais";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Profissionais", ["en"] = "Timekeepers", ["es"] = "Profesionales" };
+
+    public IReadOnlyList<string> Permissions => [];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var professionals = new ProfessionalQuery(q.Text("search"), q.Enum<ProfessionalStatus>("status"), q.Id("categoryId"), q.Boolean("partner"),
+            q.Boolean("withLogin"), q.Boolean("withIssues"), 1, 1);
+        if (!ProfessionalService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        var seesTaxIds = actor.Can(Platform.Identity.Contracts.Permissions.ProfessionalsManage);
+        return new(await service.ExportAsync(professionals, criteria, seesTaxIds, cancellationToken), []);
+    }
+}

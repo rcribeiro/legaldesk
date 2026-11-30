@@ -255,7 +255,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       <h1 id="time-entries-heading" className="mr-auto text-xl font-semibold">
         {m.timesheet}
       </h1>
-      {ready && <ExportButton path={`/api/time-entries/export?${query(range, 1, 1)}`} fileName="lancamentos.csv" />}
+      {ready && (
+        <ExportButton
+          list="time-entries"
+          query={query(range, 1, 1)}
+          count={list.status === "ok" ? list.data.total : null}
+        />
+      )}
       {canRecord && me !== undefined && (
         <Button
           data-tour="quick-add"

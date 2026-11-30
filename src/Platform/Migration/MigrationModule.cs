@@ -1,4 +1,5 @@
 using LegalDesk.Platform.Dashboard.Contracts;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Migration.Api;
 using LegalDesk.Platform.Migration.Application;
 using LegalDesk.Platform.Migration.Contracts;
@@ -29,6 +30,7 @@ public static class MigrationModule
         services.AddScoped<MigrationReportService>();
         services.AddDataset<MigrationRunsDataset>();
         services.AddWidget<MigrationStatusWidget>();
+        services.AddListExportSource<Api.MigrationProblemsExportSource>();
         return services;
     }
 

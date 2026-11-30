@@ -10,5 +10,6 @@
     <ProjectReference Include="../DataIssues.Contracts/DataIssues.Contracts.csproj" />
     <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+    <ProjectReference Include="../Exports.Contracts/Exports.Contracts.csproj" />
   </ItemGroup>
 </Project>

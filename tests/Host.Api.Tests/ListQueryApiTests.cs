@@ -57,7 +57,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/clients?f=code:eq:10", ct), ct))["total"]!);
 
         // The export holds what the list shows, in its order.
-        var csv = await api.GetStringAsync("/api/clients/export?sort=-code&f=openedOn:lte:2024-01-02", ct);
+        var csv = await api.ExportStringAsync("clients", "sort=-code&f=openedOn:lte:2024-01-02", ct);
         var lines = csv.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.StartsWith("code;name;", lines[0], StringComparison.Ordinal);
         Assert.Equal(["\"2\"", "\"1\""], lines.Skip(1).Select(l => l.Split(';')[0]));
@@ -148,7 +148,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(["2024-03-01", "2024-03-02"], billable["items"]!.AsArray().Select(i => (string)i!["workedOn"]!));
         Assert.Equal(0, (int)(await JsonAsync(await api.GetAsync("/api/time-entries?f=narrative:empty", ct), ct))["total"]!);
         Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/time-entries?f=narrative:notContains:120&f=narrative:contains:trabalho%203", ct), ct))["total"]!);
-        var csv = await api.GetStringAsync("/api/time-entries/export?sort=minutes", ct);
+        var csv = await api.ExportStringAsync("time-entries", "sort=minutes", ct);
         Assert.Equal(4, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
 
         // Accents and case are ignored in the database too (search keys): "reuniao" finds "Reunião".
@@ -165,11 +165,11 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/time-entries?f=narrative:contains:REUNIAO", ct), ct))["total"]!);
 
         // A lawyer exports only their own time, and the Professionals list without any CPF.
-        var own = await lawyer.GetStringAsync("/api/time-entries/export", ct);
+        var own = await lawyer.ExportStringAsync("time-entries", "", ct);
         var ownRows = own.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
         Assert.Equal(3, ownRows.Count);
         Assert.All(ownRows, r => Assert.Contains("\"BF\"", r, StringComparison.Ordinal));
-        var people = await lawyer.GetStringAsync("/api/professionals/export?sort=initials", ct);
+        var people = await lawyer.ExportStringAsync("professionals", "sort=initials", ct);
         Assert.DoesNotContain("tax", people.Split("\r\n")[0], StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("39053344705", people, StringComparison.Ordinal);
         Assert.Equal(3, people.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
@@ -252,14 +252,14 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         Assert.Equal(["Lead", "Prospect", "Prospect", "Active", "Active", "Active"], byStage);
 
         // The full CPF is exported only with clients.export-tax-ids (the Administrator has it; the default Advogado doesn't).
-        var full = await api.GetStringAsync("/api/clients/export?f=name:startsWith:ana", ct);
+        var full = await api.ExportStringAsync("clients", "f=name:startsWith:ana", ct);
         Assert.Contains("\"39053344705\"", full, StringComparison.Ordinal);
-        var masked = await lawyer.GetStringAsync("/api/clients/export?f=name:startsWith:ana", ct);
+        var masked = await lawyer.ExportStringAsync("clients", "f=name:startsWith:ana", ct);
         Assert.Contains("\"***.533.447-**\"", masked, StringComparison.Ordinal);
         Assert.DoesNotContain("39053344705", masked, StringComparison.Ordinal);
 
         // A name that looks like a formula is neutralised in the file.
-        var all = await api.GetStringAsync("/api/clients/export?sort=name", ct);
+        var all = await api.ExportStringAsync("clients", "sort=name", ct);
         Assert.Contains("\"'=HYPERLINK(\"\"http://x\"\")\"", all, StringComparison.Ordinal);
     }
 

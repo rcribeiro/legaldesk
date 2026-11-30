@@ -1,6 +1,6 @@
 # Spec: Exports (lists exported as files, small in the request, large in the worker)
 
-**Status:** Accepted 2026-11-30 (ADR-0048); the product owner decided the 10,000-row inline limit, the 1,000,000-row maximum, file retention of 7 days (Tenant Setting 1 to 30), record retention of 5 years, and that Tenant Admins see every Export's record but never download other Users' files. Wording follows `GLOSSARY.md` and `docs/terminology.md`. The list export rules it keeps (CSV format, CSV-injection guard, CPF masking) are in `docs/ux/list-parity.md`, "Export". Notifications are `Platform/Notifications` from ADR-0047 §10 (PR #75); the worker's unit runner is ADR-0047 §4.
+**Status:** Accepted 2026-11-30 (ADR-0048); implemented (delivery steps 1-6; see §9 for what to confirm); the product owner decided the 10,000-row inline limit, the 1,000,000-row maximum, file retention of 7 days (Tenant Setting 1 to 30), record retention of 5 years, and that Tenant Admins see every Export's record but never download other Users' files. Wording follows `GLOSSARY.md` and `docs/terminology.md`. The list export rules it keeps (CSV format, CSV-injection guard, CPF masking) are in `docs/ux/list-parity.md`, "Export". Notifications are `Platform/Notifications` from ADR-0047 §10 (PR #75); the worker's unit runner is ADR-0047 §4.
 
 **This Spec covers** exporting any list (Clients, Matters, Professionals, Time entries, Data Issues, and every later list) to a file, small or large; following, cancelling and downloading Exports; their audit and retention. **It does not cover** reports (Telerik Reporting), LEDES files (ADR-0038), or bulk extracts through the API or MCP.
 
@@ -155,7 +155,8 @@ Files: 7 days after Ready (Tenant Setting `exports.fileRetentionDays`, 1 to 30),
 
 ## 7. Open items
 
-- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (which can contain a searched name) may be kept that long.
+- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (`export.list_query`, which can contain a searched name or CPF) may be kept that long, or should be cut to the filter names after the file expires.
+- **Operations (infrastructure code):** the bucket's lifecycle rule aborting incomplete multipart uploads after 1 day (§4.8) is to be added with the bucket's OpenTofu; the worker already aborts the uploads it stops.
 - **Operations:** read-replica connection for the worker; `UNDO_RETENTION` for Oracle installations exporting more than 1 million rows.
 
 ## 8. Delivery plan (PR-sized, in order)
@@ -167,3 +168,21 @@ Files: 7 days after Ready (Tenant Setting `exports.fileRetentionDays`, 1 to 30),
 5. **Retention** (`feature`): Tenant Setting, cleanup job, lifecycle rule.
 6. **Performance suite** (`internal`): volumes of §3, budgets asserted nightly and weekly.
 7. **XLSX** (`feature`): streaming writer (OSS licence checked), localised headers.
+
+## 9. Implementation notes (delivery steps 2-6; decisions to confirm)
+
+- **Download call.** A browser navigation can't carry the Bearer token, so the API's download step is `POST /api/exports/{id}/download`, which checks the User again, records the `export_download` row and answers `{ url }`; the browser then opens that URL as a normal navigation (an anchor click), so its download manager writes the file to disk. The URL is the store's 5-minute presigned GET (`Content-Disposition: attachment`) where it signs (AWS S3; `Storage:PresignDownloads`), otherwise the API's `GET /api/exports/{id}/file?token=<tenant>.<secret>`, whose token is one-use and lasts 5 minutes (its SHA-256 is stored on the Export). ADR-0048 §4 described a `GET … 303`; the behaviour (re-check, audit, short link, no file in the page) is the same. Locally and in CI the API streams (SeaweedFS's address isn't the browser's).
+- **Reading the rows.** Every source reads **one forward-only ordered query** inside the read-only snapshot (`ListSnapshot`: PostgreSQL `REPEATABLE READ` + `SET TRANSACTION READ ONLY`; Oracle `SERIALIZABLE`, the same transaction-level read consistency), described a page of 2,000 at a time (`ListPages`), with a 30-minute statement timeout. Keyset pages were not needed: the lookups a page needs go through other modules' contexts, so the reader can stay open; the database sorts once (or reads the default order's index), never with `OFFSET`. The performance suite asserts it.
+- **Queue.** Exports are jobs of kind `export` in the shared `worker_job` table (`docs/specs/notifications-and-jobs.md`), which holds the lease columns once for every job type; `export.job_id` links to it. Per Tenant 2 running, per worker 8, per User 3 queued or running (`Exports:*`).
+- **Lists exported.** Clients, Matters, Time entries, Professionals, Data Issues, the Migration Report's rows left behind (`migration-problems`, which replaces `GET /api/migration/runs/{id}/problems.csv`) and Administração › Exportações itself (`exports`, `exports.view-all`). The per-list `GET /api/<list>/export` endpoints and the web's `fetch` + Blob download are removed.
+- **Administração › Exportações filters:** User, list, "CPF completo", rows and the status tabs; a filter by date is not offered yet (the request moment is sortable, not filterable, as in the other lists).
+- **Failures never leave a Running Export or a file.** An inline Export cut off by an error or the User closing the page is Failed (`failed` / `interrupted`) and its written part deleted; the hourly clean-up also fails inline Exports still running after 15 minutes and deletes any part left by a Failed or Canceled Export, each Export on its own and with conditional updates, so several workers may run it.
+- **Cancel** of an Export that already ended answers 409 `export-not-running`; a cancel that arrives after the last page leaves it Ready, without `canceled_by`.
+- **Downloads recorded:** `export_download.via` is `Api` when the API served the file (recorded then) or `SignedLink` when a presigned link was issued (recorded at issue; the link lasts 5 minutes).
+- **Per-User limit:** checked again after the Export is saved, counting every other active Export of the User: of two simultaneous requests both may be refused, never both pass.
+- **Never stuck, never unannounced:** once saved, a background Export's job is queued even if the User leaves (its id written without the version, so the worker's save never conflicts); one still without a job after 5 minutes gets one. Each Export is announced once (`notified_at` claimed first); a notification that failed is retried every minute by `ExportsNotifier`. A run's end reads the Export afresh, so an administrator's cancel is recorded as theirs and the requester told.
+- **Exports lists page by keyset**, newest first (`after` cursor: the last row's moment and how many rows of that moment were shown), so the 5-year audit never re-reads earlier pages; they filter but don't re-sort.
+- **Limits for the web:** `GET /api/exports/limits` (the button asks before a background Export from the server's inline limit).
+- **Permissions in the worker.** The Export stores the Active Profile; the worker resolves the User's access with that Profile and their latest sign-in, `tenant-admin` bootstrap included (`IAccess.AsProfileAsync`), and fails with `permission-lost` when the Tenant doesn't know the User or the Profile no longer grants the list. A masked request stays masked even if the Profile has since gained `clients.export-tax-ids`.
+- **Read replica:** not used yet (Operations item, §7); the worker reads the primary with the limits above.
+- **Performance suite:** `ExportPerformanceTests` (1,000,000 Time Entries, `LEGALDESK_PERF=1`), nightly on PostgreSQL and weekly on Oracle (`.github/workflows/performance.yml`). The screens' p95 under 8 running Exports is not measured yet.

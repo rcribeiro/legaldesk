@@ -79,7 +79,11 @@ export function ArrangementsPage() {
         <h1 id="arrangements-heading" className="mr-auto text-xl font-semibold">
           {m.arrangements}
         </h1>
-        <ExportButton path={`/api/billing-arrangements/export?${filters}${api}`} fileName="regras-de-faturamento.csv" />
+        <ExportButton
+          list="billing-arrangements"
+          query={`${filters}${api}`}
+          count={result.status === "ok" ? result.data.total : null}
+        />
         {canEdit ? (
           <Button asChild data-tour="new-arrangement">
             <Link to={newLink}>

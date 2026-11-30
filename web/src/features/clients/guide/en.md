@@ -46,8 +46,8 @@ Your firm's administrator defines custom fields and the screen layout in **Confi
 - **Advanced filter:** click **Advanced filter** and choose the field, the operator (for example _contains_, _is on or after_, _is between_, _is_) and the value. **Add condition** combines several: the list shows only the records that meet every one. For a field with options, check more than one to accept any of them. Then click **Apply filter**.
 - Each condition shows as a chip above the list: click its × to remove it, or **Clear filters** to remove them all.
 - The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
-- **Export** downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).
+- **Export** creates a CSV file of the list, with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
 
 For example, clients opened in 2024 at the Prospect stage: _Open date is between 01/01/2024 and 12/31/2024_ and _Stage is Prospect_.
 
-In the export, a CPF is masked (`***.456.789-**`) for anyone without the permission "Export full CPFs from the clients list" (the Administrator and the Faturista have it). On screen, the list still shows the CNPJ/CPF to anyone who can see it. A CNPJ is never masked. An export over 50,000 rows is refused: narrow the filters and export again.
+In the export, a CPF is masked (`***.456.789-**`) for anyone without the permission "Export full CPFs from the clients list" (the Administrator and the Faturista have it). On screen, the list still shows the CNPJ/CPF to anyone who can see it. A CNPJ is never masked. Someone with the full CPF permission exports the whole CPF, and the export records that it did.

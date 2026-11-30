@@ -123,7 +123,11 @@ export function MattersPage() {
         <h1 id="matters-heading" className="mr-auto text-xl font-semibold">
           {clientId ? m.clientMatters : m.matters}
         </h1>
-        <ExportButton path={`/api/matters/export?${filters}${api}`} fileName="casos.csv" />
+        <ExportButton
+          list="matters"
+          query={`${filters}${api}`}
+          count={result.status === "ok" ? result.data.total : null}
+        />
         {can("matters.edit") && (
           <Button asChild data-tour="new-matter">
             <Link to={clientId ? `/matters/new?clientId=${clientId}` : "/matters/new"}>

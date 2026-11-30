@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,13 +23,6 @@ internal static class MatterEndpoints
             string? sort, string[]? f, MatterService service, CancellationToken ct) =>
             MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues), criteria, ct))
-                : ListResults.Problems(problems));
-
-        matters.MapGet("/export", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues,
-            string? sort, string[]? f, MatterService service, LegalClock clock, CancellationToken ct) =>
-            MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(new MatterQuery(clientId, search, status, active, 1, 1, blocked, confidential, withIssues), criteria, ct),
-                    ListCsv.FileName("casos", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         matters.MapGet("/{id:guid}", async (Guid id, MatterService service, CancellationToken ct) =>

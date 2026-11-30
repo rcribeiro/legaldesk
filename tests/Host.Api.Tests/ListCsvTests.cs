@@ -39,11 +39,28 @@ public sealed class ListCsvTests
     }
 
     [Fact]
-    public void An_export_over_its_limit_is_refused_never_cut_short()
+    public async Task Progress_is_reported_after_each_page_and_at_the_end()
     {
-        Assert.True(new ListExport(ListCsv.MaxRows + 1, ListCsv.MaxRows, (_, _) => Task.CompletedTask).TooLarge);
-        Assert.False(new ListExport(ListCsv.MaxRows, ListCsv.MaxRows, (_, _) => Task.CompletedTask).TooLarge);
-        Assert.False(new ListExport(int.MaxValue, null, (_, _) => Task.CompletedTask).TooLarge); // Data Issues: no limit
+        using var stream = new MemoryStream();
+        var heard = new List<long>();
+        await ListCsv.WriteAsync(stream, ListCsv.From(Enumerable.Range(1, 4500)), [("n", n => n)], TestContext.Current.CancellationToken, n =>
+        {
+            heard.Add(n);
+            return Task.CompletedTask;
+        });
+        Assert.Equal([2000L, 4000L, 4500L], heard);
+    }
+
+    [Fact]
+    public async Task Pages_hold_at_most_their_size_in_order()
+    {
+        var pages = new List<IReadOnlyList<int>>();
+        await foreach (var page in ListPages.ChunkAsync(ListCsv.From(Enumerable.Range(1, 5)), 2, TestContext.Current.CancellationToken))
+        {
+            pages.Add(page);
+        }
+
+        Assert.Equal([[1, 2], [3, 4], [5]], pages.Select(p => p.ToArray()));
     }
 
     [Theory]

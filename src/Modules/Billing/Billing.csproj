@@ -11,6 +11,7 @@
     <ProjectReference Include="../Legal.Contracts/Legal.Contracts.csproj" />
     <ProjectReference Include="../TimeExpense.Contracts/TimeExpense.Contracts.csproj" />
     <ProjectReference Include="../../Platform/DataIssues.Contracts/DataIssues.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Exports.Contracts/Exports.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
   </ItemGroup>

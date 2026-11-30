@@ -9,6 +9,7 @@ using LegalDesk.Platform.Calendar;
 using LegalDesk.Platform.Configuration;
 using LegalDesk.Platform.Dashboard;
 using LegalDesk.Platform.DataIssues;
+using LegalDesk.Platform.Exports;
 using LegalDesk.Platform.Identity;
 using LegalDesk.Platform.Jobs;
 using LegalDesk.Platform.Localities;
@@ -39,6 +40,7 @@ public static class ModuleRegistration
             .AddStorageModule(configuration)
             .AddJobsModule(configuration)
             .AddNotificationsModule(configuration)
+            .AddExportsModule(configuration)
             .AddMigrationModule()
             .AddDataIssuesModule()
             .AddLocalitiesModule()
@@ -57,6 +59,7 @@ public static class ModuleRegistration
             .MapAutomationEndpoints()
             .MapAuditEndpoints()
             .MapNotificationEndpoints()
+            .MapExportEndpoints()
             .MapMigrationReportEndpoints()
             .MapDataIssueEndpoints()
             .MapLocalityEndpoints()

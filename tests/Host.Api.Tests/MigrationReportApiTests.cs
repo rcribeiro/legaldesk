@@ -67,10 +67,9 @@ public sealed class MigrationReportApiTests(DatabaseFixture database)
         Assert.Equal("not-ready", (string)latest["acceptBlockedBy"]!);
 
         // The full list of rows left behind, for Excel: codes and legacy IDs only.
-        var csv = await admin.GetAsync($"/api/migration/runs/{preload}/problems.csv", ct);
-        var bytes = await csv.Content.ReadAsByteArrayAsync(ct);
+        var bytes = await admin.ExportBytesAsync("migration-problems", $"run={preload}", ct);
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
-        Assert.Equal("entity;problem;legacy_id\r\nclient;temporary-code;\"c-temp\"\r\n", System.Text.Encoding.UTF8.GetString(bytes[3..]));
+        Assert.Equal("entity;problem;legacy_id\r\n\"client\";\"temporary-code\";\"c-temp\"\r\n", System.Text.Encoding.UTF8.GetString(bytes[3..]));
         Assert.DoesNotContain("Never stored", System.Text.Encoding.UTF8.GetString(bytes));
 
         // The Readiness Scan copies nothing, so its tables have no archive balance.

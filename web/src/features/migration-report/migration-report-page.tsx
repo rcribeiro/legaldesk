@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
+import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/form";
@@ -349,27 +350,10 @@ function LegacyTables({ run }: { run: Run }) {
 
 function Problems({ run }: { run: Run }) {
   const { m, format, count } = useI18n(migrationReportMessages);
-  const api = useApiClient();
-  const [failed, setFailed] = useState(false);
   return (
     <Section title={m.problems} intro={m.problemsIntro}>
       <div className="print:hidden">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            void api
-              .download(`/api/migration/runs/${run.id}/problems.csv`, "registros-para-tras.csv")
-              .then((ok) => setFailed(!ok))
-          }
-        >
-          <Icon name="download" size="sm" /> {m.downloadProblems}
-        </Button>
-        {failed && (
-          <p role="alert" className="text-sm text-destructive">
-            {m.downloadFailed}
-          </p>
-        )}
+        <ExportButton list="migration-problems" query={`run=${run.id}`} count={null} label={m.downloadProblems} />
       </div>
       <Table>
         <thead>
