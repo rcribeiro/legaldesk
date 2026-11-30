@@ -56,6 +56,11 @@ public partial class MatterSearchTerms : Migration
             });
 
         migrationBuilder.CreateIndex(
+            name: "IX_MATTER_CLIENT_ID_ID",
+            table: "MATTER",
+            columns: new[] { "CLIENT_ID", "ID" });
+
+        migrationBuilder.CreateIndex(
             name: "IX_CLIENT_SEARCH_TERM_TERM_CLIENT_ID",
             table: "CLIENT_SEARCH_TERM",
             columns: new[] { "TERM", "CLIENT_ID" });
@@ -85,5 +90,9 @@ public partial class MatterSearchTerms : Migration
 
         migrationBuilder.DropTable(
             name: "MATTER_SEARCH_TERM");
+
+        migrationBuilder.DropIndex(
+            name: "IX_MATTER_CLIENT_ID_ID",
+            table: "MATTER");
     }
 }

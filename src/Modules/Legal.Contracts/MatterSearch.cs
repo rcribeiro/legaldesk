@@ -11,7 +11,7 @@ public interface IMatterSearch
 
     /// <summary>
     /// "Meus casos": active Matters where the Professional is Responsible Partner, Matter Reviewer, Requesting or Originating
-    /// Professional (ADR-0051), newest opened first. Empty until those fields exist on the Matter.
+    /// Professional (ADR-0051), newest opened first.
     /// </summary>
     Task<IReadOnlyList<Guid>> OfProfessionalAsync(Guid professionalId, int limit, CancellationToken cancellationToken);
 

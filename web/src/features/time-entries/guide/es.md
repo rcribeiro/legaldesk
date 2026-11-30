@@ -16,10 +16,11 @@ La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 10
 
 ## Encontrar el asunto
 
-Al hacer clic en el campo **Asunto**, antes de escribir, aparecen dos grupos de hasta 10 asuntos:
+Al hacer clic en el campo **Asunto**, antes de escribir, aparecen hasta tres grupos de hasta 10 asuntos:
 
 - **Recientes**: los asuntos en los que el profesional registró horas en los últimos 60 días, del más reciente al más antiguo.
-- **Favoritos**: los asuntos que marcó con la estrella (☆). Haz clic en la estrella de cualquier asunto de la lista para marcarlo o desmarcarlo; cada profesional tiene hasta 100 favoritos.
+- **Favoritos**: los asuntos que marcó con la estrella (☆). Haz clic en la estrella de cualquier asunto de la lista para marcarlo o desmarcarlo; cada profesional tiene hasta 100 favoritos. La estrella solo aparece cuando las horas son de un profesional registrado.
+- **Mis asuntos**: los asuntos en los que es socio responsable, revisor, solicitante u originador.
 
 Los grupos son **del profesional cuyas horas estás registrando**: una secretaria que registra para un socio ve los recientes y favoritos del socio, no los suyos.
 
@@ -30,6 +31,7 @@ En el mismo campo puedes escribir:
 | `1023/7`, `1023-7` o `1023.7`            | el asunto 7 del cliente 1023, en primer lugar                                                       |
 | `1023/`                                  | los asuntos del cliente 1023 (el cliente queda como filtro en el campo)                             |
 | un CNPJ (con o sin puntuación) o su raíz | los asuntos de los clientes con ese CNPJ; la raíz trae todas las sucursales                         |
+| un CPF (con o sin puntuación)            | los asuntos de los clientes con ese CPF                                                             |
 | palabras, como `avila trab`              | asuntos en los que cada palabra empieza una palabra del título, del número o del nombre del cliente |
 
 No importan los acentos ni las mayúsculas, y se ignoran palabras como "de", "la" y "y". La búsqueda encuentra el **comienzo** de las palabras: `trab` encuentra "Trabalhista", pero `balhista` no. Primero aparecen los recientes y favoritos, luego los asuntos en curso y los que tienen las palabras en el título.

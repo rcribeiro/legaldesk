@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleLegalDbContext))]
-    [Migration("20261130073621_MatterSearchTerms")]
+    [Migration("20261130074448_MatterSearchTerms")]
     partial class MatterSearchTerms
     {
         /// <inheritdoc />
@@ -499,6 +499,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("IX_MATTER_TITLE_SEARCH");
+
+                    b.HasIndex("ClientId", "Id")
+                        .HasDatabaseName("IX_MATTER_CLIENT_ID_ID");
 
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()

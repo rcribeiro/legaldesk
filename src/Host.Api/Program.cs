@@ -17,7 +17,8 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(LookupRateLimit.Policy, http => RateLimitPartition.GetTokenBucketLimiter(
-        http.User.Identity?.Name ?? http.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        // Per Tenant and User: the same login in two Tenants is two people.
+        $"{http.User.FindFirst(LegalDeskClaims.Tenant)?.Value}/{http.User.Identity?.Name ?? http.Connection.RemoteIpAddress?.ToString() ?? "anonymous"}",
         _ => new TokenBucketRateLimiterOptions
         {
             TokenLimit = LookupRateLimit.Burst,

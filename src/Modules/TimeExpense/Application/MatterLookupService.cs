@@ -2,6 +2,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -76,6 +77,11 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
             .Select(g => g.MatterId).ToListAsync(ct);
     }
 
+    private Task LockProfessionalAsync(Guid professionalId, CancellationToken ct) =>
+        db.IsOracle()
+            ? db.Database.ExecuteSqlAsync($"SELECT ID FROM PROFESSIONAL WHERE ID = {professionalId} FOR UPDATE", ct)
+            : db.Database.ExecuteSqlAsync($"SELECT id FROM professional WHERE id = {professionalId} FOR UPDATE", ct);
+
     /// <summary>Stars or un-stars a Matter for a Professional; whoever may record time for the Professional may do it.</summary>
     public async Task<FavoriteOutcome> SetFavoriteAsync(Guid professionalId, Guid matterId, bool favorite, Actor actor, CancellationToken ct)
     {
@@ -91,6 +97,9 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
             return FavoriteOutcome.NotFound;
         }
 
+        // Under the Professional's row lock, so two stars at once can't pass the limit of 100 together.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockProfessionalAsync(professionalId, ct);
         var existing = await db.FavoriteMatters.FirstOrDefaultAsync(f => f.ProfessionalId == professionalId && f.MatterId == matterId, ct);
         if (favorite && existing is null)
         {
@@ -100,15 +109,7 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
             }
 
             db.FavoriteMatters.Add(new FavoriteMatter(professionalId, matterId, clock.Now));
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateException)
-            {
-                // Starred twice at once: the other request won and the Matter is a favourite, which is what was asked.
-                db.ChangeTracker.Clear();
-            }
+            await db.SaveChangesAsync(ct);
         }
         else if (!favorite && existing is not null)
         {
@@ -116,6 +117,7 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
             await db.SaveChangesAsync(ct);
         }
 
+        await transaction.CommitAsync(ct);
         return FavoriteOutcome.Done;
     }
 }

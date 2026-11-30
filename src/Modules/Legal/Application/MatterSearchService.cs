@@ -101,13 +101,15 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
             ids.AddRange(await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active && chunk.Contains(m.Id)).Select(m => m.Id).ToListAsync(ct));
         }
 
-        // The Client's Matters through matter(client_id, number); numbers are text, so longer (larger) numbers first.
+        // The Client's newest Matters (ids are time-ordered, so this follows the Matter numbers), a backward range scan of
+        // matter(client_id, id) that stops at the page: no sort of a Client's whole set, however large.
         ids.AddRange(await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active)
-            .OrderByDescending(m => m.Number.Length).ThenByDescending(m => m.Number).Select(m => m.Id).Take(limit + ids.Count).ToListAsync(ct));
+            .OrderByDescending(m => m.Id).Select(m => m.Id).Take(limit + ids.Count).ToListAsync(ct));
         var tiers = Tiers(boosts);
-        var hits = (await HitsAsync(ids.Distinct().ToList(), ct))
+        var order = ids.Distinct().Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        var hits = (await HitsAsync(order.Keys.ToList(), ct))
             .OrderBy(h => tiers.GetValueOrDefault(h.Matter.Id, int.MaxValue))
-            .ThenByDescending(h => h.Matter.Number.Length).ThenByDescending(h => h.Matter.Number, StringComparer.Ordinal)
+            .ThenBy(h => order[h.Matter.Id])
             .Take(limit).ToList();
         return new MatterSearchResult(hits, false, client, [], 0);
     }
@@ -378,9 +380,23 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         return ids.Where(hits.ContainsKey).Select(id => hits[id]).ToList();
     }
 
-    // The seam for the people fields of the Matter (ADR-0051, built in parallel): until they exist no Matter is anyone's.
-    public Task<IReadOnlyList<Guid>> OfProfessionalAsync(Guid professionalId, int limit, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<Guid>>([]);
+    /// <summary>
+    /// "Meus casos" (ADR-0051): active Matters where the Professional is Responsible Partner, Reviewer, Requesting or
+    /// Originating Professional, newest opened first; one indexed read per role, each capped at <paramref name="limit"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> OfProfessionalAsync(Guid professionalId, int limit, CancellationToken ct)
+    {
+        var found = new List<(Guid Id, DateOnly OpenedOn)>();
+        async Task AddAsync(IQueryable<Matter> query) =>
+            found.AddRange((await query.Where(m => m.Active).OrderByDescending(m => m.OpenedOn).Take(limit)
+                .Select(m => new { m.Id, m.OpenedOn }).ToListAsync(ct)).Select(m => (m.Id, m.OpenedOn)));
+        var matters = db.Matters.AsNoTracking();
+        await AddAsync(matters.Where(m => m.ResponsiblePartnerId == professionalId));
+        await AddAsync(matters.Where(m => m.ReviewerProfessionalId == professionalId));
+        await AddAsync(matters.Where(m => m.RequestingProfessionalId == professionalId));
+        await AddAsync(matters.Where(m => m.OriginatingProfessionalId == professionalId));
+        return found.DistinctBy(m => m.Id).OrderByDescending(m => m.OpenedOn).Take(limit).Select(m => m.Id).ToList();
+    }
 
     async Task<IReadOnlyList<MatterSearchHit>> IMatterSearch.HitsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => await HitsAsync(ids, ct);
 

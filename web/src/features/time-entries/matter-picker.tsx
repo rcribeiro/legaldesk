@@ -83,6 +83,8 @@ export function MatterPicker({
   const [result, setResult] = useState<{ key: string; data: LookupResponse } | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [favoriteOverrides, setFavoriteOverrides] = useState<Record<string, boolean>>({});
+  // Bumped after a star changes in the empty box, so Favoritos is read again.
+  const [refresh, setRefresh] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const query = text.trim();
@@ -91,7 +93,7 @@ export function MatterPicker({
   const workedOn = forTime?.workedOn;
   const timeMode = !!forTime;
   const wants = open && !value && (query.length >= 2 || !!narrowTo || (timeMode && query.length === 0));
-  const requestKey = JSON.stringify([query, narrowTo, limit, professionalId, workedOn]);
+  const requestKey = JSON.stringify([query, narrowTo, limit, professionalId, workedOn, refresh]);
 
   useEffect(() => {
     if (!wants) return;
@@ -199,6 +201,7 @@ export function MatterPicker({
     if (r.ok) {
       setFavoriteOverrides((o) => ({ ...o, [x.id]: next }));
       setFavoriteError(null);
+      if (groupsMode) setRefresh((n) => n + 1);
     } else {
       setFavoriteError(format(m.favoriteFailed, { message: r.message }));
     }

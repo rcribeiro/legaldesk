@@ -8,7 +8,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure;
 /// (<c>title_search</c>, <c>name_search</c>, <c>trade_name_search</c>, already accent-free upper case), without one-letter
 /// words and stop words, cut to 40 characters; the Matter number and client code without separators. A word with a letter
 /// outside A-Z (rare after accents are removed) is split here and corrected the next time the application saves the row.
-/// Released migrations call it: never change the SQL it returns (a new rule means a new method and a new migration).
+/// On Oracle each row generates exactly as many word positions as it has words (a LATERAL row generator), so the work is
+/// the number of words, and no word is ever dropped whatever the title or name length. Released migrations call it: never
+/// change the SQL it returns (a new rule means a new method and a new migration).
 /// </summary>
 public static class SearchTermsBackfill
 {
@@ -47,7 +49,8 @@ public static class SearchTermsBackfill
         INSERT INTO MATTER_SEARCH_TERM (MATTER_ID, TERM, CLIENT_ID, SOURCE)
         SELECT MATTER_ID, TERM, CLIENT_ID, MAX(SOURCE) FROM (
           SELECT m.ID MATTER_ID, m.CLIENT_ID, SUBSTR(REGEXP_SUBSTR(m.TITLE_SEARCH, '[A-Z0-9]+', 1, n.N), 1, 40) TERM, 'title' SOURCE
-          FROM MATTER m JOIN (SELECT LEVEL N FROM DUAL CONNECT BY LEVEL <= 100) n ON n.N <= REGEXP_COUNT(m.TITLE_SEARCH, '[A-Z0-9]+')
+          FROM MATTER m CROSS JOIN LATERAL (SELECT LEVEL N FROM DUAL CONNECT BY LEVEL <= REGEXP_COUNT(m.TITLE_SEARCH, '[A-Z0-9]+')) n
+          WHERE m.TITLE_SEARCH IS NOT NULL
           UNION ALL
           SELECT m.ID, m.CLIENT_ID, SUBSTR(REGEXP_REPLACE(UPPER(m.MATTER_NUMBER), '[^A-Z0-9]', ''), 1, 40), 'code' FROM MATTER m
         ) t
@@ -59,7 +62,7 @@ public static class SearchTermsBackfill
         SELECT DISTINCT CLIENT_ID, TERM FROM (
           SELECT x.ID CLIENT_ID, SUBSTR(REGEXP_SUBSTR(x.T, '[A-Z0-9]+', 1, n.N), 1, 40) TERM, 'name' KIND
           FROM (SELECT c.ID, p.NAME_SEARCH || ' ' || p.TRADE_NAME_SEARCH T FROM CLIENT c JOIN PERSON p ON p.ID = c.PERSON_ID) x
-          JOIN (SELECT LEVEL N FROM DUAL CONNECT BY LEVEL <= 250) n ON n.N <= REGEXP_COUNT(x.T, '[A-Z0-9]+')
+          CROSS JOIN LATERAL (SELECT LEVEL N FROM DUAL CONNECT BY LEVEL <= REGEXP_COUNT(x.T, '[A-Z0-9]+')) n
           UNION ALL
           SELECT c.ID, SUBSTR(REGEXP_REPLACE(UPPER(c.CODE), '[^A-Z0-9]', ''), 1, 40), 'code' FROM CLIENT c
         ) t

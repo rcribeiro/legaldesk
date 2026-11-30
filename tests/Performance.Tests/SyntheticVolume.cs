@@ -7,7 +7,8 @@ namespace LegalDesk.Performance.Tests;
 /// A synthetic Tenant at the sizes of docs/specs/matter-search.md, "Volumes and performance" (pilot, large, design limit),
 /// written set-based in SQL so 3 million Matters load in minutes. Every name and title is made of invented syllables plus a few
 /// common words, never legacy or real data (ADR-0015). One Client in ten has the surname SILVA (the spec's worst case: a
-/// common word with far more Matters than one keystroke reads), and 100 Clients hold a tenth of all Matters (large clients).
+/// common word with far more Matters than one keystroke reads), 100 Clients hold a tenth of all Matters (large clients), and
+/// Client 1 one Matter in twenty (150,000 at the design limit: the largest Client a chip lists).
 /// </summary>
 internal sealed record SyntheticVolume(string Name, int Clients, int Matters)
 {
@@ -40,7 +41,7 @@ internal sealed record SyntheticVolume(string Name, int Clients, int Matters)
     public int V => Words.Count;
 
     /// <summary>The Client of Matter <paramref name="g"/> (1-based), as the SQL computes it.</summary>
-    public int ClientOf(long g) => g % 10 == 0 ? (int)(g / 10 % 100) + 1 : (int)(g % Clients) + 1;
+    public int ClientOf(long g) => g % 20 == 0 ? 1 : g % 10 == 0 ? (int)(g / 10 % 100) + 1 : (int)(g % Clients) + 1;
 
     /// <summary>The words of Matter <paramref name="g"/>'s title, as the SQL writes it.</summary>
     public string[] TitleOf(long g) =>
@@ -97,7 +98,7 @@ internal sealed record SyntheticVolume(string Name, int Clients, int Matters)
         SELECT md5('m' || g)::uuid, true, md5('c' || cl)::uuid, false, now(), 'perf', jsonb_build_object(), false, lower(t),
                (row_number() OVER (PARTITION BY cl ORDER BY g))::text, 0, DATE '2020-01-01' + (g % 2000)::int,
                CASE WHEN g % 7 = 0 THEN 'Closed' ELSE 'Open' END, false, t, t, now(), 'perf', 0
-        FROM (SELECT g, CASE WHEN g % 10 = 0 THEN (g / 10) % 100 + 1 ELSE g % {Clients} + 1 END AS cl,
+        FROM (SELECT g, CASE WHEN g % 20 = 0 THEN 1 WHEN g % 10 = 0 THEN (g / 10) % 100 + 1 ELSE g % {Clients} + 1 END AS cl,
                      k.word || ' ' || a.word || ' ' || b.word || ' ' || c.word || ' ' || g AS t
               FROM generate_series(1::bigint, {Matters}) g
               JOIN perf_word k ON k.n = 100010 + g % 10 JOIN perf_word a ON a.n = (g * 7919) % {V}
@@ -128,7 +129,7 @@ internal sealed record SyntheticVolume(string Name, int Clients, int Matters)
         SELECT HEXTORAW(STANDARD_HASH('m' || G, 'MD5')), 1, HEXTORAW(STANDARD_HASH('c' || CL, 'MD5')), 0, SYSTIMESTAMP, 'perf', JSON_OBJECT(), 0, LOWER(T),
                TO_CHAR(ROW_NUMBER() OVER (PARTITION BY CL ORDER BY G)), 0, TO_CHAR(DATE '2020-01-01' + MOD(G, 2000), 'YYYY-MM-DD'),
                CASE WHEN MOD(G, 7) = 0 THEN 'Closed' ELSE 'Open' END, 0, T, T, SYSTIMESTAMP, 'perf', 0
-        FROM (SELECT g.G, CASE WHEN MOD(g.G, 10) = 0 THEN MOD(TRUNC(g.G / 10), 100) + 1 ELSE MOD(g.G, {Clients}) + 1 END AS CL,
+        FROM (SELECT g.G, CASE WHEN MOD(g.G, 20) = 0 THEN 1 WHEN MOD(g.G, 10) = 0 THEN MOD(TRUNC(g.G / 10), 100) + 1 ELSE MOD(g.G, {Clients}) + 1 END AS CL,
                      k.WORD || ' ' || a.WORD || ' ' || b.WORD || ' ' || c.WORD || ' ' || g.G AS T
               FROM {Generator(Matters)} g
               JOIN PERF_WORD k ON k.N = 100010 + MOD(g.G, 10) JOIN PERF_WORD a ON a.N = MOD(g.G * 7919, {V})

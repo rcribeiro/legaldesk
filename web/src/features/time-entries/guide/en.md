@@ -16,10 +16,11 @@ The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 �
 
 ## Finding the matter
 
-When you click the **Matter** field, before typing, two groups of up to 10 matters appear:
+When you click the **Matter** field, before typing, up to three groups of up to 10 matters appear:
 
 - **Recent**: the matters the timekeeper recorded time on in the last 60 days, newest first.
-- **Favorites**: the matters they starred (☆). Click the star of any matter in the list to add or remove it; each timekeeper has up to 100 favorites.
+- **Favorites**: the matters they starred (☆). Click the star of any matter in the list to add or remove it; each timekeeper has up to 100 favorites. The star shows only when the time belongs to a registered timekeeper.
+- **My matters**: the matters where they are the responsible partner, reviewer, requesting or originating timekeeper.
 
 The groups belong to **the timekeeper whose time you are recording**: an assistant recording for a partner sees the partner's recent matters and favorites, not their own.
 
@@ -30,6 +31,7 @@ In the same field you can type:
 | `1023/7`, `1023-7` or `1023.7`                   | matter 7 of client 1023, first                                                      |
 | `1023/`                                          | the matters of client 1023 (the client stays in the field as a filter)              |
 | a CNPJ (with or without punctuation) or its root | the matters of the clients with that CNPJ; the root brings every branch             |
+| a CPF (with or without punctuation)              | the matters of the clients with that CPF                                            |
 | words, such as `avila trab`                      | matters where each word starts a word of the title, the number or the client's name |
 
 Accents and capitals don't matter, and words such as "de", "da" and "e" are ignored. Search matches the **start** of words: `trab` finds "Trabalhista", `balhista` doesn't. Recent matters and favorites come first, then open matters and those with the words in their title.

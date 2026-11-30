@@ -16,10 +16,11 @@ A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Co
 
 ## Encontrar o caso
 
-Ao clicar no campo **Caso**, antes de digitar, aparecem dois grupos com até 10 casos cada:
+Ao clicar no campo **Caso**, antes de digitar, aparecem até três grupos com até 10 casos cada:
 
 - **Recentes**: os casos em que o profissional lançou horas nos últimos 60 dias, do mais recente para o mais antigo.
-- **Favoritos**: os casos que ele marcou com a estrela (☆). Clique na estrela de qualquer caso da lista para marcar ou desmarcar; cada profissional tem até 100 favoritos.
+- **Favoritos**: os casos que ele marcou com a estrela (☆). Clique na estrela de qualquer caso da lista para marcar ou desmarcar; cada profissional tem até 100 favoritos. A estrela só aparece quando as horas são de um profissional cadastrado.
+- **Meus casos**: os casos em que ele é sócio responsável, revisor, solicitante ou originador.
 
 Os grupos são **do profissional cujas horas você está lançando**: uma secretária que lança para um sócio vê os recentes e favoritos do sócio, não os dela.
 
@@ -30,6 +31,7 @@ No mesmo campo você pode digitar:
 | `1023/7`, `1023-7` ou `1023.7`              | o caso 7 do cliente 1023, em primeiro lugar                                             |
 | `1023/`                                     | os casos do cliente 1023 (o cliente fica como filtro no campo)                          |
 | um CNPJ (com ou sem pontuação) ou só a raiz | os casos dos clientes com esse CNPJ; a raiz traz todas as filiais                       |
+| um CPF (com ou sem pontuação)               | os casos dos clientes com esse CPF                                                      |
 | palavras, como `avila trab`                 | casos em que cada palavra começa uma palavra do título, do número ou do nome do cliente |
 
 Acentos e maiúsculas não importam, e palavras como "de", "da" e "e" são ignoradas. A busca encontra o **começo** das palavras: `trab` encontra "Trabalhista", mas `balhista` não. Os recentes e favoritos aparecem primeiro, depois os casos em andamento e os que têm as palavras no título.

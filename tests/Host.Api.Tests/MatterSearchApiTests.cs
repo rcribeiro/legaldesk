@@ -106,7 +106,10 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         var s = await StartAsync("msearch_maint");
         await using var _ = s.Factory;
         var ct = TestContext.Current.CancellationToken;
-        var created = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters", new { clientId = s.Avila.ToString(), title = "Due diligence imobiliária" }, ct), ct, HttpStatusCode.Created);
+        var created = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/matters",
+            new { clientId = s.Avila.ToString(), title = "Due diligence imobiliária", requestingProfessionalId = s.Bruno }, ct), ct, HttpStatusCode.Created);
+        // My Matters: Bruno is its Requesting Professional (ADR-0051).
+        Assert.Contains((string)created["id"]!, (await LookupAsync(s.Lawyer, "", ct))["mine"]!.AsArray().Select(i => (string)i!["id"]!));
         var id = (string)created["id"]!;
         Assert.Equal(id, (string)(await LookupAsync(s.Lawyer, "imob dilig", ct))["items"]![0]!["id"]!);
 
@@ -142,6 +145,44 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         var backfilled = await ReadAsync();
         Assert.Equal(written.Matters, backfilled.Matters);
         Assert.Equal(written.Clients, backfilled.Clients);
+    }
+
+    [Theory]
+    [InlineData("12345679000109", "12.345.679")] // a CNPJ root ending in 9
+    [InlineData("99999999000199", "99999999")] // nines everywhere
+    [InlineData("99999999000199", "99.999.999/0001-99")]
+    [InlineData("19999999999", "199.999.999-99")] // a CPF ending in 9
+    [InlineData("12ABC345000199", "12ABC345")] // an alphanumeric CNPJ root
+    public async Task A_tax_id_finds_its_Clients_Matters_whatever_its_digits(string taxId, string typed)
+    {
+        var tenant = "mstax_" + new string(typed.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+        var factory = new ApiFactory(database);
+        await using var _ = factory;
+        var ct = TestContext.Current.CancellationToken;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm", ct);
+        }
+
+        Guid matterId;
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var person = Person.Create(new PersonData(PersonKind.Company, "Empresa Fictícia", TaxId: taxId), "test", Now);
+            var neighbour = Person.Create(new PersonData(PersonKind.Company, "Vizinha Fictícia", TaxId: "12345678000190"), "test", Now);
+            db.Persons.AddRange(person, neighbour);
+            var client = Client.Create("7001", person, new ClientData(ClientStage.Active, Today, true, false, null, null), "test", Now);
+            var other = Client.Create("7002", neighbour, new ClientData(ClientStage.Active, Today, true, false, null, null), "test", Now);
+            db.Clients.AddRange(client, other);
+            var matter = Matter.Create(client, "1", new MatterData("Consultoria fiscal", null, null, Today, false, null), "test", Now);
+            db.Matters.AddRange(matter, Matter.Create(other, "1", new MatterData("Outro assunto", null, null, Today, false, null), "test", Now));
+            await db.SaveChangesAsync(ct);
+            matterId = matter.Id;
+        }
+
+        var api = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var found = await JsonAsync(await api.GetAsync($"/api/matters/lookup?q={Uri.EscapeDataString(typed)}", ct), ct);
+        Assert.Equal([matterId.ToString()], found["items"]!.AsArray().Select(i => (string)i!["id"]!));
     }
 
     private static List<string> Codes(JsonNode list) => list.AsArray().Select(i => $"{i!["clientCode"]}/{i["number"]}").ToList();

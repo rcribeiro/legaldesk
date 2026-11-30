@@ -11,6 +11,18 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AlterColumn<string>(
+                name: "tax_id",
+                table: "person",
+                type: "character varying(14)",
+                maxLength: 14,
+                nullable: true,
+                collation: "C",
+                oldClrType: typeof(string),
+                oldType: "character varying(14)",
+                oldMaxLength: 14,
+                oldNullable: true);
+
             migrationBuilder.CreateTable(
                 name: "client_search_term",
                 columns: table => new
@@ -57,6 +69,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_matter_client_id_id",
+                table: "matter",
+                columns: new[] { "client_id", "id" });
+
+            migrationBuilder.CreateIndex(
                 name: "ix_client_search_term_term_client_id",
                 table: "client_search_term",
                 columns: new[] { "term", "client_id" });
@@ -86,6 +103,22 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
             migrationBuilder.DropTable(
                 name: "matter_search_term");
+
+            migrationBuilder.DropIndex(
+                name: "ix_matter_client_id_id",
+                table: "matter");
+
+            migrationBuilder.AlterColumn<string>(
+                name: "tax_id",
+                table: "person",
+                type: "character varying(14)",
+                maxLength: 14,
+                nullable: true,
+                oldClrType: typeof(string),
+                oldType: "character varying(14)",
+                oldMaxLength: 14,
+                oldNullable: true,
+                oldCollation: "C");
         }
     }
 }

@@ -492,6 +492,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("ix_matter_title_search");
 
+                    b.HasIndex("ClientId", "Id")
+                        .HasDatabaseName("ix_matter_client_id_id");
+
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
                         .HasDatabaseName("ix_matter_client_id_normalized_title");
@@ -759,7 +762,8 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                     b.Property<string>("TaxId")
                         .HasMaxLength(14)
                         .HasColumnType("character varying(14)")
-                        .HasColumnName("tax_id");
+                        .HasColumnName("tax_id")
+                        .UseCollation("C");
 
                     b.Property<string>("TradeName")
                         .HasMaxLength(200)

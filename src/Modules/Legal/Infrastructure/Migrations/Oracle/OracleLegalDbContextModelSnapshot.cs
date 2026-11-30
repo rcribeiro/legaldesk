@@ -497,6 +497,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasIndex("TitleSearch")
                         .HasDatabaseName("IX_MATTER_TITLE_SEARCH");
 
+                    b.HasIndex("ClientId", "Id")
+                        .HasDatabaseName("IX_MATTER_CLIENT_ID_ID");
+
                     b.HasIndex("ClientId", "NormalizedTitle")
                         .IsUnique()
                         .HasDatabaseName("IX_MATTER_CLIENT_ID_NORMALIZED_TITLE");

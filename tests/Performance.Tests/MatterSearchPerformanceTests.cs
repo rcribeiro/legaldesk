@@ -16,7 +16,7 @@ namespace LegalDesk.Performance.Tests;
 /// The Matter picker's response-time targets (docs/specs/matter-search.md, "Volumes and performance"), measured on a
 /// synthetic Tenant at <c>LEGALDESK_PERF_SIZE</c> (pilot, large or limit: 3 million Matters) on the database of
 /// <c>LEGALDESK_TEST_DATABASE</c>. Server time of the search, warm cache, a new scope (DbContext) per request as in the API.
-/// Runs when LEGALDESK_TEST_PERFORMANCE=1 (the nightly performance workflow), never on every PR.
+/// Runs when LEGALDESK_TEST_PERFORMANCE=1 (the weekly performance workflow), never on every PR.
 /// </summary>
 public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
 {
@@ -91,7 +91,8 @@ public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
             ("words", () => new MatterSearch(volume.TitleOf(AnyMatter())[1][..3])),
             ("words", () => { var g = AnyMatter(); return new MatterSearch($"{volume.TitleOf(g)[2]} {volume.NameOf(volume.ClientOf(g))[2]}"); }),
             // A Client's Matters (the chip): one of the 100 large Clients, or any Client; and a word inside a large Client.
-            ("client", () => new MatterSearch(null, ClientId(random.Next(1, 101)))),
+            ("client", () => new MatterSearch(null, ClientId(1))), // the largest Client (a twentieth of all Matters)
+            ("client", () => new MatterSearch(null, ClientId(random.Next(2, 101)))),
             ("client", () => new MatterSearch(null, ClientId(AnyClient()))),
             ("words", () => { var g = AnyMatter() / 10 * 10 + 10; return new MatterSearch(volume.TitleOf(g)[1], ClientId(volume.ClientOf(g))); }),
         };
