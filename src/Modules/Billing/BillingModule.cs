@@ -28,6 +28,7 @@ public static class BillingModule
         services.AddSingleton<BillingClock>();
         services.AddScoped<FeeTypeService>();
         services.AddScoped<BillingArrangementService>();
+        services.AddScoped<Demo.BillingDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<MatterBillingSetup>();
         services.AddScoped<IMatterBillingSetup>(sp => sp.GetRequiredService<MatterBillingSetup>());
         services.AddScoped<CoverageCheck>();

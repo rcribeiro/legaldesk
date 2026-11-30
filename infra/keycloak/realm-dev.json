@@ -137,6 +137,190 @@
       "realmRoles": [
         "user"
       ]
+    },
+    {
+      "username": "carla.partner",
+      "email": "carla.partner@demo.example",
+      "emailVerified": true,
+      "firstName": "Carla",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "diego.billing",
+      "email": "diego.billing@demo.example",
+      "emailVerified": true,
+      "firstName": "Diego",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "elisa.billingadmin",
+      "email": "elisa.billingadmin@demo.example",
+      "emailVerified": true,
+      "firstName": "Elisa",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "fabio.finance",
+      "email": "fabio.finance@demo.example",
+      "emailVerified": true,
+      "firstName": "Fábio",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "gabi.paralegal",
+      "email": "gabi.paralegal@demo.example",
+      "emailVerified": true,
+      "firstName": "Gabriela",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "heitor.trainee",
+      "email": "heitor.trainee@demo.example",
+      "emailVerified": true,
+      "firstName": "Heitor",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "iris.secretary",
+      "email": "iris.secretary@demo.example",
+      "emailVerified": true,
+      "firstName": "Íris",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "joao.readonly",
+      "email": "joao.readonly@demo.example",
+      "emailVerified": true,
+      "firstName": "João",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
     }
   ],
   "components": {

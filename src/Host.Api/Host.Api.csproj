@@ -5,6 +5,7 @@
     <RootNamespace>LegalDesk.Host.Api</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
     <ProjectReference Include="../Platform/Tenancy/Tenancy.csproj" />
     <ProjectReference Include="../Platform/Identity/Identity.csproj" />
     <ProjectReference Include="../Platform/Configuration/Configuration.csproj" />

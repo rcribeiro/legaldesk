@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import net from "node:net";
 
 import { chromium } from "@playwright/test";
 
-import { accessToken, signIn } from "./sign-in";
+import { accessToken, type DemoLogin, signIn } from "./sign-in";
 
 /**
  * Inside the dev container the stack runs on the Docker host, but the browser must reach it at
@@ -19,26 +20,37 @@ export default async function globalSetup() {
 }
 
 /**
- * Guided Tours would start by themselves and cover the pages the specs use, so the demo Users get the User Preference
- * "Não iniciar tours automaticamente" (`tours.auto` = off), as any User can choose in the help panel. tours.spec.ts
+ * Guided Tours would start by themselves and cover the pages the specs use, so every demo User of the realm file gets the User
+ * Preference "Não iniciar tours automaticamente" (`tours.auto` = off), as any User can choose in the help panel. tours.spec.ts
  * turns it back on, for its own page only, to test the first-visit start.
  */
 async function turnOffAutomaticTours() {
   const browser = await chromium.launch();
   try {
-    for (const user of ["ana.admin", "bruno.lawyer"] as const) {
-      const page = await browser.newPage({ baseURL: "http://localhost:5173", locale: "pt-BR" });
-      await signIn(page, user);
-      const response = await page.request.put("/api/me/preferences/tours.auto", {
-        headers: { Authorization: `Bearer ${await accessToken(page)}` },
-        data: { value: "off" },
-      });
-      if (!response.ok()) throw new Error(`Could not turn off automatic tours for ${user}: HTTP ${response.status()}`);
-      await page.close();
-    }
+    await Promise.all(
+      demoUsers().map(async (user) => {
+        const page = await browser.newPage({ baseURL: "http://localhost:5173", locale: "pt-BR" });
+        await signIn(page, user);
+        const response = await page.request.put("/api/me/preferences/tours.auto", {
+          headers: { Authorization: `Bearer ${await accessToken(page)}` },
+          data: { value: "off" },
+        });
+        if (!response.ok())
+          throw new Error(`Could not turn off automatic tours for ${user}: HTTP ${response.status()}`);
+        await page.close();
+      }),
+    );
   } finally {
     await browser.close();
   }
+}
+
+/** The demo Tenant's Users, as infra/keycloak/realm-dev.json declares them (src/Host.Api/DemoTenant.cs gives them Profiles). */
+function demoUsers(): DemoLogin[] {
+  const realm = JSON.parse(readFileSync(new URL("../../infra/keycloak/realm-dev.json", import.meta.url), "utf8")) as {
+    users: { username: string; attributes?: { tenant?: string[] } }[];
+  };
+  return realm.users.filter((u) => u.attributes?.tenant?.includes("demo")).map((u) => u.username as DemoLogin);
 }
 
 function forward(port: number, host: string): Promise<net.Server> {

@@ -1,10 +1,25 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
+ * The synthetic demo Users of infra/keycloak/realm-dev.json, one per built-in Profile (src/Host.Api/DemoTenant.cs, `make seed`).
+ */
+export type DemoLogin =
+  | "ana.admin"
+  | "bruno.lawyer"
+  | "carla.partner"
+  | "diego.billing"
+  | "elisa.billingadmin"
+  | "fabio.finance"
+  | "gabi.paralegal"
+  | "heitor.trainee"
+  | "iris.secretary"
+  | "joao.readonly";
+
+/**
  * Signs in through Keycloak as one of the synthetic demo Users (password from .env.local).
  * Guided Tours don't start by themselves for these Users in tests: global-setup.ts sets their `tours.auto` preference.
  */
-export async function signIn(page: Page, user: "ana.admin" | "bruno.lawyer", signInLabel = "Entrar") {
+export async function signIn(page: Page, user: DemoLogin, signInLabel = "Entrar") {
   const password = process.env.DEMO_USER_PASSWORD;
   expect(password, "DEMO_USER_PASSWORD must be set (see .env.example)").toBeTruthy();
   await page.goto("/");
