@@ -186,7 +186,7 @@ The classic LegalDesk 12 does not generate Pre-bills: it reviews those SISJURI g
 
 ## 5. Client "nacional / internacional"
 
-SISJURI has a Client question "O cliente é internacional (Estrangeiro ou Subsidiaria Local)?" (CLI:1516-1526, field `OBRIGAREGIAO`) and separate national and international accounting accounts (CLI:788-811), but **the emission screen has no such filter**: firms split by **currency** (`dblcbMoeda`). A local subsidiary of a foreign group is "international" by that question while being a Brazilian entity, so the platform's Person kind (Brazilian or Foreign) is not the same thing.
+SISJURI has a Client question "O cliente é internacional (Estrangeiro ou Subsidiaria Local)?" (CLI:1516-1526, field `OBRIGAREGIAO`) and separate national and international accounting accounts (CLI:788-811), but **the emission screen has no such filter**: firms split by **currency** (`dblcbMoeda`). A local subsidiary of a foreign group is "international" by that question while being a Brazilian entity, so the platform's Person kind (Brazilian or Foreign) is not the same thing. **Decided 2026-11-30 (product owner):** no special handling; the Billing Currency filter is enough.
 
 ## 6. What the platform takes from this
 

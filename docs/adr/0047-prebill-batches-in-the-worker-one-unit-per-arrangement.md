@@ -1,13 +1,13 @@
 # Pre-bill Batches: run in the worker, one independent unit per Billing Arrangement, saved filters and schedules
 
-**Status:** Proposed 2026-11-29, from the product owner's request of the same day (below); amended the same day with the product owner's answers on replacing Pre-bills, skipping review, correcting fixed amounts and the Faturista's Permissions (§13a-13c, §14), after an exhaustive re-check of SISJURI's filters (research §2). Builds on ADR-0045 §11 (Billing Issues) and refines its last bullet (technical failures). Legacy research: `docs/legacy/prebill-batch-research.md` ("research"); behaviour, Acceptance Examples and plan: `docs/specs/prebill-batches.md`.
+**Status:** Proposed 2026-11-29, from the product owner's request of the same day (below); amended the same day and on 2026-11-30 with the product owner's answers (performance target, Notifications with MailKit, own worker queue, overlap skipped with a link, `draftRequired` goes to draft, no foreign-Client filter) on replacing Pre-bills, skipping review, correcting fixed amounts and the Faturista's Permissions (§13a-13c, §14), after an exhaustive re-check of SISJURI's filters (research §2). Builds on ADR-0045 §11 (Billing Issues) and refines its last bullet (technical failures). Legacy research: `docs/legacy/prebill-batch-research.md` ("research"); behaviour, Acceptance Examples and plan: `docs/specs/prebill-batches.md`.
 
 After the timesheet period closes, a billing operator (faturista) opens SISJURI v11's Pre-bill emission, applies many filters and starts a batch, then waits until all Pre-bills are generated or until an error interrupts the whole batch. The product owner asked that:
 
 1. a Billing Issue never interrupts a batch; the operator is notified when Issues occur;
 2. batches are fast: some firms generate thousands of Pre-bills at once;
 3. a batch can be scheduled with a saved filter;
-4. firms split billing among operators by filters such as billing attorney (Sócio responsável) or national (R$) vs international clients;
+4. firms split billing among operators by filters such as billing attorney (Sócio responsável) or national (R$) vs international clients (the Billing Currency filter covers the latter, *product owner 2026-11-30*);
 5. while it runs, progress is easy to follow: a progress bar with an estimated time to finish.
 
 What the research found:
@@ -62,7 +62,7 @@ What the research found:
 
 11. **Saved Batch Filters and Batch Schedules.**
     - A **Batch Filter** (glossary) is a named, saved filter with Item Kinds and relative periods, owned by an operator. The owner may **share** it with the Tenant (others see and copy it; only the owner or a User with `prebill-batches.manage-all` changes it). Every change is audited.
-    - It holds every legacy filter (Spec §3): billing attorney (with "except" and active/inactive), Client (and "except"), corporate group, Matter (selects the arrangements that cover it), arrangement, billing office, billing cycle, Fee Type and billing method, Billing Currency, foreign Client, multiple Payors, expense types, and an **advanced Condition** in the translatable CEL subset over arrangement and Client fields, Custom Fields included (ADR-0023, as in ADR-0040's Custom Widgets). Firms split work among operators by giving each one a filter; a **coverage check** shows arrangements matched by more than one shared filter, or by none.
+    - It holds every legacy filter (Spec §3): billing attorney (with "except" and active/inactive), Client (and "except"), corporate group, Matter (selects the arrangements that cover it), arrangement, billing office, billing cycle, Fee Type and billing method, Billing Currency, multiple Payors, expense types, and an **advanced Condition** in the translatable CEL subset over arrangement and Client fields, Custom Fields included (ADR-0023, as in ADR-0040's Custom Widgets). Firms split work among operators by giving each one a filter; a **coverage check** shows arrangements matched by more than one shared filter, or by none.
     - A **Batch Schedule** (glossary) runs a Batch Filter with options **once** at a date and time, or **monthly** on a calendar day or **N business days after the monthly Cut-off closes** (ADR-0042: the moment the last enabled period kind closes the month, Tenant calendar and time zone). Periods are relative ("the month that closed"), never fixed dates.
     - A scheduled batch runs **as the schedule's owner with the Profile stored on the schedule**. If at run time the owner no longer holds that Profile, or it no longer grants generation, the batch does not start; the schedule is suspended and the owner and Tenant Admins are notified. A run missed while the worker was down starts on recovery if less than 24 hours late, otherwise it is recorded as missed and notified.
 
@@ -96,7 +96,7 @@ What the research found:
 - **Keep SISJURI's model: a long request or desktop session.** Rejected: the browser would have to stay open for an hour, a lost connection ends the run, and a request timeout cuts any batch of real size.
 - **One transaction for the whole batch.** Rejected: one Billing Issue or deadlock would roll back thousands of good Pre-bills, and long transactions lock what operators are editing.
 - **A Matter or a Client as the unit.** Rejected: ADR-0045 §11 makes the arrangement the unit (a Pre-bill without one of its Matters is wrong); a Client unit would let one arrangement's Issue block the Client's others.
-- **Hangfire or Quartz.NET as the job runtime.** Hangfire's Oracle storage is a third-party, non-OSS package, and both add a second scheduler beside the worker's dispatcher (ADR-0041). The units table is already the queue; leases on it need a few portable statements. Rejected for now; revisit if more job types need the same features.
+- **Hangfire or Quartz.NET as the job runtime.** Hangfire's Oracle storage is a third-party, non-OSS package, and both add a second scheduler beside the worker's dispatcher (ADR-0041). The units table is already the queue; leases on it need a few portable statements. Rejected (*confirmed by the product owner 2026-11-30*: the platform's own worker queue); revisit only if more job types need features the runner lacks.
 - **A message broker (SQS, RabbitMQ) per unit.** Rejected: one more service for on-premises installs (ADR-0004, ADR-0007) and a second source of truth for a unit's state.
 - **Lock the Tenant's billing while a batch runs.** Rejected: operators split work and run batches at the same time; the per-arrangement claim (§6) prevents the only real conflict.
 - **Queue overlapping arrangements behind the other batch** instead of skipping them. Rejected: the second batch would wait on work the first one is already doing and then usually find nothing to bill; "Skipped: in another batch" with a link says what happened.
@@ -110,7 +110,7 @@ What the research found:
 
 - **Glossary:** new terms **Pre-bill Batch**, **Batch Filter**, **Batch Schedule** and **Draft Invoice** (*minuta*, §13b); Billing Issue's "run" is the batch. `docs/terminology.md` gets the terms and the two forwarded statuses.
 - **ADR-0045 §11 / billing-arrangements Spec §13:** the "run" field is the batch; technical failures retry the unit and "Re-run failed" re-runs only those units; "Pre-bill generation Permission" is `prebill-batches.run`.
-- **New platform pieces:** a lease-based unit runner in the worker (Tenant loop, round-robin, per-Tenant cap; reused by later job types) and `Platform/Notifications` (bell, preferences, e-mail sender abstraction). MailKit (MIT) is the likely SMTP library.
+- **New platform pieces:** a lease-based unit runner in the worker (Tenant loop, round-robin, per-Tenant cap; reused by later job types) and `Platform/Notifications` (bell, preferences, e-mail sender abstraction). MailKit (MIT) is the SMTP library (*confirmed 2026-11-30*). A Tenant Admin screen to see and manage every job of the queue (batches, exports, other jobs: status, retry, cancel) is planned for later (Spec §17 step 14).
 - **New tables** (Billing, both migrations): `prebill_batch`, `prebill_batch_unit`, `prebill_arrangement_claim`, `prebill_batch_filter` (+ `_history`), `prebill_batch_schedule` (+ `_history`); a unique index on the Pre-bill's `batch_unit_id`.
 - **Billing Issue code** `missing-correction-index` (§13c) joins billing-arrangements Spec §13.
 - **Tenant Setting** `billing.prebillBatchParallelism`. **Operations:** installation ceiling and worker cap; an alert when a batch pauses itself or a lease expires repeatedly.

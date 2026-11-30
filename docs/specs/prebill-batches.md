@@ -79,7 +79,6 @@ Fixed-fee instalments are billed when due in the period, as the fixed-fee Spec d
 | Fee Type | Tipo de honorário | Fee type | Tipo de honorario | `dblcbTipoHonorario` | Multi |
 | Billing method | Tipo de cobrança: hora / fixo / não cobrar | Billing method | Método de facturación | `chkHora`, `chkFixo`, `chkNaoCobrar` | The arrangement's Fee Type method: *hora* = hourly, hourly with caps; *fixo* = fixed instalments, mixed, minimum value; *não cobrar* = no charge, offered only with Check only. Empty = all but no charge. Unlike SISJURI, it never brings flat-fee services along (those are an Item Kind) and applies to fees and expenses alike (research S1, S5) |
 | Billing Currency | Moeda | Billing currency | Moneda de facturación | `dblcbMoeda` | Arrangement's `currency`, multi; "Real (R$)" / "Outras moedas" shortcuts |
-| Foreign Client | Cliente estrangeiro | Foreign client | Cliente extranjero | none (SISJURI split by currency) | Client's Person kind is Foreign. For SISJURI's "internacional" (foreign **or local subsidiary**, research §5) use a Custom Field and the advanced Condition |
 | Multiple Payors | Mais de um pagador | Split billing | Varios pagadores | `chkLitisconsorcio` | Arrangement has more than one Payor |
 | Expense types | Tipos de despesa | Expense types | Tipos de gasto | `edtPesqTipoDespesa` | Only these expense types are billed (an arrangement with only other expenses has nothing to bill) |
 | Advanced Condition | Condição avançada | Advanced condition | Condición avanzada | none | CEL, translatable subset (ADR-0023), over `arrangement.*` and `client.*` fields including Custom Fields; same validator as ADR-0040 Custom Widgets |
@@ -99,7 +98,7 @@ Fixed-fee instalments are billed when due in the period, as the fixed-fee Spec d
 **Skipping review** (decided 2026-11-29: the billing operator may create Pre-bills already forwarded):
 
 - The Pre-bill is created **in the chosen status** with the same content a reviewed one would start with; its history says "Encaminhada pelo lote N (revisão dispensada) por <User>". It is still a Pre-bill: the review Spec's actions (recall, return to review) apply to it.
-- An arrangement that **requires a draft invoice** (`draftRequired`, *Minuta obrigatória*, `billing-arrangements.md` §1) gets *Encaminhada para minuta* even when the batch asked for *Encaminhada para faturar*; the unit says so. (Proposed with the decision; confirm, §16.)
+- An arrangement that **requires a draft invoice** (`draftRequired`, *Minuta obrigatória*, `billing-arrangements.md` §1) gets *Encaminhada para minuta* even when the batch asked for *Encaminhada para faturar*; the unit says so. (Confirmed by the product owner 2026-11-30.)
 - Units with Billing Issues create nothing, as always; Check only ignores the option.
 - Without `prebill-batches.skip-review`, the option shows disabled with "Seu perfil não permite dispensar a revisão"; the API answers 403 `skip-review-not-allowed`. A schedule whose owner lost it is suspended like any lost Permission (§9, ADR-0047 §11).
 
@@ -304,11 +303,11 @@ The product owner answered the three Domain Expert questions of the first draft 
 
 And on Permissions: the Faturista gets `manage-all` too, since operators cover for each other (§10).
 
+**Confirmed by the product owner on 2026-11-30:** the performance target (5,000 arrangements in 15 minutes or less, §15); `Platform/Notifications` with MailKit as the SMTP library; the platform's own worker queue (no Hangfire or Quartz.NET); an arrangement already in another running batch is skipped with a link to it; `draftRequired` sends the Pre-bill to *Encaminhada para minuta* even when the batch asked for invoice; the Draft Invoice is its own step (`docs/PLAN.md` updated). **Changed:** SISJURI's "internacional" Client needs no special handling: the Billing Currency filter is enough, so there is no foreign-Client criterion.
+
 Still open (researched; none blocks the batch runner):
 
 1. **Correction formula parity.** `SSJR.FAT_CORRECAOINDICE` and `FAT_CORRECAOTABCONV` are database functions whose source is in neither repository (searched `/mnt/e/Projetos/sisjuriv11` and `/mnt/e/Projetos/_trunk`: only calls, e.g. `BCSCadastro/Frames/CasoVencCondCobFA.pas:564-566`, `00 - Atualizacao.sql:11105-11112`, `Instalação LegalDesk 05 - Sync com Sisjuri.sql:6290`). Their DDL (code, no data) must be exported from a SISJURI schema for the fixed-fee Spec; the Parity Run then confirms §3.6's anniversary reading.
-2. **`draftRequired` overrides "Encaminhada para faturar"** (§3.3): proposed with decision 2, for the product owner to confirm.
-3. **Draft Invoice as a step.** `docs/PLAN.md` (glossary table: "Pré-fatura (absorve a minuta)") planned to fold the draft into the Pre-bill; decision 2 keeps "Encaminhada para minuta" as a route, so the Draft Invoice is a step of its own (glossary entry proposed here). The Invoice Spec defines its screens and statuses.
 
 ## 17. Implementation plan (PR-sized)
 
@@ -325,3 +324,4 @@ Still open (researched; none blocks the batch runner):
 11. **Check only and PDF package** (`feature`): example 13; PDFs after the Pre-bill report exists.
 12. **Skip review** (`feature`, with the review Spec's statuses): `prebill-batches.skip-review` migration granting it to Faturista, initial status option, `draftRequired` rule; example 18.
 13. **Automatic correction** (`feature`, in the fixed-fee Spec's PR): correction anniversaries, trace on the line, `missing-correction-index`; example 19; Parity Run against SISJURI's functions once their DDL is exported.
+14. **Job queue screen** (`feature`, later; recommended by the product owner 2026-11-30): *Administração › Processos em segundo plano*, for Tenant Admins: every job of the Tenant's worker queue (Pre-bill Batches, exports, PDF packages, later job types) with type, owner, status, progress, started/finished and error code; filters and status tabs per `docs/ux/reference-patterns.md`; actions retry, pause/resume and cancel through each job type's own rules (a batch keeps §5's). Built on the shared unit runner (plan step 2), so each job type only registers its labels and actions.
