@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Linq.Expressions;
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
@@ -17,10 +16,12 @@ namespace LegalDesk.Modules.Legal.Application;
 /// </summary>
 internal sealed partial class MatterService(
     LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing,
-    Microsoft.Extensions.Logging.ILogger<MatterService> logger, RecordReferences references, IProfessionalDirectory professionals)
+    Microsoft.Extensions.Logging.ILogger<MatterService> logger, RecordReferences references, IProfessionalDirectory professionals,
+    MatterNumbering numbering, ITenantSettings settings)
 {
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
+        .Code("code", m => m.Code)
         .Code("number", m => m.Number)
         .Text("title", m => m.Title, key: m => m.TitleSearch)
         .Code("clientCode", m => m.Client.Code)
@@ -88,7 +89,7 @@ internal sealed partial class MatterService(
         string? Initials(Guid? id) => ProfessionalRef.Of(id, people)?.Initials;
         string? Name(Guid? id) => ProfessionalRef.Of(id, people)?.Name;
         return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
-            ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
+            ("code", r => r.Code), ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
             ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues),
             ("responsible_partner_initials", r => Initials(r.Ids.Responsible)), ("responsible_partner", r => Name(r.Ids.Responsible)),
@@ -101,7 +102,7 @@ internal sealed partial class MatterService(
     }
 
     private static readonly Expression<Func<Matter, MatterListItem>> ToListItem = m => new MatterListItem(
-        m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status, m.Active,
+        m.Id, m.Code, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status, m.Active,
         m.TimeEntriesBlocked, m.ExpensesBlocked, m.OpenedOn, m.OpenDataIssues,
         new MatterProfessionalIds(m.ResponsiblePartnerId, m.RequestingProfessionalId, m.OriginatingProfessionalId, m.ReviewerProfessionalId),
         null, null, null, null,
@@ -147,7 +148,7 @@ internal sealed partial class MatterService(
         await db.Matters.AsNoTracking().Include(m => m.Client).ThenInclude(c => c.Person).FirstOrDefaultAsync(m => m.Id == id, ct);
 
     /// <summary>The Professionals and Reference List entries a Matter shows (docs/specs/pilot-fields.md §2).</summary>
-    public async Task<MatterReferenceViews> ReferencesAsync(Matter m, CancellationToken ct)
+    public async Task<MatterReferenceViews> ReferencesAsync(Matter m, CancellationToken ct, string? typedNumber = null)
     {
         var people = await professionals.GetAsync(
             new[] { m.ResponsiblePartnerId, m.RequestingProfessionalId, m.OriginatingProfessionalId, m.ReviewerProfessionalId }.OfType<Guid>().ToList(), clock.Today, ct);
@@ -161,7 +162,7 @@ internal sealed partial class MatterService(
             await Entry(ReferenceList.PracticeSubarea, m.PracticeSubareaId));
     }
 
-    public async Task<Outcome<Matter>> CreateAsync(Guid clientId, MatterData data, Actor actor, CancellationToken ct)
+    public async Task<Outcome<Matter>> CreateAsync(Guid clientId, MatterData data, Actor actor, CancellationToken ct, string? typedNumber = null)
     {
         var client = await db.Clients.Include(c => c.Person).ThenInclude(p => p.Addresses).FirstOrDefaultAsync(c => c.Id == clientId, ct);
         if (client is null)
@@ -186,10 +187,31 @@ internal sealed partial class MatterService(
             return Outcome<Matter>.Invalid(problems);
         }
 
-        var number = (await db.NextAsync($"matter:{client.Id}", ct)).ToString(CultureInfo.InvariantCulture);
-        var matter = Matter.Create(client, number, data, actor.Login, clock.Now);
-        db.Matters.Add(matter);
-        await db.SaveChangesAsync(ct);
+        // The number and code under the counter's row lock, held until the Matter is saved (ADR-0049 §2).
+        var policy = await NumberingPolicy.ReadAsync(settings, ct);
+        Matter matter;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            var (number, problem) = await numbering.MatterNumberAsync(client, typedNumber, policy, ct);
+            if (problem is not null)
+            {
+                return Outcome<Matter>.Invalid(problem.Path, problem.Code, problem.Message);
+            }
+
+            matter = Matter.Create(client, number!, policy.Format, data, actor.Login, clock.Now);
+            db.Matters.Add(matter);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException) when (typedNumber is not null)
+            {
+                // Typed at the same moment by someone else: the unique indexes refused the second one.
+                return Outcome<Matter>.Invalid("number", "number-taken", "Another Matter took this number a moment ago.");
+            }
+
+            await transaction.CommitAsync(ct);
+        }
 
         // Its own Billing Arrangement: the Client's Person pays 100%, at its main address (ADR-0045 §2).
         var created = new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, client.Id, client.PersonId,
@@ -438,7 +460,7 @@ public sealed record MatterQuery(
     Guid? ClientId, string? Search, OpenStatus? Status, bool? Active, int Page, int PageSize, bool? Blocked = null, bool? Confidential = null, bool? WithIssues = null);
 
 public sealed record MatterListItem(
-    Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, OpenStatus Status, bool Active,
+    Guid Id, string Code, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, OpenStatus Status, bool Active,
     bool TimeEntriesBlocked, bool ExpensesBlocked, DateOnly OpenedOn, int OpenIssues,
     [property: System.Text.Json.Serialization.JsonIgnore] MatterProfessionalIds Ids,
     ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,

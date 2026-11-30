@@ -37,10 +37,10 @@ Each change publishes a configuration version with that change only and is audit
 
 ## Behaviour
 
-- **Next number:** counter + 1 in the scope (`matter:{clientId}` or `matter`), under the counter row lock, in the Matter's transaction. Never the lowest gap.
+- **Next number:** counter + 1 in the scope (`matter:{clientId}` or `matter`), under the counter row lock, in the Matter's transaction. Never the lowest gap. A number already taken (typed earlier, or migrated above the counter, research §g) is skipped, at most 1,000 times, instead of failing.
 - **Typed number** (`manualNumbers = allowed`): 1-20 letters, digits or `-`; refused when taken in the scope (`number-taken`, naming the Matter that has it) or when the formatted code is taken (`code-taken`). A numeric typed value above the counter raises it.
 - **Client code:** one Tenant-wide counter, as today; typed codes follow `manualNumbers`; unique (index on `client.code`).
-- **Matter Code:** `matter.code` = the format applied to the Client code, and the number (padded if asked); `matter.code_key` = upper case without separators, unique. Lists, exports, the picker, invoices and Time Entry displays show `code`. Lists sort by code like any `Code` field (by value, ignoring leading zeros).
+- **Matter Code:** `matter.code` = the format applied to the Client code, and the number (padded if asked; a number longer than the padding, or not all digits, is kept as it is); `matter.code_key` = upper case with each run of separators as one `/`, unique (ADR-0052, which replaces "without separators": `1023/7` and `102/37` must not share a key); `matter.code_format` = the pattern it was written with. A format with both `{client}` and `{number}` needs a separator between them (`format-needs-separator`). Lists, exports, the picker, invoices and Time Entry displays show `code`. Lists sort by code like any `Code` field (by value, ignoring leading zeros).
 - **Search** finds a Matter by its code, by `client/number` typed with any separator, and by its number alone (`docs/specs/matter-search.md`).
 
 ## Pre-load mapping (step order: before Matters)
@@ -55,6 +55,14 @@ Each change publishes a configuration version with that change only and is audit
 | Scope `tenant` with two Matters whose codes collide | Readiness Scan warning `matter-code-collision` listing legacy ids; scope set to `client` until the Tenant Admin changes it |
 
 Legacy codes are never changed (ADR-0016): alphanumeric and zero-padded codes stay as they are; `code` is computed from them with the format.
+
+## As built
+
+- `MatterCodeFormat` (Legal) parses and applies the pattern and computes the key; the settings screen's live example uses the same rule in `web/src/features/tenant-settings/matter-code.ts`.
+- `MatterNumbering` gives the next Matter number and Client code inside the record's transaction (`BeginTransaction` around the counter and the save), so concurrent saves wait on the counter row; the unique indexes `(client_id, number)`, `code_key` and `client.code` refuse any race with a typed number (`number-taken`, `client-code-taken`).
+- The rewrite after a format change is `IMatterCodeRewrite` (Legal.Contracts), run by the periodic job `legal.matter-code-rewrite` on the worker's job runner (ADR-0047): every 30 s per Tenant, up to 20 batches of 5,000 per run (`code_format` index, two range scans, no sort), about 15 minutes for 3 million Matters. `GET /api/matters/numbering` gives the scope, format, typed-code switch and the progress (`total`, `rewritten`).
+- Pre-load: `NumberingSettingsPreload` (order 90) sets the three settings; the Clients and Matters step writes every Matter Code with the format and raises the `matter` counter (whole firm) besides each `matter:{clientId}`. SISJURI's `LACNUMCASO`/`LACNUMCLIENTE` ceilings are reported as the Intentional Divergence `numbering-ceiling` (their ceiling functions aren't printed, so the counter continues after the highest number) and `NUMCUSTOMCASO` as `numbering-custom-filter`.
+- The existing Matters get their code set-based in the migration (`MatterCodesBackfill`, default format), with its code search term.
 
 ## Volumes and performance
 

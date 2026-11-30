@@ -143,6 +143,9 @@ export function ClientEditor() {
   const { m, format } = useI18n(clientMessages);
   const { m: pm, locale } = useI18n(problemMessages);
   const configuration = useApi<PublishedConfiguration>("/api/configuration");
+  // Whether this firm lets Users type the Client's code (ADR-0049); migrated firms do.
+  const numbering = useApi<{ manualNumbers: boolean }>("/api/matters/numbering");
+  const [typedCode, setTypedCode] = useState("");
 
   const [loaded, setLoaded] = useState<ClientResponse | null>(null);
   const [values, setValues] = useState<Values>(() => emptyValues(today));
@@ -335,7 +338,7 @@ export function ClientEditor() {
       custom: values.custom,
     };
     const result = isNew
-      ? await api.post<ClientResponse>("/api/clients", { person, ...client })
+      ? await api.post<ClientResponse>("/api/clients", { person, code: typedCode.trim() || null, ...client })
       : await api.put<ClientResponse>(`/api/clients/${id}`, {
           version: loaded!.version,
           personVersion: loaded!.person.version,
@@ -522,6 +525,11 @@ export function ClientEditor() {
           void save();
         }}
       >
+        {isNew && numbering.status === "ok" && numbering.data.manualNumbers && (
+          <Field id="client-code" label={m.typedCode} help={m.typedCodeHelp} error={errors.code} className="w-64">
+            <Input value={typedCode} maxLength={20} onChange={(e) => setTypedCode(e.target.value)} />
+          </Field>
+        )}
         <LayoutForm
           entity="client"
           idPrefix="client"

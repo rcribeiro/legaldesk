@@ -135,7 +135,7 @@ internal sealed partial class TimeEntryService(
         var query = await FilteredAsync(q, criteria, actor, ct);
         return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(q, criteria, actor, ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
-            ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_number", r => r.Matter.Number),
+            ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_code", r => r.Matter.Code), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
             ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)]);
     }
@@ -868,7 +868,7 @@ internal sealed partial class TimeEntryService(
             return new TimeEntryView(
                 e.Id, e.Version, Who(e.ProfessionalId), Who(e.BilledAsProfessionalId),
                 new MatterRef(e.MatterId, m?.Number ?? "", m?.Title ?? "", m?.ClientId ?? Guid.Empty, m?.ClientCode ?? "", m?.ClientName ?? "",
-                    m?.Closed ?? false, m?.ClosedOn, m?.TimeEntriesBlocked ?? false),
+                    m?.Closed ?? false, m?.ClosedOn, m?.TimeEntriesBlocked ?? false, m?.Code ?? ""),
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
                 e.WorkedOn, e.Minutes, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
                 e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt);
@@ -910,8 +910,10 @@ public sealed record TimeEntryQuery(
 
 public sealed record ProfessionalRef(Guid Id, string Initials, string Name);
 
+/// <summary><paramref name="Code"/>: the Matter Code (ADR-0049), how the Timesheet writes the Matter.</summary>
 public sealed record MatterRef(
-    Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn, bool TimeEntriesBlocked);
+    Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn, bool TimeEntriesBlocked,
+    string Code = "");
 
 public sealed record ActivityTypeRef(Guid Id, string Name);
 

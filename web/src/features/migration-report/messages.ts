@@ -69,6 +69,8 @@ export const migrationReportMessages = defineMessages({
     "entity:professional-period": "Períodos dos profissionais",
     "entity:activity-type": "Tipos de atividade",
     "entity:time-entry": "Lançamentos de horas",
+    "entity:numbering-setting": "Numeração de clientes e casos",
+    "entity:favorite-matter": "Casos favoritos",
     "entity:tenant-setting": "Configurações do escritório",
     "entity:firm-holiday": "Feriados do escritório",
     "entity:office": "Unidades do escritório",
@@ -192,6 +194,20 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-incomplete-days-later": "Bloqueio por dias incompletos ainda não existe",
     "divergence:cutoff-incomplete-days-later.help":
       "O sistema anterior bloqueava os lançamentos enquanto houvesse dias úteis fechados com horas a menos. O LegalDesk ainda não tem esse bloqueio: vale só o corte por dias úteis. Acompanhe os timesheets atrasados enquanto isso.",
+    "decision:adr-0049": "decisão de arquitetura ADR-0049 (numeração de clientes e casos)",
+    "divergence:matter-code-collision": "Numeração única com números repetidos",
+    "divergence:matter-code-collision.help":
+      "O sistema anterior numerava os casos para todo o escritório, mas casos de clientes diferentes têm o mesmo número. A numeração ficou por cliente; o administrador pode mudá-la em Configurações › Numeração.",
+    "divergence:client-number-blocks": "Códigos de cliente em blocos por grupo",
+    "divergence:client-number-blocks.help":
+      "O SISJURI dava aos clientes códigos em blocos por grupo econômico. Os códigos migrados foram mantidos; os clientes novos recebem o próximo código da sequência.",
+    "divergence:numbering-ceiling": "Numeração com limite no SISJURI",
+    "divergence:numbering-ceiling.help":
+      "O SISJURI gerava o próximo número abaixo de um limite, deixando números reservados acima dele. O LegalDesk não tem limite: a sequência continua depois do maior número migrado, e os números reservados podem ser digitados.",
+    "divergence:numbering-custom-filter": "Filtro próprio na numeração do SISJURI",
+    "divergence:numbering-custom-filter.help":
+      "O SISJURI usava uma condição própria do escritório para calcular o próximo número de caso. O LegalDesk não a executa: a sequência continua depois do maior número migrado. Confira a numeração com o administrador.",
+    "problem:sisjuri-preferences-unreadable": "Não foi possível ler as preferências do SISJURI (SSJR.CAD_PREFERENCIA)",
     "decision:adr-0044": "decisão de arquitetura ADR-0044 (configurações do lançamento de horas)",
     "divergence:branch-code": "Código do cliente com a loja",
     "divergence:branch-code.help":
@@ -292,6 +308,8 @@ export const migrationReportMessages = defineMessages({
     "entity:professional-period": "Timekeeper history periods",
     "entity:activity-type": "Activity types",
     "entity:time-entry": "Time entries",
+    "entity:numbering-setting": "Client and matter numbering",
+    "entity:favorite-matter": "Favorite matters",
     "entity:tenant-setting": "Firm settings",
     "entity:firm-holiday": "Firm holidays",
     "entity:office": "Offices",
@@ -415,6 +433,20 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-incomplete-days-later": "Blocking while days are incomplete not applied yet",
     "divergence:cutoff-incomplete-days-later.help":
       "The legacy system blocked time entries while any closed business day had fewer hours than expected. LegalDesk doesn't have that block yet: only the rolling close applies. Keep an eye on missing time meanwhile.",
+    "decision:adr-0049": "architecture decision ADR-0049 (client and matter numbering)",
+    "divergence:matter-code-collision": "One firm-wide sequence with repeated numbers",
+    "divergence:matter-code-collision.help":
+      "The previous system numbered matters for the whole firm, but matters of different clients share numbers. Numbering stays per client; the Tenant Admin can change it in Settings › Numbering.",
+    "divergence:client-number-blocks": "Client numbers in blocks per group",
+    "divergence:client-number-blocks.help":
+      "SISJURI gave clients numbers in blocks per company group. Migrated numbers are kept; new clients take the next number in sequence.",
+    "divergence:numbering-ceiling": "SISJURI numbering under a ceiling",
+    "divergence:numbering-ceiling.help":
+      "SISJURI took the next number below a ceiling, leaving reserved numbers above it. LegalDesk has no ceiling: the sequence continues after the highest migrated number, and reserved numbers can be typed.",
+    "divergence:numbering-custom-filter": "Custom filter in SISJURI numbering",
+    "divergence:numbering-custom-filter.help":
+      "SISJURI used a firm-specific condition to work out the next matter number. LegalDesk doesn't run it: the sequence continues after the highest migrated number. Check the numbering with the Tenant Admin.",
+    "problem:sisjuri-preferences-unreadable": "SISJURI's preferences (SSJR.CAD_PREFERENCIA) couldn't be read",
     "decision:adr-0044": "architecture decision ADR-0044 (time entry settings)",
     "divergence:branch-code": "Client code with its branch",
     "divergence:branch-code.help":
@@ -517,6 +549,8 @@ export const migrationReportMessages = defineMessages({
     "entity:professional-period": "Períodos de los profesionales",
     "entity:activity-type": "Tipos de actividad",
     "entity:time-entry": "Registros de horas",
+    "entity:numbering-setting": "Numeración de clientes y asuntos",
+    "entity:favorite-matter": "Asuntos favoritos",
     "entity:tenant-setting": "Configuración del estudio",
     "entity:firm-holiday": "Feriados del estudio",
     "entity:office": "Oficinas",
@@ -640,6 +674,20 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-incomplete-days-later": "Bloqueo por días incompletos aún no aplicado",
     "divergence:cutoff-incomplete-days-later.help":
       "El sistema anterior bloqueaba los registros mientras hubiera días hábiles cerrados con menos horas de las esperadas. LegalDesk todavía no tiene ese bloqueo: vale solo el cierre móvil. Mientras tanto, sigue las horas faltantes.",
+    "decision:adr-0049": "decisión de arquitectura ADR-0049 (numeración de clientes y asuntos)",
+    "divergence:matter-code-collision": "Numeración única con números repetidos",
+    "divergence:matter-code-collision.help":
+      "El sistema anterior numeraba los asuntos para todo el estudio, pero asuntos de clientes distintos tienen el mismo número. La numeración quedó por cliente; el administrador puede cambiarla en Configuración › Numeración.",
+    "divergence:client-number-blocks": "Códigos de cliente en bloques por grupo",
+    "divergence:client-number-blocks.help":
+      "SISJURI daba a los clientes códigos en bloques por grupo económico. Los códigos migrados se mantienen; los clientes nuevos reciben el siguiente código de la secuencia.",
+    "divergence:numbering-ceiling": "Numeración con límite en SISJURI",
+    "divergence:numbering-ceiling.help":
+      "SISJURI generaba el siguiente número por debajo de un límite, dejando números reservados por encima. LegalDesk no tiene límite: la secuencia sigue después del mayor número migrado, y los números reservados se pueden escribir.",
+    "divergence:numbering-custom-filter": "Filtro propio en la numeración de SISJURI",
+    "divergence:numbering-custom-filter.help":
+      "SISJURI usaba una condición propia del estudio para calcular el siguiente número de asunto. LegalDesk no la ejecuta: la secuencia sigue después del mayor número migrado. Revisa la numeración con el administrador.",
+    "problem:sisjuri-preferences-unreadable": "No se pudieron leer las preferencias de SISJURI (SSJR.CAD_PREFERENCIA)",
     "decision:adr-0044": "decisión de arquitectura ADR-0044 (configuración del registro de horas)",
     "divergence:branch-code": "Código del cliente con la sucursal",
     "divergence:branch-code.help":

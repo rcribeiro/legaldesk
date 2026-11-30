@@ -1,0 +1,163 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>Acceptance Examples of docs/specs/matter-numbering.md (ADR-0049). Synthetic data only.</summary>
+public sealed class MatterNumberingApiTests(DatabaseFixture database)
+{
+    [Fact]
+    public async Task Matters_are_numbered_per_Client_typed_numbers_raise_the_counter_and_taken_ones_are_refused()
+    {
+        var (factory, api, ct) = await StartAsync("num_client");
+        await using var _ = factory;
+
+        // Typed codes are off for a new Tenant.
+        var refused = await api.PostAsJsonAsync("/api/clients", ClientBody("Empresa Recusada", "1023"), ct);
+        Assert.Equal("code:manual-numbers-off", await ProblemAsync(refused, ct));
+
+        await SettingsAsync(api, new() { ["legal.manualNumbers"] = "allowed" }, ct);
+        var avila = await CreateClientAsync(api, "Construtora Ávila", "1023", ct);
+        var silva = await CreateClientAsync(api, "Silva Advogados", "2001", ct);
+
+        // 1. Each Client starts at 1.
+        Assert.Equal("1023/1", (string)(await CreateMatterAsync(api, avila, "Contrato de locação", ct))["code"]!);
+        Assert.Equal("1023/2", (string)(await CreateMatterAsync(api, avila, "Reclamação trabalhista", ct))["code"]!);
+        Assert.Equal("2001/1", (string)(await CreateMatterAsync(api, silva, "Parecer", ct))["code"]!);
+
+        // 4. A typed number above the counter raises it; a taken one is refused, naming the Matter that has it.
+        Assert.Equal("1023/15", (string)(await CreateMatterAsync(api, avila, "Assessoria", ct, number: "15"))["code"]!);
+        Assert.Equal("1023/16", (string)(await CreateMatterAsync(api, avila, "Consultoria", ct))["code"]!);
+        var taken = await api.PostAsJsonAsync("/api/matters", new { clientId = avila, title = "Outro", number = "2" }, ct);
+        Assert.Equal("number:number-taken", await ProblemAsync(taken, ct));
+
+        // 3. Numbering per Client needs the client code in the format; 2. across the firm, Clients that share numbers can't drop it.
+        await SettingsProblemAsync(api, new() { ["legal.matterCodeFormat"] = "{number}" }, "format-needs-client", ct);
+        await SettingsProblemAsync(api, new() { ["legal.matterNumberScope"] = "tenant", ["legal.matterCodeFormat"] = "{number:6}" }, "matter-code-collision", ct);
+        await SettingsProblemAsync(api, new() { ["legal.matterCodeFormat"] = "{client}{number}" }, "format-needs-separator", ct);
+
+        // 5. A format change rewrites every code in the background; the old way of typing still finds the Matter.
+        await SettingsAsync(api, new() { ["legal.matterCodeFormat"] = "{client}-{number:3}" }, ct);
+        var status = await JsonAsync(await api.GetAsync("/api/matters/numbering", ct), ct);
+        Assert.Equal((5L, 0L), ((long)status["total"]!, (long)status["rewritten"]!));
+        await using (var scope = factory.Services.CreateTenantScope("num_client"))
+        {
+            var rewrite = scope.ServiceProvider.GetRequiredService<IMatterCodeRewrite>();
+            Assert.Equal(5, await rewrite.RunBatchAsync(ct));
+            Assert.Equal(0, await rewrite.RunBatchAsync(ct));
+        }
+
+        status = await JsonAsync(await api.GetAsync("/api/matters/numbering", ct), ct);
+        Assert.Equal((5L, 5L), ((long)status["total"]!, (long)status["rewritten"]!));
+        var byOldTyping = await JsonAsync(await api.GetAsync("/api/matters/lookup?q=1023%2F2", ct), ct);
+        Assert.Equal("1023-002", (string)byOldTyping["items"]![0]!["code"]!);
+        var byNewCode = await JsonAsync(await api.GetAsync("/api/matters/lookup?q=1023.015", ct), ct);
+        Assert.Equal("1023-015", (string)byNewCode["items"]![0]!["code"]!);
+        Assert.Equal("1023-017", (string)(await CreateMatterAsync(api, avila, "Novo depois do formato", ct))["code"]!);
+    }
+
+    [Fact]
+    public async Task Numbering_across_the_firm_continues_after_the_highest_number_and_never_repeats_under_concurrency()
+    {
+        var (factory, api, ct) = await StartAsync("num_tenant");
+        await using var _ = factory;
+        await SettingsAsync(api, new() { ["legal.matterNumberScope"] = "tenant", ["legal.matterCodeFormat"] = "{number:6}", ["legal.manualNumbers"] = "allowed" }, ct);
+        var first = await CreateClientAsync(api, "Empresa Um", null, ct);
+        var second = await CreateClientAsync(api, "Empresa Dois", null, ct);
+
+        // 2. The last Matter of the firm is 104,233: the next is 104234, whatever its Client.
+        Assert.Equal("104233", (string)(await CreateMatterAsync(api, first, "Migrado", ct, number: "104233"))["code"]!);
+        Assert.Equal("104234", (string)(await CreateMatterAsync(api, second, "Seguinte", ct))["code"]!);
+        var taken = await api.PostAsJsonAsync("/api/matters", new { clientId = second, title = "Repetido", number = "104233" }, ct);
+        Assert.Equal("number:number-taken", await ProblemAsync(taken, ct));
+
+        // Twenty Users saving at once: twenty different numbers, in sequence, none refused.
+        var created = await Task.WhenAll(Enumerable.Range(0, 20).Select(i =>
+            CreateMatterAsync(factory.CreateClient().As("ana.admin", "num_tenant", "tenant-admin", "user"), i % 2 == 0 ? first : second, $"Paralelo {i}", ct)));
+        var numbers = created.Select(m => long.Parse((string)m["number"]!, System.Globalization.CultureInfo.InvariantCulture)).Order().ToList();
+        Assert.Equal(Enumerable.Range(104235, 20).Select(n => (long)n), numbers);
+
+        // The whole code finds the Matter.
+        var found = await JsonAsync(await api.GetAsync("/api/matters/lookup?q=104234", ct), ct);
+        Assert.Equal("104234", (string)found["items"]![0]!["code"]!);
+    }
+
+    private static object ClientBody(string name, string? code) => new
+    {
+        code,
+        person = new { kind = "Company", name, taxId = Cnpj(name), addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+    };
+
+    /// <summary>A valid synthetic CNPJ derived from the name (modulo 11 check digits).</summary>
+    private static string Cnpj(string name)
+    {
+        var digits = (Math.Abs(name.GetHashCode(StringComparison.Ordinal)) % 100_000_000).ToString("00000000", System.Globalization.CultureInfo.InvariantCulture) + "0001";
+        int Digit(string d)
+        {
+            var sum = 0;
+            for (int i = d.Length - 1, w = 2; i >= 0; i--, w = w == 9 ? 2 : w + 1)
+            {
+                sum += (d[i] - '0') * w;
+            }
+
+            var rest = sum % 11;
+            return rest < 2 ? 0 : 11 - rest;
+        }
+
+        digits += Digit(digits);
+        return digits + Digit(digits);
+    }
+
+    private static async Task<string> CreateClientAsync(HttpClient api, string name, string? code, CancellationToken ct) =>
+        (string)(await JsonAsync(await api.PostAsJsonAsync("/api/clients", ClientBody(name, code), ct), ct, HttpStatusCode.Created))["id"]!;
+
+    private static async Task<JsonObject> CreateMatterAsync(HttpClient api, string clientId, string title, CancellationToken ct, string? number = null) =>
+        await JsonAsync(await api.PostAsJsonAsync("/api/matters", new { clientId, title, number }, ct), ct, HttpStatusCode.Created);
+
+    private static async Task SettingsAsync(HttpClient api, Dictionary<string, object?> values, CancellationToken ct)
+    {
+        var current = await JsonAsync(await api.GetAsync("/api/configuration/settings", ct), ct);
+        await JsonAsync(await api.PutAsJsonAsync("/api/configuration/settings", new { basedOn = (int)current["version"]!, values }, ct), ct);
+    }
+
+    private static async Task SettingsProblemAsync(HttpClient api, Dictionary<string, object?> values, string code, CancellationToken ct)
+    {
+        var current = await JsonAsync(await api.GetAsync("/api/configuration/settings", ct), ct);
+        var response = await api.PutAsJsonAsync("/api/configuration/settings", new { basedOn = (int)current["version"]!, values }, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{response.StatusCode}: {body}");
+        Assert.Contains($"\"{code}\"", body, StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ProblemAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == HttpStatusCode.UnprocessableEntity, $"{response.StatusCode}: {body}");
+        var problem = JsonNode.Parse(body)!["problems"]!.AsArray()[0]!;
+        return $"{problem["path"]}:{problem["code"]}";
+    }
+
+    private static async Task<JsonObject> JsonAsync(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        Assert.True(response.StatusCode == expected, $"{response.StatusCode}: {body}");
+        return JsonNode.Parse(body)!.AsObject();
+    }
+
+    private async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> StartAsync(string tenant)
+    {
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
+        }
+
+        return (factory, factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), TestContext.Current.CancellationToken);
+    }
+}

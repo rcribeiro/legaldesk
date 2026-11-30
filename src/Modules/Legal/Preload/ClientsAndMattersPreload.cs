@@ -16,7 +16,8 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
 /// </summary>
 internal sealed class ClientsAndMattersPreload(
-    LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IMatterBillingSetup> billing) : IPreloadStep
+    LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IMatterBillingSetup> billing,
+    LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings) : IPreloadStep
 {
     private readonly List<DataIssueInput> issues = [];
     private readonly List<(Matter Matter, string LegacyId, PayorChoice Payor)> matterPayors = [];
@@ -552,6 +553,8 @@ internal sealed class ClientsAndMattersPreload(
             .Select(m => new { m.ClientId, m.NormalizedTitle }).ToListAsync(ct);
         var takenTitles = titles.GroupBy(t => t.ClientId).ToDictionary(g => g.Key, g => g.Select(t => t.NormalizedTitle).ToHashSet(StringComparer.Ordinal));
         var migrated = new Dictionary<string, (Matter Matter, string? Parent)>(StringComparer.Ordinal);
+        // The Matter Code format the numbering step set (ADR-0049 §6); legacy numbers are kept as they are (ADR-0016).
+        var format = (await NumberingPolicy.ReadAsync(settings, ct)).Format;
 
         foreach (var row in await ReadAsync(context, $"""
             SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
@@ -637,11 +640,12 @@ internal sealed class ClientsAndMattersPreload(
                     OriginatingProfessionalId = matter.OriginatingProfessionalId,
                     ReviewerProfessionalId = matter.ReviewerProfessionalId,
                 }, Actor, clock.Now);
+                matter.ApplyCode(format, client.Code);
                 report.CountUpdated();
             }
             else
             {
-                matter = Matter.Create(client, number, data, Actor, clock.Now);
+                matter = Matter.Create(client, number, format, data, Actor, clock.Now);
                 matter.SetLegacyKey(MatterSource, legacyId);
                 db.Matters.Add(matter);
                 report.CountCreated();
@@ -769,6 +773,10 @@ internal sealed class ClientsAndMattersPreload(
         {
             await db.SetCounterAtLeastAsync($"matter:{group.ClientId}", group.Numbers.Select(Leading).DefaultIfEmpty(0).Max(), ct);
         }
+
+        // Numbering for the whole firm continues after the highest number of any Client (ADR-0049 §6); harmless otherwise.
+        var highest = await db.Matters.Where(m => m.LegacySource == MatterSource).Select(m => m.Number).ToListAsync(ct);
+        await db.SetCounterAtLeastAsync("matter", highest.Select(Leading).DefaultIfEmpty(0).Max(), ct);
     }
 
     private static long Leading(string code) =>

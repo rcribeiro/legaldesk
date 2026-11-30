@@ -33,6 +33,24 @@ Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Ad
 
 Na migração do LegalDesk 12, o corte vem das preferências gerais _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ e das tolerâncias (_dias/hh:mm_). As tolerâncias são trazidas como estão. O corte quinzenal é novo.
 
+## Numeração
+
+Define como os **casos** e os **clientes** recebem seu código.
+
+| Campo                         | O que faz                                                                                                                                                                                                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Numeração dos casos**       | **Por cliente** (padrão): cada cliente começa no caso 1. **Única para todo o escritório**: uma só sequência para todos os casos, qualquer que seja o cliente. Vale para os casos novos; os números existentes não mudam.                                                            |
+| **Formato do código do caso** | Como o caso aparece em todas as telas, exportações e faturas: `{client}` é o código do cliente, `{number}` o número do caso e `{number:3}` o número com 3 dígitos (`007`). Separadores `/ - . _` e letras (um prefixo) também valem. A tela mostra um exemplo enquanto você digita. |
+| **Permitir digitar o código** | Ao cadastrar um cliente ou caso aparece o campo do código; em branco, ele recebe o próximo da sequência. Um código digitado precisa estar livre.                                                                                                                                    |
+
+Exemplos: `{client}/{number}` (padrão) escreve **1023/7**; `{client}-{number:3}` escreve **1023-007**; com a numeração única, `{number:6}` escreve **104234**. Com a numeração por cliente, o formato precisa ter `{client}`, e entre `{client}` e `{number}` precisa haver um separador, para que dois casos nunca tenham o mesmo código.
+
+**A sequência só sobe.** O próximo número é o maior da sequência mais um; um número que ficou livre (por exemplo, depois de um número digitado mais alto) não volta a ser usado. Um número digitado acima da sequência a faz continuar dele: com o cliente 1023 no caso 7, digitar 15 cria o **1023/15**, e o próximo será o **1023/16**.
+
+Ao mudar o formato, os códigos de todos os casos são **atualizados em segundo plano**; a tela mostra "Atualizando códigos: n de N" até terminar. Enquanto isso, e depois, o caso continua sendo encontrado pelo código do cliente e o número, com qualquer separador (`1023/7`, `1023-7`).
+
+Na migração, a numeração vem da preferência do sistema anterior (_CODIGO_CASO_CLIENTE_ no LegalDesk 12 ou _NUMCASOCLI_ no SISJURI), os códigos migrados são mantidos como estão, a digitação do código fica permitida e cada sequência continua depois do maior número migrado.
+
 ## Horas decimais
 
 Onde o LegalDesk mostra horas decimais (por exemplo, no total da semana do Timesheet), elas são sempre calculadas a partir do **total em minutos**, com **duas casas decimais**, arredondando a metade para cima: 10 minutos = 0,17 h; 1:30 = 1,50 h. Por isso, a soma de valores já arredondados pode diferir do total em centésimos.

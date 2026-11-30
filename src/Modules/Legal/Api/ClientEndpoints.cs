@@ -31,7 +31,7 @@ internal static class ClientEndpoints
             await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, service, localities, ct)) : Results.NotFound());
 
         clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today)), ActorOf(http), ct), service, localities, ct, created: true))
+            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today), request.Code), ActorOf(http), ct), service, localities, ct, created: true))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
@@ -105,7 +105,7 @@ internal static class ClientEndpoints
 
 internal sealed record CreateClientRequest(
     PersonData? Person, Guid? PersonId, ClientStage? Stage, DateOnly? OpenedOn, bool? AcceptsNewMatters, bool? Confidential, string? Notes, JsonObject? Custom,
-    Guid? ResponsiblePartnerId = null, Guid? ClientGroupId = null)
+    Guid? ResponsiblePartnerId = null, Guid? ClientGroupId = null, string? Code = null)
 {
     public ClientData ToData(DateOnly today) =>
         new(Stage ?? ClientStage.Active, OpenedOn ?? today, AcceptsNewMatters ?? true, Confidential ?? false, Notes, Custom, ResponsiblePartnerId, ClientGroupId);

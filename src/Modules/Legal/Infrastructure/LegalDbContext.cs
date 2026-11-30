@@ -150,6 +150,12 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         matter.Property(m => m.UpdatedBy).HasMaxLength(200);
         matter.Property(m => m.Version).IsConcurrencyToken();
         matter.HasIndex(m => new { m.ClientId, m.Number }).IsUnique();
+        matter.HasIndex(m => m.Number); // numbering for the whole firm checks a typed number across Clients (ADR-0049)
+        matter.Property(m => m.Code).HasMaxLength(MatterCodeFormat.MaxCodeLength); // written by the application (ADR-0049)
+        matter.Property(m => m.CodeKey).HasMaxLength(MatterCodeFormat.MaxCodeLength);
+        matter.HasIndex(m => m.CodeKey).IsUnique(); // a Matter Code is unique in the Tenant, whatever the separators (ADR-0052)
+        matter.Property(m => m.CodeFormat).HasMaxLength(MatterCodeFormat.MaxPatternLength);
+        matter.HasIndex(m => m.CodeFormat); // finds the Matters a format change hasn't rewritten yet
         matter.HasIndex(m => new { m.ClientId, m.NormalizedTitle }).IsUnique();
         matter.HasIndex(m => m.OpenedOn); // a list sort key and date filter (docs/ux/list-parity.md)
         matter.JsonColumn(m => m.CustomFields, this, "custom_fields").HasConversion(

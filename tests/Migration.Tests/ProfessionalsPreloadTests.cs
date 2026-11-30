@@ -69,10 +69,11 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Equal("monday", settings.Text("timeExpense.cutoff.weekly"));
         Assert.Equal((0L, "12:00"), (settings.Integer("timeExpense.cutoff.weeklyToleranceDays"), settings.Text("timeExpense.cutoff.weeklyToleranceTime")));
         Assert.Equal(0L, settings.Integer("timeExpense.cutoff.dayOfMonth")); // unset: off
-        // 3 preferences for the time entry settings and 5 for the Cut-off; each step publishes once, a rerun nothing.
+        // 3 preferences for the time entry settings and 5 for the Cut-off; each step publishes once (with Legal's numbering, three
+        // versions), a rerun nothing.
         Assert.Equal((8L, 8L), (first.For("tenant-setting").Read, first.For("tenant-setting").Updated));
         Assert.Equal((8L, 8L), (second.For("tenant-setting").Read, second.For("tenant-setting").Updated));
-        Assert.Equal(2, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct));
+        Assert.Equal(3, await tenant.ServiceProvider.GetRequiredService<ConfigurationDbContext>().Versions.CountAsync(ct));
         Assert.Empty(first.For("tenant-setting").Warnings);
 
         var professionals = await db.Professionals.AsNoTracking().ToDictionaryAsync(p => p.LegacyId!, ct);

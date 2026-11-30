@@ -16,7 +16,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
-import type { TimeEntry } from "./api";
+import { matterCode, type TimeEntry } from "./api";
 import { formatDuration } from "./duration";
 import { timeEntryMessages } from "./messages";
 
@@ -144,7 +144,7 @@ export function TimeEntriesTable({
                         to={`/matters/${x.matter.id}`}
                         className="font-semibold text-[var(--ds-foreground-brand)] tabular-nums hover:underline"
                       >
-                        {x.matter.clientCode}/{x.matter.number}
+                        {matterCode(x.matter)}
                       </Link>
                       <span className="block truncate text-xs text-muted-foreground" title={x.matter.title}>
                         {x.matter.title}
@@ -196,8 +196,8 @@ export function TimeEntriesTable({
                       <Td colSpan={columns}>
                         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={m.delete}>
                           <span className="mr-auto text-sm">
-                            {m.confirmDelete} ({date(x.workedOn)} · {formatDuration(x.minutes)} · {x.matter.clientCode}/
-                            {x.matter.number})
+                            {m.confirmDelete} ({date(x.workedOn)} · {formatDuration(x.minutes)} · {matterCode(x.matter)}
+                            )
                           </span>
                           <Button
                             size="sm"

@@ -10,6 +10,8 @@ export type BillingStatus = "Unbilled" | "Billed" | "WrittenOff";
 
 export type TimeEntryMatter = {
   id: string;
+  /** The Matter Code in the Tenant's format (ADR-0049), e.g. 1023/7. */
+  code?: string;
   number: string;
   title: string;
   clientId: string;
@@ -115,12 +117,17 @@ export type ProfessionalOption = { id: string; initials: string; name: string; d
 /** A Matter as the picker and the form need it. */
 export type PickedMatter = TimeEntryMatter;
 
-/** "clientCode/number · title", the way LegalDesk 12 users identify a Matter. */
-export const matterLabel = (m: Pick<PickedMatter, "clientCode" | "number" | "title">) =>
-  `${m.clientCode}/${m.number} · ${m.title}`;
+/** The Matter Code (ADR-0049); "clientCode/number" for a Matter read before codes existed. */
+export const matterCode = (m: Pick<PickedMatter, "clientCode" | "number"> & { code?: string }) =>
+  m.code || `${m.clientCode}/${m.number}`;
+
+/** "code · title", the way LegalDesk 12 users identify a Matter. */
+export const matterLabel = (m: Pick<PickedMatter, "clientCode" | "number" | "title"> & { code?: string }) =>
+  `${matterCode(m)} · ${m.title}`;
 
 type MatterDetail = {
   id: string;
+  code: string;
   number: string;
   title: string;
   status: string;
@@ -136,6 +143,7 @@ export async function loadMatter(api: ReturnType<typeof useApiClient>, id: strin
   const m = r.data;
   return {
     id: m.id,
+    code: m.code,
     number: m.number,
     title: m.title,
     clientId: m.client.id,

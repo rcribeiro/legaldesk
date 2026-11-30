@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 
-import { matterLabel, type PickedMatter } from "./api";
+import { matterCode, matterLabel, type PickedMatter } from "./api";
 import { looksLikeCourtNumber } from "./matter-lookup";
 import { matterPickerMessages } from "./matter-picker-messages";
 import { timeEntryMessages } from "./messages";
@@ -182,6 +182,7 @@ export function MatterPicker({
     close();
     onChange({
       id: x.id,
+      code: x.code,
       number: x.number,
       title: x.title,
       clientId: x.clientId,
@@ -359,7 +360,7 @@ export function MatterPicker({
                   ? format(m.closedOn, { date: date(x.closedOn) })
                   : m.closed
                 : null;
-          const label = `${x.clientCode}/${x.number}`;
+          const label = matterCode(x);
           return (
             <li key={row.key} role="presentation" className={`flex items-start ${isActive ? "bg-accent" : ""}`}>
               <div

@@ -139,7 +139,8 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         Assert.NotEmpty(written.Matters);
         await db.MatterSearchTerms.ExecuteDeleteAsync(ct);
         await db.ClientSearchTerms.ExecuteDeleteAsync(ct);
-        foreach (var sql in SearchTermsBackfill.Sql(db.Database.ProviderName!.Contains("Oracle", StringComparison.Ordinal)))
+        var oracle = db.Database.ProviderName!.Contains("Oracle", StringComparison.Ordinal);
+        foreach (var sql in SearchTermsBackfill.Sql(oracle).Append(MatterCodesBackfill.TermsSql(oracle)))
         {
             await db.Database.ExecuteSqlRawAsync(sql, ct);
         }
@@ -242,7 +243,7 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
 
             Matter NewMatter(Client client, string number, string title)
             {
-                var matter = Matter.Create(client, number, new MatterData(title, null, null, opened, false, null), "test", Now);
+                var matter = Matter.Create(client, number, MatterCodeFormat.Standard, new MatterData(title, null, null, opened, false, null), "test", Now);
                 db.Matters.Add(matter);
                 return matter;
             }

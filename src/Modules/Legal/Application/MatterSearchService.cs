@@ -40,6 +40,14 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
             return search.ClientId is { } only ? await ClientMattersAsync(only, limit, boosts, ct) : MatterSearchResult.Empty;
         }
 
+        // A whole Matter Code in the Tenant's format, typed with any separator: one probe of the unique code_key index.
+        if (MatterCodeFormat.Key(text) is { Length: > 0 } key && key.Any(char.IsAsciiDigit) && !EndsWithSeparator(text)
+            && await HitQuery(db.Matters.AsNoTracking().Where(m => m.CodeKey == key && m.Active && (search.ClientId == null || m.ClientId == search.ClientId)))
+                .FirstOrDefaultAsync(ct) is { } byCode)
+        {
+            return new MatterSearchResult([byCode with { ExactCode = true }], false, null, [], 0);
+        }
+
         if (CodePattern().Match(text) is { Success: true } code && await ClientByCodeAsync(code.Groups["client"].Value, ct) is { } client
             && (search.ClientId is null || search.ClientId == client.Id))
         {
@@ -63,6 +71,8 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         var words = SearchTerms.OfQuery(text);
         return words.Count == 0 ? MatterSearchResult.Empty : await ByWordsAsync(words, search.ClientId, Math.Min(limit, WordResultCap), boosts, ct);
     }
+
+    private static bool EndsWithSeparator(string text) => text[^1] is '/' or '-' or '.' or '_';
 
     /// <summary>A client code, a separator (/ - .) and an optional Matter number: <c>1023/7</c>, <c>1023-7</c>, <c>1023/</c>.</summary>
     [GeneratedRegex(@"^(?<client>[\p{L}\p{N}]+)\s*[/\-.]\s*(?<number>[\p{L}\p{N}]*)$", RegexOptions.CultureInvariant)]
@@ -412,6 +422,6 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
     }
 
     private static IQueryable<MatterSearchHit> HitQuery(IQueryable<Matter> matters) => matters.Select(m => new MatterSearchHit(
-        new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active),
+        new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active, m.OpenedOn, m.Code),
         false, m.OpenedOn));
 }

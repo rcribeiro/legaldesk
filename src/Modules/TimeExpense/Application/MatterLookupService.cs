@@ -150,7 +150,7 @@ internal sealed record LookupResponse(
 /// <c>closed</c> when the day is after its close date and the User's Profile has no exemption), listed but disabled.
 /// </summary>
 internal sealed record LookupItem(
-    Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
+    Guid Id, string Code, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
     bool TimeEntriesBlocked, bool ExactCode, bool Favorite, string? Unavailable)
 {
     public static LookupItem From(MatterSearchHit hit, bool favorite, DateOnly workedOn, bool closedExempt)
@@ -159,6 +159,6 @@ internal sealed record LookupItem(
         var unavailable = m.TimeEntriesBlocked ? "time-entries-blocked"
             : m.Closed && m.ClosedOn is { } closedOn && workedOn > closedOn && !closedExempt ? "closed"
             : null;
-        return new(m.Id, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Closed, m.ClosedOn, m.TimeEntriesBlocked, hit.ExactCode, favorite, unavailable);
+        return new(m.Id, m.Code, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Closed, m.ClosedOn, m.TimeEntriesBlocked, hit.ExactCode, favorite, unavailable);
     }
 }

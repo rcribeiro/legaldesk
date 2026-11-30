@@ -391,6 +391,8 @@ CREATE TABLE ldesk.sis_preferencia (
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
+-- Matter numbering per Client (ADR-0049), as LegalDesk 12 installs it (Dados Oficiais.sql:6269).
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-caso-cliente', 'CODIGO_CASO_CLIENTE', 'Código do caso por cliente', 'B', 'S', 'Cadastro');
 -- The Cut-off (ADR-0042) as LegalDesk 12 ships it: monthly and weekly (Monday) on, tolerances 0/12:00, the rest off.
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-mensal', 'PERIODO_CORTE_MENSAL', 'Ativa o período de corte MENSAL para o lançamento de time sheets. S/N', 'B', 'S', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-semanal', 'PERIODO_CORTE_SEMANAL', 'Ativa o período de corte SEMANAL para o lançamento de time sheets. DOM/SEG/.../SAB/N', 'O', 'SEG', 'Timesheet');

@@ -1,6 +1,6 @@
 # Casos
 
-O caso é a unidade de trabalho e de faturamento de um cliente: nele se lançam horas, despesas e faturas. Cada caso tem um número (sequencial por cliente), um título único para o cliente e uma situação (Em andamento ou Encerrado).
+O caso é a unidade de trabalho e de faturamento de um cliente: nele se lançam horas, despesas e faturas. Cada caso tem um número e um **código** (por exemplo, 1023/7, o código do cliente e o número; o formato e se a numeração é por cliente ou única para o escritório são definidos em Administração › Configurações › Numeração), um título único para o cliente e uma situação (Em andamento ou Encerrado).
 
 ## Abrir um caso
 
@@ -8,7 +8,7 @@ Só perfis com a permissão **Cadastrar e alterar casos** abrem e alteram casos;
 
 1. Em **Casos**, clique em **Novo caso** (ou, na tela do cliente, em **Novo caso**).
 2. Escolha o **cliente** e informe o **título**. Se quiser, indique o **caso principal**.
-3. Clique em **Salvar**. O número é gerado automaticamente.
+3. Clique em **Salvar**. O número é o próximo da sequência; se o escritório permite digitar o código, informe-o em **Número do caso** (ele precisa estar livre) ou deixe em branco.
 
 Clientes encerrados, ou que não aceitam novos casos, não podem receber casos novos.
 
