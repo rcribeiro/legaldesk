@@ -74,4 +74,15 @@ public sealed class PersonValidatorTests
     [InlineData(null, "")]
     public void Place_names_compare_without_case_accents_or_punctuation(string? name, string expected) =>
         Assert.Equal(expected, LegalDesk.Platform.Localities.Contracts.LocalityNames.Normalize(name));
+
+    // ADR-0035 §3: an archived Contact Point is kept as it was; the main one is chosen among the others.
+    [Fact]
+    public void Archived_Contact_Points_are_not_checked_and_are_never_the_main_one() =>
+        Assert.Equal(["person.emails:one-main-email"],
+            Codes(new(PersonKind.Foreign, "Example Corp", Emails: [new("legacy value", Main: true, Archived: true), new("ana@example.com")])));
+
+    [Fact]
+    public void A_URL_of_a_known_network_names_its_network() =>
+        Assert.Equal((SocialNetwork.LinkedIn, SocialNetwork.Website, (SocialNetwork?)null),
+            (ContactText.NetworkOf("https://www.linkedin.com/in/ana")!.Value, ContactText.NetworkOf("https://example.com")!.Value, ContactText.NetworkOf("@ana")));
 }

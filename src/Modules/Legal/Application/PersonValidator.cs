@@ -14,7 +14,11 @@ internal static class PersonValidator
     /// Which Brazilian addresses must have a Municipality (ADR-0032). Every one by default; callers exempt the addresses they
     /// keep unchanged (<see cref="AddressRules.NeedsMunicipality"/>), so a migrated address that matched none stays editable.
     /// </param>
-    public static List<FieldProblem> Validate(PersonData data, string prefix = "person", Func<AddressData, bool>? needsMunicipality = null)
+    /// <param name="saved">
+    /// The Person as saved, when editing: a Contact Point it already has, unchanged, is not checked again for its format, so a
+    /// migrated value stays editable until someone changes it (ADR-0028).
+    /// </param>
+    public static List<FieldProblem> Validate(PersonData data, string prefix = "person", Func<AddressData, bool>? needsMunicipality = null, Person? saved = null)
     {
         var problems = new List<FieldProblem>();
         void Add(string field, string code, string message) => problems.Add(new($"{prefix}.{field}", code, message));
@@ -59,20 +63,31 @@ internal static class PersonValidator
             Add("municipalRegistration", "too-long", "At most 30 characters.");
         }
 
-        if (!string.IsNullOrWhiteSpace(data.Email) && (data.Email.Trim().Length > 200 || !MailAddress.TryCreate(data.Email.Trim(), out _)))
+        if (data.Emails is null && !IsValidEmail(data.Email))
         {
             Add("email", "invalid-email", "This e-mail address is not valid.");
         }
 
-        if (data.Phone?.Trim().Length > 60)
+        if (data.Phones is null && data.Phone?.Trim().Length > 60)
         {
             Add("phone", "too-long", "At most 60 characters.");
         }
+
+        ContactPointRules.Validate(data, saved, Add);
 
         var addresses = data.Addresses ?? [];
         for (var i = 0; i < addresses.Count; i++)
         {
             var a = addresses[i];
+            if (a.Archived)
+            {
+                continue; // an archived address is kept as it was; it is checked again when restored
+            }
+
+            if (a.Label?.Trim().Length > 60)
+            {
+                Add($"addresses[{i}].label", "too-long", "At most 60 characters.");
+            }
             if (string.IsNullOrWhiteSpace(a.Street))
             {
                 Add($"addresses[{i}].street", "required", "The street is required.");
@@ -94,11 +109,14 @@ internal static class PersonValidator
                 }
             }
         }
-        if (addresses.Count > 0 && addresses.Count(a => a.Main) != 1)
+        if (addresses.Any(a => !a.Archived) && addresses.Count(a => a.Main && !a.Archived) != 1)
         {
             Add("addresses", "one-main-address", "Exactly one address must be the main one.");
         }
 
         return problems;
     }
+
+    public static bool IsValidEmail(string? email) =>
+        string.IsNullOrWhiteSpace(email) || (email.Trim().Length <= 200 && MailAddress.TryCreate(email.Trim(), out _));
 }

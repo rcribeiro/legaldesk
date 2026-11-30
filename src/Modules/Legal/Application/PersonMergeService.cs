@@ -74,7 +74,8 @@ internal sealed class PersonMergeService(
         var newMain = keptMain is null ? merged.SelectMany(p => p.Addresses).FirstOrDefault(a => a.Main) : null;
         var addresses = kept.Addresses.Concat(merged.SelectMany(p => p.Addresses))
             .Select(a => new AddressData(a.Street, a.Number, a.Complement, a.District, a.PostalCode, a.City, a.State, a.Country,
-                Main: a.Id == (keptMain ?? newMain)?.Id, Id: a.Id, LegacyId: a.LegacyId, MunicipalityCode: a.MunicipalityCode))
+                Main: a.Id == (keptMain ?? newMain)?.Id, Id: a.Id, LegacyId: a.LegacyId, MunicipalityCode: a.MunicipalityCode, Label: a.Label,
+                Archived: a.ArchivedAt is not null))
             .ToList();
         var identity = command.Person with { Addresses = addresses };
         var problems = PersonValidator.Validate(identity, needsMunicipality: _ => false); // addresses move unchanged
@@ -112,12 +113,16 @@ internal sealed class PersonMergeService(
 
             await db.SaveChangesAsync(ct);
             await MoveAddressesAsync(kept, mergeIds, keptMain is null ? newMain?.Id : null, ct);
+            await MoveContactPointsAsync(kept, mergeIds, ct);
+
+            // The Contact Points moved with SQL: read the kept Person again rather than trust the tracked copy. Its main e-mail
+            // and phone are the values chosen on the merge screen, when it has them (ADR-0035 §6: Contact Points move unchanged).
+            db.ChangeTracker.Clear();
+            kept = await db.Persons.AsSplitQuery().FirstAsync(p => p.Id == command.KeepId, ct);
+            kept.ChooseMainContacts(command.Person.Email, command.Person.Phone);
+            await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-
-        // The addresses moved with SQL: read the kept Person again rather than trust the tracked copy.
-        db.ChangeTracker.Clear();
-        kept = await db.Persons.FirstAsync(p => p.Id == command.KeepId, ct);
 
         // A merged Person's addresses move to the kept one, so an address still without a Municipality takes its open
         // unknown-municipality issue along (ADR-0032); every other issue of a tombstone is settled by the merge.
@@ -129,7 +134,7 @@ internal sealed class PersonMergeService(
             await dataIssues.ResolveAsync(LegalDataIssues.Person, person.Id, null, actor.Login, ct);
         }
 
-        if (movedWithoutMunicipality.Count > 0 && kept.Addresses.Any(a => a.Country == "BR" && a.MunicipalityCode is null))
+        if (movedWithoutMunicipality.Count > 0 && kept.ActiveAddresses.Any(a => a.Country == "BR" && a.MunicipalityCode is null))
         {
             var own = (await dataIssues.ForRecordAsync(LegalDataIssues.Person, kept.Id, ct))
                 .Where(i => i.Code == LegalDataIssues.UnknownMunicipality && i.Status == DataIssueStatus.Open).ToList();
@@ -166,6 +171,22 @@ internal sealed class PersonMergeService(
         }
     }
 
+    /// <summary>E-mails, phones and Social Profiles move with their ids, never main (the kept Person's stay main), like addresses.</summary>
+    private async Task MoveContactPointsAsync(Person kept, IReadOnlyList<Guid> mergeIds, CancellationToken ct)
+    {
+        var oracle = db.IsOracle();
+        foreach (var table in new[] { "person_email", "person_phone", "person_social_profile" })
+        {
+            var sql = oracle
+                ? $"UPDATE {table.ToUpperInvariant()} SET PERSON_ID = {{0}}, MAIN = {{1}} WHERE PERSON_ID = {{2}}"
+                : $"UPDATE {table} SET person_id = {{0}}, main = {{1}} WHERE person_id = {{2}}";
+            foreach (var mergedId in mergeIds)
+            {
+                await db.Database.ExecuteSqlRawAsync(sql, [kept.Id, false, mergedId], ct);
+            }
+        }
+    }
+
     private const string MoveAddresses = "UPDATE person_address SET person_id = {0}, main = {1} WHERE person_id = {2}";
     private const string OracleMoveAddresses = "UPDATE PERSON_ADDRESS SET PERSON_ID = {0}, MAIN = {1} WHERE PERSON_ID = {2}";
     private const string SetMain = "UPDATE person_address SET main = {0} WHERE id = {1}";
@@ -187,7 +208,7 @@ internal sealed class PersonMergeService(
         var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
         return persons.Select(p => new MergeCandidate(
             p.Id, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone, p.LegacyId,
-            p.Addresses.Select(a => MergeAddress.From(a, municipalities)).ToList(),
+            p.ActiveAddresses.Select(a => MergeAddress.From(a, municipalities)).ToList(),
             clients.Where(c => c.PersonId == p.Id).OrderBy(c => c.Code).Select(c => new MergeClient(c.Id, c.Code)).ToList(),
             payors.GetValueOrDefault(p.Id), p.OpenDataIssues)).ToList();
     }

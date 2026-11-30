@@ -27,7 +27,8 @@ internal static class AddressRules
         ILocalities localities, PersonData data, IEnumerable<Address> saved, string prefix, CancellationToken ct)
     {
         var problems = new List<FieldProblem>();
-        var addresses = data.Addresses ?? [];
+        // Archived addresses are kept as they were and not checked (ADR-0035 §3): seen here as Brazilian without a code, they pass.
+        var addresses = (data.Addresses ?? []).Select(a => a.Archived ? a with { Country = "BR", MunicipalityCode = null } : a).ToList();
 
         var unchanged = saved.ToDictionary(a => a.Id);
         bool Unchanged(AddressData a) => a.Id is { } id && unchanged.TryGetValue(id, out var before) && before.SamePlaceAs(AsSaved(a));

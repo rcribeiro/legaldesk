@@ -24,7 +24,8 @@ internal sealed class ClientService(
         .Text("name", c => c.Person.Name, key: c => c.Person.NameSearch)
         .Text("tradeName", c => c.Person.TradeName, key: c => c.Person.TradeNameSearch)
         .Text("taxId", c => c.Person.TaxId)
-        .Text("email", c => c.Person.Email, sortable: false)
+        .Text("email", c => c.Person.Email, sortable: false) // the main e-mail (ADR-0035)
+        .Text("phone", c => c.Person.Phone, sortable: false) // the main phone, as typed
         .Enum("kind", c => c.Person.Kind)
         .Enum("stage", c => c.Stage)
         .Enum("status", c => c.Status)
@@ -224,7 +225,7 @@ internal sealed class ClientService(
         // A tax ID another Person has is refused only when it is new or changed: a migrated duplicate stays editable until it
         // is merged (ADR-0028).
         var previousTaxId = client.Person.TaxId;
-        var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses));
+        var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses), saved: client.Person);
         problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, command.Person, client.Person.Addresses, "person", ct));
         if (problems.Count == 0 && NormalizedOrNull(command.Person.TaxId) != previousTaxId
             && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
@@ -321,11 +322,12 @@ internal sealed class ClientService(
         return Outcome<Client>.Ok(client);
     }
 
-    /// <summary>An address a Payor bills to cannot be removed (the database refuses it too); say which Billing Arrangement uses it (ADR-0045 §4).</summary>
+    /// <summary>An address a Payor bills to cannot be removed; say which Billing Arrangement uses it (ADR-0045 §4).</summary>
     private async Task<FieldProblem?> AddressInUseAsync(Person person, PersonData edited, CancellationToken ct)
     {
-        var kept = (edited.Addresses ?? []).Select(a => a.Id).OfType<Guid>().ToHashSet();
-        var removed = person.Addresses.Where(a => !kept.Contains(a.Id)).Select(a => a.Id).ToList();
+        // Removing an address archives it (ADR-0035 §3); one a Payor bills to stays refused until roles fall back (slice 3).
+        var kept = (edited.Addresses ?? []).Where(a => !a.Archived).Select(a => a.Id).OfType<Guid>().ToHashSet();
+        var removed = person.Addresses.Where(a => a.ArchivedAt is null && !kept.Contains(a.Id)).Select(a => a.Id).ToList();
         if (removed.Count == 0)
         {
             return null;

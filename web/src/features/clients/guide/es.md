@@ -19,6 +19,19 @@ Una dirección traída del sistema anterior cuya ciudad no se reconoció aparece
 
 Si el CNPJ/CPF ya está registrado, el sistema te avisará. Para registrar una **sucursal** de la misma empresa, usa la persona ya registrada.
 
+## Correos electrónicos, teléfonos y redes sociales
+
+Una persona puede tener varios **correos electrónicos**, **teléfonos** y **redes sociales**, además de varias direcciones. Cada uno puede tener una **etiqueta** corta, como "Cuentas por pagar" o "Personal", para saber para qué sirve.
+
+- **Principal:** en cada tipo, uno es el principal. Es el correo y el teléfono que usa el cliente, y los filtros **Correo electrónico** y **Teléfono** de la lista los buscan.
+- **Son datos de la persona, no del cliente.** Si la misma persona también es profesional del estudio, el correo principal es el mismo en las dos pantallas: corregirlo aquí lo corrige allá.
+- **Quitar archiva.** Un correo, teléfono o red social ya guardado nunca se elimina: **Archivar** lo saca de la pantalla, pero lo conserva. Haz clic en **Mostrar archivados** y en **Restaurar** para recuperarlo. Un elemento nuevo, que nunca se guardó, simplemente se quita. Los cambios se aplican cuando haces clic en **Guardar**.
+- **Sin repetidos:** una persona no puede tener el mismo correo dos veces (mayúsculas y minúsculas dan igual), ni el mismo teléfono escrito de otra forma: "(11) 98765-4321" y "11 987654321" son el mismo número. Un teléfono tiene al menos 8 dígitos.
+- **Teléfono:** elige el tipo (**Celular**, **Fijo**, **Fax** u **Otro**) y marca **WhatsApp** cuando el número lo usa.
+- **Redes sociales:** pega la dirección del perfil y la red se reconoce sola (LinkedIn, Instagram, Facebook, X, YouTube, TikTok); cualquier otra dirección web queda como **Sitio web**. Para un @usuario, elige la red.
+
+Los correos y teléfonos no salen en la exportación de la lista, porque son datos personales (LGPD de Brasil, Ley 13.709/2018, art. 6, III: solo lo necesario para la finalidad).
+
 ## Socio responsable y grupo económico
 
 - **Socio responsable:** el profesional que responde por el cliente y su facturación. Puede ser un socio activo, o un profesional activo marcado como **revisor**, como en LegalDesk 12. Los asuntos nuevos del cliente empiezan con ese socio, y puedes cambiarlo en el asunto.

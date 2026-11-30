@@ -45,7 +45,7 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
         var billing = (string)clientA["person"]!["addresses"]!.AsArray().Single(a => (string)a!["street"]! == "Rua da Cobrança")!["id"]!;
 
         // Person B: a migrated duplicate with the same CNPJ and its own address, with its own Client.
-        Guid mergedId, mergedAddress;
+        Guid mergedId, mergedAddress, mergedEmail;
         await using (var scope = factory.Services.CreateTenantScope("merge"))
         {
             var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
@@ -53,7 +53,7 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
                 Addresses: [new AddressData("Avenida Secundária", Main: true)]), "migration", DateTimeOffset.UtcNow);
             db.Persons.Add(b);
             await db.SaveChangesAsync(ct);
-            (mergedId, mergedAddress) = (b.Id, b.Addresses.Single().Id);
+            (mergedId, mergedAddress, mergedEmail) = (b.Id, b.Addresses.Single().Id, b.Emails.Single().Id);
             var issues = scope.ServiceProvider.GetRequiredService<IDataIssues>();
             await issues.SyncMigrationIssuesAsync("person", [keptId, mergedId],
                 [new("person", keptId, "possible-duplicate", "p-1", Cnpj), new("person", mergedId, "possible-duplicate", "p-2", Cnpj)], ct);
@@ -83,6 +83,10 @@ public sealed class PersonMergeApiTests(DatabaseFixture database)
         Assert.Equal("INDUSTRIA EXEMPLO (COBRANCA)", (string)kept["name"]!);
         Assert.Equal(3, kept["addresses"]!.AsArray().Count); // every address kept
         Assert.Single(kept["addresses"]!.AsArray(), a => (bool)a!["main"]!);
+        // B's e-mail moved with its id (ADR-0035 §6) and is the main one, as chosen on the merge screen.
+        var email = Assert.Single(kept["emails"]!.AsArray())!;
+        Assert.Equal((mergedEmail.ToString(), "cobranca@exemplo.invalid", true), ((string)email["id"]!, (string)email["address"]!, (bool)email["main"]!));
+        Assert.Equal("cobranca@exemplo.invalid", (string)kept["email"]!);
 
         var b2 = await admin.GetFromJsonAsync<JsonObject>($"/api/clients/{clientB["id"]}", ct);
         Assert.Equal(keptId.ToString(), (string)b2!["person"]!["id"]!); // B's Client is now a role of A

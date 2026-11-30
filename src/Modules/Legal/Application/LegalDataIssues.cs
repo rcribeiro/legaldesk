@@ -55,7 +55,7 @@ internal static class LegalDataIssues
     public static async Task ResolveAfterPersonSaveAsync(IDataIssues issues, LegalDbContext db, Person person, string? previousTaxId, string user, CancellationToken ct)
     {
         // A Brazilian address still without a Municipality keeps its issue open: the User saved other fields, not that one.
-        var stillWithoutMunicipality = person.Addresses.Any(a => a.Country == "BR" && a.MunicipalityCode is null);
+        var stillWithoutMunicipality = person.ActiveAddresses.Any(a => a.Country == "BR" && a.MunicipalityCode is null);
         var open = (await issues.ForRecordAsync(Person, person.Id, ct)).Where(i => i.Status == DataIssueStatus.Open).Select(i => i.Code);
         await issues.ResolveAsync(Person, person.Id,
             open.Where(c => c != PossibleDuplicate && !(c == UnknownMunicipality && stillWithoutMunicipality)).ToList(), user, ct);

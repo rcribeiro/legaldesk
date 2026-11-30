@@ -1301,6 +1301,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("archived_at");
+
                             b1.Property<string>("City")
                                 .HasMaxLength(100)
                                 .HasColumnType("character varying(100)")
@@ -1321,6 +1325,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                                 .HasMaxLength(100)
                                 .HasColumnType("character varying(100)")
                                 .HasColumnName("district");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("label");
 
                             b1.Property<string>("LegacyId")
                                 .HasMaxLength(100)
@@ -1381,7 +1390,197 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                                 .HasConstraintName("fk_person_address_person_person_id");
                         });
 
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.PersonEmail", "Emails", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<string>("Address")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("address");
+
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("archived_at");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("label");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("legacy_id");
+
+                            b1.Property<bool>("Main")
+                                .HasColumnType("boolean")
+                                .HasColumnName("main");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_person_email");
+
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("ix_person_email_person_id_id");
+
+                            b1.ToTable("person_email", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId")
+                                .HasConstraintName("fk_person_email_person_person_id");
+                        });
+
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.PersonPhone", "Phones", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("archived_at");
+
+                            b1.Property<string>("Digits")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("digits");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("kind");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("label");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("legacy_id");
+
+                            b1.Property<bool>("Main")
+                                .HasColumnType("boolean")
+                                .HasColumnName("main");
+
+                            b1.Property<string>("Number")
+                                .IsRequired()
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("phone_number");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<bool>("WhatsApp")
+                                .HasColumnType("boolean")
+                                .HasColumnName("whatsapp");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_person_phone");
+
+                            b1.HasIndex("Digits")
+                                .HasDatabaseName("ix_person_phone_digits");
+
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("ix_person_phone_person_id_id");
+
+                            b1.ToTable("person_phone", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_PERSON_PHONE_KIND", "kind IN ('Mobile', 'Landline', 'Fax', 'Other')");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId")
+                                .HasConstraintName("fk_person_phone_person_person_id");
+                        });
+
+                    b.OwnsMany("LegalDesk.Modules.Legal.Domain.PersonSocialProfile", "SocialProfiles", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<DateTimeOffset?>("ArchivedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("archived_at");
+
+                            b1.Property<string>("ExternalId")
+                                .HasMaxLength(200)
+                                .HasColumnType("character varying(200)")
+                                .HasColumnName("external_id");
+
+                            b1.Property<string>("Handle")
+                                .IsRequired()
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("handle");
+
+                            b1.Property<string>("HandleKey")
+                                .HasMaxLength(300)
+                                .HasColumnType("character varying(300)")
+                                .HasColumnName("handle_key");
+
+                            b1.Property<string>("Label")
+                                .HasMaxLength(60)
+                                .HasColumnType("character varying(60)")
+                                .HasColumnName("label");
+
+                            b1.Property<string>("LegacyId")
+                                .HasMaxLength(100)
+                                .HasColumnType("character varying(100)")
+                                .HasColumnName("legacy_id");
+
+                            b1.Property<bool>("Main")
+                                .HasColumnType("boolean")
+                                .HasColumnName("main");
+
+                            b1.Property<string>("Network")
+                                .IsRequired()
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("network");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_person_social_profile");
+
+                            b1.HasIndex("PersonId", "Id")
+                                .IsUnique()
+                                .HasDatabaseName("ix_person_social_profile_person_id_id");
+
+                            b1.ToTable("person_social_profile", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_PERSON_SOCIAL_PROFILE_NETWORK", "network IN ('LinkedIn', 'Instagram', 'Facebook', 'X', 'YouTube', 'TikTok', 'Website', 'Other')");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("PersonId")
+                                .HasConstraintName("fk_person_social_profile_person_person_id");
+                        });
+
                     b.Navigation("Addresses");
+
+                    b.Navigation("Emails");
+
+                    b.Navigation("Phones");
+
+                    b.Navigation("SocialProfiles");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.PersonMerge", b =>

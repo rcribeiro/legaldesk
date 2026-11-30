@@ -133,7 +133,7 @@ internal static class SearchTermsMaintenance
         var persons = tracker.Entries<Person>().Select(e => e.Entity).Where(p => personIds.Contains(p.Id)).ToDictionary(p => p.Id);
         foreach (var chunk in personIds.Where(id => !persons.ContainsKey(id)).Chunk(500))
         {
-            foreach (var p in await db.Persons.Where(p => chunk.Contains(p.Id)).ToListAsync(ct))
+            foreach (var p in await db.Persons.AsSplitQuery().Where(p => chunk.Contains(p.Id)).ToListAsync(ct))
             {
                 persons[p.Id] = p;
             }

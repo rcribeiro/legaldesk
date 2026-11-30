@@ -87,10 +87,57 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             address.Property(a => a.MunicipalityCode).HasMaxLength(7);
             address.HasIndex(a => a.MunicipalityCode);
             address.Property(a => a.LegacyId).HasMaxLength(100);
+            address.Property(a => a.Label).HasMaxLength(60);
             // Kept from when a Matter Payor's (person_id, address_id) referenced an address of that same Person (ADR-0045 moved Payors to Billing).
             address.HasIndex("PersonId", nameof(Address.Id)).IsUnique();
         });
         person.Navigation(p => p.Addresses).HasField("_addresses");
+        person.Ignore(p => p.ActiveAddresses);
+
+        // Contact Points (ADR-0035): one table per kind (ADR-0031 §5), archived instead of deleted, so other modules may reference them.
+        person.OwnsMany(p => p.Emails, email =>
+        {
+            email.ToTable(this.PortableTable("person_email"));
+            email.WithOwner().HasForeignKey("PersonId");
+            email.HasKey(e => e.Id);
+            email.Property(e => e.Id).ValueGeneratedNever();
+            email.Property(e => e.Address).HasMaxLength(200);
+            email.Property(e => e.Label).HasMaxLength(60);
+            email.Property(e => e.LegacyId).HasMaxLength(100);
+            email.HasIndex("PersonId", nameof(PersonEmail.Id)).IsUnique(); // a role's (person_id, email_id) reference (ADR-0035 §1)
+        });
+        person.Navigation(p => p.Emails).HasField("_emails");
+        person.OwnsMany(p => p.Phones, phone =>
+        {
+            phone.ToTable(this.PortableTable("person_phone"), t => t.HasAllowedValues<PhoneKind, Person, PersonPhone>(this, "kind"));
+            phone.WithOwner().HasForeignKey("PersonId");
+            phone.HasKey(e => e.Id);
+            phone.Property(e => e.Id).ValueGeneratedNever();
+            phone.Property(e => e.Number).HasMaxLength(60).HasPortableName(this, "phone_number"); // 30 typed; migrated text up to 60
+            phone.Property(e => e.Digits).HasMaxLength(60);
+            phone.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+            phone.Property(e => e.WhatsApp).HasPortableName(this, "whatsapp");
+            phone.Property(e => e.Label).HasMaxLength(60);
+            phone.Property(e => e.LegacyId).HasMaxLength(100);
+            phone.HasIndex(e => e.Digits); // finding a Person by phone (docs/specs/person-contacts-and-names.md, Volumes and performance)
+            phone.HasIndex("PersonId", nameof(PersonPhone.Id)).IsUnique();
+        });
+        person.Navigation(p => p.Phones).HasField("_phones");
+        person.OwnsMany(p => p.SocialProfiles, profile =>
+        {
+            profile.ToTable(this.PortableTable("person_social_profile"), t => t.HasAllowedValues<SocialNetwork, Person, PersonSocialProfile>(this, "network"));
+            profile.WithOwner().HasForeignKey("PersonId");
+            profile.HasKey(e => e.Id);
+            profile.Property(e => e.Id).ValueGeneratedNever();
+            profile.Property(e => e.Network).HasConversion<string>().HasMaxLength(20);
+            profile.Property(e => e.Handle).HasMaxLength(300);
+            profile.Property(e => e.HandleKey).HasMaxLength(300);
+            profile.Property(e => e.ExternalId).HasMaxLength(200);
+            profile.Property(e => e.Label).HasMaxLength(60);
+            profile.Property(e => e.LegacyId).HasMaxLength(100);
+            profile.HasIndex("PersonId", nameof(PersonSocialProfile.Id)).IsUnique();
+        });
+        person.Navigation(p => p.SocialProfiles).HasField("_socialProfiles");
 
         var client = modelBuilder.Entity<Client>();
         client.ToTable(this.PortableTable("client"), t =>

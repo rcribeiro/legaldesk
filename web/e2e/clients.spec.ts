@@ -112,3 +112,37 @@ test("Buscar dados fills the company from the registry, and says so when the CNP
   await expect(page.getByRole("combobox", { name: "Município" })).toHaveValue("São Paulo");
   await expect(page.getByText(/Dados preenchidos com o cadastro da Receita Federal/)).toBeVisible();
 });
+
+// Contact Points (ADR-0035; docs/specs/person-contacts-and-names.md, slice 1): several e-mails with one main, archived not deleted.
+test("a client keeps several e-mails, archives one and restores it", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const name = `Contatos E2E ${Date.now()}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(name);
+
+  await page.getByRole("button", { name: "Adicionar e-mail" }).click();
+  await page.getByRole("textbox", { name: "E-mail 1" }).fill("geral@empresa.example");
+  await page.getByRole("button", { name: "Adicionar e-mail" }).click();
+  await page.getByRole("textbox", { name: "E-mail 2" }).fill("GERAL@empresa.example");
+  await page.getByRole("textbox", { name: "Rótulo 2" }).fill("Financeiro");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Esta pessoa já tem este e-mail.")).toBeVisible(); // the same address, ignoring case
+
+  await page.getByRole("textbox", { name: "E-mail 2" }).fill("financeiro@empresa.example");
+  await page.getByRole("button", { name: "Adicionar telefone" }).click();
+  await page.getByRole("textbox", { name: "Telefone 1" }).fill("(11) 98765-4321");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+
+  // Archiving a saved e-mail hides it; it is kept and can be restored.
+  await page.getByRole("button", { name: "Arquivar 2" }).click();
+  await expect(page.getByRole("textbox", { name: "E-mail 2" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente salvo.")).toBeVisible();
+  await page.getByRole("button", { name: "Mostrar arquivados (1)" }).click();
+  await expect(page.getByRole("textbox", { name: "E-mail 2" })).toHaveValue("financeiro@empresa.example");
+  await page.getByRole("button", { name: "Restaurar" }).click();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("button", { name: "Arquivar 2" })).toBeVisible();
+});

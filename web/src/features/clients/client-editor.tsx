@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { PlaceFields } from "@/components/address/place-fields";
+import { EmailList, PhoneList, SocialProfileList } from "@/components/contact-points/contact-points";
+import { mainOf, type EmailPoint, type PhonePoint, type SocialPoint } from "@/components/contact-points/types";
 import { LayoutForm } from "@/configuration/layout-form";
 import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
 import type { PublishedConfiguration } from "@/configuration/types";
@@ -40,6 +42,10 @@ type Address = {
   /** IBGE code of a Brazilian address's Municipality (ADR-0032); city and state then come from it. */
   municipalityCode?: string | null;
   main: boolean;
+  /** A short name, e.g. "Financeiro" (ADR-0035). */
+  label?: string | null;
+  /** Removed by a User: kept, never deleted, and sent back as it is (ADR-0035 §3). */
+  archived?: boolean;
 };
 
 type ClientResponse = {
@@ -68,19 +74,13 @@ type ClientResponse = {
     email: string | null;
     phone: string | null;
     addresses: Address[];
+    emails: EmailPoint[];
+    phones: PhonePoint[];
+    socialProfiles: SocialPoint[];
   };
 };
 
-const PERSON_FIELDS = [
-  "kind",
-  "name",
-  "tradeName",
-  "taxId",
-  "stateRegistration",
-  "municipalRegistration",
-  "email",
-  "phone",
-] as const;
+const PERSON_FIELDS = ["kind", "name", "tradeName", "taxId", "stateRegistration", "municipalRegistration"] as const;
 
 function toValues(c: ClientResponse): Values {
   return {
@@ -96,6 +96,8 @@ function toValues(c: ClientResponse): Values {
     clientGroupId: c.clientGroup?.id ?? null,
     custom: c.custom ?? {},
     ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, c.person[f]])),
+    email: c.person.email,
+    phone: c.person.phone,
   };
 }
 
@@ -152,6 +154,15 @@ export function ClientEditor() {
   // The labels of the records the pickers show (the values hold only their ids).
   const [picked, setPicked] = useState<Record<string, PickerOption | null>>({});
   const [address, setAddress] = useState<Address>({ street: "", country: "BR", main: true });
+  // The Person's Contact Points (ADR-0035); the main e-mail and phone are what Layouts see as "email" and "phone".
+  const [emails, setEmails] = useState<EmailPoint[]>([]);
+  const [phones, setPhones] = useState<PhonePoint[]>([]);
+  const [socialProfiles, setSocialProfiles] = useState<SocialPoint[]>([]);
+  const contactsOf = (c: ClientResponse) => {
+    setEmails(c.person.emails);
+    setPhones(c.person.phones);
+    setSocialProfiles(c.person.socialProfiles);
+  };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [statusAction, setStatusAction] = useState<"close" | "reopen" | null>(null);
@@ -168,6 +179,7 @@ export function ClientEditor() {
       setValues(toValues(r.data));
       setPicked(pickedOf(r.data, locale));
       setAddress(r.data.person.addresses.find((a) => a.main) ?? { street: "", country: "BR", main: true });
+      contactsOf(r.data);
     });
   }, [api, id, isNew, locale]);
 
@@ -206,13 +218,11 @@ export function ClientEditor() {
       return;
     }
     const c = r.data;
-    setValues((v) => ({
-      ...v,
-      name: c.name,
-      tradeName: c.tradeName ?? v.tradeName,
-      phone: v.phone || c.phone,
-      email: v.email || c.email,
-    }));
+    setValues((v) => ({ ...v, name: c.name, tradeName: c.tradeName ?? v.tradeName }));
+    // The registry's e-mail and phone are added as the main ones only when the Person has none yet.
+    if (c.email && !mainOf(emails)) setEmails((l) => [...l, { address: c.email!, main: true, archived: false }]);
+    if (c.phone && !mainOf(phones))
+      setPhones((l) => [...l, { number: c.phone!, kind: "Landline", whatsApp: false, main: true, archived: false }]);
     setAddress((a) => ({
       ...a,
       street: c.street ?? a.street,
@@ -283,6 +293,26 @@ export function ClientEditor() {
         }}
       />
     ),
+    email: (p) => (
+      <EmailList
+        id={p.id}
+        idPrefix="client"
+        items={emails}
+        onChange={setEmails}
+        errors={errors}
+        readOnly={p.readOnly}
+      />
+    ),
+    phone: (p) => (
+      <PhoneList
+        id={p.id}
+        idPrefix="client"
+        items={phones}
+        onChange={setPhones}
+        errors={errors}
+        readOnly={p.readOnly}
+      />
+    ),
     clientGroupId: (p) => (
       <ReferencePicker
         list="client-groups"
@@ -319,6 +349,10 @@ export function ClientEditor() {
     setBanner(null);
     const person = {
       ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, values[f] === "" ? null : values[f]])),
+      // Every row, so the API's problem paths (emails[1].address) match the rows on screen.
+      emails,
+      phones,
+      socialProfiles,
       // The main address is edited here; the Person's other addresses (e.g. a Payor's billing address) go back unchanged.
       addresses: [
         ...(address.street.trim() ? [{ ...address, main: true }] : []),
@@ -354,6 +388,7 @@ export function ClientEditor() {
         setLoaded(result.data);
         setValues(toValues(result.data));
         setPicked(pickedOf(result.data, locale));
+        contactsOf(result.data);
       }
       return;
     }
@@ -536,7 +571,7 @@ export function ClientEditor() {
           layout={layout}
           configuration={document}
           standardFields={fields}
-          values={values}
+          values={{ ...values, email: mainOf(emails)?.address ?? null, phone: mainOf(phones)?.number ?? null }}
           onChange={(field, value) => setValues((v) => setValue(v, field, value))}
           errors={errors}
           user={user}
@@ -550,11 +585,23 @@ export function ClientEditor() {
           {addressField("complement", m.complement)}
           {addressField("district", m.district)}
           {addressField("postalCode", m.postalCode)}
+          {addressField("label", m.addressLabel)}
           <PlaceFields
             idPrefix="client-address"
             value={address}
             onChange={(change) => setAddress((a) => ({ ...a, ...change }))}
             errors={errors}
+          />
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-2" data-section="social-profiles">
+          <legend className="mb-2 text-sm font-semibold">{m.socialProfiles}</legend>
+          <SocialProfileList
+            idPrefix="client"
+            items={socialProfiles}
+            onChange={setSocialProfiles}
+            errors={errors}
+            readOnly={!can("clients.edit")}
           />
         </fieldset>
 

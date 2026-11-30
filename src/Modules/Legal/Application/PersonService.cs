@@ -57,7 +57,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             return Outcome<Person>.Invalid("person", "person-is-client", "This Person is a Client: edit it on the Client screen, where the Client's rules apply.");
         }
 
-        // Only the edited fields change; the kind, trade name, registrations, phone and addresses stay as they are.
+        // Only the edited fields change; the kind, trade name, registrations, phones, Social Profiles and addresses stay as they are.
         var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, edit.TaxId, person.StateRegistration, person.MunicipalRegistration,
             edit.Email, person.Phone);
         var previousTaxId = person.TaxId;
@@ -74,6 +74,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         }
 
         person.SetIdentity(identity, actor.Login, clock.Now);
+        person.SetMainEmail(edit.Email, clock.Now); // the e-mail typed here is the Person's main e-mail (ADR-0035 §1)
         try
         {
             await db.SaveChangesAsync(ct);
@@ -114,11 +115,12 @@ internal sealed class PersonDirectory(LegalDbContext db, ILocalities localities)
         var persons = new List<Person>();
         foreach (var chunk in personIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
         {
-            persons.AddRange(await db.Persons.AsNoTracking().Include(p => p.Addresses).Where(p => chunk.Contains(p.Id)).ToListAsync(ct));
+            persons.AddRange(await db.Persons.AsNoTracking().AsSplitQuery().Where(p => chunk.Contains(p.Id)).ToListAsync(ct));
         }
 
         var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
-        return persons.ToDictionary(p => p.Id, p => (IReadOnlyList<PersonAddressSummary>)p.Addresses
+        // Archived addresses are never offered (ADR-0035 §3).
+        return persons.ToDictionary(p => p.Id, p => (IReadOnlyList<PersonAddressSummary>)p.ActiveAddresses
             .OrderByDescending(a => a.Main).ThenBy(a => a.Street, StringComparer.Ordinal).ThenBy(a => a.Id)
             .Select(a => new PersonAddressSummary(a.Id, p.Id, Label(a, municipalities), a.Main)).ToList());
     }

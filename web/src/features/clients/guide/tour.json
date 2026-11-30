@@ -106,6 +106,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='contact-emails']",
+          "title": {
+            "pt-BR": "E-mails e telefones",
+            "en": "Emails and phones",
+            "es": "Correos y teléfonos"
+          },
+          "body": {
+            "pt-BR": "Cadastre quantos e-mails, telefones e redes sociais precisar, com um rótulo como \"Financeiro\". O principal é o que o cliente usa. Remover um item salvo o arquiva, e você pode restaurá-lo.",
+            "en": "Add as many emails, phones and social profiles as you need, with a label such as \"Accounts payable\". The primary one is what the client uses. Removing a saved one archives it, and you can restore it.",
+            "es": "Registra todos los correos, teléfonos y redes sociales que necesites, con una etiqueta como \"Cuentas por pagar\". El principal es el que usa el cliente. Quitar uno guardado lo archiva, y puedes restaurarlo."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='client-status']",
           "title": {
             "pt-BR": "Encerrar ou reabrir",

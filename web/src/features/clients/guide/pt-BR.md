@@ -19,6 +19,19 @@ Um endereço trazido do sistema anterior cuja cidade não foi reconhecida aparec
 
 Se o CNPJ/CPF já existir, o sistema avisa. Para cadastrar uma **filial** da mesma empresa, use a pessoa já cadastrada.
 
+## E-mails, telefones e redes sociais
+
+Uma pessoa pode ter vários **e-mails**, **telefones** e **redes sociais**, e também vários endereços. Cada um pode ter um **rótulo** curto, como "Financeiro" ou "Pessoal", para saber para que serve.
+
+- **Principal:** em cada tipo, um deles é o principal. É o e-mail e o telefone que o cliente usa, e os filtros **E-mail** e **Telefone** da lista procuram por eles.
+- **Os dados são da pessoa, não do cliente.** Se a mesma pessoa também é profissional do escritório, o e-mail principal é o mesmo nas duas telas: corrigi-lo aqui corrige lá.
+- **Remover arquiva.** Um e-mail, telefone ou rede social já salvo não é apagado: ao clicar em **Arquivar**, ele some da tela, mas fica guardado. Clique em **Mostrar arquivados** e em **Restaurar** para trazê-lo de volta. Um item novo, ainda não salvo, é simplesmente removido. As mudanças valem quando você clica em **Salvar**.
+- **Sem repetição:** a mesma pessoa não pode ter o mesmo e-mail duas vezes (maiúsculas não importam), nem o mesmo telefone digitado de outro jeito: "(11) 98765-4321" e "11 987654321" são o mesmo número. Um telefone tem pelo menos 8 dígitos.
+- **Telefone:** informe o tipo (**Celular**, **Fixo**, **Fax** ou **Outro**) e marque **WhatsApp** quando o número atende por ele.
+- **Redes sociais:** cole o endereço do perfil e a rede é reconhecida sozinha (LinkedIn, Instagram, Facebook, X, YouTube, TikTok); qualquer outro endereço da web vira **Site**. Para um @usuário, escolha a rede.
+
+Os e-mails e telefones não saem na exportação da lista, porque são dados pessoais (LGPD, Lei 13.709/2018, art. 6º, III: só o necessário para a finalidade).
+
 ## Sócio responsável e grupo econômico
 
 - **Sócio responsável:** o profissional que responde pelo cliente e pelo seu faturamento. Pode ser um sócio ativo, ou um profissional ativo marcado como **revisor**, como no LegalDesk 12. Os casos novos do cliente começam com esse sócio, e você pode trocá-lo no caso.
