@@ -76,6 +76,7 @@ export function DataIssuesPage() {
   const advanced: FilterField[] = [
     { key: "legacyValue", label: m.legacyValue, type: "text" },
     { key: "legacyId", label: m.legacyId, type: "text" },
+    { key: "code", label: m.code, type: "text" },
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />

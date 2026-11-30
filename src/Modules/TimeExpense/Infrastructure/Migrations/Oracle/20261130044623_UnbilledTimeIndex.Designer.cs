@@ -12,8 +12,8 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleTimeExpenseDbContext))]
-    [Migration("20261130035340_DashboardIndexes")]
-    partial class DashboardIndexes
+    [Migration("20261130044623_UnbilledTimeIndex")]
+    partial class UnbilledTimeIndex
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -635,8 +635,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("WorkedOn", "CreatedAt")
                         .HasDatabaseName("IX_TIME_ENTRY_WORKED_ON_CREATED_AT");
 
-                    b.HasIndex("BillingStatus", "Billable", "WorkedOn")
-                        .HasDatabaseName("IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_WORKED_ON");
+                    b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
+                        .HasDatabaseName("IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_MINUTES");
 
                     b.ToTable("TIME_ENTRY", null, t =>
                         {

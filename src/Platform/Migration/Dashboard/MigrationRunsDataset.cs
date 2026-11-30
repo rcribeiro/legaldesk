@@ -17,7 +17,8 @@ namespace LegalDesk.Platform.Migration.Dashboard;
 /// <para>
 /// <b>Dimensions:</b> <c>run</c> (its id), <c>kind</c>, <c>startedAt</c> and <c>finishedAt</c> (instants, or days with a grain),
 /// <c>ready</c> (no row left behind; empty while unfinished), <c>accepted</c>, <c>acceptedBy</c> (the name typed to sign, keyed by
-/// the instant signed), and <c>latest</c> (the latest finished run of its kind). A run's dimensions depend on the run, so any
+/// the instant signed), <c>latest</c> (the latest finished run of its kind) and <c>acceptBlockedBy</c> (why the report can't be
+/// signed, by the Migration Report's own rule, <see cref="MigrationReportService.BlockedBy"/>; empty when it can). A run's dimensions depend on the run, so any
 /// number of them may group. <b>Measures</b> (sums): <c>migrated</c> (records created, updated or merged), <c>leftBehind</c>
 /// (rows not migrated, which block the Cutover), <c>warnings</c> (Intentional Divergences applied) and <c>dataIssues</c> raised.
 /// </para>
@@ -49,6 +50,7 @@ internal sealed class MigrationRunsDataset(MigrationDbContext db, TimeProvider c
         DatasetField.Dimension("accepted", FieldType.Boolean),
         DatasetField.Dimension("acceptedBy", FieldType.Text),
         DatasetField.Dimension("latest", FieldType.Boolean),
+        DatasetField.Dimension("acceptBlockedBy", FieldType.Enum),
         .. Measured.Select(m => DatasetField.Measure(m, FieldType.Count, MeasureKind.Sum)),
     ];
 
@@ -87,6 +89,13 @@ internal sealed class MigrationRunsDataset(MigrationDbContext db, TimeProvider c
             .ToListAsync(ct);
         var latest = runs.Where(r => r.FinishedAt is not null).GroupBy(r => r.Kind)
             .Select(g => g.OrderByDescending(r => r.StartedAt).First().Id).ToHashSet();
+
+        // The report's rule for signing, over the rows already loaded: a newer Pre-load or Delta blocks it, finished or not.
+        var asRuns = runs.Select(r => new MigrationRun { Id = r.Id, Kind = r.Kind, StartedAt = r.StartedAt, FinishedAt = r.FinishedAt, Ready = r.Ready }).ToList();
+        runs = [.. runs.Zip(asRuns, (r, m) => r with
+        {
+            BlockedBy = MigrationReportService.BlockedBy(m, asRuns, r.AcceptedAt is null ? null : new MigrationReportAcceptance { AcceptedBy = "", SignerName = r.SignerName ?? "" }),
+        })];
 
         var kept = runs.Where(r => query.AllFilters.All(f => f.AnyOf.Contains(Value(r, f.Field, null, latest), StringComparer.Ordinal))).ToList();
         if (query.Period is { } period)
@@ -147,6 +156,7 @@ internal sealed class MigrationRunsDataset(MigrationDbContext db, TimeProvider c
         "accepted" => Bool(r.AcceptedAt is not null),
         "acceptedBy" => r.AcceptedAt is { } at ? At(at, null) : "",
         "latest" => Bool(latest.Contains(r.Id)),
+        "acceptBlockedBy" => r.BlockedBy ?? "",
         _ => throw new DatasetQueryException($"Unknown field '{field}'."),
     };
 
@@ -185,5 +195,8 @@ internal sealed class MigrationRunsDataset(MigrationDbContext db, TimeProvider c
         }
     }
 
-    private sealed record Run(Guid Id, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, bool? Ready, string? SignerName, DateTimeOffset? AcceptedAt);
+    private sealed record Run(Guid Id, string Kind, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, bool? Ready, string? SignerName, DateTimeOffset? AcceptedAt)
+    {
+        public string? BlockedBy { get; init; }
+    }
 }

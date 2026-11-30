@@ -7,6 +7,7 @@ Inicio muestra tu **panel de inicio**: widgets con lo que sigues día a día, co
 - Cada **widget** muestra un número, un gráfico o una lista corta, y dice cuándo se calcularon los datos ("Actualizado a las 14:05").
 - Solo ves los datos que verías en la pantalla de origen. Un widget de horas muestra tus horas, salvo que tu perfil vea las de todos.
 - Mientras no organices tu panel de inicio, ves **el predeterminado de tu perfil**. Un perfil sin predeterminado empieza vacío, con **Agregar widgets**.
+- Los widgets nuevos no se agregan solos a un panel que ya organizaste: agrégalos en **Personalizar** › **Agregar widgets**. Los pendientes de registro abiertos, por ejemplo, aparecen en el widget **Pendientes de registro**.
 - Si tu perfil pierde el permiso que un widget necesita, el widget desaparece de la pantalla. Sigue guardado y vuelve en el mismo lugar cuando el permiso vuelve.
 - El menú **⋮** de cada widget tiene **Ver todos** (la lista completa, con el mismo filtro), **Ver como tabla** y **Actualizar**.
 
@@ -62,7 +63,7 @@ Para los perfiles que ven las horas de todos (como los perfiles Sócio revisor y
 - el total en h:mm y en cuántos asuntos;
 - las horas por cliente, de mayor a menor, con el resto sumado en **Otros**.
 
-Son solo horas: el monto depende de las tarifas, que llegan con la facturación. **Ver todos** abre el Timesheet con todo el período y los mismos filtros (_Facturable es Sí_, _Facturación es No facturado_, _En prefactura es No_), con el mismo total.
+Son solo horas: el monto depende de las tarifas, que llegan con la facturación. **Ver todos** abre la Hoja de tiempo con todo el período y los mismos filtros (_Facturable es Sí_, _Facturación es No facturado_, _En prefactura es No_), con el mismo total.
 
 ## Pendientes de registro
 

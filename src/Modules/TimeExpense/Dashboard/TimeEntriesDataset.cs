@@ -6,6 +6,7 @@ using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace LegalDesk.Modules.TimeExpense.Dashboard;
 
@@ -16,7 +17,7 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// sign-in (never from the request). Two groupings arrive with Custom Widgets (slice 2). The measure <c>matters</c> counts the
 /// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
-internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock) : IDataset, IDatasetKey
+internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "time-entries";
 
@@ -177,6 +178,14 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
         switch (field)
         {
             case "matter" or "client":
+                if (ids.Count > MatterLookupBatch)
+                {
+                    // Legal reads Matters in IN lists of 500: past that, this query breaks the 2-queries-per-Widget budget (spec §7).
+                    // The Home Dashboard's performance test (spec PR 6) watches for it; the remedy is a worker summary (spec §7.5).
+                    logger.LogWarning("time-entries grouped by {Field} spans {Matters} Matters: {Lookups} Matter lookups, over the Widget query budget.",
+                        field, ids.Count, (ids.Count + MatterLookupBatch - 1) / MatterLookupBatch);
+                }
+
                 foreach (var (id, m) in await matters.GetAsync(ids, ct))
                 {
                     label[id.ToString()] = m.Title;
@@ -205,5 +214,8 @@ internal sealed class TimeEntriesDataset(TimeExpenseDbContext db, IMatterDirecto
     }
 
     /// <summary>A row's minutes, entries and distinct Matters (1 per row until rows are folded into Clients or "others").</summary>
+    /// <summary>The Matters Legal's directory reads per query (its IN lists).</summary>
+    private const int MatterLookupBatch = 500;
+
     private sealed record Aggregate(string Key, long Sum, int Count, int Matters);
 }

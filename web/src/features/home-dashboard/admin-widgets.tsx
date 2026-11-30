@@ -39,6 +39,8 @@ const admin = defineMessages({
     "status:ready-for-acceptance": "Pronta para aceite",
     "status:ready": "Sem problemas",
     "status:problems": "Com problemas",
+    "status:newer-run": "Substituída por uma execução mais recente",
+    "status:run-in-progress": "Execução mais recente em andamento",
     migrated: "{count} migrados",
     leftBehind: "{count} ficaram para trás",
     warnings: "{count} avisos",
@@ -70,6 +72,8 @@ const admin = defineMessages({
     "status:ready-for-acceptance": "Ready for acceptance",
     "status:ready": "No problems",
     "status:problems": "Has problems",
+    "status:newer-run": "Replaced by a newer run",
+    "status:run-in-progress": "A newer run is in progress",
     migrated: "{count} migrated",
     leftBehind: "{count} left behind",
     warnings: "{count} warnings",
@@ -101,6 +105,8 @@ const admin = defineMessages({
     "status:ready-for-acceptance": "Lista para aceptar",
     "status:ready": "Sin problemas",
     "status:problems": "Con problemas",
+    "status:newer-run": "Reemplazada por una ejecución más reciente",
+    "status:run-in-progress": "Hay una ejecución más reciente en curso",
     migrated: "{count} migrados",
     leftBehind: "{count} quedaron pendientes",
     warnings: "{count} avisos",
@@ -117,8 +123,8 @@ const both = <K extends keyof AdminMessages>(key: K) => ({
 });
 
 /**
- * The server's bars are per record type and code; the browser names them as the Data Issues screen does and joins codes that
- * share a wording (the "truncated-*" codes), keeping the first one's link, as that screen's type chips do.
+ * The server's bars are per record type and wording (codes that share one, like the "truncated-*" codes, are already one bar
+ * with one link); the browser names them as the Data Issues screen does, and joins any that still share a wording.
  */
 function issueBars(data: BarData, locale: Locale): BarData {
   const m = dataIssueMessages[locale];

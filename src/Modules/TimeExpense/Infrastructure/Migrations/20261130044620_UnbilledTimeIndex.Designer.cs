@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261130035336_DashboardIndexes")]
-    partial class DashboardIndexes
+    [Migration("20261130044620_UnbilledTimeIndex")]
+    partial class UnbilledTimeIndex
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -620,8 +620,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasIndex("WorkedOn", "CreatedAt")
                         .HasDatabaseName("ix_time_entry_worked_on_created_at");
 
-                    b.HasIndex("BillingStatus", "Billable", "WorkedOn")
-                        .HasDatabaseName("ix_time_entry_billing_status_billable_worked_on");
+                    b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "Minutes")
+                        .HasDatabaseName("ix_time_entry_billing_status_billable_on_pre_bill_matter_id_mi");
 
                     b.ToTable("time_entry", null, t =>
                         {

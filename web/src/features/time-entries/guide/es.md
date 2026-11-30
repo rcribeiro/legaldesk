@@ -77,7 +77,7 @@ Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha;
 
 La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana**, también en horas decimales (por ejemplo, 1:30 = 1,50 h, siempre con dos decimales, redondeadas a partir del total en minutos), y el total **facturable**.
 
-**Todo el período:** el widget **Horas no facturadas** del Inicio abre el Timesheet con todas las fechas, no una semana. El título dice **Todo el período**, el **Total** es el de toda la lista filtrada y los días de la semana no aparecen. **Esta semana** vuelve a la vista por semana.
+**Todo el período:** el widget **Horas no facturadas** del Inicio abre la Hoja de tiempo con todas las fechas, no una semana. El título dice **Todo el período**, el **Total** es el de toda la lista filtrada y los días de la semana no aparecen. **Esta semana** vuelve a la vista por semana.
 
 ## Editar, duplicar y eliminar
 

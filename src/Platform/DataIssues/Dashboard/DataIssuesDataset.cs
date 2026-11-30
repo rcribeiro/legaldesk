@@ -1,5 +1,4 @@
 using System.Globalization;
-using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Infrastructure;
@@ -14,15 +13,14 @@ namespace LegalDesk.Platform.DataIssues.Dashboard;
 /// every issue of the Tenant, for a Profile with <c>data-issues.manage</c>.
 /// <para>
 /// <b>Volumes:</b> up to about 20,000 issues per Tenant after a Pre-load (spec §7). One query, grouped in the database by
-/// entity, code and status (a few dozen rows); with <c>createdOn</c> also by the instant raised, which a Pre-load batch shares,
-/// so it still returns few rows. Served by the <c>(status, code)</c> and <c>(status, entity, code)</c> indexes.
+/// entity, code and status (a few dozen rows); with <c>createdOn</c> also by the stored day raised (<c>raised_on</c>, a portable
+/// date column), then into weeks or months in memory: at most a few rows per kind and day. Served by the
+/// <c>(status, entity, code)</c> index.
 /// </para>
 /// </summary>
 internal sealed class DataIssuesDataset(DataIssuesDbContext db, TimeProvider clock) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "data-issues";
-
-    private static readonly TimeZoneInfo Zone = BusinessCalendar.DefaultTimeZone;
 
     public string Key => DatasetKey;
 
@@ -76,15 +74,14 @@ internal sealed class DataIssuesDataset(DataIssuesDbContext db, TimeProvider clo
 
         if (query.Period is { } period)
         {
-            var (from, to) = (Instant(period.From), Instant(period.To.AddDays(1)));
-            issues = issues.Where(i => i.RaisedAt >= from && i.RaisedAt < to);
+            issues = issues.Where(i => i.RaisedOn >= period.From && i.RaisedOn <= period.To);
         }
 
-        List<(string Entity, string Code, DataIssueStatus Status, DateTimeOffset? RaisedAt, int Count)> counted = groups.Contains("createdOn")
-            ? [.. (await issues.GroupBy(i => new { i.Entity, i.Code, i.Status, i.RaisedAt }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
-                .Select(g => (g.Key.Entity, g.Key.Code, g.Key.Status, (DateTimeOffset?)g.Key.RaisedAt, g.Count))]
+        List<(string Entity, string Code, DataIssueStatus Status, DateOnly? RaisedOn, int Count)> counted = groups.Contains("createdOn")
+            ? [.. (await issues.GroupBy(i => new { i.Entity, i.Code, i.Status, i.RaisedOn }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
+                .Select(g => (g.Key.Entity, g.Key.Code, g.Key.Status, (DateOnly?)g.Key.RaisedOn, g.Count))]
             : [.. (await issues.GroupBy(i => new { i.Entity, i.Code, i.Status }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
-                .Select(g => (g.Key.Entity, g.Key.Code, g.Key.Status, (DateTimeOffset?)null, g.Count))];
+                .Select(g => (g.Key.Entity, g.Key.Code, g.Key.Status, (DateOnly?)null, g.Count))];
 
         var grain = query.GroupBy.FirstOrDefault(g => g.Field == "createdOn")?.Grain ?? DateGrain.Day;
         var rows = counted
@@ -93,7 +90,7 @@ internal sealed class DataIssuesDataset(DataIssuesDbContext db, TimeProvider clo
                 "entity" => c.Entity,
                 "code" => c.Code,
                 "status" => c.Status.ToString(),
-                _ => Day(c.RaisedAt!.Value, grain),
+                _ => Bucket(c.RaisedOn!.Value, grain),
             })), StringComparer.Ordinal)
             .Select(g => (Keys: groups.Count == 0 ? [] : g.Key.Split('\u001f'), Count: g.Sum(c => c.Count)))
             .OrderByDescending(r => r.Count)
@@ -119,16 +116,9 @@ internal sealed class DataIssuesDataset(DataIssuesDbContext db, TimeProvider clo
     private static DataIssueStatus Status(string value) =>
         Enum.TryParse<DataIssueStatus>(value, ignoreCase: true, out var status) ? status : (DataIssueStatus)(-1);
 
-    /// <summary>The start of a day in the Tenant's time zone, as an instant.</summary>
-    private static DateTimeOffset Instant(DateOnly day)
+    /// <summary>A day as itself, its week (from Monday) or its month.</summary>
+    private static string Bucket(DateOnly day, DateGrain grain)
     {
-        var local = day.ToDateTime(TimeOnly.MinValue);
-        return new DateTimeOffset(local, Zone.GetUtcOffset(local)).ToUniversalTime();
-    }
-
-    private static string Day(DateTimeOffset at, DateGrain grain)
-    {
-        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, Zone).DateTime);
         var start = grain switch
         {
             DateGrain.Month => new DateOnly(day.Year, day.Month, 1),

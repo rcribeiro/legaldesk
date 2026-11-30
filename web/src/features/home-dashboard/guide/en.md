@@ -7,6 +7,7 @@ Home shows your **dashboard**: widgets for what you follow day to day, such as y
 - Each **widget** shows a number, a chart or a short list, and says when its data was computed ("Updated at 2:05 PM").
 - You only see data you would see on the screen it comes from. An hours widget shows your own hours, unless your profile sees everyone's.
 - Until you arrange your dashboard, you see **your profile's default**. A profile without a default starts empty, with **Add widgets**.
+- New widgets aren't added on their own to a dashboard you have already arranged: add them in **Customize** › **Add widgets**. Open data issues, for example, are shown by the **Data issues** widget.
 - If your profile loses the permission a widget needs, the widget disappears from the screen. It stays saved and comes back in the same place when the permission returns.
 - Each widget's **⋮** menu has **View all** (the full list, with the same filter), **View as table** and **Refresh**.
 

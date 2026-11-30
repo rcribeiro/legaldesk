@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Platform.DataIssues.Infrastructure.Migrations
 {
     [DbContext(typeof(DataIssuesDbContext))]
-    [Migration("20261130035343_DashboardIndexes")]
-    partial class DashboardIndexes
+    [Migration("20261130044626_DataIssueRaisedOn")]
+    partial class DataIssueRaisedOn
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -77,6 +77,10 @@ namespace LegalDesk.Platform.DataIssues.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("raised_at");
 
+                    b.Property<DateOnly>("RaisedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("raised_on");
+
                     b.Property<Guid>("RecordId")
                         .HasColumnType("uuid")
                         .HasColumnName("record_id");
@@ -89,9 +93,6 @@ namespace LegalDesk.Platform.DataIssues.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_data_issue");
-
-                    b.HasIndex("Status", "Code")
-                        .HasDatabaseName("ix_data_issue_status_code");
 
                     b.HasIndex("Entity", "RecordId", "Code")
                         .IsUnique()

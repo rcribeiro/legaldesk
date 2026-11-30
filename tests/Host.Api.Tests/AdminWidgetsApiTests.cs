@@ -116,10 +116,12 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
         await using (var scope = s.Api.Services.CreateTenantScope("aw_issues"))
         {
             var issues = scope.ServiceProvider.GetRequiredService<IDataIssues>();
-            var persons = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
+            var persons = Enumerable.Range(0, 8).Select(_ => Guid.NewGuid()).ToArray();
             await issues.SyncMigrationIssuesAsync("person", persons, [
                 .. persons.Take(5).Select((id, i) => new DataIssueInput("person", id, "invalid-cpf", $"p-{i}", "000")),
                 new DataIssueInput("person", persons[5], "possible-duplicate-person", "p-5", null),
+                new DataIssueInput("person", persons[6], "truncated-name", "p-6", null),
+                new DataIssueInput("person", persons[7], "truncated-street", "p-7", null),
             ], ct);
             accepted = persons.Skip(3).Take(2).ToArray();
         }
@@ -130,12 +132,16 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
             Assert.Equal(HttpStatusCode.NoContent, (await s.Admin.PostAsJsonAsync($"/api/data-issues/{issue!["issue"]!["id"]}/accept", new { reason = "Conferido" }, ct)).StatusCode);
         }
 
-        // Example 13: 3 open invalid-cpf, 1 open possible duplicate, 2 accepted: 4 open in two bars.
+        // Example 13: 3 open invalid-cpf, 1 open possible duplicate, 2 accepted: 4 open in two bars; plus two truncated codes,
+        // which share a wording on the Data Issues screen, in one bar.
         var widget = (await BatchAsync(s.Admin, ct, new { key = "admin.data-issues" }))["admin.data-issues"];
         var data = widget["data"]!;
-        Assert.True((decimal)data["total"]! == 4m, widget.ToJsonString());
-        Assert.Equal(["person:invalid-cpf:3", "person:possible-duplicate-person:1"], data["categories"]!.AsArray().Select(c => $"{c!["key"]}:{(decimal)c["value"]!}"));
-        Assert.Equal("/data-issues?entity=person&code=invalid-cpf&status=Open", (string)data["categories"]![0]!["link"]!);
+        Assert.True((decimal)data["total"]! == 6m, widget.ToJsonString());
+        Assert.Equal(["person:invalid-cpf:3", "person:truncated:2", "person:possible-duplicate-person:1"], data["categories"]!.AsArray().Select(c => $"{c!["key"]}:{(decimal)c["value"]!}"));
+        var truncated = (string)data["categories"]![1]!["link"]!;
+        Assert.Equal("/data-issues?entity=person&status=Open&f=code:startsWith:truncated-", truncated);
+        Assert.Equal(2, (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api{truncated}", ct))!["total"]!); // the link shows the bar's count
+        Assert.Equal("/data-issues?entity=person&status=Open&code=invalid-cpf", (string)data["categories"]![0]!["link"]!);
         Assert.Equal("/data-issues?status=Open", (string)widget["link"]!);
         Assert.InRange(QueryCounter.Of("aw_issues", "admin.data-issues"), 1, 2);
 
@@ -155,7 +161,7 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
 
         // Grouped by the day raised (all today) and by status.
         var byDay = await dataset.QueryAsync(new DatasetQuery([new("createdOn", DateGrain.Month), new("status")], [DatasetMeasure.Count]), access, ct);
-        Assert.Equal(6m, byDay.Rows.Sum(r => r.Measures[0]));
+        Assert.Equal(8m, byDay.Rows.Sum(r => r.Measures[0]));
         Assert.Equal(2, byDay.Rows.Count);
 
         // Bruno (Advogado) has no data-issues.manage: no rows, and the Widget isn't his.
@@ -209,6 +215,39 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
         Assert.Equal(report["runs"]!.AsArray().Select(r => (string)r!["id"]!).Order(), all.Rows.Select(r => r.Dimensions[0].Key).Order());
         Assert.Empty((await dataset.QueryAsync(new DatasetQuery([], [DatasetMeasure.Count]), await AccessOfAsync(check.ServiceProvider, "bruno.lawyer", "aw_migration", ct), ct)).Rows);
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync("/api/migration/report", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_clean_Pre_load_is_ready_for_acceptance_only_when_the_report_would_let_it_be_signed()
+    {
+        var s = await StartAsync("aw_blocked");
+        await using var _ = s.Api;
+        var ct = TestContext.Current.CancellationToken;
+        void Forget() => ((MemoryCache)s.Api.Services.GetRequiredService<IMemoryCache>()).Clear();
+        async Task<Dictionary<string, string>> StatusesAsync()
+        {
+            Forget();
+            return (await BatchAsync(s.Admin, ct, new { key = "admin.migration-status" }))["admin.migration-status"]["data"]!["runs"]!.AsArray()
+                .ToDictionary(r => (string)r!["kind"]!, r => (string)r!["status"]!);
+        }
+
+        // (B) A newer Pre-load started and hasn't finished: the clean one can't be signed (run-in-progress).
+        var clean = await RunAsync(s, MigrationRunKind.PreLoad, problems: 0, ct);
+        Assert.Equal("ready-for-acceptance", (await StatusesAsync())["pre-load"]);
+        await using (var scope = s.Api.Services.CreateTenantScope(TenantOf(s)))
+        {
+            await scope.ServiceProvider.GetRequiredService<IMigrationRunLog>().StartAsync(MigrationRunKind.PreLoad, ct);
+        }
+
+        Assert.Equal("run-in-progress", (await StatusesAsync())["pre-load"]);
+        var report = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/migration/runs/{clean}", ct))!;
+        Assert.Equal("run-in-progress", (string)report["acceptBlockedBy"]!);
+
+        // (A) A Delta finished after it: the Pre-load's report is replaced (newer-run); the clean Delta can be signed.
+        await RunAsync(s, MigrationRunKind.Delta, problems: 0, ct);
+        var statuses = await StatusesAsync();
+        Assert.Equal(("newer-run", "ready-for-acceptance"), (statuses["pre-load"], statuses["delta"]));
+        Assert.Equal("newer-run", (string)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/migration/runs/{clean}", ct))!["acceptBlockedBy"]!);
     }
 
     /// <summary>

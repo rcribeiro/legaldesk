@@ -9,7 +9,10 @@ namespace LegalDesk.Platform.Migration.Dashboard;
 /// the Cutover), warnings, and a status:
 /// <list type="bullet">
 /// <item><c>accepted</c> ("Aceita"): the Tenant signed its report, with the name typed and when;</item>
-/// <item><c>ready-for-acceptance</c> ("Pronta para aceite"): a Pre-load or Delta with no row left behind, not signed yet;</item>
+/// <item><c>ready-for-acceptance</c> ("Pronta para aceite"): a Pre-load or Delta the Migration Report would let the Tenant sign
+/// now (its own rule: nothing left behind, not signed, no newer Pre-load or Delta);</item>
+/// <item><c>newer-run</c> ("Substituída por uma execução mais recente") and <c>run-in-progress</c> ("Execução mais recente em
+/// andamento"): clean, but a newer Pre-load or Delta finished or is still running, so this report can't be signed;</item>
 /// <item><c>ready</c> ("Sem problemas"): a Readiness Scan with no row left behind (scans are never signed);</item>
 /// <item><c>problems</c> ("Com problemas"): rows were left behind.</item>
 /// </list>
@@ -35,7 +38,7 @@ internal sealed class MigrationStatusWidget : IWidgetDefinition
     public async Task<WidgetResult> RunAsync(WidgetRun run, CancellationToken cancellationToken)
     {
         var result = await run.Data.QueryAsync(MigrationRunsDataset.DatasetKey, new DatasetQuery(
-            [new("run"), new("kind"), new("startedAt"), new("finishedAt"), new("ready"), new("acceptedBy")],
+            [new("run"), new("kind"), new("startedAt"), new("finishedAt"), new("ready"), new("acceptedBy"), new("acceptBlockedBy")],
             [DatasetMeasure.Sum("migrated"), DatasetMeasure.Sum("leftBehind"), DatasetMeasure.Sum("warnings")],
             [new DatasetFilter("latest", ["true"])]), cancellationToken);
         var runs = result.Rows
@@ -44,10 +47,13 @@ internal sealed class MigrationStatusWidget : IWidgetDefinition
                 var kind = r.Dimensions[1].Key;
                 var accepted = r.Dimensions[5] is { Key.Length: > 0 } a ? a : null;
                 var leftBehind = (long)r.Measures[1];
+                var blockedBy = r.Dimensions[6].Key;
                 var status = accepted is not null ? "accepted"
                     : leftBehind > 0 || r.Dimensions[4].Key != "true" ? "problems"
                     : kind == MigrationRunKind.ReadinessScan ? "ready"
-                    : "ready-for-acceptance";
+                    : blockedBy is "newer-run" or "run-in-progress" ? blockedBy
+                    : blockedBy.Length == 0 ? "ready-for-acceptance"
+                    : "problems";
                 return new MigrationRunStatus(
                     kind, r.Dimensions[2].Key, r.Dimensions[3].Key, status, (long)r.Measures[0], leftBehind, (long)r.Measures[2],
                     accepted?.Label, accepted?.Key);

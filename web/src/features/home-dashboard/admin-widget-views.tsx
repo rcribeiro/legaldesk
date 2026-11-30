@@ -35,7 +35,7 @@ export type MigrationRun = {
   kind: string;
   startedAt: string;
   finishedAt: string;
-  status: "accepted" | "ready-for-acceptance" | "ready" | "problems";
+  status: "accepted" | "ready-for-acceptance" | "ready" | "problems" | "newer-run" | "run-in-progress";
   migrated: number;
   leftBehind: number;
   warnings: number;
@@ -48,6 +48,8 @@ const STATUS_LOOK = {
   ready: { tone: "success", icon: "check_circle" },
   "ready-for-acceptance": { tone: "warning", icon: "warning" },
   problems: { tone: "danger", icon: "cancel" },
+  "newer-run": { tone: "neutral", icon: "info" },
+  "run-in-progress": { tone: "neutral", icon: "schedule" },
 } as const;
 
 function when(iso: string, locale: Locale) {
