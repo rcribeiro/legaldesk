@@ -74,7 +74,7 @@ internal static class PayorsToArrangements
             """,
             $"""
             INSERT INTO BILLING_COVERAGE (ID, ARRANGEMENT_ID, MATTER_ID, ITEM_KIND, FROM_MONTH, TO_MONTH, CREATED_BY, CREATED_AT)
-            SELECT SYS_GUID(), m.ID, m.ID, k.KIND, TRUNC(m.OPENED_ON, 'MM'), NULL, 'migration', SYSTIMESTAMP
+            SELECT SYS_GUID(), m.ID, m.ID, k.KIND, SUBSTR(m.OPENED_ON, 1, 7) || '-01', NULL, 'migration', SYSTIMESTAMP
             FROM MATTER m CROSS JOIN ({string.Format(System.Globalization.CultureInfo.InvariantCulture, Kinds, "DUAL")}) k
             """);
 

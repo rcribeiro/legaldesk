@@ -52,6 +52,14 @@ async function recordFor(page: Page, route: string): Promise<string> {
       return route.replace(":id", await client());
     case "/matters/:id":
       return route.replace(":id", await post("/api/matters", { clientId: await client(), title: `Caso Tour ${run}` }));
+    case "/billing-arrangements/:id": {
+      // A new Matter gets its own Billing Arrangement (ADR-0045): open that one.
+      const matterId = await post("/api/matters", { clientId: await client(), title: `Caso Tour ${run}` });
+      const coverage = await page.request.get(`/api/matters/${matterId}/billing-coverage`, { headers });
+      expect(coverage.ok()).toBe(true);
+      const { kinds } = (await coverage.json()) as { kinds: { arrangement: { id: string } | null }[] };
+      return route.replace(":id", kinds[0]!.arrangement!.id);
+    }
     case "/professionals/:id": {
       const categoryId = await post("/api/professional-categories", {
         code: `T${run}`.slice(0, 10),
