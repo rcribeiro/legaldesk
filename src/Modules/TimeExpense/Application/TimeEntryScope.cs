@@ -57,8 +57,8 @@ internal static class TimeEntryScope
 
     /// <summary>
     /// The entries the User may approve or reject as a Work Group Leader (ADR-0042 §5): those of each Professional they lead as a
-    /// <b>Member</b> (never a fellow Leader) in an active time-entries group, on the days both memberships cover; never their
-    /// own. The same plain ranges as <see cref="VisibleAsync"/>, served by <c>time_entry (professional_id, worked_on)</c>. Null
+    /// <b>Member</b>, or of a fellow Leader when the group lets Leaders see and change each other's time (ADR-0043 amendment
+    /// "Leader and Member at once"), in an active time-entries group, on the days both memberships cover; never their own. The same plain ranges as <see cref="VisibleAsync"/>, served by <c>time_entry (professional_id, worked_on)</c>. Null
     /// when they lead no Member (or are no active Professional). <c>time-entries.approve-any</c> is the caller's to check first.
     /// </summary>
     public static async Task<Expression<Func<TimeEntry, bool>>?> ApprovableAsync(
@@ -71,7 +71,7 @@ internal static class TimeEntryScope
         }
 
         var ranges = authority.Periods
-            .SelectMany(p => Merge(p.Value.Where(t => t.LeadsAsMember)).Select(r => (Professional: p.Key, r.From, r.To))).ToList();
+            .SelectMany(p => Merge(p.Value.Where(t => t.MayApprove)).Select(r => (Professional: p.Key, r.From, r.To))).ToList();
         if (ranges.Count == 0)
         {
             return null;
@@ -84,7 +84,8 @@ internal static class TimeEntryScope
             return e => e.ProfessionalId != id
                 && groups.Any(g => g.Active && g.ForTimeEntries
                     && g.Memberships.Any(l => l.ProfessionalId == id && l.Role == WorkGroupRole.Leader && l.JoinedOn <= e.WorkedOn && (l.LeftOn == null || e.WorkedOn < l.LeftOn))
-                    && g.Memberships.Any(m => m.ProfessionalId == e.ProfessionalId && m.Role == WorkGroupRole.Member && m.JoinedOn <= e.WorkedOn && (m.LeftOn == null || e.WorkedOn < m.LeftOn)));
+                    && g.Memberships.Any(m => m.ProfessionalId == e.ProfessionalId && m.JoinedOn <= e.WorkedOn && (m.LeftOn == null || e.WorkedOn < m.LeftOn)
+                        && (m.Role == WorkGroupRole.Member || (g.LeadersSeeLeaders && g.LeadersChange))));
         }
 
         return Ranges(null, ranges);

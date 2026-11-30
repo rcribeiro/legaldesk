@@ -73,12 +73,19 @@ public sealed class WorkGroupsPreloadTests(DatabaseFixture database, LegacyOracl
         Assert.True(contencioso.LeadersSeeLeaders);
         Assert.Equal([WorkGroupRight.Record], contencioso.LeadersOverLeaders.Order());
         Assert.Equal(
-            ["AFA:Leader", "BFA:Member", "CFO:Leader", "MFS:Member"],
+            ["AFA:Leader", "BFA:Member", "CFO:Leader", "CFO:Member", "MFS:Member"],
             contencioso.Members.Select(m => $"{initials[m.ProfessionalId]}:{m.Role}").Order(StringComparer.Ordinal));
         Assert.Equal([WorkGroupPurpose.Agenda], saved[1].Purposes);
         Assert.Empty(saved[2].Purposes);
         Assert.Equal([WorkGroupPurpose.Expenses], saved[3].Purposes);
-        Assert.Equal(["BFA:Member", "CFO:Leader"], saved[3].Members.Select(m => $"{initials[m.ProfessionalId]}:{m.Role}").Order(StringComparer.Ordinal));
+        // Leader and Member at once stay two memberships (LegalDesk 12); the same role twice is one.
+        Assert.Equal(["BFA:Member", "CFO:Leader", "CFO:Member"], saved[3].Members.Select(m => $"{initials[m.ProfessionalId]}:{m.Role}").Order(StringComparer.Ordinal));
+
+        // CFO, Leader and Member of "Contencioso Fictício", is led by its other Leader AFA: AFA may approve his time.
+        var afa = initials.Single(p => p.Value == "AFA").Key;
+        var cfo = initials.Single(p => p.Value == "CFO").Key;
+        var periods = LegalDesk.Modules.TimeExpense.Application.WorkGroupDirectory.Periods([contencioso], afa);
+        Assert.Contains(periods[cfo], p => p.LeadsAsMember && p.MayApprove && p.Covers(new DateOnly(2024, 3, 4)));
 
         // Every migrated membership covers all migrated days, as in LegalDesk 12; its own date stays in the history row.
         Assert.All(saved.SelectMany(g => g.Members), m => Assert.Equal(new DateOnly(1900, 1, 1), m.JoinedOn));

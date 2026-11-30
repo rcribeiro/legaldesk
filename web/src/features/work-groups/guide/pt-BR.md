@@ -30,6 +30,12 @@ Abra o grupo na lista e altere o que precisar; uma única ação **Salvar** grav
 
 Grupos não são excluídos: desmarque **Ativo** para **inativar**. Um grupo inativo não dá direito nenhum aos responsáveis, na hora; a tela pede confirmação antes. Para voltar a usá-lo, marque Ativo de novo.
 
+## Responsável e integrante ao mesmo tempo
+
+Um profissional pode ser **responsável e integrante do mesmo grupo**: adicione-o duas vezes, uma em cada função. Ele lidera os integrantes do grupo, como qualquer responsável, e, como integrante, é liderado pelos **outros** responsáveis, que veem, lançam e revisam as horas dele com os direitos sobre a equipe, mesmo sem **Visualizar responsáveis**. É o caso, por exemplo, de um advogado sênior que coordena os juniores e cujas horas o sócio do mesmo grupo revisa. Como no LegalDesk 12, isso não vale nos grupos de **Equipe jurídica (indicadores)**: neles cada profissional entra uma vez só e não pode estar em outra equipe jurídica.
+
+**Revisão entre responsáveis:** um responsável revisa as horas de outro responsável do grupo quando o grupo marca **Visualizar responsáveis** e dá **Alterar** em **Direitos dos responsáveis**. Ninguém revisa as próprias horas.
+
 ## Datas de entrada e saída
 
 Cada participação tem um **primeiro dia** (coluna **Desde**) e, quando termina, um dia de **saída**. Essas datas decidem **quem vê, lança e revisa as horas de quais dias**: um responsável só age nas horas de um integrante dos dias em que **os dois** estavam no grupo. As horas de um dia antes de o responsável entrar, ou depois de ele (ou o integrante) sair, não são dele.

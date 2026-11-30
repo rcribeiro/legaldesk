@@ -16,6 +16,13 @@ internal sealed record TeamPeriod(DateOnly From, DateOnly? To, IReadOnlySet<Work
 
     /// <summary>Whether the period covers every day from <paramref name="first"/> to <paramref name="last"/>.</summary>
     public bool CoversAll(DateOnly first, DateOnly last) => From <= first && (To is null || last < To);
+
+    /// <summary>
+    /// Whether the Leader may approve the other's time in this period (ADR-0043 amendment "Leader and Member at once"): always
+    /// when the other is a Member (approving is not recording); a fellow Leader only when the group lets Leaders see each other
+    /// and change each other's time, as LegalDesk 12's review needed (the list, then the change right).
+    /// </summary>
+    public bool MayApprove => LeadsAsMember || Rights.Contains(WorkGroupRight.Change);
 }
 
 /// <summary>A User's Work Group authority for one purpose: their Professional, and the periods per Professional they lead.</summary>
@@ -31,6 +38,10 @@ internal sealed record TeamAuthority(Guid? Own, IReadOnlyDictionary<Guid, IReadO
             ? new WorkGroupAuthority(covering.SelectMany(p => p.Rights).ToHashSet(), covering.Any(p => p.LeadsAsMember))
             : null;
     }
+
+    /// <summary>Whether a period on <paramref name="day"/> lets the User approve <paramref name="professionalId"/>'s time (<see cref="TeamPeriod.MayApprove"/>).</summary>
+    public bool MayApprove(Guid professionalId, DateOnly day) =>
+        Periods.GetValueOrDefault(professionalId)?.Any(p => p.Covers(day) && p.MayApprove) == true;
 
     /// <summary>
     /// True when, on every day from <paramref name="first"/> to <paramref name="last"/>, the User leads

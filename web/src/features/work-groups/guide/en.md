@@ -30,6 +30,12 @@ Open the group from the list and change what you need; one **Save** records ever
 
 Groups are never deleted: clear **Active** to **deactivate** one. An inactive group gives its leaders no rights, right away; the page asks you to confirm first. To use it again, check Active again.
 
+## Leader and member at once
+
+A timekeeper may be **a leader and a member of the same group**: add them twice, once in each role. They lead the group's members, as any leader, and, as a member, are led by the **other** leaders, who see, record and approve their time with the leader rights over members, even without **Leaders see each other**. A typical case is a senior lawyer who coordinates the juniors and whose time the partner in the same group approves. As in LegalDesk 12, this doesn't apply to **Legal team (indicators)** groups: there each timekeeper is in once and in no other legal team.
+
+**Approval between leaders:** a leader approves another leader's time in the group when the group has **Leaders see each other** on and gives **Change** under **Leader rights over other leaders**. Nobody approves their own time.
+
 ## Join and leave dates
 
 Each membership has a **first day** (the **Since** column) and, once it ends, a **left on** day. These dates decide **who sees, records and approves the time of which days**: a leader acts on a member's time only for the days when **both** were in the group. Time of a day before the leader joined, or after they (or the member) left, isn't theirs.

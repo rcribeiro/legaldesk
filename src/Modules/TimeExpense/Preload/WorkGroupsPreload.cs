@@ -135,13 +135,11 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 }
 
                 var role = type == "R" ? WorkGroupRole.Leader : WorkGroupRole.Member;
-                var index = wanted.FindIndex(w => w.Professional == professionalId);
-                if (index >= 0)
+                if (wanted.Any(w => w.Professional == professionalId && w.Role == role))
                 {
-                    // Twice in one group: one membership, Leader if either row was, from the earlier date.
+                    // The same role twice in one group: one membership. Leader and Member at once are two memberships, as in
+                    // LegalDesk 12 (ADR-0043 amendment "Leader and Member at once").
                     duplicated = true;
-                    var was = wanted[index];
-                    wanted[index] = (professionalId, was.Role == WorkGroupRole.Leader || role == WorkGroupRole.Leader ? WorkGroupRole.Leader : WorkGroupRole.Member, JoinedFloor);
                     continue;
                 }
 
@@ -178,7 +176,7 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
                 foreach (var membership in group.Memberships)
                 {
-                    membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
+                    membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId && w.Role == membership.Role).Since);
                 }
 
                 db.WorkGroups.Add(group);
@@ -202,10 +200,11 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
                 group.SetMembers(wanted.Select(w => (w.Professional, w.Role)), today, Migration, now);
                 foreach (var membership in group.Memberships.Where(m => !known.Contains(m.Id)))
                 {
-                    // A membership new to the group covers all migrated days; a role change starts today.
-                    if (!group.Memberships.Any(m => known.Contains(m.Id) && m.ProfessionalId == membership.ProfessionalId))
+                    // A membership new to the group covers all migrated days; a role swapped for the other (the old one ended
+                    // by this load) starts today.
+                    if (!group.Memberships.Any(m => known.Contains(m.Id) && m.ProfessionalId == membership.ProfessionalId && m.LeftOn is not null))
                     {
-                        membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId).Since);
+                        membership.SetJoinedOn(wanted.First(w => w.Professional == membership.ProfessionalId && w.Role == membership.Role).Since);
                     }
                 }
 

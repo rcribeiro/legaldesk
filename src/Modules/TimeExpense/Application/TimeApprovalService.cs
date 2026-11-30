@@ -264,7 +264,7 @@ internal sealed partial class TimeApprovalService(
                 return Refused(item.Id, "not-found", "This time entry no longer exists.");
             }
 
-            var mayApprove = approveAny || (authority?.On(entry.ProfessionalId, entry.WorkedOn) is { LeadsAsMember: true } && actor.Can(Permissions.TimeEntriesRecord));
+            var mayApprove = approveAny || (authority?.MayApprove(entry.ProfessionalId, entry.WorkedOn) == true && actor.Can(Permissions.TimeEntriesRecord));
             var sees = seesAll || entry.ProfessionalId == own || authority?.On(entry.ProfessionalId, entry.WorkedOn) is not null;
             if (!sees)
             {
