@@ -238,8 +238,10 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Narrative | Descrição | Descripción | en: "narrative" is the billing term for the text the client sees. |
 | Internal note | Observação | Nota interna | |
 | Billable | Cobrável | Facturable | |
-| Reviewed time | Tempo Revisado | Tiempo revisado | en: "adjusted time". |
-| Reviewed | Revisado | Revisado | |
+| Worked time | Tempo trabalhado (LD12 *Tempo trabalhado*, `HORA_TRABALHADA`) | Tiempo trabajado | Glossary: Worked Time. |
+| Billable time | Tempo revisado (LD12 *Tempo revisado*, `HORA_REVISADA`) | Tiempo facturable | Glossary: Billable Time. en: North American billing says "billable time/hours" against "worked hours"; not "adjusted time". es: *tiempo/horas facturables*; *tiempo revisado* is a literal translation. |
+| Reviewed (Billing Review) | Revisado (Revisão por caso: Pendente / Revisado) | Revisado (Revisión por asunto: pendiente / revisado) | en: Matter review (Not reviewed / Reviewed). LD12 screen *Revisão de Timesheet por Caso*. |
+| Other reviewers (of a Matter) | Outros revisores (LD12 *Revisores do Caso*, `CAD_CASO_REVISORES`) | Otros revisores | en: Additional reviewers. LD12's label would read as the single Matter Reviewer field. |
 | Review status | Revisão (Pendente / Aprovado / Recusado) | Revisión (pendiente / aprobado / rechazado) | |
 | Billing status | Situação (Pendente / Faturada / Write-off) | Estado (pendiente / facturado / castigado) | en: Unbilled / Billed / Written off. |
 | After-hours | Horário Especial? | Fuera de horario | |
