@@ -80,14 +80,9 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
     {
         // Typed with or without leading zeros: "007" finds number 7 and "7" finds a migrated "007" only when typed so.
         var candidates = new[] { number, number.ToUpperInvariant(), number.TrimStart('0') }.Where(n => n.Length > 0).Distinct().ToList();
-        var id = await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active && candidates.Contains(m.Number))
-            .Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct);
-        if (id is not { } found)
-        {
-            return null;
-        }
-
-        return (await HitsAsync([found], ct)).Select(h => h with { ExactCode = true }).FirstOrDefault();
+        // One query: the Matter and what the picker shows of it.
+        var hit = await HitQuery(db.Matters.AsNoTracking().Where(m => m.ClientId == clientId && m.Active && candidates.Contains(m.Number))).FirstOrDefaultAsync(ct);
+        return hit is null ? null : hit with { ExactCode = true };
     }
 
     /// <summary>A Client's Matters for the chip: boosted ones first, then by Matter number, highest first.</summary>
@@ -394,13 +389,13 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         var hits = new List<MatterSearchHit>();
         foreach (var chunk in ids.Chunk(InListChunk))
         {
-            hits.AddRange(await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
-                .Select(m => new MatterSearchHit(
-                    new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active),
-                    false, m.OpenedOn))
-                .ToListAsync(ct));
+            hits.AddRange(await HitQuery(db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))).ToListAsync(ct));
         }
 
         return hits;
     }
+
+    private static IQueryable<MatterSearchHit> HitQuery(IQueryable<Matter> matters) => matters.Select(m => new MatterSearchHit(
+        new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active),
+        false, m.OpenedOn));
 }

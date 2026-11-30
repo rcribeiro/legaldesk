@@ -1,9 +1,10 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

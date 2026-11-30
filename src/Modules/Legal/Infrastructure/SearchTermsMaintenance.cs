@@ -60,7 +60,7 @@ internal static class SearchTermsMaintenance
 
         if (matters.Count > 0)
         {
-            await SyncMattersAsync(db, matters, tracker, ct);
+            await SyncMattersAsync(db, matters, ct);
         }
 
         // A renamed Person rewrites its Clients' terms (a few rows), never their Matters'.
@@ -81,7 +81,7 @@ internal static class SearchTermsMaintenance
 
     private static bool Changed(EntityEntry entry, params string[] properties) => properties.Any(p => entry.Property(p).IsModified);
 
-    private static async Task SyncMattersAsync(LegalDbContext db, List<Matter> matters, ChangeTracker tracker, CancellationToken ct)
+    private static async Task SyncMattersAsync(LegalDbContext db, List<Matter> matters, CancellationToken ct)
     {
         var existing = new Dictionary<Guid, List<MatterSearchTerm>>();
         var modified = matters.Where(m => db.Entry(m).State == EntityState.Modified).Select(m => m.Id).ToList();

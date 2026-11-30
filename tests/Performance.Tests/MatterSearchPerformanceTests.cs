@@ -6,6 +6,7 @@ using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,7 +21,7 @@ namespace LegalDesk.Performance.Tests;
 public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
 {
     private const int Warmup = 5;
-    private const int Runs = 40;
+    private const int Runs = 100;
 
     /// <summary>(p95, p99) in milliseconds, per kind of request.</summary>
     private static readonly Dictionary<string, (double P95, double P99)> Targets = new(StringComparer.Ordinal)
@@ -94,6 +95,18 @@ public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
             ("client", () => new MatterSearch(null, ClientId(AnyClient()))),
             ("words", () => { var g = AnyMatter() / 10 * 10 + 10; return new MatterSearch(volume.TitleOf(g)[1], ClientId(volume.ClientOf(g))); }),
         };
+
+        // The targets are for a warm cache: read the tables and their indexes once, as a day of use would.
+        await using (var scope = services.CreateTenantScope(tenant))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            _ = await db.Clients.Select(c => c.Code).OrderBy(c => c).CountAsync(ct);
+            _ = await db.Persons.Where(p => p.TaxId != null).Select(p => p.TaxId).OrderBy(t => t).CountAsync(ct);
+            _ = await db.Matters.Select(m => new { m.ClientId, m.Number }).OrderBy(m => m.ClientId).ThenBy(m => m.Number).CountAsync(ct);
+            _ = await db.MatterSearchTerms.Select(t => new { t.Term, t.ClientId, t.MatterId }).OrderBy(t => t.Term).CountAsync(ct);
+            _ = await db.MatterSearchTerms.Select(t => new { t.ClientId, t.Term, t.MatterId }).OrderBy(t => t.ClientId).CountAsync(ct);
+            _ = await db.ClientSearchTerms.Select(t => t.Term).OrderBy(t => t).CountAsync(ct);
+        }
 
         // One pass over every kind first: plans, connection pools and the JIT warm up before anything is measured.
         foreach (var (_, make) in requests)

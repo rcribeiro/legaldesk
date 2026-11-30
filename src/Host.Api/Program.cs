@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using LegalDesk.Host.Api;
 using LegalDesk.Platform.Identity;
 using LegalDesk.Platform.Identity.Contracts;
@@ -5,7 +6,6 @@ using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
 using LegalDesk.Platform.Tenancy.Infrastructure;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 

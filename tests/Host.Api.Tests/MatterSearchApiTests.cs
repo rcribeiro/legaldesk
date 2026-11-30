@@ -230,7 +230,13 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
         var type = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct, HttpStatusCode.Created))["id"]!;
         await JsonAsync(await lawyer.PostAsJsonAsync("/api/time-entries", new
         {
-            professionalId = bruno, matterId = m2.ToString(), activityTypeId = type, workedOn = Today.AddDays(-1).ToString("yyyy-MM-dd"), minutes = 60, narrative = "Revisão", billable = true,
+            professionalId = bruno,
+            matterId = m2.ToString(),
+            activityTypeId = type,
+            workedOn = Today.AddDays(-1).ToString("yyyy-MM-dd"),
+            minutes = 60,
+            narrative = "Revisão",
+            billable = true,
         }, ct), ct, HttpStatusCode.Created);
         Assert.Equal(HttpStatusCode.NoContent, (await lawyer.PutAsync($"/api/professionals/{bruno}/favorite-matters/{silva5}", null, ct)).StatusCode);
         return new Setup(factory, tenant, admin, lawyer, bruno, carla, avila, silva, m1, m2, silva5);
