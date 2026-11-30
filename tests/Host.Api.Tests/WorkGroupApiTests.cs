@@ -117,7 +117,8 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
             var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
             var group = await db.WorkGroups.AsNoTracking().SingleAsync(g => g.Id == Guid.Parse(id), ct);
             Assert.Equal(2, group.Memberships.Count(x => x.ProfessionalId == Guid.Parse(team.Davi))); // left, then joined again
-            Assert.Equal((2, 0), (group.Memberships.Count(x => x.ProfessionalId == Guid.Parse(team.Bruno) && x.LeftOn != null), group.Members.Count(x => x.ProfessionalId == Guid.Parse(team.Bruno)))); // Member, then Leader, then out
+            // Member, then Leader from the same first day (the same membership, no zero-day row), then out.
+            Assert.Equal((1, 0), (group.Memberships.Count(x => x.ProfessionalId == Guid.Parse(team.Bruno) && x.LeftOn != null), group.Members.Count(x => x.ProfessionalId == Guid.Parse(team.Bruno))));
             Assert.Equal(2, group.Members.Count);
         }
 

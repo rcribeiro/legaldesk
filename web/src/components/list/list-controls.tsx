@@ -231,7 +231,15 @@ export function StatusTabs({
   value,
   onChange,
 }: {
-  tabs: { value: string; label: string; count?: number; tone?: "success" | "neutral" }[];
+  /** `disabled` tabs say why in `title` (disabled actions say why, docs/ux/reference-patterns.md). */
+  tabs: {
+    value: string;
+    label: string;
+    count?: number;
+    tone?: "success" | "neutral";
+    disabled?: boolean;
+    title?: string;
+  }[];
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -247,9 +255,11 @@ export function StatusTabs({
           type="button"
           role="tab"
           aria-selected={value === t.value}
+          disabled={t.disabled}
+          title={t.title}
           onClick={() => onChange(t.value)}
           className={cn(
-            "flex flex-col items-center gap-0.5 border-b-[3px] px-3 py-2 text-xs text-muted-foreground hover:bg-muted",
+            "flex flex-col items-center gap-0.5 border-b-[3px] px-3 py-2 text-xs text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60",
             value === t.value ? "border-primary bg-muted font-semibold text-foreground" : "border-transparent",
           )}
         >

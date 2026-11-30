@@ -174,6 +174,9 @@ export function ReviewPage() {
         ? list.data.counts[s === "Pending" ? "pending" : s === "Rejected" ? "rejected" : "approved"]
         : undefined,
     tone: s === "Approved" ? ("success" as const) : undefined,
+    // Only Pending entries carry a response: with "Com resposta" on, the other tabs have nothing to show.
+    disabled: !!withResponse && s !== "Pending",
+    title: withResponse && s !== "Pending" ? m.onlyPendingWithResponse : undefined,
   }));
   const allOnPage = !!items?.length && items.every((e) => selected.has(e.id));
   const columns = 9;

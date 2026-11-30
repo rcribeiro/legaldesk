@@ -166,7 +166,9 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         // counted whatever the tab, and the filter narrows the tabs' counts too.
         var answered = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries/review?status=Pending&from=2026-11-01&to=2026-11-30&withResponse=true", ct), ct);
         Assert.Equal([(string)first["id"]!], answered["items"]!.AsArray().Select(i => (string)i!["id"]!));
-        Assert.Equal((1, 0, 1), ((int)answered["counts"]!["pending"]!, (int)answered["counts"]!["rejected"]!, (int)answered["counts"]!["withResponse"]!));
+        Assert.Equal((1, 0, 0, 1),
+            ((int)answered["counts"]!["pending"]!, (int)answered["counts"]!["rejected"]!, (int)answered["counts"]!["approved"]!, (int)answered["counts"]!["withResponse"]!));
+        Assert.Empty((await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries/review?status=Approved&from=2026-10-01&to=2026-11-30&withResponse=true", ct), ct))["items"]!.AsArray());
         var all = await WorkGroupTeam.JsonAsync(await carla.GetAsync("/api/time-entries/review?status=Rejected&from=2026-11-01&to=2026-11-30", ct), ct);
         Assert.Equal(1, (int)all["counts"]!["withResponse"]!);
         Assert.True((int)all["counts"]!["pending"]! > 1);

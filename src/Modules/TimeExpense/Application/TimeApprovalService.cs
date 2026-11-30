@@ -91,7 +91,7 @@ internal sealed partial class TimeApprovalService(
         var withResponse = await query.CountAsync(e => e.HasApprovalResponse && e.ApprovalStatus == ApprovalStatus.Pending, ct);
         if (q.WithResponse)
         {
-            query = query.Where(e => e.HasApprovalResponse);
+            query = query.Where(e => e.HasApprovalResponse && e.ApprovalStatus == ApprovalStatus.Pending);
         }
 
         // One COUNT per status: each an index range read of (approval_status, worked_on, …) or of the Leader's branches.

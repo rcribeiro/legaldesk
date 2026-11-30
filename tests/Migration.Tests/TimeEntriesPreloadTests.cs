@@ -91,11 +91,11 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
 
         // Time Approval (docs/specs/timesheet-policies.md, "Pre-load"): states, reviewer, note, resubmission and current reasons.
         // ts-1 was rejected, then justified, and LegalDesk 12 still waits for the reviewer's decision: Pending with the response,
-        // resubmitted at the latest instant known (the row's last change), the rejection kept so the reviewer sees why it came back.
+        // resubmitted at the rejection's instant (no resubmission date), the rejection kept so the reviewer sees why it came back.
         Assert.Equal((ApprovalStatus.Pending, "Detalhe a pesquisa", new DateTimeOffset(2024, 3, 5, 10, 0, 0, TimeSpan.FromHours(-3))),
             (ts1.ApprovalStatus, ts1.RejectionNote, ts1.RejectedAt!.Value));
         Assert.NotNull(ts1.RejectedBy);
-        Assert.Equal(("A pesquisa está na descrição", true, new DateTimeOffset(2024, 3, 6, 15, 30, 0, TimeSpan.FromHours(-3))),
+        Assert.Equal(("A pesquisa está na descrição", true, new DateTimeOffset(2024, 3, 5, 10, 0, 0, TimeSpan.FromHours(-3))),
             (ts1.ApprovalResponse, ts1.HasApprovalResponse, ts1.ResubmittedAt!.Value));
         Assert.Equal(ApprovalStatus.Approved, ts2.ApprovalStatus);
         // ts-4's justification was refused in LegalDesk 12: Rejected, with no response.

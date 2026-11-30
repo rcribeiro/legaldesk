@@ -162,6 +162,16 @@ public sealed class WorkGroup : IVersioned
             }
 
             var start = w.JoinedOn ?? today;
+            if (current is not null && current.JoinedOn == start)
+            {
+                // The new role starts the day the old one did: the same membership with the other role, never an ended
+                // membership that covers no day.
+                changes.Add(new(w.ProfessionalId, MembershipChangeKind.RoleChanged, w.Role, current.Role, start, null, w.LeftOn));
+                current.ChangeRole(w.Role);
+                current.LeftOn = w.LeftOn;
+                continue;
+            }
+
             if (current is not null)
             {
                 current.LeftOn = start;
@@ -308,6 +318,9 @@ public sealed class WorkGroupMember
 
     /// <summary>Pre-load: the first day LegalDesk 12 knew of the membership.</summary>
     internal void SetJoinedOn(DateOnly day) => JoinedOn = day;
+
+    /// <summary>A role change that starts the day the membership did (see <see cref="WorkGroup.ApplyMembers"/>).</summary>
+    internal void ChangeRole(WorkGroupRole role) => Role = role;
 }
 
 /// <summary>

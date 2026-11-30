@@ -34,7 +34,7 @@ Los grupos no se eliminan: desmarca **Activo** para **inactivarlo**. Un grupo in
 
 Cada participación tiene un **primer día** (columna **Desde**) y, cuando termina, un día de **salida**. Esas fechas deciden **quién ve, registra y aprueba las horas de qué días**: un responsable solo actúa sobre las horas de un integrante de los días en que **ambos** estaban en el grupo. Las horas de un día anterior a la entrada del responsable, o posterior a su salida (o a la del integrante), no son suyas.
 
-- **Al agregar** a alguien, el primer día es hoy. Puedes elegir un día **en el pasado**: por ejemplo, para que un nuevo responsable apruebe los meses que siguen abiertos, pon como primer día el inicio de esos meses. No puede ser después de hoy.
+- **Al agregar** a alguien, el primer día es hoy. Puedes elegir un día **en el pasado**: por ejemplo, para que un nuevo responsable apruebe los meses que siguen abiertos, pon como primer día el inicio de esos meses. No puede ser después de hoy. Recuerda que el responsable obtiene esos días: ve y modifica las horas, aprueba y deshace aprobaciones de otros responsables y termina desbloqueos antiguos; por eso, para un primer día de hace más de tres meses, la pantalla pide confirmación.
 - **Para corregir** cuándo entró alguien, cambia el **Desde** de una participación actual y guarda.
 - **Para terminar** una participación en un día ya pasado, completa **Salida el** y guarda: desde ese día el grupo deja de valer para el profesional (ese mismo día ya no cuenta). No puede ser después de hoy; para quien sale hoy, basta con quitarlo.
 - **Al cambiar la función**, la nueva función empieza hoy (o el día que elijas en **Desde**) y la anterior termina ese mismo día.

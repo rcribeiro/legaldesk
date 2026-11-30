@@ -68,6 +68,8 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   // The member joined on a past day (ADR-0043 amendment: a first day may be in the past, never after today).
   await page.getByLabel(new RegExp(`Desde: ${member}`)).fill("2026-01-05");
   await page.getByRole("button", { name: "Salvar" }).click();
+  // More than three months back: the DS confirmation says what the Leaders get.
+  await page.getByTestId("confirm-dialog").getByRole("button", { name: "Salvar com essas datas" }).click();
   await expect(page.getByText(`Grupo ${name} salvo.`)).toBeVisible();
 
   await page.getByRole("searchbox", { name: "Buscar por nome" }).fill(name);

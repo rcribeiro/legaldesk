@@ -34,7 +34,7 @@ Groups are never deleted: clear **Active** to **deactivate** one. An inactive gr
 
 Each membership has a **first day** (the **Since** column) and, once it ends, a **left on** day. These dates decide **who sees, records and approves the time of which days**: a leader acts on a member's time only for the days when **both** were in the group. Time of a day before the leader joined, or after they (or the member) left, isn't theirs.
 
-- **When you add** someone, the first day is today. You can choose a day **in the past**: for example, so that a new leader approves the months that are still open, set the first day to the start of those months. It can't be after today.
+- **When you add** someone, the first day is today. You can choose a day **in the past**: for example, so that a new leader approves the months that are still open, set the first day to the start of those months. It can't be after today. Keep in mind the leader gets those days: they see and change the time, approve and undo other leaders' approvals and end older unlocks; so for a first day more than three months back, the page asks you to confirm.
 - **To fix** when someone joined, change the **Since** of a current membership and save.
 - **To end** a membership on a day already past, fill in **Left on** and save: from that day on the group no longer applies to the timekeeper (that day itself no longer counts). It can't be after today; for someone leaving today, just remove them.
 - **When you change the role**, the new role starts today (or on the day you choose in **Since**) and the previous one ends that same day.

@@ -11,7 +11,7 @@ public partial class ApprovalResponseFlag : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         // Time Approval's "Com resposta" filter (docs/specs/timesheet-policies.md): whether a Pending entry carries the
-        // worker's response, set by the domain with it; existing rows take it from the response once.
+        // worker's response, set by the domain with it; existing Pending rows take it from the response once (only a Pending entry carries one).
         migrationBuilder.AddColumn<bool>(
             name: "HAS_APPROVAL_RESPONSE",
             table: "TIME_ENTRY",
@@ -19,7 +19,7 @@ public partial class ApprovalResponseFlag : Migration
             nullable: false,
             defaultValue: false);
 
-        migrationBuilder.Sql("UPDATE TIME_ENTRY SET HAS_APPROVAL_RESPONSE = 1 WHERE APPROVAL_RESPONSE IS NOT NULL");
+        migrationBuilder.Sql("UPDATE TIME_ENTRY SET HAS_APPROVAL_RESPONSE = 1 WHERE APPROVAL_STATUS = 'Pending' AND APPROVAL_RESPONSE IS NOT NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_TIME_ENTRY_HAS_APPROVAL_RESPONSE_WORKED_ON_CREATED_AT_ID",

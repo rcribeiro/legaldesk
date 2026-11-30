@@ -525,10 +525,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                 {
                     // The worker answered the rejection with a justification and LegalDesk 12 waits for the reviewer's decision
                     // on it (TimesheetViewsController.cs:239-260 leaves such an entry R). Here an answered rejection is a
-                    // resubmission: Pending with the response, the rejection kept so the reviewer sees why it came back, at the
-                    // latest instant LegalDesk 12 knows of it (it keeps no date of the justification).
+                    // resubmission: Pending with the response, the rejection kept so the reviewer sees why it came back. LegalDesk
+                    // 12 keeps no date of the justification: its resubmission date, else the rejection's, else the row's last
+                    // change (which any later edit moves), else the entry's day.
                     report.Warning("justified-rejection-pending", legacyId);
-                    var answeredAt = new[] { resubmitted, row.Instant("ALTERADO_EM"), rejectedAt }.Max()
+                    var answeredAt = resubmitted ?? rejectedAt ?? row.Instant("ALTERADO_EM")
                         ?? new DateTimeOffset(row.Date("DIA")!.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
                     return new(ApprovalStatus.Pending, rejectedBy, rejectedAt, note, answeredAt, response);
                 }

@@ -117,7 +117,7 @@ public sealed class TimeEntry : IVersioned
         private set
         {
             _approvalResponse = value;
-            HasApprovalResponse = value is not null;
+            HasApprovalResponse = !string.IsNullOrWhiteSpace(value); // a blank response is no response
         }
     }
 

@@ -136,6 +136,20 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       }))
     )
       return;
+    // A first day set or moved far back gives Leaders those days (ADR-0043 amendment): ask before saving it.
+    const limit = threeMonthsBefore(today);
+    const backdated = draft.members.filter(
+      (x) => x.joinedOn && x.joinedOn < limit && original.get(x.professional.id)?.joinedOn !== x.joinedOn,
+    );
+    if (
+      backdated.length > 0 &&
+      !(await confirm({
+        title: m.backdateTitle,
+        description: format(m.backdateBody, { names: backdated.map((b) => b.professional.initials).join(", ") }),
+        confirmLabel: m.backdateConfirm,
+      }))
+    )
+      return;
     if (
       existing?.active &&
       !draft.active &&
@@ -524,6 +538,13 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
       {existing && <History key={existing.version} id={existing.id} version={existing.version} />}
     </section>
   );
+}
+
+/** The day three months before `today` (yyyy-MM-dd). */
+function threeMonthsBefore(today: string): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 3);
+  return d.toISOString().slice(0, 10);
 }
 
 /** A date in a member row: labelled for screen readers by the Professional's name, with its own error. */

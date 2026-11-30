@@ -34,7 +34,7 @@ Grupos não são excluídos: desmarque **Ativo** para **inativar**. Um grupo ina
 
 Cada participação tem um **primeiro dia** (coluna **Desde**) e, quando termina, um dia de **saída**. Essas datas decidem **quem vê, lança e revisa as horas de quais dias**: um responsável só age nas horas de um integrante dos dias em que **os dois** estavam no grupo. As horas de um dia antes de o responsável entrar, ou depois de ele (ou o integrante) sair, não são dele.
 
-- **Ao adicionar** alguém, o primeiro dia é hoje. Você pode escolher um dia **no passado**: por exemplo, para que um novo responsável revise os meses que ainda estão abertos, coloque como primeiro dia o início desses meses. Não pode ser depois de hoje.
+- **Ao adicionar** alguém, o primeiro dia é hoje. Você pode escolher um dia **no passado**: por exemplo, para que um novo responsável revise os meses que ainda estão abertos, coloque como primeiro dia o início desses meses. Não pode ser depois de hoje. Lembre que o responsável ganha esses dias: vê e altera as horas, revisa e desfaz revisões de outros responsáveis e encerra desbloqueios antigos; por isso, para um primeiro dia de mais de três meses atrás, a tela pede confirmação.
 - **Para corrigir** quando alguém entrou, mude o **Desde** de uma participação atual e salve.
 - **Para encerrar** uma participação num dia já passado, preencha **Saída em** e salve: a partir desse dia o grupo deixa de valer para o profissional (o próprio dia já não conta). A saída não pode ser depois de hoje; para quem sai hoje, basta remover o profissional.
 - **Ao mudar a função**, a nova função começa hoje (ou no dia que você escolher em **Desde**) e a anterior termina nesse mesmo dia.
