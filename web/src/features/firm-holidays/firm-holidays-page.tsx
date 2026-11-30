@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
@@ -14,17 +15,10 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { dayIn, type FirmHoliday } from "./holidays";
 import { firmHolidayMessages } from "./messages";
 
-/** A Firm Holiday as GET /api/firm-holidays returns it (src/Platform/Calendar/Api/CalendarEndpoints.cs). */
-type FirmHoliday = { id: string; version: number; date: string; everyYear: boolean; name: string };
-
 type Editing = { id?: string; version?: number; date: string; everyYear: boolean; name: string };
-
-/** The day a holiday falls on in `year`: its own date, or its day and month that year when it repeats. */
-function dayIn(holiday: Pick<FirmHoliday, "date" | "everyYear">, year: number): string {
-  return holiday.everyYear ? `${year}${holiday.date.slice(4)}` : holiday.date;
-}
 
 /**
  * Firm Holidays (Administração › Feriados do escritório), a year at a time: dated holidays of that year and every yearly one.
@@ -46,10 +40,19 @@ export function FirmHolidaysPage() {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const message = (p: ApiProblem) => problemText(p, pm, date);
   const weekday = (iso: string) =>
     new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-  const rows = list.status === "ok" ? [...list.data].sort((a, b) => dayIn(a, year).localeCompare(dayIn(b, year))) : [];
+  // A yearly 29 February has no day in a year that isn't a leap year: it doesn't show there.
+  const rows =
+    list.status === "ok"
+      ? list.data
+          .flatMap((h) => {
+            const day = dayIn(h, year);
+            return day ? [{ ...h, day }] : [];
+          })
+          .sort((a, b) => a.day.localeCompare(b.day))
+      : [];
 
   function fail(status: number, problems: ApiProblem[], text: string) {
     setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
@@ -224,8 +227,8 @@ export function FirmHolidaysPage() {
               rows.map((h) => (
                 <Fragment key={h.id}>
                   <tr className="hover:bg-muted">
-                    <Td className="tabular-nums">{date(dayIn(h, year))}</Td>
-                    <Td className="capitalize">{weekday(dayIn(h, year))}</Td>
+                    <Td className="tabular-nums">{date(h.day)}</Td>
+                    <Td className="capitalize">{weekday(h.day)}</Td>
                     <Td className="font-semibold">{h.name}</Td>
                     <Td>
                       <Badge tone={h.everyYear ? "success" : "neutral"}>{h.everyYear ? m.repeats : m.once}</Badge>
@@ -238,7 +241,13 @@ export function FirmHolidaysPage() {
                             <DropdownMenuItem
                               onSelect={() => {
                                 setErrors({});
-                                setEditing({ ...h });
+                                setEditing({
+                                  id: h.id,
+                                  version: h.version,
+                                  everyYear: h.everyYear,
+                                  name: h.name,
+                                  date: h.day,
+                                });
                               }}
                             >
                               <Icon name="edit" size="sm" /> {m.edit}
@@ -256,7 +265,7 @@ export function FirmHolidaysPage() {
                       <Td colSpan={5}>
                         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={m.delete}>
                           <span className="mr-auto text-sm">
-                            {m.confirmDelete} ({date(dayIn(h, year))} · {h.name})
+                            {m.confirmDelete} ({date(h.day)} · {h.name})
                           </span>
                           <Button size="sm" autoFocus onClick={() => void remove(h)}>
                             <Icon name="delete" size="sm" /> {m.delete}

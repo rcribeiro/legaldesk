@@ -110,3 +110,19 @@ public sealed class BusinessCalendar
     /// <summary>The instant <paramref name="day"/> starts (local midnight).</summary>
     public DateTimeOffset StartOf(DateOnly day) => At(day, TimeOnly.MinValue);
 }
+
+/// <summary>
+/// A check another module makes before a Firm Holiday is created, changed or deleted (e.g. the Cut-off refuses changes that
+/// would move days it has already closed, ADR-0042). Register any number with <c>services.AddScoped&lt;IFirmHolidayGuard, …&gt;()</c>.
+/// </summary>
+public interface IFirmHolidayGuard
+{
+    /// <summary>Why the change can't be made, or null when it can.</summary>
+    Task<FirmHolidayRefusal?> CheckAsync(FirmHolidayChange change, CancellationToken cancellationToken);
+}
+
+/// <summary>The calendar before and after a change, and the holidays it adds or removes (an edit touches the old and the new).</summary>
+public sealed record FirmHolidayChange(BusinessCalendar Before, BusinessCalendar After, IReadOnlyList<FirmHolidayDay> Touched);
+
+/// <summary>A refusal: a stable problem code, an English message, and values the screen formats (ISO dates).</summary>
+public sealed record FirmHolidayRefusal(string Code, string Message, IReadOnlyDictionary<string, string> Params);

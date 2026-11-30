@@ -19,4 +19,6 @@ La lista muestra un año a la vez, con el día de la semana de cada feriado; usa
 
 Todos los usuarios consultan los feriados. Registrarlos, cambiarlos y eliminarlos requiere un perfil con permiso para cambiar la configuración (por defecto, **Administrador**).
 
+En la migración desde LegalDesk 12, los feriados vienen de su lista de feriados: los que no tienen año se repiten cada año; los de una sede pasan a valer para todo el estudio; y, cuando dos sedes tenían un feriado el mismo día, queda uno solo.
+
 Por ahora, los feriados valen para todo el estudio. Cuando LegalDesk tenga sedes, cada sede tendrá los suyos.

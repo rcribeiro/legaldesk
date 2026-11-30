@@ -9,7 +9,7 @@ namespace LegalDesk.Platform.Calendar.Application;
 /// Firm Holidays (glossary) and the Tenant's <see cref="BusinessCalendar"/>. Changing a holiday changes which days are business
 /// days from then on: a period of the Cut-off that hasn't closed yet may close a day earlier or later (ADR-0042).
 /// </summary>
-internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time) : IBusinessDays
+internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time, IEnumerable<IFirmHolidayGuard> guards) : IBusinessDays
 {
     private BusinessCalendar? _calendar;
 
@@ -36,9 +36,13 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
         }
 
         var holiday = FirmHoliday.Create(data, user, time.GetUtcNow());
+        if (await RefusalAsync(null, holiday.ToDay(), ct) is { } refusal)
+        {
+            return Outcome<FirmHoliday>.Invalid([refusal]);
+        }
+
         db.FirmHolidays.Add(holiday);
-        await db.SaveChangesAsync(ct);
-        return Outcome<FirmHoliday>.Ok(holiday);
+        return await SaveAsync(holiday, ct);
     }
 
     public async Task<Outcome<FirmHoliday>> UpdateAsync(Guid id, int version, FirmHolidayInput input, string user, CancellationToken ct)
@@ -60,17 +64,14 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
             return Outcome<FirmHoliday>.Invalid(problems);
         }
 
+        var before = holiday.ToDay();
         holiday.Update(data, user, time.GetUtcNow());
-        try
+        if (await RefusalAsync(before, holiday.ToDay(), ct) is { } refusal)
         {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Outcome<FirmHoliday>.Conflict();
+            return Outcome<FirmHoliday>.Invalid([refusal]);
         }
 
-        return Outcome<FirmHoliday>.Ok(holiday);
+        return await SaveAsync(holiday, ct);
     }
 
     /// <summary>Removes a holiday: the day becomes a business day again (if it is a weekday).</summary>
@@ -92,6 +93,11 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
             return Outcome<FirmHoliday>.Conflict();
         }
 
+        if (await RefusalAsync(holiday.ToDay(), null, ct) is { } refusal)
+        {
+            return Outcome<FirmHoliday>.Invalid([refusal]);
+        }
+
         db.FirmHolidays.Remove(holiday);
         try
         {
@@ -103,6 +109,55 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
         }
 
         return Outcome<FirmHoliday>.Ok(holiday);
+    }
+
+    private async Task<Outcome<FirmHoliday>> SaveAsync(FirmHoliday holiday, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<FirmHoliday>.Conflict();
+        }
+        catch (DbUpdateException)
+        {
+            // The unique index: another holiday was saved on the same day at the same moment.
+            return Outcome<FirmHoliday>.Invalid("date", "duplicate-holiday", "There is already a holiday on this day.");
+        }
+
+        return Outcome<FirmHoliday>.Ok(holiday);
+    }
+
+    /// <summary>
+    /// Asks every <see cref="IFirmHolidayGuard"/> whether the calendar may change from <paramref name="removed"/> to
+    /// <paramref name="added"/> (either may be null), e.g. the Cut-off, whose closed days must never move (ADR-0042).
+    /// </summary>
+    private async Task<FieldProblem?> RefusalAsync(FirmHolidayDay? removed, FirmHolidayDay? added, CancellationToken ct)
+    {
+        var current = await GetAsync(ct);
+        var after = current.Holidays.ToList();
+        if (removed is not null)
+        {
+            after.Remove(removed);
+        }
+
+        if (added is not null)
+        {
+            after.Add(added);
+        }
+
+        var change = new FirmHolidayChange(current, new BusinessCalendar(after, current.TimeZone), new[] { removed, added }.OfType<FirmHolidayDay>().ToList());
+        foreach (var guard in guards)
+        {
+            if (await guard.CheckAsync(change, ct) is { } refusal)
+            {
+                return new FieldProblem("date", refusal.Code, refusal.Message, refusal.Params);
+            }
+        }
+
+        return null;
     }
 
     private async Task<(FirmHolidayData? Data, List<FieldProblem> Problems)> ValidateAsync(FirmHolidayInput input, Guid? id, CancellationToken ct)
@@ -141,7 +196,8 @@ internal sealed class FirmHolidayService(CalendarDbContext db, TimeProvider time
 public sealed record FirmHolidayInput(DateOnly? Date, bool? EveryYear, string? Name);
 
 /// <summary>A problem with what the User sent, located by field path.</summary>
-public sealed record FieldProblem(string Path, string Code, string Message);
+/// <remarks><paramref name="Params"/>: values the screen formats into its message (ISO dates), when the code needs them.</remarks>
+public sealed record FieldProblem(string Path, string Code, string Message, IReadOnlyDictionary<string, string>? Params = null);
 
 /// <summary>The result of a command: a value, problems (422), not found (404) or a stale version (409).</summary>
 public sealed record Outcome<T>(T? Value, IReadOnlyList<FieldProblem> Problems, bool NotFound = false, bool Stale = false)

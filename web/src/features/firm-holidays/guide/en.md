@@ -19,4 +19,6 @@ The list shows one year at a time, with each holiday's day of the week; use the 
 
 Every user can see the holidays. Adding, changing and deleting them takes a role allowed to change settings (out of the box, **Administrador**).
 
+When migrating from LegalDesk 12, holidays come from its holiday list: those without a year repeat every year; an office's holidays apply to the whole firm; and when two offices had a holiday on the same day, one is kept.
+
 For now, holidays apply to the whole firm. When LegalDesk has offices, each office will have its own.

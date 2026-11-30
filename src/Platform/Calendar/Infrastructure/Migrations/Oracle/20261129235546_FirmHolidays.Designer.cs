@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleCalendarDbContext))]
-    [Migration("20261129225202_FirmHolidays")]
+    [Migration("20261129235546_FirmHolidays")]
     partial class FirmHolidays
     {
         /// <inheritdoc />
@@ -84,8 +84,9 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations.Oracle
                     b.HasKey("Id")
                         .HasName("PK_FIRM_HOLIDAY");
 
-                    b.HasIndex("Date")
-                        .HasDatabaseName("IX_FIRM_HOLIDAY_HOLIDAY_DATE");
+                    b.HasIndex("Date", "EveryYear")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FIRM_HOLIDAY_HOLIDAY_DATE_EVERY_YEAR");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()

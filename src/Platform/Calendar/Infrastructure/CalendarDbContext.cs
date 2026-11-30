@@ -15,7 +15,8 @@ public class CalendarDbContext(DbContextOptions options) : DbContext(options)
         holiday.ToTable(this.PortableTable("firm_holiday"));
         holiday.Property(h => h.Id).ValueGeneratedNever();
         holiday.Property(h => h.Date).HasPortableName(this, "holiday_date");
-        holiday.HasIndex(h => h.Date);
+        // One holiday per day (yearly ones stored in year 2000, FirmHoliday.YearlyYear): a second one would change nothing.
+        holiday.HasIndex(h => new { h.Date, h.EveryYear }).IsUnique();
         holiday.Property(h => h.Name).HasMaxLength(FirmHoliday.NameMaxLength);
         holiday.Property(h => h.CreatedBy).HasMaxLength(200);
         holiday.Property(h => h.UpdatedBy).HasMaxLength(200);

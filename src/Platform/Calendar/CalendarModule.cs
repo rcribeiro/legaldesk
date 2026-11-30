@@ -2,6 +2,8 @@ using LegalDesk.Platform.Calendar.Api;
 using LegalDesk.Platform.Calendar.Application;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Calendar.Infrastructure;
+using LegalDesk.Platform.Calendar.Preload;
+using LegalDesk.Platform.Migration.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +26,7 @@ public static class CalendarModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<FirmHolidayService>();
         services.AddScoped<IBusinessDays>(sp => sp.GetRequiredService<FirmHolidayService>());
+        services.AddScoped<IPreloadStep, FirmHolidaysPreload>();
         return services;
     }
 

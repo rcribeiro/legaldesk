@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations.Oracle;
 
 /// <inheritdoc />
-public partial class FirmHolidays : Migration
+public partial class FirmHolidays : Microsoft.EntityFrameworkCore.Migrations.Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -32,9 +32,10 @@ public partial class FirmHolidays : Migration
             });
 
         migrationBuilder.CreateIndex(
-            name: "IX_FIRM_HOLIDAY_HOLIDAY_DATE",
+            name: "IX_FIRM_HOLIDAY_HOLIDAY_DATE_EVERY_YEAR",
             table: "FIRM_HOLIDAY",
-            column: "HOLIDAY_DATE");
+            columns: new[] { "HOLIDAY_DATE", "EVERY_YEAR" },
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_FIRM_HOLIDAY_LEGACY_SOURCE_LEGACY_ID",

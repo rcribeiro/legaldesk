@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -53,6 +55,44 @@ public sealed class FirmHolidayApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/firm-holidays/{id}?version={(int)moved["version"]!}", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/firm-holidays/{id}", ct)).StatusCode);
         Assert.Equal((string)newYear["id"]!, (string)(await lawyer.GetFromJsonAsync<JsonArray>("/api/firm-holidays", ct))!.Single()!["id"]!);
+    }
+
+    /// <summary>Refuses any change that touches a day on or before 2026-11-30, as the Cut-off does for days it closed.</summary>
+    private sealed class ClosedThroughNovember : IFirmHolidayGuard
+    {
+        public Task<FirmHolidayRefusal?> CheckAsync(FirmHolidayChange change, CancellationToken cancellationToken) =>
+            Task.FromResult(change.Touched.Any(h => !h.EveryYear && h.Date <= new DateOnly(2026, 11, 30))
+                ? new FirmHolidayRefusal("holiday-in-closed-period", "Closed.", new Dictionary<string, string> { ["date"] = "2026-11-30" })
+                : null);
+    }
+
+    [Fact]
+    public async Task Other_modules_may_refuse_a_holiday_change_and_a_yearly_holiday_is_stored_by_day_and_month()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddScoped<IFirmHolidayGuard, ClosedThroughNovember>()));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("cal_guard", "Synthetic Firm cal_guard", ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", "cal_guard", "tenant-admin", "user");
+        var response = await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-11-20", name = "Consciência Negra" }, ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        var problem = (await response.Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]![0]!;
+        Assert.Equal(("holiday-in-closed-period", "2026-11-30"), ((string)problem["code"]!, (string)problem["params"]!["date"]!));
+
+        // Moving a later holiday into the closed days, or deleting one there, is refused too; later days change freely.
+        var december = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-24", name = "Véspera de Natal" }, ct), ct, HttpStatusCode.Created);
+        await AssertProblemAsync(admin.PutAsJsonAsync($"/api/firm-holidays/{(string)december["id"]!}", new { version = (int)december["version"]!, date = "2026-11-24", name = "X" }, ct), "holiday-in-closed-period", ct);
+
+        // A yearly holiday keeps only its day and month (stored in 2000, a leap year, so 29 February fits).
+        var leap = await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2028-02-29", everyYear = true, name = "Dia bissexto fictício" }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal("2000-02-29", (string)leap["date"]!);
+        var days = await JsonAsync(await admin.GetAsync("/api/business-days?from=2027-02-26&to=2027-03-01", ct), ct);
+        Assert.Empty(days["holidays"]!.AsArray()); // no 29 February in 2027
+        days = await JsonAsync(await admin.GetAsync("/api/business-days?from=2028-02-28&to=2028-03-01", ct), ct);
+        Assert.Equal(["2028-02-29"], days["holidays"]!.AsArray().Select(h => (string)h!["date"]!));
     }
 
     private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)

@@ -1,3 +1,4 @@
+using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 
 namespace LegalDesk.Platform.Calendar.Domain;
@@ -11,6 +12,12 @@ public sealed class FirmHoliday : IVersioned
 {
     public const int NameMaxLength = 100;
 
+    /// <summary>The year a yearly holiday's day and month are stored in.</summary>
+    public const int YearlyYear = 2000;
+
+    /// <summary>Where migrated holidays come from (ADR-0016).</summary>
+    public const string LegacyTable = "ldesk.cad_feriado";
+
     private FirmHoliday()
     {
         Name = CreatedBy = UpdatedBy = "";
@@ -18,7 +25,10 @@ public sealed class FirmHoliday : IVersioned
 
     public Guid Id { get; private set; }
 
-    /// <summary>The day; when <see cref="EveryYear"/>, only its day and month count.</summary>
+    /// <summary>
+    /// The day; when <see cref="EveryYear"/>, only its day and month count, stored in <see cref="YearlyYear"/> (a leap year, so
+    /// 29 February fits; it then falls only in leap years).
+    /// </summary>
     public DateOnly Date { get; private set; }
 
     /// <summary>Repeats every year on the same day and month, past and future (LegalDesk 12 <c>ANO</c> null).</summary>
@@ -50,16 +60,27 @@ public sealed class FirmHoliday : IVersioned
 
     public void Update(FirmHolidayData data, string user, DateTimeOffset now)
     {
-        Date = data.Date;
         EveryYear = data.EveryYear;
+        Date = Normalize(data.Date, data.EveryYear);
         Name = data.Name.Trim();
         UpdatedBy = user;
         UpdatedAt = now;
     }
 
+    /// <summary>A yearly holiday's date in <see cref="YearlyYear"/>; a dated one unchanged.</summary>
+    public static DateOnly Normalize(DateOnly date, bool everyYear) => everyYear ? new DateOnly(YearlyYear, date.Month, date.Day) : date;
+
+    /// <summary>Pre-load only (ADR-0016): the legacy key that makes the Pre-load re-runnable.</summary>
+    internal void SetLegacyKey(string source, string id)
+    {
+        LegacySource = source;
+        LegacyId = id;
+    }
+
     /// <summary>Whether this holiday falls on the same days as <paramref name="other"/> (a duplicate).</summary>
-    public bool SameDayAs(FirmHolidayData other) =>
-        EveryYear == other.EveryYear && (EveryYear ? Date.Month == other.Date.Month && Date.Day == other.Date.Day : Date == other.Date);
+    public bool SameDayAs(FirmHolidayData other) => EveryYear == other.EveryYear && Date == Normalize(other.Date, other.EveryYear);
+
+    public FirmHolidayDay ToDay() => new(Date, EveryYear, Name);
 }
 
 public sealed record FirmHolidayData(DateOnly Date, bool EveryYear, string Name);

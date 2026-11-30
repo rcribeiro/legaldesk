@@ -80,8 +80,9 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_firm_holiday");
 
-                    b.HasIndex("Date")
-                        .HasDatabaseName("ix_firm_holiday_holiday_date");
+                    b.HasIndex("Date", "EveryYear")
+                        .IsUnique()
+                        .HasDatabaseName("ix_firm_holiday_holiday_date_every_year");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()
