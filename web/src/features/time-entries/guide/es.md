@@ -42,15 +42,15 @@ El estudio puede cerrar los días pasados para registrar horas (en **Administrac
 
 Los tipos de cierre, que pueden estar activos a la vez (un día queda cerrado cuando cualquiera de ellos lo cerró):
 
-| Cierre                   | Cuándo cierra el período                                                                                                         |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Mensual**              | Cada mes, después de su último día más la tolerancia. Con 2 días hábiles a las 12:00, noviembre cierra el 02/12 a las 12:00.     |
-| **Quincenal**            | Los días 1 al 15 y 16 a fin de mes, cada quincena con la tolerancia.                                                             |
-| **El día**               | Períodos que terminan un día del mes, por ejemplo 25: del 26/10 al 25/11. En meses más cortos, el último día.                    |
-| **Semanal**              | Semanas que empiezan el día elegido; con lunes, de lunes a domingo.                                                              |
-| **Móvil (días hábiles)** | Un día cierra cuando queda esa cantidad de días hábiles en el pasado: con 3, un miércoles ya no se registra el viernes anterior. |
+| Cierre                   | Cuándo cierra el período                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Mensual**              | Cada mes, después de su último día más la tolerancia. Con 2 días hábiles a las 12:00, noviembre cierra el 02/12 a las 12:00.                                                               |
+| **Quincenal**            | Los días 1 al 15 y 16 a fin de mes, cada quincena con la tolerancia.                                                                                                                       |
+| **El día**               | Períodos que terminan un día del mes, por ejemplo 25: del 26/10 al 25/11. En meses más cortos, el último día.                                                                              |
+| **Semanal**              | Semanas que empiezan el día elegido; con lunes, de lunes a domingo. La semana cierra ese día (con tolerancia 0), por ejemplo el lunes a las 12:00, o esa cantidad de días hábiles después. |
+| **Móvil (días hábiles)** | Un día cierra cuando queda esa cantidad de días hábiles en el pasado: con 3, un miércoles ya no se registra el viernes anterior.                                                           |
 
-La **tolerancia** se cuenta en **días hábiles** (de lunes a viernes, menos los feriados del estudio) después del último día del período, hasta la hora indicada; sin hora, hasta el final del día. Con tolerancia 0, el período cierra al final de su último día. Por eso, un feriado dentro de la tolerancia atrasa el cierre: si el 1 de enero es feriado un viernes, la segunda quincena de diciembre con 1 día hábil de tolerancia cierra recién el lunes 04/01.
+La **tolerancia** se cuenta en **días hábiles** (de lunes a viernes, menos los feriados del estudio) después del último día del período, hasta la hora indicada; sin hora, hasta el final del día. Con tolerancia 0, el período cierra al final de su último día (el aviso muestra, por ejemplo, _30/11, fin del día_). Por eso, un feriado dentro de la tolerancia atrasa el cierre: si el 1 de enero es feriado un viernes, la segunda quincena de diciembre con 1 día hábil de tolerancia cierra recién el lunes 04/01.
 
 Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. Corregir solo el profesional revisado de un registro tampoco depende del cierre.
 

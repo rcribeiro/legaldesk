@@ -42,15 +42,15 @@ O escritório pode fechar os dias passados para lançamentos (em **Administraç�
 
 Os tipos de corte, que podem estar ligados juntos (um dia fica fechado quando qualquer um deles o fechou):
 
-| Corte              | Quando o período fecha                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Mensal**         | Cada mês, depois do último dia mais a tolerância. Com 2 dias úteis às 12:00, novembro fecha em 02/12 às 12:00.                  |
-| **Quinzenal**      | Os dias 1 a 15 e 16 ao fim do mês, cada quinzena com a tolerância.                                                              |
-| **No dia**         | Períodos que terminam num dia do mês, por exemplo 25: de 26/10 a 25/11. Em meses mais curtos, no último dia.                    |
-| **Semanal**        | Semanas que começam no dia escolhido; com segunda-feira, de segunda a domingo.                                                  |
-| **Por dias úteis** | Um dia fecha quando fica esse número de dias úteis no passado: com 3, numa quarta-feira já não se lança a sexta-feira anterior. |
+| Corte              | Quando o período fecha                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Mensal**         | Cada mês, depois do último dia mais a tolerância. Com 2 dias úteis às 12:00, novembro fecha em 02/12 às 12:00.                                                                                   |
+| **Quinzenal**      | Os dias 1 a 15 e 16 ao fim do mês, cada quinzena com a tolerância.                                                                                                                               |
+| **No dia**         | Períodos que terminam num dia do mês, por exemplo 25: de 26/10 a 25/11. Em meses mais curtos, no último dia.                                                                                     |
+| **Semanal**        | Semanas que começam no dia escolhido; com segunda-feira, de segunda a domingo. A semana fecha no dia escolhido (com tolerância 0), por exemplo na segunda às 12:00, ou tantos dias úteis depois. |
+| **Por dias úteis** | Um dia fecha quando fica esse número de dias úteis no passado: com 3, numa quarta-feira já não se lança a sexta-feira anterior.                                                                  |
 
-A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os feriados do escritório) depois do último dia do período, até o horário informado; sem horário, até o fim do dia. Com tolerância 0, o período fecha no fim do seu último dia. Por isso, um feriado na tolerância adia o fechamento: se 1º de janeiro é feriado numa sexta-feira, a segunda quinzena de dezembro com 1 dia útil de tolerância fecha só na segunda-feira, 04/01.
+A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os feriados do escritório) depois do último dia do período, até o horário informado; sem horário, até o fim do dia. Com tolerância 0, o período fecha no fim do seu último dia (o aviso mostra, por exemplo, _30/11, fim do dia_). Por isso, um feriado na tolerância adia o fechamento: se 1º de janeiro é feriado numa sexta-feira, a segunda quinzena de dezembro com 1 dia útil de tolerância fecha só na segunda-feira, 04/01.
 
 Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte.
 

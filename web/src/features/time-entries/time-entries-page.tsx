@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe, wallClock } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
 import {
@@ -60,7 +61,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // Everyone's time: view-all or record-for-others (ADR-0036); recording for someone else: record-for-others.
   const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
   const recordsForOthers = can("time-entries.record-for-others");
-  const { m } = useI18n(timeEntryMessages);
+  const { m, date: dateOf } = useI18n(timeEntryMessages);
   const { m: pm } = useI18n(problemMessages);
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
@@ -196,7 +197,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     r.status === 409
       ? pm.conflict
       : r.problems.length
-        ? r.problems.map((p) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message)).join(" ")
+        ? r.problems.map((p) => describe(p, pm, dateOf, pm.endOfDay)).join(" ")
         : r.message;
 
   async function duplicate(entry: TimeEntry) {
@@ -447,9 +448,6 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
  */
 function CutoffBanner({ status }: { status: CutoffStatus }) {
   const { m, format, date } = useI18n(timeEntryMessages);
-  // Closing instants come in the firm's time zone (e.g. 2026-12-02T12:00:00-03:00): show that wall-clock date and time.
-  const time = (iso: string) => iso.slice(11, 16);
-  const day = (iso: string) => date(iso.slice(0, 10));
   const parts: string[] = [];
   if (status.closedThrough) parts.push(format(m.cutoffClosedThrough, { date: date(status.closedThrough) }));
   if (status.next) {
@@ -458,8 +456,8 @@ function CutoffBanner({ status }: { status: CutoffStatus }) {
       format(next.from === next.to ? m.cutoffNextDay : m.cutoffNextPeriod, {
         from: date(next.from),
         to: date(next.to),
-        date: day(next.closesAt),
-        time: time(next.closesAt),
+        // Closing instants come in the firm's time zone: its wall-clock date and time, or "30/11, fim do dia".
+        when: wallClock(next.closesAt, date, m.endOfDay),
       }),
     );
   }

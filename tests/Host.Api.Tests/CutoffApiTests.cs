@@ -39,6 +39,9 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var bruno = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
             new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var carlaPerson = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Carla Fictícia", taxId = "11144477735" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        var carla = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
+            new { personId = carlaPerson, initials = "CF", startedOn = "2024-01-02", period = new { categoryId = category, partner = true, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
@@ -73,7 +76,12 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         clock.Now = At(2026, 12, 2, 11, 59);
         var november = await JsonAsync(await lawyer.PostAsJsonAsync("/api/time-entries", Entry("2026-11-27"), ct), ct, HttpStatusCode.Created);
         clock.Now = At(2026, 12, 2, 12, 0);
-        await AssertProblemAsync(lawyer.PostAsJsonAsync("/api/time-entries", Entry("2026-11-27"), ct), "period-closed", ct);
+        var refused = await lawyer.PostAsJsonAsync("/api/time-entries", Entry("2026-11-27"), ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        // The problem names the period and when it closed, for the screen to word it (ADR-0042 §3).
+        var closedProblem = (await refused.Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]![0]!;
+        Assert.Equal(("period-closed", "2026-11-01", "2026-11-30", "2026-12-02T12:00:00-03:00"),
+            ((string)closedProblem["code"]!, (string)closedProblem["params"]!["from"]!, (string)closedProblem["params"]!["to"]!, (string)closedProblem["params"]!["closedAt"]!));
 
         var status = await JsonAsync(await lawyer.GetAsync("/api/time-entries/cutoff/status", ct), ct);
         Assert.True((bool)status["enabled"]!);
@@ -90,6 +98,29 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         await AssertProblemAsync(lawyer.PutAsJsonAsync($"/api/time-entries/{(string)december["id"]!}", Entry("2026-10-30", 60, (int)december["version"]!), ct), "period-closed", ct);
         await AssertProblemAsync(lawyer.PostAsync($"/api/time-entries/{(string)december["id"]!}/duplicate", JsonContent.Create(new { workedOn = "2026-11-20" }), ct), "period-closed", ct);
         await JsonAsync(await lawyer.PutAsJsonAsync($"/api/time-entries/{(string)december["id"]!}", Entry("2026-12-02", 90, (int)december["version"]!), ct), ct);
+
+        // A reviewer who may change who time is billed as, without the closed-period exemption, still corrects it on a closed
+        // entry: a billing correction, like approval (ADR-0042 §3).
+        var reviewerProfile = await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles",
+            new { name = "Revisor de teste", permissions = new[] { "time-entries.view-all", "time-entries.change-billed-as" } }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/rita.revisora/profiles", new { profileIds = new[] { (string)reviewerProfile["id"]! } }, ct), ct);
+        var reviewer = factory.CreateClient().As("rita.revisora", tenant, "user");
+        var billedAs = await JsonAsync(await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)november["id"]!}",
+            new { version = (int)november["version"]!, professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-11-27", minutes = 60, narrative = "Análise fictícia", billedAsProfessionalId = carla }, ct), ct);
+        Assert.Equal(carla, (string)billedAs["billedAs"]!["id"]!);
+        // Any other change by the same reviewer is still refused: she has no right to record Bruno's time anyway (403).
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)november["id"]!}",
+            new { version = (int)billedAs["version"]!, professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-11-27", minutes = 90, narrative = "Análise fictícia" }, ct)).StatusCode);
+
+        // Firm Holidays can't change the days the Cut-off has closed (last close: 2026-12-02 12:00): not on or before that day,
+        // nor a yearly one that would reopen November (01/12 counts in its tolerance). Later ones, or ones inside the period, can.
+        var holidayRefused = await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-01", name = "Ponte fictícia" }, ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, holidayRefused.StatusCode);
+        var holidayProblem = (await holidayRefused.Content.ReadFromJsonAsync<JsonObject>(ct))!["problems"]![0]!;
+        Assert.Equal(("holiday-in-closed-period", "2026-12-02"), ((string)holidayProblem["code"]!, (string)holidayProblem["params"]!["date"]!));
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2030-12-01", everyYear = true, name = "Feriado anual fictício" }, ct), "holiday-in-closed-period", ct);
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2030-11-25", everyYear = true, name = "Aniversário fictício" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2026-12-24", name = "Véspera de Natal" }, ct), ct, HttpStatusCode.Created);
 
         // Example 14 (in part): a Profile with time-entries.closed-period (the Administrator here) records and deletes in closed periods.
         Assert.True((bool)(await JsonAsync(await admin.GetAsync("/api/time-entries/cutoff/status", ct), ct))["exempt"]!);

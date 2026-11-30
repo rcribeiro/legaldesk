@@ -588,8 +588,15 @@ internal sealed class TimeEntryService(
     {
         var closedAt = TimeZoneInfo.ConvertTime(period.ClosesAt, calendar.TimeZone);
         var which = stored ? "This entry's day is" : "This day is";
+        var iso = System.Globalization.CultureInfo.InvariantCulture;
         return new("workedOn", "period-closed",
-            $"{which} in a closed period ({period.From:yyyy-MM-dd} to {period.To:yyyy-MM-dd}, closed on {closedAt:yyyy-MM-dd HH:mm}).");
+            $"{which} in a closed period ({period.From:yyyy-MM-dd} to {period.To:yyyy-MM-dd}, closed on {closedAt:yyyy-MM-dd HH:mm}).",
+            new Dictionary<string, string>
+            {
+                ["from"] = period.From.ToString("yyyy-MM-dd", iso),
+                ["to"] = period.To.ToString("yyyy-MM-dd", iso),
+                ["closedAt"] = closedAt.ToString("yyyy-MM-dd'T'HH:mm:sszzz", iso),
+            });
     }
 
     /// <summary>The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt.</summary>

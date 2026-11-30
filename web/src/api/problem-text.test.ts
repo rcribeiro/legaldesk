@@ -17,4 +17,13 @@ test("a problem's message fills its placeholders from its params, formatting dat
   );
   assert.equal(problemText({ code: "unknown", message: "The API's text." }, messages, date), "The API's text.");
   assert.equal(problemText({ code: "x-at", message: "en" }, messages, date), "Em {at}.");
+  assert.equal(
+    problemText(
+      { code: "x-at", message: "en", params: { at: "2026-12-01T00:00:00-03:00" } },
+      messages,
+      date,
+      "fim do dia",
+    ),
+    "Em 30/11/2026, fim do dia.",
+  );
 });

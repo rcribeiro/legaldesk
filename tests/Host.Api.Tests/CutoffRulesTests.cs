@@ -64,14 +64,56 @@ public sealed class CutoffRulesTests
     }
 
     [Fact]
-    public void Example_5_weekly_ends_the_day_before_the_closing_weekday()
+    public void Example_5_weekly_ends_the_day_before_the_closing_weekday_and_closes_on_it()
     {
-        var rule = CutoffRule.Weekly(DayOfWeek.Monday, new CutoffTolerance(1, new TimeOnly(12, 0)));
+        // LegalDesk 12's default, 0/12:00 on Monday: the week closes on the closing weekday itself at 12:00.
+        var rule = CutoffRule.Weekly(DayOfWeek.Monday, new CutoffTolerance(0, new TimeOnly(12, 0)));
         Assert.Equal(new CutoffPeriod(CutoffKind.Weekly, D(2026, 11, 23), D(2026, 11, 29), At(2026, 11, 30, 12, 0)), CutoffRules.PeriodOf(rule, D(2026, 11, 25), Calendar));
         Assert.Equal((D(2026, 11, 23), D(2026, 11, 29)), Bounds(rule, D(2026, 11, 29)));
         Assert.Equal((D(2026, 11, 30), D(2026, 12, 6)), Bounds(rule, D(2026, 11, 30)));
         // A week closing on Sunday runs Sunday to Saturday.
         Assert.Equal((D(2026, 11, 22), D(2026, 11, 28)), Bounds(CutoffRule.Weekly(DayOfWeek.Sunday), D(2026, 11, 25)));
+        // With 1 business day, the business day after the closing weekday; without a time, at 00:00 (LegalDesk 12 0/00:00).
+        Assert.Equal(At(2026, 12, 1, 12, 0), CutoffRules.PeriodOf(CutoffRule.Weekly(DayOfWeek.Monday, new CutoffTolerance(1, new TimeOnly(12, 0))), D(2026, 11, 25), Calendar).ClosesAt);
+        Assert.Equal(At(2026, 11, 30), CutoffRules.PeriodOf(CutoffRule.Weekly(DayOfWeek.Monday), D(2026, 11, 25), Calendar).ClosesAt);
+    }
+
+    [Fact]
+    public void A_weekly_close_on_a_weekend_or_a_holiday_closes_on_that_day_itself_with_no_tolerance_as_LegalDesk_12()
+    {
+        // Saturday: the week runs Saturday to Friday and closes on Saturday 12:00, although Saturday is no business day.
+        var saturday = CutoffRule.Weekly(DayOfWeek.Saturday, new CutoffTolerance(0, new TimeOnly(12, 0)));
+        Assert.Equal(new CutoffPeriod(CutoffKind.Weekly, D(2026, 11, 21), D(2026, 11, 27), At(2026, 11, 28, 12, 0)), CutoffRules.PeriodOf(saturday, D(2026, 11, 25), Calendar));
+        // With 1 business day: the Monday after (ProxDiaUtil counts business days after the closing weekday).
+        Assert.Equal(At(2026, 11, 30, 12, 0), CutoffRules.PeriodOf(saturday with { Tolerance = new CutoffTolerance(1, new TimeOnly(12, 0)) }, D(2026, 11, 25), Calendar).ClosesAt);
+        Assert.Equal(At(2026, 11, 29, 12, 0), CutoffRules.PeriodOf(CutoffRule.Weekly(DayOfWeek.Sunday, new CutoffTolerance(0, new TimeOnly(12, 0))), D(2026, 11, 25), Calendar).ClosesAt);
+
+        // Friday 2027-01-01 is a holiday: a week closing on Friday closes on the holiday itself, or the Monday after with 1 day.
+        var friday = CutoffRule.Weekly(DayOfWeek.Friday, new CutoffTolerance(0, new TimeOnly(12, 0)));
+        Assert.Equal(At(2027, 1, 1, 12, 0), CutoffRules.PeriodOf(friday, D(2026, 12, 30), Calendar).ClosesAt);
+        Assert.Equal(At(2027, 1, 4, 12, 0), CutoffRules.PeriodOf(friday with { Tolerance = new CutoffTolerance(1, new TimeOnly(12, 0)) }, D(2026, 12, 30), Calendar).ClosesAt);
+    }
+
+    [Fact]
+    public void A_yearly_holiday_on_29_February_counts_only_in_leap_years()
+    {
+        var calendar = new BusinessCalendar([new(new DateOnly(2000, 2, 29), true, "Dia bissexto fictício")]);
+        var monthly = CutoffRule.Monthly(new CutoffTolerance(1));
+        // January 2028 closes after 1 business day: Tuesday 01/02. February 2028 ends on Tuesday 29/02, a holiday that year,
+        // which doesn't matter for the period's own days; March 2027 has no 29 February.
+        Assert.Equal(At(2028, 3, 2), CutoffRules.PeriodOf(monthly, D(2028, 2, 10), calendar).ClosesAt); // 1st business day after 29/02 is Wed 01/03, closes at its end
+        Assert.False(calendar.IsBusinessDay(D(2028, 2, 29)));
+        Assert.Equal(At(2027, 3, 2), CutoffRules.PeriodOf(monthly, D(2027, 2, 10), calendar).ClosesAt); // 28/02/2027 is a Sunday: Monday 01/03
+        // A rolling close of 1 business day on Wednesday 01/03/2028 closes Monday 28/02 (29/02 is the holiday, skipped).
+        Assert.Equal(D(2028, 2, 28), CutoffRules.ClosedThrough([CutoffRule.Rolling(1)], At(2028, 3, 1, 9, 0), calendar));
+    }
+
+    [Fact]
+    public void The_next_rolling_close_is_shown_on_a_business_day()
+    {
+        // On Wednesday 02/12 with 3 business days, Saturday 28/11 is the first open day; it closes with Monday 30/11.
+        var next = CutoffRules.NextClose([CutoffRule.Rolling(3)], At(2026, 12, 2, 10, 0), Calendar)!;
+        Assert.Equal((D(2026, 11, 30), At(2026, 12, 3)), (next.From, next.ClosesAt));
     }
 
     [Fact]
@@ -85,13 +127,13 @@ public sealed class CutoffRulesTests
         // Friday 27/11 closed at the start of Wednesday 02/12; Saturday 28/11 closes at the start of Thursday 03/12.
         Assert.Equal(At(2026, 12, 2), CutoffRules.PeriodOf(rules[0], D(2026, 11, 27), Calendar).ClosesAt);
         Assert.Equal(At(2026, 12, 3), CutoffRules.PeriodOf(rules[0], D(2026, 11, 28), Calendar).ClosesAt);
-        Assert.Equal(new CutoffPeriod(CutoffKind.RollingBusinessDays, D(2026, 11, 28), D(2026, 11, 28), At(2026, 12, 3)), CutoffRules.NextClose(rules, wednesday, Calendar));
+        Assert.Equal(new CutoffPeriod(CutoffKind.RollingBusinessDays, D(2026, 11, 30), D(2026, 11, 30), At(2026, 12, 3)), CutoffRules.NextClose(rules, wednesday, Calendar));
     }
 
     [Fact]
     public void Example_7_a_day_is_closed_when_any_kind_has_closed_it()
     {
-        CutoffRule[] rules = [CutoffRule.Monthly(TwoDaysAtNoon), CutoffRule.Weekly(DayOfWeek.Monday, new CutoffTolerance(1, new TimeOnly(12, 0)))];
+        CutoffRule[] rules = [CutoffRule.Monthly(TwoDaysAtNoon), CutoffRule.Weekly(DayOfWeek.Monday, new CutoffTolerance(0, new TimeOnly(12, 0)))];
         var now = At(2026, 12, 1, 9, 0);
         var closed = CutoffRules.ClosedPeriodOf(rules, D(2026, 11, 27), now, Calendar);
         Assert.Equal(CutoffKind.Weekly, closed!.Kind); // its week closed on 2026-11-30 12:00, although November is still open

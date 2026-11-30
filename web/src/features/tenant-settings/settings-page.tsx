@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -25,7 +26,7 @@ type ClientRef = { id: string; code: string; name: string };
  */
 export function SettingsPage() {
   const api = useApiClient();
-  const { m, format } = useI18n(tenantSettingsMessages);
+  const { m, format, date } = useI18n(tenantSettingsMessages);
   const { m: pm } = useI18n(problemMessages);
   const [loaded, setLoaded] = useState<SettingsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; apply only sets state
   }, [api]);
 
-  const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const problemText = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
 
   async function save() {
     if (!loaded) return;

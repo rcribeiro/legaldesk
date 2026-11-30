@@ -15,7 +15,7 @@ export const cutoffMessages = defineMessages({
       "Os períodos terminam neste dia de cada mês (ou no último dia, se o mês for mais curto). Por exemplo, com 25: de 26/10 a 25/11.",
     weekly: "Corte semanal",
     weeklyHelp:
-      "A semana começa no dia escolhido e termina na véspera do próximo. Por exemplo, com segunda-feira: de segunda a domingo.",
+      "A semana começa no dia escolhido e termina na véspera do próximo; ela fecha no dia escolhido, mais a tolerância. Por exemplo, com segunda-feira: de segunda a domingo.",
     rolling: "Corte por dias úteis",
     rollingHelp:
       "Um dia fecha quando fica este número de dias úteis no passado. Por exemplo, com 3, numa quarta-feira já não se lança na sexta-feira anterior. Em branco, desligado.",
@@ -24,6 +24,9 @@ export const cutoffMessages = defineMessages({
     toleranceDaysHelp:
       "Quantos dias úteis o período fica aberto depois do seu último dia. 0 fecha no fim do último dia.",
     toleranceDaysInvalid: "Informe um número inteiro de 0 a 30.",
+    weeklyToleranceDaysHelp:
+      "Contada a partir do dia do corte: 0 fecha no próprio dia (mesmo num fim de semana ou feriado), 1 no dia útil seguinte, e assim por diante.",
+    weeklyToleranceTimeHelp: "Horário em que a semana fecha nesse dia. Em branco, à 00:00 (no início do dia).",
     toleranceTime: "Até às",
     toleranceTimeHelp: "Horário em que o período fecha no último dia de tolerância. Em branco, no fim do dia.",
     off: "Desligado",
@@ -59,6 +62,9 @@ export const cutoffMessages = defineMessages({
     toleranceDaysHelp:
       "How many business days the period stays open after its last day. 0 closes it at the end of its last day.",
     toleranceDaysInvalid: "Enter a whole number from 0 to 30.",
+    weeklyToleranceDaysHelp:
+      "Counted from the closing day: 0 closes on that day itself (even on a weekend or holiday), 1 on the next business day, and so on.",
+    weeklyToleranceTimeHelp: "The time the week closes on that day. Empty: 00:00 (the start of the day).",
     toleranceTime: "Until",
     toleranceTimeHelp: "The time the period closes on the grace period's last day. Empty: the end of that day.",
     off: "Off",
@@ -94,6 +100,9 @@ export const cutoffMessages = defineMessages({
     toleranceDaysHelp:
       "Cuántos días hábiles el período sigue abierto después de su último día. 0 lo cierra al final del último día.",
     toleranceDaysInvalid: "Ingresa un número entero de 0 a 30.",
+    weeklyToleranceDaysHelp:
+      "Se cuenta desde el día del cierre: 0 cierra ese mismo día (aunque sea fin de semana o feriado), 1 el día hábil siguiente, y así sucesivamente.",
+    weeklyToleranceTimeHelp: "La hora en que cierra la semana ese día. Vacío: a las 00:00 (al inicio del día).",
     toleranceTime: "Hasta las",
     toleranceTimeHelp: "La hora en que cierra el período el último día de tolerancia. Vacío: al final de ese día.",
     off: "Desactivado",

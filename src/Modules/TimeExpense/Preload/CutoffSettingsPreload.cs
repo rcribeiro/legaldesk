@@ -8,8 +8,8 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 
 /// <summary>
 /// Pre-load of the Cut-off (ADR-0042 §7; docs/specs/timesheet-policies.md, "Pre-load") from LegalDesk 12's general preferences
-/// <c>PERIODO_CORTE_*</c>. Tolerances <c>d/hh:mm</c>: monthly and day of month T = d with the time; weekly T = d + 1 (LegalDesk 12
-/// counts from the closing weekday). Until the Cutover the legacy system is authoritative (ADR-0017): every run sets every Cut-off
+/// <c>PERIODO_CORTE_*</c>. Tolerances <c>d/hh:mm</c> map as they are: monthly and day of month count after the period's last day,
+/// weekly from its closing weekday, as LegalDesk 12 does. Until the Cutover the legacy system is authoritative (ADR-0017): every run sets every Cut-off
 /// setting again, and a run that changes nothing publishes nothing. Profile- and User-level overrides become Permissions on the
 /// Profiles the identity Pre-load creates (a later step). Reports carry preference names only.
 /// </summary>
@@ -50,7 +50,6 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
         new("cutoff-not-mapped", "adr-0042"), // a value LegalDesk 12 can't have meant (or out of range): that kind stays off
-        new("cutoff-weekly-holiday", "adr-0042"), // the weekly tolerance counts business days after the week: a holiday on the closing weekday moves the close
         new("cutoff-incomplete-days-later", "adr-0042"), // blocking while days are incomplete arrives with Cut-off Unlocks
     ];
 
@@ -77,9 +76,6 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
         {
             switch (code)
             {
-                case "cutoff-weekly-holiday":
-                    report.Warning("cutoff-weekly-holiday", preference);
-                    break;
                 case "cutoff-incomplete-days-later":
                     report.Warning("cutoff-incomplete-days-later", preference);
                     break;
@@ -137,7 +133,7 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
         var warnings = new List<(string, string)>();
         string? Value(string name) => preferences.GetValueOrDefault(name) is { Length: > 0 } v && !v.Equals("N", StringComparison.OrdinalIgnoreCase) ? v : null;
 
-        void SetTolerance(string kind, string preference, int extraDays)
+        void SetTolerance(string kind, string preference)
         {
             if (Value(preference) is not { } text)
             {
@@ -146,9 +142,9 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
 
             var parts = text.Split('/');
             if (parts.Length == 2 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var days)
-                && CutoffPolicy.ParseTime(parts[1].Trim().PadLeft(5, '0')) is { } time && days + extraDays <= TimeExpenseSettings.MaxToleranceDays)
+                && CutoffPolicy.ParseTime(parts[1].Trim().PadLeft(5, '0')) is { } time && days <= TimeExpenseSettings.MaxToleranceDays)
             {
-                values[TimeExpenseSettings.ToleranceDays(kind)] = TenantSettingValues.ToJson((long)(days + extraDays));
+                values[TimeExpenseSettings.ToleranceDays(kind)] = TenantSettingValues.ToJson((long)days);
                 values[TimeExpenseSettings.ToleranceTime(kind)] = TenantSettingValues.ToJson(time.ToString("HH:mm", CultureInfo.InvariantCulture));
             }
             else
@@ -160,7 +156,7 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
         if (preferences.GetValueOrDefault(Monthly) is { } monthly && monthly.Equals("S", StringComparison.OrdinalIgnoreCase))
         {
             values[TimeExpenseSettings.CutoffMonthly] = TenantSettingValues.ToJson(true);
-            SetTolerance(TimeExpenseSettings.CutoffMonthly, Tolerance, 0);
+            SetTolerance(TimeExpenseSettings.CutoffMonthly, Tolerance);
         }
 
         if (Value(DayOfMonth) is { } dayText)
@@ -171,7 +167,7 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
                 if (day >= 1)
                 {
                     values[TimeExpenseSettings.CutoffDayOfMonth] = TenantSettingValues.ToJson((long)day);
-                    SetTolerance(TimeExpenseSettings.CutoffDayOfMonth, Tolerance, 0);
+                    SetTolerance(TimeExpenseSettings.CutoffDayOfMonth, Tolerance);
                 }
             }
             else
@@ -185,15 +181,7 @@ internal sealed class CutoffSettingsPreload(ITenantSettings settings) : IPreload
             if (LegacyWeekdays.TryGetValue(weekdayText, out var weekday))
             {
                 values[TimeExpenseSettings.CutoffWeekly] = TenantSettingValues.ToJson(weekday.ToString().ToLowerInvariant());
-                SetTolerance(TimeExpenseSettings.CutoffWeekly, WeeklyTolerance, 1);
-                if (Value(WeeklyTolerance) is null)
-                {
-                    // No tolerance in LegalDesk 12 (0/00:00) closes at the start of the weekday: one business day here, at 00:00.
-                    values[TimeExpenseSettings.ToleranceDays(TimeExpenseSettings.CutoffWeekly)] = TenantSettingValues.ToJson(1L);
-                    values[TimeExpenseSettings.ToleranceTime(TimeExpenseSettings.CutoffWeekly)] = TenantSettingValues.ToJson("00:00");
-                }
-
-                warnings.Add(("cutoff-weekly-holiday", Weekly));
+                SetTolerance(TimeExpenseSettings.CutoffWeekly, WeeklyTolerance); // counted from the closing weekday, as LegalDesk 12
             }
             else
             {

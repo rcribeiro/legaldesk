@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -57,7 +58,7 @@ export function CutoffSettings({
   onSaved: (settings: SettingsResponse) => Promise<void>;
 }) {
   const api = useApiClient();
-  const { m, format } = useI18n(cutoffMessages);
+  const { m, format, date } = useI18n(cutoffMessages);
   const { m: pm } = useI18n(problemMessages);
   const [form, setForm] = useState<Form | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -65,13 +66,20 @@ export function CutoffSettings({
   const [busy, setBusy] = useState(false);
   const [loadedVersion, setLoadedVersion] = useState<number | null>(null);
 
-  // Take the published values whenever a new version is loaded (this form's save or the other section's).
+  const [dirty, setDirty] = useState(false);
+  const edit = (next: Form) => {
+    setForm(next);
+    setDirty(true);
+  };
+
+  // Take the published values when a new version is loaded (this form's save, or the other section's), unless the User has
+  // unsaved edits here: those stay, and saving them is checked against the new version.
   if (settings && settings.version !== loadedVersion) {
     setLoadedVersion(settings.version);
-    setForm(fromValues(settings.values));
+    if (!dirty || !form) setForm(fromValues(settings.values));
   }
 
-  const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const problemText = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
   const kindOn = (f: Form, k: (typeof WITH_TOLERANCE)[number]) =>
     k === MONTHLY ? f.monthly : k === SEMI_MONTHLY ? f.semiMonthly : k === DAY_OF_MONTH ? !!f.dayOfMonth : !!f.weekly;
 
@@ -121,6 +129,7 @@ export function CutoffSettings({
       });
       return;
     }
+    setDirty(false);
     await onSaved(result.data);
     setBanner({ kind: "ok", text: format(m.saved, { version: result.data.version }) });
   }
@@ -132,7 +141,7 @@ export function CutoffSettings({
         <Field
           id={`${id}-days`}
           label={m.toleranceDays}
-          help={m.toleranceDaysHelp}
+          help={k === WEEKLY ? m.weeklyToleranceDaysHelp : m.toleranceDaysHelp}
           error={errors[`${k}ToleranceDays`]}
           className="w-56"
         >
@@ -150,7 +159,7 @@ export function CutoffSettings({
         <Field
           id={`${id}-time`}
           label={m.toleranceTime}
-          help={m.toleranceTimeHelp}
+          help={k === WEEKLY ? m.weeklyToleranceTimeHelp : m.toleranceTimeHelp}
           error={errors[`${k}ToleranceTime`]}
           className="w-56"
         >
@@ -196,7 +205,7 @@ export function CutoffSettings({
         <>
           <fieldset className="flex flex-col gap-2">
             <label className="flex items-center gap-2 text-sm font-semibold">
-              <Checkbox checked={form.monthly} onChange={(e) => setForm({ ...form, monthly: e.target.checked })} />
+              <Checkbox checked={form.monthly} onChange={(e) => edit({ ...form, monthly: e.target.checked })} />
               {m.monthly}
             </label>
             <p className="pl-6 text-xs text-muted-foreground">{m.monthlyHelp}</p>
@@ -204,10 +213,7 @@ export function CutoffSettings({
           </fieldset>
           <fieldset className="flex flex-col gap-2">
             <label className="flex items-center gap-2 text-sm font-semibold">
-              <Checkbox
-                checked={form.semiMonthly}
-                onChange={(e) => setForm({ ...form, semiMonthly: e.target.checked })}
-              />
+              <Checkbox checked={form.semiMonthly} onChange={(e) => edit({ ...form, semiMonthly: e.target.checked })} />
               {m.semiMonthly}
             </label>
             <p className="pl-6 text-xs text-muted-foreground">{m.semiMonthlyHelp}</p>
@@ -215,7 +221,7 @@ export function CutoffSettings({
           </fieldset>
           <fieldset className="flex flex-col gap-2">
             <Field id="cutoff-day-of-month" label={m.dayOfMonth} help={m.dayOfMonthHelp} className="w-64">
-              <Select value={form.dayOfMonth} onChange={(e) => setForm({ ...form, dayOfMonth: e.target.value })}>
+              <Select value={form.dayOfMonth} onChange={(e) => edit({ ...form, dayOfMonth: e.target.value })}>
                 <option value="">{m.off}</option>
                 {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
                   <option key={d} value={d}>
@@ -228,7 +234,7 @@ export function CutoffSettings({
           </fieldset>
           <fieldset className="flex flex-col gap-2">
             <Field id="cutoff-weekly" label={m.weekly} help={m.weeklyHelp} error={errors[WEEKLY]} className="w-64">
-              <Select value={form.weekly} onChange={(e) => setForm({ ...form, weekly: e.target.value })}>
+              <Select value={form.weekly} onChange={(e) => edit({ ...form, weekly: e.target.value })}>
                 <option value="">{m.off}</option>
                 {WEEKDAYS.map((d) => (
                   <option key={d} value={d}>
@@ -244,7 +250,7 @@ export function CutoffSettings({
               inputMode="numeric"
               value={form.rolling}
               placeholder={m.off}
-              onChange={(e) => setForm({ ...form, rolling: e.target.value })}
+              onChange={(e) => edit({ ...form, rolling: e.target.value })}
             />
           </Field>
         </>

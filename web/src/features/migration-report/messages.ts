@@ -180,12 +180,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-not-mapped": "Corte de timesheet não trazido",
     "divergence:cutoff-not-mapped.help":
       "Uma preferência de período de corte tinha um valor fora do formato esperado (por exemplo, a tolerância diferente de dias/hh:mm, ou mais de 30 dias úteis). Esse tipo de corte ficou desligado; o administrador pode configurá-lo em Configurações.",
-    "divergence:cutoff-weekly-holiday": "Corte semanal conta dias úteis após a semana",
-    "divergence:cutoff-weekly-holiday.help":
-      "A tolerância do corte semanal passa a contar dias úteis a partir do fim da semana: 0/12:00 no sistema anterior vira 1 dia útil às 12:00. O resultado é o mesmo, exceto quando o dia do corte é feriado: aí a semana fecha no dia útil seguinte.",
-    "divergence:cutoff-incomplete-days-later": "Bloqueio por lacunas ainda não aplicado",
+    "divergence:cutoff-incomplete-days-later": "Bloqueio por dias incompletos ainda não existe",
     "divergence:cutoff-incomplete-days-later.help":
-      "O sistema anterior bloqueava os lançamentos enquanto houvesse dias com horas a menos. Esse bloqueio chega junto com o desbloqueio de períodos; até lá, vale só o corte por dias úteis.",
+      "O sistema anterior bloqueava os lançamentos enquanto houvesse dias úteis fechados com horas a menos. O LegalDesk ainda não tem esse bloqueio: vale só o corte por dias úteis. Acompanhe os timesheets atrasados enquanto isso.",
     "decision:adr-0044": "decisão de arquitetura ADR-0044 (configurações do lançamento de horas)",
     "divergence:branch-code": "Código do cliente com a loja",
     "divergence:branch-code.help":
@@ -397,12 +394,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-not-mapped": "Timesheet cut-off not brought over",
     "divergence:cutoff-not-mapped.help":
       "A cut-off preference held a value in an unexpected format (for example, a grace period other than days/hh:mm, or more than 30 business days). That kind of close stays off; an administrator can set it under Settings.",
-    "divergence:cutoff-weekly-holiday": "Weekly close counts business days after the week",
-    "divergence:cutoff-weekly-holiday.help":
-      "The weekly close's grace period now counts business days from the end of the week: 0/12:00 in the legacy system becomes 1 business day at 12:00. The result is the same, except when the closing day is a holiday: then the week closes on the next business day.",
     "divergence:cutoff-incomplete-days-later": "Blocking while days are incomplete not applied yet",
     "divergence:cutoff-incomplete-days-later.help":
-      "The legacy system blocked time entries while any day had fewer hours than expected. That block arrives with period unlocks; until then, only the rolling close applies.",
+      "The legacy system blocked time entries while any closed business day had fewer hours than expected. LegalDesk doesn't have that block yet: only the rolling close applies. Keep an eye on missing time meanwhile.",
     "decision:adr-0044": "architecture decision ADR-0044 (time entry settings)",
     "divergence:branch-code": "Client code with its branch",
     "divergence:branch-code.help":
@@ -616,12 +610,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:cutoff-not-mapped": "Cierre de horas no traído",
     "divergence:cutoff-not-mapped.help":
       "Una preferencia de período de cierre tenía un valor con un formato inesperado (por ejemplo, una tolerancia distinta de días/hh:mm, o más de 30 días hábiles). Ese tipo de cierre quedó desactivado; un administrador puede configurarlo en Configuración.",
-    "divergence:cutoff-weekly-holiday": "El cierre semanal cuenta días hábiles después de la semana",
-    "divergence:cutoff-weekly-holiday.help":
-      "La tolerancia del cierre semanal ahora cuenta días hábiles desde el fin de la semana: 0/12:00 en el sistema anterior pasa a ser 1 día hábil a las 12:00. El resultado es el mismo, salvo cuando el día del cierre es feriado: entonces la semana cierra el día hábil siguiente.",
     "divergence:cutoff-incomplete-days-later": "Bloqueo por días incompletos aún no aplicado",
     "divergence:cutoff-incomplete-days-later.help":
-      "El sistema anterior bloqueaba los registros mientras hubiera días con menos horas de las esperadas. Ese bloqueo llega junto con el desbloqueo de períodos; hasta entonces, vale solo el cierre móvil.",
+      "El sistema anterior bloqueaba los registros mientras hubiera días hábiles cerrados con menos horas de las esperadas. LegalDesk todavía no tiene ese bloqueo: vale solo el cierre móvil. Mientras tanto, sigue las horas faltantes.",
     "decision:adr-0044": "decisión de arquitectura ADR-0044 (configuración del registro de horas)",
     "divergence:branch-code": "Código del cliente con la sucursal",
     "divergence:branch-code.help":

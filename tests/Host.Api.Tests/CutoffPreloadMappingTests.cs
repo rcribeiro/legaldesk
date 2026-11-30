@@ -21,12 +21,12 @@ public sealed class CutoffPreloadMappingTests
         Assert.Equal("0", values["timeExpense.cutoff.monthlyToleranceDays"]);
         Assert.Equal("\"12:00\"", values["timeExpense.cutoff.monthlyToleranceTime"]); // kept, ignored with 0 days as in LegalDesk 12
         Assert.Equal("\"monday\"", values["timeExpense.cutoff.weekly"]);
-        Assert.Equal("1", values["timeExpense.cutoff.weeklyToleranceDays"]); // T = d + 1: LegalDesk 12 counts from the closing weekday
+        Assert.Equal("0", values["timeExpense.cutoff.weeklyToleranceDays"]); // counted from the closing weekday, as LegalDesk 12
         Assert.Equal("\"12:00\"", values["timeExpense.cutoff.weeklyToleranceTime"]);
         Assert.Equal("null", values["timeExpense.cutoff.dayOfMonth"]);
         Assert.Equal("null", values["timeExpense.cutoff.rollingBusinessDays"]);
         Assert.Equal("false", values["timeExpense.cutoff.semiMonthly"]);
-        Assert.Equal([("cutoff-weekly-holiday", "PERIODO_CORTE_SEMANAL")], warnings);
+        Assert.Empty(warnings);
     }
 
     [Fact]

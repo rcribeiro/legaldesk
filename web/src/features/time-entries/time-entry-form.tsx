@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
+import { problemText as describe } from "@/api/problem-text";
 import { useAccess } from "@/auth/access";
 import { EmptyState } from "@/components/list/list-controls";
 import { Button } from "@/components/ui/button";
@@ -158,7 +159,7 @@ export function TimeEntryForm({
   }
 
   const clear = (field: string) => setErrors((e) => (e[field] ? { ...e, [field]: "" } : e));
-  const problemText = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
+  const problemText = (p: ApiProblem) => describe(p, pm, date, pm.endOfDay);
   const focusFirstError = () =>
     setTimeout(() => formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(), 0);
 
@@ -171,7 +172,8 @@ export function TimeEntryForm({
     if (!workedOn) found.workedOn = pm.required;
     else if (workedOn > today && !futureAllowed) found.workedOn = pm["future-date"];
     else if (closedLimit && workedOn > closedLimit) found.workedOn = pm["matter-closed"];
-    else if (closedThrough && workedOn <= closedThrough) found.workedOn = pm["period-closed"];
+    else if (closedThrough && workedOn <= closedThrough)
+      found.workedOn = format(m.periodClosedThrough, { date: date(closedThrough) });
     if (rounded === null) found.minutes = timeText.trim() ? m.timeInvalid : pm.required;
     else if (rounded > maxMinutes) found.minutes = pm["invalid-duration"];
     if (!narrative.trim()) found.narrative = pm.required;

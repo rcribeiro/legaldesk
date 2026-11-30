@@ -2,7 +2,7 @@
 
 En **Administración › Feriados del estudio**, los administradores registran los días en que el estudio no trabaja. Junto con los sábados y domingos, los feriados definen los **días hábiles** del estudio: de lunes a viernes, menos los feriados. El **cierre de horas** cuenta días hábiles en la tolerancia y en el cierre móvil. Por ejemplo, si el 1 de enero es feriado un viernes y el cierre mensual tiene una tolerancia de 1 día hábil, diciembre cierra recién el lunes siguiente.
 
-Cambiar los feriados cambia los días hábiles de ahí en adelante: un período del cierre que todavía no cerró puede cerrar un día antes o después. Los períodos que ya cerraron siguen cerrados.
+Cambiar los feriados cambia los días hábiles de ahí en adelante: un período del cierre que todavía no cerró puede cerrar un día antes o después. Para que los períodos cerrados nunca se reabran, con el cierre activo **no se puede agregar, cambiar ni eliminar un feriado hasta el día del último cierre**, ni un feriado anual que reabriría días cerrados; la pantalla indica hasta qué día.
 
 ## Registrar un feriado
 

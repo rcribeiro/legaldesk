@@ -25,7 +25,9 @@ public enum CutoffKind
 /// <summary>
 /// How long a period stays open after its last day: until <see cref="At"/> on the <see cref="BusinessDays"/>-th business day
 /// after it (the end of that day without a time); with 0 days, until the end of the period's last day, whatever the time
-/// (ADR-0042 §2, as LegalDesk 12 <c>PeriodoCorteHelper.GetPeriodoCorteTolerancia</c>).
+/// (ADR-0042 §2, as LegalDesk 12 <c>PeriodoCorteHelper.GetPeriodoCorteTolerancia</c>). The weekly close counts from its closing
+/// weekday instead, as LegalDesk 12 does (<c>GetDateTimeCorteSemanal</c>): until <see cref="At"/> (00:00 without one) on the
+/// closing weekday itself with 0 days, business day or not, or on the n-th business day after it.
 /// </summary>
 public sealed record CutoffTolerance(int BusinessDays, TimeOnly? At = null)
 {
@@ -76,7 +78,7 @@ public static class CutoffRules
         }
 
         var (from, to) = Bounds(rule, day);
-        return new(rule.Kind, from, to, ClosingOf(to, rule.Tolerance, calendar));
+        return new(rule.Kind, from, to, rule.Kind == CutoffKind.Weekly ? WeeklyClosingOf(to, rule.Tolerance, calendar) : ClosingOf(to, rule.Tolerance, calendar));
     }
 
     /// <summary>The last day closed by <paramref name="rules"/> at <paramref name="now"/>; null when none closes anything.</summary>
@@ -108,7 +110,11 @@ public static class CutoffRules
         }
 
         var firstOpen = ClosedThrough(rules, now, calendar)?.AddDays(1) ?? calendar.DayOf(now);
-        return rules.Select(r => PeriodOf(r, firstOpen, calendar)).OrderBy(p => p.ClosesAt).First();
+        // A rolling close is shown on a business day: the weekend or holiday before it closes at the same moment.
+        DateOnly DayFor(CutoffRule r) => r.Kind == CutoffKind.RollingBusinessDays && !calendar.IsBusinessDay(firstOpen)
+            ? calendar.AddBusinessDays(firstOpen, 1)
+            : firstOpen;
+        return rules.Select(r => PeriodOf(r, DayFor(r), calendar)).OrderBy(p => p.ClosesAt).First();
     }
 
     /// <summary>The latest period of <paramref name="rule"/>'s kind closed at <paramref name="now"/>.</summary>
@@ -165,6 +171,10 @@ public static class CutoffRules
     private static DateOnly EndIn(int year, int month, int day) => new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
 
     private static DateOnly LastOfMonth(DateOnly day) => new(day.Year, day.Month, DateTime.DaysInMonth(day.Year, day.Month));
+
+    /// <summary>The weekly close: on the closing weekday (the day after the week) plus N business days, at the time or 00:00.</summary>
+    private static DateTimeOffset WeeklyClosingOf(DateOnly lastDay, CutoffTolerance tolerance, BusinessCalendar calendar) =>
+        calendar.At(calendar.AddBusinessDays(lastDay.AddDays(1), Math.Max(tolerance.BusinessDays, 0)), tolerance.At ?? TimeOnly.MinValue);
 
     private static DateTimeOffset ClosingOf(DateOnly lastDay, CutoffTolerance tolerance, BusinessCalendar calendar)
     {

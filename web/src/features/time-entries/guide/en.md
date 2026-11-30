@@ -42,15 +42,15 @@ The firm can close past days to time entry (in **Administration › Settings**, 
 
 The kinds of close, which can be on together (a day is closed once any of them has closed it):
 
-| Close                       | When the period closes                                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Monthly**                 | Each month, after its last day plus the grace period. With 2 business days at 12:00, November closes on 12/2 at 12:00.          |
-| **Semi-monthly**            | The 1st to the 15th and the 16th to month-end, each with the grace period.                                                      |
-| **On day**                  | Periods that end on a day of the month, for example 25: 10/26 to 11/25. In shorter months, on the last day.                     |
-| **Weekly**                  | Weeks that start on the day you choose; with Monday, Monday to Sunday.                                                          |
-| **Rolling (business days)** | A day closes once it is that many business days in the past: with 3, on a Wednesday you can no longer record the Friday before. |
+| Close                       | When the period closes                                                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Monthly**                 | Each month, after its last day plus the grace period. With 2 business days at 12:00, November closes on 12/2 at 12:00.                                                                        |
+| **Semi-monthly**            | The 1st to the 15th and the 16th to month-end, each with the grace period.                                                                                                                    |
+| **On day**                  | Periods that end on a day of the month, for example 25: 10/26 to 11/25. In shorter months, on the last day.                                                                                   |
+| **Weekly**                  | Weeks that start on the day you choose; with Monday, Monday to Sunday. The week closes on that day (with a grace period of 0), for example Monday at 12:00, or that many business days later. |
+| **Rolling (business days)** | A day closes once it is that many business days in the past: with 3, on a Wednesday you can no longer record the Friday before.                                                               |
 
-The **grace period** counts **business days** (Monday to Friday, except the firm's holidays) after the period's last day, until the time set; without a time, until the end of that day. With a grace period of 0, the period closes at the end of its last day. So a holiday within the grace period delays the close: if January 1 is a holiday on a Friday, December's second half with 1 business day of grace closes only on Monday, 1/4.
+The **grace period** counts **business days** (Monday to Friday, except the firm's holidays) after the period's last day, until the time set; without a time, until the end of that day. With a grace period of 0, the period closes at the end of its last day (the notice shows, for example, _11/30, end of day_). So a holiday within the grace period delays the close: if January 1 is a holiday on a Friday, December's second half with 1 business day of grace closes only on Monday, 1/4.
 
 Roles with the exception **May record time in a closed period** (Administrador and Faturista, out of the box) aren't bound by it; the notice tells them so. Correcting only an entry's billed-as timekeeper doesn't depend on the cut-off either.
 
