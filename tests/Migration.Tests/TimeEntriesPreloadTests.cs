@@ -67,20 +67,29 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         var ts1 = entries["ts-1"];
         Assert.Equal(
             (professionals["prof-1"], professionals["prof-1"], matters["m-1"], types["act-1"].Id, new DateOnly(2024, 3, 4), 90, "Análise de contrato fictício", true, BillingStatus.Unbilled, false),
-            (ts1.ProfessionalId, ts1.BilledAsProfessionalId, ts1.MatterId, ts1.ActivityTypeId, ts1.WorkedOn, ts1.Minutes, ts1.Narrative, ts1.Billable, ts1.BillingStatus, ts1.Locked));
+            (ts1.ProfessionalId, ts1.BilledAsProfessionalId, ts1.MatterId, ts1.ActivityTypeId, ts1.WorkedOn, ts1.WorkedMinutes, ts1.Narrative, ts1.Billable, ts1.BillingStatus, ts1.Locked));
 
         // Worked by Bruno, billed as Ana; a fraction of a minute rounds up; billed, so locked.
         var ts2 = entries["ts-2"];
-        Assert.Equal((professionals["prof-2"], professionals["prof-1"], 38, BillingStatus.Billed, true), (ts2.ProfessionalId, ts2.BilledAsProfessionalId, ts2.Minutes, ts2.BillingStatus, ts2.Locked));
+        Assert.Equal((professionals["prof-2"], professionals["prof-1"], 38, BillingStatus.Billed, true), (ts2.ProfessionalId, ts2.BilledAsProfessionalId, ts2.WorkedMinutes, ts2.BillingStatus, ts2.Locked));
         Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
-        Assert.Equal((0, true, true), (entries["ts-4"].Minutes, entries["ts-4"].Reviewed, entries["ts-4"].Locked));
-        Assert.Equal((1440, true), (entries["ts-5"].Minutes, entries["ts-5"].OnPreBill));
+        Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].Reviewed, entries["ts-4"].Locked));
+        Assert.Equal((1440, true), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill));
         Assert.False(entries.ContainsKey("ts-6")); // its Matter is a blocking problem in Legal's step
         var ts7 = entries["ts-7"];
         Assert.Equal((false, "Nota interna fictícia", BillingStatus.Billed, types["act-2"].Id), (ts7.Billable, ts7.Note, ts7.BillingStatus, ts7.ActivityTypeId));
         // Stored at midnight -02:00 (daylight saving time): the day as stored, not shifted.
         Assert.Equal((new DateOnly(2018, 11, 5), null), (entries["ts-8"].WorkedOn, entries["ts-8"].Narrative));
-        Assert.Equal(Bulk, entries.Values.Count(e => e.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && e.Minutes == 30));
+        Assert.Equal(Bulk, entries.Values.Count(e => e.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && e.WorkedMinutes == 30));
+
+        // Billable Time (docs/specs/time-review-by-matter.md §6): null follows the worked time when HORA_REVISADA equals it;
+        // otherwise whole minutes, a fraction rounded up, kept within 24 hours; never re-rounded to the Billing Increment.
+        Assert.Equal(((int?)null, 90), (ts1.BillableMinutesSet, ts1.BillableMinutes));
+        Assert.Equal(((int?)40, 40), (ts2.BillableMinutesSet, ts2.BillableMinutes));
+        Assert.Equal(46, entries["ts-3"].BillableMinutesSet);
+        Assert.Equal(((int?)null, 1440), (entries["ts-5"].BillableMinutesSet, entries["ts-5"].BillableMinutes));
+        Assert.Equal(1440, ts7.BillableMinutesSet);
+        Assert.Equal(Bulk, entries.Values.Count(e => e.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && e.BillableMinutesSet is null));
 
         // Data Issues for the Tenant, raised once however often the Pre-load runs.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
@@ -115,8 +124,8 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
 
     private static readonly string[] Expected =
     [
-        "duration-over-24h:ts-5", "fractional-minutes:ts-2", "narrative-missing:ts-8", "unknown-approval-status:ts-7", "unknown-billing-status:ts-7",
-        "zero-duration:ts-4",
+        "billable-minutes-out-of-range:ts-7", "duration-over-24h:ts-5", "fractional-billable-minutes:ts-3", "fractional-minutes:ts-2", "narrative-missing:ts-8",
+        "unknown-approval-status:ts-7", "unknown-billing-status:ts-7", "zero-duration:ts-4",
     ];
 
     private static void AssertReport(PreloadReport report, bool created)
@@ -129,12 +138,19 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal((8L + Bulk, created ? (migrated, 0L) : (0L, migrated)), (r.Read, (r.Created, r.Updated)));
         Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
-        Assert.Equal(["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "justified-rejection-pending:ts-1", "self-approval:ts-4"], r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "billable-time-explicit:FAT_TIMESHEET.HORA_REVISADA", "justified-rejection-pending:ts-1", "self-approval:ts-4"],
+            r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
         Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);
         Assert.Equal(2L, r.Totals["status:Billed"]); // ts-2, and ts-7 whose status is unknown
         Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);
         Assert.Equal(90 + 38 + 60 + 0 + 1500 + 30 + 120 + 50 + 30L * Bulk, r.Totals["legacyMinutes"]);
+        // Billable Time: what follows reads the worked time; the revised ones as repaired (ts-3 46, ts-7 1,440). The legacy total
+        // (ts-6 included, 45.5 rounded up once) differs exactly by the repairs.
+        Assert.Equal(90 + 40 + 46 + 0 + 1440 + 1440 + 50 + 30L * Bulk, r.Totals["billableMinutes"]);
+        Assert.Equal(40 + 1440L, r.Totals["billableMinutes:Billed"]); // ts-2 and ts-7
+        Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
     }
 }

@@ -57,6 +57,13 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     public const int DefaultRejectedGraceDays = 2;
     public const int MaxRejectedGraceDays = 30;
 
+    /// <summary>
+    /// Whether the Timesheet shows each entry's Billable Time (read-only) and the billable total to every User, default off
+    /// (LegalDesk 12 <c>TIMESHEET_EXIBIR_TEMPO_REVISADO</c>, default N; docs/specs/time-review-by-matter.md §3.2 rule 7). Off, only
+    /// Users who see everyone's time see them there.
+    /// </summary>
+    public const string ShowBillableTimeOnTimesheet = "timeExpense.showBillableTimeOnTimesheet";
+
     public const int MaxToleranceDays = 30;
     public const int MaxRollingBusinessDays = 60;
 
@@ -71,6 +78,7 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(CutoffWeekly, TenantSettingType.Text),
         new(CutoffRollingBusinessDays, TenantSettingType.Integer, Min: 1, Max: MaxRollingBusinessDays),
         new(RejectedGraceDays, TenantSettingType.Integer, (long)DefaultRejectedGraceDays, Min: 0, Max: MaxRejectedGraceDays),
+        new(ShowBillableTimeOnTimesheet, TenantSettingType.Boolean, false),
         .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]
         {
             new(ToleranceDays(k), TenantSettingType.Integer, 0L, Min: 0, Max: MaxToleranceDays),

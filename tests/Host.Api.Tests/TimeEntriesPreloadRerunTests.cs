@@ -60,7 +60,7 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
             var entry = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking().SingleAsync(ct);
-            (entryId, var minutes, var open) = (entry.Id, entry.Minutes, entry.OpenDataIssues);
+            (entryId, var minutes, var open) = (entry.Id, entry.WorkedMinutes, entry.OpenDataIssues);
             Assert.Equal((38, 1), (minutes, open));
 
             // An edit made here before the Cutover: the legacy system stays authoritative, so the next run overwrites it.
@@ -76,7 +76,7 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
             var entry = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking().SingleAsync(ct);
-            Assert.Equal((entryId, 40, (string?)null, 0), (entry.Id, entry.Minutes, entry.Note, entry.OpenDataIssues));
+            Assert.Equal((entryId, 40, (string?)null, 0), (entry.Id, entry.WorkedMinutes, entry.Note, entry.OpenDataIssues));
             var issue = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().SingleAsync(i => i.RecordId == entryId, ct);
             Assert.Equal(("fractional-minutes", DataIssueStatus.Resolved), (issue.Code, issue.Status));
         }
@@ -88,6 +88,32 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
         {
             var issue = await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().SingleAsync(i => i.RecordId == entryId, ct);
             Assert.Equal(DataIssueStatus.Open, issue.Status);
+        }
+
+        // Billable Time (docs/specs/time-review-by-matter.md §6): equal revised time follows (null); a revised time is kept as
+        // whole minutes, a fraction rounded up with a Data Issue, never re-rounded to the increment; equal again follows again.
+        source.Minutes = 40m;
+        source.Revised = 25.5m;
+        var revised = await RunAsync(factory, tenant, source, ct);
+        Assert.Equal(["fractional-billable-minutes:ts-1"], revised.Issues.Select(f => $"{f.Code}:{f.LegacyId}"));
+        Assert.Contains(revised.Warnings, w => w.Code == "billable-time-explicit");
+        Assert.Equal((40L, 26L, 26L), (revised.Totals["minutes"], revised.Totals["billableMinutes"], revised.Totals["legacyBillableMinutes"]));
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            var entry = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking().SingleAsync(ct);
+            Assert.Equal((40, (int?)26, 26), (entry.WorkedMinutes, entry.BillableMinutesSet, entry.BillableMinutes));
+        }
+
+        source.Revised = 2000m;
+        Assert.Equal(["billable-minutes-out-of-range:ts-1"], (await RunAsync(factory, tenant, source, ct)).Issues.Select(f => $"{f.Code}:{f.LegacyId}"));
+
+        source.Revised = null;
+        var follows = await RunAsync(factory, tenant, source, ct);
+        Assert.DoesNotContain(follows.Warnings, w => w.Code == "billable-time-explicit");
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            var entry = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking().SingleAsync(ct);
+            Assert.Equal(((int?)null, 40), (entry.BillableMinutesSet, entry.BillableMinutes));
         }
     }
 
@@ -114,6 +140,9 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
     {
         public decimal Minutes { get; set; } = 37.5m;
 
+        /// <summary>HORA_REVISADA; null sends the worked time, as LegalDesk 12 stores it until a reviewer changes it.</summary>
+        public decimal? Revised { get; set; }
+
         public string Schema => "LDESK";
 
         public async IAsyncEnumerable<IReadOnlyDictionary<string, object?>> QueryAsync(string sql, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -134,6 +163,7 @@ public sealed class TimeEntriesPreloadRerunTests(DatabaseFixture database)
                     ["ID_PROFISSIONAL_REV"] = "prof-1",
                     ["ID_TIPOATIVIDADE"] = "act-1",
                     ["HORA_TRABALHADA"] = Minutes,
+                    ["HORA_REVISADA"] = Revised ?? Minutes,
                     ["DESCRICAO"] = "Análise fictícia",
                     ["OBSERVACAO"] = null,
                     ["COBRAVEL"] = "S",

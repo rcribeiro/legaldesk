@@ -21,6 +21,7 @@ export function WeekNavigator({
   allDates = false,
   days,
   totals,
+  showBillable,
   onWeek,
   onDay,
 }: {
@@ -30,6 +31,8 @@ export function WeekNavigator({
   allDates?: boolean;
   days: { date: string; minutes: number }[] | null;
   totals: { minutes: number; billableMinutes: number } | null;
+  /** Whether the User sees the billable total (Tenant Setting, or a Profile that sees everyone's time). */
+  showBillable: boolean;
   onWeek: (start: string) => void;
   onDay: (date: string) => void;
 }) {
@@ -79,9 +82,16 @@ export function WeekNavigator({
                     intlLocaleFor(locale, navigator.languages ?? [navigator.language]),
                   ),
                 })}
-              </span>{" "}
-              · {m.billableTotal}{" "}
-              <strong className="text-foreground tabular-nums">{formatDuration(totals.billableMinutes)}</strong>
+              </span>
+              {showBillable && (
+                <>
+                  {" "}
+                  · {m.billableTotal}{" "}
+                  <strong className="text-foreground tabular-nums" data-testid="billable-total">
+                    {formatDuration(totals.billableMinutes)}
+                  </strong>
+                </>
+              )}
             </>
           ) : (
             m.loading

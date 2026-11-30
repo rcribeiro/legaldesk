@@ -91,7 +91,9 @@ internal sealed partial class TimeEntryService(
     /// </summary>
     public static readonly ListFields<TimeEntry> Fields = new ListFields<TimeEntry>()
         .Date("workedOn", e => e.WorkedOn)
-        .Number("minutes", e => e.Minutes)
+        .Number("minutes", e => e.WorkedMinutes) // Worked Time
+                                                 // Billable Time (ADR-0053 §1): COALESCE(billable_minutes, duration_minutes); filtered inside the list's date range.
+        .Number("billableMinutes", TimeEntryRules.EffectiveBillableMinutes)
         .LongText("narrative", e => e.Narrative, key: e => e.NarrativeSearch)
         .Boolean("billable", e => e.Billable)
         .Enum("billingStatus", e => e.BillingStatus)
@@ -122,12 +124,13 @@ internal sealed partial class TimeEntryService(
 
         var total = await query.CountAsync(ct);
         var sums = await query.GroupBy(e => 1)
-            .Select(g => new { Minutes = g.Sum(e => e.Minutes), Billable = g.Sum(e => e.Billable ? e.Minutes : 0) })
+            // "Tempo cobrável": the Billable Time of billable entries (docs/specs/time-review-by-matter.md §3.2 rule 6).
+            .Select(g => new { Minutes = g.Sum(e => e.WorkedMinutes), Billable = g.Sum(e => e.Billable ? e.BillableMinutesSet ?? e.WorkedMinutes : 0) })
             .FirstOrDefaultAsync(ct);
         IReadOnlyList<TimeEntryDay> days = [];
         if (q.From is { } first && q.To is { } last && last.DayNumber - first.DayNumber < MaxDays)
         {
-            days = (await query.GroupBy(e => e.WorkedOn).Select(g => new { g.Key, Minutes = g.Sum(e => e.Minutes) }).ToListAsync(ct))
+            days = (await query.GroupBy(e => e.WorkedOn).Select(g => new { g.Key, Minutes = g.Sum(e => e.WorkedMinutes) }).ToListAsync(ct))
                 .OrderBy(d => d.Key).Select(d => new TimeEntryDay(d.Key, d.Minutes)).ToList();
         }
 
@@ -144,6 +147,7 @@ internal sealed partial class TimeEntryService(
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_code", r => r.Matter.Code), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
+            ("billable_minutes", r => r.BillableMinutes),
             ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed),
             ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
             ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt),
@@ -365,7 +369,7 @@ internal sealed partial class TimeEntryService(
     private static bool OnlyReviewChanges(TimeEntry entry, TimeEntryInput input) =>
         ((input.BilledAsProfessionalId is { } asked && asked != entry.BilledAsProfessionalId) || (input.Billable is { } billable && billable != entry.Billable))
         && input.ProfessionalId == entry.ProfessionalId && input.MatterId == entry.MatterId && input.ActivityTypeId == entry.ActivityTypeId
-        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.Minutes
+        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.WorkedMinutes
         && Same(input.Narrative, entry.Narrative) && Same(input.Note, entry.Note) && SameCodes(input.Ebilling, entry);
 
     /// <summary>The codes sent are the stored ones (not sent counts as unchanged).</summary>
@@ -534,7 +538,7 @@ internal sealed partial class TimeEntryService(
         }
 
         return await CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn ?? clock.Today,
-            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct);
+            source.WorkedMinutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct);
     }
 
     private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(
@@ -670,7 +674,7 @@ internal sealed partial class TimeEntryService(
         }
 
         // Unchanged time keeps its value: a migrated entry's legacy minutes are not re-rounded by an edit of another field (ADR-0034 §3).
-        var minutes = existing is not null && input.Minutes == existing.Minutes ? existing.Minutes : policy.RoundUp(input.Minutes ?? 0);
+        var minutes = existing is not null && input.Minutes == existing.WorkedMinutes ? existing.WorkedMinutes : policy.RoundUp(input.Minutes ?? 0);
         if (input.Minutes is not > 0 || minutes > TimeEntryRules.MinutesPerDay)
         {
             problems.Add(new("minutes", "invalid-duration", "Enter a time worked of more than zero and at most 24 hours."));
@@ -680,7 +684,7 @@ internal sealed partial class TimeEntryService(
             // Every other entry of the Professional's calendar day, the edited one excluded (ADR-0034 §5).
             var excluded = existing?.Id ?? Guid.Empty;
             var recorded = await db.TimeEntries.AsNoTracking()
-                .Where(e => e.ProfessionalId == professional.Id && e.WorkedOn == date && e.Id != excluded).SumAsync(e => e.Minutes, ct);
+                .Where(e => e.ProfessionalId == professional.Id && e.WorkedOn == date && e.Id != excluded).SumAsync(e => e.WorkedMinutes, ct);
 
             // At most 24 hours per Professional per calendar day (RN-187, Timesheet24Horas.cs:34-43; the legacy compares instants).
             if (recorded + minutes > TimeEntryRules.MinutesPerDay)
@@ -799,7 +803,7 @@ internal sealed partial class TimeEntryService(
     /// edit that adds no time (a narrative fixed on a migrated day already over a limit) isn't refused by the daily checks.
     /// </summary>
     private static bool AddsTimeToDay(TimeEntry? existing, Guid professionalId, DateOnly day, int minutes) =>
-        existing is null || existing.ProfessionalId != professionalId || existing.WorkedOn != day || minutes > existing.Minutes;
+        existing is null || existing.ProfessionalId != professionalId || existing.WorkedOn != day || minutes > existing.WorkedMinutes;
 
     /// <summary>The Daily Hour Limit of the Category in the Professional Period of <paramref name="day"/>'s month, if it has one.</summary>
     private async Task<(int Minutes, string CategoryCode)?> DailyLimitOfAsync(Professional professional, DateOnly day, CancellationToken ct)
@@ -865,7 +869,7 @@ internal sealed partial class TimeEntryService(
     /// Matter, Activity Type, Narrative, internal note and billable flag may differ (ADR-0042 §4).
     /// </summary>
     private static bool ReclassifiesOnly(TimeEntry existing, TimeEntryInput input) =>
-        input.ProfessionalId == existing.ProfessionalId && input.WorkedOn == existing.WorkedOn && input.Minutes == existing.Minutes
+        input.ProfessionalId == existing.ProfessionalId && input.WorkedOn == existing.WorkedOn && input.Minutes == existing.WorkedMinutes
         && (input.BilledAsProfessionalId is null || input.BilledAsProfessionalId == existing.BilledAsProfessionalId);
 
     private static FieldProblem ClosedProblem(CutoffPeriod period, BusinessCalendar calendar, bool stored)
@@ -1008,7 +1012,7 @@ internal sealed partial class TimeEntryService(
                 new MatterRef(e.MatterId, m?.Number ?? "", m?.Title ?? "", m?.ClientId ?? Guid.Empty, m?.ClientCode ?? "", m?.ClientName ?? "",
                     m?.Closed ?? false, m?.ClosedOn, m?.TimeEntriesBlocked ?? false, m?.Code ?? ""),
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
-                e.WorkedOn, e.Minutes, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
+                e.WorkedOn, e.WorkedMinutes, e.BillableMinutes, e.BillableMinutesSet is not null, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
                 e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e), Ebilling: e.Ebilling);
         }).ToList();
     }
@@ -1043,9 +1047,13 @@ public sealed record MatterRef(
 
 public sealed record ActivityTypeRef(Guid Id, string Name);
 
+/// <summary>
+/// A Time Entry as the screens show it. <paramref name="Minutes"/> is the Worked Time; <paramref name="BillableMinutes"/> the
+/// Billable Time billing reads, which follows the Worked Time unless <paramref name="BillableMinutesSet"/> (ADR-0053 §1).
+/// </summary>
 public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
-    int Minutes, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
+    int Minutes, int BillableMinutes, bool BillableMinutesSet, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null, EbillingCodes? Ebilling = null);
 
 public sealed record RejectionReasonRef(Guid Id, string Name);
@@ -1058,7 +1066,10 @@ public sealed record ApprovalView(
     ApprovalStatus Status, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? RejectedBy, DateTimeOffset? RejectedAt, IReadOnlyList<RejectionReasonRef> Reasons,
     string? Note, DateTimeOffset? ResubmittedAt, string? Response, DateTimeOffset? GraceUntil);
 
-/// <summary>Minutes of every entry matching the filters, and of the billable ones.</summary>
+/// <summary>
+/// Worked Time of every entry matching the filters, and the Billable Time of the billable ones (ADR-0053 §1: a reviewer's
+/// Billable Time where set, the Worked Time otherwise).
+/// </summary>
 public sealed record TimeEntryTotals(long Minutes, long BillableMinutes);
 
 /// <summary>Minutes recorded on one day (returned when the date range spans at most 62 days).</summary>

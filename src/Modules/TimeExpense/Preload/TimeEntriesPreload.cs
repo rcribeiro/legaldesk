@@ -36,7 +36,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     [
         .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO"),
         .. Columns("FAT_TIMESHEET", "ID_TIMESHEET", "ID_CASO", "DATA", "ID_PROFISSIONAL_TRAB", "ID_PROFISSIONAL_REV", "ID_TIPOATIVIDADE",
-            "HORA_TRABALHADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
+            "HORA_TRABALHADA", "HORA_REVISADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
             "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL",
             "SITUACAO_JUSTIFICATIVA", "DATA_ALTERACAO"),
         .. Columns("CAD_MOTIVO_REPROVACAO", "ID_MOTIVO_REPROVACAO", "DESCRICAO", "ATIVO"),
@@ -53,6 +53,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         new("approval-not-cutoff", "adr-0042"),
         new("self-approval", "adr-0042"),
         new("justified-rejection-pending", "adr-0042"),
+        new("billable-time-explicit", "adr-0053"),
     ];
 
     /// <summary>
@@ -92,10 +93,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
         var report = context.Report.For("time-entry");
         var legacyMinutes = 0m;
+        var legacyBillableMinutes = 0m;
         var batch = new List<Row>(BatchSize);
         await foreach (var values in context.Source.QueryAsync($"""
             SELECT t.id_timesheet, t.id_caso, TO_CHAR(t.data, 'YYYY-MM-DD') AS dia, t.id_profissional_trab, t.id_profissional_rev,
-                   t.id_tipoatividade, t.hora_trabalhada, t.descricao, t.observacao, t.cobravel, t.situacao, t.revisao_faturamento,
+                   t.id_tipoatividade, t.hora_trabalhada, t.hora_revisada, t.descricao, t.observacao, t.cobravel, t.situacao, t.revisao_faturamento,
                    t.id_prefatura, t.id_revisao_fixo, t.fluxo_aprovacao, t.motivo_reprovacao, t.id_profissional_reprovacao,
                    TO_CHAR(t.data_reprovacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reprovado_em,
                    TO_CHAR(t.data_reenvio_revisao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reenviado_em, t.justificativa_profissional,
@@ -110,6 +112,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         {
             var row = new Row(values);
             legacyMinutes += row.Decimal("HORA_TRABALHADA") ?? 0m;
+            legacyBillableMinutes += row.Decimal("HORA_REVISADA") ?? row.Decimal("HORA_TRABALHADA") ?? 0m;
             batch.Add(row);
             if (batch.Count == BatchSize)
             {
@@ -129,9 +132,17 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             report.Warning("approval-not-cutoff", "FAT_TIMESHEET.FLUXO_APROVACAO");
         }
 
+        if (_billableSet)
+        {
+            // A reviewer revised time in LegalDesk 12: here a revised time stays set even if typed equal to the worked time later
+            // (LegalDesk 12 resumes following it, TimesheetHoraRevisada.cs:88-95; docs/specs/time-review-by-matter.md §6).
+            report.Warning("billable-time-explicit", "FAT_TIMESHEET.HORA_REVISADA");
+        }
+
         await LoadEntryReasonsAsync(context, s, reasons, ct);
 
         report.Totals["legacyMinutes"] = (long)Math.Ceiling(legacyMinutes);
+        report.Totals["legacyBillableMinutes"] = (long)Math.Ceiling(legacyBillableMinutes);
         if (!context.DryRun)
         {
             await TotalsAsync(report, ct);
@@ -327,7 +338,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             if (context.DryRun)
             {
                 report.CountCreated();
-                foreach (var code in Findings(row, out _, out _, out _))
+                foreach (var code in Findings(row, out _, out _, out _, out _))
                 {
                     report.Issue(code.Code, legacyId);
                 }
@@ -336,7 +347,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                 continue;
             }
 
-            var found = Findings(row, out var minutes, out var narrative, out var status);
+            var found = Findings(row, out var minutes, out var billableMinutes, out var narrative, out var status);
             var approval = Approval(row, legacyId, report, reviewers, out var approvalIssue);
             if (approvalIssue is { } unknown)
             {
@@ -351,9 +362,9 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             var onPreBill = row.Text("ID_PREFATURA") is not null || row.Text("ID_REVISAO_FIXO") is not null;
             if (existing.TryGetValue(legacyId, out var entry))
             {
-                if (!Same(entry, data, billedAs, status, reviewed, onPreBill))
+                if (!Same(entry, data, billedAs, status, reviewed, onPreBill, billableMinutes))
                 {
-                    entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now);
+                    entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes);
                 }
 
                 if (!SameApproval(entry, approval))
@@ -366,7 +377,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             else
             {
                 entry = TimeEntry.FromLegacy(TimeEntrySource, legacyId, clock.Now);
-                entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now);
+                entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes);
                 entry.ApplyLegacyApproval(approval.Status, approval.RejectedBy, approval.RejectedAt, approval.Note, approval.ResubmittedAt, approval.Response);
                 db.TimeEntries.Add(entry);
                 report.CountCreated();
@@ -430,9 +441,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
     /// <summary>
     /// The values as this platform keeps them, and the Data Issues for the ones that had to be repaired. Legacy minutes are
-    /// kept as they are (not rounded to the billing increment), only made whole and kept within one day.
+    /// kept as they are (not rounded to the billing increment), only made whole and kept within one day. The revised time
+    /// (<c>HORA_REVISADA</c>) becomes the Billable Time: null (follows the worked time) when equal to <c>HORA_TRABALHADA</c>
+    /// as legacy decimals, otherwise repaired the same way (docs/specs/time-review-by-matter.md §6).
     /// </summary>
-    private static List<(string Code, string? Value)> Findings(Row row, out int minutes, out string narrative, out BillingStatus status)
+    private List<(string Code, string? Value)> Findings(Row row, out int minutes, out int? billableMinutes, out string narrative, out BillingStatus status)
     {
         var found = new List<(string Code, string? Value)>();
         var legacy = row.Decimal("HORA_TRABALHADA") ?? 0m;
@@ -455,6 +468,13 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         }
 
         minutes = (int)whole;
+        billableMinutes = null;
+        if (row.Decimal("HORA_REVISADA") is { } revised && revised != legacy)
+        {
+            billableMinutes = WholeBillableMinutes(revised, found);
+            _billableSet = true;
+        }
+
         narrative = row.Text("DESCRICAO") ?? "";
         if (narrative.Length == 0)
         {
@@ -484,6 +504,31 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         }
 
         return found;
+    }
+
+    /// <summary>Whether any legacy entry had a revised time other than its worked time (a reviewer changed what is billed).</summary>
+    private bool _billableSet;
+
+    /// <summary>
+    /// A legacy revised time as whole minutes: a fraction rounded up (never re-rounded to the increment), below 0 kept as 0 and
+    /// over 24 hours as 24 hours, each repair a Data Issue with the legacy value.
+    /// </summary>
+    private static int WholeBillableMinutes(decimal revised, List<(string Code, string? Value)> found)
+    {
+        var text = revised.ToString(CultureInfo.InvariantCulture);
+        var whole = Math.Ceiling(revised);
+        if (whole != revised)
+        {
+            found.Add((TimeExpenseDataIssues.FractionalBillableMinutes, text));
+        }
+
+        if (whole is < 0 or > TimeEntryRules.MinutesPerDay)
+        {
+            found.Add((TimeExpenseDataIssues.BillableMinutesOutOfRange, text));
+            whole = Math.Clamp(whole, 0, TimeEntryRules.MinutesPerDay);
+        }
+
+        return (int)whole;
     }
 
     /// <summary>An entry's approval as LegalDesk 12 has it (<c>FLUXO_APROVACAO</c> P / A / R).</summary>
@@ -551,22 +596,33 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         && e.RejectionNote == (string.IsNullOrWhiteSpace(a.Note) ? null : a.Note.Trim()) && e.ResubmittedAt == a.ResubmittedAt
         && e.ApprovalResponse == (string.IsNullOrWhiteSpace(a.Response) ? null : a.Response.Trim());
 
-    private static bool Same(TimeEntry e, TimeEntryData d, Guid billedAs, BillingStatus status, bool reviewed, bool onPreBill) =>
-        e.ProfessionalId == d.ProfessionalId && e.MatterId == d.MatterId && e.ActivityTypeId == d.ActivityTypeId && e.WorkedOn == d.WorkedOn
-        && e.Minutes == d.Minutes && e.Narrative == (string.IsNullOrWhiteSpace(d.Narrative) ? null : d.Narrative.Trim()) && e.Note == (string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim())
+    private static bool Same(TimeEntry e, TimeEntryData d, Guid billedAs, BillingStatus status, bool reviewed, bool onPreBill, int? billableMinutes) =>
+        e.BillableMinutesSet == billableMinutes && e.ProfessionalId == d.ProfessionalId && e.MatterId == d.MatterId && e.ActivityTypeId == d.ActivityTypeId && e.WorkedOn == d.WorkedOn
+        && e.WorkedMinutes == d.Minutes && e.Narrative == (string.IsNullOrWhiteSpace(d.Narrative) ? null : d.Narrative.Trim()) && e.Note == (string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim())
         && e.Billable == d.Billable && e.BilledAsProfessionalId == billedAs && e.BillingStatus == status && e.Reviewed == reviewed && e.OnPreBill == onPreBill;
 
     /// <summary>Reconciliation totals in the new database, counted there (never by loading the entries).</summary>
     private async Task TotalsAsync(EntityReport report, CancellationToken ct)
     {
         var migrated = db.TimeEntries.Where(e => e.LegacySource == TimeEntrySource);
-        foreach (var g in await migrated.GroupBy(e => e.BillingStatus).Select(g => new { g.Key, Count = g.LongCount(), Minutes = g.Sum(e => (long)e.Minutes) }).ToListAsync(ct))
+        // Billable Time beside Worked Time (docs/specs/time-review-by-matter.md §6): it differs from legacyBillableMinutes exactly
+        // by the repaired values.
+        var groups = await migrated.GroupBy(e => e.BillingStatus).Select(g => new
+        {
+            g.Key,
+            Count = g.LongCount(),
+            Minutes = g.Sum(e => (long)e.WorkedMinutes),
+            Billable = g.Sum(e => (long)(e.BillableMinutesSet ?? e.WorkedMinutes)),
+        }).ToListAsync(ct);
+        foreach (var g in groups)
         {
             report.Totals[$"status:{g.Key}"] = g.Count;
             report.Totals[$"minutes:{g.Key}"] = g.Minutes;
+            report.Totals[$"billableMinutes:{g.Key}"] = g.Billable;
         }
 
-        report.Totals["minutes"] = await migrated.SumAsync(e => (long)e.Minutes, ct);
+        report.Totals["minutes"] = groups.Sum(g => g.Minutes);
+        report.Totals["billableMinutes"] = groups.Sum(g => g.Billable);
     }
 
     /// <summary>A legacy row with typed accessors; blank strings read as null.</summary>

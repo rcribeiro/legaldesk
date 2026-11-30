@@ -89,7 +89,7 @@ internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingD
 
         var people = await professionals.ToListAsync(ct);
         var recorded = (await entries.GroupBy(e => new { e.ProfessionalId, e.WorkedOn })
-                .Select(g => new { g.Key.ProfessionalId, g.Key.WorkedOn, Minutes = g.Sum(e => (long)e.Minutes) })
+                .Select(g => new { g.Key.ProfessionalId, g.Key.WorkedOn, Minutes = g.Sum(e => (long)e.WorkedMinutes) })
                 .ToListAsync(ct))
             .ToDictionary(r => (r.ProfessionalId, r.WorkedOn), r => (decimal)r.Minutes);
         var isWorkingDay = await workingDays.GetAsync(ct);

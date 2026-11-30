@@ -98,6 +98,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
+  // Billable Time is read-only here; shown to everyone only when the Tenant turns it on (docs/specs/time-review-by-matter.md §3.2).
+  const showBillable = !!settings.showBillableTime || can("time-entries.view-all");
   const cutoffResult = useApi<CutoffStatus>("/api/time-entries/cutoff/status");
   const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
   // The days the User can no longer record or change; none for exempt Profiles (time-entries.closed-period).
@@ -172,6 +174,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     matterFilter,
     { key: "workedOn", label: m.date, type: "date" },
     { key: "minutes", label: m.minutes, type: "number" },
+    ...(showBillable ? [{ key: "billableMinutes", label: m.billableMinutes, type: "number" as const }] : []),
     { key: "narrative", label: m.narrative, type: "longText" },
     {
       key: "activityTypeId",
@@ -435,6 +438,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         allDates={allDates}
         days={summary.status === "ok" ? (summary.data.days ?? []) : null}
         totals={summary.status === "ok" ? summary.data.totals : null}
+        showBillable={showBillable}
         onWeek={(start) => go({ from: start, to: addDays(start, 6), day: "", range: "", page: "1" })}
         onDay={(d) => go({ day: d === day ? "" : d, page: "1" })}
       />
@@ -511,6 +515,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           <TimeEntriesTable
             entries={list.status === "ok" ? list.data.items : null}
             showProfessional={(seesAll && !professionalId) || teamView}
+            showBillableTime={showBillable}
             isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
             reclassification={!!cutoff?.reclassification}
             sort={sort}

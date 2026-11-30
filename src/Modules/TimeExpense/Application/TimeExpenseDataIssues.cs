@@ -33,6 +33,12 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy time worked over 24 hours in one entry: limited to 24 hours.</summary>
     public const string DurationOver24h = "duration-over-24h";
 
+    /// <summary>A legacy revised time (Billable Time) with a fraction of a minute: rounded up to the whole minute.</summary>
+    public const string FractionalBillableMinutes = "fractional-billable-minutes";
+
+    /// <summary>A legacy revised time (Billable Time) below zero or over 24 hours: kept within 0 to 24 hours.</summary>
+    public const string BillableMinutesOutOfRange = "billable-minutes-out-of-range";
+
     /// <summary>A legacy narrative longer than 4,000 characters: cut to 4,000.</summary>
     public const string NarrativeTooLong = "narrative-too-long";
 

@@ -48,8 +48,23 @@ public sealed class TimeEntry : IVersioned
     /// <summary>The calendar day worked, without a time or time zone (ADR-0034).</summary>
     public DateOnly WorkedOn { get; private set; }
 
-    /// <summary>Time worked in whole minutes, a multiple of the billing increment for entries recorded here (ADR-0034).</summary>
-    public int Minutes { get; private set; }
+    /// <summary>
+    /// Worked Time (glossary): the whole minutes the Professional recorded, a multiple of the billing increment for entries
+    /// recorded here (ADR-0034). Column <c>duration_minutes</c>, API field <c>minutes</c>. No review changes it (ADR-0053 §1).
+    /// </summary>
+    public int WorkedMinutes { get; private set; }
+
+    /// <summary>
+    /// Billable Time as a reviewer set it (column <c>billable_minutes</c>), or null while it follows <see cref="WorkedMinutes"/>
+    /// (ADR-0053 §1). Set only by a billing action or the Pre-load; it may exceed the Worked Time and is never re-rounded.
+    /// </summary>
+    public int? BillableMinutesSet { get; private set; }
+
+    /// <summary>
+    /// Billable Time (glossary): what billing, valuation, totals and exports read. In queries write
+    /// <c>e.BillableMinutesSet ?? e.WorkedMinutes</c> (<see cref="TimeEntryRules.EffectiveBillableMinutes"/>), which translates to SQL.
+    /// </summary>
+    public int BillableMinutes => BillableMinutesSet ?? WorkedMinutes;
 
     /// <summary>
     /// What was done, as the Client will read it (LegalDesk 12 <c>DESCRICAO</c>). Required here; null only on a migrated entry
@@ -217,6 +232,32 @@ public sealed class TimeEntry : IVersioned
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// Sets the Billable Time to a typed time, rounded up to the Billing Increment (<see cref="Durations.BillableMinutes"/>), or
+    /// back to following the Worked Time with null (ADR-0053 §1; docs/specs/time-review-by-matter.md §3.2). 0 bills nothing and
+    /// more than the Worked Time is allowed; more than 24 hours is <c>out-of-range</c>. Sending the Worked Time sets it
+    /// explicitly: it stops following. Who may do it is the caller's check (billing actions, plan step 5).
+    /// </summary>
+    public void SetBillableMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now)
+    {
+        if (Locked)
+        {
+            throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
+        }
+
+        int? value = null;
+        if (minutes is { } typed)
+        {
+            value = Durations.BillableMinutes(typed, incrementMinutes)
+                ?? throw new DomainException("out-of-range", $"Billable time is from 0 to {Durations.MinutesPerDay} minutes.");
+        }
+
+        BillableMinutesSet = value;
+
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
     /// <summary>Approves a Pending entry (ADR-0042 §5); the caller has checked who may and that it isn't locked.</summary>
     public void Approve(string user, DateTimeOffset now)
     {
@@ -304,9 +345,11 @@ public sealed class TimeEntry : IVersioned
     }
 
     /// <summary>Pre-load only: the legacy values, unvalidated and unrounded (ADR-0017).</summary>
-    internal void ApplyLegacy(TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now)
+    internal void ApplyLegacy(
+        TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now, int? billableMinutes = null)
     {
         Apply(data, "migration", now);
+        BillableMinutesSet = billableMinutes; // as repaired by the Pre-load, never re-rounded (spec §6)
         BilledAsProfessionalId = billedAsProfessionalId;
         BillingStatus = status;
         Reviewed = reviewed;
@@ -319,7 +362,7 @@ public sealed class TimeEntry : IVersioned
         MatterId = data.MatterId;
         ActivityTypeId = data.ActivityTypeId;
         WorkedOn = data.WorkedOn;
-        Minutes = data.Minutes;
+        WorkedMinutes = data.Minutes; // a set Billable Time doesn't move with it (docs/specs/time-review-by-matter.md §3.2 rule 4)
         Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
         NarrativeSearch = ListText.SearchKey(Narrative);
         Note = string.IsNullOrWhiteSpace(data.Note) ? null : data.Note.Trim();
@@ -346,7 +389,7 @@ public sealed record TimeEntryData(
 public static class TimeEntryRules
 {
     /// <summary>A day has 24 hours: no Professional records more on one calendar day (LegalDesk 12 RN-187).</summary>
-    public const int MinutesPerDay = 24 * 60;
+    public const int MinutesPerDay = Durations.MinutesPerDay;
 
     /// <summary>
     /// Whether a new Time Entry is billable when the User may not choose (no <c>time-entries.set-billable</c>) or doesn't send it:
@@ -361,4 +404,10 @@ public static class TimeEntryRules
     /// LegalDesk 12 <c>UT_QUANT_MINUTOS</c>, default 10; RN-200): 61 minutes become 70 with 10, 66 with 6.
     /// </summary>
     public static int RoundUp(int minutes, int incrementMinutes) => Durations.RoundUp(minutes, incrementMinutes);
+
+    /// <summary>
+    /// The effective Billable Time as a query expression (<see cref="TimeEntry.BillableMinutes"/>): <c>COALESCE(billable_minutes,
+    /// duration_minutes)</c> in SQL, the one rule every list, total, export and Dataset reads.
+    /// </summary>
+    public static readonly System.Linq.Expressions.Expression<Func<TimeEntry, int>> EffectiveBillableMinutes = e => e.BillableMinutesSet ?? e.WorkedMinutes;
 }
