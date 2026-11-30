@@ -44,3 +44,8 @@ Type `/bootstrap`. Claude will:
 ## Rules worth repeating
 
 No real customer data on your machine, ever. No secrets in Git. Read `CLAUDE.md` once.
+
+## Troubleshooting the local stack
+
+- **Vite shows "Failed to resolve import" after pulling main.** A new web dependency was added and the `web` container's `node_modules` is stale. `make up` now compares `web/package-lock.json` with the hash stored in `web/node_modules/.lockhash`, runs `npm ci` when it differs and restarts `web`; the container does the same on every start (`scripts/web-deps.sh`). Run `make up` again.
+- **The sign-in page, "remember me" or "forgot password" don't match `infra/keycloak/realm-dev.json`.** Keycloak imports that file only the first time. `make up` (or `make realm-sync` alone) applies it to the existing realm with `kcadm.sh` inside the Keycloak container, without deleting users or sessions. It syncs the realm-level settings (`loginTheme`, `rememberMe`, `resetPasswordAllowed`, locales, SMTP host, display name...), the User Profile attributes, and clients and realm roles that don't exist yet. It does not touch users, nor change clients or roles that already exist (edit those in the admin console, or `make reset` to start over). Needs `python3` on the host.
