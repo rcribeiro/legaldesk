@@ -456,6 +456,8 @@ INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo,
 INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-6', TIMESTAMP '2015-01-25 12:00:00 -02:00', 'Aniversário (cópia)', 'esc-2', 'F', 25, 1, NULL);
 INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano, quantidade_horas, codigo) VALUES ('fer-7', TIMESTAMP '2027-12-24 00:00:00 -03:00', 'Véspera de Natal (meio expediente)', 'esc-sp', 'V', 24, 12, 2027, 4, 'CONF');
 INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-8', TIMESTAMP '2028-11-15 00:00:00 -03:00', 'Proclamação da República', 'F', 15, 11, 2028);
+-- Hours outside (0, 24) after rounding and a code longer than 50: migrated as a whole day without a code, each with a Data Issue.
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano, quantidade_horas, codigo) VALUES ('fer-9', TIMESTAMP '2028-12-31 00:00:00 -03:00', 'Réveillon', 'V', 31, 12, 2028, 24.004, 'COD-RÉVEILLON-FICTÍCIO-COM-MAIS-DE-CINQUENTA-CARACTERES-X');
 COMMIT;
 
 -- Reference Lists (docs/specs/pilot-fields.md §5). Table shapes copied from "Instalação LegalDesk 01 - Estrutura Dados.sql"

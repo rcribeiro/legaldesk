@@ -30,6 +30,7 @@ public static class CalendarModule
         services.AddScoped<IBusinessDays>(sp => sp.GetRequiredService<FirmHolidayService>());
         services.AddScoped<IOfficeCalendarGuard>(sp => sp.GetRequiredService<FirmHolidayService>());
         services.AddScoped<IPreloadStep, FirmHolidaysPreload>();
+        services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, CalendarDataIssueRecords>();
         return services;
     }
 

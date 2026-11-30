@@ -887,16 +887,18 @@ internal sealed partial class TimeEntryService(
 
     /// <summary>
     /// The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt,
-    /// on the calendar of the actor's own Professional's Office this month (ADR-0054 §4), or the Tenant calendar when they have
+    /// on the calendar of the Office this month of the asked Professional (one the actor may see) or the actor's own (ADR-0054 §4), or the Tenant calendar when they have
     /// none; the Office is named.
     /// </summary>
-    public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, CancellationToken ct)
+    public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, Guid? professionalId, CancellationToken ct)
     {
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
         var calendars = await businessDays.GetAllAsync(ct);
         var now = clock.Now;
         var me = await OwnProfessionalIdAsync(actor, ct);
-        var professional = me is { } meId ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == meId, ct) : null;
+        // Another Professional's calendar only when the User may see their time today; otherwise the User's own.
+        var asked = professionalId is { } pid && pid != me && await MaySeeAsync(actor, pid, calendars.Tenant.DayOf(now), ct) ? pid : me;
+        var professional = asked is { } askedId ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == askedId, ct) : null;
         var officeId = professional?.PeriodFor(calendars.Tenant.DayOf(now)).OfficeId;
         var calendar = calendars.For(officeId);
         var officeName = officeId is { } oid ? calendars.Names.GetValueOrDefault(oid) : null;

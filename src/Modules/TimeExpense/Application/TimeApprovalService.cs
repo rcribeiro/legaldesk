@@ -337,10 +337,13 @@ internal sealed partial class TimeApprovalService(
                     continue;
                 }
 
-                // The worker's calendar: the Office of the first entry's month (ADR-0054 §5).
-                var first = group.First();
-                var calendar = calendars.For(people.First(p => p.Id == group.Key).PeriodFor(first.WorkedOn).OfficeId);
-                var lastDay = calendar.AddBusinessDays(calendar.DayOf(first.RejectedAt!.Value), days);
+                // Each entry's Grace Window ends on its month's Office calendar (ADR-0054 §5): the notice gives the earliest.
+                var worker = people.First(p => p.Id == group.Key);
+                var lastDay = group.Select(e =>
+                {
+                    var calendar = calendars.For(worker.PeriodFor(e.WorkedOn).OfficeId);
+                    return calendar.AddBusinessDays(calendar.DayOf(e.RejectedAt!.Value), days);
+                }).Min();
                 await notifications.NotifyAsync(new Notice(login, RejectedKind, new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["count"] = group.Count().ToString(CultureInfo.InvariantCulture),

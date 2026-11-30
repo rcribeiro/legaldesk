@@ -54,8 +54,9 @@ internal static class TimeEntryEndpoints
         });
 
         // The Cut-off for the Timesheet's banner and date checks (ADR-0042): any User reads it.
-        entries.MapGet("/cutoff/status", async (TimeEntryService service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), ct)));
+        // professionalId: the closes on that Professional's Office calendar (one the User may see), e.g. recording for a colleague.
+        entries.MapGet("/cutoff/status", async (Guid? professionalId, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), professionalId, ct)));
 
         // The Timesheet's Matter picker (docs/specs/matter-search.md): one request per keystroke, rate limited.
         entries.MapGet("/matter-lookup", async (Guid? professionalId, DateOnly? workedOn, string? q, Guid? clientId, int? limit,

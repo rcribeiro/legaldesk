@@ -187,6 +187,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day": "Feriado repetido no mesmo dia",
     "divergence:holiday-same-day.help":
       "Havia outro feriado no mesmo dia para a mesma abrangência (todo o escritório ou a mesma unidade). O LegalDesk guarda um feriado por dia em cada abrangência; este registro fica no arquivo do sistema anterior.",
+    "divergence:holiday-office-of-month": "Feriados da unidade do mês",
+    "divergence:holiday-office-of-month.help":
+      "Os dias de um profissional contam com os feriados da unidade em que ele estava naquele mês, não da unidade atual, como fazia o corte do sistema anterior. Um profissional transferido mantém o calendário dos meses já trabalhados.",
+    "divergence:holiday-no-office-tenant": "Profissional sem unidade",
+    "divergence:holiday-no-office-tenant.help":
+      "Um profissional sem unidade no mês usa os feriados de todo o escritório e os nacionais. O sistema anterior recusava o lançamento.",
+    "divergence:holiday-yearly-counted": "Feriados anuais e de todo o escritório contam sempre",
+    "divergence:holiday-yearly-counted.help":
+      "Os feriados que se repetem todo ano e os de todo o escritório contam em todos os dias úteis, inclusive na meta de horas. Alguns relatórios do sistema anterior contavam só os feriados de uma data ou só os da unidade.",
     "divergence:holiday-type-mismatch": "Tipo do feriado diferente do ano",
     "divergence:holiday-type-mismatch.help":
       "O tipo (fixo ou variável) não combinava com o ano do feriado. Valeu o ano, como o sistema anterior o lia: sem ano, o feriado se repete todo ano.",
@@ -469,6 +478,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day": "Holiday repeated on the same day",
     "divergence:holiday-same-day.help":
       "Another holiday fell on the same day for the same scope (the whole firm or the same office). LegalDesk keeps one holiday per day in each scope; this row stays in the legacy archive.",
+    "divergence:holiday-office-of-month": "Holidays of the month's office",
+    "divergence:holiday-office-of-month.help":
+      "A timekeeper's days count the holidays of the office they were in that month, not their current office, as the legacy cut-off did. A transferred timekeeper keeps the calendar of the months already worked.",
+    "divergence:holiday-no-office-tenant": "Timekeeper without an office",
+    "divergence:holiday-no-office-tenant.help":
+      "A timekeeper with no office that month gets the whole-firm and national holidays. The legacy system refused the entry.",
+    "divergence:holiday-yearly-counted": "Yearly and whole-firm holidays always count",
+    "divergence:holiday-yearly-counted.help":
+      "Holidays that repeat every year and whole-firm ones count in every business-day count, the hours target included. Some legacy reports counted only one-date holidays or only an office's own.",
     "divergence:holiday-type-mismatch": "Holiday type doesn't match its year",
     "divergence:holiday-type-mismatch.help":
       "The type (fixed or variable) didn't match the holiday's year. The year was kept, as the legacy system read it: without a year, the holiday repeats every year.",
@@ -754,6 +772,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day": "Feriado repetido el mismo día",
     "divergence:holiday-same-day.help":
       "Había otro feriado el mismo día para el mismo alcance (todo el estudio o la misma oficina). LegalDesk guarda un feriado por día en cada alcance; este registro queda en el archivo del sistema anterior.",
+    "divergence:holiday-office-of-month": "Feriados de la oficina del mes",
+    "divergence:holiday-office-of-month.help":
+      "Los días de un profesional cuentan los feriados de la oficina en la que estaba ese mes, no los de su oficina actual, como hacía el cierre del sistema anterior. Un profesional trasladado mantiene el calendario de los meses ya trabajados.",
+    "divergence:holiday-no-office-tenant": "Profesional sin oficina",
+    "divergence:holiday-no-office-tenant.help":
+      "Un profesional sin oficina ese mes usa los feriados de todo el estudio y los nacionales. El sistema anterior rechazaba el registro.",
+    "divergence:holiday-yearly-counted": "Los feriados anuales y de todo el estudio cuentan siempre",
+    "divergence:holiday-yearly-counted.help":
+      "Los feriados que se repiten cada año y los de todo el estudio cuentan en todos los días hábiles, incluida la meta de horas. Algunos informes del sistema anterior contaban solo los feriados de una fecha o solo los de la oficina.",
     "divergence:holiday-type-mismatch": "Tipo del feriado distinto del año",
     "divergence:holiday-type-mismatch.help":
       "El tipo (fijo o variable) no coincidía con el año del feriado. Se mantuvo el año, como lo leía el sistema anterior: sin año, el feriado se repite cada año.",

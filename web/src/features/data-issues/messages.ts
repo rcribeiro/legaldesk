@@ -83,6 +83,13 @@ export const dataIssueMessages = defineMessages({
     "practice-group-not-found": "Grupo jurídico não encontrado",
     "practice-group-not-found.help":
       "O grupo jurídico do sistema anterior não foi migrado; o período ficou sem ele. Escolha o grupo jurídico e salve.",
+    "firm-holiday": "Feriado do escritório",
+    "holiday-hours-invalid": "Horas do feriado inválidas",
+    "holiday-hours-invalid.help":
+      "A quantidade de horas do feriado no sistema anterior não estava entre 0 e 24, então ele ficou como dia inteiro. Em Feriados do escritório, confira as horas sem expediente e salve.",
+    "holiday-code-too-long": "Código do feriado longo demais",
+    "holiday-code-too-long.help":
+      "O código de integração do feriado no sistema anterior tinha mais de 50 caracteres e não foi trazido. Em Feriados do escritório, informe um código mais curto, se precisar, e salve.",
     "office-not-found": "Unidade não encontrada",
     "office-not-found.help":
       "A unidade do sistema anterior não foi migrada; o campo ficou vazio. Escolha a unidade e salve.",
@@ -265,6 +272,13 @@ export const dataIssueMessages = defineMessages({
     "practice-group-not-found": "Practice group not found",
     "practice-group-not-found.help":
       "The legacy legal group wasn't migrated; the period has none. Choose the practice group and save.",
+    "firm-holiday": "Firm holiday",
+    "holiday-hours-invalid": "Invalid holiday hours",
+    "holiday-hours-invalid.help":
+      "The holiday's number of hours in the legacy system wasn't between 0 and 24, so it was kept as a whole day. In Firm holidays, check the hours off and save.",
+    "holiday-code-too-long": "Holiday code too long",
+    "holiday-code-too-long.help":
+      "The holiday's integration code in the legacy system had more than 50 characters and wasn't brought over. In Firm holidays, enter a shorter code if you need one, and save.",
     "office-not-found": "Office not found",
     "office-not-found.help": "The legacy office wasn't migrated; the field was left empty. Choose the office and save.",
     "practice-area-not-found": "Practice area not found",
@@ -445,6 +459,13 @@ export const dataIssueMessages = defineMessages({
     "practice-group-not-found": "Grupo de práctica no encontrado",
     "practice-group-not-found.help":
       "El grupo jurídico del sistema anterior no se migró; el período quedó sin él. Elige el grupo de práctica y guarda.",
+    "firm-holiday": "Feriado del estudio",
+    "holiday-hours-invalid": "Horas del feriado inválidas",
+    "holiday-hours-invalid.help":
+      "La cantidad de horas del feriado en el sistema anterior no estaba entre 0 y 24, así que quedó como día completo. En Feriados del estudio, revisa las horas sin actividad y guarda.",
+    "holiday-code-too-long": "Código del feriado demasiado largo",
+    "holiday-code-too-long.help":
+      "El código de integración del feriado en el sistema anterior tenía más de 50 caracteres y no se trajo. En Feriados del estudio, ingresa un código más corto si lo necesitas, y guarda.",
     "office-not-found": "Oficina no encontrada",
     "office-not-found.help":
       "La oficina del sistema anterior no se migró; el campo quedó vacío. Elige la oficina y guarda.",
@@ -571,6 +592,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         client: m.client,
         matter: m.matter,
         office: m.office,
+        "firm-holiday": (m as Record<string, string>)["firm-holiday"],
         professional: m.professional,
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,

@@ -132,8 +132,8 @@ internal sealed class CutoffExceptionService(
             return new(default, [new("professionalId", "not-your-team", "You can unlock only the days of the members of your Work Groups whose time you may change.")], Forbidden: true);
         }
 
-        // The Professional's days are closed on the calendar of their Office in the last day's month (ADR-0054 §5).
-        await CheckRangeAsync(input.From, input.To, CutoffUnlock.MaxDays, await CalendarsOfAsync(input.ProfessionalId, input.To, ct), now, problems, ct);
+        // The Professional's days are closed on the calendar of their Office in each month of the range (ADR-0054 §5).
+        await CheckRangeAsync(input.From, input.To, CutoffUnlock.MaxDays, await CalendarsOfAsync(input.ProfessionalId, input.From, input.To, ct), now, problems, ct);
         var until = ParseUntil(input.Until, calendar);
         if (input.Until is null)
         {
@@ -250,7 +250,7 @@ internal sealed class CutoffExceptionService(
         }
 
         // One Professional's calendar, or, for a window over everyone, days closed on any Office's calendar (ADR-0054 §5).
-        await CheckRangeAsync(input.From, input.To, MaxWindowDays, await CalendarsOfAsync(input.ProfessionalId, input.To, ct), now, problems, ct);
+        await CheckRangeAsync(input.From, input.To, MaxWindowDays, await CalendarsOfAsync(input.ProfessionalId, input.From, input.To, ct), now, problems, ct);
         var until = ParseUntil(input.Until, calendar);
         if (input.Until is null)
         {
@@ -341,7 +341,8 @@ internal sealed class CutoffExceptionService(
     /// The days must be closed now (an unlock or window for open days does nothing) and span at most <paramref name="maxDays"/>.
     /// </summary>
     private async Task CheckRangeAsync(
-        DateOnly? from, DateOnly? to, int maxDays, IReadOnlyList<BusinessCalendar> calendars, DateTimeOffset now, List<FieldProblem> problems, CancellationToken ct)
+        DateOnly? from, DateOnly? to, int maxDays, (IReadOnlyList<BusinessCalendar> List, bool Every) calendars, DateTimeOffset now, List<FieldProblem> problems,
+        CancellationToken ct)
     {
         CheckRange(from, to, problems);
         if (from is not { } f || to is not { } t || t < f)
@@ -356,7 +357,9 @@ internal sealed class CutoffExceptionService(
         }
 
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
-        var closedThrough = calendars.Select(c => CutoffRules.ClosedThrough(rules, now, c)).Max();
+        // One Professional: closed on every calendar of the range's months (the earliest close); everyone: on any calendar.
+        var closes = calendars.List.Select(c => CutoffRules.ClosedThrough(rules, now, c)).ToList();
+        var closedThrough = calendars.Every ? (closes.Any(c => c is null) ? null : closes.Min()) : closes.Max();
         if (closedThrough is null || t > closedThrough)
         {
             problems.Add(closedThrough is { } c
@@ -366,18 +369,26 @@ internal sealed class CutoffExceptionService(
     }
 
     /// <summary>
-    /// The calendar <paramref name="professionalId"/>'s <paramref name="day"/> is counted on (the Office of that month's
-    /// Professional Period); without a Professional, every calendar of the Tenant.
+    /// The calendars <paramref name="professionalId"/>'s days from <paramref name="from"/> to <paramref name="to"/> are counted
+    /// on (the Office of each month's Professional Period), all of which must have closed them; without a Professional, every
+    /// calendar of the Tenant, any of which may have.
     /// </summary>
-    private async Task<IReadOnlyList<BusinessCalendar>> CalendarsOfAsync(Guid? professionalId, DateOnly? day, CancellationToken ct)
+    private async Task<(IReadOnlyList<BusinessCalendar> List, bool Every)> CalendarsOfAsync(Guid? professionalId, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
         var calendars = await businessDays.GetAllAsync(ct);
-        if (professionalId is { } id && day is { } d && await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } professional)
+        if (professionalId is { } id && from is { } f && to is { } t && t >= f
+            && await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) is { } professional)
         {
-            return [calendars.For(professional.PeriodFor(d).OfficeId)];
+            var offices = new HashSet<Guid?>();
+            for (var month = new DateOnly(f.Year, f.Month, 1); month <= t; month = month.AddMonths(1))
+            {
+                offices.Add(professional.PeriodFor(month).OfficeId);
+            }
+
+            return (offices.Select(calendars.For).ToList(), true);
         }
 
-        return [calendars.Tenant, .. calendars.Offices.Select(id => calendars.For(id))];
+        return ([calendars.Tenant, .. calendars.Offices.Select(o => calendars.For(o))], false);
     }
 
     private async Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct)

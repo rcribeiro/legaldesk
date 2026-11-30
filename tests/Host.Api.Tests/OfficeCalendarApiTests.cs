@@ -91,6 +91,12 @@ public sealed class OfficeCalendarApiTests(DatabaseFixture database)
         var adminStatus = await JsonAsync(await admin.GetAsync("/api/time-entries/cutoff/status", ct), ct);
         Assert.Equal("2027-07-09", (string)adminStatus["closedThrough"]!);
         Assert.Null(adminStatus["officeName"]);
+        // Recording for someone else: the status of that Professional's Office (here SP's), so the screen offers SP's open days.
+        var forBruno = await JsonAsync(await admin.GetAsync($"/api/time-entries/cutoff/status?professionalId={bruno}", ct), ct);
+        Assert.Equal(("2027-07-08", "Paulista"), ((string)forBruno["closedThrough"]!, (string?)forBruno["officeName"]));
+        // A User who can't see that Professional's time gets their own calendar's status.
+        var carlaAsksBruno = await JsonAsync(await carlaApi.GetAsync($"/api/time-entries/cutoff/status?professionalId={bruno}", ct), ct);
+        Assert.Equal(("2027-07-09", "Carioca"), ((string)carlaAsksBruno["closedThrough"]!, (string?)carlaAsksBruno["officeName"]));
 
         // Example 4: an SP state holiday on a day SP has closed is refused naming SP; a future one for RJ only is fine.
         var refused = await admin.PostAsJsonAsync("/api/firm-holidays", new { date = "2027-07-07", name = "X", scope = "State", uf = "SP" }, ct);
