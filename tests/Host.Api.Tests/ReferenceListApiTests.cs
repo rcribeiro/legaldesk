@@ -91,6 +91,51 @@ public sealed class ReferenceListApiTests(DatabaseFixture database)
         Assert.Empty(await lists.GetAsync(ReferenceList.PracticeGroup, [Guid.Parse(id)], ct));
     }
 
+    [Fact]
+    public async Task An_Office_has_a_country_and_in_Brazil_an_IBGE_Municipality_kept_when_it_is_deactivated()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("ref_offices", "Synthetic Firm ref_offices", ct);
+        }
+
+        var admin = factory.CreateClient().As("ana.admin", "ref_offices", "tenant-admin", "user");
+
+        // Without a location an Office is in Brazil with no Municipality (ADR-0054 §2).
+        var plain = await JsonAsync(await admin.PostAsJsonAsync("/api/reference-lists/offices", new { name = "Sem cidade" }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(("BR", null), ((string?)plain["countryCode"], (string?)plain["municipalityCode"]));
+
+        var sp = await JsonAsync(await admin.PostAsJsonAsync("/api/reference-lists/offices",
+            new { code = "SP", name = "Paulista", countryCode = "BR", municipalityCode = "3550308" }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal(("3550308", "São Paulo", "SP"), ((string?)sp["municipalityCode"], (string?)sp["municipalityName"], (string?)sp["uf"]));
+
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/reference-lists/offices", new { name = "X", countryCode = "BR", municipalityCode = "9999999" }, ct), "unknown-municipality", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/reference-lists/offices", new { name = "Y", countryCode = "US", municipalityCode = "3550308" }, ct), "municipality-only-in-brazil", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/reference-lists/offices", new { name = "Z", countryCode = "QQ" }, ct), "unknown-country", ct);
+        var ny = await JsonAsync(await admin.PostAsJsonAsync("/api/reference-lists/offices", new { name = "Nova York", countryCode = "us" }, ct), ct, HttpStatusCode.Created);
+        Assert.Equal("US", (string?)ny["countryCode"]);
+
+        // Deactivating without a location keeps it; moving it changes only the place.
+        var off = await JsonAsync(await admin.PutAsJsonAsync($"/api/reference-lists/offices/{(string)sp["id"]!}",
+            new { version = (int)sp["version"]!, code = "SP", name = "Paulista", active = false }, ct), ct);
+        Assert.Equal("3550308", (string?)off["municipalityCode"]);
+        var moved = await JsonAsync(await admin.PutAsJsonAsync($"/api/reference-lists/offices/{(string)sp["id"]!}",
+            new { version = (int)off["version"]!, code = "SP", name = "Paulista", active = true, countryCode = "BR", municipalityCode = "3304557" }, ct), ct);
+        Assert.Equal(("3304557", "RJ"), ((string?)moved["municipalityCode"], (string?)moved["uf"]));
+
+        // The list filters by Municipality and exports the place; other modules read it through IOfficeLocations.
+        var inRio = await JsonAsync(await admin.GetAsync("/api/reference-lists/offices?f=municipalityCode:eq:3304557", ct), ct);
+        Assert.Equal(["Paulista"], inRio["items"]!.AsArray().Select(o => (string)o!["name"]!));
+        var csv = await admin.ExportStringAsync("reference-lists", "list=offices&sort=name", ct);
+        Assert.Contains("3304557", csv, StringComparison.Ordinal);
+        await using var tenant = factory.Services.CreateTenantScope("ref_offices");
+        var places = await tenant.ServiceProvider.GetRequiredService<IOfficeLocations>().ListOfficesAsync(ct);
+        Assert.Equal([("Nova York", "US", null), ("Paulista", "BR", "RJ"), ("Sem cidade", "BR", null)],
+            places.OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => (p.Name, p.CountryCode, p.Uf)));
+    }
+
     private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)
     {
         var response = await call;

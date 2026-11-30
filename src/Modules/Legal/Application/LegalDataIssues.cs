@@ -14,6 +14,13 @@ internal static class LegalDataIssues
     public const string Person = "person";
     public const string Client = "client";
     public const string Matter = "matter";
+    public const string Office = "office";
+
+    /// <summary>A migrated Office whose legacy city matched no IBGE Municipality: it has only whole-firm and national holidays (ADR-0054).</summary>
+    public const string OfficeMunicipalityNotFound = "office-municipality-not-found";
+
+    /// <summary>A migrated Office whose legacy country is no ISO 3166-1 country: kept in Brazil.</summary>
+    public const string OfficeCountryUnknown = "office-country-unknown";
 
     /// <summary>The Matter Code its format writes is another Matter's: it keeps another code until a Tenant Admin decides (ADR-0049).</summary>
     public const string CodeCollision = "matter-code-collision";
@@ -87,6 +94,18 @@ internal static class LegalDataIssues
         await issues.ResolveAsync(Matter, matterId, open.Where(c => c != CloseDateInferred && !MatterPayorIssues.Codes.Contains(c)).ToList(), user, ct);
     }
 
+    /// <summary>Saving an Office's location settles its country issue, and its Municipality issue once it has one (or is abroad).</summary>
+    public static async Task ResolveAfterOfficeSaveAsync(IDataIssues issues, Domain.Office office, string user, CancellationToken ct)
+    {
+        var codes = new List<string> { OfficeCountryUnknown };
+        if (office.MunicipalityCode is not null || office.CountryCode != Domain.Office.DefaultCountry)
+        {
+            codes.Add(OfficeMunicipalityNotFound);
+        }
+
+        await issues.ResolveAsync(Office, office.Id, codes, user, ct);
+    }
+
     /// <summary>Closing or reopening sets the status explicitly, so an inferred close date no longer stands.</summary>
     public static Task ResolveAfterStatusChangeAsync(IDataIssues issues, string entity, Guid recordId, string user, CancellationToken ct) =>
         issues.ResolveAsync(entity, recordId, [CloseDateInferred], user, ct);
@@ -95,7 +114,7 @@ internal static class LegalDataIssues
 /// <summary>Labels and screen links of Legal records in the Data Issues list (glossary: Data Issue).</summary>
 internal sealed class LegalDataIssueRecords(LegalDbContext db) : IDataIssueRecords
 {
-    public IReadOnlyCollection<string> Entities { get; } = [LegalDataIssues.Person, LegalDataIssues.Client, LegalDataIssues.Matter];
+    public IReadOnlyCollection<string> Entities { get; } = [LegalDataIssues.Person, LegalDataIssues.Client, LegalDataIssues.Matter, LegalDataIssues.Office];
 
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
@@ -122,6 +141,12 @@ internal sealed class LegalDataIssueRecords(LegalDbContext db) : IDataIssueRecor
                     foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id)).Select(m => new { m.Id, m.Number, m.Title, m.Client.Code }).ToListAsync(ct))
                     {
                         result[m.Id] = new($"{m.Code}/{m.Number} · {m.Title}", $"/matters/{m.Id}");
+                    }
+                    break;
+                case LegalDataIssues.Office:
+                    foreach (var o in await db.Offices.AsNoTracking().Where(o => chunk.Contains(o.Id)).Select(o => new { o.Id, o.Code, o.Name }).ToListAsync(ct))
+                    {
+                        result[o.Id] = new(o.Code is null ? o.Name : $"{o.Code} · {o.Name}", "/reference-lists?list=offices");
                     }
                     break;
             }

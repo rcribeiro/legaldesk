@@ -16,6 +16,7 @@ import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
+import { PlaceFields, type Place } from "@/components/address/place-fields";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -51,7 +52,17 @@ type Editing = {
   practiceAreaId: string;
   /** The chosen Practice Area as the picker shows it (sub-areas only). */
   practiceArea: PickerOption | null;
+  /** Offices only: where the office is (ADR-0054). */
+  place: Place;
 };
+
+/** An Office's place as the dialog edits it. */
+const placeOf = (entry?: ReferenceEntry): Place => ({
+  country: entry?.countryCode ?? "BR",
+  state: entry?.uf ?? null,
+  city: entry?.municipalityName ?? null,
+  municipalityCode: entry?.municipalityCode ?? null,
+});
 
 const LABEL: Record<
   ReferenceListSlug,
@@ -104,6 +115,12 @@ export function ReferenceListsPage() {
     { key: "nameEn", label: m.nameEn, type: "text" },
     { key: "nameEs", label: m.nameEs, type: "text" },
     { key: "active", label: m.active, type: "boolean" },
+    ...(list === "offices"
+      ? ([
+          { key: "countryCode", label: m.countryCode, type: "code" },
+          { key: "municipalityCode", label: m.municipalityCode, type: "code" },
+        ] satisfies FilterField[])
+      : []),
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
@@ -125,6 +142,7 @@ export function ReferenceListsPage() {
     active: true,
     practiceAreaId: areaFilter,
     practiceArea: null,
+    place: placeOf(),
   };
   const open = (entry?: ReferenceEntry) => {
     setErrors({});
@@ -143,6 +161,7 @@ export function ReferenceListsPage() {
             practiceArea: entry.practiceArea
               ? { id: entry.practiceAreaId ?? "", label: entryName(entry.practiceArea, locale) }
               : null,
+            place: placeOf(entry),
           }
         : blank,
     );
@@ -159,6 +178,10 @@ export function ReferenceListsPage() {
       nameEs: entry.nameEs,
       active: entry.active,
       practiceAreaId: entry.practiceAreaId || null,
+      // An Office's place; activating or deactivating sends it unchanged.
+      ...(list === "offices"
+        ? { countryCode: entry.place.country || "BR", municipalityCode: entry.place.municipalityCode || null }
+        : {}),
     };
     const result = entry.id
       ? await api.put<ReferenceEntry>(`/api/reference-lists/${list}/${entry.id}`, body)
@@ -277,6 +300,24 @@ export function ReferenceListsPage() {
             onChange={(e) => setEditing({ ...editing, nameEs: e.target.value })}
           />
         </Field>
+        {list === "offices" && (
+          <fieldset className="flex flex-col gap-3" data-tour="office-location">
+            <legend className="text-sm font-semibold">{m.location}</legend>
+            <p className="text-xs text-muted-foreground">{m.locationHelp}</p>
+            <PlaceFields
+              idPrefix="office"
+              value={editing.place}
+              onChange={(change) => setEditing({ ...editing, place: { ...editing.place, ...change } })}
+              errors={{
+                ...(errors.countryCode ? { "office.country": errors.countryCode } : {}),
+                ...(errors.municipalityCode ? { "office.municipalityCode": errors.municipalityCode } : {}),
+              }}
+              errorPrefix="office"
+              municipalityRequired={false}
+              foreignFields={false}
+            />
+          </fieldset>
+        )}
       </form>
     </Dialog>
   );
@@ -284,7 +325,7 @@ export function ReferenceListsPage() {
   const rows = entries.status === "ok" ? entries.data.items : [];
   const empty = entries.status === "ok" && rows.length === 0;
   const filtered = !!search || !!active || !!areaFilter || conditions.length > 0;
-  const columns = list === "practice-subareas" ? 6 : 5;
+  const columns = list === "practice-subareas" || list === "offices" ? 6 : 5;
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="reference-lists-heading">
@@ -374,6 +415,7 @@ export function ReferenceListsPage() {
               {th("code", m.code)}
               {th("name", m.name)}
               {list === "practice-subareas" && <Th>{m.practiceArea}</Th>}
+              {list === "offices" && <Th>{m.municipality}</Th>}
               {th(locale === "es" ? "nameEs" : "nameEn", locale === "es" ? m.nameEs : m.nameEn)}
               {th("active", m.status)}
               <Th>
@@ -390,6 +432,15 @@ export function ReferenceListsPage() {
                   <Td className="font-semibold">{e.code}</Td>
                   <Td>{e.name}</Td>
                   {list === "practice-subareas" && <Td>{e.practiceArea ? entryName(e.practiceArea, locale) : ""}</Td>}
+                  {list === "offices" && (
+                    <Td className={e.municipalityName ? undefined : "text-muted-foreground"}>
+                      {e.municipalityName
+                        ? `${e.municipalityName}/${e.uf ?? ""}`
+                        : e.countryCode && e.countryCode !== "BR"
+                          ? e.countryCode
+                          : m.noMunicipality}
+                    </Td>
+                  )}
                   <Td className="text-muted-foreground">{locale === "es" ? e.nameEs : e.nameEn}</Td>
                   <Td>
                     <Badge tone={e.active ? "success" : "neutral"}>{e.active ? m.active : m.inactive}</Badge>
@@ -415,6 +466,7 @@ export function ReferenceListsPage() {
                                   active: !e.active,
                                   practiceAreaId: e.practiceAreaId ?? "",
                                   practiceArea: null,
+                                  place: placeOf(e),
                                 },
                                 e.active ? m.deactivated : m.activated,
                               )

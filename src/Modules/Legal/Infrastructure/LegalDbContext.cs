@@ -246,7 +246,15 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         }
 
         // Reference Lists (docs/specs/pilot-fields.md §1): one table each, never deleted, so records reference them with foreign keys.
-        ReferenceList<Office>(modelBuilder, "office");
+        var office = ReferenceList<Office>(modelBuilder, "office");
+        // Only a Brazilian Office has a Municipality (integrity, ADR-0003); its foreign key to the Localities module's
+        // municipality table is written in the migration (ADR-0031, ADR-0054 §2).
+        office.ToTable(this.PortableTable("office"), t => t.HasCheckConstraint(
+            "CK_OFFICE_MUNICIPALITY_CODE",
+            this.IsOracle() ? "MUNICIPALITY_CODE IS NULL OR COUNTRY_CODE = 'BR'" : "municipality_code IS NULL OR country_code = 'BR'"));
+        office.Property(o => o.CountryCode).HasMaxLength(2).HasDefaultValue(Office.DefaultCountry);
+        office.Property(o => o.MunicipalityCode).HasMaxLength(7);
+        office.HasIndex(o => o.MunicipalityCode);
         ReferenceList<PracticeArea>(modelBuilder, "practice_area");
         ReferenceList<PracticeGroup>(modelBuilder, "practice_group");
         ReferenceList<ClientGroup>(modelBuilder, "client_group");
