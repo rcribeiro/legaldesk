@@ -66,9 +66,10 @@ La primera vez que abres una página, un **recorrido guiado** muestra lo que tie
 
 ## Iniciar sesión
 
-Inicia sesión en LegalDesk con tu **usuario** (o correo electrónico) y tu **contraseña**, y haz clic en **Iniciar sesión**. La página de inicio de sesión aparece en el idioma elegido en la lista junto al título y sigue el tema claro u oscuro de tu sistema.
+Inicia sesión en LegalDesk con tu **usuario** (o correo electrónico) y tu **contraseña**, y haz clic en **Iniciar sesión**. La página de inicio de sesión aparece en el idioma elegido en la esquina superior (ícono de globo) y sigue el tema claro u oscuro de tu sistema.
 
-- **¿Olvidaste tu contraseña?** Haz clic en el enlace debajo de la contraseña, ingresa tu usuario o correo electrónico y haz clic en **Enviar**. Recibirás un correo con un enlace para crear una nueva contraseña; el enlace vence en poco tiempo.
+- **Recordarme** mantiene tu sesión iniciada en este navegador aunque lo cierres. No lo marques en computadoras compartidas.
+- **¿Olvidaste tu contraseña?** Haz clic en el enlace de la derecha, debajo de la contraseña, ingresa tu usuario o correo electrónico y haz clic en **Enviar**. Recibirás un correo con un enlace para crear una nueva contraseña; el enlace vence en poco tiempo.
 - **Usuario o contraseña incorrectos** no dice cuál de los dos está mal, por seguridad. Revisa ambos e inténtalo de nuevo.
 - Cuando tu cuenta lo pide, LegalDesk solicita una **nueva contraseña** o la **verificación en dos pasos** al iniciar sesión. Para la verificación, instala en tu celular una de las aplicaciones de autenticación indicadas, escanea el código QR e ingresa el código que muestra la aplicación.
 
