@@ -147,7 +147,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
 
   const go = (changes: Record<string, string>, next?: Condition[]) => {
     // Removing the Professional chip shows everyone's time (or the team's), not the default (the User's own).
-    if (changes.professionalId === "") changes = { ...changes, professionalId: seesAll ? "all" : "team" };
+    // Removing "Minha equipe" goes back to everyone's (or the User's own) time.
+    if (changes.professionalId === "")
+      changes = { ...changes, professionalId: seesAll ? "all" : teamView ? (me?.id ?? "") : "team" };
     goList(changes, next);
   };
   const advanced: FilterField[] = [
