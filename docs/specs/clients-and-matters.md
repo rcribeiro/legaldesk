@@ -47,7 +47,7 @@ Every operation is recorded in the status history.
 | Field | pt-BR | en | es | Type | Required | Rules |
 |---|---|---|---|---|---|---|
 | client | Cliente | Client | Cliente | Client | yes | The Client must be Open and accept new Matters (on create) |
-| number | Número | Matter number | Número | text | generated | Next in the Tenant's numbering scope (per Client by default; Tenant-wide or per year, ADR-0049); legacy number kept on migration; unique per Client, and its Matter Code unique per Tenant |
+| number | Número | Matter number | Número | text | generated | Next in the Tenant's numbering scope (per Client by default, or Tenant-wide, ADR-0049); legacy number kept on migration; unique per Client, and its Matter Code unique per Tenant |
 | title | Título | Title | Título | text ≤ 200 | yes | Unique per Client, ignoring case and surrounding spaces |
 | description | Descrição | Description | Descripción | long text | no | |
 | parentMatter | Caso principal | Parent matter | Asunto principal | Matter | no | Same Client; no cycles |

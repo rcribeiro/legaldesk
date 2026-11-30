@@ -273,7 +273,7 @@ A unit of work a **Tenant** performs for a **Client**, against which time, expen
 _Avoid_: Pasta, case (in English UI text), job, project
 
 **Matter Code** (pt-BR: Código do caso; es: Código del asunto; English UI: Matter number):
-How a **Matter** is written everywhere, built from its Client's code, its number and its opening year by the Tenant's format (a **Tenant Setting**, e.g. `1023/7` or `2026-0412`), unique in the **Tenant** (ADR-0049).
+How a **Matter** is written everywhere, built from its Client's code and its number by the Tenant's format (a **Tenant Setting**, e.g. `1023/7` or `000123-045`), unique in the **Tenant** (ADR-0049).
 _Avoid_: Pasta, CODIGO_SIMPLIFICADO, case number, process number (a Lawsuit's court number is another thing)
 
 **Responsible Partner** (pt-BR: Sócio responsável; es: Socio responsable; English UI: Responsible attorney):

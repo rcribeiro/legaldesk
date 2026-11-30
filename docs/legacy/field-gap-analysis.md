@@ -116,7 +116,7 @@ No value-of-claim or judicial/administrative flag exists on `RCR.PASTA` or `CAD_
 
 ## 4. What the pilot needs, in one slice
 
-The **pilot** rows above are eight fields and four reference lists:
+The **pilot** rows above are eight fields and four reference lists. **Decided by the product owner on 2026-11-30: this set is enough for the pilot**; the *later* rows wait for the slices named.
 
 1. **Office** (new reference list, Tenant-managed: code, name, active; its business-day calendar joins Firm Holidays, PR #69): on the Matter and on the Professional Period.
 2. **Practice Area** with sub-areas (reference list): on the Matter. LD12 already links Activity Types to areas (`CAD_AREA_ATIVIDADE`, RN-189), so it unlocks that rule too.
@@ -124,11 +124,11 @@ The **pilot** rows above are eight fields and four reference lists:
 4. **Client Group** (reference list): on the Client.
 5. **Responsible Partner** on the Client (default for its new Matters) and on the Matter; **Requesting Professional**, **Originating Professional** and **Matter Reviewer** on the Matter.
 
-**Where they live.** Office, Practice Area, Practice Group and Client Group live in **Legal** (registered before Time & Expense, so a Professional Period can reference an Office with a foreign key, ADR-0031). The Professionals on a Client or Matter can't be a foreign key to `professional` (Time & Expense is registered after Legal, so the key would point backwards, ADR-0031). The proposal is to store the **Person** of the Professional (`responsible_person_id` → `person`, inside Legal) and have the application check, through a Time & Expense contract (`IProfessionalDirectory`), that the Person is an active Professional who may hold the role: a partner or a reviewer for the Responsible Partner and the Matter Reviewer (SJ lookup CFA:890-909; mapping doc §2.2). The lists then filter and sort by the Person's name inside Legal. This needs an ADR before it is built; it is decision 2 in the report.
+**Where they live.** Office, Practice Area, Practice Group and Client Group live in **Legal** (registered before Time & Expense, so a Professional Period can reference an Office with a foreign key, ADR-0031). The Professionals on a Client or Matter reference the **Professional** record itself (product owner, 2026-11-30); ADR-0051 resolves the module order this needs (Legal's columns, with their foreign keys added by Time & Expense's migration).
 
 **Pre-load.** All of them come from the Legacy Archive columns above, matched by legacy key. A Professional the Pre-load can't find (exit-dated, merged) becomes a Data Issue on the record, never a skipped row (ADR-0028).
 
-**List defaults after the slice.** Clients: code, name, CNPJ/CPF, Responsible Partner, Client Group, stage, status. Matters: client, number/Matter Code, title, Responsible Partner, Office, Practice Area, status. Professionals: initials, name, category, office, practice group, status. Every pilot field filters with `in`/`notIn` (references) and sorts by its name.
+**List defaults after the slice.** Clients: code, name, CNPJ/CPF, Responsible Partner, Client Group, stage, status. Matters: client, number/Matter Code, title, Responsible Partner, Office, Practice Area, status. Professionals: initials, name, category, office, practice group, status. Every pilot field filters with `in`/`notIn` (references) and shows the referenced name. Office, Practice Area, Practice Group and Client Group sort by their name (same module); the Professional fields don't sort until a read model exists (ADR-0051), like the Professional column of the Time entries list.
 
 ## 5. Rule: a listable field is declared in its list
 
@@ -147,7 +147,7 @@ Nothing ties them together, so a field can reach the export but not the filter, 
 - **Export from the field declaration.** `ListFields<T>` gains an `export` flag (default on) and a column name, and `ListExport` writes the declared fields, so step 3 disappears. Fields that must not export (a CPF without permission) say so in the declaration.
 - **`GET /api/<list>/fields`** returns each field's name, kind and operators (it is already in `ListFields`). The web advanced filter reads it, so the web only adds labels (step 4 becomes messages only). TypeScript already refuses a label missing in one language.
 - **`ListCoverageTests`** (one test class): for each list, every public scalar or reference property of the entity is either declared in its `ListFields` or named in an `Unlisted` set with a reason, and every declared field has a label in `web/src/components/list` messages. A new property without either fails the build, like `IntentionalDivergenceCatalogueTests` does for divergences.
-- **Reference fields need a name to sort by.** `Reference(...)` is filter-only today. The pilot fields (Office, Practice Area, Responsible Partner) need "sort by the name": add `Reference(name, id, label)` that sorts by the label's search key (same module, so the join stays inside Legal, ADR-0007).
+- **Reference fields need a name to sort by.** `Reference(...)` is filter-only today. Office, Practice Area, Practice Group and Client Group need "sort by the name": add `Reference(name, id, label)` that sorts by the label's search key (same module, so the join stays inside Legal, ADR-0007). Professional references (ADR-0051) show names resolved per page through `IProfessionalDirectory` and stay filter-only.
 - **Custom Fields** in filter and sort remain list-parity next step 6.
 
 ## 6. Glossary proposals

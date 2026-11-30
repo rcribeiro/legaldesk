@@ -46,7 +46,7 @@ Keyboard and accessibility: WAI-ARIA combobox with listbox (`aria-activedescenda
 | `123/45`, `123-45`, `123.45` (client code, separator, Matter number) or a full Matter Code in the Tenant's format (ADR-0049) | That exact Matter | Unique index `(client_id, number)` via the client code, or `matter.code_key` |
 | `123/` | That Client's Matters | The Client chip |
 | 8 or 14 digits, with or without CNPJ punctuation | CNPJ root or full CNPJ (all branches for a root); 11 digits a CPF | `person.tax_id` prefix, then the Clients' Matters |
-| Words | Every word must start a word of the Matter (title, Matter Code, number) or of its Client (name, trade name, other names, code), or equal the initials of its Responsible Partner | Search terms, below |
+| Words | Every word must start a word of the Matter (title, Matter Code, number) or of its Client (name, trade name, other names, code) | Search terms, below |
 
 Accents and case are ignored (`ListText.SearchKey`); words of one letter and the stop words `de da do das dos e em a o para por com y del la las los el` are ignored unless they are the only word.
 
@@ -67,12 +67,12 @@ Two tables in Legal, written by the application in the same transaction as the r
 
 | Table | Columns | Rows come from |
 |---|---|---|
-| `matter_search_term` | `term` (≤ 40), `matter_id`, `client_id`, `source` (title, code, partner) | Each word of the title's search key; the Matter number and Matter Code (`ADR-0049`, also without separators); the Responsible Partner's initials (`source = partner`, matched only by equality) |
+| `matter_search_term` | `term` (≤ 40), `matter_id`, `client_id`, `source` (title, code) | Each word of the title's search key; the Matter number and Matter Code (`ADR-0049`, also without separators) |
 | `client_search_term` | `term` (≤ 40), `client_id` | Each word of the Person's name, trade name and Other Names (ADR-0035); the client code |
 
 - **Terms** = `ListText.SearchKey` of the text, split on anything not a letter or digit, stop words and one-letter words removed, cut to 40 characters, distinct. One shared `SearchTerms.Of(text)` builds them; tests pin its cases.
 - **Indexes:** `matter_search_term(term, matter_id)`, `matter_search_term(matter_id)` (to rewrite a Matter's rows), `client_search_term(term, client_id)`, `client_search_term(client_id)`, and the existing `matter(client_id, number)`. On PostgreSQL the `term` column uses the `"C"` collation (the same byte order as Oracle's `BINARY`, list-parity.md), so a prefix `LIKE 'SIL%'` is an index range scan on both databases.
-- **Maintenance:** a Matter's rows are rewritten when its title, number, Matter Code or Responsible Partner changes; a Client's when its Person's names or its code change. A Person rename rewrites only `client_search_term` (a few rows), never the Client's Matters: that is why Client words live in their own table. A Person merge (ADR-0028) moves the Client, whose rows follow by `client_id`.
+- **Maintenance:** a Matter's rows are rewritten when its title, number or Matter Code changes; a Client's when its Person's names or its code change. A Person rename rewrites only `client_search_term` (a few rows), never the Client's Matters: that is why Client words live in their own table. A Person merge (ADR-0028) moves the Client, whose rows follow by `client_id`.
 - **Building them for existing rows** is application code (the tokenizer is not SQL): a migration adds the tables, and a one-off job (`make reindex-search`, and a Pre-load step after the Matters step) fills them in batches of 5,000, like `TimeEntriesPreload`. Until it finishes, the lookup falls back to the current behaviour.
 
 ### The query, and why it stays fast
@@ -149,7 +149,10 @@ Synthetic Tenant: Client 1023 "Construtora Ávila S.A." (CNPJ 12.345.678/0001-90
 5. Volume generator and nightly performance job. *(internal)*
 6. My Matters, after the people fields of `field-gap-analysis.md` §4.
 
+## Decided
+
+By the product owner on 2026-11-30: Recent covers **60 days** (LegalDesk 12: 30) and each group shows **10** Matters; court-number (CNJ) search waits for the Dossier module, where a Lawsuit's number lives. Searching by the Responsible Partner is a filter (the Matters list, and "Meus casos" in the picker), not a typed word: the Responsible Partner is a Professional in Time & Expense (ADR-0051), whose initials Legal's search terms can't follow when they change.
+
 ## Open questions
 
-- **Product owner:** 60 days for Recent (LegalDesk 12 uses 30) and 10 per group: confirm. Should Favourites also exist for Users without a Professional (they record no time, but pick Matters elsewhere)? Proposed: not now.
-- **Product owner:** Court-number search (CNJ) waits for the Dossier module (a Lawsuit's number lives on the Dossier, glossary). Confirm it is not needed for the pilot.
+- **Product owner:** Favourites for Users without a Professional (they record no time, but pick Matters elsewhere)? Proposed: not now.

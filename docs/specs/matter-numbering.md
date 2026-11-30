@@ -1,6 +1,6 @@
 # Spec: Client and Matter numbering (Tenant Settings)
 
-ADR-0049 decides the model. This Spec gives the legacy evidence, the settings, the behaviour, the Pre-load mapping and Acceptance Examples.
+ADR-0049 decides the model (accepted by the product owner on 2026-11-30: per-Client or Tenant-wide numbering and typed codes; no per-year or per-office numbering). This Spec gives the legacy evidence, the settings, the behaviour, the Pre-load mapping and Acceptance Examples.
 
 Abbreviations: `SJ` = `/mnt/e/Projetos/sisjuriv11`, `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`, `BO01` = `LD/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`, `I01` = `LD/Banco de dados/Oracle/Instalação LegalDesk 01 - Estrutura Dados.sql`, `I04` = `.../Instalação LegalDesk 04 - Dados Oficiais.sql`, `SYNC` = `.../Instalação LegalDesk 05 - Sync com Sisjuri.sql`.
 
@@ -29,18 +29,18 @@ Uniqueness in the databases: `CAD_CASO (CODIGO, COD_CLIENTE, ID_LICENCA)` I01:68
 
 | Key | pt-BR | en (UI) | es | Type | Default | Rules |
 |---|---|---|---|---|---|---|
-| `legal.matterNumberScope` | Numeração dos casos | Matter numbering | Numeración de asuntos | `client` "Por cliente (cada cliente começa em 1)" / `tenant` "Única para todo o escritório" / `tenantPerYear` "Por ano (recomeça em janeiro)" | `client` | Affects new Matters only. `tenantPerYear` uses the year of the opening date |
-| `legal.matterCodeFormat` | Formato do código do caso | Matter code format | Formato del código del asunto | text pattern: `{client}`, `{number}` or `{number:N}` (zero-pad to N, 1-9), `{year}`, literal `/ - . _` and letters (prefix) | `{client}/{number}` | Must contain `{number}`; with scope `client` must contain `{client}`; with `tenantPerYear` must contain `{year}`; ≤ 40 characters once formatted. The screen shows a live example ("1023/7") |
-| `legal.manualNumbers` | Permitir digitar o código | Allow typed codes | Permitir escribir el código | `none` / `allowed` | `none` | When allowed, the Client and Matter forms show an optional code field; empty means next in sequence |
+| `legal.matterNumberScope` | Numeração dos casos | Matter numbering | Numeración de asuntos | `client` "Por cliente (cada cliente começa em 1)" / `tenant` "Única para todo o escritório" | `client` | Affects new Matters only |
+| `legal.matterCodeFormat` | Formato do código do caso | Matter code format | Formato del código del asunto | text pattern: `{client}`, `{number}` or `{number:N}` (zero-pad to N, 1-9), literal `/ - . _` and letters (prefix) | `{client}/{number}` | Must contain `{number}`; with scope `client` must contain `{client}`; ≤ 40 characters once formatted. The screen shows a live example ("1023/7") |
+| `legal.manualNumbers` | Permitir digitar o código | Allow typed codes | Permitir escribir el código | `none` / `allowed` | `none` (migrated Tenants: `allowed`) | When allowed, the Client and Matter forms show an optional code field; empty means next in sequence |
 
 Each change publishes a configuration version with that change only and is audited (ADR-0044 §1). A format change starts a background rewrite of every Matter's code; the screen shows "Atualizando códigos: n de N".
 
 ## Behaviour
 
-- **Next number:** counter + 1 in the scope (`matter:{clientId}`, `matter`, or `matter:{yyyy}`), under the counter row lock, in the Matter's transaction. Never the lowest gap.
+- **Next number:** counter + 1 in the scope (`matter:{clientId}` or `matter`), under the counter row lock, in the Matter's transaction. Never the lowest gap.
 - **Typed number** (`manualNumbers = allowed`): 1-20 letters, digits or `-`; refused when taken in the scope (`number-taken`, naming the Matter that has it) or when the formatted code is taken (`code-taken`). A numeric typed value above the counter raises it.
 - **Client code:** one Tenant-wide counter, as today; typed codes follow `manualNumbers`; unique (index on `client.code`).
-- **Matter Code:** `matter.code` = the format applied to the Client code, the number (padded if asked) and the opening year; `matter.code_key` = upper case without separators, unique. Lists, exports, the picker, invoices and Time Entry displays show `code`. Lists sort by code like any `Code` field (by value, ignoring leading zeros).
+- **Matter Code:** `matter.code` = the format applied to the Client code, and the number (padded if asked); `matter.code_key` = upper case without separators, unique. Lists, exports, the picker, invoices and Time Entry displays show `code`. Lists sort by code like any `Code` field (by value, ignoring leading zeros).
 - **Search** finds a Matter by its code, by `client/number` typed with any separator, and by its number alone (`docs/specs/matter-search.md`).
 
 ## Pre-load mapping (step order: before Matters)
@@ -58,7 +58,7 @@ Legacy codes are never changed (ADR-0016): alphanumeric and zero-padded codes st
 
 ## Volumes and performance
 
-- **Creating a Matter** adds one counter-row lock (held for the Matter's transaction) and two unique-index inserts (`(client_id, number)`, `code_key`). With scope `tenant` or `tenantPerYear` every new Matter of the Tenant waits on the same counter row: at the largest firms' rate (a few hundred Matters a day, peaks of a few per second during bulk opening) that is milliseconds of waiting; the Pre-load does not take the lock per row (it sets counters once, at the end, as today).
+- **Creating a Matter** adds one counter-row lock (held for the Matter's transaction) and two unique-index inserts (`(client_id, number)`, `code_key`). With scope `tenant` every new Matter of the Tenant waits on the same counter row: at the largest firms' rate (a few hundred Matters a day, peaks of a few per second during bulk opening) that is milliseconds of waiting; the Pre-load does not take the lock per row (it sets counters once, at the end, as today).
 - **Rewriting codes after a format change** at the design limit of `matter-search.md` (3 million Matters): batches of 5,000 in the worker, each an update by primary key plus the search terms of `code` (~1 s per batch on both databases) → about 10 minutes, during which search still resolves `client/number`.
 - **Exact lookup** by `code_key` or `(client_id, number)`: one unique-index probe, well under the 30 ms p95 of `matter-search.md`.
 
@@ -66,15 +66,14 @@ Legacy codes are never changed (ADR-0016): alphanumeric and zero-padded codes st
 
 1. Scope `client`, format `{client}/{number}`: Client 1023 has Matters 1-6 → the next is `1023/7`; Client 2001's first is `2001/1`.
 2. Scope `tenant`, format `{number:6}`: the last Matter of the Tenant is 104,233 → the next is `104234`, whatever its Client.
-3. Scope `tenantPerYear`, format `{year}-{number:4}`: last of 2026 is `2026-0412`; a Matter opened on 2027-01-04 is `2027-0001`; one opened on 2026-12-30 but created in January 2027 is `2026-0413`.
-4. Format `{number}` with scope `client` → refused: "O formato precisa identificar o cliente quando a numeração é por cliente."
-5. `manualNumbers = allowed`, Client 1023, typed `15` while the counter is 7 → saved as `1023/15`; the next generated is `1023/16`. Typed `3` (taken) → `number-taken`, "Já existe o caso 1023/3 – Contrato de locação sede".
-6. Changing the format from `{client}/{number}` to `{client}-{number:3}` → every code is rewritten (`1023/7` → `1023-007`); typing `1023/7` in the picker still finds it.
-7. A migrated Protheus Matter `000045` of Client `000123` keeps number `000045` and shows `000123/000045`.
-8. Migrating a LegalDesk 12 Tenant with `CODIGO_CASO_CLIENTE = N` and no collisions → scope `tenant`, counter at the highest number.
+3. Format `{number}` with scope `client` → refused: "O formato precisa identificar o cliente quando a numeração é por cliente."
+4. `manualNumbers = allowed`, Client 1023, typed `15` while the counter is 7 → saved as `1023/15`; the next generated is `1023/16`. Typed `3` (taken) → `number-taken`, "Já existe o caso 1023/3 – Contrato de locação sede".
+5. Changing the format from `{client}/{number}` to `{client}-{number:3}` → every code is rewritten (`1023/7` → `1023-007`); typing `1023/7` in the picker still finds it.
+6. A migrated Protheus Matter `000045` of Client `000123` keeps number `000045` and shows `000123/000045`.
+7. Migrating a LegalDesk 12 Tenant with `CODIGO_CASO_CLIENTE = N` and no collisions → scope `tenant`, counter at the highest number.
 
 ## Open questions
 
-- **Product owner:** confirm `tenantPerYear` (no legacy evidence; offered because firms were reported to number by year) and that office scope can wait for Offices.
-- **Product owner:** new Tenants default to `manualNumbers = none` while migrated Tenants get `allowed` (legacy behaviour). Confirm.
+Decided by the product owner on 2026-11-30: no numbering per year or per office (SISJURI doesn't offer it and the pilot firms don't use it); typed codes off for new Tenants and on for migrated ones.
+
 - **For the reference environment (ADR-0015), not the Domain Expert:** the body of `SSJR.CAD_FN_NUMERACAOCASO` / `CAD_FN_NUMERACAOCLI` is in no repository (`CasoDM.dfm:3852-3861` only calls it). Reading its source in the anonymized SISJURI copy settles whether it applies `NUMCASOCLI` and whether it fills gaps; the mapping above holds either way, because migrated numbers are kept and only the next number differs.
