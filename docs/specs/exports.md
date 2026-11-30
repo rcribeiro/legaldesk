@@ -1,6 +1,6 @@
 # Spec: Exports (lists exported as files, small in the request, large in the worker)
 
-**Status:** Proposed 2026-11-29 (ADR-0048). Wording follows `GLOSSARY.md` and `docs/terminology.md`. The list export rules it keeps (CSV format, CSV-injection guard, CPF masking) are in `docs/ux/list-parity.md`, "Export". Notifications are `Platform/Notifications` from ADR-0047 §10 (PR #75); the worker's unit runner is ADR-0047 §4.
+**Status:** Accepted 2026-11-30 (ADR-0048); the product owner decided the 10,000-row inline limit, the 1,000,000-row maximum, file retention of 7 days (Tenant Setting 1 to 30), record retention of 5 years, and that Tenant Admins see every Export's record but never download other Users' files. Wording follows `GLOSSARY.md` and `docs/terminology.md`. The list export rules it keeps (CSV format, CSV-injection guard, CPF masking) are in `docs/ux/list-parity.md`, "Export". Notifications are `Platform/Notifications` from ADR-0047 §10 (PR #75); the worker's unit runner is ADR-0047 §4.
 
 **This Spec covers** exporting any list (Clients, Matters, Professionals, Time entries, Data Issues, and every later list) to a file, small or large; following, cancelling and downloading Exports; their audit and retention. **It does not cover** reports (Telerik Reporting), LEDES files (ADR-0038), or bulk extracts through the API or MCP.
 
@@ -155,7 +155,7 @@ Files: 7 days after Ready (Tenant Setting `exports.fileRetentionDays`, 1 to 30),
 
 ## 7. Open items
 
-- **DPO:** retention of Export records (5 years proposed) and whether the filters text (which can contain a searched name) may be kept that long.
+- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (which can contain a searched name) may be kept that long.
 - **Operations:** read-replica connection for the worker; `UNDO_RETENTION` for Oracle installations exporting more than 1 million rows.
 
 ## 8. Delivery plan (PR-sized, in order)
