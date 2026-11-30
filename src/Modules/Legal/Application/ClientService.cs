@@ -15,7 +15,8 @@ namespace LegalDesk.Modules.Legal.Application;
 /// <summary>Clients and the Persons behind them (docs/specs/clients-and-matters.md, ADR-0024).</summary>
 internal sealed class ClientService(
     LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IPersonRoleReferences> roles,
-    RecordReferences references, IProfessionalDirectory professionals)
+    RecordReferences references, IProfessionalDirectory professionals,
+    MatterNumbering numbering, LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings)
 {
     /// <summary>The fields the Clients list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Client> Fields = new ListFields<Client>()
@@ -167,15 +168,33 @@ internal sealed class ClientService(
             return Outcome<Client>.Invalid(problems);
         }
 
-        var code = (await db.NextAsync("client", ct)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // The code under the counter's row lock, held until the Client is saved (ADR-0049); typed codes when the firm allows them.
+        var policy = await NumberingPolicy.ReadAsync(settings, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var (code, problem) = await numbering.ClientCodeAsync(command.Code, policy, ct);
+        if (problem is not null)
+        {
+            return Outcome<Client>.Invalid(problem.Path, problem.Code, problem.Message);
+        }
+
         if (db.Entry(person!).State == EntityState.Detached)
         {
             db.Persons.Add(person!);
         }
 
-        var client = Client.Create(code, person!, clientData, actor.Login, clock.Now);
+        var client = Client.Create(code!, person!, clientData, actor.Login, clock.Now);
         db.Clients.Add(client);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (LegalDesk.Platform.Tenancy.Contracts.DbErrors.UniqueIndexOf(e) is { } index
+            && index.Contains("CLIENT_CODE", StringComparison.Ordinal))
+        {
+            return Outcome<Client>.Invalid("code", "client-code-taken", "Another Client took this code a moment ago.");
+        }
+
+        await transaction.CommitAsync(ct);
         return Outcome<Client>.Ok(client);
     }
 
@@ -397,7 +416,7 @@ internal sealed class ClientService(
     }
 }
 
-public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData Data);
+public sealed record CreateClient(PersonData? Person, Guid? PersonId, ClientData Data, string? Code = null);
 
 /// <param name="Keep">Reference fields the request left out: they keep their saved values.</param>
 public sealed record UpdateClient(int Version, int PersonVersion, PersonData Person, ClientData Data, IReadOnlySet<string>? Keep = null);

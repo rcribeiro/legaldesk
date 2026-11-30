@@ -16,7 +16,8 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// Re-runnable: rows are matched by legacy key. Reports carry codes and legacy IDs only, never personal data (ADR-0025).
 /// </summary>
 internal sealed class ClientsAndMattersPreload(
-    LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IMatterBillingSetup> billing) : IPreloadStep
+    LegalDbContext db, LegalClock clock, IDataIssues dataIssues, ILocalities localities, IEnumerable<IMatterBillingSetup> billing,
+    LegalDesk.Platform.Configuration.Contracts.ITenantSettings settings) : IPreloadStep
 {
     private readonly List<DataIssueInput> issues = [];
     private readonly List<(Matter Matter, string LegacyId, PayorChoice Payor)> matterPayors = [];
@@ -552,6 +553,18 @@ internal sealed class ClientsAndMattersPreload(
             .Select(m => new { m.ClientId, m.NormalizedTitle }).ToListAsync(ct);
         var takenTitles = titles.GroupBy(t => t.ClientId).ToDictionary(g => g.Key, g => g.Select(t => t.NormalizedTitle).ToHashSet(StringComparer.Ordinal));
         var migrated = new Dictionary<string, (Matter Matter, string? Parent)>(StringComparer.Ordinal);
+        // The Matter Code format the numbering step set (ADR-0049 §6); legacy numbers are kept as they are (ADR-0016).
+        var format = (await NumberingPolicy.ReadAsync(settings, ct)).Format;
+        // The Matter Code keys already taken, so a migrated code another Matter has is flagged, not a failed save: the keys of
+        // the Matters created in the platform (few before the Cutover) and those this run writes, as 64-bit hashes (8 bytes
+        // each, never every key's text in memory; a false match among 3 million keys is far below one in a million).
+        var codeKeys = new HashSet<ulong>();
+        await foreach (var key in db.Matters.AsNoTracking().Where(m => m.LegacySource != MatterSource || m.LegacySource == null)
+            .Select(m => m.CodeKey).AsAsyncEnumerable().WithCancellation(ct))
+        {
+            codeKeys.Add(KeyHash(key));
+        }
+
 
         foreach (var row in await ReadAsync(context, $"""
             SELECT m.id_caso, m.id_cliente, m.codigo, m.assunto, m.observacao_cadastro, m.id_caso_mae, m.situacao_juridica, m.motivo_encerramento,
@@ -637,15 +650,22 @@ internal sealed class ClientsAndMattersPreload(
                     OriginatingProfessionalId = matter.OriginatingProfessionalId,
                     ReviewerProfessionalId = matter.ReviewerProfessionalId,
                 }, Actor, clock.Now);
+                matter.ApplyCode(format, client.Code);
                 report.CountUpdated();
             }
             else
             {
-                matter = Matter.Create(client, number, data, Actor, clock.Now);
+                matter = Matter.Create(client, number, format, data, Actor, clock.Now);
                 matter.SetLegacyKey(MatterSource, legacyId);
                 db.Matters.Add(matter);
                 report.CountCreated();
                 AddHistory(matter, closed, closedOn, row.Text("MOTIVO_ENCERRAMENTO"), timeBlocked, expensesBlocked);
+            }
+            if (!codeKeys.Add(KeyHash(matter.CodeKey)))
+            {
+                found.Add((LegalDataIssues.CodeCollision, legacyId, matter.Code));
+                matter.DisambiguateCode(legacyId);
+                codeKeys.Add(KeyHash(matter.CodeKey));
             }
             matter.ApplyLegacyState(closed ? OpenStatus.Closed : OpenStatus.Open, closedOn, timeBlocked, expensesBlocked, active: true);
             migrated[legacyId] = (matter, row.Text("ID_CASO_MAE"));
@@ -764,11 +784,33 @@ internal sealed class ClientsAndMattersPreload(
     {
         var all = clients.ToList();
         await db.SetCounterAtLeastAsync("client", all.Select(c => Leading(c.Code)).DefaultIfEmpty(0).Max(), ct);
-        foreach (var group in await db.Matters.Where(m => m.LegacySource == MatterSource).GroupBy(m => m.ClientId)
-            .Select(g => new { ClientId = g.Key, Numbers = g.Select(m => m.Number).ToList() }).ToListAsync(ct))
+        // Per Client, the greatest number among its longest ones ("15" > "9"): one grouped read, a few rows per Client,
+        // never every number in memory.
+        var highest = (await db.Matters.Where(m => m.LegacySource == MatterSource && m.Number.Length <= 18)
+                .GroupBy(m => new { m.ClientId, m.Number.Length })
+                .Select(g => new { g.Key.ClientId, g.Key.Length, Max = g.Max(m => m.Number) }).ToListAsync(ct))
+            .GroupBy(r => r.ClientId)
+            .Select(g => (ClientId: g.Key, Value: g.Select(r => Leading(r.Max ?? "")).Max()))
+            .ToList();
+        foreach (var (clientId, value) in highest)
         {
-            await db.SetCounterAtLeastAsync($"matter:{group.ClientId}", group.Numbers.Select(Leading).DefaultIfEmpty(0).Max(), ct);
+            await db.SetCounterAtLeastAsync($"matter:{clientId}", value, ct);
         }
+
+        // Numbering for the whole firm continues after the highest number of any Client (ADR-0049 §6); harmless otherwise.
+        await db.SetCounterAtLeastAsync("matter", highest.Select(h => h.Value).DefaultIfEmpty(0).Max(), ct);
+    }
+
+    /// <summary>FNV-1a, 64 bits: a stable hash of a code key (string.GetHashCode is 32 bits and changes per process).</summary>
+    private static ulong KeyHash(string key)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var c in key)
+        {
+            hash = (hash ^ c) * 1099511628211UL;
+        }
+
+        return hash;
     }
 
     private static long Leading(string code) =>

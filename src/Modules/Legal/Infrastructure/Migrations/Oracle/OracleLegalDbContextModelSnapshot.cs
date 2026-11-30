@@ -333,6 +333,24 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("CLOSED_ON");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("NVARCHAR2(120)")
+                        .HasColumnName("CODE");
+
+                    b.Property<string>("CodeFormat")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("NVARCHAR2(40)")
+                        .HasColumnName("CODE_FORMAT");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("NVARCHAR2(120)")
+                        .HasColumnName("CODE_KEY");
+
                     b.Property<bool>("Confidential")
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("CONFIDENTIAL");
@@ -472,6 +490,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
 
                     b.HasKey("Id")
                         .HasName("PK_MATTER");
+
+                    b.HasIndex("CodeFormat")
+                        .HasDatabaseName("IX_MATTER_CODE_FORMAT");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MATTER_CODE_KEY");
+
+                    b.HasIndex("Number")
+                        .HasDatabaseName("IX_MATTER_MATTER_NUMBER");
 
                     b.HasIndex("OfficeId")
                         .HasDatabaseName("IX_MATTER_OFFICE_ID");

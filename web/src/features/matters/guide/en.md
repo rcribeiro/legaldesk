@@ -1,6 +1,6 @@
 # Matters
 
-A matter is a client's unit of work and billing: time, expenses and invoices are recorded against it. Each matter has a matter number (sequential per client), a title that's unique for the client, and a status (Open or Closed).
+A matter is a client's unit of work and billing: time, expenses and invoices are recorded against it. Each matter has a matter number, such as 1023/7 (the client number and the matter's number; the format, and whether numbering is per client or one sequence for the firm, are set in Administration › Settings › Numbering), a title that's unique for the client, and a status (Open or Closed).
 
 ## Open a matter
 
@@ -8,7 +8,7 @@ Only roles with the permission **Add and change matters** open and change matter
 
 1. In **Matters**, click **New matter** (or click **New matter** on the client's page).
 2. Choose the **client** and enter the **title**. Optionally pick a **parent matter**.
-3. Click **Save**. The matter number is assigned automatically.
+3. Click **Save**. The number is the next in sequence; if the firm allows typed numbers, enter it in **Matter number** (it must be free) or leave it blank.
 
 Closed clients, and clients that don't accept new matters, can't get new matters.
 

@@ -61,3 +61,21 @@ test("a Tenant Admin sets the timesheet cut-off and the Timesheet shows it", asy
   await section.getByRole("button", { name: "Salvar corte" }).click();
   await expect(section.getByRole("status")).toContainText("Corte de timesheet salvo");
 });
+
+// Matter numbering (ADR-0049): the format shows a live example and refuses a format that can't identify the Client. Nothing
+// is saved, so the shared demo Tenant's codes never change under other specs.
+test("a Tenant Admin sees the matter code format's example and why a format is refused", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  await page.getByRole("link", { name: "Configurações", exact: true }).click();
+  const section = page.getByRole("form", { name: "Numeração" });
+  const format = section.getByRole("textbox", { name: "Formato do código do caso" });
+  await format.fill("{client}-{number:3}");
+  await expect(section.getByTestId("format-example")).toHaveText("Exemplo: 1023-007");
+
+  await section.getByRole("combobox", { name: "Numeração dos casos" }).selectOption("client");
+  await format.fill("{number}");
+  await section.getByRole("button", { name: "Salvar numeração" }).click();
+  await expect(
+    section.getByText("O formato precisa identificar o cliente quando a numeração é por cliente.").first(),
+  ).toBeVisible();
+});

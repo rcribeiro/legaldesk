@@ -329,6 +329,25 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("closed_on");
 
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CodeFormat")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code_format");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("code_key")
+                        .UseCollation("C");
+
                     b.Property<bool>("Confidential")
                         .HasColumnType("boolean")
                         .HasColumnName("confidential");
@@ -468,6 +487,16 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_matter");
+
+                    b.HasIndex("CodeFormat")
+                        .HasDatabaseName("ix_matter_code_format");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_code_key");
+
+                    b.HasIndex("Number")
+                        .HasDatabaseName("ix_matter_matter_number");
 
                     b.HasIndex("OfficeId")
                         .HasDatabaseName("ix_matter_office_id");

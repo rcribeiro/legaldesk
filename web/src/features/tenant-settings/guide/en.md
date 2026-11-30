@@ -33,6 +33,24 @@ Business days are Monday to Friday, except the **firm holidays** (Administration
 
 When migrating from LegalDesk 12, the cut-off comes from the general preferences _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ and their grace periods (_days/hh:mm_). Grace periods come over as they are. The semi-monthly close is new.
 
+## Numbering
+
+Sets how **matters** and **clients** get their numbers.
+
+| Field                    | What it does                                                                                                                                                                                                                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Matter numbering**     | **Per client** (default): each client starts at matter 1. **One sequence for the whole firm**: a single sequence for every matter, whatever its client. Applies to new matters; existing numbers don't change.                                                                      |
+| **Matter number format** | How the matter is written on every screen, export and invoice: `{client}` is the client number, `{number}` the matter's number and `{number:3}` the number with 3 digits (`007`). Separators `/ - . _` and letters (a prefix) are allowed. The screen shows an example as you type. |
+| **Allow typed numbers**  | Adding a client or matter shows its number field; left blank, it takes the next in sequence. A typed number must be free.                                                                                                                                                           |
+
+Examples: `{client}/{number}` (default) writes **1023/7**; `{client}-{number:3}` writes **1023-007**; with one sequence for the firm, `{number:6}` writes **104234**. With numbering per client the format must contain `{client}`, and a separator must sit between `{client}` and `{number}`, so two matters never share a number.
+
+**The sequence only goes up.** The next number is the highest of the sequence plus one; a number left free (for example, below a higher typed number) is never used again. A typed number above the sequence moves it on: with client 1023 at matter 7, typing 15 creates **1023/15**, and the next is **1023/16**.
+
+When you change the format, every matter's number is **updated in the background**; the screen shows "Updating matter numbers: n of N" until it ends. Meanwhile and afterwards, a matter is still found by its client number and number, with any separator (`1023/7`, `1023-7`).
+
+On migration, numbering comes from the previous system's preference (_CODIGO_CASO_CLIENTE_ in LegalDesk 12 or _NUMCASOCLI_ in SISJURI), migrated numbers are kept as they are, typed numbers are allowed, and each sequence continues after the highest migrated number.
+
 ## Decimal hours
 
 Wherever LegalDesk shows decimal hours (for example, the Timesheet's week total), they are always computed from the **total in minutes**, to **two decimals**, rounding halves up: 10 minutes = 0.17 hrs; 1:30 = 1.50 hrs. So a sum of already rounded values may differ from the total by a few hundredths.

@@ -41,6 +41,7 @@ internal static class SearchTermsMaintenance
     private static IEnumerable<string?> CodesOf(Matter matter)
     {
         yield return matter.Number;
+        yield return matter.Code;
     }
 
     public static async Task SyncAsync(LegalDbContext db, CancellationToken ct)
@@ -49,7 +50,7 @@ internal static class SearchTermsMaintenance
         tracker.DetectChanges();
 
         var matters = tracker.Entries<Matter>()
-            .Where(e => e.State == EntityState.Added || (e.State == EntityState.Modified && Changed(e, nameof(Matter.Title), nameof(Matter.Number))))
+            .Where(e => e.State == EntityState.Added || (e.State == EntityState.Modified && Changed(e, nameof(Matter.Title), nameof(Matter.Number), nameof(Matter.Code))))
             .Select(e => e.Entity).ToList();
         var clients = tracker.Entries<Client>()
             .Where(e => e.State == EntityState.Added || (e.State == EntityState.Modified && Changed(e, nameof(Client.Code), nameof(Client.PersonId))))

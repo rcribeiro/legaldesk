@@ -217,11 +217,11 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         foreach (var chunk in ids.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
         {
             foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
-                .Select(m => new { m.Id, m.Number, m.Title, m.ClientId, ClientCode = m.Client.Code, ClientName = m.Client.Person.Name, m.Status, m.ClosedOn, m.TimeEntriesBlocked, m.Active, m.OpenedOn })
+                .Select(m => new { m.Id, m.Number, m.Title, m.ClientId, ClientCode = m.Client.Code, ClientName = m.Client.Person.Name, m.Status, m.ClosedOn, m.TimeEntriesBlocked, m.Active, m.OpenedOn, m.Code })
                 .ToListAsync(ct))
             {
                 result[m.Id] = new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Status == OpenStatus.Closed, m.ClosedOn,
-                    m.TimeEntriesBlocked, m.Active, m.OpenedOn);
+                    m.TimeEntriesBlocked, m.Active, m.OpenedOn, m.Code);
             }
         }
 

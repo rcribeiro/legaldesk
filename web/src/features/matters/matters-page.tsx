@@ -37,6 +37,7 @@ import { matterMessages } from "./messages";
 type MatterPage = {
   items: {
     id: string;
+    code: string;
     number: string;
     title: string;
     clientId: string;
@@ -100,6 +101,7 @@ export function MattersPage() {
     { value: "false", label: m.no },
   ];
   const advanced: FilterField[] = [
+    { key: "code", label: m.code, type: "code" },
     { key: "number", label: m.number, type: "code" },
     { key: "title", label: m.title, type: "text" },
     { key: "clientCode", label: `${m.client} (${lm.code})`, type: "code" },
@@ -202,7 +204,7 @@ export function MattersPage() {
             <thead>
               <tr>
                 {th("clientName", m.client)}
-                {th("number", m.number)}
+                {th("code", m.code)}
                 {th("title", m.title)}
                 <Th>{m.responsiblePartner}</Th>
                 {th("officeId", m.office)}
@@ -223,7 +225,7 @@ export function MattersPage() {
                     <Td>
                       <span className="tabular-nums">{x.clientCode}</span> · {x.clientName}
                     </Td>
-                    <Td className="tabular-nums">{x.number}</Td>
+                    <Td className="tabular-nums">{x.code}</Td>
                     <Td>
                       <Link
                         to={`/matters/${x.id}`}
