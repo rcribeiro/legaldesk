@@ -105,7 +105,7 @@ Suggestions (unticked), from Easter Sunday (Gregorian computus): Carnival Monday
 
 ### 3.8 Yearly reminder
 
-A periodic job per Tenant (every 6 hours, acting from 1 November; once per year, recorded in `calendar_reminder`): when the next year has no national holiday, when some of next year's national days by law aren't a holiday in any scope (LegalDesk 12 firms kept them as whole-firm or Office copies), notify the Users holding `configuration.manage` and the sign-in Administrators (`IUserDirectory.HoldersOfAsync`; kind `calendar.holidays`, link `/firm-holidays?year=…`). With `calendar.autoAddNationalHolidays` on (Tenant Setting, boolean, default off; Administração › Configurações), add the missing by-law national days instead (`source = Law`) and notify what was added. Idempotent: running twice adds nothing.
+A periodic job per Tenant (every 6 hours, acting from 1 November; once per year, recorded in `calendar_reminder`): when some of next year's national days by law aren't a holiday in any scope (LegalDesk 12 firms kept them as whole-firm or Office copies), notify the Users holding `configuration.manage` and the sign-in Administrators (`IUserDirectory.HoldersOfAsync`; kind `calendar.holidays`, link `/firm-holidays?year=…`). With `calendar.autoAddNationalHolidays` on (Tenant Setting, boolean, default off; Administração › Configurações), add the missing by-law national days instead (`source = Law`) and notify what was added. Idempotent: running twice adds nothing.
 
 ### 3.9 Screens
 
