@@ -272,6 +272,34 @@ _Avoid_: Gatilho, trigger, workflow (one kind of Automation), script
 A unit of work a **Tenant** performs for a **Client**, against which time, expenses and invoices are recorded; it groups any number of **Dossiers**.
 _Avoid_: Pasta, case (in English UI text), job, project
 
+**Matter Code** (pt-BR: Código do caso; es: Código del asunto; English UI: Matter number):
+How a **Matter** is written everywhere, built from its Client's code, its number and its opening year by the Tenant's format (a **Tenant Setting**, e.g. `1023/7` or `2026-0412`), unique in the **Tenant** (ADR-0049).
+_Avoid_: Pasta, CODIGO_SIMPLIFICADO, case number, process number (a Lawsuit's court number is another thing)
+
+**Responsible Partner** (pt-BR: Sócio responsável; es: Socio responsable; English UI: Responsible attorney):
+The **Professional** answerable for a **Client** or **Matter** and its billing: a partner, or a Professional allowed to review. A Client's is the default for its new Matters (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Owner, gestor, billing partner (a role in Billing reports), SOCIO_RESPONSAVEL
+
+**Office** (pt-BR: Unidade do escritório; es: Oficina; English UI: Office):
+A location of the **Tenant**, with its own business days, where **Matters** are run and **Professionals** are based (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Escritório alone (it also means the firm), branch, filial, ORGNCODIG
+
+**Practice Area** (pt-BR: Área jurídica; es: Área de práctica; English UI: Practice area):
+The area of law of a **Matter** (labour, tax, corporate), with optional sub-areas, that a **Tenant** defines (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Área (unqualified), department, Dossier Type
+
+**Practice Group** (pt-BR: Grupo jurídico; es: Grupo de práctica; English UI: Practice group):
+The team of the **Tenant** a **Professional** belongs to in a month, used to classify time and reports (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Work Group (rights over others' time), setor, department, team
+
+**Client Group** (pt-BR: Grupo econômico; es: Grupo económico; English UI: Client group):
+**Clients** that belong to the same corporate group, for reports and numbering in blocks (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Grupo de empresas, holding, Work Group
+
+**Origination** (pt-BR: Originação; es: Originación):
+The dated credit shares, by origination type, of the **Professionals** who brought a **Client** or **Matter**; its main one is the Matter's Originating Professional (proposed in `docs/legacy/field-gap-analysis.md`).
+_Avoid_: Captação, participação (unqualified), PARTPAS
+
 **Dossier** (pt-BR: Assunto):
 One legal record of a given **Dossier Type** (a lawsuit, contract, corporate act, opinion or legal request) belonging to a **Matter**.
 _Avoid_: Assunto (in code and English text), matter, file, record (unqualified)
