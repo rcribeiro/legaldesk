@@ -37,26 +37,17 @@ internal sealed class MigrationReportService(MigrationDbContext db, TimeProvider
     /// The legacy IDs of a run's rows left behind, as CSV for Excel (semicolons, BOM added by the endpoint): entity, problem
     /// code, legacy ID. Codes and legacy IDs only (ADR-0025); up to the 1,000 per code the run keeps.
     /// </summary>
-    public async Task<string?> ProblemsCsvAsync(Guid id, CancellationToken ct)
+    /// <summary>Every row the run left behind (codes and legacy IDs only, ADR-0025); null when the run doesn't exist.</summary>
+    public async Task<IReadOnlyList<RunProblem>?> ProblemsAsync(Guid id, CancellationToken ct)
     {
         if (await db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is not { } run)
         {
             return null;
         }
 
-        var csv = new System.Text.StringBuilder("entity;problem;legacy_id\r\n");
-        foreach (var (entity, summary) in Read(run.Summary).Entities)
-        {
-            foreach (var (code, ids) in summary.ProblemIds.OrderBy(p => p.Key, StringComparer.Ordinal))
-            {
-                foreach (var legacyId in ids)
-                {
-                    csv.Append(entity).Append(';').Append(code).Append(";\"").Append(legacyId.Replace("\"", "\"\"", StringComparison.Ordinal)).Append("\"\r\n");
-                }
-            }
-        }
-
-        return csv.ToString();
+        return Read(run.Summary).Entities
+            .SelectMany(e => e.Value.ProblemIds.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => p.Value.Select(legacyId => new RunProblem(e.Key, p.Key, legacyId))))
+            .ToList();
     }
 
     public async Task<(AcceptOutcome Outcome, MigrationRunView? Run)> AcceptAsync(Guid id, AcceptReport request, string user, CancellationToken ct)
@@ -230,3 +221,5 @@ public sealed record AcceptanceView(string AcceptedBy, string SignerName, string
     internal static AcceptanceView? Of(MigrationReportAcceptance? a) =>
         a is null ? null : new AcceptanceView(a.AcceptedBy, a.SignerName, a.SignerRole, a.Note, a.AcceptedAt);
 }
+
+public sealed record RunProblem(string Entity, string Problem, string LegacyId);

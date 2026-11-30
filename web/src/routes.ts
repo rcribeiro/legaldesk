@@ -28,6 +28,8 @@ export const PAGES = {
   "/settings": "features/tenant-settings/settings-page",
   "/firm-holidays": "features/firm-holidays/firm-holidays-page",
   "/preferences/notifications": "features/notifications/notification-preferences-page",
+  "/exports": "features/exports/my-exports-page",
+  "/administration/exports": "features/exports/my-exports-page",
 } as const;
 
 export type PagePath = keyof typeof PAGES;

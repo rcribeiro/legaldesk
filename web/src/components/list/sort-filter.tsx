@@ -4,7 +4,11 @@ import { useApiClient } from "@/api/http";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Th } from "@/components/ui/table";
+import { exportTracker } from "@/features/exports/export-tracker";
+import { INLINE_ROW_LIMIT, openDownload, problemCode, SAFETY_LIMIT, type ExportView } from "@/features/exports/exports";
+import { exportMessages } from "@/features/exports/messages";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 
@@ -258,38 +262,85 @@ export function AdvancedFilterPanel({
 }
 
 /**
- * "Exportar": downloads the list as the API exports it (`path`, with the page's filters and sort) and says whether it worked.
+ * "Exportar" (ADR-0048, Spec exports §4.1): starts an Export of the list with the page's filters and sort (`query`, the list's own
+ * query string). Up to the inline limit the file is ready at once and downloads straight to disk; above it, a dialog with the row
+ * count asks to export in the background, and a toast follows the progress. `count` is the row count the page already shows.
  */
-export function ExportButton({ path, fileName }: { path: string; fileName: string }) {
+export function ExportButton({
+  list,
+  query,
+  count,
+  label,
+}: {
+  list: string;
+  query: string;
+  count: number | null;
+  /** The button's text when "Exportar" doesn't say enough (e.g. the Migration Report's rows left behind). */
+  label?: string;
+}) {
   const api = useApiClient();
   const { m } = useI18n(listMessages);
-  const [state, setState] = useState<"idle" | "busy" | "done" | "failed" | "tooLarge">("idle");
+  const { m: em, format, count: formatCount } = useI18n(exportMessages);
+  const [state, setState] = useState<"idle" | "busy" | "done" | "started" | "failed">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  async function start(background: boolean) {
+    setState("busy");
+    setError(null);
+    const started = await api.post<ExportView>("/api/exports", { list, query, format: "csv", background });
+    if (!started.ok) {
+      const code = problemCode(started);
+      setError(code && `error.${code}` in em ? em[`error.${code}` as keyof typeof em] : m.exportFailed);
+      return setState("failed");
+    }
+    if (started.data.state !== "Ready") {
+      exportTracker.track(started.data);
+      return setState("started");
+    }
+    const link = await api.post<{ url: string }>(`/api/exports/${started.data.id}/download`);
+    if (!link.ok) {
+      setError(m.exportFailed);
+      return setState("failed");
+    }
+    openDownload(link.data.url);
+    setState("done");
+  }
+
+  function onClick() {
+    if (count !== null && count > SAFETY_LIMIT) {
+      setError(em["error.export-too-large"]);
+      return setState("failed");
+    }
+    if (count !== null && count > INLINE_ROW_LIMIT) return setConfirming(true);
+    void start(false);
+  }
+
   return (
     <span className="inline-flex items-center gap-2" data-tour="list-export">
-      {state === "done" && (
+      {(state === "done" || state === "started") && (
         <span role="status" className="text-xs text-success">
-          {m.exported}
+          {state === "done" ? m.exported : em.started}
         </span>
       )}
-      {(state === "failed" || state === "tooLarge") && (
+      {state === "failed" && (
         <span role="alert" className="text-xs text-destructive">
-          {state === "tooLarge" ? m.exportTooLarge : m.exportFailed}
+          {error ?? m.exportFailed}
         </span>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        title={m.exportHint}
-        disabled={state === "busy"}
-        onClick={async () => {
-          setState("busy");
-          let tooLarge = false;
-          const ok = await api.download(path, fileName, (codes) => (tooLarge = codes.includes("export-too-large")));
-          setState(ok ? "done" : tooLarge ? "tooLarge" : "failed");
-        }}
-      >
-        <Icon name="download" /> {state === "busy" ? m.exporting : m.export}
+      <Button type="button" variant="outline" title={m.exportHint} disabled={state === "busy"} onClick={onClick}>
+        <Icon name="download" /> {state === "busy" ? m.exporting : (label ?? m.export)}
       </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={em.exportTitle}
+        confirmLabel={em.exportConfirm}
+        cancelLabel={em.exportCancel}
+        onConfirm={() => void start(true)}
+      >
+        {format(em.exportBackground, { count: formatCount(count ?? 0) })}
+      </ConfirmDialog>
     </span>
   );
 }

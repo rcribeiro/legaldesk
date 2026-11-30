@@ -66,11 +66,7 @@ internal sealed partial class ProfessionalService(
     /// <summary>Every Professional the list shows with these filters, in its order, as a CSV export (the CPF never: LGPD).</summary>
     public async Task<ListExport> ExportAsync(ProfessionalQuery q, ListCriteria<ProfessionalListItem> criteria, bool canSeeTaxId, CancellationToken ct)
     {
-        if (await FilteredAsync(q, criteria, canSeeTaxId, ct) is not { } filtered)
-        {
-            return await ExportAsync(q, criteria, canSeeTaxId, ct);
-        }
-
+        var filtered = await FilteredAsync(q, criteria, canSeeTaxId, ct) ?? [];
         var rows = criteria.Order(q.Status is { } status ? filtered.Where(r => r.Status == status) : filtered, ListText.Comparer).ToList();
         return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
             ("initials", r => r.Initials), ("name", r => r.Name), ("display_name", r => r.DisplayName), ("bar_number", r => r.BarNumber),

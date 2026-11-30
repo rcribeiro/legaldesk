@@ -10,6 +10,13 @@ namespace LegalDesk.Platform.Identity.Contracts;
 public interface IAccess
 {
     Task<AccessSnapshot> OfAsync(ClaimsPrincipal user, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The access <paramref name="login"/> has with <paramref name="profileId"/> as the Active Profile, outside their request (work
+    /// the worker does as them, e.g. an Export, ADR-0048 §8). Null when the User no longer holds that Profile.
+    /// <paramref name="signInAdministrator"/>: their token had the <c>tenant-admin</c> realm role when they asked.
+    /// </summary>
+    Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, bool signInAdministrator, CancellationToken cancellationToken);
 }
 
 /// <summary>A Profile as a User holds it.</summary>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Exports: every list export is an audited Export; large ones run in the worker (ADR-0048). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Exports.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Exports.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

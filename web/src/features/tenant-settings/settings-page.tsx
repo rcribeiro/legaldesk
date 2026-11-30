@@ -11,6 +11,7 @@ import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
 import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
 
+import { ExportSettings } from "./export-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
 
@@ -205,6 +206,7 @@ export function SettingsPage() {
         </div>
       </form>
       <CutoffSettings settings={loaded} onSaved={apply} />
+      <ExportSettings settings={loaded} onSaved={apply} />
     </section>
   );
 }

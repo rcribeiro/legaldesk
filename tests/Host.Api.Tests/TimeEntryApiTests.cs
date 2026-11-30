@@ -548,7 +548,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
             await db.SaveChangesAsync(ct);
         }
 
-        var csv = await s.Admin.GetStringAsync("/api/time-entries/export?sort=minutes,-workedOn", ct);
+        var csv = await s.Admin.ExportStringAsync("time-entries", "sort=minutes,-workedOn", ct);
         var rows = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).ToList();
         Assert.Equal(Count, rows.Count);
         Assert.Equal(Count, rows.Distinct(StringComparer.Ordinal).Count());

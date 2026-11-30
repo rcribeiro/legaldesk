@@ -58,7 +58,7 @@ internal sealed class MatterService(LegalDbContext db, IRecordValidator records,
         {
             query = query.Where(m => m.Status == status);
         }
-        return ListExport.Of(await query.CountAsync(ct), () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), [
+        return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
             ("client_code", r => r.ClientCode), ("client_name", r => r.ClientName), ("number", r => r.Number), ("title", r => r.Title),
             ("status", r => r.Status.ToString()), ("active", r => r.Active), ("time_entries_blocked", r => r.TimeEntriesBlocked),
             ("expenses_blocked", r => r.ExpensesBlocked), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);

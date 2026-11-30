@@ -15,6 +15,9 @@ public static class Permissions
     public const string MigrationReportManage = "migration-report.manage";
     public const string PersonsMerge = "persons.merge";
 
+    /// <summary>See every User's Exports at Administração › Exportações; never download them (ADR-0048 §8-9).</summary>
+    public const string ExportsViewAll = "exports.view-all";
+
     // Registers
     public const string ClientsEdit = "clients.edit";
     public const string MattersEdit = "matters.edit";
@@ -49,6 +52,7 @@ public static class Permissions
         new(DataIssuesManage, PermissionArea.Administration),
         new(MigrationReportManage, PermissionArea.Administration),
         new(PersonsMerge, PermissionArea.Administration),
+        new(ExportsViewAll, PermissionArea.Administration),
         new(ClientsEdit, PermissionArea.Registers),
         new(MattersEdit, PermissionArea.Registers),
         new(ClientsExportTaxIds, PermissionArea.Registers),

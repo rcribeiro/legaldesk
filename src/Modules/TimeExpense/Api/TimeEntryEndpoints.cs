@@ -2,7 +2,6 @@ using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -24,13 +23,6 @@ internal static class TimeEntryEndpoints
             string? sort, string[]? f, TimeEntryService service, HttpContext http, CancellationToken ct) =>
             TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50), criteria, await ActorOfAsync(http), ct))
-                : ListResults.Problems(problems));
-
-        entries.MapGet("/export", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues,
-            string? sort, string[]? f, TimeEntryService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
-            TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, 1, 1), criteria, await ActorOfAsync(http), ct),
-                    ListCsv.FileName("lancamentos", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         // What the screen needs to enter durations and days (ADR-0034, ADR-0044), from the Tenant Settings; any User reads it.

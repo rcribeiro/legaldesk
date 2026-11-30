@@ -254,8 +254,9 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       </h1>
       {ready && (
         <ExportButton
-          path={`/api/time-entries/export?${query(day ? { from: day, to: day } : { from, to }, 1, 1)}`}
-          fileName="lancamentos.csv"
+          list="time-entries"
+          query={query(day ? { from: day, to: day } : { from, to }, 1, 1)}
+          count={list.status === "ok" ? list.data.total : null}
         />
       )}
       {canRecord && me !== undefined && (

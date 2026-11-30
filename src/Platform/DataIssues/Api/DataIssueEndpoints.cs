@@ -29,12 +29,6 @@ internal static class DataIssueEndpoints
                 ? Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50, criteria), ct))
                 : ListResults.Problems(problems));
 
-        admin.MapGet("/export", async (string? entity, string? code, string? status, string? sort, string[]? f, DataIssueService service, CancellationToken ct) =>
-            DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(
-                    new DataIssueQuery(entity, code, string.IsNullOrEmpty(status) ? null : StatusOf(status), Criteria: criteria), ct), "pendencias.csv", ct) // everything unless filtered
-                : ListResults.Problems(problems));
-
         admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>
             await service.AcceptAsync(id, request.Reason, http.User.Identity?.Name ?? "unknown", ct) switch
             {

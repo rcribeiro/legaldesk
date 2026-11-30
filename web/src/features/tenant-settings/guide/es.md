@@ -36,3 +36,7 @@ En la migración desde LegalDesk 12, el cierre viene de las preferencias general
 ## Horas decimales
 
 Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana de la Hoja de tiempo), siempre se calculan a partir del **total en minutos**, con **dos decimales**, redondeando la mitad hacia arriba: 10 minutos = 0,17 h; 1:30 = 1,50 h. Por eso, la suma de valores ya redondeados puede diferir del total en centésimos.
+
+## Exportaciones
+
+**Días que los archivos exportados quedan disponibles** (de 1 a 30; predeterminado 7): cuánto tiempo después de estar listo se puede descargar el archivo de una exportación en [Mis exportaciones](/exports). Después el archivo se elimina y la exportación queda como Vencida; el registro de quién exportó qué se mantiene 5 años. Un plazo menor reduce el tiempo en que se guardan copias de datos personales.

@@ -4,7 +4,6 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure.CompanyRegistry;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Localities.Contracts;
-using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,13 +25,6 @@ internal static class ClientEndpoints
             string? sort, string[]? f, ClientService service, CancellationToken ct) =>
             ClientService.Fields.TryParse(sort, f, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), criteria, ct))
-                : ListResults.Problems(problems));
-
-        clients.MapGet("/export", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues,
-            string? sort, string[]? f, ClientService service, LegalClock clock, HttpContext http, CancellationToken ct) =>
-            ClientService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? ListResults.Export(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria,
-                    await http.HasPermissionAsync(Permissions.ClientsExportTaxIds), ct), ListCsv.FileName("clientes", clock.Today), ct)
                 : ListResults.Problems(problems));
 
         clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, CancellationToken ct) =>

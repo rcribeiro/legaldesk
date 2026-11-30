@@ -26,6 +26,6 @@ With no payors, the client pays 100%. To split billing, add **payors** and enter
 - **Advanced filter:** click **Advanced filter** and choose the field, the operator (for example _contains_, _is on or after_, _is between_, _is_) and the value. **Add condition** combines several: the list shows only the records that meet every one. For a field with options, check more than one to accept any of them. Then click **Apply filter**.
 - Each condition shows as a chip above the list: click its × to remove it, or **Clear filters** to remove them all.
 - The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
-- **Export** downloads the list with the current filters and sort as CSV, which opens in Excel (up to 50,000 rows).
+- **Export** creates a CSV file of the list, with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
 
 For example, matters with time entries blocked opened since 2024: _Time entries blocked equals Yes_ and _Open date is on or after 01/01/2024_.

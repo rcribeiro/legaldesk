@@ -14,7 +14,7 @@ import {
 } from "@/components/list/list-controls";
 import type { FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
-import { SortableTh } from "@/components/list/sort-filter";
+import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -106,12 +106,8 @@ export function DataIssuesPage() {
         )
       : [];
 
-  async function exportCsv() {
-    const exportQuery = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v)));
-    if (!(await api.download(`/api/data-issues/export?${exportQuery}${listParams}`, "pendencias.csv"))) {
-      setBanner({ kind: "error", text: m.exportFailed });
-    }
-  }
+  // The export holds every status unless one is chosen (a Cutover's clean-up needs them all).
+  const exportQuery = `${new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v)))}${listParams}`;
 
   async function accept() {
     if (!pending) return;
@@ -139,9 +135,13 @@ export function DataIssuesPage() {
           </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
         </div>
-        <Button variant="outline" onClick={() => void exportCsv()} data-tour="data-issues-export">
-          <Icon name="download" /> {m.export}
-        </Button>
+        <span data-tour="data-issues-export">
+          <ExportButton
+            list="data-issues"
+            query={exportQuery}
+            count={result.status === "ok" ? result.data.total : null}
+          />
+        </span>
       </div>
 
       {banner && (

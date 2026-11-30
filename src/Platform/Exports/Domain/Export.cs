@@ -1,0 +1,197 @@
+using LegalDesk.Platform.Tenancy.Contracts;
+
+namespace LegalDesk.Platform.Exports.Domain;
+
+/// <summary>
+/// An Export (glossary): one list written to a file for one User, and the audit record of it (ADR-0048 §1, §9): who, with which
+/// Active Profile, which list, filters and sort, whether CPFs were unmasked, when, how many rows, the outcome. Kept 5 years; its file for
+/// the Tenant Setting <c>exports.fileRetentionDays</c> after it is Ready.
+/// </summary>
+public sealed class Export : IVersioned
+{
+    public const int ListKeyMaxLength = 60;
+    public const int QueryMaxLength = 2000;
+    public const int FileNameMaxLength = 200;
+    public const int CodeMaxLength = 60;
+
+    /// <summary>How long Export records are kept (decided by the product owner 2026-11-30; DPO to review).</summary>
+    public static readonly TimeSpan RecordsKeptFor = TimeSpan.FromDays(5 * 365);
+
+    private Export()
+    {
+        ListKey = Query = Format = RequestedBy = FileName = "";
+    }
+
+    public Guid Id { get; private set; }
+
+    public string ListKey { get; private set; }
+
+    /// <summary>The list's query string as the User had it (filters, search, status tab, sort).</summary>
+    public string Query { get; private set; }
+
+    /// <summary><c>csv</c> (XLSX later).</summary>
+    public string Format { get; private set; }
+
+    public ExportMode Mode { get; private set; }
+
+    public string RequestedBy { get; private set; }
+
+    /// <summary>The Active Profile when it was requested; the worker runs with it (ADR-0048 §8).</summary>
+    public Guid ProfileId { get; private set; }
+
+    /// <summary>The requester's token had the <c>tenant-admin</c> realm role (which always holds the Administrator Profile).</summary>
+    public bool SignInAdministrator { get; private set; }
+
+    /// <summary>The file shows CPFs unmasked (<c>clients.export-tax-ids</c>).</summary>
+    public bool FullTaxIds { get; private set; }
+
+    public ExportState State { get; private set; }
+
+    /// <summary>Rows counted when it was requested, then again when the worker starts.</summary>
+    public int RowsExpected { get; private set; }
+
+    public int RowsWritten { get; private set; }
+
+    public long Bytes { get; private set; }
+
+    public string? FileKey { get; private set; }
+
+    public string FileName { get; private set; }
+
+    public string? ErrorCode { get; private set; }
+
+    public DateTimeOffset RequestedAt { get; private set; }
+
+    public DateTimeOffset? StartedAt { get; private set; }
+
+    public DateTimeOffset? FinishedAt { get; private set; }
+
+    /// <summary>When the file is deleted (Ready), or was (Expired).</summary>
+    public DateTimeOffset? ExpiresAt { get; private set; }
+
+    public string? CanceledBy { get; private set; }
+
+    /// <summary>The worker's job (background Exports).</summary>
+    public Guid? JobId { get; private set; }
+
+    /// <summary>SHA-256 of the one-use download token, while one is outstanding (stores that can't sign links, ADR-0048 §4).</summary>
+    public string? DownloadTokenHash { get; private set; }
+
+    public DateTimeOffset? DownloadTokenExpiresAt { get; private set; }
+
+    public int Version { get; private set; }
+
+    void IVersioned.IncrementVersion() => Version++;
+
+    public static Export Request(
+        string listKey, string query, string format, string requestedBy, Guid profileId, bool signInAdministrator, bool fullTaxIds, int rows,
+        string fileName, bool inline, DateTimeOffset now) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            ListKey = listKey,
+            Query = query,
+            Format = format,
+            Mode = inline ? ExportMode.Inline : ExportMode.Background,
+            RequestedBy = requestedBy,
+            ProfileId = profileId,
+            SignInAdministrator = signInAdministrator,
+            FullTaxIds = fullTaxIds,
+            State = ExportState.Queued,
+            RowsExpected = rows,
+            FileName = fileName,
+            RequestedAt = now,
+        };
+
+    public string FileKeyFor() => $"exports/{Id:N}/{FileName}";
+
+    public void Queued(Guid jobId) => JobId = jobId;
+
+    public void Start(int rows, DateTimeOffset now)
+    {
+        State = ExportState.Running;
+        RowsExpected = rows;
+        RowsWritten = 0;
+        StartedAt = now;
+        ErrorCode = null;
+    }
+
+    public void Ready(int rows, long bytes, DateTimeOffset now, TimeSpan keepFileFor)
+    {
+        State = ExportState.Ready;
+        RowsWritten = rows;
+        Bytes = bytes;
+        FileKey = FileKeyFor();
+        FinishedAt = now;
+        ExpiresAt = now + keepFileFor;
+    }
+
+    public void Fail(string code, DateTimeOffset now)
+    {
+        State = ExportState.Failed;
+        ErrorCode = code;
+        FinishedAt = now;
+    }
+
+    public void Cancel(string by, DateTimeOffset now)
+    {
+        State = ExportState.Canceled;
+        CanceledBy ??= by;
+        FinishedAt = now;
+    }
+
+    public void CancelRequested(string by) => CanceledBy = by;
+
+    /// <summary>The file is gone (its retention ended, or the requester deleted it); the record stays.</summary>
+    public void Expire(DateTimeOffset now, string? code = null)
+    {
+        State = ExportState.Expired;
+        FileKey = null;
+        ExpiresAt = now;
+        ErrorCode = code;
+        DownloadTokenHash = null;
+        DownloadTokenExpiresAt = null;
+    }
+
+    public void IssueDownloadToken(string hash, DateTimeOffset expiresAt)
+    {
+        DownloadTokenHash = hash;
+        DownloadTokenExpiresAt = expiresAt;
+    }
+}
+
+/// <summary>Stored as text, with a CHECK constraint.</summary>
+public enum ExportState
+{
+    Queued,
+    Running,
+    Ready,
+    Failed,
+    Canceled,
+    Expired,
+}
+
+public enum ExportMode
+{
+    Inline,
+    Background,
+}
+
+/// <summary>One download of an Export's file (<c>export_download</c>, ADR-0048 §9).</summary>
+public sealed class ExportDownload
+{
+    private ExportDownload()
+    {
+        DownloadedBy = "";
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid ExportId { get; private set; }
+
+    public string DownloadedBy { get; private set; }
+
+    public DateTimeOffset DownloadedAt { get; private set; }
+
+    public static ExportDownload Of(Guid exportId, string by, DateTimeOffset now) =>
+        new() { Id = Guid.CreateVersion7(now), ExportId = exportId, DownloadedBy = by, DownloadedAt = now };
+}

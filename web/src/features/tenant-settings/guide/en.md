@@ -36,3 +36,7 @@ When migrating from LegalDesk 12, the cut-off comes from the general preferences
 ## Decimal hours
 
 Wherever LegalDesk shows decimal hours (for example, the Timesheet's week total), they are always computed from the **total in minutes**, to **two decimals**, rounding halves up: 10 minutes = 0.17 hrs; 1:30 = 1.50 hrs. So a sum of already rounded values may differ from the total by a few hundredths.
+
+## Exports
+
+**Days exported files stay available** (1 to 30; default 7): how long after it's ready an export's file can be downloaded from [My exports](/exports). After that the file is deleted and the export shows as Expired; the record of who exported what stays for 5 years. A shorter period keeps copies of personal data around for less time.

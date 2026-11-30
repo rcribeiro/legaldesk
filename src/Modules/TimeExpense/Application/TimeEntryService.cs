@@ -82,8 +82,7 @@ internal sealed class TimeEntryService(
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
-            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)],
-            limit: ListCsv.MaxRows);
+            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed)]);
     }
 
     /// <summary>
@@ -101,7 +100,8 @@ internal sealed class TimeEntryService(
             yield break;
         }
 
-        await foreach (var view in ListPages.DescribeAsync<TimeEntry, TimeEntryView>(criteria.Order(query, reader.Database).AsAsyncEnumerable(), ViewsAsync, cancellationToken: ct))
+        var rows = ListSnapshot.ReadAsync(reader.Database, criteria.Order(query, reader.Database).AsAsyncEnumerable, ct);
+        await foreach (var view in ListPages.DescribeAsync<TimeEntry, TimeEntryView>(rows, ViewsAsync, cancellationToken: ct))
         {
             yield return view;
         }

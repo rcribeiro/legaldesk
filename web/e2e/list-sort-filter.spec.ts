@@ -40,11 +40,9 @@ test("a list sorts by its columns, combines advanced filters in a shareable URL 
   await expect(page.getByText(/Etapa é Efetivo/)).toBeVisible();
   await expect(code).toHaveAttribute("aria-sort", "descending");
 
-  // Export downloads what the list shows.
-  const download = page.waitForEvent("download");
+  // Export writes what the list shows: at once, or in the background for a larger list (exports.spec.ts covers both).
   await page.getByRole("button", { name: "Exportar" }).click();
-  expect((await download).suggestedFilename()).toMatch(/^clientes-\d{4}-\d{2}-\d{2}\.csv$/);
-  await expect(page.getByText("Arquivo exportado.")).toBeVisible();
+  await expect(page.getByText(/^(Arquivo exportado\.|Exportação iniciada\.)$/)).toBeVisible();
 
   // A chip removes its condition; "Limpar filtros" removes the rest.
   await page.getByRole("button", { name: /Remover filtro Etapa é Efetivo/ }).click();

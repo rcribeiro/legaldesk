@@ -1,0 +1,59 @@
+{
+  "feature": "exports",
+  "pages": ["/exports", "/administration/exports"],
+  "tours": [
+    {
+      "id": "mine",
+      "routes": ["/exports"],
+      "steps": [
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": { "pt-BR": "Suas exportações", "en": "Your exports", "es": "Tus exportaciones" },
+          "body": {
+            "pt-BR": "Em andamento mostra as que estão sendo geradas, com o progresso. Prontas mostra as que você já pode baixar.",
+            "en": "In progress shows the ones being created, with their progress. Ready shows the ones you can download now.",
+            "es": "En curso muestra las que se están generando, con su progreso. Listas muestra las que ya puedes descargar."
+          }
+        },
+        {
+          "target": "[data-tour='exports-list']",
+          "title": { "pt-BR": "Baixar e outras ações", "en": "Download and more", "es": "Descargar y más" },
+          "body": {
+            "pt-BR": "Em Ações, baixe o arquivo, cancele uma exportação em andamento, exclua o arquivo ou exporte a mesma lista de novo.",
+            "en": "Under Actions, download the file, cancel an export in progress, delete the file or export the same list again.",
+            "es": "En Acciones, descarga el archivo, cancela una exportación en curso, elimina el archivo o exporta la misma lista de nuevo."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "all",
+      "routes": ["/administration/exports"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-exports']",
+          "title": {
+            "pt-BR": "Exportações do escritório",
+            "en": "The firm's exports",
+            "es": "Exportaciones del estudio"
+          },
+          "body": {
+            "pt-BR": "O registro de quem exportou qual lista, com quais filtros e quando. Os arquivos só podem ser baixados por quem os pediu.",
+            "en": "The record of who exported which list, with which filters and when. Only the person who asked for a file can download it.",
+            "es": "El registro de quién exportó qué lista, con qué filtros y cuándo. Solo quien pidió un archivo puede descargarlo."
+          }
+        },
+        {
+          "target": "[data-tour='exports-filters']",
+          "title": { "pt-BR": "Filtrar o registro", "en": "Filter the record", "es": "Filtrar el registro" },
+          "body": {
+            "pt-BR": "Use o filtro avançado para ver as exportações de um usuário, de uma lista ou só as que tinham CPF completo.",
+            "en": "Use the advanced filter to see one user's exports, one list's, or only those with full CPFs.",
+            "es": "Usa el filtro avanzado para ver las exportaciones de un usuario, de una lista o solo las que tenían CPF completo."
+          }
+        }
+      ]
+    }
+  ]
+}

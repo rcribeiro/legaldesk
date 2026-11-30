@@ -2,6 +2,7 @@ using LegalDesk.Platform.DataIssues.Api;
 using LegalDesk.Platform.DataIssues.Application;
 using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.DataIssues.Infrastructure;
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,7 @@ public static class DataIssuesModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<DataIssueService>();
         services.AddScoped<IDataIssues>(sp => sp.GetRequiredService<DataIssueService>());
+        services.AddListExportSource<DataIssueExportSource>();
         return services;
     }
 

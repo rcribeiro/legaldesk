@@ -62,7 +62,7 @@ internal sealed class ClientService(LegalDbContext db, IRecordValidator records,
         {
             query = query.Where(c => c.Status == status);
         }
-        return ListExport.Of(await query.CountAsync(ct), () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), [
+        return ListExport.Of(await query.CountAsync(ct), () => ListSnapshot.ReadAsync(db.Database, () => criteria.Order(query, db.Database).Select(ToListItem).AsAsyncEnumerable(), ct), [
             ("code", r => r.Code), ("name", r => r.Name), ("trade_name", r => r.TradeName), ("tax_id", r => fullTaxIds ? r.TaxId : TaxId.MaskCpf(r.TaxId)),
             ("stage", r => r.Stage.ToString()), ("status", r => r.Status.ToString()), ("opened_on", r => r.OpenedOn), ("open_issues", r => r.OpenIssues)]);
     }

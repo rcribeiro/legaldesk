@@ -16,5 +16,6 @@
     <ProjectReference Include="../../Platform/Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Migration.Contracts/Migration.Contracts.csproj" />
     <ProjectReference Include="../../Platform/Tenancy.Contracts/Tenancy.Contracts.csproj" />
+    <ProjectReference Include="../../Platform/Exports.Contracts/Exports.Contracts.csproj" />
   </ItemGroup>
 </Project>

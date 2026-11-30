@@ -36,3 +36,7 @@ Na migração do LegalDesk 12, o corte vem das preferências gerais _PERIODO_COR
 ## Horas decimais
 
 Onde o LegalDesk mostra horas decimais (por exemplo, no total da semana do Timesheet), elas são sempre calculadas a partir do **total em minutos**, com **duas casas decimais**, arredondando a metade para cima: 10 minutos = 0,17 h; 1:30 = 1,50 h. Por isso, a soma de valores já arredondados pode diferir do total em centésimos.
+
+## Exportações
+
+**Dias que os arquivos exportados ficam disponíveis** (de 1 a 30; padrão 7): por quanto tempo depois de pronto o arquivo de uma exportação pode ser baixado em [Minhas exportações](/exports). Depois disso o arquivo é apagado e a exportação fica como Expirada; o registro de quem exportou o quê continua por 5 anos. Um prazo menor reduz o tempo em que cópias de dados pessoais ficam guardadas.

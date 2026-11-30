@@ -1,3 +1,4 @@
+using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Migration.Api;
 using LegalDesk.Platform.Migration.Application;
 using LegalDesk.Platform.Migration.Contracts;
@@ -25,6 +26,7 @@ public static class MigrationModule
         services.AddScoped<IPreloadStep, LegacyArchiveStep>();
         services.AddScoped<IMigrationRunLog, MigrationRunLog>();
         services.AddScoped<MigrationReportService>();
+        services.AddListExportSource<Api.MigrationProblemsExportSource>();
         return services;
     }
 
