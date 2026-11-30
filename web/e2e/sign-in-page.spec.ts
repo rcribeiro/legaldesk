@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The Keycloak sign-in pages use the LegalDesk theme (ADR-0047): the app's brand header and wordmark, juriTIs DS Core
+ * The Keycloak sign-in pages use the LegalDesk theme (ADR-0050): the app's brand header and wordmark, juriTIs DS Core
  * colours in light and dark, Open Sans, the app's wording, and no horizontal scroll at phone width.
  * The ids e2e/sign-in.ts relies on (#username, #password, #kc-login) are Keycloak's own and must stay.
  */

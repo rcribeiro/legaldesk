@@ -1,5 +1,5 @@
 <#--
-  LegalDesk login template (ADR-0047). A copy of keycloak.v2's template.ftl (Keycloak 26.8.2) with three changes,
+  LegalDesk login template (ADR-0050). A copy of keycloak.v2's template.ftl (Keycloak 26.8.2) with three changes,
   each marked "LegalDesk:": the favicon, the preloaded Open Sans file, and the brand header with the "LegalDesk"
   wordmark (the app shell's header) in place of the realm name. When upgrading Keycloak, re-copy the new
   keycloak.v2 template and re-apply these three changes.

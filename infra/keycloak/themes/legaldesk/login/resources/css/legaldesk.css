@@ -1,5 +1,5 @@
 /*
- * LegalDesk sign-in pages (ADR-0047): keycloak.v2 (PatternFly 5) restyled with juriTIs DS Core, like the app shell.
+ * LegalDesk sign-in pages (ADR-0050): keycloak.v2 (PatternFly 5) restyled with juriTIs DS Core, like the app shell.
  * Colours come only from tokens.css (generated from web/src/theme/tokens.css, light and dark), so the WCAG 2.2 AA
  * pairs checked by web/scripts/check-contrast.mjs are the pairs used here: foreground/background, card, primary
  * button, muted text, links (foreground-emphasis), danger, the header and the input border (3:1).

@@ -90,7 +90,7 @@ const PAIRS = [
   ["--ds-border-brand-base", "--background", UI],
   ["--ring", "--background", UI],
   ["--primary", "--background", UI],
-  // Sign-in pages (Keycloak theme, ADR-0047): links and alerts on the card, inputs and the outlined button on the card.
+  // Sign-in pages (Keycloak theme, ADR-0050): links and alerts on the card, inputs and the outlined button on the card.
   ["--ds-foreground-emphasis", "--card", TEXT],
   ["--ds-foreground-emphasis", "--muted", TEXT],
   ["--foreground", "--muted", TEXT],

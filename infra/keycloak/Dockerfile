@@ -1,4 +1,4 @@
-# LegalDesk's Keycloak image (ADR-0047): the upstream image plus the sign-in theme, so SaaS and on-premises
+# LegalDesk's Keycloak image (ADR-0050): the upstream image plus the sign-in theme, so SaaS and on-premises
 # installs ship the theme that matches the release. Keep the version in step with compose.yaml.
 # Build from the repository root: docker build -f infra/keycloak/Dockerfile infra/keycloak
 FROM quay.io/keycloak/keycloak:26.8.2

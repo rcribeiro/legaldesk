@@ -1,4 +1,4 @@
-// Keeps the Keycloak login theme (infra/keycloak/themes/legaldesk, ADR-0047) on the app's design tokens and font.
+// Keeps the Keycloak login theme (infra/keycloak/themes/legaldesk, ADR-0050) on the app's design tokens and font.
 // It copies the juriTIs DS Core tokens from src/theme/tokens.css (the .dark block becomes a prefers-color-scheme
 // block, since the sign-in page has no theme switch) and the bundled Open Sans files the app uses.
 //   node scripts/sync-login-theme.mjs          writes the files (also run by `make format`)
