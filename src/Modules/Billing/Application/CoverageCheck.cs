@@ -25,7 +25,7 @@ internal sealed partial class CoverageCheck(
     {
         if (matterIds is null)
         {
-            await RepairMattersWithoutCoverageAsync(user, ct);
+            await RepairMattersWithoutCoverageAsync(ct);
 
             // The month turned: the stored statuses become this month's (the list only reads them).
             var month = Months.Start(clock.Today);
@@ -114,7 +114,7 @@ internal sealed partial class CoverageCheck(
     /// issue <see cref="BillingIssue.ArrangementRepaired"/> tells the billing team. Removing a Matter's last coverage row is
     /// refused, so "no coverage at all" can only mean that.
     /// </summary>
-    private async Task RepairMattersWithoutCoverageAsync(string user, CancellationToken ct)
+    private async Task RepairMattersWithoutCoverageAsync(CancellationToken ct)
     {
         var all = await matters.AllIdsAsync(ct);
         var covered = (await db.Coverage.AsNoTracking().Select(c => c.MatterId).Distinct().ToListAsync(ct)).ToHashSet();
