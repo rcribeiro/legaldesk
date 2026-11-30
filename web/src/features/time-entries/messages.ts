@@ -7,6 +7,8 @@ import { defineMessages } from "@/i18n/locale";
  */
 export const timeEntryMessages = defineMessages({
   "pt-BR": {
+    notCoveredWarning:
+      "Lançamento salvo, mas nenhuma regra de faturamento cobre os honorários deste caso neste mês: ele não será faturado até que uma regra o cubra. O faturamento foi avisado (pendência de faturamento).",
     timesheet: "Timesheet",
     recordTime: "Lançar horas",
     editEntry: "Editar lançamento de horas",
@@ -43,6 +45,8 @@ export const timeEntryMessages = defineMessages({
     noteHelp: "Interna: o cliente não vê.",
     addNote: "Adicionar observação interna",
     billable: "Cobrável",
+    billableLocked: "Só perfis com a permissão Definir se as horas são cobráveis alteram este campo.",
+    billableOwnTime: "Ninguém define se as próprias horas são cobráveis: peça a um revisor ou ao faturamento.",
     save: "Salvar",
     saveEntry: "Salvar lançamento",
     cancel: "Cancelar",
@@ -113,6 +117,8 @@ export const timeEntryMessages = defineMessages({
     deactivate: "Inativar",
   },
   en: {
+    notCoveredWarning:
+      "Time entry saved, but no billing arrangement covers this matter's fees this month: it won't be billed until one does. Billing has been notified (billing issue).",
     timesheet: "Timesheet",
     recordTime: "Record time",
     editEntry: "Edit time entry",
@@ -149,6 +155,8 @@ export const timeEntryMessages = defineMessages({
     noteHelp: "Internal: the client doesn't see it.",
     addNote: "Add an internal note",
     billable: "Billable",
+    billableLocked: "Only roles with the permission to mark time as billable or non-billable can change this.",
+    billableOwnTime: "Nobody marks their own time as billable or non-billable: ask a reviewer or the billing team.",
     save: "Save",
     saveEntry: "Save time entry",
     cancel: "Cancel",
@@ -218,6 +226,8 @@ export const timeEntryMessages = defineMessages({
     deactivate: "Deactivate",
   },
   es: {
+    notCoveredWarning:
+      "Registro guardado, pero ningún acuerdo de facturación cubre los honorarios de este asunto este mes: no se facturará hasta que un acuerdo lo cubra. Se avisó a facturación (pendiente de facturación).",
     timesheet: "Hoja de tiempo",
     recordTime: "Registrar horas",
     editEntry: "Editar registro de horas",
@@ -254,6 +264,8 @@ export const timeEntryMessages = defineMessages({
     noteHelp: "Interna: el cliente no la ve.",
     addNote: "Agregar nota interna",
     billable: "Facturable",
+    billableLocked: "Solo los perfiles con el permiso Definir si las horas son facturables cambian este campo.",
+    billableOwnTime: "Nadie define si sus propias horas son facturables: pídeselo a un revisor o a facturación.",
     save: "Guardar",
     saveEntry: "Guardar registro",
     cancel: "Cancelar",

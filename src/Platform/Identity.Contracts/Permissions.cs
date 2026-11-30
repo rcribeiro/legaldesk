@@ -24,11 +24,18 @@ public static class Permissions
     public const string ProfessionalsManage = "professionals.manage";
     public const string ActivityTypesManage = "activity-types.manage";
 
+    // Billing (ADR-0045; the billing-arrangements.* family goes to the built-in Administrador de faturamento, ADR-0036 §10)
+    public const string BillingArrangementsEdit = "billing-arrangements.edit";
+    public const string BillingArrangementsFeeTypes = "billing-arrangements.fee-types";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
     public const string TimeEntriesRecordForOthers = "time-entries.record-for-others";
     public const string TimeEntriesChangeBilledAs = "time-entries.change-billed-as";
+
+    /// <summary>Set or change whether a Time Entry is billable; without it a new entry takes the default and an edit keeps the stored value (ADR-0036 §8 amendment, 2026-11-30).</summary>
+    public const string TimeEntriesSetBillable = "time-entries.set-billable";
 
     // Time: exemptions from timesheet rules (LegalDesk 12 switched these rules off per profile, SIS_PERFIL_RULE)
     public const string TimeEntriesClosedMatter = "time-entries.closed-matter";
@@ -54,12 +61,15 @@ public static class Permissions
         new(ClientsExportTaxIds, PermissionArea.Registers),
         new(ProfessionalsManage, PermissionArea.Registers),
         new(ActivityTypesManage, PermissionArea.Registers),
+        new(BillingArrangementsEdit, PermissionArea.Billing),
+        new(BillingArrangementsFeeTypes, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),
         new(TimeEntriesChangeBilledAs, PermissionArea.Time),
         new(TimeEntriesUnlockPeriods, PermissionArea.Time),
         new(TimeEntriesManageReclassification, PermissionArea.Time),
+        new(TimeEntriesSetBillable, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),
@@ -74,6 +84,7 @@ public enum PermissionArea
 {
     Administration,
     Registers,
+    Billing,
     Time,
     TimeExemptions,
 }

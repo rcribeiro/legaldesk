@@ -5,9 +5,12 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,7 +19,18 @@ namespace LegalDesk.Host.Api.Tests;
 /// <summary>Time Entries and Activity Types (docs/specs/time-entries.md, ADR-0034). Synthetic data only.</summary>
 public sealed class TimeEntryApiTests(DatabaseFixture database)
 {
-    private static readonly DateOnly Today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime);
+    /// <summary>Noon of the real day in Brasília, frozen for the whole run, so no test straddles midnight.</summary>
+    private static readonly DateTimeOffset Noon = new(
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime).ToDateTime(new TimeOnly(12, 0)),
+        TimeSpan.FromHours(-3));
+
+    private static readonly DateOnly Today = DateOnly.FromDateTime(Noon.DateTime);
+
+    /// <summary>The server's clock in these tests: always <see cref="Noon"/>.</summary>
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Noon.ToUniversalTime();
+    }
 
     [Fact]
     public async Task Activity_types_are_a_Tenant_Admin_list_with_unique_names()
@@ -53,7 +67,8 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.False((bool)created["locked"]!);
         Assert.Equal("Consultoria Fictícia", (string)created["matter"]!["title"]!);
 
-        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, yesterday, 30, "Reunião", billable: false), ct), ct, HttpStatusCode.Created);
+        // Marking time non-billable needs time-entries.set-billable, which a lawyer lacks (ADR-0036 §8 amendment): the Tenant Admin does it.
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, yesterday, 30, "Reunião", billable: false), ct), ct, HttpStatusCode.Created);
         await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 60, "Petição"), ct), ct, HttpStatusCode.Created);
 
         var week = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={Today.AddDays(-6):yyyy-MM-dd}&to={Today:yyyy-MM-dd}", ct);
@@ -280,6 +295,92 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var ownRefused = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)own["id"]!}", Entry(s, Today, 20, "Própria") with { version = (int)own["version"]!, billedAsProfessionalId = s.Carla }, ct);
         Assert.Equal(HttpStatusCode.Forbidden, ownRefused.StatusCode);
         Assert.Contains("billed-as-own-time", await ownRefused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Only_a_profile_with_the_permission_sets_whether_time_is_billable()
+    {
+        var s = await StartAsync("te_billable");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        // Without time-entries.set-billable (the lawyer): a new entry is billable by default, whether sent or not.
+        var sent = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Pesquisa"), ct), ct, HttpStatusCode.Created);
+        Assert.True((bool)sent["billable"]!);
+        var omitted = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", new
+        {
+            professionalId = s.Bruno,
+            matterId = s.MatterId,
+            activityTypeId = s.ActivityTypeId,
+            workedOn = $"{Today:yyyy-MM-dd}",
+            minutes = 20,
+            narrative = "Sem o campo",
+        }, ct), ct, HttpStatusCode.Created);
+        Assert.True((bool)omitted["billable"]!);
+
+        // Choosing non-billable is refused: 403 when that is all that's wrong, 422 with every problem otherwise.
+        var refused = await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Não cobrável", billable: false), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains("billable-not-permitted", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        var mixed = await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, " ", billable: false), ct);
+        var mixedBody = await mixed.Content.ReadAsStringAsync(ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, mixed.StatusCode);
+        Assert.Contains("billable-not-permitted", mixedBody, StringComparison.Ordinal);
+        Assert.Contains("\"required\"", mixedBody, StringComparison.Ordinal);
+
+        // A Tenant Admin marks the lawyer's entry non-billable; the lawyer's later edits keep the stored value, sent or not.
+        var id = (string)sent["id"]!;
+        var marked = await JsonAsync(await s.Admin.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa", billable: false) with { version = (int)sent["version"]! }, ct), ct);
+        Assert.False((bool)marked["billable"]!);
+        var edited = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", new
+        {
+            version = (int)marked["version"]!,
+            professionalId = s.Bruno,
+            matterId = s.MatterId,
+            activityTypeId = s.ActivityTypeId,
+            workedOn = $"{Today:yyyy-MM-dd}",
+            minutes = 40,
+            narrative = "Pesquisa revista",
+        }, ct), ct);
+        Assert.False((bool)edited["billable"]!);
+        edited = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 40, "Pesquisa revista 2", billable: false) with { version = (int)edited["version"]! }, ct), ct);
+        Assert.False((bool)edited["billable"]!);
+        var back = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 40, "Pesquisa revista 2") with { version = (int)edited["version"]! }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, back.StatusCode);
+        Assert.Contains("billable-not-permitted", await back.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // Duplicating copies the source's value: no choice of the User's.
+        var copy = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{id}/duplicate", new { }, ct), ct, HttpStatusCode.Created);
+        Assert.False((bool)copy["billable"]!);
+
+        // The built-in Sócio revisor, Faturista and Administrador de faturamento hold it; Bruno as Sócio revisor marks his own time.
+        var profiles = (await s.Admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        foreach (var key in new[] { "partner", "billing-clerk", "billing-admin" })
+        {
+            Assert.Contains(Permissions.TimeEntriesSetBillable, profiles.Single(p => (string?)p!["builtInKey"] == key)!["permissions"]!.AsArray().Select(p => (string)p!));
+        }
+
+        // A reviewing partner, who can't record others' time, marks only whether someone else's time is billable.
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/paulo.socio/profiles", new { profileIds = new[] { ProfileId("partner") } }, ct), ct);
+        var reviewer = s.Factory.CreateClient().As("paulo.socio", "te_billable", "user");
+        var reviewed = await JsonAsync(await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)omitted["id"]!}",
+            Entry(s, Today, 20, "Sem o campo", billable: false) with { version = (int)omitted["version"]! }, ct), ct);
+        Assert.False((bool)reviewed["billable"]!);
+        Assert.Equal(s.Bruno, (string)reviewed["billedAs"]!["id"]!);
+        var otherField = await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)omitted["id"]!}",
+            Entry(s, Today, 30, "Sem o campo") with { version = (int)reviewed["version"]! }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, otherField.StatusCode);
+        Assert.Contains("time-entries-not-permitted", await otherField.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // Never on one's own time, like the billed-as Professional: Bruno as Sócio revisor can't mark his own time.
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { ProfileId("partner") } }, ct), ct);
+        var ownRefused = await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Não cobrável", billable: false), ct);
+        Assert.Equal(HttpStatusCode.Forbidden, ownRefused.StatusCode);
+        Assert.Contains("billable-own-time", await ownRefused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        var ownEdit = await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)reviewed["id"]!}", Entry(s, Today, 20, "Sem o campo") with { version = (int)reviewed["version"]! }, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, ownEdit.StatusCode);
+        Assert.Contains("billable-own-time", await ownEdit.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -558,7 +659,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     }
 
     private sealed record Setup(
-        ApiFactory Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
+        WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
 
     private sealed record EntryRequest(
         int? version, string professionalId, string matterId, string activityTypeId, string workedOn, int minutes, string narrative, string? note, bool billable,
@@ -574,7 +675,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     private async Task<Setup> StartAsync(string tenant)
     {
         var ct = TestContext.Current.CancellationToken;
-        var factory = new ApiFactory(database);
+        var factory = new ApiFactory(database).WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(new FixedClock())));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, $"Synthetic Firm {tenant}", ct);

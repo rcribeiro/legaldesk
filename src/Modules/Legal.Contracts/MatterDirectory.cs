@@ -16,6 +16,9 @@ public interface IMatterDirectory
     /// <summary>The ids of several Clients' Matters, in one query per 500 Clients.</summary>
     Task<IReadOnlyList<Guid>> IdsOfClientsAsync(IReadOnlyCollection<Guid> clientIds, CancellationToken cancellationToken);
 
+    /// <summary>The ids of every Matter (the Coverage Check's repair pass: a few hundred thousand ids at most).</summary>
+    Task<IReadOnlyList<Guid>> AllIdsAsync(CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Matters migrated from these legacy rows (source <c>ldesk.cad_caso</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }
@@ -26,4 +29,4 @@ public interface IMatterDirectory
 /// </summary>
 public sealed record MatterSummary(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
-    bool TimeEntriesBlocked, bool Active);
+    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default);

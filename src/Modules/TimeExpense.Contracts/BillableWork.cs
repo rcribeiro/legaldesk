@@ -1,0 +1,40 @@
+namespace LegalDesk.Modules.TimeExpense.Contracts;
+
+/// <summary>The kinds of billable work this module records, as Billing Coverage names them (ADR-0045 §2).</summary>
+public static class WorkKinds
+{
+    /// <summary>Time Entries are billed as fees.</summary>
+    public const string Fees = "Fees";
+
+    public const string Expenses = "Expenses";
+}
+
+/// <summary>
+/// Unbilled work by Matter and month, for the module that routes it to Billing Arrangements: the Coverage Check lists what no
+/// arrangement covers, and coverage can't end where unbilled work would be left without one (ADR-0045 §2).
+/// </summary>
+public interface IUnbilledWork
+{
+    /// <summary>
+    /// For these Matters (every Matter when null), each kind and month with billable, unbilled work and how many items it has.
+    /// </summary>
+    Task<IReadOnlyList<UnbilledMonth>> UnbilledMonthsAsync(IReadOnlyCollection<Guid>? matterIds, CancellationToken cancellationToken);
+}
+
+/// <summary>Billable, unbilled items of one kind of one Matter in one month (its first day).</summary>
+public sealed record UnbilledMonth(Guid MatterId, string Kind, DateOnly Month, int Items);
+
+/// <summary>
+/// Billable work was recorded or changed (a Time Entry saved). The module that routes it answers with warnings for the User,
+/// e.g. <c>not-covered</c> when no Billing Arrangement bills that Matter, kind and month. Recording is never refused for it.
+/// </summary>
+public interface IWorkRecordedHandler
+{
+    Task<IReadOnlyList<string>> OnWorkRecordedAsync(Guid matterId, string kind, DateOnly day, string user, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Billable work left a Matter, kind and day (deleted, moved to another Matter or day, or made non-billable): its "not
+    /// covered" issue there may be settled now.
+    /// </summary>
+    Task OnWorkRemovedAsync(Guid matterId, string kind, DateOnly day, string user, CancellationToken cancellationToken);
+}

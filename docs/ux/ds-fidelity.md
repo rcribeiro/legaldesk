@@ -43,10 +43,28 @@ LegalDesk 12 and the DS agree on the family look. The DS is the newer of the two
   - `--header-hover` #22364B is the dark brand-emphasis step.
   - `--secondary-hover` #2A4460 is a new step between those two. It is the lightest that keeps `primary/x-contrast` text at 4.5:1.
   - The designer should adopt these three as DS dark-mode variables; until then they are noted here and checked by `check-contrast.mjs`.
-- **Sign-in pages (Keycloak) follow the DS too** (ADR-0050): the same 50 px brand header with the wordmark, the `--surface` page with one 4 px-radius card, Open Sans, DS buttons, inputs and links, light and dark from the system. Their tokens are generated from `tokens.css`, so changing a token here changes them.
+- **Sign-in pages (Keycloak) follow the DS too** (ADR-0050); see "Sign-in pages" below. Their tokens are generated from `tokens.css`, so changing a token here changes them.
 - **Focus rings:** `--ring` (#171A1C, light theme) is checked against every surface it can sit on. On the brand header the ring is the header's own foreground (white), since #171A1C on #274059 is only 1.6:1.
 
 All new token pairs are checked for WCAG 2.2 AA in both themes by `web/scripts/check-contrast.mjs` (`make lint`): header text, menu text, menu hover and active, surfaces, grid header, links, brand outline.
+
+## Sign-in pages
+
+The first theme (a single card under the app header) read as "a bare card on an empty page". We compared three references on 2026-11-29:
+
+| Reference | What it does | What we took |
+|---|---|---|
+| **LegalDesk 12** (`Views/Account/Login.cshtml`, `Views/Shared/_LayoutLogin.cshtml`, `Content/less/login.less`) | One 416 px box centred on a `--main-primary-tint` page, soft brand shadow, small radius. TOTVS logo + LegalDesk logo at the top, labelled Usuário and Senha, a Caps Lock warning, language flags and **Entrar** at the bottom right, copyright and version at the bottom left. The two-factor step adds a code field and "Lembre-se deste computador por 30 dias" | The wording (Usuário, Senha, Entrar), the version in the footer, the brand-tinted surface. Not the TOTVS logo (ADR-0021) and not flags for languages (flags are countries, not languages) |
+| **juriTIs DS Core** (Figma) | The Figma MCP was not connected for this change, so no login or auth template, illustration or logo mark could be read. The earlier reading (Sources above) has no auth page in "Workarea" or "Form, grid and page-detail" | The DS tokens, Open Sans, `Heading/h1` and `Body/sm sbold` labels, and the brand colours of the header. **To check with the designer:** whether the DS has a sign-in template or a logo mark. Until then the mark is a placeholder ("L" in a rounded square) |
+| **Conta Azul** (public sign-in page, viewed in a browser, nothing stored) | Split screen: form on the left (logo, "Informe seus dados", labelled e-mail and password with the eye inside the field, "Esqueci minha senha" link, full-width **Entrar**), a brand panel on the right with a large value proposition | **The layout:** form panel on the left, brand panel on the right, the eye inside the field, a full-width primary button, a large one-line value proposition |
+
+What we do (`infra/keycloak/themes/legaldesk/login`):
+
+- **Desktop:** form panel (5/12, at least 440 px) on `--card`; brand panel (7/12) as a `--header` to `--header-hover` gradient with the wordmark, "Casos, horas e faturamento do seu escritório em um só lugar." and an abstract SVG of two cards (a chart and a clock) over arcs and a dot grid, all in `--header-foreground` at low opacity.
+- **Form panel:** product mark and wordmark top left, the language as a quiet globe control top right. Title 24 px semibold with a one-line subtitle per page. 44 px fields (DS `radius/md`), the password eye inside the field. "Lembrar de mim" left, "Esqueceu a senha?" right. Full-width 44 px primary button. A footer with Ajuda, Privacidade and the version.
+- **Phone (below 900 px):** the brand panel becomes a 56 px header with the wordmark; the form follows; the footer stays at the bottom.
+- **Dark:** the same frame on the dark card, the brand panel from `primary/shade`.
+- **Focus:** a 2 px brand ring 2 px outside the field (3:1 against the card in both themes, checked by `check-contrast.mjs`).
 
 ## What remains
 

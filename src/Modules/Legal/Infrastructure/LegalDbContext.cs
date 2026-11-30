@@ -66,7 +66,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             address.Property(a => a.MunicipalityCode).HasMaxLength(7);
             address.HasIndex(a => a.MunicipalityCode);
             address.Property(a => a.LegacyId).HasMaxLength(100);
-            // Lets a Payor's (person_id, address_id) reference an address of that same Person (foreign key in the migration).
+            // Kept from when a Matter Payor's (person_id, address_id) referenced an address of that same Person (ADR-0045 moved Payors to Billing).
             address.HasIndex("PersonId", nameof(Address.Id)).IsUnique();
         });
         person.Navigation(p => p.Addresses).HasField("_addresses");
@@ -119,16 +119,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             v => v.ToJsonString(null),
             s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
-        matter.OwnsMany(m => m.Payors, payor =>
-        {
-            payor.ToTable(this.PortableTable("matter_payor"), t => t.HasRange(this, "share_percent", 0.01m, 100m));
-            payor.WithOwner().HasForeignKey("MatterId");
-            payor.HasKey(p => p.Id);
-            payor.Property(p => p.Id).ValueGeneratedNever();
-            payor.Property(p => p.Share).HasPrecision(5, 2).HasPortableName(this, "share_percent");
-            payor.HasOne<Person>().WithMany().HasForeignKey(p => p.PersonId).OnDelete(DeleteBehavior.Restrict);
-        });
-        matter.Navigation(m => m.Payors).HasField("_payors");
+        // Payors moved to the Billing Arrangement (ADR-0045 §4): Billing's MovePayorsToArrangements migration copied matter_payor and dropped it.
 
         var merge = modelBuilder.Entity<PersonMerge>();
         merge.ToTable(this.PortableTable("person_merge"));

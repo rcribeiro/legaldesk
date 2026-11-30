@@ -9,7 +9,7 @@ Um **lançamento de horas** registra o tempo que um profissional trabalhou em um
 3. Escolha o **tipo de atividade**.
 4. Confira a **data** (hoje, por padrão) e informe o **tempo**.
 5. Escreva a **descrição**. Se quiser, clique em **Adicionar observação interna** para uma anotação que o cliente não vê.
-6. Desmarque **Cobrável** se o tempo não deve ser cobrado do cliente.
+6. Desmarque **Cobrável** se o tempo não deve ser cobrado do cliente. Só perfis com a permissão **Definir se as horas são cobráveis** (nos perfis que já vêm prontos: Administrador, Administrador de faturamento, Faturista e Sócio revisor) alteram este campo. Para os demais, o lançamento novo fica cobrável e, ao alterar um lançamento, o que estava gravado é mantido; a caixa aparece sem poder ser marcada, com o motivo. Ninguém define se as próprias horas são cobráveis: peça a um revisor ou ao faturamento.
 7. Clique em **Salvar lançamento**.
 
 A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Consultoria") e limpa o formulário, mantendo o profissional e a data, para você lançar o próximo em seguida.
@@ -35,6 +35,7 @@ O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do es
 - **Casos encerrados** aceitam horas somente até a data de encerramento; o formulário avisa e limita a data. Perfis com a exceção **Pode lançar em caso encerrado** (Administrador e Faturista, de início) não estão sujeitos a isso. Um caso encerrado sem data de encerramento continua aceitando horas, como no LegalDesk 12. Por isso, **Duplicar para hoje** fica indisponível em lançamentos de um caso encerrado antes de hoje.
 - A **descrição** é obrigatória (até 4.000 caracteres); a observação interna tem até 2.000.
 - O **tipo de atividade** precisa estar ativo.
+- **Caso sem regra de faturamento:** se nenhuma regra de faturamento cobre os honorários do caso no mês do lançamento, ele é salvo mesmo assim, mas a tela avisa que não será faturado até que uma regra o cubra, e o faturamento recebe uma pendência (veja o guia de Regras de faturamento).
 
 ## Corte de timesheet
 

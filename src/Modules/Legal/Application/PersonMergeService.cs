@@ -14,7 +14,8 @@ namespace LegalDesk.Modules.Legal.Application;
 /// tombstones. One transaction; can't be undone; recorded in person_merge.
 /// </summary>
 internal sealed class PersonMergeService(
-    LegalDbContext db, IDataIssues dataIssues, IEnumerable<IPersonsMergedHandler> handlers, LegalClock clock, ILocalities localities)
+    LegalDbContext db, IDataIssues dataIssues, IEnumerable<IPersonsMergedHandler> handlers, IEnumerable<IPersonRoleReferences> roles, LegalClock clock,
+    ILocalities localities)
 {
     /// <summary>The active Persons that may be duplicates of each other: those sharing the tax ID (of the given Person).</summary>
     public async Task<IReadOnlyList<MergeCandidate>> CandidatesAsync(Guid? personId, string? taxId, CancellationToken ct)
@@ -95,7 +96,6 @@ internal sealed class PersonMergeService(
 
         var now = clock.Now;
         var previousTaxId = kept.TaxId;
-        var mergedSet = mergeIds.ToHashSet();
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             kept.SetIdentity(identity, actor.Login, now);
@@ -110,14 +110,9 @@ internal sealed class PersonMergeService(
                 client.MoveTo(kept, actor.Login, now);
             }
 
-            foreach (var matter in await db.Matters.Where(m => m.Payors.Any(p => mergeIds.Contains(p.PersonId))).ToListAsync(ct))
-            {
-                matter.MovePayors(mergedSet, kept.Id);
-            }
-
             await db.SaveChangesAsync(ct);
             await MoveAddressesAsync(kept, mergeIds, keptMain is null ? newMain?.Id : null, ct);
-            await transaction.CommitAsync(ct); // the Payor-address foreign key is checked here (deferred)
+            await transaction.CommitAsync(ct);
         }
 
         // The addresses moved with SQL: read the kept Person again rather than trust the tracked copy.
@@ -180,8 +175,15 @@ internal sealed class PersonMergeService(
     {
         var ids = persons.Select(p => p.Id).ToList();
         var clients = await db.Clients.AsNoTracking().Where(c => ids.Contains(c.PersonId)).Select(c => new { c.PersonId, c.Id, c.Code }).ToListAsync(ct);
-        var payors = await db.Matters.AsNoTracking().SelectMany(m => m.Payors).Where(p => ids.Contains(p.PersonId))
-            .GroupBy(p => p.PersonId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        // How many Billing Arrangements each pays (ADR-0045 §4): Billing answers; the handlers move them after the merge.
+        var payors = new Dictionary<Guid, int>();
+        foreach (var role in roles)
+        {
+            foreach (var (person, count) in await role.PayorCountsAsync(ids, ct))
+            {
+                payors[person] = payors.GetValueOrDefault(person) + count;
+            }
+        }
         var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
         return persons.Select(p => new MergeCandidate(
             p.Id, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone, p.LegacyId,

@@ -4,8 +4,8 @@ import { randomCnpj, signIn } from "./sign-in";
 
 // Clients Acceptance Examples 1, 2 and 7 (docs/specs/clients-and-matters.md), through the screens. Synthetic data only.
 // Fields are found by accessible name (what screen readers announce), so the required-field asterisk is not part of it.
-test("a lawyer adds a client, sees field errors, finds it and closes it with a reason", async ({ page }) => {
-  await signIn(page, "bruno.lawyer");
+test("a billing user adds a client, sees field errors, finds it and closes it with a reason", async ({ page }) => {
+  await signIn(page, "ana.admin");
   const name = `Empresa E2E ${Date.now()}`;
 
   await page.getByRole("link", { name: "Clientes" }).click();
@@ -49,7 +49,7 @@ test("a lawyer adds a client, sees field errors, finds it and closes it with a r
 });
 
 test("a duplicate CNPJ offers to add the client as a branch of the existing person", async ({ page }) => {
-  await signIn(page, "bruno.lawyer");
+  await signIn(page, "ana.admin");
   const cnpj = randomCnpj();
   const name = `Matriz E2E ${Date.now()}`;
   const fill = async (n: string) => {
@@ -67,7 +67,7 @@ test("a duplicate CNPJ offers to add the client as a branch of the existing pers
 
 // "Buscar dados" (ADR-0027). Our own lookup endpoint is intercepted in the browser, so the test never depends on BrasilAPI.
 test("Buscar dados fills the company from the registry, and says so when the CNPJ is not found", async ({ page }) => {
-  await signIn(page, "bruno.lawyer");
+  await signIn(page, "ana.admin");
   const cnpj = randomCnpj();
   await page.route("**/api/persons/cnpj/**", (route) =>
     route.request().url().includes(cnpj)

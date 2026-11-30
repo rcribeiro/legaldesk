@@ -279,6 +279,8 @@ Only `CAD_CONTRATO` is synced; the sync never touches `CAD_REGRA_*` (no hit for 
 
 ## Not found (searched)
 
+Update 2026-11-30: the owner printed part of SISJURI's database code (`make legacy-structure`); `RCR.FNLIMITE`, `SSJR.FAT_SALDOLIMITE`, the correction and conversion functions, `CAD_PADRAOCLIENTE` and `PDATUALIZACASOS` are settled in `billing-open-points-research.md` (§a, §b, §f, §h). `RCR.LIMITE` is still not printed.
+
 - The LD12 billing engine's code (only its HTTPS contract, `LD/WebAPI/MotorFaturamento`).
 - Base DDL of `RCR.PASTA` and `RCR.CLIENTE` (only deltas; columns come from form SQL), `RCR.LIMITE`, `RCR.VW_PASTASHD`, `SSJR.FAT_FN_CALCULAVALORHORA_CAD`, the `CAD_PASTA_HIST` triggers.
 - Validity dates, invoice periodicity or e-billing fields on the LD12 rule.

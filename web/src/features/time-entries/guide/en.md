@@ -9,7 +9,7 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 3. Choose the **activity type**.
 4. Check the **date** (today by default) and enter the **time**.
 5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
-6. Clear **Billable** if the time shouldn't be charged to the client.
+6. Clear **Billable** if the time shouldn't be charged to the client. Only roles with the permission **Mark time as billable or non-billable** (among the built-in roles: Administrador, Administrador de faturamento, Faturista and Sócio revisor) can change this box. For everyone else, new time is billable and editing an entry keeps its stored value; the box shows but can't be changed, with the reason. Nobody marks their own time: ask a reviewer or the billing team.
 7. Click **Save time entry**.
 
 The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
@@ -35,6 +35,7 @@ Time is **rounded up** to the firm's **billing increment**, **10 minutes** by de
 - **Closed matters** accept time only up to their close date; the form tells you and limits the date. Roles with the exception **May record time in a closed matter** (Administrador and Faturista, out of the box) aren't bound by this. A closed matter with no close date still accepts time, as in LegalDesk 12. For the same reason, **Duplicate to today** is unavailable on entries of a matter closed before today.
 - The **narrative** is required (up to 4,000 characters); the internal note takes up to 2,000.
 - The **activity type** must be active.
+- **Matter with no billing arrangement:** if no billing arrangement covers the matter's fees in the entry's month, the entry is saved anyway, but the page warns that it won't be billed until an arrangement covers it, and billing gets a billing issue (see the Billing arrangements guide).
 
 ## Timesheet cut-off
 

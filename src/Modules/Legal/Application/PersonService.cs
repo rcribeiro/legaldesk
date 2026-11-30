@@ -2,6 +2,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Legal.Application;
@@ -106,8 +107,32 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
 public sealed record IdentityEdit(int Version, string? Name, string? TaxId, string? Email);
 
 /// <summary>Legal's <see cref="IPersonDirectory"/>: Persons for other modules, read-only.</summary>
-internal sealed class PersonDirectory(LegalDbContext db) : IPersonDirectory
+internal sealed class PersonDirectory(LegalDbContext db, ILocalities localities) : IPersonDirectory
 {
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<PersonAddressSummary>>> AddressesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken ct)
+    {
+        var persons = new List<Person>();
+        foreach (var chunk in personIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            persons.AddRange(await db.Persons.AsNoTracking().Include(p => p.Addresses).Where(p => chunk.Contains(p.Id)).ToListAsync(ct));
+        }
+
+        var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
+        return persons.ToDictionary(p => p.Id, p => (IReadOnlyList<PersonAddressSummary>)p.Addresses
+            .OrderByDescending(a => a.Main).ThenBy(a => a.Street, StringComparer.Ordinal).ThenBy(a => a.Id)
+            .Select(a => new PersonAddressSummary(a.Id, p.Id, Label(a, municipalities), a.Main)).ToList());
+    }
+
+    /// <summary>"Rua Exemplo, 100, sala 2 – Centro – São Paulo/SP": the parts the address has, on one line.</summary>
+    private static string Label(Address a, IReadOnlyDictionary<string, MunicipalityView> municipalities)
+    {
+        var street = string.Join(", ", new[] { a.Street, a.Number, a.Complement }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var city = a.MunicipalityCode is { } code && municipalities.TryGetValue(code, out var m)
+            ? $"{m.Name}/{m.Uf}"
+            : string.Join("/", new[] { a.City, a.State }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        return string.Join(" – ", new[] { street, a.District, city, a.Country == "BR" ? null : a.Country }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
     public async Task<IReadOnlyDictionary<Guid, PersonSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         var result = new Dictionary<Guid, PersonSummary>();
@@ -183,17 +208,20 @@ internal sealed class PersonDirectory(LegalDbContext db) : IPersonDirectory
 /// <summary>Legal's <see cref="IMatterDirectory"/>: Matters for other modules, read-only (ADR-0031 §4).</summary>
 internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
 {
+    public async Task<IReadOnlyList<Guid>> AllIdsAsync(CancellationToken ct) =>
+        await db.Matters.AsNoTracking().Select(m => m.Id).ToListAsync(ct);
+
     public async Task<IReadOnlyDictionary<Guid, MatterSummary>> GetAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         var result = new Dictionary<Guid, MatterSummary>();
         foreach (var chunk in ids.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
         {
             foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
-                .Select(m => new { m.Id, m.Number, m.Title, m.ClientId, ClientCode = m.Client.Code, ClientName = m.Client.Person.Name, m.Status, m.ClosedOn, m.TimeEntriesBlocked, m.Active })
+                .Select(m => new { m.Id, m.Number, m.Title, m.ClientId, ClientCode = m.Client.Code, ClientName = m.Client.Person.Name, m.Status, m.ClosedOn, m.TimeEntriesBlocked, m.Active, m.OpenedOn })
                 .ToListAsync(ct))
             {
                 result[m.Id] = new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Status == OpenStatus.Closed, m.ClosedOn,
-                    m.TimeEntriesBlocked, m.Active);
+                    m.TimeEntriesBlocked, m.Active, m.OpenedOn);
             }
         }
 
@@ -238,9 +266,9 @@ internal sealed class ClientDirectory(LegalDbContext db) : IClientDirectory
         var result = new Dictionary<Guid, ClientSummary>();
         foreach (var chunk in ids.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
         {
-            foreach (var c in await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.Id)).Select(c => new { c.Id, c.Code, c.Person.Name }).ToListAsync(ct))
+            foreach (var c in await db.Clients.AsNoTracking().Where(c => chunk.Contains(c.Id)).Select(c => new { c.Id, c.Code, c.Person.Name, c.PersonId }).ToListAsync(ct))
             {
-                result[c.Id] = new ClientSummary(c.Id, c.Code, c.Name);
+                result[c.Id] = new ClientSummary(c.Id, c.Code, c.Name, c.PersonId);
             }
         }
 

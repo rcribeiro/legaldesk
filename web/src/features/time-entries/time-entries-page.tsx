@@ -312,8 +312,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               isClosed={isClosed}
               minDay={(p) => minOpenDay(cutoff, p)}
               autoFocus
-              onSaved={() => {
-                setBanner({ kind: "ok", text: m.entryUpdated });
+              onSaved={(saved) => {
+                setBanner({
+                  kind: "ok",
+                  text: saved.warnings?.includes("not-covered")
+                    ? `${m.entryUpdated} ${m.notCoveredWarning}`
+                    : m.entryUpdated,
+                });
                 go({ entry: "" });
                 setRefresh((x) => x + 1);
               }}
@@ -431,7 +436,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             onDuplicate={(entry) => void duplicate(entry)}
             onDelete={(entry) => void remove(entry)}
             mayChange={mayChange}
-            mayChangeBilledAs={(entry) => can("time-entries.change-billed-as") && entry.professional.id !== me?.id}
+            mayChangeBilledAs={(entry) =>
+              (can("time-entries.change-billed-as") || can("time-entries.set-billable")) &&
+              entry.professional.id !== me?.id
+            }
           />
           {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
             <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />

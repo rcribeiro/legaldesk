@@ -1,5 +1,7 @@
 # Rate Rules: one dated model, inherited from the Rate Table to the Client, Matter and child Matter
 
+> **Note (2026-11-30):** SISJURI's printed `CAD_PK_HISTORICO` and `FAT_VW_VALORHORAADVG` confirm §6.1, §7, §11 and the §12 migration of personal rates, which must be computed month by month (a personal rate is dropped in the month a Professional's Category change is inserted). Evidence: `docs/legacy/rate-exceptions-research.md` §6.
+
 SISJURI v11 lets a billing clerk change a Professional's hourly rate on one Matter with **hourly-rate exceptions** ("Exceção Tab. Honor."): by Category or by Professional, as a fixed value, an amount, a percentage or "use the Category rate", stacked on or replacing each other, by month (`docs/legacy/rate-exceptions-research.md`). Firms rely on them, and LegalDesk 12 never implemented them (BKO 11 §3). They are also the most hated screens in billing: they exist only per Matter, live in four grids, rot when people change Category or leave, carry fixed values that age every year, and give no preview of what they change. The product owner approved "keep the power, cut the maintenance" (2026-11-29).
 
 This ADR decides the model. How values are computed, stored and kept correct when rules change is ADR-0041.
