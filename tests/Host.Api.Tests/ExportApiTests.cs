@@ -2,10 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Platform.Exports.Application;
+using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Exports.Domain;
 using LegalDesk.Platform.Exports.Infrastructure;
 using LegalDesk.Platform.Jobs.Application;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -39,6 +42,7 @@ public sealed class ExportApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync("/api/exports?scope=all", ct)).StatusCode);
 
         var url = await s.LinkAsync(s.Lawyer, id);
+        Assert.Equal(0, await s.DbAsync(db => db.Downloads.CountAsync(d => d.ExportId == Guid.Parse(id), ct))); // recorded when served
         var anonymous = s.Factory.CreateClient();
         var file = await anonymous.GetAsync(url, ct);
         Assert.Equal(HttpStatusCode.OK, file.StatusCode);
@@ -47,8 +51,8 @@ public sealed class ExportApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(url, ct)).StatusCode); // one use
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/exports/{id}/file?token=exp_small.wrong", ct)).StatusCode);
 
-        await s.LinkAsync(s.Lawyer, id); // a second download within the retention
-        Assert.Equal(2, await s.DbAsync(db => db.Downloads.CountAsync(d => d.ExportId == Guid.Parse(id) && d.DownloadedBy == "bruno.lawyer", ct)));
+        await anonymous.GetAsync(await s.LinkAsync(s.Lawyer, id), ct); // a second download within the retention
+        Assert.Equal(2, await s.DbAsync(db => db.Downloads.CountAsync(d => d.ExportId == Guid.Parse(id) && d.DownloadedBy == "bruno.lawyer" && d.Via == ExportDownloadVia.Api, ct)));
     }
 
     [Fact]
@@ -60,7 +64,7 @@ public sealed class ExportApiTests(DatabaseFixture database)
         var inline = System.Text.Encoding.UTF8.GetString(await s.Lawyer.ExportBytesAsync("clients", "sort=-name", ct));
 
         s.Options.InlineRowLimit = 2;
-        var queued = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "sort=-name", background = true }, ct), ct, HttpStatusCode.Accepted);
+        var queued = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "sort=-name" }, ct), ct, HttpStatusCode.Accepted);
         Assert.Equal("Queued", (string)queued["state"]!);
         Assert.Equal(0, (int)queued["percent"]!);
         var id = (string)queued["id"]!;
@@ -145,7 +149,13 @@ public sealed class ExportApiTests(DatabaseFixture database)
         // A background Export whose requester no longer holds its Profile when the worker starts it.
         s.Options.InlineRowLimit = 1;
         var queued = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/exports", new { list = "clients", query = "" }, ct), ct, HttpStatusCode.Accepted))["id"]!;
-        await s.DbAsync(db => db.Exports.Where(e => e.Id == Guid.Parse(queued)).ExecuteUpdateAsync(u => u.SetProperty(e => e.SignInAdministrator, false), ct));
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            // Ana signed in again without the tenant-admin role: the worker reads the role as of that sign-in.
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Identity.Infrastructure.IdentityDbContext>().Users
+                .Where(u => u.Login == "ana.admin").ExecuteUpdateAsync(u => u.SetProperty(x => x.SignInAdministrator, false), ct);
+        }
+
         await s.PassAsync();
         var failed = await s.Admin.GetFromJsonAsync<JsonObject>($"/api/exports/{queued}", ct);
         Assert.Equal("Failed", (string)failed!["state"]!);
@@ -173,6 +183,64 @@ public sealed class ExportApiTests(DatabaseFixture database)
         Assert.Equal("Expired", (string)expired!["state"]!);
         await AssertProblemAsync(s.Lawyer.PostAsync($"/api/exports/{id}/download", null, ct), 409, "export-expired", ct);
         Assert.DoesNotContain(InMemoryFileStore.Files.Keys, k => k.StartsWith("tenants/exp_expiry/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_export_that_fails_or_is_cut_off_never_stays_running_and_leaves_no_file()
+    {
+        await using var s = await StartAsync("exp_broken");
+        var ct = TestContext.Current.CancellationToken;
+
+        // Inline: the write fails half-way; the request fails, the Export is Failed, the part written is gone.
+        var inline = await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = BrokenSource.ListKey, query = "" }, ct);
+        Assert.Equal(HttpStatusCode.InternalServerError, inline.StatusCode);
+        var failed = await s.DbAsync(db => db.Exports.AsNoTracking().SingleAsync(e => e.ListKey == BrokenSource.ListKey, ct));
+        Assert.Equal((ExportState.Failed, "failed", true), (failed.State, failed.ErrorCode, failed.FilesCleared));
+
+        // In the worker: after its retries it fails for good, and nothing is left in the store.
+        s.Options.InlineRowLimit = 1;
+        BrokenSource.Rows = 3;
+        var queued = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = BrokenSource.ListKey, query = "" }, ct), ct, HttpStatusCode.Accepted))["id"]!;
+        for (var i = 0; i < 3; i++)
+        {
+            await s.PassAsync();
+        }
+
+        var background = await s.DbAsync(db => db.Exports.AsNoTracking().SingleAsync(e => e.Id == Guid.Parse(queued), ct));
+        Assert.Equal((ExportState.Failed, true), (background.State, background.FilesCleared));
+        Assert.DoesNotContain(InMemoryFileStore.Files.Keys, k => k.StartsWith("tenants/exp_broken/", StringComparison.Ordinal));
+
+        // An inline Export whose request died before recording anything is failed by the clean-up.
+        var stale = await s.DbAsync(async db =>
+        {
+            var e = Export.Request("clients", "", "csv", "bruno.lawyer", Guid.NewGuid(), false, false, 1, "clientes.csv", inline: true, DateTimeOffset.UtcNow.AddHours(-1));
+            e.Start(1, DateTimeOffset.UtcNow.AddHours(-1));
+            db.Exports.Add(e);
+            await db.SaveChangesAsync(ct);
+            return e.Id;
+        });
+        await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
+        {
+            await ActivatorUtilities.CreateInstance<ExportsCleanup>(scope.ServiceProvider).RunAsync(ct);
+        }
+
+        Assert.Equal("interrupted", await s.DbAsync(db => db.Exports.Where(e => e.Id == stale).Select(e => e.ErrorCode).SingleAsync(ct)));
+    }
+
+    [Fact]
+    public async Task Canceling_an_export_that_already_ended_is_refused()
+    {
+        await using var s = await StartAsync("exp_cancel_ended");
+        var ct = TestContext.Current.CancellationToken;
+        await s.ClientsAsync(2);
+        s.Options.InlineRowLimit = 1;
+        var id = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "" }, ct), ct, HttpStatusCode.Accepted))["id"]!;
+        await s.PassAsync();
+        Assert.Equal(HttpStatusCode.Conflict, (await s.Admin.PostAsync($"/api/exports/{id}/cancel", null, ct)).StatusCode);
+        var ready = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/exports/{id}", ct))!;
+        Assert.Equal("Ready", (string)ready["state"]!);
+        Assert.Null(ready["canceledBy"]?.GetValue<string>());
+        Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/exports/limits", ct))!["inlineRowLimit"]!);
     }
 
     private sealed record Setup(ApiFactory Base, WebApplicationFactory<Program> Factory, string Tenant, HttpClient Admin, HttpClient Lawyer) : IAsyncDisposable
@@ -229,13 +297,51 @@ public sealed class ExportApiTests(DatabaseFixture database)
     private async Task<Setup> StartAsync(string tenant)
     {
         var baseFactory = new ApiFactory(database);
-        var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton(TestJob.Options)));
+        var factory = baseFactory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        {
+            services.AddSingleton(TestJob.Options);
+            services.AddListExportSource<BrokenSource>();
+        }));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
         }
 
-        return new Setup(baseFactory, factory, tenant, factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), factory.CreateClient().As("bruno.lawyer", tenant, "user"));
+        var admin = factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user");
+        var lawyer = factory.CreateClient().As("bruno.lawyer", tenant, "user");
+        foreach (var user in new[] { admin, lawyer })
+        {
+            // The Tenant knows a User once they signed in (the web reads their access first); the worker runs only for known Users.
+            Assert.Equal(HttpStatusCode.OK, (await user.GetAsync("/api/me/access", TestContext.Current.CancellationToken)).StatusCode);
+        }
+
+        return new Setup(baseFactory, factory, tenant, admin, lawyer);
+    }
+
+    /// <summary>A list whose rows fail after the first one, as a database error half-way would.</summary>
+    private sealed class BrokenSource : IListExportSource
+    {
+        public const string ListKey = "broken-test-list";
+
+        public static int Rows { get; set; } = 1;
+
+        public string Key => ListKey;
+
+        public string FileStem => "quebrada";
+
+        public IReadOnlyDictionary<string, string> Names { get; } = new Dictionary<string, string> { ["pt-BR"] = "Quebrada" };
+
+        public IReadOnlyList<string> Permissions => [];
+
+        public Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken) =>
+            Task.FromResult(new ListExportPlan(ListExport.Of(Rows, RowsAsync, [("n", (int n) => n)]), []));
+
+        private static async IAsyncEnumerable<int> RowsAsync()
+        {
+            yield return 1;
+            await Task.Yield();
+            throw new InvalidOperationException("synthetic failure half-way");
+        }
     }
 
     private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, int status, string code, CancellationToken ct)

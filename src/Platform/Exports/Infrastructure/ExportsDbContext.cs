@@ -31,13 +31,16 @@ public class ExportsDbContext(DbContextOptions options) : DbContext(options)
         export.Property(e => e.FileName).HasMaxLength(Export.FileNameMaxLength);
         export.Property(e => e.ErrorCode).HasMaxLength(Export.CodeMaxLength);
         export.Property(e => e.DownloadTokenHash).HasMaxLength(64);
+        export.Property(e => e.DownloadTokenFor).HasMaxLength(200);
         export.Property(e => e.Version).IsConcurrencyToken();
         export.HasIndex(e => new { e.RequestedBy, e.RequestedAt }); // My Exports, newest first; the per-User limit
         export.HasIndex(e => new { e.State, e.ExpiresAt }); // the clean-up job: Ready files past their retention
+        export.HasIndex(e => new { e.State, e.FilesCleared }); // the clean-up job: parts left by Failed or Canceled Exports
         export.HasIndex(e => e.RequestedAt); // Administração › Exportações; records past 5 years
 
         var download = modelBuilder.Entity<ExportDownload>();
-        download.ToTable(this.PortableTable("export_download"));
+        download.ToTable(this.PortableTable("export_download"), t => t.HasAllowedValues<ExportDownloadVia>(this, "via"));
+        download.Property(d => d.Via).HasConversion<string>().HasMaxLength(20);
         download.Property(d => d.Id).ValueGeneratedNever();
         download.Property(d => d.DownloadedBy).HasMaxLength(200);
         download.HasIndex(d => d.ExportId);

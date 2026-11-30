@@ -32,7 +32,7 @@ internal sealed class ExportJob(
         }
 
         var source = sources.FirstOrDefault(s => s.Key == export.ListKey) ?? throw new JobFailedException("unknown-list");
-        var snapshot = await access.AsProfileAsync(export.RequestedBy, export.ProfileId, export.SignInAdministrator, cancellationToken);
+        var snapshot = await access.AsProfileAsync(export.RequestedBy, export.ProfileId, cancellationToken);
         if (snapshot is null || !ExportService.MaySee(source, snapshot) || (export.FullTaxIds && !snapshot.Has(Permissions.ClientsExportTaxIds)))
         {
             throw new JobFailedException("permission-lost");
@@ -68,12 +68,14 @@ internal sealed class ExportJob(
         {
             export.Cancel(export.CanceledBy ?? export.RequestedBy, clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
+            await exports.ClearFilesAsync(export.Id);
             await exports.NotifyCanceledAsync(export, cancellationToken);
             return;
         }
 
         export.Fail(end.Outcome == JobOutcome.TimedOut ? "export-timeout" : end.ErrorCode, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        await exports.ClearFilesAsync(export.Id);
         await notifications.NotifyAsync(ExportNotifications.Of(export.RequestedBy, export.Id, export.ListKey, names, "failed", 0), cancellationToken);
     }
 }

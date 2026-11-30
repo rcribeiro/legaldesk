@@ -132,7 +132,6 @@ export function ExportsList({ scope }: { scope: "mine" | "all" }) {
       list: e.list,
       query: e.query,
       format: e.format,
-      background: e.mode === "Background",
     });
     if (!r.ok) return setBanner({ kind: "error", text: errorText(problemCode(r)) });
     if (r.data.state === "Ready") {

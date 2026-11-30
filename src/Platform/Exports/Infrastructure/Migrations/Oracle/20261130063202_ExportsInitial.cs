@@ -38,6 +38,8 @@ public partial class ExportsInitial : Migration
                 JOB_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
                 DOWNLOAD_TOKEN_HASH = table.Column<string>(type: "NVARCHAR2(64)", maxLength: 64, nullable: true),
                 DOWNLOAD_TOKEN_EXPIRES_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: true),
+                DOWNLOAD_TOKEN_FOR = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: true),
+                FILES_CLEARED = table.Column<bool>(type: "NUMBER(1)", nullable: false),
                 VERSION = table.Column<int>(type: "NUMBER(10)", nullable: false)
             },
             constraints: table =>
@@ -54,11 +56,13 @@ public partial class ExportsInitial : Migration
                 ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
                 EXPORT_ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
                 DOWNLOADED_BY = table.Column<string>(type: "NVARCHAR2(200)", maxLength: 200, nullable: false),
-                DOWNLOADED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false)
+                DOWNLOADED_AT = table.Column<DateTimeOffset>(type: "TIMESTAMP(7) WITH TIME ZONE", nullable: false),
+                VIA = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false)
             },
             constraints: table =>
             {
                 table.PrimaryKey("PK_EXPORT_DOWNLOAD", x => x.ID);
+                table.CheckConstraint("CK_EXPORT_DOWNLOAD_VIA", "VIA IN ('Api', 'SignedLink')");
                 table.ForeignKey(
                     name: "FK_EXPORT_DOWNLOAD_EXPORT_EXPORT_ID",
                     column: x => x.EXPORT_ID,
@@ -81,6 +85,11 @@ public partial class ExportsInitial : Migration
             name: "IX_EXPORT_STATE_EXPIRES_AT",
             table: "EXPORT",
             columns: new[] { "STATE", "EXPIRES_AT" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_EXPORT_STATE_FILES_CLEARED",
+            table: "EXPORT",
+            columns: new[] { "STATE", "FILES_CLEARED" });
 
         migrationBuilder.CreateIndex(
             name: "IX_EXPORT_DOWNLOAD_EXPORT_ID",

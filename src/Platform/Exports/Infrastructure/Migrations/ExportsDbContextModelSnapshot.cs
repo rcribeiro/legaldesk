@@ -41,6 +41,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("download_token_expires_at");
 
+                    b.Property<string>("DownloadTokenFor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("download_token_for");
+
                     b.Property<string>("DownloadTokenHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -65,6 +70,10 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("file_name");
+
+                    b.Property<bool>("FilesCleared")
+                        .HasColumnType("boolean")
+                        .HasColumnName("files_cleared");
 
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
@@ -154,6 +163,9 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                     b.HasIndex("State", "ExpiresAt")
                         .HasDatabaseName("ix_export_state_expires_at");
 
+                    b.HasIndex("State", "FilesCleared")
+                        .HasDatabaseName("ix_export_state_files_cleared");
+
                     b.ToTable("export", null, t =>
                         {
                             t.HasCheckConstraint("CK_EXPORT_EXPORT_MODE", "export_mode IN ('Inline', 'Background')");
@@ -182,13 +194,22 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("export_id");
 
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("via");
+
                     b.HasKey("Id")
                         .HasName("pk_export_download");
 
                     b.HasIndex("ExportId")
                         .HasDatabaseName("ix_export_download_export_id");
 
-                    b.ToTable("export_download", (string)null);
+                    b.ToTable("export_download", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EXPORT_DOWNLOAD_VIA", "via IN ('Api', 'SignedLink')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Exports.Domain.ExportDownload", b =>

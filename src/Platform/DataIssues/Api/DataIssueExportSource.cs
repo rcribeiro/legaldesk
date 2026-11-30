@@ -28,9 +28,15 @@ internal sealed class DataIssueExportSource(DataIssueService service) : IListExp
             return ListExportPlan.Invalid(problems);
         }
 
-        var status = q.Text("status") is { Length: > 0 } s
-            ? s.Equals("All", StringComparison.OrdinalIgnoreCase) ? null : Enum.TryParse<DataIssueStatus>(s, ignoreCase: true, out var parsed) ? parsed : DataIssueStatus.Open
-            : (DataIssueStatus?)null;
+        DataIssueStatus? status = null;
+        if (q.Text("status") is { Length: > 0 } s && !s.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            status = q.Enum<DataIssueStatus>("status");
+            if (status is null)
+            {
+                return ListExportPlan.Invalid(q.Problems); // as the list would: an unknown status is a bad request, not "Open"
+            }
+        }
         return new(await service.ExportAsync(new DataIssueQuery(q.Text("entity"), q.Text("code"), status, Criteria: criteria), cancellationToken), []);
     }
 }

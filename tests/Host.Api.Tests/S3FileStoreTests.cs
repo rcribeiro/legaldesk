@@ -17,7 +17,7 @@ public sealed class S3FileStoreTests(StorageFixture storage) : IClassFixture<Sto
         var ct = TestContext.Current.CancellationToken;
         using var s3 = storage.Client();
         var options = new StorageOptions { ServiceUrl = storage.ServiceUrl, Bucket = StorageFixture.Bucket, PresignDownloads = true };
-        var store = new S3FileStore(s3, options, new FixedTenant("s3_store"));
+        var store = new S3FileStore(s3, options, new FixedTenant("s3_store"), TimeProvider.System);
 
         // 20 MB: two full 8 MB parts and a last one; memory holds one part at a time.
         var row = System.Text.Encoding.UTF8.GetBytes(new string('x', 1023) + "\n");
@@ -62,7 +62,7 @@ public sealed class S3FileStoreTests(StorageFixture storage) : IClassFixture<Sto
         await store.DeleteAsync("exports/big.csv", ct);
         Assert.False(await store.ExistsAsync("exports/big.csv", ct));
         var unsigned = new StorageOptions { ServiceUrl = storage.ServiceUrl, Bucket = StorageFixture.Bucket }; // not AWS: the API streams instead
-        Assert.Null(await new S3FileStore(s3, unsigned, new FixedTenant("s3_store")).GetDownloadLinkAsync("x", "x.csv", TimeSpan.FromMinutes(1), ct));
+        Assert.Null(await new S3FileStore(s3, unsigned, new FixedTenant("s3_store"), TimeProvider.System).GetDownloadLinkAsync("x", "x.csv", TimeSpan.FromMinutes(1), ct));
     }
 
     private sealed class FixedTenant(string slug) : ITenantContext

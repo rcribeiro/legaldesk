@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/api/http";
+import { useApi } from "@/useApi";
 import type { Locale } from "@/i18n/locale";
 
 /** An Export as `GET /api/exports/{id}` returns it (ADR-0048). */
@@ -28,11 +29,19 @@ export type ExportView = {
 
 export type ExportState = "Queued" | "Running" | "Ready" | "Failed" | "Canceled" | "Expired";
 
-/** Up to this many rows, the file is written at once; above, in the background (ADR-0048 §3). The server decides; this sets the dialog. */
-export const INLINE_ROW_LIMIT = 10_000;
+export type ExportLimits = { inlineRowLimit: number; safetyLimit: number; perUser: number };
 
-/** Above this many rows an Export is refused. */
-export const SAFETY_LIMIT = 1_000_000;
+/** Until the server answers: the ADR-0048 §3 defaults. */
+const DEFAULT_LIMITS: ExportLimits = { inlineRowLimit: 10_000, safetyLimit: 1_000_000, perUser: 3 };
+
+/**
+ * The server's Export limits (`GET /api/exports/limits`): above `inlineRowLimit` rows the button asks before a background Export,
+ * above `safetyLimit` it says the list is too large. The server decides either way; this only shapes the question.
+ */
+export function useExportLimits(): ExportLimits {
+  const limits = useApi<ExportLimits>("/api/exports/limits");
+  return limits.status === "ok" ? limits.data : DEFAULT_LIMITS;
+}
 
 export const FINAL_STATES: readonly ExportState[] = ["Ready", "Failed", "Canceled", "Expired"];
 

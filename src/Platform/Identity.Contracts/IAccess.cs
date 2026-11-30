@@ -13,10 +13,11 @@ public interface IAccess
 
     /// <summary>
     /// The access <paramref name="login"/> has with <paramref name="profileId"/> as the Active Profile, outside their request (work
-    /// the worker does as them, e.g. an Export, ADR-0048 §8). Null when the User no longer holds that Profile.
-    /// <paramref name="signInAdministrator"/>: their token had the <c>tenant-admin</c> realm role when they asked.
+    /// the worker does as them, e.g. an Export, ADR-0048 §8). Null when the Tenant doesn't know the User or they no longer hold that
+    /// Profile. The <c>tenant-admin</c> bootstrap is read as of the User's latest sign-in (it lives in Keycloak's token), never as it
+    /// was when the work was asked for.
     /// </summary>
-    Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, bool signInAdministrator, CancellationToken cancellationToken);
+    Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, CancellationToken cancellationToken);
 }
 
 /// <summary>A Profile as a User holds it.</summary>

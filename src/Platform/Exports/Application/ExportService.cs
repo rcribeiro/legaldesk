@@ -54,7 +54,7 @@ internal sealed class ExportService(
 
         if (await ActiveAsync(access.Login, ct) >= options.PerUser)
         {
-            return StartOutcome.Problem(429, "export", "too-many-exports", $"You already have {options.PerUser} exports in progress.");
+            return TooMany();
         }
 
         var plan = await source.PrepareAsync(query, new ExportActor(access.Login, access.Permissions), ct);
@@ -78,16 +78,28 @@ internal sealed class ExportService(
             writer.FileName(source), inline, clock.GetUtcNow());
         db.Exports.Add(export);
         await db.SaveChangesAsync(ct);
+
+        // The count before was a quick refusal; this is the check that holds when two requests race: among the User's active
+        // Exports in request order, one past the limit gives way (both may, never both pass).
+        var ahead = await db.Exports.CountAsync(e => e.RequestedBy == access.Login && (e.State == ExportState.Queued || e.State == ExportState.Running)
+            && e.RequestedAt <= export.RequestedAt && e.Id != export.Id, ct);
+        if (ahead >= options.PerUser)
+        {
+            db.Exports.Remove(export);
+            await db.SaveChangesAsync(CancellationToken.None);
+            return TooMany();
+        }
+
         if (inline)
         {
             try
             {
                 await writer.WriteAsync(export, rows, ct);
             }
-            catch (Exception) when (!ct.IsCancellationRequested)
+            catch (Exception e)
             {
-                export.Fail("failed", clock.GetUtcNow());
-                await db.SaveChangesAsync(CancellationToken.None);
+                // Whatever stopped it (an error, the User closing the page), it never stays Running and leaves no file behind.
+                await FailAsync(export.Id, e is OperationCanceledException ? "interrupted" : "failed");
                 throw;
             }
 
@@ -97,6 +109,34 @@ internal sealed class ExportService(
         export.Queued(await jobs.EnqueueAsync(ExportJob.Kind, export.Id, access.Login, ct));
         await db.SaveChangesAsync(ct);
         return new StartOutcome(202, View(export, source), []);
+    }
+
+    private StartOutcome TooMany() =>
+        StartOutcome.Problem(429, "export", "too-many-exports", $"You already have {options.PerUser} exports in progress.");
+
+    /// <summary>
+    /// Marks an Export that hadn't ended as Failed and deletes whatever part of its file was written. Never canceled: it runs after
+    /// the request or run that wrote it was stopped.
+    /// </summary>
+    public async Task FailAsync(Guid id, string code)
+    {
+        var now = clock.GetUtcNow();
+        await db.Exports.Where(e => e.Id == id && (e.State == ExportState.Queued || e.State == ExportState.Running))
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.State, ExportState.Failed).SetProperty(e => e.ErrorCode, code).SetProperty(e => e.FinishedAt, now));
+        await ClearFilesAsync(id);
+    }
+
+    /// <summary>Deletes an Export's file key (idempotent) unless it is Ready, and records that nothing is left.</summary>
+    public async Task ClearFilesAsync(Guid id)
+    {
+        var export = await db.Exports.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, CancellationToken.None);
+        if (export is null || export.State is ExportState.Ready or ExportState.Queued or ExportState.Running)
+        {
+            return;
+        }
+
+        await files.DeleteAsync(export.FileKeyFor(), CancellationToken.None);
+        await db.Exports.Where(e => e.Id == id).ExecuteUpdateAsync(s => s.SetProperty(e => e.FilesCleared, true), CancellationToken.None);
     }
 
     private Task<int> ActiveAsync(string login, CancellationToken ct) =>
@@ -166,20 +206,28 @@ internal sealed class ExportService(
             return ActionOutcome.Conflict("export-not-running");
         }
 
-        var outcome = export.JobId is { } jobId ? await jobs.CancelAsync(jobId, ct) : JobCancel.Canceled;
-        if (outcome == JobCancel.Canceled)
+        if (export.JobId is not { } jobId)
         {
-            export.Cancel(access.Login, clock.GetUtcNow());
-            await db.SaveChangesAsync(ct);
-            await NotifyCanceledAsync(export, ct);
-        }
-        else
-        {
-            export.CancelRequested(access.Login); // the worker stops after the current page; the job's end marks it Canceled
-            await db.SaveChangesAsync(ct);
+            return ActionOutcome.Conflict("export-not-running"); // an inline Export ends within its request
         }
 
-        return ActionOutcome.Done;
+        switch (await jobs.CancelAsync(jobId, ct))
+        {
+            case JobCancel.Canceled:
+                export.Cancel(access.Login, clock.GetUtcNow());
+                await db.SaveChangesAsync(ct);
+                await NotifyCanceledAsync(export, ct);
+                return ActionOutcome.Done;
+            case JobCancel.Requested:
+                // The worker stops after the current page and the job's end marks it Canceled; written without the version, so the
+                // worker's own save doesn't conflict (a cancel after the last page leaves it Ready, without CanceledBy).
+                var by = access.Login;
+                await db.Exports.Where(e => e.Id == id && e.State == ExportState.Running)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.CanceledBy, by), ct);
+                return ActionOutcome.Done;
+            default:
+                return ActionOutcome.Conflict("export-not-running"); // it ended meanwhile
+        }
     }
 
     public async Task NotifyCanceledAsync(Export export, CancellationToken ct)
@@ -238,17 +286,19 @@ internal sealed class ExportService(
         }
 
         var now = clock.GetUtcNow();
-        db.Downloads.Add(ExportDownload.Of(export.Id, access.Login, now));
         var link = await files.GetDownloadLinkAsync(key, export.FileName, options.LinkLifetime, ct);
         string url;
         if (link is not null)
         {
+            // The store serves it: recorded when the short-lived link is issued (the store can't tell the API it was used).
+            db.Downloads.Add(ExportDownload.Of(export.Id, access.Login, ExportDownloadVia.SignedLink, now));
             url = link.ToString();
         }
         else
         {
+            // Recorded when the API serves the file (RedeemAsync).
             var secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-            export.IssueDownloadToken(Hash(secret), now + options.LinkLifetime);
+            export.IssueDownloadToken(Hash(secret), now + options.LinkLifetime, access.Login);
             url = $"/api/exports/{export.Id}/file?token={tenant.Slug}.{secret}";
         }
 
@@ -261,16 +311,25 @@ internal sealed class ExportService(
     {
         var hash = Hash(secret);
         var now = clock.GetUtcNow();
-        var taken = await db.Exports
-            .Where(e => e.Id == id && e.DownloadTokenHash == hash && e.DownloadTokenExpiresAt > now && e.State == ExportState.Ready)
-            .ExecuteUpdateAsync(s => s.SetProperty(e => e.DownloadTokenHash, (string?)null).SetProperty(e => e.DownloadTokenExpiresAt, (DateTimeOffset?)null), ct);
-        if (taken == 0)
+        var export = await db.Exports.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id && e.DownloadTokenHash == hash, ct);
+        if (export?.DownloadTokenFor is not { } issuedTo)
         {
             return null;
         }
 
-        var export = await db.Exports.AsNoTracking().FirstAsync(e => e.Id == id, ct);
-        return export.FileKey is { } key ? (key, export.FileName) : null;
+        var taken = await db.Exports
+            .Where(e => e.Id == id && e.DownloadTokenHash == hash && e.DownloadTokenExpiresAt > now && e.State == ExportState.Ready)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(e => e.DownloadTokenHash, (string?)null).SetProperty(e => e.DownloadTokenExpiresAt, (DateTimeOffset?)null)
+                .SetProperty(e => e.DownloadTokenFor, (string?)null), ct);
+        if (taken == 0 || export.FileKey is not { } key)
+        {
+            return null;
+        }
+
+        db.Downloads.Add(ExportDownload.Of(id, issuedTo, ExportDownloadVia.Api, now));
+        await db.SaveChangesAsync(CancellationToken.None);
+        return (key, export.FileName);
     }
 
     private static string Hash(string secret) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
@@ -302,7 +361,7 @@ internal sealed class ExportService(
     }
 }
 
-internal sealed record StartRequest(string? List, string? Query, string? Format, bool? Background);
+internal sealed record StartRequest(string? List, string? Query, string? Format);
 
 internal sealed record StartOutcome(int Status, ExportView? Export, IReadOnlyList<ListProblem> Problems)
 {

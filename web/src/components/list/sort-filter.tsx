@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Th } from "@/components/ui/table";
 import { exportTracker } from "@/features/exports/export-tracker";
-import { INLINE_ROW_LIMIT, openDownload, problemCode, SAFETY_LIMIT, type ExportView } from "@/features/exports/exports";
+import { openDownload, problemCode, useExportLimits, type ExportView } from "@/features/exports/exports";
 import { exportMessages } from "@/features/exports/messages";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
@@ -284,11 +284,12 @@ export function ExportButton({
   const [state, setState] = useState<"idle" | "busy" | "done" | "started" | "failed">("idle");
   const [error, setError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
+  const limits = useExportLimits();
 
-  async function start(background: boolean) {
+  async function start() {
     setState("busy");
     setError(null);
-    const started = await api.post<ExportView>("/api/exports", { list, query, format: "csv", background });
+    const started = await api.post<ExportView>("/api/exports", { list, query, format: "csv" });
     if (!started.ok) {
       const code = problemCode(started);
       setError(code && `error.${code}` in em ? em[`error.${code}` as keyof typeof em] : m.exportFailed);
@@ -308,22 +309,22 @@ export function ExportButton({
   }
 
   function onClick() {
-    if (count !== null && count > SAFETY_LIMIT) {
+    if (count !== null && count > limits.safetyLimit) {
       setError(em["error.export-too-large"]);
       return setState("failed");
     }
-    if (count !== null && count > INLINE_ROW_LIMIT) {
+    if (count !== null && count > limits.inlineRowLimit) {
       void confirm({
         title: em.exportTitle,
         description: format(em.exportBackground, { count: formatCount(count) }),
         confirmLabel: em.exportConfirm,
         cancelLabel: em.exportCancel,
       }).then((yes) => {
-        if (yes) void start(true);
+        if (yes) void start();
       });
       return;
     }
-    void start(false);
+    void start();
   }
 
   return (

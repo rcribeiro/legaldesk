@@ -3,6 +3,7 @@ using Amazon.S3;
 using LegalDesk.Platform.Storage.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Platform.Storage;
 
@@ -35,6 +36,7 @@ public static class StorageModule
                 ? new AmazonS3Client(config)
                 : new AmazonS3Client(new BasicAWSCredentials(options.AccessKey, options.SecretKey), config);
         });
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IFileStore, S3FileStore>();
         return services;
     }

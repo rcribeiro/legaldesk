@@ -7,7 +7,7 @@ using LegalDesk.Platform.Tenancy.Contracts;
 namespace LegalDesk.Platform.Storage;
 
 /// <summary>Stores the current Tenant's files under <c>tenants/{slug}/</c> in one bucket.</summary>
-internal sealed class S3FileStore(IAmazonS3 s3, StorageOptions options, ITenantContext tenant) : IFileStore
+internal sealed class S3FileStore(IAmazonS3 s3, StorageOptions options, ITenantContext tenant, TimeProvider clock) : IFileStore
 {
     private string Bucket => options.Bucket is { Length: > 0 } bucket
         ? bucket
@@ -77,7 +77,7 @@ internal sealed class S3FileStore(IAmazonS3 s3, StorageOptions options, ITenantC
             BucketName = Bucket,
             Key = FullKey(key),
             Verb = HttpVerb.GET,
-            Expires = DateTime.UtcNow.Add(lifetime),
+            Expires = clock.GetUtcNow().UtcDateTime.Add(lifetime),
             Protocol = options.ServiceUrl?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true ? Protocol.HTTP : Protocol.HTTPS,
         };
         request.ResponseHeaderOverrides.ContentDisposition = Attachment(fileName);
@@ -192,9 +192,10 @@ internal sealed class S3FileStore(IAmazonS3 s3, StorageOptions options, ITenantC
                 {
                     await s3.AbortMultipartUploadAsync(new AbortMultipartUploadRequest { BucketName = bucket, Key = key, UploadId = uploadId });
                 }
-                catch (AmazonS3Exception)
+                catch (Exception)
                 {
-                    // The bucket's lifecycle rule aborts incomplete uploads after a day (ADR-0048 §10).
+                    // Never hide why the write stopped. The bucket's lifecycle rule aborts incomplete uploads after a day
+                    // (ADR-0048 §10; to be set in the bucket's infrastructure code).
                 }
             }
 

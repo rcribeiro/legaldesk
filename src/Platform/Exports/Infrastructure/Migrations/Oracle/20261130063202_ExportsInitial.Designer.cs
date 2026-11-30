@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleExportsDbContext))]
-    [Migration("20261130045241_ExportsInitial")]
+    [Migration("20261130063202_ExportsInitial")]
     partial class ExportsInitial
     {
         /// <inheritdoc />
@@ -44,6 +44,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("DOWNLOAD_TOKEN_EXPIRES_AT");
 
+                    b.Property<string>("DownloadTokenFor")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("DOWNLOAD_TOKEN_FOR");
+
                     b.Property<string>("DownloadTokenHash")
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)")
@@ -68,6 +73,10 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasMaxLength(200)
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("FILE_NAME");
+
+                    b.Property<bool>("FilesCleared")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("FILES_CLEARED");
 
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
@@ -157,6 +166,9 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                     b.HasIndex("State", "ExpiresAt")
                         .HasDatabaseName("IX_EXPORT_STATE_EXPIRES_AT");
 
+                    b.HasIndex("State", "FilesCleared")
+                        .HasDatabaseName("IX_EXPORT_STATE_FILES_CLEARED");
+
                     b.ToTable("EXPORT", null, t =>
                         {
                             t.HasCheckConstraint("CK_EXPORT_EXPORT_MODE", "EXPORT_MODE IN ('Inline', 'Background')");
@@ -185,13 +197,22 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("EXPORT_ID");
 
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("VIA");
+
                     b.HasKey("Id")
                         .HasName("PK_EXPORT_DOWNLOAD");
 
                     b.HasIndex("ExportId")
                         .HasDatabaseName("IX_EXPORT_DOWNLOAD_EXPORT_ID");
 
-                    b.ToTable("EXPORT_DOWNLOAD", (string)null);
+                    b.ToTable("EXPORT_DOWNLOAD", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EXPORT_DOWNLOAD_VIA", "VIA IN ('Api', 'SignedLink')");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Exports.Domain.ExportDownload", b =>

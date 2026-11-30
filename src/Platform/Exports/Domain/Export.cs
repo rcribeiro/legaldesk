@@ -42,7 +42,10 @@ public sealed class Export : IVersioned
     /// <summary>The Active Profile when it was requested; the worker runs with it (ADR-0048 §8).</summary>
     public Guid ProfileId { get; private set; }
 
-    /// <summary>The requester's token had the <c>tenant-admin</c> realm role (which always holds the Administrator Profile).</summary>
+    /// <summary>
+    /// The requester's token had the <c>tenant-admin</c> realm role when they asked (audit only: the worker reads the role as of the
+    /// User's latest sign-in).
+    /// </summary>
     public bool SignInAdministrator { get; private set; }
 
     /// <summary>The file shows CPFs unmasked (<c>clients.export-tax-ids</c>).</summary>
@@ -81,6 +84,14 @@ public sealed class Export : IVersioned
     public string? DownloadTokenHash { get; private set; }
 
     public DateTimeOffset? DownloadTokenExpiresAt { get; private set; }
+
+    /// <summary>Who the outstanding one-use token was issued to: the download is recorded for them when the file is served.</summary>
+    public string? DownloadTokenFor { get; private set; }
+
+    /// <summary>
+    /// A Failed or Canceled Export's file key was cleared (any part written was deleted), so the clean-up stops looking at it.
+    /// </summary>
+    public bool FilesCleared { get; private set; }
 
     public int Version { get; private set; }
 
@@ -121,6 +132,7 @@ public sealed class Export : IVersioned
     public void Ready(int rows, long bytes, DateTimeOffset now, TimeSpan keepFileFor)
     {
         State = ExportState.Ready;
+        CanceledBy = null; // a cancel that came after the last page changed nothing
         RowsWritten = rows;
         Bytes = bytes;
         FileKey = FileKeyFor();
@@ -142,8 +154,6 @@ public sealed class Export : IVersioned
         FinishedAt = now;
     }
 
-    public void CancelRequested(string by) => CanceledBy = by;
-
     /// <summary>The file is gone (its retention ended, or the requester deleted it); the record stays.</summary>
     public void Expire(DateTimeOffset now, string? code = null)
     {
@@ -153,12 +163,14 @@ public sealed class Export : IVersioned
         ErrorCode = code;
         DownloadTokenHash = null;
         DownloadTokenExpiresAt = null;
+        DownloadTokenFor = null;
     }
 
-    public void IssueDownloadToken(string hash, DateTimeOffset expiresAt)
+    public void IssueDownloadToken(string hash, DateTimeOffset expiresAt, string issuedTo)
     {
         DownloadTokenHash = hash;
         DownloadTokenExpiresAt = expiresAt;
+        DownloadTokenFor = issuedTo;
     }
 }
 
@@ -195,6 +207,18 @@ public sealed class ExportDownload
 
     public DateTimeOffset DownloadedAt { get; private set; }
 
-    public static ExportDownload Of(Guid exportId, string by, DateTimeOffset now) =>
-        new() { Id = Guid.CreateVersion7(now), ExportId = exportId, DownloadedBy = by, DownloadedAt = now };
+    /// <summary>
+    /// <see cref="ExportDownloadVia.Api"/>: the API served the file (recorded when it did). <see cref="ExportDownloadVia.SignedLink"/>:
+    /// a presigned link was issued (recorded then; the store serves it, valid for minutes, and can't tell the API it did).
+    /// </summary>
+    public ExportDownloadVia Via { get; private set; }
+
+    public static ExportDownload Of(Guid exportId, string by, ExportDownloadVia via, DateTimeOffset now) =>
+        new() { Id = Guid.CreateVersion7(now), ExportId = exportId, DownloadedBy = by, Via = via, DownloadedAt = now };
+}
+
+public enum ExportDownloadVia
+{
+    Api,
+    SignedLink,
 }

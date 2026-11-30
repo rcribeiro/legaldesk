@@ -39,6 +39,8 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                     job_id = table.Column<Guid>(type: "uuid", nullable: true),
                     download_token_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     download_token_expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                    download_token_for = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
+                    files_cleared = table.Column<bool>(type: "boolean", nullable: false),
                     version = table.Column<int>(type: "integer", nullable: false)
                 },
                 constraints: table =>
@@ -55,11 +57,13 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     export_id = table.Column<Guid>(type: "uuid", nullable: false),
                     downloaded_by = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
-                    downloaded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    downloaded_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    via = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false)
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_export_download", x => x.id);
+                    table.CheckConstraint("CK_EXPORT_DOWNLOAD_VIA", "via IN ('Api', 'SignedLink')");
                     table.ForeignKey(
                         name: "fk_export_download_export_export_id",
                         column: x => x.export_id,
@@ -82,6 +86,11 @@ namespace LegalDesk.Platform.Exports.Infrastructure.Migrations
                 name: "ix_export_state_expires_at",
                 table: "export",
                 columns: new[] { "state", "expires_at" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_export_state_files_cleared",
+                table: "export",
+                columns: new[] { "state", "files_cleared" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_export_download_export_id",

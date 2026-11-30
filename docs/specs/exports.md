@@ -155,7 +155,8 @@ Files: 7 days after Ready (Tenant Setting `exports.fileRetentionDays`, 1 to 30),
 
 ## 7. Open items
 
-- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (which can contain a searched name) may be kept that long.
+- **DPO:** review of the 5-year record retention (decided by the product owner on 2026-11-30) and whether the filters text (`export.list_query`, which can contain a searched name or CPF) may be kept that long, or should be cut to the filter names after the file expires.
+- **Operations (infrastructure code):** the bucket's lifecycle rule aborting incomplete multipart uploads after 1 day (§4.8) is to be added with the bucket's OpenTofu; the worker already aborts the uploads it stops.
 - **Operations:** read-replica connection for the worker; `UNDO_RETENTION` for Oracle installations exporting more than 1 million rows.
 
 ## 8. Delivery plan (PR-sized, in order)
@@ -175,6 +176,11 @@ Files: 7 days after Ready (Tenant Setting `exports.fileRetentionDays`, 1 to 30),
 - **Queue.** Exports are jobs of kind `export` in the shared `worker_job` table (`docs/specs/notifications-and-jobs.md`), which holds the lease columns once for every job type; `export.job_id` links to it. Per Tenant 2 running, per worker 8, per User 3 queued or running (`Exports:*`).
 - **Lists exported.** Clients, Matters, Time entries, Professionals, Data Issues, the Migration Report's rows left behind (`migration-problems`, which replaces `GET /api/migration/runs/{id}/problems.csv`) and Administração › Exportações itself (`exports`, `exports.view-all`). The per-list `GET /api/<list>/export` endpoints and the web's `fetch` + Blob download are removed.
 - **Administração › Exportações filters:** User, list, "CPF completo", rows and the status tabs; a filter by date is not offered yet (the request moment is sortable, not filterable, as in the other lists).
-- **Permissions in the worker.** The Export stores the Active Profile and whether the requester's sign-in had the `tenant-admin` role (which always holds the Administrator); the worker resolves the User's access with that Profile (`IAccess.AsProfileAsync`) and fails with `permission-lost` when it's gone. A masked request stays masked even if the Profile has since gained `clients.export-tax-ids`.
+- **Failures never leave a Running Export or a file.** An inline Export cut off by an error or the User closing the page is Failed (`failed` / `interrupted`) and its written part deleted; the hourly clean-up also fails inline Exports still running after 15 minutes and deletes any part left by a Failed or Canceled Export, each Export on its own and with conditional updates, so several workers may run it.
+- **Cancel** of an Export that already ended answers 409 `export-not-running`; a cancel that arrives after the last page leaves it Ready, without `canceled_by`.
+- **Downloads recorded:** `export_download.via` is `Api` when the API served the file (recorded then) or `SignedLink` when a presigned link was issued (recorded at issue; the link lasts 5 minutes).
+- **Per-User limit:** checked again after the Export is saved, in request order, so two simultaneous requests can't both pass it.
+- **Limits for the web:** `GET /api/exports/limits` (the button asks before a background Export from the server's inline limit).
+- **Permissions in the worker.** The Export stores the Active Profile; the worker resolves the User's access with that Profile and their latest sign-in, `tenant-admin` bootstrap included (`IAccess.AsProfileAsync`), and fails with `permission-lost` when the Tenant doesn't know the User or the Profile no longer grants the list. A masked request stays masked even if the Profile has since gained `clients.export-tax-ids`.
 - **Read replica:** not used yet (Operations item, §7); the worker reads the primary with the limits above.
 - **Performance suite:** `ExportPerformanceTests` (1,000,000 Time Entries, `LEGALDESK_PERF=1`), nightly on PostgreSQL and weekly on Oracle (`.github/workflows/performance.yml`). The screens' p95 under 8 running Exports is not measured yet.

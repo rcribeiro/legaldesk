@@ -31,6 +31,10 @@ internal static class ExportEndpoints
             };
         });
 
+        // The limits the export button needs to ask before a background Export (ADR-0048 §3).
+        signedIn.MapGet("/limits", (ExportsOptions options) =>
+            Results.Ok(new { inlineRowLimit = options.InlineRowLimit, safetyLimit = options.SafetyLimit, perUser = options.PerUser }));
+
         // My Exports; ?scope=all for every User's (exports.view-all). tab: running, ready, all. sort and f as in the other lists.
         signedIn.MapGet("/", async (string? scope, string? tab, int? page, int? pageSize, string? sort, string[]? f, ExportService service, HttpContext http, CancellationToken ct) =>
         {

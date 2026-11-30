@@ -67,7 +67,7 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
         Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, HttpClient admin, string tenant, string query, CancellationToken ct)
     {
         var baseline = GC.GetTotalMemory(forceFullCollection: true);
-        var started = await admin.PostAsJsonAsync("/api/exports", new { list = "time-entries", query, background = true }, ct);
+        var started = await admin.PostAsJsonAsync("/api/exports", new { list = "time-entries", query }, ct);
         Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
         var id = (string)(await started.Content.ReadFromJsonAsync<JsonObject>(ct))!["id"]!;
         var runner = factory.Services.GetRequiredService<JobRunner>();
@@ -133,7 +133,10 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
         return Enumerable.Range(0, (Rows + 7) / 8).Select(first.AddDays).ToList();
     }
 
-    /// <summary>A store that counts what is written and keeps nothing, as S3 would hold it outside the worker.</summary>
+    /// <summary>
+    /// A store that keeps nothing, as S3 holds the file outside the worker, but buffers each 8 MB part as the S3 upload does, so
+    /// the memory measured includes the part in flight.
+    /// </summary>
     private sealed class DiscardingFileStore : LegalDesk.Platform.Storage.Contracts.IFileStore
     {
         public Task<bool> ExistsAsync(string key, CancellationToken cancellationToken) => Task.FromResult(false);
@@ -151,6 +154,8 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
 
         private sealed class Upload : Stream, LegalDesk.Platform.Storage.Contracts.IFileUpload
         {
+            private const int PartSize = 8 * 1024 * 1024;
+            private readonly MemoryStream part = new();
             private long length;
 
             public Stream Content => this;
@@ -163,7 +168,25 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
 
             public Task CompleteAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-            public override void Write(byte[] buffer, int offset, int count) => length += count;
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                while (count > 0)
+                {
+                    var take = (int)Math.Min(count, PartSize - part.Length);
+                    part.Write(buffer, offset, take);
+                    (offset, count, length) = (offset + take, count - take, length + take);
+                    if (part.Length == PartSize)
+                    {
+                        part.SetLength(0); // "sent"
+                    }
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                part.Dispose();
+                base.Dispose(disposing);
+            }
 
             public override void Flush()
             {

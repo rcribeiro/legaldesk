@@ -37,15 +37,17 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
         return snapshot;
     }
 
-    public async Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, bool signInAdministrator, CancellationToken cancellationToken)
+    public async Task<AccessSnapshot?> AsProfileAsync(string login, Guid profileId, CancellationToken cancellationToken)
     {
         var normalized = TenantUser.NormalizeLogin(login);
-        if (normalized is null)
+        var user = normalized is null ? null
+            : await db.Users.AsNoTracking().Where(u => u.Login == normalized).Select(u => new { u.SignInAdministrator }).FirstOrDefaultAsync(cancellationToken);
+        if (user is null)
         {
             return null;
         }
 
-        var snapshot = await ResolveAsync(normalized, signInAdministrator, cancellationToken, profileId);
+        var snapshot = await ResolveAsync(normalized!, user.SignInAdministrator, cancellationToken, profileId);
         return snapshot.ActiveProfile?.Id == profileId ? snapshot : null;
     }
 
