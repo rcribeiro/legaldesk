@@ -23,7 +23,7 @@ Los totales por moneda de los registros aún no facturados muestran cuánto fact
 
 ## Control de las prefacturas
 
-En la precarga, LegalDesk también rehace las cuentas de las prefacturas de SISJURI: cada una **abierta** hoy y cada una **facturada en los últimos 12 meses**. Usa los mismos registros y términos de la prefactura (el descuento estándar del asunto, los porcentajes de los pagadores y el descuento distribuido al facturar) y compara por asunto, por pagador y en total. La sección **Prefacturas** (para quien puede ver montos de facturación) muestra:
+En la precarga, LegalDesk también rehace las cuentas de las prefacturas de SISJURI: cada una **abierta** hoy y cada una **facturada en los últimos 12 meses**. Usa los mismos registros y términos de la prefactura (el descuento estándar del asunto, los porcentajes de los pagadores y el descuento distribuido al facturar) y compara por asunto, por pagador y en total. La sección **Prefacturas** muestra (los montos, solo para quien puede ver montos de facturación):
 
 - **mismos montos**: la cuenta coincide al centavo;
 - **explicadas** (avisos): un centavo entre pagadores (SISJURI redondeaba la parte de cada pagador por separado; aquí las partes siempre suman el total y el centavo sobrante va a la parte mayor); un centavo de un descuento distribuido entre asuntos, que SISJURI no devolvía; honorarios digitados al facturar, cuando el monto calculado aquí es el que SISJURI había calculado antes; un descuento estándar que cambió después de la prefactura; y diferencias que vienen solo de registros cuyo valor ya explicó el control del valor de las horas;

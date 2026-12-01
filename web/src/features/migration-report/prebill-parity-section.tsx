@@ -19,8 +19,8 @@ type Item = {
   currency: string | null;
   outcome: string;
   reason: string | null;
-  legacyTotal: number;
-  ourTotal: number;
+  legacyTotal: number | null;
+  ourTotal: number | null;
   lines: number;
   differingLines: number;
   termsDiffer: boolean | null;
@@ -31,7 +31,7 @@ type Summary = {
   runId: string;
   outcomes: { kind: string; outcome: string; reason: string | null; count: number }[];
   checks: { termsDiffer: number; groupingDiffers: number };
-  totals: { kind: string; currency: string | null; legacy: number; ours: number }[];
+  totals: { kind: string; currency: string | null; legacy: number | null; ours: number | null }[];
   flagged: Item[];
   next: number | null;
 };
@@ -41,16 +41,16 @@ type Detail = {
   amounts: {
     level: "Matter" | "Payor";
     legacyKey: string;
-    legacyGross: number;
-    ourGross: number;
-    legacyDiscounts: number;
-    ourDiscounts: number;
+    legacyGross: number | null;
+    ourGross: number | null;
+    legacyDiscounts: number | null;
+    ourDiscounts: number | null;
     predicted: boolean;
   }[];
   lines: {
     legacyId: string;
     timeEntryId: string | null;
-    legacyValue: number;
+    legacyValue: number | null;
     ourValue: number | null;
     outcome: string;
   }[];
@@ -187,16 +187,12 @@ const messages = defineMessages({
 
 /**
  * The Migration Report's "Pré-faturas" section (docs/specs/prebill-emission.md §7.1): outcomes per kind, the migrated-setup checks,
- * totals per currency and the prebills to check, each opening its matters, payors and differing entries, with their CSV. Money:
- * shown only with `billing.view-amounts` (the server checks it too).
+ * totals per currency and the prebills to check, each opening its matters, payors and differing entries. Every reader of the
+ * report sees counts and keys; amounts (null from the server otherwise) and the CSV only with `billing.view-amounts`.
  */
 export function PrebillParitySection({ runId }: { runId: string }) {
   const { can } = useAccess();
-  if (!can("billing.view-amounts")) return null;
-  return <Parity runId={runId} />;
-}
-
-function Parity({ runId }: { runId: string }) {
+  const amounts = can("billing.view-amounts");
   const { m, count, number, money } = useI18n(messages);
   const [after, setAfter] = useState<number | null>(null);
   const [more, setMore] = useState<Item[]>([]);
@@ -221,7 +217,7 @@ function Parity({ runId }: { runId: string }) {
         <h2 id="prebill-parity-heading" className="mr-auto text-lg font-semibold">
           {m.title}
         </h2>
-        <ExportButton list="prebill-parity" query={`runId=${runId}`} count={null} />
+        {amounts && <ExportButton list="prebill-parity" query={`runId=${runId}`} count={null} />}
       </div>
       <p className="text-sm text-muted-foreground">{m.intro}</p>
       <Table>

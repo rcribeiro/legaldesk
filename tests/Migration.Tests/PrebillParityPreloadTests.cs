@@ -30,7 +30,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 
         var report = await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var parity = report.For("prebill-parity");
-        Assert.Equal(11L, parity.Read); // 8 open (7299 is closed and not invoiced) and 3 invoiced (9006 is canceled)
+        Assert.Equal(13L, parity.Read); // 10 open (7299 is closed and not invoiced) and 3 invoiced (9006 is canceled)
 
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
@@ -47,6 +47,8 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [7206] = PrebillParityOutcome.OutOfScope,
                     [7207] = PrebillParityOutcome.GroupDiffers,
                     [7208] = PrebillParityOutcome.TermsChanged,
+                    [7209] = PrebillParityOutcome.ValuationFlagged,
+                    [7210] = PrebillParityOutcome.Differs,
                     [7301] = PrebillParityOutcome.Equal,
                     [7302] = PrebillParityOutcome.PayorCent,
                     [7303] = PrebillParityOutcome.LegacyValueTyped,
@@ -80,12 +82,27 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
         Assert.Contains("prebill-payor-cent:rcr.pre_fatura:7202", parity.Warnings.Select(w => $"{w.Code}:{w.LegacyId}"));
         Assert.Contains("prebill-item-missing:rcr.pre_fatura:7205", parity.Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
 
-        // A second run keeps both runs' rows.
+        // The last two runs are kept: a second run keeps both, a third deletes the first, once it is complete.
+        Guid first;
+        await using (var scope = services.CreateTenantScope("prebill_parity"))
+        {
+            first = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().PrebillParityUnits.Select(u => u.RunId).FirstAsync(ct);
+        }
+
         await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         await using (var scope = services.CreateTenantScope("prebill_parity"))
         {
             var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
             Assert.Equal(2, await db.PrebillParityUnits.Select(u => u.RunId).Distinct().CountAsync(ct));
+        }
+
+        await PreloadRunner.RunAsync(services, "prebill_parity", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        await using (var scope = services.CreateTenantScope("prebill_parity"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            Assert.Equal(2, await db.PrebillParityUnits.Select(u => u.RunId).Distinct().CountAsync(ct));
+            Assert.False(await db.PrebillParityUnits.AnyAsync(u => u.RunId == first, ct));
+            Assert.False(await db.PrebillParityAmounts.AnyAsync(a => a.RunId == first, ct));
         }
     }
 }

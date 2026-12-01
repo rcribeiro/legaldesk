@@ -23,7 +23,7 @@ The totals per currency of entries not yet billed show how much each system woul
 
 ## Prebill check
 
-During the pre-load, LegalDesk also redoes the arithmetic of SISJURI's prebills: every one **open** today and every one **invoiced in the last 12 months**. It uses the prebill's own entries and terms (the matter's standard discount, the payors' percentages and any discount spread at billing) and compares per matter, per payor and in total. The **Prebills** section (for those who can see billing amounts) shows:
+During the pre-load, LegalDesk also redoes the arithmetic of SISJURI's prebills: every one **open** today and every one **invoiced in the last 12 months**. It uses the prebill's own entries and terms (the matter's standard discount, the payors' percentages and any discount spread at billing) and compares per matter, per payor and in total. The **Prebills** section shows (amounts only for those who can see billing amounts):
 
 - **same amounts**: the arithmetic matches to the cent;
 - **explained** (warnings): a cent between payors (SISJURI rounded each payor's share on its own; here the shares always add up to the total and the leftover cent goes to the largest share); a cent of a discount spread over matters, which SISJURI didn't give back; fees typed at billing, when the amount computed here is what SISJURI had computed before it was typed over; a standard discount that changed after the prebill; and differences that come only from entries whose value the time value check already explained;

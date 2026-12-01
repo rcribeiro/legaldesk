@@ -45,6 +45,12 @@ public static class PrebillParity
             return Result(arithmetic);
         }
 
+        if (lines.Count == 0)
+        {
+            // Our amounts moved with no line value changed: nothing explains it.
+            return Result(PrebillParityOutcome.Differs);
+        }
+
         // The rest of the difference is the lines' values: explained when every differing line's valuation outcome is.
         var flaggedLine = lines.Any(l => l.ValuationOutcome is null || !PrebillParityOutcome.ExplainedValuation.Contains(l.ValuationOutcome));
         if (arithmetic == PrebillParityOutcome.Equal)
@@ -97,7 +103,8 @@ public static class PrebillParity
             return unit.Lines.All(l => l.EntryId is not null) ? PrebillParityOutcome.GroupDiffers : PrebillParityOutcome.Differs;
         }
 
-        if (!spreadDiffers && !standardDiffers && payorDiffs.All(d => d <= 0.01m))
+        // Only the Payors differ, each by a cent, and the unit's total is ours: SISJURI rounded each share on its own (§7).
+        if (!spreadDiffers && !standardDiffers && payorDiffs.All(d => d <= 0.01m) && unit.Total == replayed.Totals.Net)
         {
             return PrebillParityOutcome.PayorCent;
         }
@@ -107,6 +114,7 @@ public static class PrebillParity
             return PrebillParityOutcome.DiscountRemainder;
         }
 
+        // The legacy standard discount is a clean percentage of the fees other than the Caso's today (§7.1): the terms changed since.
         if (standardDiffers && !spreadDiffers && unit.ImpliedStandardPercentDiffers)
         {
             return PrebillParityOutcome.TermsChanged;
@@ -211,8 +219,10 @@ public sealed record ParityMatter(Guid MatterId, string Code, decimal Time, deci
 public sealed record ParityPayor(string LegacyKey, decimal Share, decimal? Gross = null, decimal? Discounts = null);
 
 /// <param name="StandardDiscount">The legacy standard discount of the unit (<c>PRE_FATURA.DESCONTO</c>, or the invoices' less the spread part).</param>
+/// <param name="Total">The pre-bill's own net total (<c>VALOR_FAT_H − DESCONTO − Σ DESCONTO2</c>), for open and invoiced units alike.</param>
 /// <param name="TypedTotal">When the operator typed the fees on the print queue: SISJURI's computed value (<c>VALOR_FAT_H_ORIG</c>).</param>
-/// <param name="ImpliedStandardPercentDiffers">The discount % the legacy amount implies differs from the Caso's current one (terms changed since).</param>
+/// <param name="ImpliedStandardPercentDiffers">The legacy standard discount over the fees billed is a clean percentage (two decimals that give back the
+/// amount) and it differs from the Caso's current one: the terms changed since (§7.1).</param>
 /// <param name="OutOfScope">The reason the unit holds a method or part the run doesn't compute; null when in scope.</param>
 public sealed record ParityUnit(
     string Key, ParityUnitKind Kind, IReadOnlyList<ParityMatter> Matters, IReadOnlyList<ParityLine> Lines, IReadOnlyList<ParityPayor> Payors,

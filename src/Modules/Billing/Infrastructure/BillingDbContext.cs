@@ -421,9 +421,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         unit.HasIndex(u => u.RunAt);
 
         var amount = modelBuilder.Entity<LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow>();
-        amount.ToTable(this.PortableTable("prebill_parity_amount"), t => t.HasAllowedValues<ParityLevel>(this, "level"));
+        amount.ToTable(this.PortableTable("prebill_parity_amount"), t => t.HasAllowedValues<ParityLevel>(this, "amount_level")); // LEVEL is an Oracle pseudocolumn
         amount.Property(a => a.Id).ValueGeneratedNever();
-        amount.Property(a => a.Level).HasConversion<string>().HasMaxLength(10);
+        amount.Property(a => a.Level).HasPortableName(this, "amount_level").HasConversion<string>().HasMaxLength(10);
         amount.Property(a => a.LegacyKey).HasMaxLength(100);
         amount.Property(a => a.LegacyGross).HasPrecision(19, 2);
         amount.Property(a => a.OurGross).HasPrecision(19, 2);

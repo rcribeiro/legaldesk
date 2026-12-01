@@ -23,7 +23,7 @@ Os totais por moeda dos lançamentos ainda não faturados mostram quanto cada si
 
 ## Conferência das pré-faturas
 
-Na pré-carga, o LegalDesk também refaz as contas das pré-faturas do SISJURI: cada uma **aberta** hoje e cada uma **faturada nos últimos 12 meses**. Ele usa os mesmos lançamentos e os mesmos termos da pré-fatura (o desconto padrão do caso, os percentuais dos pagadores e o desconto distribuído na emissão) e compara, por caso, por pagador e no total. A seção **Pré-faturas** (para quem pode ver valores de faturamento) mostra:
+Na pré-carga, o LegalDesk também refaz as contas das pré-faturas do SISJURI: cada uma **aberta** hoje e cada uma **faturada nos últimos 12 meses**. Ele usa os mesmos lançamentos e os mesmos termos da pré-fatura (o desconto padrão do caso, os percentuais dos pagadores e o desconto distribuído na emissão) e compara, por caso, por pagador e no total. A seção **Pré-faturas** mostra (os valores, só para quem pode ver valores de faturamento):
 
 - **mesmos valores**: a conta deu igual, centavo a centavo;
 - **explicadas** (avisos): um centavo entre pagadores (o SISJURI arredondava a parte de cada pagador separadamente; aqui as partes sempre somam o total e o centavo que sobra vai para a maior parte); um centavo de um desconto distribuído entre casos, que o SISJURI não devolvia; honorários digitados na emissão, quando o valor calculado aqui é o que o SISJURI tinha calculado antes da digitação; desconto padrão que mudou depois da pré-fatura; e diferenças que vêm só de lançamentos cujo valor já foi explicado na conferência de valores das horas;

@@ -62,9 +62,6 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var runAt = clock.Now;
         var previous = await db.PrebillParityUnits.AsNoTracking().Where(u => u.RunId != runId).OrderByDescending(u => u.RunAt)
             .Select(u => (Guid?)u.RunId).FirstOrDefaultAsync(ct);
-        await db.PrebillParityLines.Where(l => l.RunId != previous && l.RunId != runId).ExecuteDeleteAsync(ct);
-        await db.PrebillParityAmounts.Where(a => a.RunId != previous && a.RunId != runId).ExecuteDeleteAsync(ct);
-        await db.PrebillParityUnits.Where(u => u.RunId != previous && u.RunId != runId).ExecuteDeleteAsync(ct);
         await db.PrebillParityLines.Where(l => l.RunId == runId).ExecuteDeleteAsync(ct);
         await db.PrebillParityAmounts.Where(a => a.RunId == runId).ExecuteDeleteAsync(ct);
         await db.PrebillParityUnits.Where(u => u.RunId == runId).ExecuteDeleteAsync(ct);
@@ -85,6 +82,9 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             {
                 if (!legacy.Headers.TryGetValue(number, out var header))
                 {
+                    // Invoiced under a pre-bill number SISJURI no longer has: counted and named, never silently skipped.
+                    report.Count("missing-header");
+                    report.Issue("prebill-missing-header", $"rcr.pre_fatura:{number.ToString(CultureInfo.InvariantCulture)}");
                     continue;
                 }
 
@@ -201,6 +201,11 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
             db.ChangeTracker.Clear();
         }
+
+        // Keep this run and the one before (spec: the last two runs), deleting older ones only now that this run is complete.
+        await db.PrebillParityLines.Where(l => l.RunId != previous && l.RunId != runId).ExecuteDeleteAsync(ct);
+        await db.PrebillParityAmounts.Where(a => a.RunId != previous && a.RunId != runId).ExecuteDeleteAsync(ct);
+        await db.PrebillParityUnits.Where(u => u.RunId != previous && u.RunId != runId).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>The units in scope, by pre-bill number: every open one, and those invoiced (not canceled) in the last 12 closed months.</summary>
@@ -261,6 +266,9 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
     private static long Long(IReadOnlyDictionary<string, object?> r, string column) => (long)(Decimal(r, column) ?? 0m);
 
+    /// <summary>A legacy code, trimmed; empty when null (a key column the legacy left empty never stops the run).</summary>
+    private static string Key(IReadOnlyDictionary<string, object?> r, string column) => Text(r, column)?.Trim() ?? "";
+
     private static async Task<LegacyPage> LegacyPageAsync(PreloadContext context, (long Number, ParityUnitKind Kind)[] page, Optional optional, CancellationToken ct)
     {
         var result = new LegacyPage();
@@ -269,14 +277,14 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             $"SELECT {Num("numero")}, cod_cliente, {Num("situacao")}, moeda, datafim_h, {Num("valor_fat_h")}, {Num("desconto")}, tpcobfixo FROM rcr.pre_fatura WHERE numero IN ({numbers})", ct))
         {
             var end = r.GetValueOrDefault("DATAFIM_H") is DateTime d ? Months.Start(DateOnly.FromDateTime(d)) : (DateOnly?)null;
-            result.Headers[Long(r, "NUMERO")] = new(Text(r, "COD_CLIENTE")!.Trim(), Text(r, "SITUACAO") ?? "", Text(r, "MOEDA")?.Trim() ?? "", end,
+            result.Headers[Long(r, "NUMERO")] = new(Key(r, "COD_CLIENTE"), Text(r, "SITUACAO") ?? "", Text(r, "MOEDA")?.Trim() ?? "", end,
                 Decimal(r, "VALOR_FAT_H") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Text(r, "TPCOBFIXO") == "S");
         }
 
         await foreach (var r in context.Source.QueryAsync(
             $"SELECT {Num("num_pre_fat")}, cliente, pasta, {Num("valor_h")}, {Num("valor_tabelado")}, {Num("desconto")}, {Num("desconto2")} FROM rcr.pre_fatpasta WHERE num_pre_fat IN ({numbers})", ct))
         {
-            Add(result.Pastas, Long(r, "NUM_PRE_FAT"), new Pasta(Text(r, "CLIENTE")!.Trim(), Text(r, "PASTA")!.Trim(), Decimal(r, "VALOR_H") ?? 0m,
+            Add(result.Pastas, Long(r, "NUM_PRE_FAT"), new Pasta(Key(r, "CLIENTE"), Key(r, "PASTA"), Decimal(r, "VALOR_H") ?? 0m,
                 Decimal(r, "VALOR_TABELADO") ?? 0m, Decimal(r, "DESCONTO") ?? 0m, Decimal(r, "DESCONTO2") ?? 0m));
         }
 
@@ -286,7 +294,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             await foreach (var r in context.Source.QueryAsync(
                 $"SELECT {Num("numero")}, {Num("numeroprefat")}, cod_cliente, pasta, {Num("valor")}, moeda_tabh, {Num("tempo_fatu")} FROM rcr.time_sheet WHERE numeroprefat IN ({List(open)})", ct))
             {
-                var item = new Item(Long(r, "NUMERO"), Long(r, "NUMEROPREFAT"), Text(r, "COD_CLIENTE")!.Trim(), Text(r, "PASTA")!.Trim(),
+                var item = new Item(Long(r, "NUMERO"), Long(r, "NUMEROPREFAT"), Key(r, "COD_CLIENTE"), Key(r, "PASTA"),
                     Decimal(r, "VALOR") ?? 0m, Text(r, "MOEDA_TABH")?.Trim(), (Decimal(r, "TEMPO_FATU") ?? 0m) * 10m);
                 Add(result.Items, item.Prebill, item);
             }
@@ -294,7 +302,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             await foreach (var r in context.Source.QueryAsync(
                 $"SELECT {Num("numprefat")}, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.fat_prefatura_pagadores WHERE numprefat IN ({List(open)}) ORDER BY numprefat, cod_endereco", ct))
             {
-                Add(result.PrebillPayors, Long(r, "NUMPREFAT"), (Text(r, "COD_ENDERECO")!, Decimal(r, "PERCENTUAL") ?? 0m));
+                Add(result.PrebillPayors, Long(r, "NUMPREFAT"), (Key(r, "COD_ENDERECO"), Decimal(r, "PERCENTUAL") ?? 0m));
             }
         }
 
@@ -318,10 +326,11 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
             if (invoices.Count > 0)
             {
-                var numbersOfInvoices = List(invoices.Keys.Select(k => k.Item2).Distinct());
+                var invoiceChunks = invoices.Keys.Select(k => k.Item2).Distinct().Chunk(PageSize).Select(List).ToList();
 
                 // The Matters' amounts stay the pre-bill's (PRE_FATPASTA): each Payor invoice's FATPASTA holds its own rounded share, so
                 // their sum already carries SISJURI's Payor cent. Flat-fee services billed on the invoices still take the unit out of scope.
+                foreach (var numbersOfInvoices in invoiceChunks)
                 await foreach (var r in context.Source.QueryAsync(
                     $"SELECT {Num("orgncodig")}, {Num("fatura")}, {Num("valorhtabelado")} FROM rcr.fatpasta WHERE fatura IN ({numbersOfInvoices}) AND NVL(valorhtabelado, 0) <> 0", ct))
                 {
@@ -333,6 +342,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
                 // The items billed: each entry once per unit (it is on every Payor invoice of the emission).
                 var billed = new Dictionary<long, HashSet<long>>();
+                foreach (var numbersOfInvoices in invoiceChunks)
                 await foreach (var r in context.Source.QueryAsync(
                     $"SELECT {Num("cod_timesheet")}, {Num("orgncodig")}, {Num("fatura")} FROM ssjr.time_sheet_fatura WHERE fatura IN ({numbersOfInvoices}) AND situacao = 'F' AND valida = 'S'", ct))
                 {
@@ -351,7 +361,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
                     {
                         foreach (var prebill in units[Long(r, "NUMERO")])
                         {
-                            Add(result.Items, prebill, new Item(Long(r, "NUMERO"), prebill, Text(r, "COD_CLIENTE")!.Trim(), Text(r, "PASTA")!.Trim(),
+                            Add(result.Items, prebill, new Item(Long(r, "NUMERO"), prebill, Key(r, "COD_CLIENTE"), Key(r, "PASTA"),
                                 Decimal(r, "VALOR") ?? 0m, Text(r, "MOEDA_TABH")?.Trim(), (Decimal(r, "TEMPO_FATU") ?? 0m) * 10m));
                         }
                     }
@@ -365,28 +375,34 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         {
             if (optional.Pasta)
             {
-                await foreach (var r in context.Source.QueryAsync($"SELECT cod_cliente, pasta, {Num("descpadrao")} FROM rcr.pasta WHERE cod_cliente IN ({Quoted(clients)})", ct))
+                foreach (var chunk in clients.Chunk(PageSize))
+                await foreach (var r in context.Source.QueryAsync($"SELECT cod_cliente, pasta, {Num("descpadrao")} FROM rcr.pasta WHERE cod_cliente IN ({Quoted(chunk)})", ct))
                 {
-                    result.StandardPercent[(Text(r, "COD_CLIENTE")!.Trim(), Text(r, "PASTA")!.Trim())] = Decimal(r, "DESCPADRAO") ?? 0m;
+                    result.StandardPercent[(Key(r, "COD_CLIENTE"), Key(r, "PASTA"))] = Decimal(r, "DESCPADRAO") ?? 0m;
                 }
             }
 
             if (optional.Multipayer)
             {
+                foreach (var chunk in clients.Chunk(PageSize))
                 await foreach (var r in context.Source.QueryAsync(
-                    $"SELECT cod_cliente, pasta, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.cad_multipayer_pasta WHERE cod_cliente IN ({Quoted(clients)}) ORDER BY cod_cliente, pasta, cod_endereco", ct))
+                    $"SELECT cod_cliente, pasta, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.cad_multipayer_pasta WHERE cod_cliente IN ({Quoted(chunk)}) ORDER BY cod_cliente, pasta, cod_endereco", ct))
                 {
-                    Add(result.CasoPayors, (Text(r, "COD_CLIENTE")!.Trim(), Text(r, "PASTA")!.Trim()), (Text(r, "COD_ENDERECO")!, Decimal(r, "PERCENTUAL") ?? 0m));
+                    Add(result.CasoPayors, (Key(r, "COD_CLIENTE"), Key(r, "PASTA")), (Key(r, "COD_ENDERECO"), Decimal(r, "PERCENTUAL") ?? 0m));
                 }
             }
 
             // LegalDesk 12's Casos by SISJURI code; a code two LegalDesk 12 Casos share can't be placed (left unmapped).
             var seen = new Dictionary<(string, string), int>();
-            await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM ldesk.cad_caso WHERE cod_cliente IN ({Quoted(clients)})", ct))
+            foreach (var chunk in clients.Chunk(PageSize))
+            await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM ldesk.cad_caso WHERE cod_cliente IN ({Quoted(chunk)})", ct))
             {
-                var key = (Text(r, "COD_CLIENTE")!.Trim(), Text(r, "CODIGO")!.Trim());
+                var key = (Key(r, "COD_CLIENTE"), Key(r, "CODIGO"));
                 seen[key] = seen.GetValueOrDefault(key) + 1;
-                result.CasoIds[key] = Text(r, "ID_CASO")!;
+                if (Text(r, "ID_CASO") is { } caso)
+                {
+                    result.CasoIds[key] = caso;
+                }
             }
 
             foreach (var (key, count) in seen.Where(s => s.Value > 1))
@@ -403,7 +419,10 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             {
                 if (long.TryParse(Text(r, "CODIGO"), NumberStyles.None, CultureInfo.InvariantCulture, out var n))
                 {
-                    result.EntryIds[n] = Text(r, "ID_TIMESHEET")!;
+                    if (Text(r, "ID_TIMESHEET") is { } entry)
+                    {
+                        result.EntryIds[n] = entry;
+                    }
                 }
             }
         }
@@ -431,7 +450,12 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     /// <param name="Valuations">The stored valuations, as emission reads them (<see cref="IValuationReader"/>).</param>
     private sealed record OurPage(
         IReadOnlyDictionary<string, ValuationParityRow> Entries, IReadOnlyDictionary<Guid, ValuedEntry> Valuations, IReadOnlyDictionary<string, Guid> Matters,
-        IReadOnlyList<BillingCoverage> Coverage, IReadOnlyDictionary<Guid, BillingArrangement> Arrangements);
+        IReadOnlyList<BillingCoverage> Coverage, IReadOnlyDictionary<Guid, BillingArrangement> Arrangements)
+    {
+        /// <summary>The same rows by Time Entry, built once per page (the first row when two legacy ids name one entry).</summary>
+        public IReadOnlyDictionary<Guid, ValuationParityRow> ByEntry { get; } =
+            Entries.Values.GroupBy(e => e.TimeEntryId).ToDictionary(g => g.Key, g => g.First());
+    }
 
     private async Task<OurPage> OurPageAsync(PreloadContext context, LegacyPage legacy, CancellationToken ct)
     {
@@ -554,7 +578,11 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var spread = parityMatters.Sum(m => m.SpreadDiscount);
         var standard = kind == ParityUnitKind.Invoiced ? invoices.Sum(i => i.Discount) - spread : header.StandardDiscount;
         var fees = kind == ParityUnitKind.Invoiced ? invoices.Sum(i => i.Fees) : header.FeesBilled;
-        var expected = unitMatters.Sum(m => Money.Round(parityMatters.First(p => p.MatterId == m.MatterId).Time * legacy.StandardPercent.GetValueOrDefault((m.Client, m.Caso)) / 100m));
+        // Terms changed (§7.1): the legacy standard discount over the fees is a clean percentage (two decimals that give the amount
+        // back) and the Casos' current percentage (one for the unit) is another.
+        var current = unitMatters.Select(m => legacy.StandardPercent.GetValueOrDefault((m.Client, m.Caso))).Distinct().ToList();
+        var implied = fees != 0m ? Math.Round(standard * 100m / fees, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
+        var termsChanged = implied is { } pct && Money.Round(fees * pct / 100m) == standard && current.Count == 1 && current[0] != pct;
         var typed = invoices.Any(i => i.Typed) ? invoices.Sum(i => i.Original ?? i.Fees) : (decimal?)null;
 
         // The two counted checks (§7.1): the migrated arrangement's discount against the Caso's, and one arrangement for the unit.
@@ -577,8 +605,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             });
         }
 
-        var unit = new ParityUnit(key, kind, parityMatters, lines, payors, standard, fees - standard - spread, typed,
-            ImpliedStandardPercentDiffers: Math.Abs(standard - expected) > 0.01m * Math.Max(1, unitMatters.Count), ReviewEditNotSynced: reviewEdit, OutOfScope: outOfScope);
+        var unit = new ParityUnit(key, kind, parityMatters, lines, payors, standard, header.FeesBilled - header.StandardDiscount - spread, typed,
+            ImpliedStandardPercentDiffers: termsChanged, ReviewEditNotSynced: reviewEdit, OutOfScope: outOfScope);
         return new(unit, unitMatters, termsDiffer, groupingDiffers);
     }
 
@@ -589,7 +617,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     /// </summary>
     private static PrebillMathInput Input(UnitParts parts, LegacyPage legacy, OurPage ours, Header header, bool useLegacyValues)
     {
-        var entries = ours.Entries.Values.ToDictionary(e => e.TimeEntryId);
+        var entries = ours.ByEntry;
         var time = new Dictionary<Guid, List<MathTimeLine>>();
         foreach (var line in parts.Unit.Lines.Where(l => l.EntryId is not null))
         {

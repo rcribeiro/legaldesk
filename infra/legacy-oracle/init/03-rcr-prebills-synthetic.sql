@@ -47,8 +47,9 @@ CREATE TABLE ldesk.fat_prefatura_timesheet (id_prefat_timesheet VARCHAR2(50) NOT
 
 -- Open pre-bills, one per outcome (situation 1 = issued, 7 = in LegalDesk 12 review): 7201 equal, 7202 payor-cent (predicted),
 -- 7203 valuation-explained, 7001 review-edit-not-synced, 7205 item-missing, 7206 out-of-scope (flat-fee services), 7207
--- group-differs (VALOR_H 1,00 above its lines), 7208 terms-changed (15% where the Caso says 10%); 7299 closed and not
--- invoiced, out of the run
+-- group-differs (VALOR_H 1,00 above its lines), 7208 terms-changed (15% where the Caso says 10%), 7209 valuation-flagged
+-- (n 2, never revalued by SISJURI: valuation-differs), 7210 differs (a discount of 30.01, no clean percentage of 225); 7299
+-- closed and not invoiced, out of the run
 INSERT INTO rcr.pre_fatura VALUES (7201, '103', 1, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 450, 45, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7202, '103', 1, 'BRL', DATE '2025-01-02', DATE '2024-12-31', 236.25, 23.63, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7203, '103', 1, 'BRL', DATE '2024-03-01', DATE '2024-02-29', 210.01, 21, 'S', 'N');
@@ -57,6 +58,8 @@ INSERT INTO rcr.pre_fatura VALUES (7205, '103', 1, 'BRL', DATE '2024-08-01', DAT
 INSERT INTO rcr.pre_fatura VALUES (7206, '103', 1, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 325, 32.5, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7207, '103', 1, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 226, 22.6, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7208, '103', 1, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 225, 33.75, 'S', 'N');
+INSERT INTO rcr.pre_fatura VALUES (7209, '103', 1, 'BRL', DATE '2024-03-01', DATE '2024-02-29', 199.5, 19.95, 'S', 'N');
+INSERT INTO rcr.pre_fatura VALUES (7210, '103', 1, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 225, 30.01, 'S', 'N');
 INSERT INTO rcr.pre_fatura VALUES (7299, '103', 5, 'BRL', DATE '2024-08-01', DATE '2024-07-31', 225, 22.5, 'S', 'N');
 INSERT INTO rcr.pre_fatpasta VALUES (7201, '103', '0001', 450, 0, 0, 0, 450, 'BRL');
 INSERT INTO rcr.pre_fatpasta VALUES (7202, '103', '0001', 236.25, 0, 0, 0, 236.25, 'BRL');
@@ -66,6 +69,8 @@ INSERT INTO rcr.pre_fatpasta VALUES (7205, '103', '0001', 450, 0, 0, 0, 450, 'BR
 INSERT INTO rcr.pre_fatpasta VALUES (7206, '103', '0001', 225, 100, 0, 0, 325, 'BRL');
 INSERT INTO rcr.pre_fatpasta VALUES (7207, '103', '0001', 226, 0, 0, 0, 226, 'BRL');
 INSERT INTO rcr.pre_fatpasta VALUES (7208, '103', '0001', 225, 0, 0, 0, 225, 'BRL');
+INSERT INTO rcr.pre_fatpasta VALUES (7209, '103', '0001', 199.5, 0, 0, 0, 199.5, 'BRL');
+INSERT INTO rcr.pre_fatpasta VALUES (7210, '103', '0001', 225, 0, 0, 0, 225, 'BRL');
 INSERT INTO rcr.pre_fatpasta VALUES (7299, '103', '0001', 225, 0, 0, 0, 225, 'BRL');
 UPDATE rcr.time_sheet SET numeroprefat = 7201 WHERE numero IN (100140, 100141);
 UPDATE rcr.time_sheet SET numeroprefat = 7202 WHERE numero = 100293;
@@ -79,6 +84,8 @@ UPDATE rcr.time_sheet SET numeroprefat = 7206 WHERE numero = 100143;
 UPDATE rcr.time_sheet SET numeroprefat = 7207 WHERE numero = 100144;
 UPDATE rcr.time_sheet SET numeroprefat = 7208 WHERE numero = 100145;
 UPDATE rcr.time_sheet SET numeroprefat = 7299 WHERE numero = 100146;
+UPDATE rcr.time_sheet SET numeroprefat = 7209 WHERE numero = 100002;
+UPDATE rcr.time_sheet SET numeroprefat = 7210 WHERE numero = 100147;
 -- 7202 is split 50/50 between two of the Client's addresses: SISJURI's formula gives 118.13 + 118.13 = 236.26.
 INSERT INTO ssjr.fat_prefatura_pagadores VALUES (7202, 1, 50);
 INSERT INTO ssjr.fat_prefatura_pagadores VALUES (7202, 2, 50);
