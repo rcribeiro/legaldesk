@@ -23,7 +23,7 @@ public sealed class HolidayImportApiTests(DatabaseFixture database)
     }
 
     [Fact]
-    public async Task The_preview_offers_the_law_ticked_the_suggestions_unticked_and_the_curated_days_of_the_Offices_places()
+    public async Task The_preview_offers_the_law_the_suggestions_and_the_curated_days_of_the_Offices_places_ticked()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var factory = new ApiFactory(database);
@@ -45,7 +45,7 @@ public sealed class HolidayImportApiTests(DatabaseFixture database)
         Assert.Equal(9, byOrigin["Law"].Count);
         Assert.All(byOrigin["Law"], l => Assert.True((bool)l!["ticked"]!));
         Assert.Equal(5, byOrigin["Suggestion"].Count);
-        Assert.All(byOrigin["Suggestion"], l => Assert.False((bool)l!["ticked"]!));
+        Assert.All(byOrigin["Suggestion"], l => Assert.True((bool)l!["ticked"]!));
         var sp = Assert.Single(byOrigin["Curated"]);
         Assert.Equal(("2028-07-09", "SP", true), ((string)sp!["date"]!, (string)sp["uf"]!, (bool)sp["ticked"]!));
         Assert.Equal(2, byOrigin["Csv"].Count);
@@ -56,8 +56,8 @@ public sealed class HolidayImportApiTests(DatabaseFixture database)
         // Only the keys are sent: the server builds the lines again (a key it doesn't offer is ignored).
         var keys = preview.Where(l => (bool)l!["ticked"]!).Select(l => (string)l!["key"]!).Append("Law:National:2028-01-01:Forjado").ToList();
         var results = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import", new { year = 2028, csv, keys }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
-        Assert.Equal(11, results.Count);
-        Assert.Equal(11, results.Count(r => r!["id"] is not null));
+        Assert.Equal(16, results.Count); // 9 by law, 5 suggestions, SP's 9 July and the CSV line
+        Assert.Equal(16, results.Count(r => r!["id"] is not null));
         var again = (await (await admin.PostAsJsonAsync("/api/firm-holidays/import/preview", new { year = 2028 }, ct)).Content.ReadFromJsonAsync<JsonArray>(ct))!;
         Assert.All(again.Where(l => (string)l!["origin"]! == "Law"), l => Assert.Equal("Exists", (string)l!["status"]!));
         var list = (await admin.GetFromJsonAsync<JsonArray>("/api/firm-holidays?year=2028&scope=National", ct))!;

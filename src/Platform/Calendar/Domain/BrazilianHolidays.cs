@@ -2,7 +2,8 @@ namespace LegalDesk.Platform.Calendar.Domain;
 
 /// <summary>
 /// Brazil's national holidays of a year, computed from federal law with no network call (ADR-0054 §9), and the days that are
-/// holidays only where a state or municipal law says so, offered unticked as suggestions. Pure and deterministic.
+/// holidays only where a state or municipal law says so, offered as suggestions (ticked: most firms close on them; the firm
+/// unticks the ones it doesn't). Pure and deterministic.
 /// <list type="bullet">
 /// <item>Lei 662/1949, art. 1, as worded by Lei 10.607/2002 (in force from its publication, 19 December 2002): 1 January,
 /// 21 April, 1 May, 7 September, 2 November, 15 November and 25 December;</item>
@@ -45,8 +46,8 @@ public static class BrazilianHolidays
     }
 
     /// <summary>
-    /// Days that are holidays only where a state or municipal law says so, computed from Easter, offered unticked (the Domain
-    /// Expert is asked whether to tick any by default).
+    /// Days that are holidays only where a state or municipal law says so, computed from Easter, offered ticked in the import
+    /// (owner, 2026-12-01).
     /// </summary>
     public static IReadOnlyList<LawHoliday> Suggestions(int year)
     {

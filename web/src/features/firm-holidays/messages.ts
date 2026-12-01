@@ -67,7 +67,7 @@ export const firmHolidayMessages = defineMessages({
     importHolidays: "Importar feriados",
     importTitle: "Importar feriados de {year}",
     importIntro:
-      "Os feriados nacionais vêm da lei e já aparecem marcados. Carnaval, Quarta-feira de Cinzas, Sexta-feira da Paixão e Corpus Christi só são feriados por lei estadual ou municipal: marque os que o escritório observa. Os feriados estaduais e municipais conhecidos dos locais das suas unidades também aparecem.",
+      "Os feriados nacionais vêm da lei e já aparecem marcados. Carnaval, Quarta-feira de Cinzas, Sexta-feira da Paixão e Corpus Christi só são feriados por lei estadual ou municipal, mas também vêm marcados: desmarque os que o escritório não observa. Os feriados estaduais e municipais conhecidos dos locais das suas unidades também aparecem.",
     importCsv: "Arquivo CSV (opcional)",
     importCsvHelp:
       "Colunas: date; name; scope (todo, nacional, estadual, municipal, unidade); uf; municipality_code; office_code; every_year (S/N); hours_off; counts_for_deadlines (S/N). Até 1 MB.",
@@ -156,7 +156,7 @@ export const firmHolidayMessages = defineMessages({
     importHolidays: "Import holidays",
     importTitle: "Import the holidays of {year}",
     importIntro:
-      "National holidays come from the law and are already checked. Carnival, Ash Wednesday, Good Friday and Corpus Christi are holidays only by state or municipal law: check the ones the firm observes. Known state and municipal holidays of your offices' places also show up.",
+      "National holidays come from the law and are already checked. Carnival, Ash Wednesday, Good Friday and Corpus Christi are holidays only by state or municipal law, but they are checked too: uncheck the ones the firm doesn't observe. Known state and municipal holidays of your offices' places also show up.",
     importCsv: "CSV file (optional)",
     importCsvHelp:
       "Columns: date; name; scope (Firm, National, State, Municipality, Office); uf; municipality_code; office_code; every_year (Y/N); hours_off; counts_for_deadlines (Y/N). Up to 1 MB.",
@@ -246,7 +246,7 @@ export const firmHolidayMessages = defineMessages({
     importHolidays: "Importar feriados",
     importTitle: "Importar los feriados de {year}",
     importIntro:
-      "Los feriados nacionales vienen de la ley y ya aparecen marcados. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi solo son feriados por ley estatal o municipal: marca los que el estudio observa. También aparecen los feriados estatales y municipales conocidos de los lugares de tus oficinas.",
+      "Los feriados nacionales vienen de la ley y ya aparecen marcados. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi solo son feriados por ley estatal o municipal, pero también vienen marcados: desmarca los que el estudio no observa. También aparecen los feriados estatales y municipales conocidos de los lugares de tus oficinas.",
     importCsv: "Archivo CSV (opcional)",
     importCsvHelp:
       "Columnas: date; name; scope (Firm, National, State, Municipality, Office); uf; municipality_code; office_code; every_year (S/N); hours_off; counts_for_deadlines (S/N). Hasta 1 MB.",

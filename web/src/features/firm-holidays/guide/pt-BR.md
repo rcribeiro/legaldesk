@@ -38,7 +38,7 @@ A lista mostra um ano por vez, com o dia da semana de cada feriado; use as setas
 **Importar feriados** mostra, para o ano escolhido, o que pode ser incluído de uma vez:
 
 - os **feriados nacionais** previstos em lei, já marcados;
-- **Carnaval** (segunda e terça), **Quarta-feira de Cinzas**, **Sexta-feira da Paixão** e **Corpus Christi**, desmarcados: só são feriados onde uma lei estadual ou municipal diz (a Sexta-feira da Paixão é feriado religioso municipal pela Lei 9.093/1995); marque os que o escritório observa;
+- **Carnaval** (segunda e terça), **Quarta-feira de Cinzas**, **Sexta-feira da Paixão** e **Corpus Christi**, também marcados: só são feriados onde uma lei estadual ou municipal diz (a Sexta-feira da Paixão é feriado religioso municipal pela Lei 9.093/1995), mas a maioria dos escritórios não trabalha nesses dias; desmarque os que o escritório não observa;
 - os feriados estaduais e municipais conhecidos dos locais das suas unidades, com a lei de cada um (por exemplo, o 9 de julho em São Paulo);
 - as linhas de um **arquivo CSV**, se você enviar um (até 1 MB), com as colunas date, name, scope, uf, municipality_code, office_code, every_year, hours_off e counts_for_deadlines.
 

@@ -6,7 +6,7 @@ namespace LegalDesk.Platform.Calendar.Application;
 
 /// <summary>
 /// Importing a year's holidays (ADR-0054 §9-§10; docs/specs/firm-holidays-per-office.md §3.7): the preview lists Brazil's national
-/// holidays by law (ticked), the days that are holidays only by state or municipal law (unticked suggestions), the curated state
+/// holidays by law and the days that are holidays only by state or municipal law (suggestions), all ticked, the curated state
 /// and municipal holidays of the places of the Tenant's Offices (ticked) and the lines of a CSV the User sends, each new, already
 /// there or refused (with why). The import saves the lines the User ticked, rebuilt from their keys, through the same rules as
 /// typed holidays, in one transaction. No network call.
@@ -72,7 +72,7 @@ internal sealed class HolidayImportService(FirmHolidayService holidays)
     {
         var lines = new List<ImportLine>();
         lines.AddRange(BrazilianHolidays.National(year).Select(h => Line(ImportOrigin.Law, h.Date, h.Name, HolidayScope.National, h.Law, ticked: true)));
-        lines.AddRange(BrazilianHolidays.Suggestions(year).Select(h => Line(ImportOrigin.Suggestion, h.Date, h.Name, HolidayScope.Firm, h.Law, ticked: false)));
+        lines.AddRange(BrazilianHolidays.Suggestions(year).Select(h => Line(ImportOrigin.Suggestion, h.Date, h.Name, HolidayScope.Firm, h.Law, ticked: true)));
         var offices = await holidays.OfficesAsync(ct);
         foreach (var c in CuratedHolidays.List)
         {

@@ -38,7 +38,7 @@ La lista muestra un año a la vez, con el día de la semana de cada feriado; usa
 **Importar feriados** muestra, para el año elegido, lo que se puede agregar de una vez:
 
 - los **feriados nacionales** fijados por ley, ya marcados;
-- **Carnaval** (lunes y martes), **Miércoles de Ceniza**, **Viernes Santo** y **Corpus Christi**, sin marcar: solo son feriados donde una ley estatal o municipal lo dice (el Viernes Santo es feriado religioso municipal por la Ley 9.093/1995); marca los que el estudio observa;
+- **Carnaval** (lunes y martes), **Miércoles de Ceniza**, **Viernes Santo** y **Corpus Christi**, también marcados: solo son feriados donde una ley estatal o municipal lo dice (el Viernes Santo es feriado religioso municipal por la Ley 9.093/1995), pero la mayoría de los estudios no trabaja esos días; desmarca los que el estudio no observa;
 - los feriados estatales y municipales conocidos de los lugares de tus oficinas, con la ley de cada uno (por ejemplo, el 9 de julio en São Paulo);
 - las líneas de un **archivo CSV**, si envías uno (hasta 1 MB), con las columnas date, name, scope, uf, municipality_code, office_code, every_year, hours_off y counts_for_deadlines.
 
