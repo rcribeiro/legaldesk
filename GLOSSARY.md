@@ -532,6 +532,10 @@ _Avoid_: Job, cron, rotina, recurring batch
 The set of billable time, expenses and fees of the **Matters** of one **Billing Arrangement** gathered for review and approval before an **Invoice** is issued; it also serves as the preview of that **Invoice**.
 _Avoid_: Pre-invoice (a calque of Pré-fatura; North American legal billing says prebill), Minuta, draft invoice, pro-forma
 
+**Fixed-fee Instalment** (pt-BR: Parcela; es: Cuota):
+One amount of a **Billing Arrangement**'s fixed-fee terms, with its reference period, due date and **Matter**, billed once on a **Pre-bill** (SISJURI `SSJR.FAT_CONDVENCIMENTOS`; ADR-0045, ADR-0055). The en screens say "Installment".
+_Avoid_: Parcelamento (a SISJURI fee type, not one amount), retainer, vencimento
+
 **Draft Invoice** (pt-BR: Minuta; es: Borrador de factura):
 The draft of an **Invoice**, laid out with its number, due date, withheld taxes and net amount, sent to the **Client** to approve before the Invoice is issued. A **Pre-bill** is forwarded either for a Draft Invoice or straight for the Invoice; a **Billing Arrangement** can require the draft (SISJURI `RCR.FATURAMINUTA`; LegalDesk 12 `EM`/`ME`; ADR-0047).
 _Avoid_: Pre-bill (reviewed inside the firm; the Draft Invoice is approved by the Client), pro-forma, prévia, rascunho
