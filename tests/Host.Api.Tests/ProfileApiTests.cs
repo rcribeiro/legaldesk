@@ -39,7 +39,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
+            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.BillingViewAmounts, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.RatesEdit, Permissions.RatesView, Permissions.TimeEntriesSetBillable],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         // billing-arrangements.view (access-by-permission.md §3.2): the billing and finance Profiles and the reviewing partner only.
         string[] PermissionsOf(string key) => profiles.Single(p => (string)p!["builtInKey"]! == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToArray();
@@ -49,7 +49,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
             key => Assert.DoesNotContain(Permissions.BillingArrangementsView, PermissionsOf(key)));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
-        Assert.Equal([Permissions.BillingArrangementsView], financeAdmin["permissions"]!.AsArray().Select(p => (string)p!));
+        Assert.Equal([Permissions.BillingArrangementsView, Permissions.BillingViewAmounts], financeAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal)); // amounts, no rates (rates spec §3)
 
         // The Keycloak tenant-admin realm role always holds the Administrator Profile (the bootstrap), active by default.
         var mine = (await admin.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
@@ -239,7 +239,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "X", taxId = "11144477735" }, ct)).StatusCode);
         var category = await JsonAsync(await olga.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created);
         var professional = await JsonAsync(await olga.PostAsJsonAsync("/api/professionals",
-            new { personId = (string)person["id"]!, initials = "PF", startedOn = "2024-01-02", period = new { categoryId = (string)category["id"]!, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+            new { personId = (string)person["id"]!, initials = "PF", startedOn = "2024-01-02", period = new { officeId = await StaffReferences.OfficeAsync(olga), practiceGroupId = await StaffReferences.PracticeGroupAsync(olga), categoryId = (string)category["id"]!, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
         var id = (string)professional["id"]!;
         Assert.Equal("39053344705", (string?)(await olga.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);
         Assert.Null((string?)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);

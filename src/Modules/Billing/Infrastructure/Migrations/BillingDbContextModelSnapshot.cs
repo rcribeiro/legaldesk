@@ -459,6 +459,40 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientRateDefault", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<Guid>("RateTableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rate_table_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("ClientId")
+                        .HasName("pk_client_rate_default");
+
+                    b.HasIndex("RateTableId")
+                        .HasDatabaseName("ix_client_rate_default_rate_table_id");
+
+                    b.ToTable("client_rate_default", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.CoverageCheckRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -667,6 +701,262 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("HourlyTariff")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("hourly_tariff");
+
+                    b.Property<bool>("InheritParentRules")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inherit_parent_rules");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<Guid>("RateTableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rate_table_id");
+
+                    b.Property<decimal?>("TariffAmount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("tariff_amount");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_matter_rate_terms");
+
+                    b.HasIndex("RateTableId")
+                        .HasDatabaseName("ix_matter_rate_terms_rate_table_id");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_rate_terms_legacy_source_legacy_id");
+
+                    b.HasIndex("MatterId", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ix_matter_rate_terms_matter_id_effective_from");
+
+                    b.ToTable("matter_rate_terms", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_RATE_TERMS_HOURLY_TARIFF", "hourly_tariff IN ('None', 'Flat', 'Maximum')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateOnly?>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("change_month");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("subject");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rate_change");
+
+                    b.HasIndex("Subject", "SubjectId", "ChangedAt")
+                        .HasDatabaseName("ix_rate_change_subject_subject_id_changed_at");
+
+                    b.ToTable("rate_change", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RATE_CHANGE_KIND", "kind IN ('Created', 'Updated', 'VersionSaved', 'VersionRemoved', 'Removed')");
+
+                            t.HasCheckConstraint("CK_RATE_CHANGE_SUBJECT", "subject IN ('RateTable', 'MatterRateTerms', 'ClientRateDefault')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly>("LatestVersionFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("latest_version_from");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameSearch")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_search");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rate_table");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rate_table_code");
+
+                    b.HasIndex("NameSearch")
+                        .HasDatabaseName("ix_rate_table_name_search");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rate_table_legacy_source_legacy_id");
+
+                    b.ToTable("rate_table", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<Guid>("RateTableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("rate_table_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rate_table_version");
+
+                    b.HasIndex("RateTableId", "EffectiveFrom")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rate_table_version_rate_table_id_effective_from");
+
+                    b.ToTable("rate_table_version", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Infrastructure.BillingCounter", b =>
                 {
                     b.Property<string>("Key")
@@ -784,9 +1074,78 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasConstraintName("fk_billing_issue_event_billing_issue_issue_id");
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientRateDefault", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.RateTable", null)
+                        .WithMany()
+                        .HasForeignKey("RateTableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_client_rate_default_rate_table_rate_table_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.MatterRateTerms", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.RateTable", null)
+                        .WithMany()
+                        .HasForeignKey("RateTableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_matter_rate_terms_rate_table_rate_table_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.RateTable", null)
+                        .WithMany("Versions")
+                        .HasForeignKey("RateTableId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_rate_table_version_rate_table_rate_table_id");
+
+                    b.OwnsMany("LegalDesk.Modules.Billing.Domain.RateTableRate", "Rates", b1 =>
+                        {
+                            b1.Property<Guid>("VersionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("version_id");
+
+                            b1.Property<Guid>("CategoryId")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("uuid")
+                                .HasColumnName("category_id");
+
+                            b1.Property<decimal>("Rate")
+                                .HasPrecision(18, 4)
+                                .HasColumnType("numeric(18,4)")
+                                .HasColumnName("rate");
+
+                            b1.HasKey("VersionId", "CategoryId")
+                                .HasName("pk_rate_table_rate");
+
+                            b1.HasIndex("CategoryId")
+                                .HasDatabaseName("ix_rate_table_rate_category_id");
+
+                            b1.ToTable("rate_table_rate", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_RATE_TABLE_RATE_RATE", "rate BETWEEN 0 AND 99999999999999");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("VersionId")
+                                .HasConstraintName("fk_rate_table_rate_rate_table_version_version_id");
+                        });
+
+                    b.Navigation("Rates");
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.BillingArrangement", b =>
                 {
                     b.Navigation("Coverage");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTable", b =>
+                {
+                    b.Navigation("Versions");
                 });
 #pragma warning restore 612, 618
         }

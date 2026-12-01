@@ -1,0 +1,45 @@
+# Tarifarios
+
+Un **tarifario** da la **tarifa horaria de cada categoría** de profesional, en una moneda, a partir de un mes. Cada asunto factura sus horas con el tarifario indicado en sus **tarifas**. Los tarifarios están en [Facturación › Tarifarios](/rates/tables).
+
+## Quién los ve y quién los cambia
+
+Las tarifas horarias son información reservada del estudio. Solo ve los tarifarios, las tarifas de los asuntos y el tarifario predeterminado de los clientes quien tiene el permiso **Consultar tarifarios y excepciones de tarifa**; solo los cambia quien tiene **Editar tarifarios y excepciones de tarifa**. En los perfiles que trae el sistema, los consultan el Sócio revisor, el Faturista y el Administrador de faturamento, y los cambian el Faturista y el Administrador de faturamento. Abogados, pasantes, paralegales y secretarias no ven tarifas.
+
+## Crear un tarifario
+
+Ingresa la **sigla** (hasta 10 caracteres, única en el estudio), el **nombre**, la **moneda** (su código de tres letras, como BRL o USD) y el mes desde el que valen las tarifas. **La moneda no cambia después**: todas las tarifas del tarifario y las excepciones sobre él están en esa moneda. Para facturar en otra moneda, crea otro tarifario.
+
+Un tarifario **inactivo** no se puede elegir para asuntos nuevos ni como predeterminado de un cliente; los asuntos que ya lo usan lo mantienen.
+
+## Vigencias: las tarifas mes a mes
+
+Las tarifas de un tarifario cambian por **vigencia**: cada vigencia vale desde su mes hasta el mes anterior a la siguiente. Por ejemplo, con una vigencia de 01/2026 (Abogado 400,00) y otra de 01/2027 (Abogado 450,00), las horas de noviembre de 2026 valen 400,00 y las de marzo de 2027, 450,00.
+
+- Una **nueva vigencia** empieza con las tarifas de la anterior; cambia solo lo que cambia.
+- Una categoría **en blanco** no tiene tarifa en esa vigencia: las horas de profesionales de esa categoría quedan con **valor cero**.
+- Las tarifas aceptan hasta 4 decimales y nunca se redondean.
+- **Eliminar una vigencia** hace que la anterior valga también en esos meses. El tarifario siempre tiene al menos una.
+- Cambiar una vigencia pasada está permitido: **las horas ya facturadas nunca cambian de valor**.
+
+La categoría de cada profesional en un mes viene de su registro (el período de ese mes), no del tarifario.
+
+## Tarifas del asunto
+
+En el panel **Tarifas** del asunto están, mes a mes, el **tarifario** del asunto y, si existe, una **tarifa horaria del asunto**:
+
+- **Según el tarifario**: la tarifa de la categoría en el tarifario.
+- **Tarifa horaria única**: todas las horas del asunto valen esta tarifa en lugar de la del tarifario.
+- **Tarifa horaria máxima**: la tarifa del tarifario, limitada a este valor. Por ejemplo, con un máximo de 380,00, un abogado de 400,00 sale a 380,00 y un pasante de 150,00 sigue en 150,00.
+
+La tarifa horaria máxima limita la **tarifa**; no es el tope de un acuerdo de facturación, que limita el total facturado.
+
+Cada fila vale desde su mes hasta la siguiente, y dos filas no pueden empezar en el mismo mes. Un asunto con **asunto principal** puede **heredar sus excepciones de tarifa**; los asuntos migrados no heredan, como en el sistema anterior. Un asunto sin tarifario tiene sus horas sin valor hasta que se indique uno.
+
+## Tarifario predeterminado del cliente
+
+En el registro del cliente, el **tarifario predeterminado** se **copia** a los asuntos nuevos del cliente, desde su mes de apertura. Cambiarlo después no altera los asuntos existentes: cambia las tarifas de cada asunto.
+
+## Historial
+
+Todo cambio de un tarifario, de una vigencia, de las tarifas de un asunto o del tarifario predeterminado de un cliente queda registrado, con quién, cuándo y los valores antes y después.

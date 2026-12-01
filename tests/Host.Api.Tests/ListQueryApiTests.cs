@@ -105,7 +105,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         {
             var person = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
             return (string)(await JsonAsync(await api.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2024-01-02", login = initials == "BF" ? "bruno.lawyer" : null, period = new { categoryId = category, partner = initials == "BF", dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+                new { personId = person, initials, startedOn = "2024-01-02", login = initials == "BF" ? "bruno.lawyer" : null, period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner = initials == "BF", dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF");

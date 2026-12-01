@@ -51,7 +51,14 @@ test("an uncovered matter's billing issue is reached from its Billing card and d
           personId: person.data.id,
           initials: unique,
           login: "ana.admin",
-          period: { categoryId: category.data.id, partner: false, dailyHours: 8 },
+          period: {
+            categoryId: category.data.id,
+            partner: false,
+            dailyHours: 8,
+            // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+            officeId: (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).data.items[0].id,
+            practiceGroupId: (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).data.items[0].id,
+          },
         });
         me = await call("GET", "/api/professionals/me");
         if (!me.ok) return `professional: ${me.status}`;

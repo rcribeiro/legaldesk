@@ -24,9 +24,11 @@ La categoría, el socio y las horas diarias tienen **vigencia mensual**: las hor
 
 ## Oficina y grupo de práctica
 
-Cada profesional tiene una **oficina** (donde trabaja) y un **grupo de práctica** (su equipo), elegidos en **Administración › Listas de referencia**. Como la categoría, ambos valen por mes: un cambio vale desde el mes en **Vigente desde**, y los meses anteriores conservan la oficina y el grupo que tenían. Solo se pueden elegir elementos activos; el profesional conserva un elemento que luego se desactiva. La lista filtra por oficina y grupo de práctica y ordena por sus nombres, y la exportación incluye ambos.
+Cada profesional debe tener una **oficina** (donde trabaja) y un **grupo de práctica** (su equipo), elegidos en **Administración › Listas de referencia**; sin ellos el registro no se guarda. Los feriados de la oficina cuentan en el cierre de horas y en la meta de horas del profesional. Como la categoría, ambos valen por mes: un cambio vale desde el mes en **Vigente desde**, y los meses anteriores conservan la oficina y el grupo que tenían. Solo se pueden elegir elementos activos; el profesional conserva un elemento que luego se desactiva. La lista filtra por oficina y grupo de práctica y ordena por sus nombres, y la exportación incluye ambos.
 
-En la migración desde LegalDesk 12, la oficina y el grupo de cada mes vienen del historial mensual del profesional; uno que no se migró deja el campo vacío con un **pendiente de registro**.
+En la migración desde LegalDesk 12, la oficina y el grupo de cada mes vienen del historial mensual del profesional; uno que no se migró, o que estaba vacío allí (en el registro o en algún mes del historial), deja el campo vacío con un **pendiente de registro** que lista los meses; en esos meses, los días del profesional cuentan solo los feriados de todo el estudio y los nacionales.
+
+**Corregir período.** En el historial de períodos, **Corregir período** cambia solo la oficina y el grupo de práctica de ese período, por ejemplo un mes migrado sin ellos o con la oficina equivocada: la categoría, las horas, el indicador de socio y los períodos siguientes no cambian. Ingresa el motivo; la corrección queda en el historial del profesional. Se puede elegir una oficina o un grupo ya desactivado, porque el período es pasado. El pendiente solo se resuelve cuando ningún período queda sin oficina (o sin grupo de práctica); guardar otros campos no lo resuelve.
 
 ## Inactivar o reactivar
 

@@ -34,6 +34,11 @@ test("a Tenant Admin adds a category, then a timekeeper for a new person, and de
 
   await page.getByRole("textbox", { name: "Sigla", exact: true }).fill(initials);
   await page.getByRole("combobox", { name: "Categoria" }).selectOption({ label: `${categoryName} (${code})` });
+  // Office and Practice Group are required (the demo Tenant's, `make seed`).
+  await page.getByRole("combobox", { name: "Unidade do escritório" }).fill("SP-DEMO");
+  await page.getByRole("option", { name: /SP-DEMO/ }).click();
+  await page.getByRole("combobox", { name: "Grupo jurídico" }).fill("CONT");
+  await page.getByRole("option", { name: /CONT/ }).click();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(initials);
   await expect(page.getByTestId("professional-status")).toHaveText("Ativo");

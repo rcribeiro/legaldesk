@@ -17,6 +17,19 @@ public sealed class LegalDemoData(IServiceProvider services)
 
     private LegalDbContext Db => services.GetRequiredService<LegalDbContext>();
 
+    /// <summary>The Practice Group named <paramref name="name"/>, made if missing (every Professional Period has one).</summary>
+    public async Task<Guid> EnsurePracticeGroupAsync(string code, string name, CancellationToken ct)
+    {
+        if (await Db.PracticeGroups.AsNoTracking().Where(g => g.Code == code || g.Name == name).Select(g => (Guid?)g.Id).FirstOrDefaultAsync(ct) is { } id)
+        {
+            return id;
+        }
+
+        var created = await services.GetRequiredService<ReferenceListService>()
+            .CreateAsync<PracticeGroup>(new ReferenceEntryData(code, name, null, null, Active: true), null, null, Seed, ct);
+        return Check(created, $"practice group {code}").Id;
+    }
+
     /// <summary>The Office named <paramref name="name"/>, made if missing.</summary>
     public async Task<Guid> EnsureOfficeAsync(string code, string name, CancellationToken ct)
     {
