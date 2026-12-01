@@ -22,6 +22,9 @@ public static class BillingDataIssues
     /// <summary>The base value is zero or less.</summary>
     public const string InstalmentValueNotPositive = "instalment-value-not-positive";
 
+    /// <summary>The legacy corrected value was below zero: not used (LegalDesk 12 uses it only above zero).</summary>
+    public const string InstalmentCorrectedNotPositive = "instalment-corrected-not-positive";
+
     /// <summary>The due date was missing and taken from the reference period.</summary>
     public const string InstalmentDueDateRepaired = "instalment-due-date-repaired";
 
@@ -30,7 +33,7 @@ public static class BillingDataIssues
 
     public static IReadOnlyList<string> InstalmentCodes { get; } =
     [
-        InstalmentOnOpenLegacyPrebill, InstalmentOnClosedLegacyPrebill, InstalmentValueRounded, InstalmentValueNotPositive, InstalmentDueDateRepaired,
+        InstalmentOnOpenLegacyPrebill, InstalmentOnClosedLegacyPrebill, InstalmentValueRounded, InstalmentValueNotPositive, InstalmentCorrectedNotPositive, InstalmentDueDateRepaired,
         InstalmentRemovedInLegacy,
     ];
 }
