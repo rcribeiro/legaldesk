@@ -79,6 +79,24 @@ public static class Permissions
     /// </summary>
     public const string TimeEntriesApproveAny = "time-entries.approve-any";
 
+    /// <summary>
+    /// Approve, and undo an approval or rejection, on the User's routes (the team route today; the Matter route with ADR-0053).
+    /// Leading a Work Group says whose time; this says what (ADR-0036 §11, docs/specs/access-by-permission.md).
+    /// </summary>
+    public const string TimeEntriesApprove = "time-entries.approve";
+
+    /// <summary>Reject with reasons on the User's routes (ADR-0036 §11).</summary>
+    public const string TimeEntriesReject = "time-entries.reject";
+
+    /// <summary>Record, change and delete the time of the Professionals the User leads, as far as the Work Group's rights allow (ADR-0043 amendment 2026-12-01).</summary>
+    public const string TimeEntriesEditTeam = "time-entries.edit-team";
+
+    /// <summary>Create and end Cut-off Unlocks for the Members the User leads with the change right (ADR-0042 amendments).</summary>
+    public const string TimeEntriesUnlockTeamPeriods = "time-entries.unlock-team-periods";
+
+    /// <summary>Create a Cut-off Unlock for one's own Professional; replaces "the Active Profile is the Administrator" (ADR-0042 amendment 2026-12-01).</summary>
+    public const string TimeEntriesUnlockOwnPeriods = "time-entries.unlock-own-periods";
+
     /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -107,7 +125,12 @@ public static class Permissions
         new(TimeEntriesChangeBilledAs, PermissionArea.Time),
         new(TimeEntriesUnlockPeriods, PermissionArea.Time),
         new(TimeEntriesManageReclassification, PermissionArea.Time),
+        new(TimeEntriesApprove, PermissionArea.Time),
+        new(TimeEntriesReject, PermissionArea.Time),
         new(TimeEntriesApproveAny, PermissionArea.Time),
+        new(TimeEntriesEditTeam, PermissionArea.Time),
+        new(TimeEntriesUnlockTeamPeriods, PermissionArea.Time),
+        new(TimeEntriesUnlockOwnPeriods, PermissionArea.Time),
         new(TimeEntriesSetBillable, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),

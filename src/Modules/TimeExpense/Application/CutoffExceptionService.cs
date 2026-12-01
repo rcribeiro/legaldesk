@@ -22,12 +22,13 @@ internal sealed class CutoffExceptionService(
 {
     /// <summary>
     /// The actor's Work Group authority when they unlock as a Leader: null with <c>time-entries.unlock-periods</c> (anyone);
-    /// none without <c>time-entries.record</c>; else the periods in which they lead each Professional (ADR-0042 §4 amendment).
+    /// none without <c>time-entries.unlock-team-periods</c> (leading a group is scope, not authority, ADR-0036 §11); else the
+    /// periods in which they lead each Professional (ADR-0042 §4 amendment).
     /// </summary>
     private async Task<TeamAuthority?> LeaderAuthorityAsync(Actor actor, CancellationToken ct) =>
         actor.Can(Permissions.TimeEntriesUnlockPeriods)
             ? null
-            : !actor.Can(Permissions.TimeEntriesRecord)
+            : !actor.Can(Permissions.TimeEntriesUnlockTeamPeriods)
                 ? TeamAuthority.None
                 : await directory.AuthorityAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct);
 
@@ -79,9 +80,11 @@ internal sealed class CutoffExceptionService(
         var now = clock.Now;
         var query = db.CutoffUnlocks.AsNoTracking();
         var team = await LeaderAuthorityAsync(actor, ct);
+        // With unlock-own-periods, also one's own unlocks (owner, 2026-12-01).
+        var own = team is not null && actor.Can(Permissions.TimeEntriesUnlockOwnPeriods) ? await OwnProfessionalIdAsync(actor, ct) : null;
         if (team is not null)
         {
-            query = query.WhereIn(u => u.ProfessionalId, [.. team.Periods.Keys]);
+            query = query.WhereIn(u => u.ProfessionalId, [.. team.Periods.Keys, .. own is { } o ? new[] { o } : []]);
         }
 
         if (professionalId is { } p)
@@ -99,7 +102,7 @@ internal sealed class CutoffExceptionService(
         if (team is not null)
         {
             // A Leader sees the unlocks of days they led the Member on with the right to change them, every day of each.
-            unlocks = unlocks.Where(u => team.LeadsMemberThroughout(u.ProfessionalId, u.From, u.To, WorkGroupRight.Change)).ToList();
+            unlocks = unlocks.Where(u => u.ProfessionalId == own || team.LeadsMemberThroughout(u.ProfessionalId, u.From, u.To, WorkGroupRight.Change)).ToList();
         }
 
         var who = await ProfessionalsAsync(unlocks.Select(u => u.ProfessionalId), ct);
@@ -121,10 +124,18 @@ internal sealed class CutoffExceptionService(
         {
             problems.Add(new("professionalId", "professional-not-found", "This Professional doesn't exist."));
         }
-        else if (!actor.ActsAsAdministrator && await OwnProfessionalIdAsync(actor, ct) == professional.Id)
+        else if (await OwnProfessionalIdAsync(actor, ct) == professional.Id)
         {
-            // Nobody reopens their own days, unless acting as the Administrator (ADR-0042 §4, decision of 2026-11-30).
-            return new(default, [new("professionalId", "unlock-own-days", "You can't unlock your own days. Ask a reviewer.")], Forbidden: true);
+            // One's own days: only time-entries.unlock-own-periods, whatever the other unlock Permissions or Work Groups
+            // (owner, 2026-12-01; ADR-0042 amendment; the Administrator has it).
+            if (!actor.Can(Permissions.TimeEntriesUnlockOwnPeriods))
+            {
+                return new(default, [new("professionalId", "unlock-own-days", "You can't unlock your own days. Ask a reviewer.")], Forbidden: true);
+            }
+        }
+        else if (!actor.Can(Permissions.TimeEntriesUnlockPeriods) && !actor.Can(Permissions.TimeEntriesUnlockTeamPeriods))
+        {
+            return new(default, [new("professionalId", "unlock-not-permitted", "Your profile doesn't allow unlocking periods. Ask a Tenant Admin for a profile that does.")], Forbidden: true);
         }
         else if (await LeaderAuthorityAsync(actor, ct) is { } team
             && !await LeaderMayUnlockAsync(actor, team, professional.Id, input.From ?? clock.Today, input.To ?? input.From ?? clock.Today, ct))
@@ -159,7 +170,8 @@ internal sealed class CutoffExceptionService(
     public async Task<Outcome<CutoffUnlockView>> EndUnlockAsync(Guid id, int? version, Actor actor, CancellationToken ct)
     {
         var unlock = await db.CutoffUnlocks.FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (unlock is null || (await LeaderAuthorityAsync(actor, ct) is { } team && !await LeaderMayUnlockAsync(actor, team, unlock.ProfessionalId, unlock.From, unlock.To, ct)))
+        var ownUnlock = unlock is not null && actor.Can(Permissions.TimeEntriesUnlockOwnPeriods) && await OwnProfessionalIdAsync(actor, ct) == unlock.ProfessionalId;
+        if (unlock is null || (!ownUnlock && await LeaderAuthorityAsync(actor, ct) is { } team && !await LeaderMayUnlockAsync(actor, team, unlock.ProfessionalId, unlock.From, unlock.To, ct)))
         {
             return Outcome<CutoffUnlockView>.Missing();
         }

@@ -79,10 +79,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // The User's team through Work Groups with the time-entries purpose, with what they may do for each (ADR-0043).
   // Counts only (the User's own Professional included in each total); the rights come for the rows shown, below.
   const teamCount = useApi<{ total: number }>(TEAM_COUNT_PATH);
-  const recordCount = useApi<{ total: number }>(can("time-entries.record") ? TEAM_RECORD_COUNT_PATH : null);
-  // Leaders unlock their Members' days only when their Profile records time (ADR-0042 §4 amendment).
+  // Recording for the team needs time-entries.edit-team besides the group's right (leading is scope, ADR-0043 amendment).
+  const editsTeam = can("time-entries.record") && can("time-entries.edit-team");
+  const recordCount = useApi<{ total: number }>(editsTeam ? TEAM_RECORD_COUNT_PATH : null);
+  // Leaders unlock their Members' days only with time-entries.unlock-team-periods (ADR-0042 amendment 2026-12-01).
   const unlockCount = useApi<{ total: number }>(
-    !can("time-entries.unlock-periods") && can("time-entries.record") ? TEAM_UNLOCK_COUNT_PATH : null,
+    !can("time-entries.unlock-periods") && can("time-entries.unlock-team-periods") ? TEAM_UNLOCK_COUNT_PATH : null,
   );
   const hasTeam = teamCount.status === "ok" && teamCount.data.total > 1;
   const recordsForTeam = recordCount.status === "ok" && recordCount.data.total > 1;
@@ -175,7 +177,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const may = (entry: TimeEntry, right: "Record" | "Change" | "Delete") =>
     recordsForOthers ||
     (can("time-entries.record") &&
-      (entry.professional.id === me?.id || rightOn(teamMember(entry.professional.id), right, entry.workedOn)));
+      (entry.professional.id === me?.id ||
+        (editsTeam && rightOn(teamMember(entry.professional.id), right, entry.workedOn))));
   const mayChange = (entry: TimeEntry) => may(entry, "Change");
   const ready = me !== undefined && (seesAll || !!me);
 

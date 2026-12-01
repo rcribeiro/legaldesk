@@ -122,6 +122,11 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
   const toggle = <T extends string>(list: T[], value: T, on: boolean) =>
     on ? [...list.filter((v) => v !== value), value] : list.filter((v) => v !== value);
   const who = (p: WorkGroupProfessional) => `${p.initials} · ${p.displayName || p.name}`;
+  // Leading says whose time, the Profile what may be done with it (ADR-0043 amendment): the saved group names its Leaders
+  // who can't approve, so the Tenant Admin gives them a Profile that can (or knows they only see the team's time).
+  const cannotApprove = (existing?.leadersWhoCannotApprove ?? [])
+    .map((id) => existing?.members.find((x) => x.professional.id === id)?.professional)
+    .filter((p): p is WorkGroupProfessional => !!p);
 
   async function save() {
     setBanner(null);
@@ -503,6 +508,12 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
             <p className="rounded-lg border bg-muted p-3 text-sm" role="note" data-tour="work-group-mutual">
               <Icon name="sync_alt" size="sm" className="mr-1 align-[-3px]" />
               {m.mutualNote}
+            </p>
+          )}
+          {cannotApprove.length > 0 && (
+            <p className="rounded-lg border bg-muted p-3 text-sm" role="note" data-tour="work-group-cannot-approve">
+              <Icon name="info" size="sm" className="mr-1 align-[-3px]" />
+              {format(m.cannotApproveNote, { names: cannotApprove.map(who).join(", ") })}
             </p>
           )}
           {!readOnly && <p className="text-xs text-muted-foreground">{m.memberSinceHelp}</p>}

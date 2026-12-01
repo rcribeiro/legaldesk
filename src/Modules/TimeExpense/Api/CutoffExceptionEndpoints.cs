@@ -34,7 +34,7 @@ internal static class CutoffExceptionEndpoints
     private static async Task<Actor> ActorOfAsync(HttpContext http)
     {
         var access = await http.AccessAsync();
-        return new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList(), access.Permissions, access.ActsAsAdministrator);
+        return new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList(), access.Permissions);
     }
 
     private static IResult ToHttp<T>(Outcome<T> outcome, Func<T, string>? created = null) => outcome switch

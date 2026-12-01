@@ -29,6 +29,13 @@ export const profileMessages = defineMessages({
     isDefaultHelp: "Os usuários sem nenhum perfil atuam com este. Só um perfil é o padrão.",
     defaultBadge: "Padrão",
     builtInBadge: "Do sistema",
+    leadersBannerTitle: "{count} responsáveis de grupos de trabalho não podem agir pela equipe com os perfis que têm",
+    leadersBannerApprove: "não aprova nem recusa horas",
+    leadersBannerUnlock: "não desbloqueia dias da equipe",
+    leadersBannerNoLogin: "sem usuário",
+    leadersBannerMore: "e mais {count}.",
+    leadersBannerHelp:
+      "Liderar um grupo diz de quem são as horas; o perfil diz o que a pessoa pode fazer. Dê a eles um perfil como Coordenador na aba Usuários, ou marque as permissões no perfil deles.",
     lockedNotice:
       "O perfil Administrador pode tudo, inclusive as permissões que surgirem no futuro, e não pode ser alterado.",
     permissions: "Permissões",
@@ -81,6 +88,12 @@ export const profileMessages = defineMessages({
     "permission.time-entries.approve-any":
       "Aprovar e recusar as horas de qualquer profissional, inclusive as próprias (e ver as horas de todos)",
     "permission.time-entries.set-billable": "Definir se as horas são cobráveis",
+    "permission.time-entries.approve": "Aprovar horas da equipe (e desfazer a revisão)",
+    "permission.time-entries.reject": "Recusar horas da equipe",
+    "permission.time-entries.edit-team":
+      "Lançar e alterar as horas da equipe (conforme os direitos do grupo de trabalho)",
+    "permission.time-entries.unlock-team-periods": "Desbloquear períodos fechados dos integrantes da equipe",
+    "permission.time-entries.unlock-own-periods": "Desbloquear os próprios períodos fechados",
     "permission.time-entries.closed-matter": "Pode lançar em caso encerrado",
     "permission.time-entries.closed-period": "Pode lançar em período fechado",
     "permission.time-entries.over-daily-cap": "Pode exceder o limite diário da categoria",
@@ -118,6 +131,8 @@ export const profileMessages = defineMessages({
     historyDescription: "descrição",
     historyDefaults: "novos padrões de 30/11/2026",
     historyDefaultsUndone: "novos padrões de 30/11/2026 desfeitos",
+    historyTeamReview: "revisão de horas da equipe por permissão, 01/12/2026",
+    historyTeamReviewUndone: "revisão de horas da equipe por permissão, 01/12/2026, desfeita",
     // Switcher
     actingAs: "Perfil ativo",
     switchProfile: "Trocar de perfil",
@@ -161,6 +176,13 @@ export const profileMessages = defineMessages({
     isDefaultHelp: "Users without a role act as this one. Only one role is the default.",
     defaultBadge: "Default",
     builtInBadge: "Built-in",
+    leadersBannerTitle: "{count} work group leaders can't act for their team with the roles they hold",
+    leadersBannerApprove: "can't approve or reject time",
+    leadersBannerUnlock: "can't unlock the team's days",
+    leadersBannerNoLogin: "no user",
+    leadersBannerMore: "and {count} more.",
+    leadersBannerHelp:
+      "Leading a group says whose time; the role says what the person may do. Give them a role such as Coordenador on the Users tab, or check the permissions on their role.",
     lockedNotice:
       "The Administrator role can do everything, including permissions added in the future, and can't be changed.",
     permissions: "Permissions",
@@ -211,6 +233,11 @@ export const profileMessages = defineMessages({
     "permission.time-entries.approve-any":
       "Approve and reject anyone's time, including your own (and see everyone's time)",
     "permission.time-entries.set-billable": "Mark time as billable or non-billable",
+    "permission.time-entries.approve": "Approve the team's time (and undo the review)",
+    "permission.time-entries.reject": "Reject the team's time",
+    "permission.time-entries.edit-team": "Record and edit the team's time (as the work group's rights allow)",
+    "permission.time-entries.unlock-team-periods": "Unlock closed periods of team members",
+    "permission.time-entries.unlock-own-periods": "Unlock their own closed periods",
     "permission.time-entries.closed-matter": "May record time in a closed matter",
     "permission.time-entries.closed-period": "May record time in a closed period",
     "permission.time-entries.over-daily-cap": "May exceed the classification's daily limit",
@@ -246,6 +273,8 @@ export const profileMessages = defineMessages({
     historyDescription: "description",
     historyDefaults: "new defaults of 2026-11-30",
     historyDefaultsUndone: "new defaults of 2026-11-30 undone",
+    historyTeamReview: "team time review by permission, 2026-12-01",
+    historyTeamReviewUndone: "team time review by permission, 2026-12-01, undone",
     actingAs: "Acting as",
     switchProfile: "Switch role",
     switchedTo: "You're now acting as {name}.",
@@ -288,6 +317,14 @@ export const profileMessages = defineMessages({
     isDefaultHelp: "Los usuarios sin perfil actúan con este. Solo un perfil es el predeterminado.",
     defaultBadge: "Predeterminado",
     builtInBadge: "Del sistema",
+    leadersBannerTitle:
+      "{count} responsables de grupos de trabajo no pueden actuar por su equipo con los perfiles que tienen",
+    leadersBannerApprove: "no aprueba ni rechaza horas",
+    leadersBannerUnlock: "no desbloquea días del equipo",
+    leadersBannerNoLogin: "sin usuario",
+    leadersBannerMore: "y {count} más.",
+    leadersBannerHelp:
+      "Liderar un grupo dice de quién son las horas; el perfil dice qué puede hacer la persona. Dales un perfil como Coordenador en la pestaña Usuarios, o marca los permisos en su perfil.",
     lockedNotice:
       "El perfil Administrador puede todo, incluso los permisos que se agreguen en el futuro, y no se puede modificar.",
     permissions: "Permisos",
@@ -338,6 +375,12 @@ export const profileMessages = defineMessages({
     "permission.time-entries.approve-any":
       "Aprobar y rechazar las horas de cualquier profesional, incluidas las tuyas (y ver las horas de todos)",
     "permission.time-entries.set-billable": "Definir si las horas son facturables",
+    "permission.time-entries.approve": "Aprobar las horas del equipo (y deshacer la revisión)",
+    "permission.time-entries.reject": "Rechazar las horas del equipo",
+    "permission.time-entries.edit-team":
+      "Registrar y modificar las horas del equipo (según los derechos del grupo de trabajo)",
+    "permission.time-entries.unlock-team-periods": "Desbloquear períodos cerrados de los integrantes del equipo",
+    "permission.time-entries.unlock-own-periods": "Desbloquear tus propios períodos cerrados",
     "permission.time-entries.closed-matter": "Puede registrar en un asunto cerrado",
     "permission.time-entries.closed-period": "Puede registrar en un período cerrado",
     "permission.time-entries.over-daily-cap": "Puede superar el límite diario de la categoría",
@@ -374,6 +417,8 @@ export const profileMessages = defineMessages({
     historyDescription: "descripción",
     historyDefaults: "nuevos valores predeterminados del 30/11/2026",
     historyDefaultsUndone: "nuevos valores predeterminados del 30/11/2026 deshechos",
+    historyTeamReview: "revisión de horas del equipo por permiso, 01/12/2026",
+    historyTeamReviewUndone: "revisión de horas del equipo por permiso, 01/12/2026, deshecha",
     actingAs: "Perfil activo",
     switchProfile: "Cambiar de perfil",
     switchedTo: "Ahora actúas como {name}.",

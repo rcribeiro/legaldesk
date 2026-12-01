@@ -48,7 +48,7 @@ make help                              # every command (down, logs, migrate, for
 
 | Service | Local URL | Notes |
 | --- | --- | --- |
-| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin), `bruno.lawyer` (Advogado), `carla.partner` (Sócio revisor), `diego.billing` (Faturista), `elisa.billingadmin` (Administrador de faturamento), `fabio.finance` (Administrador financeiro), `gabi.paralegal`, `heitor.trainee`, `iris.secretary` or `joao.readonly` (Somente consulta); password is `DEMO_USER_PASSWORD` in `.env.local`; their records: `docs/ONBOARDING.md`, "Demo Users" |
+| Web app | http://localhost:5173 | sign in as `ana.admin` (Tenant Admin), `bruno.lawyer` (Advogado), `carla.partner` (Sócio revisor), `diego.billing` (Faturista), `elisa.billingadmin` (Administrador de faturamento), `fabio.finance` (Administrador financeiro), `gabi.paralegal`, `heitor.trainee`, `iris.secretary`, `joao.readonly` (Somente consulta), `lucas.coordinator` (Coordenador) or `marina.manager` (Gerente jurídico); password is `DEMO_USER_PASSWORD` in `.env.local`; their records: `docs/ONBOARDING.md`, "Demo Users" |
 | API | http://localhost:5080/health | `dotnet watch`, hot reload |
 | Keycloak | http://localhost:8180/admin | realm `legaldesk`, from `infra/keycloak/realm-dev.json`; port 8180 because Windows often reserves 8080 |
 | Mailpit | http://localhost:8025 | all outgoing e-mail |

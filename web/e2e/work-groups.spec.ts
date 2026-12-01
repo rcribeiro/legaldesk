@@ -98,9 +98,10 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await expect(page.getByRole("region", { name: "Participações encerradas" })).toContainText(member!);
 });
 
-// docs/specs/work-groups.md examples 1 and 5 through the Timesheet: Bruno leads a time-entries group, so "Minha equipe" shows
-// and the form's Professional searches his team. Synthetic data only.
-test("a leader records time for a member of their work group", async ({ page, browser }) => {
+// docs/specs/work-groups.md examples 1 and 5 through the Timesheet: Bruno leads a time-entries group, so "Minha equipe" shows.
+// Leading is scope, the Profile authority (ADR-0043 amendment 2026-12-01; docs/specs/access-by-permission.md example 11): with
+// Advogado he sees his team but neither records for it nor approves, and the group's screen says so. Synthetic data only.
+test("an Advogado who leads a work group sees the team's time but doesn't act on it", async ({ page, browser }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
   const [, member] = await createProfessionals(page, stamp);
@@ -149,11 +150,15 @@ test("a leader records time for a member of their work group", async ({ page, br
           { professionalId: memberId, role: "Member" },
         ],
       });
-      return group.ok ? "ok" : `group failed: ${group.status} ${await group.text()}`;
+      return group.ok
+        ? `ok:${((await group.json()) as { id: string }).id}`
+        : `group failed: ${group.status} ${await group.text()}`;
     },
     { stamp, cpf: randomCpf(), member: member! },
   );
-  expect(outcome).toBe("ok");
+  expect(outcome).toMatch(/^ok:/);
+  await page.goto(`/work-groups/${outcome.slice(3)}`);
+  await expect(page.getByRole("note").filter({ hasText: "não podem aprovar" })).toBeVisible();
 
   const context = await browser.newContext();
   const lawyer = await context.newPage();
@@ -165,8 +170,9 @@ test("a leader records time for a member of their work group", async ({ page, br
 
   await lawyer.getByRole("button", { name: "Lançar horas" }).first().click();
   const form = lawyer.locator("#quick-add-panel");
-  await form.getByRole("button", { name: "Trocar o profissional" }).click();
-  await form.getByRole("combobox").first().fill(member!);
-  await expect(form.getByRole("option", { name: new RegExp(member!) })).toBeVisible();
+  // Without "Lançar e alterar as horas da equipe" the form records only his own time.
+  await expect(form.getByRole("button", { name: "Trocar o profissional" })).toHaveCount(0);
+  // Nor is Revisão de horas in his menu (no approve or reject on Advogado).
+  await expect(lawyer.getByRole("link", { name: "Revisão de horas" })).toHaveCount(0);
   await context.close();
 });

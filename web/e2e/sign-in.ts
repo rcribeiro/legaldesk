@@ -13,7 +13,9 @@ export type DemoLogin =
   | "gabi.paralegal"
   | "heitor.trainee"
   | "iris.secretary"
-  | "joao.readonly";
+  | "joao.readonly"
+  | "lucas.coordinator"
+  | "marina.manager";
 
 /**
  * Signs in through Keycloak as one of the synthetic demo Users (password from .env.local).

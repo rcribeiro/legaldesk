@@ -321,6 +321,52 @@
       "realmRoles": [
         "user"
       ]
+    },
+    {
+      "username": "lucas.coordinator",
+      "email": "lucas.coordinator@demo.example",
+      "emailVerified": true,
+      "firstName": "Lucas",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
+    },
+    {
+      "username": "marina.manager",
+      "email": "marina.manager@demo.example",
+      "emailVerified": true,
+      "firstName": "Marina",
+      "lastName": "Exemplo",
+      "enabled": true,
+      "attributes": {
+        "tenant": [
+          "demo"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ]
     }
   ],
   "components": {

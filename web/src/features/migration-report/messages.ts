@@ -220,6 +220,18 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-mutual-approval": "Profissionais que revisam as horas um do outro",
     "divergence:work-group-mutual-approval.help":
       "Neste grupo, dois profissionais podem revisar as horas um do outro: os dois são responsáveis e integrantes, ou os responsáveis veem e alteram as horas uns dos outros. O sistema anterior permitia e isso foi mantido. Confira se é o que o escritório quer.",
+    "divergence:work-group-leader-cannot-approve": "Responsáveis que não podem aprovar horas",
+    "divergence:work-group-leader-cannot-approve.help":
+      "Um responsável deste grupo de timesheet não tem perfil que permita aprovar ou recusar horas (por exemplo, só tem Advogado, ou ainda não tem usuário). Liderar o grupo diz de quem são as horas; o perfil diz o que ele pode fazer. Ele verá as horas da equipe, mas não as aprovará. Para que aprove, dê a ele um perfil como Coordenador em Administração › Perfis.",
+    "divergence:work-group-leader-cannot-edit-team": "Responsáveis que não podem corrigir as horas da equipe",
+    "divergence:work-group-leader-cannot-edit-team.help":
+      "O grupo dá aos responsáveis direitos sobre as horas dos integrantes, mas um responsável não tem perfil com a permissão Lançar e alterar as horas da equipe. Ele verá as horas, mas não as lançará nem corrigirá. Dê a ele um perfil como Coordenador ou Secretariado, ou marque a permissão no perfil dele.",
+    "divergence:work-group-leader-cannot-unlock": "Responsáveis que não podem desbloquear dias da equipe",
+    "divergence:work-group-leader-cannot-unlock.help":
+      "O grupo dá aos responsáveis o direito de alterar as horas dos integrantes, mas um responsável não tem perfil com a permissão Desbloquear períodos fechados dos integrantes da equipe. Ele não reabrirá dias fechados da equipe. Dê a ele um perfil como Coordenador, ou marque a permissão no perfil dele.",
+    "divergence:work-group-leader-default-profile": "Responsáveis só com o perfil padrão",
+    "divergence:work-group-leader-default-profile.help":
+      "Um responsável deste grupo ainda não recebeu nenhum perfil e atua com o perfil padrão (Advogado, nos perfis que já vêm prontos), que não aprova nem corrige horas da equipe. Em Administração › Perfis › Usuários, dê a ele o perfil que corresponde ao que ele faz no escritório.",
     "divergence:work-group-deleted-in-source": "Grupo excluído no sistema anterior",
     "divergence:work-group-deleted-in-source.help":
       "Este grupo veio numa carga anterior, mas não existe mais no sistema anterior. Ele foi inativado (não excluído) e deixa de dar direitos; o histórico dele continua guardado.",
@@ -516,6 +528,18 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-mutual-approval": "Timekeepers who approve each other's time",
     "divergence:work-group-mutual-approval.help":
       "In this group, two timekeepers can approve each other's time: both are leaders and members, or leaders see and change each other's time. The previous system allowed it and it was kept. Check that this is what the firm wants.",
+    "divergence:work-group-leader-cannot-approve": "Leaders who can't approve time",
+    "divergence:work-group-leader-cannot-approve.help":
+      "A leader of this timesheet group has no role that lets them approve or reject time (for example, only Advogado, or no user yet). Leading the group says whose time; the role says what they may do. They'll see the team's time but won't approve it. For them to approve, give them a role such as Coordenador in Administration › Roles.",
+    "divergence:work-group-leader-cannot-edit-team": "Leaders who can't correct the team's time",
+    "divergence:work-group-leader-cannot-edit-team.help":
+      "The group gives leaders rights over the members' time, but a leader has no role with the permission Record and edit the team's time. They'll see the time but won't record or correct it. Give them a role such as Coordenador or Secretariado, or check the permission on their role.",
+    "divergence:work-group-leader-cannot-unlock": "Leaders who can't unlock their team's days",
+    "divergence:work-group-leader-cannot-unlock.help":
+      "The group lets leaders change the members' time, but a leader has no role with the permission Unlock closed periods of team members. They won't reopen the team's closed days. Give them a role such as Coordenador, or check the permission on their role.",
+    "divergence:work-group-leader-default-profile": "Leaders with only the default role",
+    "divergence:work-group-leader-default-profile.help":
+      "A leader of this group hasn't been given any role yet and acts with the default role (Advogado among the built-in roles), which neither approves nor corrects the team's time. In Administration › Roles › Users, give them the role that matches what they do at the firm.",
     "divergence:work-group-deleted-in-source": "Group deleted in the previous system",
     "divergence:work-group-deleted-in-source.help":
       "This group came over in an earlier load, but the previous system no longer has it. It was deactivated (not deleted) and gives no rights; its history is kept.",
@@ -813,6 +837,18 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-mutual-approval": "Profesionales que aprueban las horas del otro",
     "divergence:work-group-mutual-approval.help":
       "En este grupo, dos profesionales pueden aprobar las horas del otro: ambos son responsables e integrantes, o los responsables ven y modifican las horas entre sí. El sistema anterior lo permitía y se mantuvo. Revisa que sea lo que el estudio quiere.",
+    "divergence:work-group-leader-cannot-approve": "Responsables que no pueden aprobar horas",
+    "divergence:work-group-leader-cannot-approve.help":
+      "Un responsable de este grupo de horas no tiene un perfil que le permita aprobar o rechazar horas (por ejemplo, solo tiene Advogado o aún no tiene usuario). Liderar el grupo dice de quién son las horas; el perfil dice qué puede hacer. Verá las horas del equipo, pero no las aprobará. Para que apruebe, dale un perfil como Coordenador en Administración › Perfiles.",
+    "divergence:work-group-leader-cannot-edit-team": "Responsables que no pueden corregir las horas del equipo",
+    "divergence:work-group-leader-cannot-edit-team.help":
+      "El grupo da a los responsables derechos sobre las horas de los integrantes, pero un responsable no tiene un perfil con el permiso Registrar y modificar las horas del equipo. Verá las horas, pero no las registrará ni corregirá. Dale un perfil como Coordenador o Secretariado, o marca el permiso en su perfil.",
+    "divergence:work-group-leader-cannot-unlock": "Responsables que no pueden desbloquear días del equipo",
+    "divergence:work-group-leader-cannot-unlock.help":
+      "El grupo da a los responsables el derecho de modificar las horas de los integrantes, pero un responsable no tiene un perfil con el permiso Desbloquear períodos cerrados de los integrantes del equipo. No reabrirá días cerrados del equipo. Dale un perfil como Coordenador, o marca el permiso en su perfil.",
+    "divergence:work-group-leader-default-profile": "Responsables solo con el perfil predeterminado",
+    "divergence:work-group-leader-default-profile.help":
+      "Un responsable de este grupo aún no recibió ningún perfil y actúa con el perfil predeterminado (Advogado, entre los perfiles que vienen listos), que no aprueba ni corrige horas del equipo. En Administración › Perfiles › Usuarios, dale el perfil que corresponde a lo que hace en el estudio.",
     "divergence:work-group-deleted-in-source": "Grupo eliminado en el sistema anterior",
     "divergence:work-group-deleted-in-source.help":
       "Este grupo vino en una carga anterior, pero el sistema anterior ya no lo tiene. Se inactivó (no se eliminó) y deja de dar derechos; su historial se conserva.",

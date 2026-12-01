@@ -26,7 +26,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
 
         var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
         Assert.Equal(
-            ["administrator", "billing-admin", "billing-clerk", "finance-admin", "lawyer", "paralegal", "partner", "read-only", "secretary", "trainee"],
+            ["administrator", "billing-admin", "billing-clerk", "coordinator", "finance-admin", "lawyer", "paralegal", "partner", "practice-group-leader", "read-only", "secretary", "trainee"],
             profiles.Select(p => (string)p!["builtInKey"]!).Order(StringComparer.Ordinal));
         var administrator = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.Administrator)!;
         Assert.True((bool)administrator["locked"]!);

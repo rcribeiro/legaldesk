@@ -35,10 +35,11 @@ public sealed class DemoSeedTests(DatabaseFixture database)
         Assert.All(DemoTenant.Users, d => Assert.Contains(users.Single(u => u.Login == d.Login).Profiles, p => profiles[p.ProfileId] == d.Profile));
 
         var time = check.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-        Assert.Equal(["bruno.lawyer", "carla.partner", "gabi.paralegal", "heitor.trainee"],
+        Assert.Equal(["bruno.lawyer", "carla.partner", "gabi.paralegal", "heitor.trainee", "lucas.coordinator", "marina.manager"],
             (await time.Professionals.AsNoTracking().Select(p => p.Login).ToListAsync(ct)).Order(StringComparer.Ordinal));
-        var group = await time.WorkGroups.AsNoTracking().Include(g => g.Memberships).SingleAsync(ct);
-        Assert.Equal(4, group.Members.Count);
+        var groups = await time.WorkGroups.AsNoTracking().Include(g => g.Memberships).ToListAsync(ct);
+        Assert.Equal(4, groups.Single(g => g.Name.StartsWith("Equipe da Carla", StringComparison.Ordinal)).Members.Count);
+        Assert.Equal(3, groups.Single(g => g.Name.StartsWith("Equipe do Lucas", StringComparison.Ordinal)).Members.Count);
         Assert.Equal(11, first.TimeEntries);
         Assert.Equal(2, await time.TimeEntries.AsNoTracking().CountAsync(e => e.CreatedBy == "iris.secretary", ct));
 
