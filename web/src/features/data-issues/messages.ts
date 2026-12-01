@@ -257,6 +257,27 @@ export const dataIssueMessages = defineMessages({
     "payor-suggested-terms-not-applied": "Moeda ou idioma sugerido do pagador não aplicado",
     "payor-suggested-terms-not-applied.help":
       "O LegalDesk 12 tinha uma moeda ou idioma sugerido para este pagador (ao lado) que nunca foi aplicado às faturas, por isso não foi trazido. Se quiser aplicá-lo, informe-o nos valores do pagador na regra e salve; se não, apenas salve a regra.",
+    "arrangement-member-differs": "Caso agrupado com dados diferentes do caso mãe",
+    "arrangement-member-differs.help":
+      "No SISJURI, o caso estava agrupado sob um caso mãe e a regra de faturamento do grupo ficou com os dados do caso mãe. A moeda, os idiomas ou os pagadores deste caso eram diferentes (ao lado). Confira a regra e salve.",
+    "payor-repeated": "Mesmo pagador duas vezes",
+    "payor-repeated.help":
+      "No SISJURI, dois endereços do cliente (ao lado) eram da mesma pessoa. Para não juntar os dois, os pagadores da regra de faturamento ficaram como estavam. Informe os pagadores certos na regra e salve.",
+    "invoice-copy-not-migrated": "Cópia da fatura para endereço não trazido",
+    "invoice-copy-not-migrated.help":
+      "O caso mandava uma cópia da fatura para um endereço (código ao lado) que não foi trazido. Inclua o destinatário nos contatos de faturamento da regra e salve.",
+    "legacy-rule-not-applied": "Regra de faturamento do LegalDesk 12 não trazida",
+    "legacy-rule-not-applied.help":
+      "O caso estava numa regra de faturamento do LegalDesk 12 (ao lado), mas o escritório faturava pelo SISJURI, e o LegalDesk 12 nunca faturou por essa regra. A regra não foi trazida (fica no arquivo do sistema anterior); o caso ficou com a regra de faturamento do SISJURI. Aceite a pendência depois de conferir.",
+    "group-member-own-payors": "Caso filho tinha pagadores próprios no SISJURI",
+    "group-member-own-payors.help":
+      "O caso é filho de um caso mãe e é faturado pela regra de faturamento do caso mãe. No SISJURI, ele era faturado com os próprios pagadores (endereços e percentuais ao lado), diferentes dos do caso mãe. Confira os pagadores da regra antes da virada e aceite a pendência.",
+    "group-mother-not-migrated": "Caso mãe do agrupamento não foi trazido",
+    "group-mother-not-migrated.help":
+      "O caso mãe do agrupamento do SISJURI (ao lado, com o motivo) não foi trazido para cá. Os casos do grupo ficaram juntos numa regra de faturamento com os dados do caso mãe. Confira a regra e salve.",
+    "matter-discount-invalid": "Desconto do caso fora do limite",
+    "matter-discount-invalid.help":
+      "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
     "instalment-on-open-legacy-prebill": "Parcela em pré-fatura aberta no sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "A parcela estava numa pré-fatura ainda aberta (número e situação ao lado). Pré-faturas abertas não são trazidas: a parcela veio pendente, liberada para ser faturada no LegalDesk. Aceite a pendência depois de conferir.",
@@ -546,6 +567,27 @@ export const dataIssueMessages = defineMessages({
     "payor-suggested-terms-not-applied": "Payor's suggested currency or language not applied",
     "payor-suggested-terms-not-applied.help":
       "LegalDesk 12 had a suggested currency or language for this payor (shown alongside) that was never applied to invoices, so it wasn't brought over. To apply it, set it in the payor's own values on the arrangement and save; otherwise just save the arrangement.",
+    "arrangement-member-differs": "Grouped matter with details different from the lead matter",
+    "arrangement-member-differs.help":
+      "In SISJURI the matter was grouped under a lead matter, and the group's billing arrangement took the lead matter's details. This matter's currency, languages or payors were different (shown). Check the arrangement and save it.",
+    "payor-repeated": "Same payor twice",
+    "payor-repeated.help":
+      "In SISJURI two of the client's addresses (shown) belonged to the same person. So as not to merge them, the billing arrangement's payors were left as they were. Enter the right payors on the arrangement and save it.",
+    "invoice-copy-not-migrated": "Invoice copy to an address that wasn't brought over",
+    "invoice-copy-not-migrated.help":
+      "The matter sent a copy of its invoices to an address (code shown) that wasn't brought over. Add the recipient to the arrangement's invoice contacts and save it.",
+    "legacy-rule-not-applied": "LegalDesk 12 billing rule not brought over",
+    "legacy-rule-not-applied.help":
+      "The matter was in a LegalDesk 12 billing rule (shown), but the firm billed through SISJURI and LegalDesk 12 never billed by that rule. The rule wasn't brought over (it stays in the previous system's archive); the matter has its SISJURI billing arrangement. Accept the issue once checked.",
+    "group-member-own-payors": "Child matter had its own payors in SISJURI",
+    "group-member-own-payors.help":
+      "The matter is a child of a lead matter and is billed by the lead matter's billing arrangement. In SISJURI it was billed to its own payors (addresses and shares shown), which differ from the lead matter's. Check the arrangement's payors before the cutover and accept the issue.",
+    "group-mother-not-migrated": "The group's lead matter wasn't brought over",
+    "group-mother-not-migrated.help":
+      "The lead matter of the SISJURI group (shown, with the reason) wasn't brought over here. The group's matters are together on one billing arrangement with the lead matter's details. Check the arrangement and save it.",
+    "matter-discount-invalid": "Matter discount out of range",
+    "matter-discount-invalid.help":
+      "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
     "instalment-on-open-legacy-prebill": "Installment on an open prebill in the previous system",
     "instalment-on-open-legacy-prebill.help":
       "The installment was on a prebill that was still open (number and status shown). Open prebills aren't brought over: the installment came in pending, free to be billed in LegalDesk. Accept the issue once checked.",
@@ -838,6 +880,27 @@ export const dataIssueMessages = defineMessages({
     "payor-suggested-terms-not-applied": "Moneda o idioma sugerido del pagador no aplicado",
     "payor-suggested-terms-not-applied.help":
       "LegalDesk 12 tenía una moneda o idioma sugerido para este pagador (al lado) que nunca se aplicó a las facturas, por eso no se trajo. Para aplicarlo, ingrésalo en los valores propios del pagador en el acuerdo y guárdalo; si no, solo guarda el acuerdo.",
+    "arrangement-member-differs": "Asunto agrupado con datos distintos del asunto principal",
+    "arrangement-member-differs.help":
+      "En SISJURI el asunto estaba agrupado bajo un asunto principal, y el acuerdo de facturación del grupo tomó los datos del principal. La moneda, los idiomas o los pagadores de este asunto eran distintos (al lado). Revisa el acuerdo y guárdalo.",
+    "payor-repeated": "El mismo pagador dos veces",
+    "payor-repeated.help":
+      "En SISJURI dos direcciones del cliente (al lado) eran de la misma persona. Para no juntarlas, los pagadores del acuerdo de facturación quedaron como estaban. Ingresa los pagadores correctos en el acuerdo y guárdalo.",
+    "invoice-copy-not-migrated": "Copia de la factura a una dirección que no se trajo",
+    "invoice-copy-not-migrated.help":
+      "El asunto enviaba una copia de sus facturas a una dirección (código al lado) que no se trajo. Agrega el destinatario a los contactos de facturación del acuerdo y guárdalo.",
+    "legacy-rule-not-applied": "Regla de facturación de LegalDesk 12 no traída",
+    "legacy-rule-not-applied.help":
+      "El asunto estaba en una regla de facturación de LegalDesk 12 (al lado), pero el despacho facturaba con SISJURI y LegalDesk 12 nunca facturó con esa regla. La regla no se trajo (queda en el archivo del sistema anterior); el asunto tiene su acuerdo de facturación de SISJURI. Acepta la pendiente después de revisarla.",
+    "group-member-own-payors": "El asunto hijo tenía pagadores propios en SISJURI",
+    "group-member-own-payors.help":
+      "El asunto es hijo de un asunto principal y se factura con el acuerdo de facturación del principal. En SISJURI se facturaba a sus propios pagadores (direcciones y porcentajes al lado), distintos de los del principal. Revisa los pagadores del acuerdo antes del cambio de sistema y acepta la pendiente.",
+    "group-mother-not-migrated": "El asunto principal del grupo no se trajo",
+    "group-mother-not-migrated.help":
+      "El asunto principal del grupo de SISJURI (al lado, con el motivo) no se trajo aquí. Los asuntos del grupo quedaron juntos en un acuerdo de facturación con los datos del principal. Revisa el acuerdo y guárdalo.",
+    "matter-discount-invalid": "Descuento del asunto fuera de rango",
+    "matter-discount-invalid.help":
+      "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",
     "instalment-on-open-legacy-prebill": "Cuota en una prefactura abierta del sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "La cuota estaba en una prefactura aún abierta (número y estado al lado). Las prefacturas abiertas no se traen: la cuota llegó pendiente, libre para facturarse en LegalDesk. Acepta la pendiente después de revisarla.",

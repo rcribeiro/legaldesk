@@ -198,8 +198,11 @@ public sealed class BillingArrangement : IVersioned
         return arrangement;
     }
 
-    /// <summary>Applies already-validated settings and Payors (see BillingArrangementService). Payors keep their id per Person.</summary>
-    public void Update(ArrangementData data, IReadOnlyList<PayorData> payors, string user, DateTimeOffset now)
+    /// <summary>
+    /// Applies already-validated settings and Payors (see BillingArrangementService). Payors keep their id per Person; null keeps the
+    /// Payors as they are (the Pre-load, when a User changed them or the legacy repeats a Person).
+    /// </summary>
+    public void Update(ArrangementData data, IReadOnlyList<PayorData>? payors, string user, DateTimeOffset now)
     {
         Name = Normalize(data.Name);
         NameKey = Name.ToLowerInvariant();
@@ -238,7 +241,11 @@ public sealed class BillingArrangement : IVersioned
             SetDiscounts(discounts, now);
         }
 
-        SetPayors(payors, now);
+        if (payors is not null)
+        {
+            SetPayors(payors, now);
+        }
+
         Touch(user, now);
     }
 

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { fixedFeeArrangement, generatedPrebill } from "./prebill-fixture";
 import { accessToken, randomCnpj, randomCpf, signIn } from "./sign-in";
 
 /** Every Guided Tour, read from the Feature Guides (web/src/features/<feature>/guide/tour.json). */
@@ -106,6 +107,22 @@ async function recordFor(page: Page, route: string): Promise<string> {
           effectiveFrom: "2026-01-01",
         }),
       );
+    case "/prebill-batches/:id": {
+      const { arrangementId } = await fixedFeeArrangement(page);
+      return route.replace(
+        ":id",
+        await post("/api/prebill-batches", {
+          arrangementIds: [arrangementId],
+          feesTo: "2025-02-28",
+          itemKinds: ["Fees"],
+        }),
+      );
+    }
+    case "/prebills/:id": {
+      test.setTimeout(150_000); // the worker generates it
+      const { arrangementId } = await fixedFeeArrangement(page);
+      return route.replace(":id", await generatedPrebill(page, arrangementId));
+    }
     default:
       throw new Error(`No synthetic record for ${route}: add one here.`);
   }

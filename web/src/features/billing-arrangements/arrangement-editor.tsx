@@ -14,6 +14,8 @@ import type { Locale } from "@/i18n/locale";
 import { useApi } from "@/useApi";
 
 import { ClientPicker } from "@/features/matters/client-picker";
+import { GenerateDialog } from "@/features/prebills/generate-dialog";
+import { prebillMessages } from "@/features/prebills/messages";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { CoverageEditor } from "./coverage-editor";
@@ -128,6 +130,10 @@ export function ArrangementEditor() {
   const { m, locale, dateTime, format } = useI18n(billingMessages);
   const { m: pm } = useI18n(problemMessages);
   const canEdit = can("billing-arrangements.edit");
+  // "Gerar pré-fatura" for this arrangement (docs/specs/prebill-emission.md §3.10).
+  const { m: prm } = useI18n(prebillMessages);
+  const canGenerate = can("prebill-batches.run");
+  const [generating, setGenerating] = useState(false);
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
 
   const [loaded, setLoaded] = useState<Arrangement | null>(null);
@@ -329,17 +335,31 @@ export function ArrangementEditor() {
             </p>
           )}
         </div>
-        {loaded && canEdit && (
+        {loaded && (canEdit || canGenerate) && (
           <div className="flex gap-2" data-tour="arrangement-actions">
-            {loaded.active ? (
-              <Button variant="outline" size="sm" onClick={() => setDeactivating(true)}>
-                <Icon name="block" size="sm" /> {m.deactivate}
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void setActive(true)}>
-                <Icon name="check_circle" size="sm" /> {m.activate}
-              </Button>
+            {canGenerate && (
+              <span title={loaded.active ? undefined : prm.arrangementInactive}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!loaded.active}
+                  onClick={() => setGenerating(true)}
+                  data-tour="arrangement-generate"
+                >
+                  <Icon name="post_add" size="sm" /> {prm.generateOne}
+                </Button>
+              </span>
             )}
+            {canEdit &&
+              (loaded.active ? (
+                <Button variant="outline" size="sm" onClick={() => setDeactivating(true)}>
+                  <Icon name="block" size="sm" /> {m.deactivate}
+                </Button>
+              ) : (
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void setActive(true)}>
+                  <Icon name="check_circle" size="sm" /> {m.activate}
+                </Button>
+              ))}
           </div>
         )}
       </div>
@@ -596,6 +616,13 @@ export function ArrangementEditor() {
             </ol>
           )}
         </section>
+      )}
+      {generating && loaded && (
+        <GenerateDialog
+          open
+          onOpenChange={setGenerating}
+          arrangement={{ id: loaded.id, label: `${loaded.code} · ${loaded.name}` }}
+        />
       )}
     </section>
   );

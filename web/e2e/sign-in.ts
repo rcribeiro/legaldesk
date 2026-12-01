@@ -25,7 +25,7 @@ export async function signIn(page: Page, user: DemoLogin, signInLabel = "Entrar"
   const password = process.env.DEMO_USER_PASSWORD;
   expect(password, "DEMO_USER_PASSWORD must be set (see .env.example)").toBeTruthy();
   await page.goto("/");
-  await page.getByRole("button", { name: signInLabel }).click();
+  await page.getByRole("button", { name: signInLabel, exact: true }).click();
   await page.waitForURL(/\/realms\/legaldesk\//);
   await page.locator("#username").fill(user);
   await page.locator("#password").fill(password!);

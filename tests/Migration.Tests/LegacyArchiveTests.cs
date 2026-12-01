@@ -16,6 +16,7 @@ namespace LegalDesk.Migration.Tests;
 /// The Legacy Archive (ADR-0029): every table, row and column of the synthetic legacy database, kept exactly, accounted
 /// for, re-runnable, and following changes and deletions. Runs when LEGALDESK_TEST_LEGACY=1.
 /// </summary>
+[Collection(nameof(LegacyMutations))] // changes the shared synthetic legacy database (or a static setting): runs alone
 public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
@@ -57,7 +58,7 @@ public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFix
                 Assert.Equal(stats.Rows, stats.Archived);
             }
 
-            Assert.Equal(13, first.LegacyTables["LDESK.CAD_CASO"].Rows);
+            Assert.Equal(15, first.LegacyTables["LDESK.CAD_CASO"].Rows);
 
             // Values are kept exactly: 38 digits, decimals, dates, time zones, nanoseconds, RAW keys, CLOBs; BLOBs go to storage.
             var parametro = await Row(db, "SSJR", "FAT_PARAMETRO", "0A0B0C0D0E0F10111213141516171819", ct);
