@@ -241,6 +241,19 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         return result;
     }
 
+    public async Task<IReadOnlyList<MatterReviewers>> ReviewersAfterAsync(Guid? after, int limit, CancellationToken ct)
+    {
+        var query = db.Matters.AsNoTracking();
+        if (after is { } a)
+        {
+            query = query.Where(m => m.Id.CompareTo(a) > 0);
+        }
+
+        var ids = await query.OrderBy(m => m.Id).Select(m => m.Id).Take(Math.Clamp(limit, 1, 1_000)).ToListAsync(ct);
+        var found = await ReviewersAsync(ids, ct);
+        return ids.Where(found.ContainsKey).Select(id => found[id]).ToList();
+    }
+
     public async Task<IReadOnlyDictionary<Guid, MatterReviewers>> ReviewersAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, MatterReviewers>();

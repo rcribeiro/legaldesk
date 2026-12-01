@@ -55,6 +55,10 @@ public static class TimeExpenseModule
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
+        services.AddScoped<MatterReviewRoutes>(); // the Matter review route read model (ADR-0053 §3)
+        services.AddScoped<IMatterReviewRouteHandler, MatterReviewRouteHandler>();
+        services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, MatterReviewRouteReconciliation>();
+        services.AddScoped<IPreloadStep, MatterReviewRoutePreload>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
