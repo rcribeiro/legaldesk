@@ -77,6 +77,10 @@ public sealed class BillingReadGateTests(DatabaseFixture database)
             var ebilling = (await who.GetAsync($"/api/clients/{(string)client["id"]!}/ebilling-profile", ct)).StatusCode;
             Assert.True(allowed ? ebilling != HttpStatusCode.Forbidden : ebilling == HttpStatusCode.Forbidden, $"{key} e-billing: {ebilling}");
 
+            // A fixed-fee arrangement's instalments (#151): the arrangement's read gate (404 here: this arrangement bills by the hour).
+            var instalments = (await who.GetAsync($"/api/billing-arrangements/{(string)arrangement["id"]!}/instalments", ct)).StatusCode;
+            Assert.True(allowed ? instalments != HttpStatusCode.Forbidden : instalments == HttpStatusCode.Forbidden, $"{key} instalments: {instalments}");
+
             // The coverage check's status is Billing Issues data: billing-issues.view or billing-arrangements.edit (not the finance read).
             var check = (await who.GetAsync($"/api/billing-issues/coverage-check/{Guid.NewGuid()}", ct)).StatusCode;
             var checks = allowed && key != BuiltInProfiles.FinanceAdmin;

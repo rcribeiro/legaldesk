@@ -15,7 +15,8 @@ internal static class FixedFeeEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var read = endpoints.MapGroup("/api/billing-arrangements/{id:guid}/instalments").RequireAuthorization().WithTags("Billing arrangements");
+        // Billing data: the same read gate as the arrangement (docs/specs/access-by-permission.md §3.3).
+        var read = endpoints.MapGroup("/api/billing-arrangements/{id:guid}/instalments").RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
         var edit = endpoints.MapGroup("/api/billing-arrangements/{id:guid}/instalments").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
 
         read.MapGet("/", async (Guid id, DateOnly? afterDue, int? afterNumber, int? pageSize, FixedFeeService service, CancellationToken ct) =>
