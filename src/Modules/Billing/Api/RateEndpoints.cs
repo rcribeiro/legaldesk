@@ -5,6 +5,7 @@ using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Api;
 
@@ -64,6 +65,24 @@ internal static class RateEndpoints
                     : Results.NotFound();
             })
             .RequirePermission(Permissions.RatesView, Permissions.RatesEdit).WithTags("Rates");
+
+        // A Time Entry's valuation: the value, rate, trace and history (ADR-0041 §2), and whether changes are still being applied.
+        // The valuation check's runs (ADR-0041 §7), newest first: for Tenant Admins.
+        endpoints.MapGet("/api/rates/valuation-checks", async (LegalDesk.Modules.Billing.Infrastructure.BillingDbContext db, CancellationToken ct) =>
+                Results.Ok(await db.ValuationChecks.AsNoTracking().OrderByDescending(c => c.CheckedAt).Take(90)
+                    .Select(c => new { c.CheckedAt, c.Reason, c.StaleOutbox, c.BilledChanged, clean = c.StaleOutbox == 0 && c.BilledChanged == 0 })
+                    .ToListAsync(ct)))
+            .RequirePermission(Permissions.ConfigurationManage).WithTags("Rates");
+
+        endpoints.MapGet("/api/time-entries/{entryId:guid}/valuation", async (Guid entryId, ValuationQueries queries, HttpContext http, CancellationToken ct) =>
+            {
+                var access = await http.AccessAsync();
+                var roles = http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList();
+                return await queries.ForEntryAsync(entryId, http.User.Identity?.Name ?? "unknown", roles, access.Permissions, ct) is { } view
+                    ? Results.Ok(view)
+                    : Results.NotFound(); // no such entry, or one the User doesn't see (as the Time Entries list)
+            })
+            .RequirePermission(Permissions.BillingViewAmounts).WithTags("Rates");
 
         // A Matter's "Honorários" card.
         endpoints.MapGet("/api/matters/{matterId:guid}/rate-terms", async (Guid matterId, MatterRateTermsService service, CancellationToken ct) =>

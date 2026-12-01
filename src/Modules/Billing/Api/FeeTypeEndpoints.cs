@@ -15,7 +15,7 @@ internal static class FeeTypeEndpoints
 {
     public static void Map(IEndpointRouteBuilder endpoints)
     {
-        var types = endpoints.MapGroup("/api/fee-types").RequireAuthorization().WithTags("Billing arrangements");
+        var types = endpoints.MapGroup("/api/fee-types").RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
         var typesAdmin = endpoints.MapGroup("/api/fee-types").RequirePermission(Permissions.BillingArrangementsFeeTypes).WithTags("Billing arrangements");
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).

@@ -83,7 +83,9 @@ public sealed class FeeTypeApiTests(DatabaseFixture database)
         var (factory, admin, ct) = await ApiAsync("fee_perm");
         await using var _ = factory;
         var lawyer = factory.CreateClient().As("bruno.lawyer", "fee_perm", "user");
-        Assert.Equal(7, (await lawyer.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Count);
+        // Fee Types are billing data: read with billing-arrangements.view or an edit Permission (docs/specs/access-by-permission.md §3.3).
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/fee-types", ct)).StatusCode);
+        Assert.Equal(7, (await admin.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Count);
         var refused = await lawyer.PostAsJsonAsync("/api/fee-types", new { code = "X", name = "X", method = "Hourly" }, ct);
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
 

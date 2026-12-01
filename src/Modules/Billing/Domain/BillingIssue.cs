@@ -29,6 +29,7 @@ public sealed class BillingIssue
     [
         NotCovered, ArrangementRepaired, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
+        "valuation-pending",
     ];
 
     public const int ReasonMaxLength = 500;
@@ -100,6 +101,22 @@ public sealed class BillingIssue
             OpenedOn = today,
             CheckedAt = now,
         };
+
+    /// <summary>An issue of any code on a Matter's month (e.g. <c>valuation-pending</c>, raised before a Pre-bill).</summary>
+    public static BillingIssue Open(string code, Guid matterId, Guid? clientId, ItemKind kind, DateOnly month, string user, DateTimeOffset now, DateOnly today) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        Code = code,
+        MatterId = matterId,
+        ClientId = clientId,
+        ItemKind = kind,
+        Month = Months.Start(month),
+        State = BillingIssueState.Open,
+        OpenedBy = user,
+        OpenedAt = now,
+        OpenedOn = today,
+        CheckedAt = now,
+    };
 
     public static BillingIssue Repaired(Guid matterId, Guid clientId, Guid arrangementId, DateOnly openedOn, string user, DateTimeOffset now, DateOnly today) => new()
     {

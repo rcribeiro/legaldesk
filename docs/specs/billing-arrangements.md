@@ -379,6 +379,7 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 | `arrangement-not-ready` | The arrangement is not ready to bill (§2 rule 7) | Arrangement, with the missing fields |
 | `fixed-fee-incomplete` | A fixed-fee instalment is due but the terms it needs are missing | Arrangement, Fixed fee tab |
 | `missing-correction-index` | A fixed amount must be corrected (index or conversion table, at its correction periodicity) and the index has no value for a month it needs (ADR-0047 §13c) | The index's values |
+| `valuation-pending` | A change of rates or of the inputs of a time entry's value was still being applied to the Matter's entries by another worker when the Pre-bill was built, past the wait (ADR-0041 §6); the Pre-bill is not built from those values | Generate the Pre-bill again |
 
 More codes are added by each method's Spec; every code has a message in pt-BR, en and es and a fix link.
 

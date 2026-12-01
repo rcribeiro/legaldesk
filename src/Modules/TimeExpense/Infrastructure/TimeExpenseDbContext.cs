@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -31,8 +32,50 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<EbillingCodeSet> EbillingCodeSets => Set<EbillingCodeSet>();
     public DbSet<EbillingCode> EbillingCodes => Set<EbillingCode>();
 
+    /// <summary>The Pre-load values migrated entries itself (Billing's Parity Run): it publishes no revaluation.</summary>
+    internal bool SuppressOutbox { get; set; }
+
+    /// <summary>The Time Entry fields a valuation reads (ADR-0041 §1, ADR-0053 §8); a change of any other publishes nothing.</summary>
+    private static readonly string[] ValuedFields =
+    [
+        nameof(TimeEntry.BilledAsProfessionalId), nameof(TimeEntry.MatterId), nameof(TimeEntry.WorkedOn), nameof(TimeEntry.WorkedMinutes),
+        nameof(TimeEntry.BillableMinutesSet), nameof(TimeEntry.Billable), nameof(TimeEntry.BillingStatus),
+    ];
+
+    /// <summary>
+    /// Publishes a valuation change in the same transaction as every Time Entry or Professional Period change that can affect a value
+    /// (ADR-0041 §3): Billing's worker revalues; the save never waits for it.
+    /// </summary>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        if (!SuppressOutbox)
+        {
+            ChangeTracker.DetectChanges();
+            var entries = ChangeTracker.Entries<TimeEntry>()
+                .Where(e => e.State is EntityState.Added or EntityState.Deleted
+                    || e.State == EntityState.Modified && ValuedFields.Any(f => e.Property(f).IsModified))
+                .Select(e => (e.Entity.Id, e.State == EntityState.Modified ? e.Property(x => x.MatterId).OriginalValue : e.Entity.MatterId, e.Entity.MatterId))
+                .ToList();
+            var professionals = ChangeTracker.Entries<ProfessionalPeriod>()
+                .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(e => e.Property("ProfessionalId").CurrentValue).OfType<Guid>().ToList();
+            var now = DateTimeOffset.UtcNow;
+            foreach (var scope in ValuationScope.ForEntries(entries)
+                         .Concat(ValuationScope.Chunked(professionals, ids => new(Professionals: ids))))
+            {
+                Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(ValuationScope.Kind, scope.ToJson(), now));
+            }
+        }
+
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public DbSet<LegalDesk.Platform.Messaging.Contracts.OutboxMessage> Outbox => Set<LegalDesk.Platform.Messaging.Contracts.OutboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        LegalDesk.Platform.Messaging.Contracts.OutboxModel.MapOutbox(modelBuilder, this); // the Messaging module owns the table (ADR-0041 §3)
+
         var category = modelBuilder.Entity<Category>();
         category.ToTable(this.PortableTable("category"), t => t.HasRange(this, "daily_limit_minutes", 1m, TimeEntryRules.MinutesPerDay));
         category.Property(c => c.Id).ValueGeneratedNever();
@@ -122,6 +165,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
         entry.HasIndex(e => new { e.ProfessionalId, e.WorkedOn }); // the timesheet and the 24-hour check
         entry.HasIndex(e => new { e.MatterId, e.WorkedOn });
+        entry.HasIndex(e => new { e.BilledAsProfessionalId, e.WorkedOn }); // revaluation: time billed as a Professional (ADR-0041 consequences)
         entry.HasIndex(e => new { e.CreatedBy, e.WorkedOn }); // what a User recorded for others (record-for-others scope, ADR-0036 §11)
         // Unbilled time (Home Dashboard time.unbilled): its filters, then the Matter and the minutes it sums (Billable Time is
         // COALESCE(billable_minutes, duration_minutes), ADR-0053 §1), so the query reads the index only.

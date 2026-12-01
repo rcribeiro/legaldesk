@@ -55,6 +55,7 @@ public static class TimeExpenseModule
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
         services.AddScoped<ITimeEntryFacts, TimeEntryFacts>();
+        services.AddScoped<ITimeEntryVisibility, TimeEntryVisibility>();
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();

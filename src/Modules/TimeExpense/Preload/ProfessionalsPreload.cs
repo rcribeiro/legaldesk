@@ -125,6 +125,7 @@ internal sealed class ProfessionalsPreload(
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
+        db.SuppressOutbox = true; // Billing's Parity Run values every migrated entry (ADR-0041 §7)
         issues.Clear();
         var s = context.Source.Schema;
         var categories = await LoadCategoriesAsync(context, s, ct);
