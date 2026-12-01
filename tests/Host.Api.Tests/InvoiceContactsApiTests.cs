@@ -4,8 +4,8 @@ using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
-using Microsoft.EntityFrameworkCore;
 using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
