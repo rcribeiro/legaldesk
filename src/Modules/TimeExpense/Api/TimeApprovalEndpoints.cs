@@ -33,6 +33,15 @@ internal static class TimeApprovalEndpoints
         entries.MapPost("/approval", async (BulkApprovalRequest request, TimeApprovalService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.ActOnAsync(request.Items ?? [], new ApprovalInput(request.Action, null, request.ReasonIds, request.Note), await ActorOfAsync(http), ct)));
 
+        // Revisão por caso (docs/specs/time-review-by-matter.md §3.8, §3.9): level 1 (Matters of the route) and level 2 (a Matter's entries).
+        entries.MapGet("/matter-review/matters", async (DateOnly? from, DateOnly? to, BillingReviewStatus? status, Guid? clientId, Guid? matterId, Guid? professionalId,
+            ApprovalStatus? approvalStatus, bool? onlyResponsible, string? after, int? pageSize, MatterReviewQueries service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.MattersAsync(new MatterReviewQuery(from, to, status, clientId, matterId, professionalId, approvalStatus, onlyResponsible ?? false, after, pageSize ?? 50),
+                await ActorOfAsync(http), ct)));
+        entries.MapGet("/matter-review/entries", async (Guid matterId, DateOnly? from, DateOnly? to, BillingReviewStatus? status, Guid? professionalId,
+            ApprovalStatus? approvalStatus, string? after, int? pageSize, MatterReviewQueries service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.EntriesAsync(new MatterEntriesQuery(matterId, from, to, status, professionalId, approvalStatus, after, pageSize ?? 50), await ActorOfAsync(http), ct)));
+
         // Billing Review and the billing actions (ADR-0053; docs/specs/time-review-by-matter.md §3.4, §3.9).
         entries.MapPost("/billing-review", async (BillingReviewInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.ActAsync(request, await ActorOfAsync(http), ct)));

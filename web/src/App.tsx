@@ -99,6 +99,12 @@ const RejectionReasonsPage = lazy(() =>
   import("@/features/time-entries/rejection-reasons-page").then((m) => ({ default: m.RejectionReasonsPage })),
 );
 const ReviewPage = lazy(() => import("@/features/time-entries/review-page").then((m) => ({ default: m.ReviewPage })));
+const MatterReviewPage = lazy(() =>
+  import("@/features/time-entries/matter-review-page").then((m) => ({ default: m.MatterReviewPage })),
+);
+const MatterReviewEntriesPage = lazy(() =>
+  import("@/features/time-entries/matter-review-page").then((m) => ({ default: m.MatterReviewEntriesPage })),
+);
 const TimeEntriesPage = lazy(() =>
   import("@/features/time-entries/time-entries-page").then((m) => ({ default: m.TimeEntriesPage })),
 );
@@ -123,6 +129,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries/activity-types": <ActivityTypesPage />,
   "/time-entries/cutoff-exceptions": <CutoffExceptionsPage />,
   "/time-entries/review": <ReviewPage />,
+  "/time-entries/matter-review": <MatterReviewPage />,
+  "/time-entries/matter-review/:matterId": <MatterReviewEntriesPage />,
   "/time-entries/rejection-reasons": <RejectionReasonsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,

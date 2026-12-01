@@ -76,6 +76,47 @@ export type TimeEntry = {
   warnings?: string[] | null;
   /** The e-billing codes copied onto the entry (ADR-0037 §4); null when its Matter was not e-billed when saved. */
   ebilling?: EntryCodes | null;
+  /** Billing Review (ADR-0053 §2): Pending or Reviewed by the Matter's reviewers. */
+  billingReview?: { status: BillingReviewStatus; reviewedBy: string | null; reviewedAt: string | null } | null;
+};
+
+export type BillingReviewStatus = "Pending" | "Reviewed";
+
+/** A Matter's role a reviewer holds (ADR-0053 §3). */
+export type MatterReviewRole = "Responsible" | "Reviewer" | "Other";
+
+/** A row of Revisão por caso's Matters list (level 1). */
+export type MatterReviewRow = {
+  matter: TimeEntryMatter;
+  role: MatterReviewRole;
+  entries: number;
+  workedMinutes: number;
+  billableMinutes: number;
+  pending: number;
+  reviewed: number;
+  approvalPending: number;
+  rejected: number;
+  aboveWorked: boolean;
+};
+
+export type MatterReviewPageData = {
+  items: MatterReviewRow[];
+  /** On the first page only; later pages send null (the screen keeps the first page's counts). */
+  counts: { pending: number; reviewed: number } | null;
+  next: string | null;
+  /** The route is too large for this period without a Client: the screen asks for one or a shorter period. */
+  narrowFilter?: boolean;
+};
+
+export type MatterEntriesPageData = { items: TimeEntry[]; role: MatterReviewRole | null; next: string | null };
+
+/** One entry's answer to a billing action (ADR-0053 §3.4). */
+export type BillingReviewItemResult = {
+  id: string;
+  ok: boolean;
+  code: string | null;
+  message: string | null;
+  version: number | null;
 };
 
 export type TimeEntryPage = {
