@@ -17,6 +17,10 @@ import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
 import { syncAccessToken } from "@/auth/token";
 
+// LOCAL DEVELOPMENT ONLY: the "sign in as" list of the synthetic demo Users. `import.meta.env.DEV` is false in every
+// production build, so the bundler drops this import and the module (scripts/check-bundle-budget.mjs fails the lint if not).
+const DemoUsersPanel = import.meta.env.DEV ? lazy(() => import("@/dev/demo-users-panel")) : null;
+
 // Each page loads with its route (efficiency audit §5.2): the entry chunk holds the shell, the Home page and shared code;
 // a Feature's screens, and what only they import (CEL, editors), come in their own chunk when first opened.
 const ArrangementEditor = lazy(() =>
@@ -174,17 +178,24 @@ export default function App() {
   if (!auth.isAuthenticated) {
     return (
       <Centered>
-        <Card className="w-full max-w-sm">
-          <CardHeader>
-            <CardTitle>LegalDesk 2027</CardTitle>
-            <CardDescription>{m.localEnvironment}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button className="w-full" onClick={() => void auth.signinRedirect()}>
-              <Icon name="login" /> {m.signIn}
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="flex w-full flex-col items-center gap-6">
+          <Card className="w-full max-w-sm">
+            <CardHeader>
+              <CardTitle>LegalDesk 2027</CardTitle>
+              <CardDescription>{m.localEnvironment}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button className="w-full" onClick={() => void auth.signinRedirect()}>
+                <Icon name="login" /> {m.signIn}
+              </Button>
+            </CardContent>
+          </Card>
+          {DemoUsersPanel && (
+            <Suspense fallback={null}>
+              <DemoUsersPanel />
+            </Suspense>
+          )}
+        </div>
       </Centered>
     );
   }

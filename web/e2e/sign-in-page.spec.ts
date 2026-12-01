@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 async function openSignIn(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.waitForURL(/\/realms\/legaldesk\//);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -87,5 +87,28 @@ test.describe("phone", () => {
       body: await page.screenshot({ fullPage: true }),
       contentType: "image/png",
     });
+  });
+});
+
+test.describe("demo users list", () => {
+  /**
+   * LOCAL DEVELOPMENT ONLY (src/dev/demo-users-panel.tsx): on Vite's dev server the page before sign-in lists the demo Users
+   * and a click opens Keycloak with the login filled in; in a production build (what CI's e2e serves) the list is absent.
+   */
+  test("shows only on the local dev server, and fills the login on Keycloak's page", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+    const devServer = (await page.locator('script[src="/@vite/client"]').count()) > 0;
+    const list = page.getByTestId("dev-demo-users");
+    if (!devServer) {
+      await expect(list).toHaveCount(0);
+      await expect(page.getByText("bruno.lawyer")).toHaveCount(0);
+      return;
+    }
+
+    await expect(list.getByRole("listitem")).toHaveCount(12);
+    await list.getByRole("button", { name: "Entrar como Bruno Exemplo (Advogado)" }).click();
+    await page.waitForURL(/\/realms\/legaldesk\//);
+    await expect(page.locator("#username")).toHaveValue("bruno.lawyer");
   });
 });

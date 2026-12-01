@@ -66,7 +66,9 @@ No real customer data on your machine, ever. No secrets in Git. Read `CLAUDE.md`
 
 The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte and Distribuidora Aurora, two Matters each, Carla the Responsible Partner of three; Billing Arrangements with two Payors (60/40) on one Matter, one Matter's expenses billed by a separate arrangement, and two Matters' fees billed by one shared arrangement; the Work Groups "Equipe da Carla (demonstração)" (Carla leads Bruno, Gabriela and Heitor) and "Equipe do Lucas (demonstração)" (Lucas leads Gabriela and Heitor); and Time Entries on the last four business days. `make seed` can run again: it finds what it made and adds nothing.
 
-To add a demo User: one line in `Users` of `src/Host.Api/DemoTenant.cs` and its entry in `infra/keycloak/realm-dev.json`; then `make realm-sync seed` (`realm-sync` creates realm users that don't exist yet, with the same password, and never changes existing ones).
+On Vite's dev server (`make up`, http://localhost:5173) the page before sign-in lists these Users with what to test with each; a click opens the Keycloak sign-in page with the login filled in, and you type `DEMO_USER_PASSWORD`. The list is local development only: it loads under `import.meta.env.DEV`, and `npm run lint` fails if a production build contains it.
+
+To add a demo User: one line in `Users` of `src/Host.Api/DemoTenant.cs`, its entry in `infra/keycloak/realm-dev.json` and in `web/src/dev/demo-users.ts` (with its "what to test" line in `demo-users-panel.tsx`; `demo-users.test.ts` checks the three agree); then `make realm-sync seed` (`realm-sync` creates realm users that don't exist yet, with the same password, and never changes existing ones).
 
 ## Troubleshooting the local stack
 
