@@ -16,3 +16,24 @@ test("the bell opens the latest notifications and links to the notification pref
   await expect(page.getByRole("heading", { name: "Preferências de notificação" })).toBeVisible();
   await expect(page).toHaveURL(/\/preferences\/notifications$/);
 });
+
+// docs/specs/timesheet-productivity.md §3.3: each User sets the missing time reminder's time and the team digest.
+test("a user sets the missing time reminder's time and the team digest", async ({ page }) => {
+  await signIn(page, "bruno.lawyer");
+  await page.goto("/preferences/notifications");
+  const section = page.locator("[data-tour='reminder-preferences']");
+  await expect(section.getByRole("heading", { name: "Lembrete de horas" })).toBeVisible();
+  const time = section.getByLabel("Horário do lembrete");
+  await time.fill("18:15");
+  await time.blur();
+  await section.getByRole("combobox", { name: "Resumo da minha equipe" }).selectOption("weekly");
+  await page.reload();
+  await expect(page.locator("[data-tour='reminder-preferences']").getByLabel("Horário do lembrete")).toHaveValue(
+    "18:15",
+  );
+  await expect(page.getByRole("combobox", { name: "Resumo da minha equipe" })).toHaveValue("weekly");
+  // Back to the defaults, so the shared demo User keeps them.
+  await page.getByRole("combobox", { name: "Resumo da minha equipe" }).selectOption("daily");
+  await page.locator("[data-tour='reminder-preferences']").getByLabel("Horário do lembrete").fill("17:30");
+  await page.locator("[data-tour='reminder-preferences']").getByLabel("Horário do lembrete").blur();
+});
