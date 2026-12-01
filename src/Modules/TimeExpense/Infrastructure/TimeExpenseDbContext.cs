@@ -187,7 +187,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         approvalChange.Property(c => c.ChangedBy).HasMaxLength(200);
 
         // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
-        // The Matter review route (ADR-0053 §3): matter_id's and client_id's foreign keys to Legal are SQL in the migration (ADR-0031).
+        // The Matter review route (ADR-0053 §3): matter_id's foreign key to Legal's matter is SQL in the migration (ADR-0031);
+        // client_id is a copy of the Matter's Client for the list's filter, without a foreign key (the read model is rebuilt from Legal).
         var route = modelBuilder.Entity<MatterReviewRoute>();
         route.ToTable(this.PortableTable("matter_review_route"), t => t.HasAllowedValues<LegalDesk.Modules.Legal.Contracts.MatterReviewRole>(this, "role"));
         route.HasKey(r => new { r.ProfessionalId, r.MatterId, r.Role });
