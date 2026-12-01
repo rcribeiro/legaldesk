@@ -296,6 +296,54 @@ Pre-load and Parity examples are in §6 and §7.
 | SISJURI preferences `SUGVENCNAC`, `SUGVENCINTER`, `VINCTSFATFIXO` | Tenant Settings `billing.instalmentLeadDays` (national, foreign) and `billing.fixedFeeConsumesTime` | general level; per-Client values of `SUGVENC*` (`CAD_FN_PREFERENCIA(…, COD_CLIENTE, …)`, OBJ:467) are a Readiness Scan finding, not mapped |
 | `RCR.PASTA.DESCPADRAO` per Caso | Matter discount of its fees coverage (`BA` §8) | |
 
+### 6.1.1 SISJURI instalments (designed 2026-12-01, built after the SISJURI arrangement mapping)
+
+**Source.** `SSJR.FAT_CONDVENCIMENTOS`, one row per instalment of a Caso.
+- **Key and columns:** key (`COD_CLIENTE`, `PASTA`, `SEQUENCIA`); columns `VALORBASE`, `VALORATUALIZADO`, `DATAATUALIZACAO`, `DATAVENCIMENTO`, `DATAINICIAL`, `DATAFINAL`, `DESCRICAO`, `EXITO`, `TIPO_FATURA`, `SITUACAO`, `APROVADO`, `INSTRUCOES_REVISOR`, `FATURA`, `ORGNCODIG`, `WONCODIGO` (BCSCadastro `CasoDM.dfm:989-1021`).
+- **Situations, as SISJURI writes them:**
+  - N: pending.
+  - F: billed. Set when the invoice is emitted from the print queue (OBJ:11086-11095). Each Payor invoice is linked through `SSJR.CONDVENCIMENTOS_FATURA` (`SEQUENCIA`, `FATURA`, `ORGNCODIG`, `SITUACAO`, `VALIDA`, `PERCENTUAL`; OBJ:15160-15185).
+  - W: written off. `FATURA` and `ORGNCODIG` are cleared and `WONCODIGO` is set; with several Payors, only when every invoice of the instalment is written off (OBJ:3863-3890).
+- **Draft Invoices** link through `SSJR.CONDVENCIMENTOS_MINUTA` (OBJ:15111).
+- **Rows the engine writes itself:** some rows for the closed period come from the engine (OBJ:11669, 11757, 12320).
+
+**Mapping** (step `billing.arrangements`, after the SISJURI arrangements it needs; the same writer as LegalDesk 12's instalments, §6.1 "Step 6 as built"):
+
+| Legacy | Becomes | Rule |
+|---|---|---|
+| Row with `EXITO = 'N'` | `fixed_fee_instalment`, legacy key `ssjr.fat_condvencimentos:<cod_cliente>/<pasta>/<sequencia>` | **Matter** = `PASTA`. **Arrangement** = the one whose fees coverage holds that Matter in the month of `DATAINICIAL` (from the SISJURI groups, `BA` §8). With no covering arrangement: Data Issue `instalment-without-arrangement` on the Matter, and the row stays in the Legacy Archive. |
+| Row with `EXITO = 'S'` | Not an instalment: a success-fee condition. Archived and counted by the Readiness Scan | Success fees are a later milestone |
+| `VALORBASE` | Value, `Money.Round` | `instalment-value-rounded` when rounding changed it; `instalment-value-not-positive` when ≤ 0 (the row is kept, never skipped) |
+| `VALORATUALIZADO`, `DATAATUALIZACAO` | Stored corrected value and its date | Correction itself is milestone 3 |
+| `DATAVENCIMENTO`, `DATAINICIAL`, `DATAFINAL` | Due date and reference period | Read from SISJURI, never from LegalDesk 12's copy (which swaps the period dates, `billing-arrangements-research.md` §6). A missing due date is taken from the reference period's end (`instalment-due-date-repaired`). |
+| `APROVADO`, `INSTRUCOES_REVISOR`, `DESCRICAO` | Approved, reviewer instruction, description | — |
+| `SITUACAO` N | Pending | With a pending Draft Invoice link: still pending, with `instalment-on-open-legacy-draft`. The Draft Invoice itself is already the Problem `open-legacy-draft-invoice` (§6.3). |
+| `SITUACAO` F | Billed | The invoice keys (`<orgncodig>/<fatura>` per valid `CONDVENCIMENTOS_FATURA` row, or the row's own `FATURA`/`ORGNCODIG`) are kept for milestone 5. F with no valid invoice: billed, with `instalment-billed-without-invoice` (never billed twice). |
+| `SITUACAO` W | Written off | `WONCODIGO` kept |
+| Any other situation | Billed | `instalment-situation-unknown` (never billed twice) |
+| Currency | The arrangement's | When the Caso's fixed-fee currency differs: `instalment-currency-differs`, value kept as is |
+
+- **Numbering per arrangement,** as for LegalDesk 12's instalments:
+  - a migrated instalment keeps its number on every re-run;
+  - new rows take the arrangement's next numbers, ordered by due date and then legacy key;
+  - a pending instalment whose Caso moved to another arrangement in the legacy is re-homed there with that arrangement's next number;
+  - a pending migrated row gone from the legacy gets `instalment-removed-in-legacy`.
+- **Data Issues** are on the instalment record (`BillingDataIssues`), with codes and legacy keys only. Every code is raised by the Billing Pre-load and resolved by a valid save.
+
+**Volumes and performance.**
+- **Rows:** typically 2,000–20,000; the largest firm 50,000 fixed Casos × 12 a year × 5 years ≈ **3,000,000** legacy rows. Plus `CONDVENCIMENTOS_FATURA` at about 1.3 per billed row.
+- **Reads:**
+  - one stream ordered by (`COD_CLIENTE`, `PASTA`, `SEQUENCIA`), in pages of 500 rows;
+  - per page, one query for their `CONDVENCIMENTOS_FATURA` rows and one for their `CONDVENCIMENTOS_MINUTA` rows, by (`COD_CLIENTE`, `PASTA`) IN lists of 500 pairs;
+  - ours: migrated instalments by legacy key, IN 500 (unique index `(legacy_source, legacy_id)`, existing), and the page's Matters' coverage once.
+- **Writes:** multi-row inserts and updates of 500 in one transaction per page.
+- **Memory:** one page and its links, ≤ 8 MB. Nothing is kept across pages except the next number per touched arrangement: a dictionary of ≤ 50,000 entries, < 4 MB.
+- **Time:** 3,000,000 rows ≈ 6,000 pages × ≈ 0,1 s ≈ **10 min** in the worker's Pre-load job; re-runs update only changed rows.
+- **Tests:**
+  - synthetic rows in the RCR fixture: N, F with two Payor invoices, F without an invoice, W, a pending row with a draft, `EXITO = 'S'`, a value with a third decimal, a missing due date, a Caso in a contract group, and a row removed on the second run;
+  - Migration.Tests on PostgreSQL and Oracle, asserting numbers stable on re-run.
+- **Parity:** once this is built, the Parity Run's `instalments-not-migrated` reason goes away. Fixed invoices without a pre-bill (`FIXO = 'S'`, §7) become units keyed by invoice.
+
 ### 6.2 Synthetic legacy schema
 
 `infra/legacy-oracle/init` gains `RCR.PASTA` (billing columns only), `SSJR.CAD_MULTIPAYER_PASTA`, `RCR.COPIAFATURA`, `SSJR.FAT_CONDVENCIMENTOS`, `LDESK.CAD_REGRA_FATURAMENTO` and children, `RCR.PRE_FATURA`, `RCR.PRE_FATPASTA`, `RCR.FATURA`, `RCR.FATPASTA`, `SSJR.TIME_SHEET_FATURA`, `SSJR.CONDVENCIMENTOS_FATURA`, `SSJR.FAT_PREFATURA_PAGADORES` with the columns STR prints that the steps read, and fictitious rows for every Acceptance Example (amounts computed by hand from SISJURI's formulas cited in §3.6).
