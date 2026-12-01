@@ -1,0 +1,37 @@
+{
+  "$comment": "Hourly-rate cases from SISJURI v11's fat_fn_calculavalorhora_CAD (BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql:10994-11060) and its caller fat_fn_calculavalorhora (:10455-10537), as Matter-scope rules: personal = the Professional's value in the table (DTHNVALOR), category = the Category's value (HONORARIO_ANOMES), tariff F/L with its amount, a Category rule (F fixed, V add, P percent), a Professional rule (F, V, P, C) with CUMULATIVO S/N. expected = the rate SISJURI computes. Run by the C# engine (ValuationConformanceTests); the web never computes a rate.",
+  "rates": [
+    { "name": "base only", "personal": 400, "category": 400, "expected": 400 },
+    { "name": "personal rate differs", "personal": 650, "category": 600, "expected": 650 },
+    { "name": "flat tariff replaces the base", "personal": 400, "category": 400, "tariff": "F", "tariffAmount": 500, "expected": 500 },
+    { "name": "category fixed", "personal": 400, "category": 400, "categoryRule": "F", "categoryValue": 420, "expected": 420 },
+    { "name": "category add", "personal": 400, "category": 400, "categoryRule": "V", "categoryValue": -40, "expected": 360 },
+    { "name": "category percent", "personal": 400, "category": 400, "categoryRule": "P", "categoryValue": -10, "expected": 360 },
+    { "name": "category percent over flat", "personal": 400, "category": 400, "tariff": "F", "tariffAmount": 500, "categoryRule": "P", "categoryValue": -10, "expected": 450 },
+    { "name": "professional fixed", "personal": 650, "category": 600, "professionalRule": "F", "professionalValue": 680, "expected": 680 },
+    { "name": "professional add stacks on category fixed", "personal": 650, "category": 600, "categoryRule": "F", "categoryValue": 700, "professionalRule": "V", "professionalValue": 50, "cumulative": "S", "expected": 750 },
+    { "name": "professional add replaces category fixed", "personal": 650, "category": 600, "categoryRule": "F", "categoryValue": 700, "professionalRule": "V", "professionalValue": 50, "cumulative": "N", "expected": 700 },
+    { "name": "professional percent stacks (research 5.2)", "personal": 650, "category": 600, "categoryRule": "F", "categoryValue": 700, "professionalRule": "P", "professionalValue": 10, "cumulative": "S", "expected": 770 },
+    { "name": "professional percent replaces (research 5.2)", "personal": 650, "category": 600, "categoryRule": "F", "categoryValue": 700, "professionalRule": "P", "professionalValue": 10, "cumulative": "N", "expected": 715 },
+    { "name": "professional percent replaces over flat", "personal": 650, "category": 600, "tariff": "F", "tariffAmount": 500, "categoryRule": "P", "categoryValue": -10, "professionalRule": "P", "professionalValue": 10, "cumulative": "N", "expected": 550 },
+    { "name": "rule C uses the category rate", "personal": 650, "category": 600, "professionalRule": "C", "expected": 600 },
+    { "name": "rule C keeps the category rule", "personal": 650, "category": 600, "categoryRule": "F", "categoryValue": 700, "professionalRule": "C", "expected": 700 },
+    { "name": "rule C with category percent", "personal": 650, "category": 600, "categoryRule": "P", "categoryValue": -10, "professionalRule": "C", "expected": 540 },
+    { "name": "rule C under a flat tariff", "personal": 650, "category": 600, "tariff": "F", "tariffAmount": 500, "professionalRule": "C", "expected": 500 },
+    { "name": "maximum caps", "personal": 400, "category": 400, "tariff": "L", "tariffAmount": 380, "expected": 380 },
+    { "name": "maximum above the rate", "personal": 400, "category": 400, "tariff": "L", "tariffAmount": 450, "expected": 400 },
+    { "name": "maximum after rules", "personal": 400, "category": 400, "tariff": "L", "tariffAmount": 380, "categoryRule": "V", "categoryValue": 100, "expected": 380 },
+    { "name": "floor at zero", "personal": 400, "category": 400, "categoryRule": "V", "categoryValue": -500, "expected": 0 },
+    { "name": "percent with decimals is exact", "personal": 415.5, "category": 415.5, "categoryRule": "P", "categoryValue": 7.25, "expected": 445.62375 },
+    { "name": "a rate beyond 10 decimal places is rounded to 10, as stored", "personal": 415.5, "category": 415.5, "categoryRule": "P", "categoryValue": 7.123456789, "expected": 445.0979629583 }
+  ],
+  "values": [
+    { "name": "one hour", "rate": 400, "minutes": 60, "rounding": "TwoDecimals", "expected": "400.00" },
+    { "name": "70 minutes at 415, cents", "rate": 415, "minutes": 70, "rounding": "TwoDecimals", "expected": "484.17" },
+    { "name": "70 minutes at 415, raw", "rate": 415, "minutes": 70, "rounding": "Raw", "expected": "484.1666666667" },
+    { "name": "midpoint rounds away from zero", "rate": 0.15, "minutes": 60, "rounding": "TwoDecimals", "expected": "0.15" },
+    { "name": "half a cent rounds up", "rate": 0.3, "minutes": 1, "rounding": "TwoDecimals", "expected": "0.01" },
+    { "name": "10-minute units (TEMPO_FATU 7)", "rate": 600, "minutes": 70, "rounding": "Raw", "expected": "700" },
+    { "name": "not billable", "rate": 400, "minutes": 60, "rounding": "TwoDecimals", "billable": false, "expected": "0" }
+  ]
+}

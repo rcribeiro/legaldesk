@@ -58,6 +58,20 @@ Uma **exceção de honorários** muda o valor-hora de uma **categoria** ou de um
 
 **Encerrar e excluir.** Uma exceção que já começou é **encerrada** no último mês em que vale; ela continua no histórico. Só exceções que ainda não começaram podem ser excluídas.
 
+## Como o valor-hora é calculado
+
+Para as horas de um profissional num caso e num mês, o valor-hora sai destes passos, nesta ordem:
+
+1. o valor da **categoria** do profissional naquele mês na tabela do caso, ou o **valor-hora próprio** dele naquela tabela, se houver;
+2. o **valor-hora único** do caso, se houver, substitui esse valor (um caso vinculado sem valor-hora próprio usa o do caso principal);
+3. as exceções de **categoria**: primeiro a do cliente, depois a do caso principal (quando o caso herda) e por fim a do caso;
+4. as exceções do **profissional**, na mesma ordem;
+5. o **valor-hora máximo** do caso limita o resultado, que nunca fica negativo.
+
+O **valor do lançamento** é o valor-hora vezes o **tempo revisado** (em minutos ÷ 60), arredondado como o escritório escolheu em Configurações › Valor das horas. Lançamentos não cobráveis valem zero. O valor-hora nunca é arredondado.
+
+**Explicar valor.** No quadro Honorários do caso, **Explicar valor** mostra, para um profissional e um mês, cada passo acima com a tabela, a exceção ou o valor-hora do caso que o produziu, o valor antes e depois, e a categoria impressa na fatura. Quem pode ver valores de faturamento usa esse botão.
+
 ## Histórico
 
 Toda alteração de uma tabela, de uma vigência, dos honorários de um caso ou da tabela padrão de um cliente fica registrada, com quem, quando e os valores antes e depois.

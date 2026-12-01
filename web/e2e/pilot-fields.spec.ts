@@ -66,3 +66,29 @@ test("the timekeepers list shows and filters by office and practice group", asyn
   await expect(page.getByTestId("result-count")).toBeVisible(); // the API accepts the filter and the sort
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+// A Matter's Other Reviewers (docs/specs/time-review-by-matter.md §3.1): added on the Matter, kept on save, and found by the
+// list's "Revisor (qualquer papel)" filter.
+test("a Tenant Admin adds an additional reviewer to a matter", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = String(Date.now() % 100_000_000);
+  const client = `Cliente Revisores ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Caso com revisores");
+  await pick(page, "Outros revisores", "LUC");
+  const reviewers = page.getByRole("list", { name: "Outros revisores" });
+  await expect(reviewers).toContainText("LUC");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Caso com revisores");
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Outros revisores" })).toContainText("LUC");
+
+  await page.getByRole("button", { name: "Tirar LUC dos outros revisores" }).click();
+  await expect(page.getByRole("list", { name: "Outros revisores" })).toHaveCount(0);
+});

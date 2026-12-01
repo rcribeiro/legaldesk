@@ -77,6 +77,14 @@ public sealed class Matter : IVersioned
     /// <summary>Reviews the Matter's time before billing (glossary: Matter Reviewer).</summary>
     public Guid? ReviewerProfessionalId { get; private set; }
 
+    private readonly List<MatterReviewer> otherReviewers = [];
+
+    /// <summary>
+    /// The Other Reviewers (glossary): Professionals besides the Responsible Partner and the Matter Reviewer who review the
+    /// Matter's time (ADR-0053 §3). Loaded only where included.
+    /// </summary>
+    public IReadOnlyList<MatterReviewer> OtherReviewers => otherReviewers;
+
     public Guid? OfficeId { get; private set; }
     public Office? Office { get; private set; }
     public Guid? PracticeAreaId { get; private set; }
@@ -174,9 +182,42 @@ public sealed class Matter : IVersioned
         OfficeId = data.OfficeId;
         PracticeAreaId = data.PracticeAreaId;
         PracticeSubareaId = data.PracticeSubareaId;
+        if (data.OtherReviewerIds is { } others)
+        {
+            SetOtherReviewers(others, user, now);
+        }
+
         CustomFields = data.CustomFields?.DeepClone().AsObject() ?? [];
         UpdatedBy = user;
         UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Replaces the Other Reviewers with <paramref name="ids"/> (already validated; the Responsible Partner and the Matter
+    /// Reviewer are left out): kept ones keep who added them and when.
+    /// </summary>
+    internal void SetOtherReviewers(IEnumerable<Guid> ids, string user, DateTimeOffset now)
+    {
+        var wanted = ids.Where(id => id != ResponsiblePartnerId && id != ReviewerProfessionalId).Distinct().ToList();
+        otherReviewers.RemoveAll(r => !wanted.Contains(r.ProfessionalId));
+        foreach (var id in wanted.Where(id => otherReviewers.All(r => r.ProfessionalId != id)))
+        {
+            otherReviewers.Add(MatterReviewer.Of(Id, id, user, now));
+        }
+    }
+
+    /// <summary>
+    /// Pre-load only: the migrated Other Reviewers become <paramref name="migrated"/> (by Professional, with the legacy key);
+    /// rows added on the platform are kept.
+    /// </summary>
+    internal void ApplyLegacyReviewers(IReadOnlyList<(Guid ProfessionalId, string LegacyId)> migrated, string source, string user, DateTimeOffset now)
+    {
+        migrated = migrated.Where(m => m.ProfessionalId != ResponsiblePartnerId && m.ProfessionalId != ReviewerProfessionalId).ToList();
+        otherReviewers.RemoveAll(r => r.LegacySource == source && migrated.All(m => m.ProfessionalId != r.ProfessionalId));
+        foreach (var (professionalId, legacyId) in migrated.Where(m => otherReviewers.All(r => r.ProfessionalId != m.ProfessionalId)))
+        {
+            otherReviewers.Add(MatterReviewer.Of(Id, professionalId, user, now, source, legacyId));
+        }
     }
 
     /// <summary>Pre-load only: the legacy status, blocks and parent, as they are (ADR-0017).</summary>
@@ -279,4 +320,5 @@ public sealed record MatterData(
     Guid? ReviewerProfessionalId = null,
     Guid? OfficeId = null,
     Guid? PracticeAreaId = null,
-    Guid? PracticeSubareaId = null);
+    Guid? PracticeSubareaId = null,
+    IReadOnlyList<Guid>? OtherReviewerIds = null);

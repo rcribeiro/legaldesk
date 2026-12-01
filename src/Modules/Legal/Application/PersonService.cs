@@ -136,6 +136,26 @@ internal sealed class PersonDirectory(LegalDbContext db, ILocalities localities)
             .Select(a => new PersonAddressSummary(a.Id, p.Id, Label(a, municipalities), a.Main)).ToList());
     }
 
+    public async Task<IReadOnlyDictionary<Guid, PersonContactPoints>> ContactPointsAsync(IReadOnlyCollection<Guid> personIds, CancellationToken ct)
+    {
+        var persons = new List<Person>();
+        foreach (var chunk in personIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            persons.AddRange(await db.Persons.AsNoTracking().AsSplitQuery().Where(p => chunk.Contains(p.Id)).ToListAsync(ct));
+        }
+
+        var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
+        static string Labelled(string text, string? label) => string.IsNullOrWhiteSpace(label) ? text : $"{text} ({label})";
+        return persons.ToDictionary(p => p.Id, p => new PersonContactPoints(
+            p.Id,
+            p.Emails.OrderBy(e => e.ArchivedAt is not null).ThenByDescending(e => e.Main).ThenBy(e => e.Address, StringComparer.Ordinal).ThenBy(e => e.Id)
+                .Select(e => new ContactPointSummary(e.Id, Labelled(e.Address, e.Label), e.Main, e.ArchivedAt is not null)).ToList(),
+            p.Phones.OrderBy(e => e.ArchivedAt is not null).ThenByDescending(e => e.Main).ThenBy(e => e.Number, StringComparer.Ordinal).ThenBy(e => e.Id)
+                .Select(e => new ContactPointSummary(e.Id, Labelled(e.Number, e.Label), e.Main, e.ArchivedAt is not null)).ToList(),
+            p.Addresses.OrderBy(a => a.ArchivedAt is not null).ThenByDescending(a => a.Main).ThenBy(a => a.Street, StringComparer.Ordinal).ThenBy(a => a.Id)
+                .Select(a => new ContactPointSummary(a.Id, Label(a, municipalities), a.Main, a.ArchivedAt is not null)).ToList()));
+    }
+
     /// <summary>"Rua Exemplo, 100, sala 2 – Centro – São Paulo/SP": the parts the address has, on one line.</summary>
     private static string Label(Address a, IReadOnlyDictionary<string, MunicipalityView> municipalities)
     {
@@ -235,6 +255,23 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
             {
                 result[m.Id] = new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.ClientCode, m.ClientName, m.Status == OpenStatus.Closed, m.ClosedOn,
                     m.TimeEntriesBlocked, m.Active, m.OpenedOn, m.Code, m.ParentMatterId);
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, MatterReviewers>> ReviewersAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, MatterReviewers>();
+        foreach (var chunk in matterIds.Distinct().Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            var others = (await db.MatterReviewers.AsNoTracking().Where(r => chunk.Contains(r.MatterId))
+                .Select(r => new { r.MatterId, r.ProfessionalId }).ToListAsync(ct)).ToLookup(r => r.MatterId, r => r.ProfessionalId);
+            foreach (var m in await db.Matters.AsNoTracking().Where(m => chunk.Contains(m.Id))
+                .Select(m => new { m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId }).ToListAsync(ct))
+            {
+                result[m.Id] = new MatterReviewers(m.Id, m.Code, m.ClientId, m.ResponsiblePartnerId, m.ReviewerProfessionalId, others[m.Id].ToList());
             }
         }
 

@@ -21,6 +21,25 @@ Os percentuais têm até duas casas decimais e devem somar **exatamente 100%**; 
 
 Quando duas pessoas são unificadas, os pagadores passam para o cadastro mantido; se as duas pagavam a mesma regra, os percentuais são somados.
 
+## Contatos de faturamento
+
+Cada pagador tem um ou mais **contatos de faturamento**: quem recebe a fatura dele. O pagador é quem deve; o contato é quem recebe. Muitas vezes são a mesma pessoa, mas nem sempre: a empresa paga, e as faturas vão para Maria, no escritório de contabilidade dela.
+
+- Um contato é uma pessoa (que não precisa de CPF), alcançada pelo **e-mail**, **telefone** e, se for o caso, **endereço de entrega** escolhidos para ela. Em branco, valem o e-mail e o telefone principais da pessoa.
+- **Exatamente um contato é o principal**: ele é o destinatário (A/C) da fatura; os demais recebem cópia.
+- **A fatura e a NFS-e vão para o endereço de cobrança do pagador.** Escolha um endereço de entrega só quando a fatura for enviada para outro lugar.
+- Um pagador novo começa com ele mesmo como contato principal, no seu e-mail principal.
+- Se um e-mail, telefone ou endereço escolhido for removido do cadastro da pessoa, a tela avisa e usa o principal até você escolher outro.
+- Quando duas pessoas são unificadas, os contatos passam para o cadastro mantido, com o e-mail escolhido.
+
+Abra **Contatos e valores próprios** na linha do pagador para editar.
+
+## Valores próprios de um pagador
+
+Cada pagador recebe a sua própria fatura, pela sua parte. Alguns valores podem ser diferentes para ele: **moeda**, **idioma do relatório** e **idioma da carta**. Em branco, vale o valor da regra.
+
+Ao lado de cada um, a tela mostra o **valor efetivo** e de onde ele vem: "da regra" ou "deste pagador". Por exemplo, numa regra em reais, o pagador "Fictícia Holding Inc." com moeda USD fatura a sua parte em dólares ("USD (deste pagador)") e continua em português ("Português (da regra)"). Apagar a moeda dele volta a "BRL (da regra)". Quando algum pagador tem valores próprios, a seção de pagadores avisa quantos.
+
 ## Casos e lançamentos cobertos
 
 Cada linha da **abrangência** diz que tipo de lançamento de um caso a regra fatura, **a partir de que mês** e, se quiser, **até que mês**. Os tipos de lançamento são **honorários** (as horas e o que o tipo de honorário calcula a partir delas, como fixo, limite ou mínimo), **tabelado**, **despesas** e **êxito**.

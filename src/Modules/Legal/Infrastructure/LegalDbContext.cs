@@ -16,6 +16,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Matter> Matters => Set<Matter>();
+    public DbSet<MatterReviewer> MatterReviewers => Set<MatterReviewer>();
     public DbSet<PersonMerge> PersonMerges => Set<PersonMerge>();
     public DbSet<ClientStatusChange> ClientStatusChanges => Set<ClientStatusChange>();
     public DbSet<MatterStatusChange> MatterStatusChanges => Set<MatterStatusChange>();
@@ -211,6 +212,17 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
             v => v.ToJsonString(null),
             s => (JsonNode.Parse(s, null, default) as JsonObject) ?? new JsonObject(),
             new ValueComparer<JsonObject>((a, b) => a!.ToJsonString(null) == b!.ToJsonString(null), v => v.ToJsonString(null).GetHashCode(StringComparison.Ordinal), v => v.DeepClone().AsObject()));
+        // Other Reviewers (ADR-0053 §3): the foreign key to professional is added by Time & Expense's migration MatterReviewerProfessional.
+        matter.HasMany(m => m.OtherReviewers).WithOne().HasForeignKey(r => r.MatterId).OnDelete(DeleteBehavior.Cascade);
+        matter.Navigation(m => m.OtherReviewers).UsePropertyAccessMode(PropertyAccessMode.Field);
+        var reviewer = modelBuilder.Entity<MatterReviewer>();
+        reviewer.ToTable(this.PortableTable("matter_reviewer"));
+        reviewer.HasKey(r => new { r.MatterId, r.ProfessionalId });
+        reviewer.Property(r => r.ProfessionalId).ReferencesProfessional();
+        reviewer.HasIndex(r => r.ProfessionalId); // the Matters list's reviewerAny filter and the Matter review route (Spec §4)
+        reviewer.Property(r => r.AddedBy).HasMaxLength(200);
+        reviewer.Property(r => r.LegacySource).HasMaxLength(60);
+        reviewer.Property(r => r.LegacyId).HasMaxLength(100);
         // Payors moved to the Billing Arrangement (ADR-0045 §4): Billing's MovePayorsToArrangements migration copied matter_payor and dropped it.
 
         var merge = modelBuilder.Entity<PersonMerge>();
