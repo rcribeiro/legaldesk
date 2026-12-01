@@ -159,7 +159,12 @@ En el menú **Acciones** de cada registro:
 
 - **Editar** abre el registro en el formulario.
 - **Duplicar para hoy** crea una copia con la fecha de hoy, útil para trabajos que se repiten. La copia es un registro nuevo: su tiempo se redondea en la unidad de tiempo actual del estudio. Editar un registro sin volver a escribir el tiempo nunca cambia el tiempo guardado.
+- **Copiar a otros días…** copia el registro a **una fecha** o lo **repite** en varios días: elige el primer y el último día (hasta 62 días a la vez) y, si quieres, solo algunos días de la semana (todos los lunes, por ejemplo). Solo los **días hábiles** del calendario de tu oficina reciben copia: los fines de semana y los feriados del estudio quedan fuera (los medios días cuentan), salvo que marques **Incluir fines de semana y feriados**, para una guardia por ejemplo. El día del registro original no se copia de nuevo.
 - **Eliminar** pide confirmación en la misma fila.
+
+**Copiar semana anterior** (arriba de la lista, en la vista de la semana) copia cada registro de la semana anterior al mismo día de la semana que estás viendo, para ti o para el profesional que estás viendo, si puedes registrar sus horas.
+
+Cada copia es un registro nuevo y sigue todas las reglas de un registro nuevo (días futuros, cierre de horas, asuntos cerrados o bloqueados, 24 horas y el límite diario). Cada día se guarda por separado: los que pasan se crean, y el cuadro de resultado lista los que no, con el motivo, para que elijas otra fecha e **Intentes de nuevo**. Por ejemplo, un día que es feriado en la semana de destino vuelve con "no es día hábil". Las copias muestran la etiqueta **Copiado** y se encuentran con el filtro **Copiado**; la exportación tiene la columna _copied_.
 
 Los registros **facturados**, **castigados**, **revisados** o **en una prefactura** muestran la etiqueta **Bloqueado** y no se pueden editar ni eliminar (el menú indica el motivo). Esto vale también para los registros traídos del sistema anterior en esas situaciones. Los registros migrados sin descripción necesitan una antes de volver a guardarse.
 

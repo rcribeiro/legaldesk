@@ -159,7 +159,12 @@ In each entry's **Actions** menu:
 
 - **Edit** opens the entry in the form.
 - **Duplicate to today** creates a copy dated today, handy for recurring work. The copy is a new entry, so its time is rounded up to the firm's current billing increment. Editing an entry without retyping its time never changes the saved time.
+- **Copy to other days…** copies the entry to **one date** or **repeats** it on several days: choose the first and last day (up to 62 days at a time) and, if you like, only some weekdays (every Monday, for example). Only **business days** of your office's calendar get a copy: weekends and the firm's holidays are skipped (half days count), unless you check **Include weekends and holidays**, for weekend duty for example. The day of the original isn't copied again.
 - **Delete** asks you to confirm on the row itself.
+
+**Copy last week** (above the list, in the week view) copies every entry of the previous week to the same weekday of the week you're viewing, for you or for the timekeeper you're viewing if you may record their time.
+
+Every copy is a new entry and follows every rule of a new one (future days, cut-off, closed or blocked matters, 24 hours and the daily limit). Each day is saved on its own: the ones that pass are created, and the result box lists the ones that weren't, with the reason, so you can pick another date and **Try again**. For example, a weekday that is a holiday in the week you copy to comes back with "not a business day". Copies show a **Copied** badge and can be found with the **Copied** filter; the export has a _copied_ column.
 
 Entries that are **billed**, **written off**, **reviewed** or **on a pre-bill** show a **Locked** badge and can't be edited or deleted (the menu says why). This also applies to entries brought over from the previous system in those states. Migrated entries without a narrative need one before they can be saved again.
 

@@ -159,7 +159,12 @@ No menu **Ações** de cada lançamento:
 
 - **Editar** abre o lançamento no formulário.
 - **Duplicar para hoje** cria uma cópia com a data de hoje: útil para trabalhos que se repetem. A cópia é um lançamento novo: seu tempo é arredondado na unidade de tempo atual do escritório. Editar um lançamento sem redigitar o tempo nunca muda o tempo salvo.
+- **Copiar para outros dias…** copia o lançamento para **uma data** ou o **repete** em vários dias: escolha o primeiro e o último dia (até 62 dias de cada vez) e, se quiser, só alguns dias da semana (toda segunda-feira, por exemplo). Só os **dias úteis** do calendário do seu escritório recebem cópia: fins de semana e feriados do escritório ficam de fora (dias de meio expediente contam), a não ser que você marque **Incluir fins de semana e feriados**, para um plantão por exemplo. O dia do lançamento original não é copiado de novo.
 - **Excluir** pede confirmação na própria linha.
+
+**Copiar semana anterior** (acima da lista, na visão da semana) copia cada lançamento da semana anterior para o mesmo dia da semana que você está vendo, para você ou para o profissional que você está vendo, se puder lançar as horas dele.
+
+Cada cópia é um lançamento novo e passa por todas as regras de um lançamento novo (dias futuros, corte, casos encerrados ou bloqueados, 24 horas e o limite diário). Cada dia é salvo por si: os que passam são criados, e o quadro de resultado lista os que não foram, com o motivo, para você escolher outra data e **Tentar de novo**. Por exemplo, um dia que é feriado na semana de destino volta com "não é dia útil". As cópias mostram o selo **Copiado** e podem ser encontradas pelo filtro **Copiado**; a exportação tem a coluna _copied_.
 
 Lançamentos **faturados**, em **write-off**, **revisados** ou em **pré-fatura** aparecem com o selo **Bloqueado** e não podem ser editados nem excluídos (o menu mostra o motivo). Isso vale também para os lançamentos trazidos do sistema anterior nessas situações. Lançamentos migrados sem descrição precisam de uma antes de serem salvos de novo.
 

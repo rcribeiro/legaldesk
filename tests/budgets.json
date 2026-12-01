@@ -5,10 +5,12 @@
     "GET /api/me/access (first request)": 6,
     "GET /api/access/profiles": 4,
     "POST /api/time-entries/transfer (500 entries)": 21,
+    "POST /api/time-entries/{id}/repeat (62 days)": 330,
     "Pre-bill emission, per 2,000 lines": 20
   },
   "queriesOracle": {
     "POST /api/time-entries/transfer (500 entries)": 23,
+    "POST /api/time-entries/{id}/repeat (62 days)": 400,
     "Pre-bill emission, per 2,000 lines": 24
   }
 }

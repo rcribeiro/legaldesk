@@ -78,6 +78,8 @@ export type TimeEntry = {
   ebilling?: EntryCodes | null;
   /** Billing Review (ADR-0053 §2): Pending or Reviewed by the Matter's reviewers. */
   billingReview?: { status: BillingReviewStatus; reviewedBy: string | null; reviewedAt: string | null } | null;
+  /** A copy of another entry (copy to a date, repeat, copy last week; docs/specs/timesheet-productivity.md §3.2). */
+  copied?: boolean;
 };
 
 export type BillingReviewStatus = "Pending" | "Reviewed";

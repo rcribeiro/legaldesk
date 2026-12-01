@@ -29,6 +29,43 @@ internal sealed partial class TimeEntryService(
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
     private readonly List<CutoffPass> _passes = [];
+
+    /// <summary>
+    /// Reference data read once per batch (copies, docs/specs/timesheet-productivity.md §4): the Professional, the Matters' state,
+    /// the Activity Type, the Category's limit and the Cut-off in force don't change within one request, so a batch of 62 copies
+    /// reads them once instead of 62 times. Null outside a batch: single saves read fresh, as before.
+    /// </summary>
+    private Dictionary<string, object?>? _batch;
+
+    /// <summary>Starts a batch: <see cref="Memo{T}"/> keeps what it reads until the returned scope is disposed.</summary>
+    internal IDisposable Batch()
+    {
+        _batch = new Dictionary<string, object?>(StringComparer.Ordinal);
+        return new BatchScope(this);
+    }
+
+    private sealed class BatchScope(TimeEntryService service) : IDisposable
+    {
+        public void Dispose() => service._batch = null;
+    }
+
+    private async Task<T> Memo<T>(string key, Func<Task<T>> load)
+    {
+        if (_batch is null)
+        {
+            return await load();
+        }
+
+        if (_batch.TryGetValue(key, out var cached))
+        {
+            return (T)cached!;
+        }
+
+        var value = await load();
+        _batch[key] = value;
+        return value;
+    }
+
     /// <summary>
     /// The entry's view, with the warnings of the module that bills it (ADR-0045 §2: "not covered by any Billing Arrangement").
     /// Saving never fails because of them.
@@ -108,6 +145,8 @@ internal sealed partial class TimeEntryService(
         .Reference("professionalId", e => e.ProfessionalId)
         .Reference("matterId", e => e.MatterId)
         .Number("openIssues", e => e.OpenDataIssues)
+        // Copies (docs/specs/timesheet-productivity.md §3.2): a filter only; the list is always narrowed first.
+        .Boolean("copied", e => e.CopiedFromId != null, sortable: false)
         // E-billing codes (ADR-0037 §4): filters only; no index, the list is always narrowed first (docs/specs/ebilling.md, Volumes).
         .Code("ebillingCodeSet", e => e.EbillingCodeSet, sortable: false)
         .Code("ebillingPhase", e => e.EbillingPhase, sortable: false)
@@ -167,7 +206,7 @@ internal sealed partial class TimeEntryService(
             ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
             ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt),
             ("ebilling_code_set", r => r.Ebilling?.CodeSet), ("ebilling_phase", r => r.Ebilling?.Phase), ("ebilling_task", r => r.Ebilling?.Task),
-            ("ebilling_activity", r => r.Ebilling?.Activity)]);
+            ("ebilling_activity", r => r.Ebilling?.Activity), ("copied", r => r.Copied)]);
     }
 
     /// <summary>
@@ -262,7 +301,9 @@ internal sealed partial class TimeEntryService(
         await CreateAsync(input, actor, billableCopied: false, ct);
 
     /// <param name="billableCopied">The billable flag is copied from an existing entry (Duplicate), not chosen by the User.</param>
-    private async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct)
+    /// <param name="copiedFrom">The source of a copy (docs/specs/timesheet-productivity.md §3.2), marked on the new entry.</param>
+    /// <param name="quiet">A batch copy: only the new entry's id is answered, so no view is built (Billing still hears of the work).</param>
+    private async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false)
     {
         // Recording on Revisão por caso (docs/specs/time-review-by-matter.md §3.6): for any active Professional on a Matter of
         // the User's route, with time-entries.record-on-review; the route replaces the right to record for that Professional.
@@ -295,11 +336,53 @@ internal sealed partial class TimeEntryService(
         }
 
         var entry = TimeEntry.Create(data!, actor.Login, clock.Now);
+        if (copiedFrom is { } source)
+        {
+            entry.MarkCopiedFrom(source);
+        }
+
         db.TimeEntries.Add(entry);
         AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (quiet)
+        {
+            await RecordedAsync(entry, actor.Login, ct);
+            return Outcome<TimeEntryView>.Ok(IdOnly(entry));
+        }
+
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await BillingVisibilityAsync(actor, ct)));
+    }
+
+    /// <summary>A batch's answer for one saved copy: its id, day and time; nothing else is read (no Matter or Person lookups).</summary>
+    private static TimeEntryView IdOnly(TimeEntry e) => new(
+        e.Id, e.Version, new ProfessionalRef(e.ProfessionalId, "", ""), null, new MatterRef(e.MatterId, "", "", Guid.Empty, "", "", false, null, false),
+        new ActivityTypeRef(e.ActivityTypeId, ""), e.WorkedOn, e.WorkedMinutes, null, null, e.Narrative, e.Note, e.Billable, null, null, null, e.Locked, 0,
+        e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, new ApprovalView(e.ApprovalStatus, null, null, null, null, [], null, null, null, null));
+
+    /// <summary>
+    /// Tells Billing a billable entry was recorded (its coverage check, ADR-0045 §2), without building the view. In a batch, once
+    /// per Matter and month: Billing Coverage is by month, so the other days of that month ask the same question.
+    /// </summary>
+    private async Task RecordedAsync(TimeEntry entry, string user, CancellationToken ct)
+    {
+        if (!entry.Billable || entry.BillingStatus != BillingStatus.Unbilled
+            || (_batch is not null && !_batch.TryAdd($"recorded:{entry.MatterId}:{entry.WorkedOn.Year}-{entry.WorkedOn.Month}", null)))
+        {
+            return;
+        }
+
+        foreach (var handler in workHandlers)
+        {
+            try
+            {
+                await handler.OnWorkRecordedAsync(entry.MatterId, WorkKinds.Fees, entry.WorkedOn, user, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogHandlerFailed(logger, entry.Id, e);
+            }
+        }
     }
 
     /// <summary>Whether the actor's Professional is on the Matter's review route now (ADR-0053 §3), read from the Matter itself.</summary>
@@ -697,15 +780,54 @@ internal sealed partial class TimeEntryService(
     /// </summary>
     public async Task<Outcome<TimeEntryView>> DuplicateAsync(Guid id, DateOnly? workedOn, Actor actor, CancellationToken ct)
     {
+        var source = await SourceAsync(id, actor, ct);
+        return source is null ? Outcome<TimeEntryView>.Missing() : await CopyAsync(source, workedOn ?? clock.Today, actor, ct);
+    }
+
+    /// <summary>An entry the actor may see, to copy from; null otherwise (404 either way).</summary>
+    internal async Task<TimeEntry?> SourceAsync(Guid id, Actor actor, CancellationToken ct)
+    {
         var source = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (source is null || !await MaySeeAsync(actor, source.ProfessionalId, source.WorkedOn, ct, source.CreatedBy))
+        return source is not null && await MaySeeAsync(actor, source.ProfessionalId, source.WorkedOn, ct, source.CreatedBy) ? source : null;
+    }
+
+    /// <summary>
+    /// The entries of a Professional on a day range (a week) that the actor may see, oldest first, at most <paramref name="limit"/> + 1
+    /// (the caller refuses more than the limit). Seeing is checked per day, as Work Group memberships cover day ranges.
+    /// </summary>
+    internal async Task<IReadOnlyList<TimeEntry>> SourcesAsync(Guid professionalId, DateOnly from, DateOnly to, int limit, Actor actor, CancellationToken ct)
+    {
+        var entries = await db.TimeEntries.AsNoTracking().Where(e => e.ProfessionalId == professionalId && e.WorkedOn >= from && e.WorkedOn <= to)
+            .OrderBy(e => e.WorkedOn).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id).Take(limit + 1).ToListAsync(ct);
+        var seenDays = new Dictionary<DateOnly, bool>();
+        var seen = new List<TimeEntry>(entries.Count);
+        foreach (var e in entries)
         {
-            return Outcome<TimeEntryView>.Missing();
+            if (!seenDays.TryGetValue(e.WorkedOn, out var sees))
+            {
+                seenDays[e.WorkedOn] = sees = await MaySeeAsync(actor, professionalId, e.WorkedOn, ct);
+            }
+
+            // Entries the actor recorded for others are theirs to see with record-for-others (ADR-0036 §11): no query per entry.
+            if (sees || (e.CreatedBy == actor.Login && TimeEntryScope.SeesRecorded(actor.Permissions)))
+            {
+                seen.Add(e);
+            }
         }
 
-        return await CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn ?? clock.Today,
-            source.WorkedMinutes, source.Narrative, source.Note, source.Billable, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct);
+        return seen;
     }
+
+    /// <summary>
+    /// A new entry with <paramref name="source"/>'s Professional, Matter, Activity Type, time, narrative, note, billable flag and
+    /// e-billing codes on <paramref name="workedOn"/>, under every rule of a new entry, marked as its copy. Billed-as, Billable
+    /// Time and every review start fresh, as LegalDesk 12's copy resets them (TimesheetViewsController.cs:593-603).
+    /// </summary>
+    /// <param name="quiet">In a batch: answers the new id only (<see cref="IdOnly"/>).</param>
+    internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false) =>
+        CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn,
+            source.WorkedMinutes, source.Narrative, source.Note, source.Billable, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct,
+            copiedFrom: source.Id, quiet: quiet);
 
     private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(
         TimeEntryInput input, TimeEntry? existing, Actor actor, CancellationToken ct, bool billableCopied = false)
@@ -725,7 +847,9 @@ internal sealed partial class TimeEntryService(
         }
 
         // The Professional: active (any end date stops new or changed time, LancamentoProfissionalInativo.cs:28-43).
-        var professional = input.ProfessionalId is { } pid ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid, ct) : null;
+        var professional = input.ProfessionalId is { } pid
+            ? await Memo($"professional:{pid}", () => db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid, ct))
+            : null;
         if (professional is null)
         {
             problems.Add(new("professionalId", "required", "Choose the Professional who did the work."));
@@ -745,7 +869,7 @@ internal sealed partial class TimeEntryService(
         // (CasoEncerrado.cs:41-48, tolerance QTD_DIAS_ENCERRAMENTO_CASO default 0), unless the User's Active Profile grants the
         // exemption time-entries.closed-matter (LegalDesk 12 switched CasoEncerrado off per profile, SIS_PERFIL_RULE; ADR-0036).
         var matterIds = new[] { input.MatterId, existing?.MatterId }.OfType<Guid>().Distinct().ToList();
-        var found = await matters.GetAsync(matterIds, ct);
+        var found = await Memo($"matters:{string.Join(',', matterIds)}", () => matters.GetAsync(matterIds, ct));
         var matter = input.MatterId is { } mid ? found.GetValueOrDefault(mid) : null;
         if (matter is null)
         {
@@ -829,7 +953,9 @@ internal sealed partial class TimeEntryService(
             problems.Add(new("matterId", "matter-time-entries-blocked", "Time entries are blocked on the entry's current Matter: it can't be moved."));
         }
 
-        var activity = input.ActivityTypeId is { } aid ? await db.ActivityTypes.AsNoTracking().FirstOrDefaultAsync(a => a.Id == aid, ct) : null;
+        var activity = input.ActivityTypeId is { } aid
+            ? await Memo($"activity:{aid}", () => db.ActivityTypes.AsNoTracking().FirstOrDefaultAsync(a => a.Id == aid, ct))
+            : null;
         if (activity is null)
         {
             problems.Add(new("activityTypeId", "required", "Choose the Activity Type."));
@@ -915,8 +1041,11 @@ internal sealed partial class TimeEntryService(
     private async Task<(int Minutes, string CategoryCode)?> DailyLimitOfAsync(Professional professional, DateOnly day, CancellationToken ct)
     {
         var categoryId = professional.PeriodFor(day).CategoryId;
-        var category = await db.Categories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => new { c.Code, c.DailyLimitMinutes }).FirstOrDefaultAsync(ct);
-        return category?.DailyLimitMinutes is { } minutes ? (minutes, category.Code) : null;
+        return await Memo<(int Minutes, string CategoryCode)?>($"category:{categoryId}", async () =>
+        {
+            var category = await db.Categories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => new { c.Code, c.DailyLimitMinutes }).FirstOrDefaultAsync(ct);
+            return category?.DailyLimitMinutes is { } minutes ? (minutes, category.Code) : null;
+        });
     }
 
     /// <summary>
@@ -944,7 +1073,13 @@ internal sealed partial class TimeEntryService(
     /// gives each day its calendar, ADR-0054 §4), now, the Unlocks and Windows in force, and whether the actor's Active Profile
     /// grants <c>time-entries.closed-period</c>; null when no period kind is on.
     /// </summary>
-    private async Task<CutoffCheck?> CutoffAsync(Actor actor, IEnumerable<Guid?> professionalIds, CancellationToken ct)
+    private Task<CutoffCheck?> CutoffAsync(Actor actor, IEnumerable<Guid?> professionalIds, CancellationToken ct)
+    {
+        var ids = professionalIds.OfType<Guid>().Distinct().Order().ToList();
+        return Memo($"cutoff:{string.Join(',', ids)}", () => ReadCutoffAsync(actor, ids, ct));
+    }
+
+    private async Task<CutoffCheck?> ReadCutoffAsync(Actor actor, List<Guid> ids, CancellationToken ct)
     {
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
         if (rules.Count == 0)
@@ -955,7 +1090,6 @@ internal sealed partial class TimeEntryService(
         var now = clock.Now;
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now).ToListAsync(ct);
         var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
-        var ids = professionalIds.OfType<Guid>().Distinct().ToList();
         var professionals = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         return new CutoffCheck(rules, await businessDays.GetAllAsync(ct), professionals, now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod),
             await GraceWindow.DaysAsync(settings, ct));
@@ -1191,7 +1325,7 @@ internal sealed partial class TimeEntryService(
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
                 e.WorkedOn, e.WorkedMinutes, e.BillableMinutes, e.BillableMinutesSet is not null, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.FixedFeeReviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
                 e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e), Ebilling: e.Ebilling,
-                BillingReview: new BillingReviewView(e.BillingReviewStatus, e.BillingReviewedBy, e.BillingReviewedAt));
+                BillingReview: new BillingReviewView(e.BillingReviewStatus, e.BillingReviewedBy, e.BillingReviewedAt), Copied: e.CopiedFromId is not null);
         }).ToList();
     }
 }
@@ -1234,7 +1368,7 @@ public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef? BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
     int Minutes, int? BillableMinutes, bool? BillableMinutesSet, string? Narrative, string? Note, bool Billable, BillingStatus? BillingStatus, bool? Reviewed, bool? OnPreBill, bool Locked, int OpenIssues,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null, EbillingCodes? Ebilling = null,
-    BillingReviewView? BillingReview = null);
+    BillingReviewView? BillingReview = null, bool Copied = false);
 
 /// <summary>An entry's Billing Review (ADR-0053 §2): Pending or Reviewed, and who marked it and when (a migrated one: "migration", no instant).</summary>
 public sealed record BillingReviewView(BillingReviewStatus Status, string? ReviewedBy, DateTimeOffset? ReviewedAt);

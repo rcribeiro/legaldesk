@@ -698,6 +698,123 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.Contains("Bruno Fictício", rows[^1], StringComparison.Ordinal); // every page is described, the last one too
     }
 
+    /// <summary>Monday of the week two weeks before this one: every day of it and of the week after is in the past.</summary>
+    private static DateOnly MondayTwoWeeksAgo => Today.AddDays(-((int)Today.DayOfWeek + 6) % 7 - 14);
+
+    [Fact]
+    public async Task An_entry_is_repeated_on_the_business_days_of_a_range_each_day_saved_or_refused_on_its_own()
+    {
+        // docs/specs/timesheet-productivity.md §3.2 and Acceptance Example 4.
+        var s = await StartAsync("te_repeat");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var monday = MondayTwoWeeksAgo;
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = monday.AddDays(2), name = "Feriado fictício" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = monday.AddDays(3), name = "Meio expediente fictício", hoursOff = 4 }, ct), ct, HttpStatusCode.Created);
+        var source = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, monday, 60, "Acompanhamento processual"), ct), ct, HttpStatusCode.Created))["id"]!;
+
+        // Monday to the next Tuesday: not the source day, the holiday or the weekend; the half day counts.
+        var batch = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday, to = monday.AddDays(8) }, ct), ct);
+        var days = batch["items"]!.AsArray().Select(i => DateOnly.Parse((string)i!["workedOn"]!, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        Assert.Equal([monday.AddDays(1), monday.AddDays(3), monday.AddDays(4), monday.AddDays(7), monday.AddDays(8)], days);
+        Assert.All(batch["items"]!.AsArray(), i => Assert.True((bool)i!["ok"]!));
+        Assert.Equal(5, (int)batch["created"]!);
+
+        // Copies are marked: a list filter and an export column.
+        var range = $"from={monday:yyyy-MM-dd}&to={monday.AddDays(8):yyyy-MM-dd}";
+        Assert.Equal(5, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}&f=copied:eq:true", ct))!["total"]!);
+        Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?{range}&f=copied:eq:false", ct))!["total"]!);
+        Assert.Contains("copied", (await s.Lawyer.ExportStringAsync("time-entries", range, ct)).Split("\r\n")[0], StringComparison.Ordinal);
+
+        // Only Tuesdays; weekends on request.
+        var tuesdays = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday, to = monday.AddDays(8), weekdays = new[] { 2 } }, ct), ct);
+        Assert.Equal(2, tuesdays["items"]!.AsArray().Count);
+        var weekend = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday.AddDays(5), to = monday.AddDays(6), includeNonBusinessDays = true }, ct), ct);
+        Assert.Equal(2, (int)weekend["created"]!);
+
+        // A future day is refused while the others are saved.
+        var mixed = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = Today.AddDays(-1), to = Today.AddDays(1), includeNonBusinessDays = true }, ct), ct);
+        Assert.Equal(2, (int)mixed["created"]!);
+        var refused = mixed["items"]!.AsArray().Single(i => !(bool)i!["ok"]!)!;
+        Assert.Equal(Today.AddDays(1).ToString("yyyy-MM-dd"), (string)refused["workedOn"]!);
+        Assert.Equal("future-date", (string)refused["problems"]![0]!["code"]!);
+
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday.AddDays(-70), to = monday }, ct), "range-too-long", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday.AddDays(5), to = monday.AddDays(6) }, ct), "no-days", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = monday, to = monday, weekdays = new[] { 8 } }, ct), "invalid-weekday", ct);
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{Guid.NewGuid()}/repeat", new { from = monday, to = monday.AddDays(1) }, ct)).StatusCode);
+    }
+
+    [Fact]
+    [QueryBudget("POST /api/time-entries/{id}/repeat (62 days)")]
+    public async Task Repeating_over_62_days_reads_the_reference_data_once_and_answers_only_ids()
+    {
+        // docs/specs/timesheet-productivity.md §4: a batch reads the Professional, Matter, Activity Type and Cut-off once.
+        var s = await StartAsync("te_repeat_budget");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var source = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-70), 10, "Rotina fictícia"), ct), ct, HttpStatusCode.Created))["id"]!;
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/time-entries/{source}/repeat")
+        {
+            Content = JsonContent.Create(new { from = Today.AddDays(-62), to = Today.AddDays(-1), includeNonBusinessDays = true }),
+        };
+        var batch = await JsonAsync(await s.Admin.MeasuredAsync("POST /api/time-entries/{id}/repeat (62 days)", request, ct), ct);
+        Assert.Equal(62, (int)batch["created"]!);
+    }
+
+    [Fact]
+    public async Task A_repeat_reports_days_closed_by_the_cutoff_and_after_a_closed_matters_close_date()
+    {
+        var s = await StartAsync("te_repeat_rules");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var source = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 30, "Rotina fictícia"), ct), ct, HttpStatusCode.Created))["id"]!;
+
+        // A rolling close of 3 business days: the older days of the range are refused, the recent ones saved.
+        var settings = await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct);
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", new
+        {
+            basedOn = (int)settings["version"]!,
+            values = new Dictionary<string, object?> { ["timeExpense.cutoff.rollingBusinessDays"] = 3 },
+        }, ct), ct);
+        var cut = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = Today.AddDays(-14), to = Today, includeNonBusinessDays = true }, ct), ct);
+        var items = cut["items"]!.AsArray();
+        Assert.Contains(items, i => (bool)i!["ok"]!);
+        Assert.Contains(items, i => !(bool)i!["ok"]! && (string)i!["problems"]![0]!["code"]! == "period-closed");
+
+        // The Matter closes two days ago: later days come back as matter-closed.
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/close", new { reason = "Concluído", on = Today.AddDays(-2).ToString("yyyy-MM-dd") }, ct), ct);
+        var closed = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = Today.AddDays(-2), to = Today, includeNonBusinessDays = true }, ct), ct);
+        var codes = closed["items"]!.AsArray().Where(i => !(bool)i!["ok"]!).SelectMany(i => i!["problems"]!.AsArray().Select(p => (string)p!["code"]!)).ToList();
+        Assert.Contains("matter-closed", codes);
+    }
+
+    [Fact]
+    public async Task A_week_is_copied_to_the_same_weekdays_of_another_and_a_holiday_comes_back_to_retry()
+    {
+        // docs/specs/timesheet-productivity.md §3.2 and Acceptance Example 5.
+        var s = await StartAsync("te_copy_week");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var target = MondayTwoWeeksAgo;
+        var source = target.AddDays(-7);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = target.AddDays(2), name = "Feriado fictício" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, source, 60, "Reunião semanal"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, source.AddDays(2), 30, "Pesquisa"), ct), ct, HttpStatusCode.Created);
+
+        var batch = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Bruno, fromWeek = source, toWeek = target }, ct), ct);
+        Assert.Equal(1, (int)batch["created"]!);
+        var items = batch["items"]!.AsArray();
+        Assert.Equal(target.ToString("yyyy-MM-dd"), (string)items.Single(i => (bool)i!["ok"]!)!["workedOn"]!);
+        Assert.Equal("not-business-day", (string)items.Single(i => !(bool)i!["ok"]!)!["problems"]![0]!["code"]!);
+
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Bruno, fromWeek = source.AddDays(1), toWeek = target }, ct), "not-a-monday", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Bruno, fromWeek = source, toWeek = source }, ct), "same-week", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Bruno, fromWeek = source.AddDays(-28), toWeek = target }, ct), "nothing-to-copy", ct);
+        // Carla's week is not Bruno's to see: nothing he can copy.
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Carla, fromWeek = source, toWeek = target }, ct), "nothing-to-copy", ct);
+    }
+
     private sealed record Setup(
         WebApplicationFactory<Program> Factory, HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string ClientId, string MatterId, string ActivityTypeId);
 

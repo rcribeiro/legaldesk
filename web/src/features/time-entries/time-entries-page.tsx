@@ -18,6 +18,7 @@ import type { Condition, FilterField } from "@/components/list/list-query";
 import { ExportButton } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
 import { Banner } from "@/components/ui/banner";
 import { listMessages } from "@/components/list/messages";
@@ -52,6 +53,8 @@ import {
 import { addDays, weekStart } from "./duration";
 import { useMatterFilter } from "./matter-filter";
 import { approvalMessages } from "./approval-messages";
+import { CopyEntryDialog, CopyResults, type CopyBatch } from "./copy-dialog";
+import { copyMessages } from "./copy-messages";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
@@ -144,6 +147,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [addOpen, setAddOpen] = useState(quickAdd);
   const [refresh, setRefresh] = useState(0);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
+  const [copying, setCopying] = useState<TimeEntry | null>(null);
+  const [copyBatch, setCopyBatch] = useState<CopyBatch | null>(null);
+  // A new answer remounts the result box, so its retry state never carries over from the last one.
+  const [copyRun, setCopyRun] = useState(0);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const { m: cm, format: cformat } = useI18n(copyMessages);
   const [filterMatter, setFilterMatter] = useState<PickedMatter | null>(null);
   const [filterProfessional, setFilterProfessional] = useState<ProfessionalOption | null>(null);
 
@@ -186,6 +196,15 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       (entry.professional.id === me?.id ||
         (editsTeam && rightOn(teamMember(entry.professional.id), right, entry.workedOn))));
   const mayChange = (entry: TimeEntry) => may(entry, "Change");
+  // "Copiar semana anterior": one Professional's week at a time, the User's own or the one filtered (when they may record it).
+  const copyWeekFor =
+    !teamView &&
+    !ranged &&
+    !allDates &&
+    professionalId &&
+    (professionalId === me?.id ? can("time-entries.record") : recordsForSomeone)
+      ? professionalId
+      : null;
   const ready = me !== undefined && (seesAll || !!me);
 
   const go = (changes: Record<string, string>, next?: Condition[]) => {
@@ -209,6 +228,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       options: (activityTypes.status === "ok" ? activityTypes.data : []).map((t) => ({ value: t.id, label: t.name })),
     },
     { key: "billable", label: m.billable, type: "boolean" },
+    { key: "copied", label: cm.copied, type: "boolean" },
     ...(viewsBilling
       ? [
           {
@@ -317,6 +337,29 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     setRefresh((x) => x + 1);
   }
 
+  async function copyLastWeek(professional: string) {
+    setBanner(null);
+    const ok = await confirm({
+      title: cformat(cm.confirmCopyWeek, {
+        from: dateOf(addDays(from, -7)),
+        to: dateOf(addDays(from, -1)),
+        target: dateOf(from),
+      }),
+      description: cm.copyLastWeekHelp,
+      confirmLabel: cm.copy,
+    });
+    if (!ok) return;
+    const r = await api.post<CopyBatch>("/api/time-entries/copy-week", {
+      professionalId: professional,
+      fromWeek: addDays(from, -7),
+      toWeek: from,
+    });
+    if (!r.ok) return setBanner({ kind: "error", text: problemText(r) });
+    setCopyBatch(r.data);
+    setCopyRun((n) => n + 1);
+    setRefresh((x) => x + 1);
+  }
+
   async function remove(entry: TimeEntry) {
     setBanner(null);
     const r = await api.del(`/api/time-entries/${entry.id}?version=${entry.version}`);
@@ -365,6 +408,16 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       <h1 id="time-entries-heading" className="mr-auto text-xl font-semibold">
         {m.timesheet}
       </h1>
+      {copyWeekFor && (
+        <Button
+          variant="outline"
+          data-tour="copy-last-week"
+          title={cm.copyLastWeekHelp}
+          onClick={() => void copyLastWeek(copyWeekFor)}
+        >
+          <Icon name="event_repeat" /> {cm.copyLastWeek}
+        </Button>
+      )}
       {ready && (
         <ExportButton
           list="time-entries"
@@ -530,6 +583,29 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
 
       {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
+      {copyBatch && (
+        <CopyResults
+          key={copyRun}
+          batch={copyBatch}
+          onChanged={() => setRefresh((x) => x + 1)}
+          onClose={() => setCopyBatch(null)}
+        />
+      )}
+      {copying && (
+        <CopyEntryDialog
+          entry={copying}
+          today={today}
+          onClose={() => setCopying(null)}
+          onDone={(batch) => {
+            setCopying(null);
+            setCopyBatch(batch);
+            setCopyRun((n) => n + 1);
+            setRefresh((x) => x + 1);
+          }}
+        />
+      )}
+      {confirmDialog}
+
       {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.total : null} />
       {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
@@ -569,6 +645,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               document.getElementById("main")?.scrollTo({ top: 0 });
             }}
             onDuplicate={(entry) => void duplicate(entry)}
+            onCopy={(entry) => {
+              setBanner(null);
+              setCopying(entry);
+            }}
             onDelete={(entry) => void remove(entry)}
             mayChange={mayChange}
             mayDelete={(entry) => may(entry, "Delete")}
