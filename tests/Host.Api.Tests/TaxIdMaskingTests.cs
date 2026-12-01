@@ -35,8 +35,6 @@ public sealed class TaxIdMaskingTests(DatabaseFixture database)
             new { person = new { kind = "Individual", name = "João Fictício", taxId = Cpf, addresses = Address() } }, ct), ct, HttpStatusCode.Created);
         var company = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/clients",
             new { person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = Address() } }, ct), ct, HttpStatusCode.Created);
-        await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/matters",
-            new { clientId = (string)person["id"]!, title = "Inventário Fictício", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
 
         var lawyer = factory.CreateClient().As("bruno.lawyer", tenant, "user"); // Advogado: no persons.view-tax-ids
         await WorkGroupTeam.GiveAsync(admin, BuiltInProfiles.FinanceAdmin, ["fabio.finance"], ct);
@@ -59,10 +57,6 @@ public sealed class TaxIdMaskingTests(DatabaseFixture database)
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Contains("\"field-not-permitted\"", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         }
-
-        // The Matter picker finds Matters by a CNPJ for anyone, by a CPF only for those who see CPFs.
-        Assert.Empty((await WorkGroupTeam.JsonAsync(await lawyer.GetAsync($"/api/matters/lookup?q={Cpf}", ct), ct))["items"]!.AsArray());
-        Assert.NotEmpty((await WorkGroupTeam.JsonAsync(await admin.GetAsync($"/api/matters/lookup?q={Cpf}", ct), ct))["items"]!.AsArray());
 
         // Who has this tax ID: only for those who register Persons (example 16, §3.7).
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/persons?taxId={Cpf}", ct)).StatusCode);
@@ -87,6 +81,13 @@ public sealed class TaxIdMaskingTests(DatabaseFixture database)
         }, ct), ct);
         Assert.Equal(Masked, (string)saved["person"]!["taxId"]!);
         Assert.Equal(Cpf, (string)(await WorkGroupTeam.JsonAsync(await admin.GetAsync($"/api/clients/{(string)person["id"]!}", ct), ct))["person"]!["taxId"]!);
+
+        // The Matter picker finds Matters by a CNPJ for anyone, by a CPF only for those who see CPFs (a Matter of the person's,
+        // created after the save above: its own arrangement's Payor would hold the address).
+        await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/matters",
+            new { clientId = (string)person["id"]!, title = "Inventário Fictício", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created);
+        Assert.Empty((await WorkGroupTeam.JsonAsync(await lawyer.GetAsync($"/api/matters/lookup?q={Cpf}", ct), ct))["items"]!.AsArray());
+        Assert.NotEmpty((await WorkGroupTeam.JsonAsync(await admin.GetAsync($"/api/matters/lookup?q={Cpf}", ct), ct))["items"]!.AsArray());
 
         // The built-in grants (migration GrantViewTaxIds): billing and finance Profiles see CPFs; the finance one also exports them.
         var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;

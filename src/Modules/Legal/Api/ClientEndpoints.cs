@@ -189,7 +189,7 @@ internal sealed record PersonResponse(
 {
     /// <param name="fullTaxIds">The User sees full CPFs (<c>persons.view-tax-ids</c>); otherwise <c>***.456.789-**</c>, a CNPJ as it is.</param>
     public static PersonResponse From(Person p, IReadOnlyDictionary<string, MunicipalityView> municipalities, bool fullTaxIds) => new(
-        p.Id, p.Version, p.Kind, p.Name, p.TradeName, fullTaxIds ? p.TaxId : TaxId.MaskCpf(p.TaxId), p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone,
+        p.Id, p.Version, p.Kind, p.Name, p.TradeName, fullTaxIds ? p.TaxId : Domain.TaxId.MaskCpf(p.TaxId), p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone,
         p.Addresses.OrderBy(a => a.ArchivedAt is not null).ThenByDescending(a => a.Main).ThenBy(a => a.Id).Select(a => AddressResponse.From(a, municipalities)).ToList(),
         Ordered(p.Emails).Select(e => new EmailResponse(e.Id, e.Address, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList(),
         Ordered(p.Phones).Select(e => new PhoneResponse(e.Id, e.Number, e.Kind, e.WhatsApp, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList(),
