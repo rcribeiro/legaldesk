@@ -193,6 +193,27 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         // The history too goes through the amount gate (counts stay).
         var history = (await s.Lawyer.GetFromJsonAsync<JsonArray>($"/api/prebills/{row["id"]}/history", ct))!;
         Assert.Equal(60, (int)JsonNode.Parse((string)history[0]!["detail"]!)!["minutes"]!);
+
+        // Exports keep the gate: every money column empty without billing.view-amounts, filled with it; a batch's lines by batchId.
+        static string[] Cells(string csv, int row) => csv.Split('\n', StringSplitOptions.RemoveEmptyEntries)[row].TrimEnd('\r').Split(';');
+        static int Column(string csv, string name) => Array.IndexOf(Cells(csv, 0), name);
+        var hidden = await s.Lawyer.ExportStringAsync("prebills", "", ct);
+        var shown = await s.Admin.ExportStringAsync("prebills", "", ct);
+        foreach (var money in new[] { "fees_gross", "discounts", "fees_net", "total" })
+        {
+            Assert.Equal("", Cells(hidden, 1)[Column(hidden, money)]);
+            Assert.NotEqual("", Cells(shown, 1)[Column(shown, money)]);
+        }
+
+        var batchLines = await s.Lawyer.ExportStringAsync("prebill-lines", $"batchId={row["batchId"]}", ct);
+        Assert.Equal(2, batchLines.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length); // header + the one line
+        foreach (var money in new[] { "rate", "value" })
+        {
+            Assert.Equal("", Cells(batchLines, 1)[Column(batchLines, money)]);
+        }
+
+        var adminLines = await s.Admin.ExportStringAsync("prebill-lines", $"prebillId={row["id"]}", ct);
+        Assert.NotEqual("", Cells(adminLines, 1)[Column(adminLines, "value")]);
     }
 
     [Fact]
