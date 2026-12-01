@@ -6,8 +6,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle;
 
 /// <summary>
 /// Invoice Contacts on the arrangement's Payors and the per-Payor overrides (ADR-0035 §7, billing-arrangements.md §1.2, plan
-/// step 4). Every existing Payor gets itself as its primary Invoice Contact (contact id = Payor id, so it runs again safely);
-/// the keys to Legal's person and contact points are cross-module (ADR-0031), written as SQL after the rows.
+/// step 4). Every existing Payor gets itself as its primary Invoice Contact; the keys to Legal's person and contact points
+/// are cross-module (ADR-0031), written as SQL after the rows.
 /// </summary>
 public partial class InvoiceContacts : Migration
 {
@@ -70,6 +70,11 @@ public partial class InvoiceContacts : Migration
             column: "EMAIL_ID");
 
         migrationBuilder.CreateIndex(
+            name: "IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR_ID_SORT_ORDER",
+            table: "BILLING_ARRANGEMENT_PAYOR_CONTACT",
+            columns: new[] { "PAYOR_ID", "SORT_ORDER" });
+
+        migrationBuilder.CreateIndex(
             name: "IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PERSON_ID",
             table: "BILLING_ARRANGEMENT_PAYOR_CONTACT",
             column: "PERSON_ID");
@@ -79,12 +84,7 @@ public partial class InvoiceContacts : Migration
             table: "BILLING_ARRANGEMENT_PAYOR_CONTACT",
             column: "PHONE_ID");
 
-        migrationBuilder.CreateIndex(
-            name: "IX_BILLING_ARRANGEMENT_PAYOR_CONTACT_PAYOR_ID_SORT_ORDER",
-            table: "BILLING_ARRANGEMENT_PAYOR_CONTACT",
-            columns: new[] { "PAYOR_ID", "SORT_ORDER" });
-
-        // Every existing Payor: itself as its primary Invoice Contact, at its main e-mail (ADR-0035 §7).
+        // Every existing Payor: itself as its primary Invoice Contact, at its main e-mail (ADR-0035 §7); contact id = Payor id.
         migrationBuilder.Sql("INSERT INTO BILLING_ARRANGEMENT_PAYOR_CONTACT (ID, PAYOR_ID, PERSON_ID, IS_PRIMARY, SORT_ORDER) SELECT p.ID, p.ID, p.PERSON_ID, 1, 0 FROM BILLING_ARRANGEMENT_PAYOR p WHERE NOT EXISTS (SELECT 1 FROM BILLING_ARRANGEMENT_PAYOR_CONTACT c WHERE c.PAYOR_ID = p.ID)");
 
         // Legal's person and contact points (ADR-0031): Legal is migrated before Billing; contact points are never deleted.
@@ -97,9 +97,19 @@ public partial class InvoiceContacts : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropTable(name: "BILLING_ARRANGEMENT_PAYOR_CONTACT");
-        migrationBuilder.DropColumn(name: "COVER_LETTER_LANGUAGE_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
-        migrationBuilder.DropColumn(name: "CURRENCY_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
-        migrationBuilder.DropColumn(name: "INVOICE_LANGUAGE_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
+        migrationBuilder.DropTable(
+            name: "BILLING_ARRANGEMENT_PAYOR_CONTACT");
+
+        migrationBuilder.DropColumn(
+            name: "COVER_LETTER_LANGUAGE_OVERRIDE",
+            table: "BILLING_ARRANGEMENT_PAYOR");
+
+        migrationBuilder.DropColumn(
+            name: "CURRENCY_OVERRIDE",
+            table: "BILLING_ARRANGEMENT_PAYOR");
+
+        migrationBuilder.DropColumn(
+            name: "INVOICE_LANGUAGE_OVERRIDE",
+            table: "BILLING_ARRANGEMENT_PAYOR");
     }
 }

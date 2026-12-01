@@ -30,7 +30,7 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
         // Maria Exemplo (no CPF) becomes the primary contact at her accounting firm's e-mail; the Payor is copied.
         var maria = await api.PostAsJsonAsync("/api/persons", new
         {
-            kind = "Individual",
+            kind = "Foreign",
             name = "Maria Exemplo",
             emails = new[] { new { address = "maria@contabil.example", main = true }, new { address = "maria.pessoal@contabil.example", main = false } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
@@ -67,7 +67,7 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
         var payorId = (string)arrangement["payors"]![0]!["personId"]!;
         var maria = await api.PostAsJsonAsync("/api/persons", new
         {
-            kind = "Individual",
+            kind = "Foreign",
             name = "Maria Exemplo",
             emails = new[] { new { address = "maria@contabil.example", main = true } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
@@ -120,13 +120,13 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
         var payorId = (string)arrangement["payors"]![0]!["personId"]!;
         var maria = await api.PostAsJsonAsync("/api/persons", new
         {
-            kind = "Individual",
+            kind = "Foreign",
             name = "Maria Exemplo",
             emails = new[] { new { address = "maria@contabil.example", main = true } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
         var fork = await api.PostAsJsonAsync("/api/persons", new
         {
-            kind = "Individual",
+            kind = "Foreign",
             name = "Maria Exemplo Silva",
             emails = new[] { new { address = "maria.silva@contabil.example", main = true } },
         }, ct).OkAsync(ct, HttpStatusCode.Created);
@@ -142,7 +142,7 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
         {
             keepId = (string)maria["id"]!,
             mergeIds = new[] { (string)fork["id"]! },
-            person = new { kind = "Individual", name = "Maria Exemplo" },
+            person = new { kind = "Foreign", name = "Maria Exemplo" },
         }, ct).OkAsync(ct);
 
         var after = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
