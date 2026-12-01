@@ -1,6 +1,5 @@
 using LegalDesk.Host.Migration;
 using LegalDesk.Modules.Billing.Application;
-using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Billing.Preload;
 using LegalDesk.Modules.Legal.Infrastructure;
@@ -98,14 +97,16 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
 
                 // SISJURI's preferences: the Tenant's settings, and the Clients' own lead days (client 999 exists only in SISJURI).
                 var values = await tenant.ServiceProvider.GetRequiredService<ITenantSettings>().GetAsync(ct);
-                Assert.Equal((false, 5L, 10L), (values.Boolean(FixedFeeSettings.FixedFeeConsumesTime), values.Integer(FixedFeeSettings.InstalmentLeadDays),
+                Assert.Equal((false, 10L, 30L), (values.Boolean(FixedFeeSettings.FixedFeeConsumesTime), values.Integer(FixedFeeSettings.InstalmentLeadDays),
                     values.Integer(FixedFeeSettings.InstalmentLeadDaysForeign)));
                 var clientIds = await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Clients.AsNoTracking().Where(c => c.LegacyId != null)
                     .ToDictionaryAsync(c => c.LegacyId!, c => c.Id, ct);
-                var leadDays = await billing.ClientLeadDays.AsNoTracking().ToDictionaryAsync(d => d.ClientId, ct);
-                Assert.Equal((3, (int?)null), (leadDays[clientIds["c-holding"]].LeadDays, leadDays[clientIds["c-holding"]].LeadDaysForeign));
-                Assert.Equal(((int?)null, 15), (leadDays[clientIds["c-globex"]].LeadDays, leadDays[clientIds["c-globex"]].LeadDaysForeign));
-                Assert.Equal(2, leadDays.Count);
+                // Per Client (CODIGO1), never per Client and Caso (CODIGO2: CAD_FN_PREFERENCIA passes none) nor for VINCTSFATFIXO (general only).
+                var leadDays = await billing.ClientLeadDays.AsNoTracking().ToDictionaryAsync(d => d.ClientId, d => (d.LeadDays, d.LeadDaysForeign), ct);
+                Assert.Equal(((int?)5, (int?)null), leadDays[clientIds["c-holding"]]);
+                Assert.Equal(((int?)15, (int?)null), leadDays[clientIds["c-globex"]]);
+                Assert.Equal(((int?)15, (int?)null), leadDays[clientIds["c-maria"]]);
+                Assert.Equal(3, leadDays.Count);
             }
 
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-lead-days-not-migrated" && w.LegacyId == "999");
@@ -118,8 +119,8 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
         }
         finally
         {
-            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET exito = 'N' WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
             await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'L' WHERE nome = 'LD_BACKOFFICE'", ct);
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET exito = 'N' WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
         }
     }
 

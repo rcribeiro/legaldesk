@@ -50,8 +50,6 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
-        var report = context.Report.For("fixed-fee-setting");
-        report.RowForRow = false; // preferences become a few settings and per-Client rows
         var s = context.Source.Schema;
         if (await BillingArrangementsPreload.BackOfficeValueAsync(context, s, ct) == "L")
         {
@@ -69,6 +67,9 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
         {
             return; // LegalDesk 12 without SISJURI
         }
+
+        var report = context.Report.For("fixed-fee-setting");
+        report.RowForRow = false; // preferences become a few settings and per-Client rows
 
         var general = new Dictionary<string, string?>(StringComparer.Ordinal);
         await foreach (var row in context.Source.QueryAsync(
@@ -110,7 +111,7 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
         await foreach (var row in context.Source.QueryAsync($"""
             SELECT p.nome, e.codigo1, e.valor FROM ssjr.cad_prefexcecao e JOIN ssjr.cad_preferencia p ON p.id_preferencia = e.id_preferencia
             WHERE p.nome IN ('{LeadNational}', '{LeadForeign}') AND e.codigo1 IS NOT NULL AND e.codigo2 IS NULL
-            ORDER BY e.codigo1, p.nome, e.id_prefexcecao
+            ORDER BY e.codigo1, p.nome
             """, ct))
         {
             report.CountRead();

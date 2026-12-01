@@ -229,8 +229,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
         // Periods, the Professional references (fields of migrated rows, step 205), the Matters' other reviewers and review routes, the
         // rates rebuilt from SISJURI's monthly rows, the valuation Parity Run (a comparison, no records) and SISJURI's groups of Casos are not one
-        // record per legacy row.
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity", "billing-group"];
+        // record per legacy row, nor are the fixed-fee preferences (a few settings).
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity", "billing-group", "fixed-fee-setting"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))

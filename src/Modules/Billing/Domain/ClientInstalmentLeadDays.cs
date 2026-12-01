@@ -1,3 +1,5 @@
+using LegalDesk.Platform.Tenancy.Contracts;
+
 namespace LegalDesk.Modules.Billing.Domain;
 
 /// <summary>
