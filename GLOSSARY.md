@@ -532,6 +532,10 @@ _Avoid_: Limite (a cap), LIMHORADESC, bank of hours
 For a mixed **Billing Arrangement**, the months whose hours are netted together against the **Allowance** to bill the excess (`docs/specs/billing-methods-m3.md`, proposed).
 _Avoid_: PERCOBEXCEDENTE, billing window
 
+**Minimum Period** (pt-BR: Período do valor mínimo; es: Período del valor mínimo):
+For a minimum-value **Billing Arrangement**, the months whose hours are compared with one minimum; a period with no hours still bills the minimum (`docs/specs/billing-methods-m3.md`, proposed).
+_Avoid_: DATAREFINI/DATAREFFIM, reference period (an instalment's)
+
 **Cap Ledger** (pt-BR: Movimentos do limite; es: Movimientos del tope):
 The record of what each **Pre-bill** reserved, and each cancellation gave back, of a **Billing Arrangement**'s overall cap or carried-over amount (`docs/specs/billing-methods-m3.md`, proposed).
 _Avoid_: Bank of hours (the carried-over amount it records), saldo limite
