@@ -4,6 +4,6 @@
     "GET /api/me/access": 2,
     "GET /api/me/access (first request)": 6,
     "GET /api/access/profiles": 4,
-    "POST /api/time-entries/transfer (500 entries)": 40
+    "POST /api/time-entries/transfer (500 entries)": 20
   }
 }

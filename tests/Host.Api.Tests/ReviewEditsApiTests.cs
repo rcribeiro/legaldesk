@@ -237,7 +237,12 @@ public sealed class ReviewEditsApiTests(DatabaseFixture database)
         var admin = team.Admin;
         var october = await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", new
         {
-            professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = "2026-10-20", minutes = 60, narrative = "Análise fictícia",
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = "2026-10-20",
+            minutes = 60,
+            narrative = "Análise fictícia",
         }, ct), ct, HttpStatusCode.Created);
         var settings = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/configuration/settings", ct), ct);
         await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/configuration/settings",
