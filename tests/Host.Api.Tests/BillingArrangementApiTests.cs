@@ -605,7 +605,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var childId = (string)child["id"]!;
         var card = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{childId}/billing-coverage", ct))!;
         Assert.All(card["kinds"]!.AsArray(), k => Assert.Equal((string)parentOwn["id"]!, (string)k!["arrangement"]!["id"]!));
-        Assert.Equal(1, (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&pageSize=100", ct))!["items"]!.AsArray().Count);
+        Assert.Single((await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements?clientId={client["id"]}&pageSize=100", ct))!["items"]!.AsArray());
 
         // Moving a kind of the child elsewhere is refused, naming the parent's arrangement; moving the parent's own is allowed.
         var other = await api.PostAsJsonAsync("/api/billing-arrangements", new { clientId = (string)client["id"]!, name = "Outra regra", feeTypeId = await FeeTypeAsync(api, "HORA", ct) }, ct)
