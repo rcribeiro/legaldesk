@@ -53,6 +53,8 @@ public static class BillingModule
         services.AddScoped<EbillingProfileService>();
         services.AddScoped<IEbillingProfiles, EbillingProfiles>(); // replaces Time & Expense's fallback (ADR-0037 §2)
         services.AddListExportSource<Api.BillingIssueExportSource>();
+        services.AddScoped<FixedFeeService>();
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, FixedFeeSettings>();
         return services;
     }
 
@@ -71,6 +73,7 @@ public static class BillingModule
         EbillingProfileEndpoints.Map(endpoints);
         RateEndpoints.Map(endpoints);
         RateRuleEndpoints.Map(endpoints);
+        FixedFeeEndpoints.Map(endpoints);
         return endpoints;
     }
 }

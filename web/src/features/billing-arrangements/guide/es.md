@@ -40,6 +40,18 @@ Cada pagador recibe su propia factura, por su parte. Algunos valores pueden ser 
 
 Junto a cada uno, la pantalla muestra el **valor efectivo** y de dónde viene: "del acuerdo" o "de este pagador". Por ejemplo, en un acuerdo en reales, el pagador "Fictícia Holding Inc." con moneda USD factura su parte en dólares ("USD (de este pagador)") y sigue en portugués ("Portugués (del acuerdo)"). Borrar su moneda vuelve a "BRL (del acuerdo)". Cuando algún pagador tiene valores propios, la sección de pagadores avisa cuántos.
 
+## Honorario fijo y cuotas
+
+En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condiciones del fijo**: la moneda, el **monto base** de cada cuota, la **periodicidad** (cada cuántos meses), la **referencia inicial y final** y el **primer vencimiento**. Sin ellas, el acuerdo queda incompleto.
+
+**Generar cuotas** las crea a partir de esas condiciones: la primera vence en el primer vencimiento y las siguientes cada tantos meses, mientras el vencimiento no pase de la referencia final. Cada cuota tiene su **período de referencia**: desde el primer día del mes del vencimiento anterior hasta el último día del mes anterior a su vencimiento (la primera empieza en la referencia inicial). Por ejemplo, mensual con primer vencimiento el 05/10/2026: la cuota que vence el 05/12/2026 es la de noviembre de 2026. Las cuotas quedan en el asunto de menor número que factura el acuerdo.
+
+- Solo puedes generar de nuevo después de eliminar las cuotas pendientes.
+- Una cuota **pendiente** puede cambiarse (vencimiento, monto) o eliminarse.
+- Con **Cuotas requieren aprobación**, cada cuota se aprueba en la lista de cuotas.
+- Mientras haya cuotas pendientes, no se puede cambiar el tipo de honorario del acuerdo.
+- La actualización por índice y las cuotas fijas que se renuevan solas quedan registradas en el acuerdo; la actualización todavía no se calcula.
+
 ## Asuntos y registros cubiertos
 
 Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el acuerdo, **desde qué mes** y, si quieres, **hasta qué mes**. Los tipos de registro son **honorarios** (las horas y lo que el tipo de honorario calcula a partir de ellas, como un fijo, un tope o un mínimo), **servicios tarifados**, **gastos** y **honorarios de éxito**.

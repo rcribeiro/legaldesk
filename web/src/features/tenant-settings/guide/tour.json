@@ -46,6 +46,16 @@
           }
         },
         {
+          "target": "[data-tour='settings-fixed-fee']",
+          "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
+          "body": {
+            "pt-BR": "As configurações das parcelas de honorário fixo.",
+            "en": "The settings of flat-fee installments.",
+            "es": "La configuración de las cuotas de honorario fijo."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='settings-numbering']",
           "title": {
             "pt-BR": "Numeração",

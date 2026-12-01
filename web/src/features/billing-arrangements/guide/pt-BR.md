@@ -40,6 +40,18 @@ Cada pagador recebe a sua própria fatura, pela sua parte. Alguns valores podem 
 
 Ao lado de cada um, a tela mostra o **valor efetivo** e de onde ele vem: "da regra" ou "deste pagador". Por exemplo, numa regra em reais, o pagador "Fictícia Holding Inc." com moeda USD fatura a sua parte em dólares ("USD (deste pagador)") e continua em português ("Português (da regra)"). Apagar a moeda dele volta a "BRL (da regra)". Quando algum pagador tem valores próprios, a seção de pagadores avisa quantos.
 
+## Honorário fixo e parcelas
+
+Numa regra cujo tipo de honorário é **fixo – parcelado**, preencha as **condições do fixo**: a moeda, o **valor base** de cada parcela, a **periodicidade** (de quantos em quantos meses), a **referência inicial e final** e o **primeiro vencimento**. Sem elas, a regra fica incompleta.
+
+**Gerar parcelas** cria as parcelas a partir dessas condições: a primeira vence no primeiro vencimento e as seguintes a cada tantos meses, enquanto o vencimento não passar da referência final. Cada parcela tem o seu **período de referência**: do primeiro dia do mês do vencimento anterior até o último dia do mês antes do seu vencimento (a primeira começa na referência inicial). Por exemplo, mensal com primeiro vencimento em 05/10/2026: a parcela que vence em 05/12/2026 é a de novembro de 2026. As parcelas ficam no caso de menor número que a regra fatura.
+
+- Só é possível gerar de novo depois de excluir as parcelas pendentes.
+- Uma parcela **pendente** pode ser alterada (vencimento, valor) ou excluída.
+- Com **Parcelas exigem aprovação**, cada parcela é aprovada na lista de parcelas.
+- Enquanto houver parcelas pendentes, o tipo de honorário da regra não pode ser trocado.
+- Correção por índice e as parcelas fixas que se renovam sozinhas ficam registradas na regra; o cálculo da correção ainda não é feito.
+
 ## Casos e lançamentos cobertos
 
 Cada linha da **abrangência** diz que tipo de lançamento de um caso a regra fatura, **a partir de que mês** e, se quiser, **até que mês**. Os tipos de lançamento são **honorários** (as horas e o que o tipo de honorário calcula a partir delas, como fixo, limite ou mínimo), **tabelado**, **despesas** e **êxito**.
