@@ -36,6 +36,12 @@ internal sealed class UserDirectory(IdentityDbContext db) : IUserDirectory
         return holders.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
 
+    public async Task<IReadOnlySet<string>> HoldingAsync(IReadOnlyCollection<string> anyOf, CancellationToken ct)
+    {
+        var logins = await db.Users.AsNoTracking().Select(u => u.Login).ToListAsync(ct);
+        return await MayEverAsync(logins, anyOf, ct);
+    }
+
     public async Task<IReadOnlySet<string>> DefaultOnlyAsync(IReadOnlyCollection<string> logins, CancellationToken ct)
     {
         var wanted = logins.Select(TenantUser.NormalizeLogin).OfType<string>().Distinct().ToList();

@@ -121,7 +121,7 @@ Each user records time for **their own timekeeper** and sees their own entries (
 
 What else you can do depends on your **active role** (top right; see the Roles guide):
 
-- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default).
+- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default). Besides your own and your team's time, you see **the time you recorded** for others; the rest of a partner's time, for example, shows only to those with **See every timekeeper's time** or who lead them in a work group. For time brought over from LegalDesk 12, what counts is who entered it there, by user name.
 - **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
 - **Change the billed-as timekeeper** (Sócio revisor, Faturista, Administrador): the form shows **Billed as**, the timekeeper the time is billed under. Leave it empty to bill it as the timekeeper who did the work. Nobody changes it on their own time: the field doesn't show on your own entries. If you can't record that timekeeper's time (as a reviewing partner), the entry opens with every other field locked and you change only this one. Actions your role doesn't allow show disabled, with the reason.
 

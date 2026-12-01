@@ -24,7 +24,7 @@ public sealed class BuiltInProfileMatrixTests(DatabaseFixture database)
         [BuiltInProfiles.Lawyer] = (false, false, false, false),
         [BuiltInProfiles.Paralegal] = (false, false, false, false),
         [BuiltInProfiles.Trainee] = (false, false, false, false),
-        [BuiltInProfiles.Secretary] = (false, true, false, false), // record-for-others still shows everyone's time until step 4
+        [BuiltInProfiles.Secretary] = (false, false, false, false), // record-for-others shows only what she recorded (step 4)
         [BuiltInProfiles.BillingClerk] = (false, true, true, false),
         [BuiltInProfiles.BillingAdmin] = (false, false, true, false), // view-all comes with time-review-by-matter plan step 4
         [BuiltInProfiles.FinanceAdmin] = (false, false, false, false),
