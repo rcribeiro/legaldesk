@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/locale";
 
 import type { BillingMethod, FixedFeeTerms } from "./api";
-import { formatDecimalInput, parseDecimalInput } from "./decimal-input.ts";
+import { formatDecimalInput, parseDecimalInput, parseIntegerInput } from "./decimal-input.ts";
 import type { FixedFeeRow } from "./fixed-fee-editor";
 
 export type { FixedFeeRow };
@@ -31,6 +31,12 @@ const orNull = (v: string) => (v.trim() === "" ? null : v.trim());
 
 const numberOrNull = (v: string, locale: Locale) => parseDecimalInput(v, locale);
 
+/** Months are whole numbers: "3,5" is refused in the form with the field named, never sent. */
+const wholeOrNull = (v: string, locale: Locale) => parseIntegerInput(v, locale);
+
+/** The fields that take whole numbers. */
+export const WHOLE_NUMBER_FIELDS = ["fixedFee.periodicityMonths", "fixedFee.correctionPeriodicityMonths"];
+
 /** The terms' numeric fields that aren't numbers, keyed as the server names them (fixedFee.baseValue…). */
 export const fixedFeeNumberErrors = (r: FixedFeeRow, locale: Locale): string[] =>
   (
@@ -40,20 +46,20 @@ export const fixedFeeNumberErrors = (r: FixedFeeRow, locale: Locale): string[] =
       ["correctionPeriodicityMonths", r.correction === "None" ? "" : r.correctionPeriodicityMonths],
     ] as const
   )
-    .filter(([, v]) => Number.isNaN(parseDecimalInput(v, locale)))
+    .filter(([k, v]) => Number.isNaN(k === "baseValue" ? parseDecimalInput(v, locale) : parseIntegerInput(v, locale)))
     .map(([k]) => `fixedFee.${k}`);
 
 export const fixedFeeBody = (r: FixedFeeRow, locale: Locale): FixedFeeTerms => ({
   currency: orNull(r.currency),
   baseValue: numberOrNull(r.baseValue, locale),
   baseDate: orNull(r.baseDate),
-  periodicityMonths: numberOrNull(r.periodicityMonths, locale),
+  periodicityMonths: wholeOrNull(r.periodicityMonths, locale),
   referenceStart: orNull(r.referenceStart),
   referenceEnd: orNull(r.referenceEnd),
   firstDueDate: orNull(r.firstDueDate),
   correction: r.correction,
   correctionIndex: r.correction === "None" ? null : orNull(r.correctionIndex),
-  correctionPeriodicityMonths: r.correction === "None" ? null : numberOrNull(r.correctionPeriodicityMonths, locale),
+  correctionPeriodicityMonths: r.correction === "None" ? null : wholeOrNull(r.correctionPeriodicityMonths, locale),
   openEnded: r.openEnded,
   billAtMatterEnd: r.billAtMatterEnd,
   description: orNull(r.description),

@@ -52,6 +52,21 @@ En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condi
 - Mientras haya cuotas pendientes, no se puede cambiar el tipo de honorario del acuerdo.
 - La actualización por índice y las cuotas fijas que se renuevan solas quedan registradas en el acuerdo; la actualización todavía no se calcula.
 
+## Descuentos
+
+Cada acuerdo tiene su lista de **descuentos**, en el orden que quieras. Para cada uno:
+
+- **Tipo:** un **porcentaje** (dos decimales; negativo es un recargo) o un **monto fijo** en la moneda del acuerdo.
+- **Asuntos:** todos los asuntos cubiertos (por defecto) o algunos.
+- **Base:** los honorarios antes de descuentos (por defecto) o el monto después de los descuentos de arriba en la lista.
+- **Vigencia:** desde qué mes hasta qué mes; en blanco, siempre.
+
+El **descuento estándar** es el primer descuento vigente en el mes cuando es un porcentaje sobre los honorarios de todos los asuntos; un descuento cuya vigencia terminó no cuenta. El **descuento del asunto**, indicado en la fila de honorarios del asunto en _Asuntos y registros cubiertos_, reemplaza el descuento estándar para ese asunto.
+
+## Presentación en la factura
+
+En **Presentación en la factura**, registra si el acuerdo debe tener **una sección por asunto** (por defecto) o mostrar los asuntos **como un solo asunto**, bajo el número y título de uno de sus asuntos o bajo un título escrito, y si debe aparecer el asunto de cada registro. Esto no cambia el asunto principal (padre) de ningún asunto.
+
 ## Asuntos y registros cubiertos
 
 Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el acuerdo, **desde qué mes** y, si quieres, **hasta qué mes**. Los tipos de registro son **honorarios** (las horas y lo que el tipo de honorario calcula a partir de ellas, como un fijo, un tope o un mínimo), **servicios tarifados**, **gastos** y **honorarios de éxito**.

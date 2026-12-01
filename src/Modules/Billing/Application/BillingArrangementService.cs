@@ -91,7 +91,8 @@ internal sealed partial class BillingArrangementService(
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
     private IQueryable<BillingArrangement> Filtered(ArrangementQuery q, ListCriteria<BillingArrangement> criteria)
     {
-        var query = db.Arrangements.AsNoTracking();
+        // The list and its export never show discounts: no auto-included join per row (ADR-0048, runtime efficiency).
+        var query = db.Arrangements.AsNoTracking().IgnoreAutoIncludes();
         if (q.ClientId is { } clientId)
         {
             query = query.Where(a => a.ClientId == clientId);
@@ -222,7 +223,7 @@ internal sealed partial class BillingArrangementService(
 
         payors = await WithMainAddressesAsync(payors, ct);
         (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
-        var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct);
+        var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct, arrangement.Coverage.Select(c => c.MatterId).ToHashSet());
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
@@ -347,6 +348,18 @@ internal sealed partial class BillingArrangementService(
                 problems.Add(new($"coverage[{i}].toMonth", "before-from-month", "The last month can't be before the first."));
             }
 
+            if (row.MatterDiscountPercent is { } percent)
+            {
+                if (row.ItemKind != ItemKind.Fees)
+                {
+                    problems.Add(new($"coverage[{i}].matterDiscountPercent", "fees-only", "A Matter discount is set on the Matter's fees row."));
+                }
+                else if (percent < -99.99m || percent > 100m || decimal.Round(percent, 2) != percent)
+                {
+                    problems.Add(new($"coverage[{i}].matterDiscountPercent", "invalid-value", "A percentage from -99.99 to 100.00, with up to two decimals."));
+                }
+            }
+
             var twin = rows.Take(i).Select((r, j) => (r, j)).FirstOrDefault(x => x.r.MatterId == row.MatterId && x.r.ItemKind == row.ItemKind
                 && Months.Overlap(x.r.FromMonth, x.r.ToMonth, row.FromMonth, row.ToMonth));
             if (twin.r is not null)
@@ -406,11 +419,13 @@ internal sealed partial class BillingArrangementService(
             if (same is not null)
             {
                 same.Set(row.FromMonth, row.ToMonth);
+                same.SetMatterDiscount(row.MatterDiscountPercent);
                 kept.Add(same);
             }
             else
             {
                 var created = BillingCoverage.Create(arrangement.Id, row.MatterId, row.ItemKind, row.FromMonth, row.ToMonth, actor.Login, now);
+                created.SetMatterDiscount(row.MatterDiscountPercent);
                 arrangement.AddCoverage(created);
                 db.Coverage.Add(created);
                 kept.Add(created);
@@ -761,8 +776,10 @@ internal sealed partial class BillingArrangementService(
     private static void Note(Dictionary<Guid, List<string>> notes, Guid arrangementId, string line) =>
         (notes.TryGetValue(arrangementId, out var list) ? list : notes[arrangementId] = []).Add(line);
 
-    private async Task<List<FieldProblem>> ValidateAsync(Guid clientId, Guid? arrangementId, ArrangementData data, IReadOnlyList<PayorData> payors, CancellationToken ct)
+    private async Task<List<FieldProblem>> ValidateAsync(
+        Guid clientId, Guid? arrangementId, ArrangementData data, IReadOnlyList<PayorData> payors, CancellationToken ct, IReadOnlySet<Guid>? coveredMatters = null)
     {
+        coveredMatters ??= new HashSet<Guid>();
         var problems = new List<FieldProblem>();
         var name = BillingArrangement.Normalize(data.Name ?? "");
         if (name.Length == 0)
@@ -824,6 +841,8 @@ internal sealed partial class BillingArrangementService(
             problems.AddRange(ValidateFixedFee(terms));
         }
 
+        problems.AddRange(ValidateDiscounts(data.Discounts, coveredMatters));
+        problems.AddRange(ValidatePresentation(data.Presentation, coveredMatters));
         problems.AddRange(await ValidatePayorsAsync(payors, ct));
         return problems;
     }
@@ -873,6 +892,95 @@ internal sealed partial class BillingArrangementService(
         if (t.Description is { } d && d.Trim().Length > FixedFeeTerms.DescriptionMaxLength)
         {
             yield return new("fixedFee.description", "too-long", $"At most {FixedFeeTerms.DescriptionMaxLength} characters.");
+        }
+    }
+
+    /// <summary>Spec §3: a label, a value in range, at least one Item Kind, Matters this arrangement covers, a valid period.</summary>
+    private static IEnumerable<FieldProblem> ValidateDiscounts(IReadOnlyList<DiscountData>? discounts, IReadOnlySet<Guid> coveredMatters)
+    {
+        if (discounts is null)
+        {
+            yield break;
+        }
+
+        for (var i = 0; i < discounts.Count; i++)
+        {
+            var d = discounts[i];
+            var path = $"discounts[{i}]";
+            if (string.IsNullOrWhiteSpace(d.Label))
+            {
+                yield return new($"{path}.label", "required", "The label on the invoice is required.");
+            }
+
+            foreach (var (field, text) in new[] { ("label", d.Label), ("labelEn", d.LabelEn), ("labelEs", d.LabelEs) })
+            {
+                if (text is not null && text.Trim().Length > ArrangementDiscount.LabelMaxLength)
+                {
+                    yield return new($"{path}.{field}", "too-long", $"At most {ArrangementDiscount.LabelMaxLength} characters.");
+                }
+            }
+
+            if (!Enum.IsDefined(d.Kind) || !Enum.IsDefined(d.Base))
+            {
+                yield return new($"{path}.kind", "invalid-kind", "Choose a percentage or a fixed amount.");
+            }
+            else if (decimal.Round(d.Value, 2) != d.Value)
+            {
+                yield return new($"{path}.value", "invalid-value", "Use at most two decimals.");
+            }
+            else if (d.Kind == DiscountKind.Percentage && (d.Value < -99.99m || d.Value > 100m || d.Value == 0m))
+            {
+                yield return new($"{path}.value", "invalid-value", "A percentage goes from -99.99 (a surcharge) to 100.00, and is not zero.");
+            }
+            else if (d.Kind == DiscountKind.FixedAmount && (d.Value <= 0m || d.Value > 999_999_999_999m))
+            {
+                yield return new($"{path}.value", "invalid-value", "A fixed amount is more than zero.");
+            }
+
+            if (d.AppliesTo is { } kinds && kinds.Any(k => !Enum.IsDefined(k)))
+            {
+                yield return new($"{path}.appliesTo", "invalid-item-kind", "Choose fees, services, expenses or success fees.");
+            }
+
+            if (d.MatterIds is { } ids && ids.FirstOrDefault(id => !coveredMatters.Contains(id)) is var outside && outside != Guid.Empty)
+            {
+                yield return new($"{path}.matterIds", "matter-not-covered", "Choose Matters this arrangement covers.");
+            }
+
+            if (d.FromMonth is { } from && d.ToMonth is { } to && Months.Start(to) < Months.Start(from))
+            {
+                yield return new($"{path}.toMonth", "before-from-month", "The last month can't be before the first.");
+            }
+        }
+    }
+
+    /// <summary>Spec §5: "as one Matter" names a covered lead Matter or a title.</summary>
+    private static IEnumerable<FieldProblem> ValidatePresentation(PresentationData? presentation, IReadOnlySet<Guid> coveredMatters)
+    {
+        if (presentation is null)
+        {
+            yield break;
+        }
+
+        if (!Enum.IsDefined(presentation.Mode))
+        {
+            yield return new("presentation", "invalid-presentation", "Choose each Matter or as one Matter.");
+        }
+        else if (presentation.Mode == InvoicePresentation.AsOneMatter)
+        {
+            if (presentation.PresentedAsMatterId is { } lead && !coveredMatters.Contains(lead))
+            {
+                yield return new("presentedAsMatterId", "matter-not-covered", "Choose a Matter this arrangement covers.");
+            }
+            else if (presentation.PresentedAsMatterId is null && string.IsNullOrWhiteSpace(presentation.PresentedAsTitle))
+            {
+                yield return new("presentedAsTitle", "required", "Choose the lead Matter or type a title.");
+            }
+
+            if (presentation.PresentedAsTitle is { } title && title.Trim().Length > BillingArrangement.NameMaxLength)
+            {
+                yield return new("presentedAsTitle", "too-long", $"At most {BillingArrangement.NameMaxLength} characters.");
+            }
         }
     }
 
@@ -1184,8 +1292,10 @@ internal sealed partial class BillingArrangementService(
                 p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())).ToList(),
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
-                    c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today))).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? [], a.FixedFee, a.InstalmentsNeedApproval);
+                    c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today), c.MatterDiscountPercent)).ToList(),
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? [], a.FixedFee, a.InstalmentsNeedApproval,
+            a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
+            new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter));
     }
 
     /// <summary>
@@ -1239,6 +1349,9 @@ internal sealed partial class BillingArrangementService(
             ["notes"] = a.Notes ?? "",
             ["fixedFee"] = FixedFeeText(a.FixedFee),
             ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
+            ["discounts"] = string.Join("; ", a.Discounts.OrderBy(d => d.SortOrder).Select(d => d.Describe())),
+            ["presentation"] = a.Presentation == InvoicePresentation.EachMatter ? "EachMatter"
+                : $"AsOneMatter {a.PresentedAsTitle ?? a.PresentedAsMatterId?.ToString()}{(a.ShowLineMatter ? " showLineMatter" : "")}",
             ["payors"] = string.Join("; ", a.Payors.Select(p =>
                 $"{Name(p.PersonId)} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
                 + (p.PoNumber is null ? "" : $" PO {p.PoNumber}")
@@ -1264,7 +1377,8 @@ internal sealed partial class BillingArrangementService(
 
     private static string CoverageText(IEnumerable<BillingCoverage> rows, IReadOnlyDictionary<Guid, MatterSummary> found) =>
         string.Join("; ", rows.OrderBy(r => found.GetValueOrDefault(r.MatterId)?.Number).ThenBy(r => r.ItemKind).ThenBy(r => r.FromMonth)
-            .Select(r => $"{found.GetValueOrDefault(r.MatterId)?.Number ?? "?"} {r.ItemKind} {Months.Text(r.FromMonth)}..{(r.ToMonth is { } t ? Months.Text(t) : "")}"));
+            .Select(r => $"{found.GetValueOrDefault(r.MatterId)?.Number ?? "?"} {r.ItemKind} {Months.Text(r.FromMonth)}..{(r.ToMonth is { } t ? Months.Text(t) : "")}"
+                + (r.MatterDiscountPercent is { } d ? $" {d.ToString("0.00", CultureInfo.InvariantCulture)}%" : "")));
 }
 
 /// <param name="Ids">Only these arrangements (a filter's chips, resolved by id; at most 100).</param>
@@ -1297,15 +1411,27 @@ public sealed record InvoiceContactView(
     bool Primary, IReadOnlyList<string> Fallback, IReadOnlyList<ContactPointSummary> Emails, IReadOnlyList<ContactPointSummary> Phones,
     IReadOnlyList<ContactPointSummary> Addresses);
 
-public sealed record CoverageView(Guid Id, Guid MatterId, string? MatterNumber, string? MatterTitle, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, bool InForce);
+public sealed record CoverageView(
+    Guid Id, Guid MatterId, string? MatterNumber, string? MatterTitle, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, bool InForce, decimal? MatterDiscountPercent);
+
+/// <param name="Standard">The standard discount (spec §3): replaced per Matter by a Matter discount.</param>
+public sealed record DiscountView(
+    Guid Id, string Label, string? LabelEn, string? LabelEs, DiscountKind Kind, decimal Value, IReadOnlyList<ItemKind> AppliesTo, IReadOnlyList<Guid>? MatterIds,
+    DiscountBase Base, DateOnly? FromMonth, DateOnly? ToMonth, bool Itemise, bool Standard)
+{
+    public static DiscountView From(ArrangementDiscount d, bool standard) =>
+        new(d.Id, d.Label, d.LabelEn, d.LabelEs, d.Kind, d.Value, d.AppliesTo, d.MatterIds, d.Base, d.FromMonth, d.ToMonth, d.Itemise, standard);
+}
 
 public sealed record ArrangementView(
     Guid Id, int Version, string Code, string Name, ClientRef Client, Guid? ClientPersonId, FeeTypeRef? FeeType, string Currency, string InvoiceLanguage,
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
-    DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval);
+    DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval,
+    IReadOnlyList<DiscountView> Discounts, PresentationData Presentation);
 
-public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth);
+/// <param name="MatterDiscountPercent">Fees rows only: replaces the standard discount for this Matter (spec §1.1, §3).</param>
+public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, decimal? MatterDiscountPercent = null);
 
 public sealed record MoveCoverage(ItemKind ItemKind, Guid ArrangementId, DateOnly FromMonth, string? Reason);
 

@@ -1,0 +1,201 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Domain;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>
+/// The Pre-bill money function (ADR-0055 §4): tests/conformance/prebill-math.json, and property tests over seeded random
+/// Pre-bills checking that every split reconciles to the cent.
+/// </summary>
+public sealed class PrebillMathTests
+{
+    private static readonly JsonNode File = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "conformance", "prebill-math.json")))!;
+
+    public static TheoryData<string> Cases() => [.. File["cases"]!.AsArray().Select(c => (string)c!["name"]!)];
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Conformance(string name)
+    {
+        var c = File["cases"]!.AsArray().Single(x => (string)x!["name"]! == name)!;
+        var input = c["input"]!;
+        var names = new Dictionary<Guid, string>();
+        Guid Id(string n)
+        {
+            var id = new Guid(MD5.HashData(Encoding.UTF8.GetBytes(n)));
+            names[id] = n;
+            return id;
+        }
+
+        var matters = input["matters"]!.AsArray().Select(m => new MathMatter(
+            Id((string)m!["id"]!), (string)m["id"]!,
+            (m["time"]?.AsArray() ?? []).Select(t => new MathTimeLine(
+                Id((string)t!["billedAs"]!), D(t["rate"]), (string?)t["invoiceCategory"], (string?)t["rateCurrency"] ?? "BRL", t["factor"] is null ? 1m : D(t["factor"]), D(t["value"]))).ToList(),
+            (m["instalments"]?.AsArray() ?? []).Select(D).ToList(),
+            m["matterDiscount"] is null ? null : D(m["matterDiscount"]))).ToList();
+        var discounts = input["discounts"]!.AsArray().Select(d => new MathDiscount(
+            (string)d!["id"]!, Enum.Parse<DiscountKind>((string)d["kind"]!), D(d["value"]),
+            d["base"] is null ? DiscountBase.Gross : Enum.Parse<DiscountBase>((string)d["base"]!),
+            d["matters"]?.AsArray().Select(x => Id((string)x!)).ToList(), (bool?)d["standard"] ?? false)).ToList();
+        var payors = input["payors"]!.AsArray().Select(p => new MathPayor(Id((string)p!["id"]!), D(p["share"]), p["discount"] is null ? null : D(p["discount"]))).ToList();
+        var invoice = input["invoiceDiscount"] is { } i
+            ? new MathInvoiceDiscount(Enum.Parse<DiscountKind>((string)i["kind"]!), D(i["value"]), (bool?)i["replace"] ?? true)
+            : null;
+
+        var result = PrebillMath.Compute(new PrebillMathInput(matters, discounts, payors, invoice));
+
+        var expected = c["expected"]!;
+        Assert.Equal(Strings(expected["groups"]), result.Groups.Select(g => $"{names[g.MatterId]}/{names[g.BilledAs]} {M(g.Amount)}"));
+        Assert.Equal(Strings(expected["matters"]), result.Matters.Select(m => $"{names[m.MatterId]} {M(m.Gross)} {M(m.Discounts)} {M(m.Net)}"));
+        Assert.Equal(Strings(expected["discounts"]), result.Discounts.Select(d =>
+            $"{names[d.MatterId]} {(d.PayorId is { } p ? names[p] : "-")} {d.Source} {d.DiscountId ?? "-"} {M(d.Amount)}"));
+        Assert.Equal(Strings(expected["payors"]), result.Payors.Select(p => $"{names[p.PayorId]} {names[p.MatterId]} {M(p.Gross)} {M(p.Discounts)} {M(p.Net)}"));
+        Assert.Equal((string)expected["totals"]!, $"{M(result.Totals.Gross)} {M(result.Totals.Discounts)} {M(result.Totals.Net)}");
+        Assert.Equal(Strings(expected["issues"]), result.Issues.Select(x => $"{x.Code}{(x.MatterId is { } m ? " " + names[m] : "")}"));
+    }
+
+    [Fact]
+    public void Spread_gives_the_remainder_to_the_largest_base_and_ties_to_the_earliest()
+    {
+        Assert.Equal(new[] { 33.34m, 33.33m, 33.33m }, Allocation.Spread(100m, [1000m, 1000m, 1000m]));
+        Assert.Equal(new[] { 50.00m, 50.01m }, Allocation.Spread(100.01m, [50m, 50m])); // 50,01 + 50,01 = 100,02: −0,01 to the first
+        Assert.Equal(new[] { 666.67m, 333.33m }, Allocation.Spread(1000m, [10000m, 5000m]));
+        Assert.Equal(new[] { 0.01m, 0m }, Allocation.Spread(0.01m, [0m, 0m]));
+        Assert.Equal(new[] { -33.34m, -33.33m, -33.33m }, Allocation.Spread(-100m, [1m, 1m, 1m]));
+
+        // 0,02 over four equal shares: 0,01 each rounds to 0,04; the two cents go back from the first two, never below zero.
+        Assert.Equal(new[] { 0m, 0m, 0.01m, 0.01m }, Allocation.Spread(0.02m, [25m, 25m, 25m, 25m]));
+        Assert.Equal(new[] { 0m, 0m, -0.01m, -0.01m }, Allocation.Spread(-0.02m, [25m, 25m, 25m, 25m]));
+
+        // An amount with more than two decimals is rounded to the cent first, so the spread always ends.
+        Assert.Equal(new[] { 33.34m, 33.33m, 33.33m }, Allocation.Spread(100.004m, [1m, 1m, 1m]));
+    }
+
+    /// <summary>Spread never crosses zero and always adds up, over 20,000 seeded random cases with tiny amounts and many parts.</summary>
+    [Fact]
+    public void Spread_parts_keep_the_amount_sign_and_add_up()
+    {
+        var random = new Random(35);
+        for (var run = 0; run < 20_000; run++)
+        {
+            var amount = random.Next(-500, 501) / 100m;
+            var bases = Enumerable.Range(0, random.Next(1, 9)).Select(_ => (decimal)random.Next(0, 4) * 25m).ToList();
+            var parts = Allocation.Spread(amount, bases);
+            Assert.Equal(amount, parts.Sum());
+            Assert.All(parts, p => Assert.True(Math.Sign(p) == 0 || Math.Sign(p) == Math.Sign(amount), $"{p} of {amount} over [{string.Join(",", bases)}]"));
+        }
+    }
+
+    /// <summary>
+    /// Properties over 3,000 seeded random Pre-bills (raw and two-decimal values, 1-6 Matters, 1-4 Payors with odd shares,
+    /// percentage and fixed discounts, Payor discounts): every amount has two decimals, groups add up to the Matter's time,
+    /// Payors add up to their Matter for gross and discounts, discount lines add up to the Matter's discounts, and the totals
+    /// are the sums. A fixed seed keeps failures reproducible.
+    /// </summary>
+    [Fact]
+    public void Every_split_reconciles_to_the_cent()
+    {
+        var random = new Random(20261201);
+        for (var run = 0; run < 3000; run++)
+        {
+            var input = RandomInput(random);
+            var r = PrebillMath.Compute(input);
+            var all = r.Groups.Select(g => g.Amount).Concat(r.Discounts.Select(d => d.Amount)).Concat(r.Payors.SelectMany(p => new[] { p.Gross, p.Discounts, p.Net }));
+            Assert.All(all, a => Assert.Equal(a, Math.Round(a, 2)));
+            foreach (var m in r.Matters)
+            {
+                Assert.Equal(m.Time, r.Groups.Where(g => g.MatterId == m.MatterId).Sum(g => g.Amount));
+                Assert.Equal(m.Gross, m.Time + m.Instalments);
+                Assert.Equal(m.Gross, r.Payors.Where(p => p.MatterId == m.MatterId).Sum(p => p.Gross));
+                Assert.Equal(m.Discounts, r.Payors.Where(p => p.MatterId == m.MatterId).Sum(p => p.Discounts));
+                Assert.Equal(m.Discounts, r.Discounts.Where(d => d.MatterId == m.MatterId).Sum(d => d.Amount));
+                Assert.Equal(m.Net, m.Gross - m.Discounts);
+            }
+
+            Assert.Equal(r.Totals.Gross, r.Matters.Sum(m => m.Gross));
+            Assert.Equal(r.Totals.Discounts, r.Discounts.Sum(d => d.Amount));
+            Assert.Equal(r.Totals.Net, r.Payors.Sum(p => p.Net));
+            Assert.Equal(r.Issues.Count == 0, r.Matters.All(m => m.Discounts <= m.Gross) && r.Payors.All(p => p.Discounts <= p.Gross));
+            Assert.All(r.Payors, p => Assert.True(p.Gross >= 0m, "A Payor's share of a positive gross is never negative."));
+        }
+    }
+
+    /// <summary>
+    /// The memory budget of prebill-emission.md §4 for the function, measured without a clock: 10,000 lines allocate a bounded
+    /// amount (accumulators per rounding group, not per line). The wall-clock budget (≤ 10 ms) is the performance suite's.
+    /// </summary>
+    [Fact]
+    public void Ten_thousand_lines_allocate_per_group_not_per_line()
+    {
+        var professionals = Enumerable.Range(0, 40).Select(_ => Guid.NewGuid()).ToList();
+        var matters = Enumerable.Range(0, 20).Select(m => new MathMatter(Guid.NewGuid(), m.ToString("D4", CultureInfo.InvariantCulture),
+            Enumerable.Range(0, 500).Select(i => new MathTimeLine(professionals[i % 40], 400m + (i % 3), null, "BRL", 1m, 123.4567891234m)).ToList(), [])).ToList();
+        var input = new PrebillMathInput(matters, [new MathDiscount("s", DiscountKind.Percentage, 10m, Standard: true), new MathDiscount("f", DiscountKind.FixedAmount, 1000m)],
+            [new MathPayor(Guid.NewGuid(), 33.33m), new MathPayor(Guid.NewGuid(), 33.33m), new MathPayor(Guid.NewGuid(), 33.34m, 5m)]);
+        PrebillMath.Compute(input); // warm up
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var result = PrebillMath.Compute(input);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(20 * 120, result.Groups.Count); // 40 Professionals × 3 rates per Matter, one accumulator each
+        Assert.True(allocated < 2_000_000, $"{allocated:N0} bytes for 10,000 lines");
+    }
+
+    private static PrebillMathInput RandomInput(Random random)
+    {
+        var raw = random.Next(2) == 0;
+        var professionals = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToList();
+        var matters = Enumerable.Range(0, random.Next(1, 7)).Select(m => new MathMatter(
+            Guid.NewGuid(), m.ToString("D4", CultureInfo.InvariantCulture),
+            Enumerable.Range(0, random.Next(0, 12)).Select(_ =>
+            {
+                var rate = random.Next(10_000, 120_000) / 100m;
+                var value = rate * random.Next(1, 49) * 15 / 60m;
+                return new MathTimeLine(professionals[random.Next(4)], rate, null, "BRL", 1m, raw ? Math.Round(value, 10) : Money.Round(value));
+            }).ToList(),
+            Enumerable.Range(0, random.Next(0, 2)).Select(_ => random.Next(1, 1_000_000) / 100m).ToList(),
+            random.Next(4) == 0 ? random.Next(0, 3000) / 100m : null)).ToList();
+        var discounts = new List<MathDiscount>();
+        if (random.Next(2) == 0)
+        {
+            discounts.Add(new MathDiscount("standard", DiscountKind.Percentage, random.Next(0, 5000) / 100m, Standard: true));
+        }
+
+        if (random.Next(2) == 0)
+        {
+            discounts.Add(new MathDiscount("after", DiscountKind.Percentage, random.Next(-1000, 3000) / 100m, DiscountBase.AfterAbove));
+        }
+
+        if (random.Next(2) == 0)
+        {
+            discounts.Add(new MathDiscount("fixed", DiscountKind.FixedAmount, random.Next(1, 500_000) / 100m,
+                Matters: random.Next(2) == 0 ? null : matters.Take(Math.Max(1, matters.Count / 2)).Select(m => m.MatterId).ToList()));
+        }
+
+        var count = random.Next(1, 5);
+        var shares = new decimal[count];
+        var left = 10000;
+        for (var p = 0; p < count - 1; p++)
+        {
+            var s = random.Next(1, left - (count - 1 - p) + 1);
+            s = Math.Min(s, left - (count - 1 - p));
+            shares[p] = s / 100m;
+            left -= s;
+        }
+
+        shares[count - 1] = left / 100m;
+        var payors = shares.Select(s => new MathPayor(Guid.NewGuid(), s, random.Next(4) == 0 ? random.Next(0, 4000) / 100m : null)).ToList();
+        var invoice = random.Next(5) == 0
+            ? new MathInvoiceDiscount(random.Next(2) == 0 ? DiscountKind.FixedAmount : DiscountKind.Percentage, random.Next(1, 100_000) / 100m, random.Next(2) == 0)
+            : null;
+        return new PrebillMathInput(matters, discounts, payors, invoice);
+    }
+
+    private static decimal D(JsonNode? node) => decimal.Parse((string)node!, CultureInfo.InvariantCulture);
+
+    private static string M(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string[] Strings(JsonNode? node) => node!.AsArray().Select(x => (string)x!).ToArray();
+}
