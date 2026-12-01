@@ -142,13 +142,20 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${holding}` });
   await contacts.getByRole("searchbox", { name: /Adicionar contato/ }).fill(contact);
   await page.getByRole("option", { name: new RegExp(contact) }).click();
+  // Someone not registered yet: a name and an e-mail, no CPF.
+  await contacts.getByRole("button", { name: "Novo contato" }).click();
+  const form = contacts.getByRole("group", { name: "Novo contato" });
+  await form.getByRole("textbox", { name: "Nome" }).fill(`Maria E2E ${stamp}`);
+  await form.getByRole("textbox", { name: "E-mail" }).fill(`maria.${stamp}@contabil.example`);
+  await form.getByRole("button", { name: "Criar contato" }).click();
+  await expect(contacts).toContainText(`Maria E2E ${stamp}`);
   await contacts.getByRole("radio").nth(1).check();
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
   await expect(page.getByTestId("payors-own-values")).toContainText("1 pagador(es) têm valores próprios");
 
   await page.reload();
-  await expect(page.getByText(`A/C: ${contact} (2 contato(s))`)).toBeVisible();
+  await expect(page.getByText(`A/C: ${contact} (3 contato(s))`)).toBeVisible();
 });
 
 // docs/specs/access-by-permission.md example 1: an Advogado opens a Matter but sees no Billing card and no Regras de

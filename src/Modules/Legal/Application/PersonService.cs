@@ -46,6 +46,47 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         return Outcome<Person>.Ok(person);
     }
 
+    /// <summary>
+    /// A Person created on the spot to receive invoices (ADR-0035 §7; person-contacts-and-names.md, "Creating a contact on the
+    /// spot"): a name and, optionally, an e-mail and a CPF/CNPJ, which isn't required because the Invoice Contact is not the
+    /// taker of the NFS-e (the Payor is). If a Person with the same name and the same e-mail exists, that Person is returned
+    /// instead of a duplicate (LegalDesk 12 refuses a second Person without CPF with the same name, <c>PessoaDuplicada.cs:48-56</c>).
+    /// </summary>
+    public async Task<Outcome<Person>> CreateInvoiceContactAsync(InvoiceContactPerson data, Actor actor, CancellationToken ct)
+    {
+        var kind = data.Kind ?? PersonKind.Individual;
+        var email = string.IsNullOrWhiteSpace(data.Email) ? null : data.Email.Trim();
+        var identity = new PersonData(kind, data.Name?.Trim() ?? "", TaxId: data.TaxId, Email: email);
+        var problems = PersonValidator.Validate(identity, taxIdOptional: true);
+        if (problems.Count > 0)
+        {
+            return Outcome<Person>.Invalid(problems);
+        }
+
+        if (string.IsNullOrWhiteSpace(identity.TaxId) && email is not null)
+        {
+            var name = LegalDesk.Platform.Tenancy.Contracts.Lists.ListText.SearchKey(identity.Name);
+            var key = email.ToUpperInvariant();
+            var same = await db.Persons.AsSplitQuery()
+                .Where(p => p.MergedIntoId == null && p.NameSearch == name && p.Emails.Any(e => e.ArchivedAt == null && e.Address.ToUpper() == key))
+                .OrderBy(p => p.CreatedAt).FirstOrDefaultAsync(ct);
+            if (same is not null)
+            {
+                return Outcome<Person>.Ok(same);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(identity.TaxId) && await TaxIdTakenAsync(identity, exceptPersonId: null, ct) is { } taken)
+        {
+            return Outcome<Person>.Invalid([taken]);
+        }
+
+        var person = Person.Create(identity, actor.Login, clock.Now);
+        db.Persons.Add(person);
+        await db.SaveChangesAsync(ct);
+        return Outcome<Person>.Ok(person);
+    }
+
     public async Task<Outcome<Person>> UpdateIdentityAsync(Guid id, IdentityEdit edit, Actor actor, CancellationToken ct)
     {
         var person = await db.Persons.AsSplitQuery().FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -68,7 +109,8 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, edit.TaxId, person.StateRegistration, person.MunicipalRegistration,
             edit.Email, person.Phone);
         var previousTaxId = person.TaxId;
-        var problems = PersonValidator.Validate(identity);
+        // A Person saved without a CPF/CNPJ (an Invoice Contact) stays editable without one.
+        var problems = PersonValidator.Validate(identity, taxIdOptional: previousTaxId is null);
         var newTaxId = identity.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(identity.TaxId) ? null : TaxId.Normalize(identity.TaxId);
         if (problems.Count == 0 && newTaxId != previousTaxId && await TaxIdTakenAsync(identity, person.Id, ct) is { } taken)
         {
@@ -114,6 +156,9 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
             : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person.");
     }
 }
+
+/// <summary>A Person created to receive invoices: a name, and optionally an e-mail and a CPF/CNPJ (Individual by default).</summary>
+public sealed record InvoiceContactPerson(string? Name, string? Email = null, string? TaxId = null, PersonKind? Kind = null);
 
 /// <summary>The identity fields a role's screen edits, and the version they were read at; everything else stays unchanged.</summary>
 public sealed record IdentityEdit(int Version, string? Name, string? TaxId, string? Email);

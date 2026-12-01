@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n/i18n";
 
 import type { PayorCandidate, PersonAddress } from "./api";
 import { billingMessages } from "./messages";
+import { NewContactForm } from "./new-contact-form";
 import { PayorDetails } from "./payor-details";
 import { type ArrangementTerms, type ContactRow, contactFrom, hasOverrides, type OverrideRow } from "./payor-rows";
 
@@ -173,14 +174,23 @@ export function PayorsEditor({
                       onOverrides={(overrides) => set(i, { overrides })}
                       picker={
                         !disabled && (
-                          <PersonPicker
-                            id={`add-contact-${i}`}
-                            placeholder={m.addContact}
-                            onPick={(p) => {
-                              if (row.contacts.some((c) => c.personId === p.id)) return;
-                              set(i, { contacts: [...row.contacts, contactFrom(p, row.contacts.length === 0)] });
-                            }}
-                          />
+                          <div className="flex flex-col gap-2">
+                            <PersonPicker
+                              id={`add-contact-${i}`}
+                              placeholder={m.addContact}
+                              onPick={(p) => {
+                                if (row.contacts.some((c) => c.personId === p.id)) return;
+                                set(i, { contacts: [...row.contacts, contactFrom(p, row.contacts.length === 0)] });
+                              }}
+                            />
+                            <NewContactForm
+                              index={i}
+                              onCreated={(p) => {
+                                if (row.contacts.some((c) => c.personId === p.id)) return;
+                                set(i, { contacts: [...row.contacts, contactFrom(p, row.contacts.length === 0)] });
+                              }}
+                            />
+                          </div>
                         )
                       }
                     />

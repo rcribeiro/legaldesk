@@ -18,7 +18,13 @@ internal static class PersonValidator
     /// The Person as saved, when editing: a Contact Point it already has, unchanged, is not checked again for its format, so a
     /// migrated value stays editable until someone changes it (ADR-0028).
     /// </param>
-    public static List<FieldProblem> Validate(PersonData data, string prefix = "person", Func<AddressData, bool>? needsMunicipality = null, Person? saved = null)
+    /// <param name="taxIdOptional">
+    /// A Person that is only an Invoice Contact needs no CPF/CNPJ (ADR-0035 §7; LegalDesk 12 keeps <c>CAD_PESSOA.CNPJCPF</c>
+    /// nullable): a blank one is accepted, a typed one is still checked. Roles that need it (Client, and the Payor through
+    /// Billing's warning) ask for it themselves.
+    /// </param>
+    public static List<FieldProblem> Validate(
+        PersonData data, string prefix = "person", Func<AddressData, bool>? needsMunicipality = null, Person? saved = null, bool taxIdOptional = false)
     {
         var problems = new List<FieldProblem>();
         void Add(string field, string code, string message) => problems.Add(new($"{prefix}.{field}", code, message));
@@ -39,6 +45,8 @@ internal static class PersonValidator
 
         switch (data.Kind)
         {
+            case PersonKind.Individual or PersonKind.Company when taxIdOptional && string.IsNullOrWhiteSpace(data.TaxId):
+                break;
             case PersonKind.Individual when string.IsNullOrWhiteSpace(data.TaxId):
                 Add("taxId", "required", "The CPF is required.");
                 break;

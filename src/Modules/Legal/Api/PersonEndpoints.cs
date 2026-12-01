@@ -22,6 +22,11 @@ internal static class PersonEndpoints
         persons.MapPost("/", async (PersonData request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(await service.CreateAsync(request, ClientEndpoints.ActorOf(http), ct), localities, ct, created: true));
 
+        // An Invoice Contact created from a Billing Arrangement's Payor (ADR-0035 §7): by whoever edits arrangements, no CPF needed.
+        endpoints.MapGroup("/api/persons").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Persons")
+            .MapPost("/invoice-contacts", async (InvoiceContactPerson request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+                await ToHttpAsync(await service.CreateInvoiceContactAsync(request, ClientEndpoints.ActorOf(http), ct), localities, ct, created: true));
+
         persons.MapGet("/{id:guid}", async (Guid id, PersonService service, ILocalities localities, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } person
                 ? Results.Ok(PersonResponse.From(person, await AddressRules.MunicipalitiesOfAsync(localities, person.Addresses, ct)))
