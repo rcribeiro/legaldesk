@@ -23,6 +23,19 @@ else
 TOOL =
 endif
 
+# Memory on an 11 GB laptop (docs/ONBOARDING.md, "Memory"). Locally, every dotnet process (MSBuild, the compiler
+# server, test hosts) uses workstation GC and gives memory back sooner, MSBuild nodes exit after each build instead of
+# lingering for hours, and the build servers are shut down after test and lint. Same builds, same tests; CI
+# (GitHub Actions sets CI=true) keeps the defaults.
+ifeq ($(CI),)
+DEV_ENV := DOTNET_gcServer=0 DOTNET_GCConserveMemory=5 MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
+BUILD_SERVERS_DOWN = $(TOOL) dotnet build-server shutdown >/dev/null 2>&1 || true
+else
+DEV_ENV :=
+BUILD_SERVERS_DOWN = true
+endif
+DOTNET = $(TOOL) env $(DEV_ENV) dotnet
+
 .PHONY: test-oracle-shard help up realm-sync down logs build test test-performance lint format seed migrate e2e reset legacy legacy-structure
 
 help: ## Show this help
@@ -60,31 +73,31 @@ seed: ## Provision the demo Tenant with SYNTHETIC data only (never real customer
 	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed
 
 build: web/node_modules ## Build backend and web
-	$(TOOL) dotnet build LegalDesk.sln -nologo
+	$(DOTNET) build LegalDesk.sln -nologo
 	$(TOOL) npm --prefix web run build
 
 test: web/node_modules ## Run backend tests (xUnit + Testcontainers) and web unit tests
-	$(TOOL) dotnet test --solution LegalDesk.sln
+	$(DOTNET) test --solution LegalDesk.sln; rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 	$(TOOL) npm --prefix web test
 
 test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL (ADR-0026; first run pulls a large image)
 	@# One test project at a time: each starts its own Oracle (the Pre-load tests start two), and several at once
 	@# exhaust a CI runner (ORA-03113 at startup).
-	$(TOOL) env LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln --max-parallel-test-modules 1
+	$(TOOL) env $(DEV_ENV) LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln --max-parallel-test-modules 1; rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 
 test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1|2 (halves of Host.Api.Tests) or 3 (every other test project)
-	$(TOOL) bash scripts/test-oracle-shard.sh $(SHARD)
+	$(TOOL) env $(DEV_ENV) bash scripts/test-oracle-shard.sh $(SHARD); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 
 test-performance: ## Matter search on a synthetic Tenant at volume: make test-performance SIZE=pilot|large|limit [DB=oracle] (weekly in CI)
-	$(TOOL) env LEGALDESK_TEST_PERFORMANCE=1 LEGALDESK_PERF_SIZE=$(or $(SIZE),pilot) LEGALDESK_TEST_DATABASE=$(or $(DB),postgresql) \
+	$(TOOL) env $(DEV_ENV) LEGALDESK_TEST_PERFORMANCE=1 LEGALDESK_PERF_SIZE=$(or $(SIZE),pilot) LEGALDESK_TEST_DATABASE=$(or $(DB),postgresql) \
 		dotnet test --project tests/Performance.Tests -c Release --output Detailed
 
 lint: web/node_modules ## Check formatting and lint rules (dotnet format, ESLint, Prettier)
-	$(TOOL) dotnet format LegalDesk.sln --verify-no-changes
+	$(DOTNET) format LegalDesk.sln --verify-no-changes; rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 	$(TOOL) npm --prefix web run lint
 
 format: web/node_modules ## Fix formatting (dotnet format, Prettier)
-	$(TOOL) dotnet format LegalDesk.sln
+	$(DOTNET) format LegalDesk.sln
 	$(TOOL) npm --prefix web run format
 
 e2e: web/node_modules ## Run Playwright end-to-end tests against the running stack (make up seed first)

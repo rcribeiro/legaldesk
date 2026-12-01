@@ -66,6 +66,15 @@ The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte
 
 To add a demo User: one line in `Users` of `src/Host.Api/DemoTenant.cs` and its entry in `infra/keycloak/realm-dev.json`; then `make realm-sync seed` (`realm-sync` creates realm users that don't exist yet, with the same password, and never changes existing ones).
 
+## Memory (an 11 GB laptop)
+
+The stack, the dev container and agents' builds share one WSL machine. Development settings keep them inside it; production keeps the runtime defaults (nothing here reaches `src/Host.Api` settings or the deployment), and CI keeps its defaults too.
+
+- **Compose (`compose.yaml`, takes effect on your next `make up`).** `api` and `worker` run with workstation GC (`DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=5`) instead of one heap per core, for the app, `dotnet watch`, MSBuild and the compiler server; MSBuild nodes exit after each rebuild (`MSBUILDDISABLENODEREUSE=1`, a rebuild starts a second or so slower). Every service has a `mem_limit` (api and worker 2 GB, web 1 GB, PostgreSQL 1 GB, Keycloak 1 GB with its heap at half of that and a local cache, legacy Oracle 2.5 GB), so a runaway process is OOM-killed inside its own container, and `oom_score_adj` makes the kernel kill api/worker/web before PostgreSQL and Keycloak when the whole machine runs short. Both api and worker keep `dotnet watch`: the worker runs the same module code as the api (exports, jobs), and a worker that did not rebuild would run stale code silently. If memory is still short, `docker compose stop worker` while you don't need background jobs.
+- **`make build test lint` (and the Oracle and performance targets) locally** set the same GC and node-reuse variables and run `dotnet build-server shutdown` afterwards, even when tests fail, so no MSBuild node or compiler server (VBCSCompiler runs server GC by default) stays resident. When you run `dotnet build`/`dotnet test` yourself in the dev container, finish with `dotnet build-server shutdown`. A rebuilt dev container gets these variables from `.devcontainer/devcontainer.json`; an older one only through `make`.
+- **Tests.** Each Tenant schema has its own connection pool and every test creates a Tenant: the test PostgreSQL closes idle connections after 5 s (`DatabaseFixture`) instead of keeping hundreds of idle backends, and `Performance.Tests` starts its database only when the suite runs (`LEGALDESK_TEST_PERFORMANCE=1`). Test projects still run in parallel, each with its own database container (sharing one would let their platform-schema migrations race).
+- **Dev container cap.** If you capped it (`docker update --memory`), keep it at 4.5 GB or more: a full `make test` peaks at about that with the stack running.
+
 ## Troubleshooting the local stack
 
 - **Vite shows "Failed to resolve import" after pulling main.** A new web dependency was added and the `web` container's `node_modules` is stale. `make up` now compares `web/package-lock.json` with the hash stored in `web/node_modules/.lockhash`, runs `npm ci` when it differs and restarts `web`; the container does the same on every start (`scripts/web-deps.sh`). Run `make up` again.

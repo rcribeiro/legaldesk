@@ -1,5 +1,10 @@
 # LegalDesk 2027: local services. Start with `make up`.
 # Every image is pinned to an exact version.
+#
+# Memory (docs/ONBOARDING.md, "Memory"): the whole stack shares an 11 GB laptop with the dev container, so every
+# long-running service has a mem_limit (a runaway build or JVM is OOM-killed inside its own container instead of
+# taking the machine down), and oom_score_adj makes the kernel pick a rebuildable app container before PostgreSQL
+# or Keycloak when the machine as a whole runs out. Development only: production sizing is in the deployment.
 name: legaldesk
 
 services:
@@ -11,6 +16,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports: ["5432:5432"]
     volumes: [postgres-data:/var/lib/postgresql]
+    mem_limit: 1g
+    oom_score_adj: -500
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d legaldesk"]
       interval: 5s
@@ -24,6 +31,10 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KC_HEALTH_ENABLED: "true"
+      # Without a limit the JVM sizes its heap from the whole machine (70 %). Half of mem_limit is plenty for one realm
+      # (measured: ~0.73 GB after start-up and 20 concurrent sign-ins). One node, so no distributed cache.
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=20"
+      KC_CACHE: local
       # Browsers see Keycloak at localhost:8180; containers reach it at keycloak:8080.
       # (Host port 8180, not 8080: Windows often reserves 8080 via Hyper-V/WinNAT.)
       KC_HOSTNAME: http://localhost:8180
@@ -36,6 +47,8 @@ services:
       LEGALDESK_PRIVACY_URL: "#privacidade"
       LEGALDESK_VERSION: dev
     ports: ["8180:8080"]
+    mem_limit: 1g
+    oom_score_adj: -300
     volumes:
       - ./infra/keycloak/realm-dev.json:/opt/keycloak/data/import/realm-dev.json:ro
       # The sign-in pages' theme (ADR-0050). start-dev doesn't cache themes, so edits show on reload.
@@ -122,6 +135,12 @@ services:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
       DOTNET_USE_POLLING_FILE_WATCHER: "1"
+      # Memory (dev only; the deployment keeps the runtime defaults): workstation GC instead of one heap per core for
+      # the app, dotnet watch, MSBuild and the compiler server, which made api and worker reach ~2.7 GB each; MSBuild
+      # nodes exit after each rebuild instead of staying resident.
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "5"
+      MSBUILDDISABLENODEREUSE: "1"
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://0.0.0.0:5080
       ConnectionStrings__LegalDesk: Host=postgres;Database=legaldesk;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
@@ -129,6 +148,8 @@ services:
       Identity__RequireHttpsMetadata: "false"
     ports: ["5080:5080"]
     volumes: ["${PWD}:${PWD}"]
+    mem_limit: 2g
+    oom_score_adj: 300
     depends_on:
       postgres: { condition: service_healthy }
       keycloak: { condition: service_healthy }
@@ -148,6 +169,8 @@ services:
     environment:
       <<: *app-env
     volumes: ["${PWD}:${PWD}"]
+    mem_limit: 2g
+    oom_score_adj: 300
     depends_on:
       api: { condition: service_healthy }   # the API builds the shared projects first
 
@@ -162,6 +185,8 @@ services:
       API_PROXY_TARGET: http://api:5080
     ports: ["5173:5173"]
     volumes: ["${PWD}:${PWD}"]
+    mem_limit: 1g
+    oom_score_adj: 200
     depends_on:
       api: { condition: service_started }
     healthcheck:
@@ -180,6 +205,7 @@ services:
     environment:
       ORACLE_PASSWORD: ${LEGACY_ORACLE_PASSWORD}
     ports: ["1521:1521"]
+    mem_limit: 2560m   # Oracle Database Free caps itself at 2 GB of SGA + PGA
     volumes:
       - legacy-oracle-data:/opt/oracle/oradata
       - ./infra/legacy-oracle/init:/container-entrypoint-initdb.d:ro
