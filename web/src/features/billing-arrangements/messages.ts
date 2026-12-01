@@ -294,6 +294,16 @@ export const billingMessages = defineMessages({
     "method.FixedInstalments": "Fixo – parcelado",
     "method.Mixed": "Fixo e hora – misto",
     "method.MinimumValue": "Valor mínimo",
+    // A Client's own installment lead days (Client page)
+    clientLeadDays: "Antecedência das parcelas do fixo",
+    clientLeadDaysHelp:
+      "Quantos dias antes do vencimento as parcelas de honorário fixo deste cliente entram na pré-fatura. Em branco vale a antecedência do escritório (Configurações › Honorário fixo).",
+    leadDaysNational: "Em reais (dias)",
+    leadDaysForeign: "Em moeda estrangeira (dias)",
+    leadDaysFirm: "Do escritório: {days} dias",
+    leadDaysInvalid: "Informe um número inteiro de 0 a 365 dias, ou deixe em branco.",
+    leadDaysSaved: "Antecedência do cliente salva.",
+    leadDaysMigrated: "Trazida do SISJURI.",
     "method.NoCharge": "Não cobrar",
   },
   en: {
@@ -585,6 +595,16 @@ export const billingMessages = defineMessages({
     "method.FixedInstalments": "Flat fee in installments",
     "method.Mixed": "Flat fee plus hourly (mixed)",
     "method.MinimumValue": "Minimum fee",
+    // A Client's own installment lead days (Client page)
+    clientLeadDays: "Flat fee installment lead time",
+    clientLeadDaysHelp:
+      "How many days before the due date this client's flat fee installments go on a prebill. Leave blank to use the firm's lead time (Settings › Flat fee).",
+    leadDaysNational: "In reais (days)",
+    leadDaysForeign: "In a foreign currency (days)",
+    leadDaysFirm: "Firm: {days} days",
+    leadDaysInvalid: "Enter a whole number from 0 to 365 days, or leave it blank.",
+    leadDaysSaved: "Client lead time saved.",
+    leadDaysMigrated: "Brought over from SISJURI.",
     "method.NoCharge": "No charge",
   },
   es: {
@@ -876,6 +896,16 @@ export const billingMessages = defineMessages({
     "method.FixedInstalments": "Honorario fijo en cuotas",
     "method.Mixed": "Fijo más horas (mixto)",
     "method.MinimumValue": "Valor mínimo",
+    // A Client's own installment lead days (Client page)
+    clientLeadDays: "Anticipación de las cuotas del fijo",
+    clientLeadDaysHelp:
+      "Cuántos días antes del vencimiento las cuotas de honorario fijo de este cliente entran en la prefactura. En blanco rige la anticipación del estudio (Configuración › Honorario fijo).",
+    leadDaysNational: "En reales (días)",
+    leadDaysForeign: "En moneda extranjera (días)",
+    leadDaysFirm: "Del estudio: {days} días",
+    leadDaysInvalid: "Ingresa un número entero de 0 a 365 días, o déjalo en blanco.",
+    leadDaysSaved: "Anticipación del cliente guardada.",
+    leadDaysMigrated: "Traída de SISJURI.",
     "method.NoCharge": "Sin cargo",
   },
 });

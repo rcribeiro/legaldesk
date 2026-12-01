@@ -85,6 +85,7 @@ export const migrationReportMessages = defineMessages({
     "entity:matter-review-route": "Revisão por caso: quem revisa cada caso",
     "entity:billing-arrangement": "Regras de faturamento",
     "entity:billing-group": "Agrupamentos de casos do SISJURI",
+    "entity:fixed-fee-setting": "Preferências de honorário fixo do SISJURI",
     "entity:fixed-fee-instalment": "Parcelas de honorário fixo",
     "entity:legacy-prebill": "Pré-faturas do sistema anterior",
     "entity:work-group": "Grupos de trabalho",
@@ -182,7 +183,9 @@ export const migrationReportMessages = defineMessages({
     "problem:unsupported-column-type": "Coluna de um tipo que o arquivo ainda não lê",
     "problem:archive-count-mismatch": "As linhas guardadas não conferem com as lidas",
     "problem:instalment-without-due-date": "Parcela sem data de vencimento: corrija no sistema anterior",
-    "problem:instalment-without-matter": "Parcela de uma regra sem caso trazido",
+    "problem:instalment-matter-ambiguous": "Parcela de um caso do SISJURI que corresponde a mais de um caso",
+    "problem:instalment-without-arrangement": "Parcela de um caso sem regra de faturamento de honorários",
+    "problem:instalment-without-matter": "Parcela sem caso trazido (de uma regra ou de um caso do SISJURI)",
     "problem:instalment-rule-not-migrated": "Parcela de uma regra que não foi trazida",
     "problem:open-legacy-draft-invoice":
       "Minuta enviada ao cliente e ainda não faturada nem cancelada: fature ou cancele no sistema anterior",
@@ -240,6 +243,16 @@ export const migrationReportMessages = defineMessages({
     "divergence:daily-hour-limit-over-24h": "Limite de horas por dia acima de 24 horas",
     "divergence:daily-hour-limit-over-24h.help":
       "A categoria tinha limite de horas por dia acima de 24 horas. Como nenhum dia tem mais de 24 horas, o limite foi trazido como 24 horas, com o mesmo efeito.",
+    "divergence:instalment-lead-days-not-mapped": "Antecedência das parcelas não trazida",
+    "divergence:instalment-lead-days-not-mapped.help":
+      "A preferência de dias de antecedência do vencimento não era um número inteiro de 0 a 365. Vale o padrão, 0 dias; o administrador pode ajustá-la em Configurações › Honorário fixo.",
+    "divergence:client-lead-days-not-migrated": "Antecedência de um cliente não trazida",
+    "divergence:client-lead-days-not-migrated.help":
+      "O SISJURI tinha dias de antecedência próprios para um cliente que não foi trazido, ou com um valor fora de 0 a 365. Esse cliente usa a antecedência do escritório até alguém preenchê-la na ficha do cliente.",
+    "divergence:client-lead-days-conflict": "Antecedência de cliente em conflito",
+    "divergence:client-lead-days-conflict.help":
+      "Um cliente do LegalDesk corresponde a dois códigos de cliente do SISJURI (ao lado) com antecedências próprias diferentes. Nenhuma foi escolhida: o cliente usa a antecedência do escritório até alguém preenchê-la na ficha do cliente.",
+    "decision:spec:prebill-emission": "especificação de emissão de pré-faturas",
     "divergence:billing-increment-not-mapped": "Unidade de tempo não trazida",
     "divergence:billing-increment-not-mapped.help":
       "A preferência de minutos da UT não era um número inteiro de 1 a 60. Vale a unidade padrão, 10 minutos; o administrador pode ajustá-la em Configurações.",
@@ -464,6 +477,7 @@ export const migrationReportMessages = defineMessages({
     "entity:matter-review-route": "Matter review: who reviews each matter",
     "entity:billing-arrangement": "Billing arrangements",
     "entity:billing-group": "SISJURI matter groups",
+    "entity:fixed-fee-setting": "SISJURI flat fee preferences",
     "entity:fixed-fee-instalment": "Flat fee installments",
     "entity:legacy-prebill": "Previous system's prebills",
     "entity:work-group": "Work groups",
@@ -561,7 +575,9 @@ export const migrationReportMessages = defineMessages({
     "problem:unsupported-column-type": "A column type the archive can't read yet",
     "problem:archive-count-mismatch": "The rows kept don't match the rows read",
     "problem:instalment-without-due-date": "Installment with no due date: fix it in the previous system",
-    "problem:instalment-without-matter": "Installment of a rule with no matter brought over",
+    "problem:instalment-matter-ambiguous": "Installment of a SISJURI matter that matches more than one matter",
+    "problem:instalment-without-arrangement": "Installment of a matter with no billing arrangement for its fees",
+    "problem:instalment-without-matter": "Installment with no matter brought over (of a rule or a SISJURI matter)",
     "problem:instalment-rule-not-migrated": "Installment of a rule that wasn't brought over",
     "problem:open-legacy-draft-invoice":
       "Draft invoice sent to the client and not yet billed or canceled: bill or cancel it in the previous system",
@@ -619,6 +635,16 @@ export const migrationReportMessages = defineMessages({
     "divergence:daily-hour-limit-over-24h": "Daily hour limit above 24 hours",
     "divergence:daily-hour-limit-over-24h.help":
       "The classification had a daily hour limit above 24 hours. No day has more than 24 hours, so it was brought over as 24 hours, with the same effect.",
+    "divergence:instalment-lead-days-not-mapped": "Installment lead days not brought over",
+    "divergence:instalment-lead-days-not-mapped.help":
+      "The preference for days ahead of the due date wasn't a whole number from 0 to 365. The default, 0 days, applies; an administrator can change it in Settings › Flat fee.",
+    "divergence:client-lead-days-not-migrated": "A client's lead days not brought over",
+    "divergence:client-lead-days-not-migrated.help":
+      "SISJURI had lead days of its own for a client that wasn't brought over, or with a value outside 0 to 365. That client uses the firm's lead days until someone fills them in on the client's page.",
+    "divergence:client-lead-days-conflict": "Conflicting client lead time",
+    "divergence:client-lead-days-conflict.help":
+      "A LegalDesk client matches two SISJURI client codes (shown) with different lead times of their own. Neither was chosen: the client uses the firm's lead time until someone fills it in on the client's page.",
+    "decision:spec:prebill-emission": "prebill generation spec",
     "divergence:billing-increment-not-mapped": "Billing increment not brought over",
     "divergence:billing-increment-not-mapped.help":
       "The UT minutes preference wasn't a whole number from 1 to 60. The default increment, 10 minutes, applies; an administrator can change it under Settings.",
@@ -847,6 +873,7 @@ export const migrationReportMessages = defineMessages({
     "entity:matter-review-route": "Revisión por asunto: quién revisa cada asunto",
     "entity:billing-arrangement": "Acuerdos de facturación",
     "entity:billing-group": "Agrupaciones de asuntos de SISJURI",
+    "entity:fixed-fee-setting": "Preferencias de honorario fijo de SISJURI",
     "entity:fixed-fee-instalment": "Cuotas de honorario fijo",
     "entity:legacy-prebill": "Prefacturas del sistema anterior",
     "entity:work-group": "Grupos de trabajo",
@@ -944,7 +971,9 @@ export const migrationReportMessages = defineMessages({
     "problem:unsupported-column-type": "Columna de un tipo que el archivo aún no lee",
     "problem:archive-count-mismatch": "Las filas guardadas no coinciden con las leídas",
     "problem:instalment-without-due-date": "Cuota sin fecha de vencimiento: corrígela en el sistema anterior",
-    "problem:instalment-without-matter": "Cuota de una regla sin asunto traído",
+    "problem:instalment-matter-ambiguous": "Cuota de un asunto de SISJURI que corresponde a más de un asunto",
+    "problem:instalment-without-arrangement": "Cuota de un asunto sin acuerdo de facturación para sus honorarios",
+    "problem:instalment-without-matter": "Cuota sin asunto traído (de una regla o de un asunto de SISJURI)",
     "problem:instalment-rule-not-migrated": "Cuota de una regla que no se trajo",
     "problem:open-legacy-draft-invoice":
       "Borrador enviado al cliente y aún no facturado ni cancelado: factúralo o cancélalo en el sistema anterior",
@@ -1003,6 +1032,16 @@ export const migrationReportMessages = defineMessages({
     "divergence:daily-hour-limit-over-24h": "Límite de horas por día mayor que 24 horas",
     "divergence:daily-hour-limit-over-24h.help":
       "La categoría tenía un límite de horas por día mayor que 24 horas. Ningún día tiene más de 24 horas, así que se trajo como 24 horas, con el mismo efecto.",
+    "divergence:instalment-lead-days-not-mapped": "Anticipación de las cuotas no traída",
+    "divergence:instalment-lead-days-not-mapped.help":
+      "La preferencia de días de anticipación al vencimiento no era un número entero de 0 a 365. Rige el valor por defecto, 0 días; el administrador puede cambiarla en Configuración › Honorario fijo.",
+    "divergence:client-lead-days-not-migrated": "Anticipación de un cliente no traída",
+    "divergence:client-lead-days-not-migrated.help":
+      "SISJURI tenía días de anticipación propios para un cliente que no se trajo, o con un valor fuera de 0 a 365. Ese cliente usa la anticipación del estudio hasta que alguien la complete en la ficha del cliente.",
+    "divergence:client-lead-days-conflict": "Anticipación de cliente en conflicto",
+    "divergence:client-lead-days-conflict.help":
+      "Un cliente de LegalDesk corresponde a dos códigos de cliente de SISJURI (al lado) con anticipaciones propias distintas. No se eligió ninguna: el cliente usa la anticipación del estudio hasta que alguien la complete en la ficha del cliente.",
+    "decision:spec:prebill-emission": "especificación de emisión de prefacturas",
     "divergence:billing-increment-not-mapped": "Unidad de tiempo no traída",
     "divergence:billing-increment-not-mapped.help":
       "La preferencia de minutos de la UT no era un número entero de 1 a 60. Vale la unidad predeterminada, 10 minutos; el administrador puede cambiarla en Configuración.",

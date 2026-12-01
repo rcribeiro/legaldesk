@@ -71,3 +71,10 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 El valor de un registro es la **tarifa horaria por el tiempo facturable**. En **Redondeo del valor de cada registro**, elige redondear **al centavo en cada registro** (lo predeterminado; por ejemplo, 70 minutos a R$ 415,00 valen R$ 484,17) o **no redondear** y dejar el redondeo para el total de la prefactura (los mismos 70 minutos valen R$ 484,1666…). Los estudios que vienen de SISJURI empiezan sin redondear, como él guardaba el valor. El redondeo es siempre comercial: medio centavo redondea hacia arriba.
 
 **Retener prefacturas hasta la revisión por asunto** (desactivado por defecto): activado, un acuerdo de facturación solo genera prefactura cuando todos los registros facturables del período estén revisados por asunto. Hasta entonces tiene la pendiente de facturación **Horas esperando revisión por asunto**, que dice cuántos registros de cada asunto faltan. Desactivado, la prefactura sale en el acto, y cada línea muestra si el registro ya fue revisado.
+
+## Honorario fijo
+
+- **Anticipación de las cuotas** (en reales y en moneda extranjera): una cuota de honorario fijo entra en la prefactura cuando vence hasta tantos días después del fin del período facturado. Un cliente puede tener anticipación propia, en la ficha del cliente.
+- **Los registros del período de la cuota van con ella**: en un acuerdo de honorario fijo, las horas facturables del período de referencia de una cuota facturada aparecen con ella a 0,00 y quedan facturadas; desmarcado, quedan pendientes de facturación.
+
+En un estudio que usaba SISJURI, ambos vinieron de las preferencias de SISJURI (días de anticipación al vencimiento, nacional e internacional, y vínculo de las horas a la factura del fijo).

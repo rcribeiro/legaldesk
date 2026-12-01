@@ -59,6 +59,10 @@ Os campos personalizados e o layout da tela são definidos pelo administrador do
 
 Na tela de um cliente já salvo, a seção **E-billing** liga o faturamento eletrônico LEDES do cliente: marque **Utiliza e-billing**, escolha o **conjunto de códigos**, o **formato LEDES** e os **códigos obrigatórios** (tarefa e atividade, por padrão). A partir daí, quem lança horas nos casos do cliente escolhe esses códigos. A seção aparece para quem vê as regras de faturamento ou cadastra o e-billing; só perfis com a permissão **Cadastrar códigos de e-billing e o e-billing dos clientes** alteram a seção; mudá-la nunca altera horas já lançadas. Os códigos ficam em [Administração › Códigos de e-billing](/ebilling/code-sets).
 
+## Antecedência das parcelas do fixo
+
+Na tela de um cliente já salvo, **Antecedência das parcelas do fixo** diz quantos dias antes do vencimento as parcelas de honorário fixo do cliente entram na pré-fatura, em reais e em moeda estrangeira. Em branco vale a antecedência do escritório, de Configurações › Honorário fixo. Quem altera as regras de faturamento altera a antecedência; os valores próprios de cada cliente no SISJURI foram trazidos para cá.
+
 ## Ordenar, filtrar e exportar
 
 - **Ordenar:** clique no título de uma coluna para ordenar em ordem crescente; clique de novo para decrescente e mais uma vez para voltar à ordem padrão. Com **Shift+clique**, a coluna entra como critério seguinte (até três), e um número ao lado da seta mostra a ordem. Pelo teclado: Tab até o título e Enter (Shift+Enter para somar).

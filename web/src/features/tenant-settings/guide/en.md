@@ -71,3 +71,10 @@ Wherever LegalDesk shows decimal hours (for example, the Timesheet's week total)
 A time entry's value is the **hourly rate times its billable time**. Under **Rounding of each time entry's value**, choose to round **to the cent per time entry** (the default; for example, 70 minutes at R$ 415.00 are worth R$ 484.17) or **not to round** and leave rounding to the pre-bill total (the same 70 minutes are worth R$ 484.1666…). Firms that came from SISJURI start unrounded, as it stored values. Rounding is always half up: half a cent rounds up.
 
 **Hold prebills until matter review** (off by default): when on, a billing arrangement gets a prebill only once every billable entry of the period has been reviewed by matter. Until then it gets the billing issue **Time waiting for matter review**, which says how many entries of each matter are left. When off, the prebill is generated at once, and each line shows whether its entry has been reviewed.
+
+## Flat fee
+
+- **Installment lead time** (in reais and in a foreign currency): a flat fee installment goes on the prebill when it is due up to this many days after the end of the period billed. A client can have its own lead time, on the client's page.
+- **Time entries of the installment's period are billed with it**: on a flat fee arrangement, the billable time in a billed installment's reference period is listed with it at 0.00 and becomes billed; unticked, it stays unbilled.
+
+In a firm that used SISJURI, both came from SISJURI's preferences (days ahead of the due date, national and international, and linking time to the flat fee invoice).

@@ -660,6 +660,51 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientInstalmentLeadDays", b =>
+                {
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<int?>("LeadDays")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LEAD_DAYS");
+
+                    b.Property<int?>("LeadDaysForeign")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LEAD_DAYS_FOREIGN");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("UPDATED_AT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("UPDATED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("ClientId")
+                        .HasName("PK_CLIENT_INSTALMENT_LEAD_DAYS");
+
+                    b.ToTable("CLIENT_INSTALMENT_LEAD_DAYS", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS", "LEAD_DAYS BETWEEN 0 AND 365");
+
+                            t.HasCheckConstraint("CK_CLIENT_INSTALMENT_LEAD_DAYS_LEAD_DAYS_FOREIGN", "LEAD_DAYS_FOREIGN BETWEEN 0 AND 365");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ClientRateDefault", b =>
                 {
                     b.Property<Guid>("ClientId")

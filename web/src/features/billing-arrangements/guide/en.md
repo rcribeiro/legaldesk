@@ -48,13 +48,18 @@ Next to each one, the screen shows the **effective value** and where it comes fr
 
 On an arrangement whose fee type is **flat fee in installments**, fill in the **flat fee terms**: the currency, the **base amount** of each installment, the **frequency** (every how many months), the **reference start and end** and the **first due date**. Without them, the arrangement is incomplete.
 
-**Generate installments** creates them from these terms: the first is due on the first due date and the next ones every so many months, as long as the due date is not after the reference end. Each installment has its **reference period**: from the first day of the previous due date's month to the last day of the month before its own due date (the first starts at the reference start). For example, monthly with the first due date on 10/05/2026: the installment due on 12/05/2026 is November 2026's. The installments go on the arrangement's matter with the lowest number.
+**Generate installments** creates them from these terms: the first is due on the first due date and the next ones every so many months, as long as the due date is not after the reference end. Each installment has its **reference period**: from the first day of the previous due date's month to the last day of the month before its own due date (the first installment's is always the month before the first due date, whatever the frequency, as in SISJURI). For example, monthly with the first due date on 10/05/2026: the installment due on 12/05/2026 is November 2026's. The reference end limits due dates, not periods: with a December to February reference and the first due date on January 10, you get two installments (December's and January's); to get February's, set the reference end in March. The installments go on the arrangement's matter with the lowest number.
 
 - You can generate again only after deleting the pending installments.
 - A **pending** installment can be changed (due date, amount) or deleted.
 - With **Installments need approval**, each installment is approved in the installments list.
 - While there are pending installments, the arrangement's fee type can't be changed.
 - Adjustment by an index and recurring installments are recorded on the arrangement; the adjustment is not computed yet.
+- An installment goes on a prebill once its due date is within the **lead time** in Settings › Flat fee (in reais or in a foreign currency). A client can have its own lead time, on the client's page; blank uses the firm's.
+
+### Installments brought over from SISJURI
+
+SISJURI's installments went to the arrangement that billed the matter's fees in the installment's reference month, with the same amount, due date and period. **Pending** ones are still pending; **billed** ones came over billed, with each payor's invoice number; **written-off** ones came over written off. No installment is billed twice: when in doubt it comes over billed, with a data issue to check. Numbers belong to the arrangement (an arrangement with several matters numbers all their installments by due date). Contingency fee conditions aren't installments and are kept for contingency fees.
 
 ## Discounts
 

@@ -48,13 +48,18 @@ Ao lado de cada um, a tela mostra o **valor efetivo** e de onde ele vem: "da reg
 
 Numa regra cujo tipo de honorário é **fixo – parcelado**, preencha as **condições do fixo**: a moeda, o **valor base** de cada parcela, a **periodicidade** (de quantos em quantos meses), a **referência inicial e final** e o **primeiro vencimento**. Sem elas, a regra fica incompleta.
 
-**Gerar parcelas** cria as parcelas a partir dessas condições: a primeira vence no primeiro vencimento e as seguintes a cada tantos meses, enquanto o vencimento não passar da referência final. Cada parcela tem o seu **período de referência**: do primeiro dia do mês do vencimento anterior até o último dia do mês antes do seu vencimento (a primeira começa na referência inicial). Por exemplo, mensal com primeiro vencimento em 05/10/2026: a parcela que vence em 05/12/2026 é a de novembro de 2026. As parcelas ficam no caso de menor número que a regra fatura.
+**Gerar parcelas** cria as parcelas a partir dessas condições: a primeira vence no primeiro vencimento e as seguintes a cada tantos meses, enquanto o vencimento não passar da referência final. Cada parcela tem o seu **período de referência**: do primeiro dia do mês do vencimento anterior até o último dia do mês antes do seu vencimento (a da primeira parcela é sempre o mês anterior ao primeiro vencimento, qualquer que seja a periodicidade, como no SISJURI). Por exemplo, mensal com primeiro vencimento em 05/10/2026: a parcela que vence em 05/12/2026 é a de novembro de 2026. A referência final limita os vencimentos, não os períodos: com referência de dezembro a fevereiro e primeiro vencimento em 10/01, saem duas parcelas (de dezembro e de janeiro); para ter a de fevereiro, use referência final em março. As parcelas ficam no caso de menor número que a regra fatura.
 
 - Só é possível gerar de novo depois de excluir as parcelas pendentes.
 - Uma parcela **pendente** pode ser alterada (vencimento, valor) ou excluída.
 - Com **Parcelas exigem aprovação**, cada parcela é aprovada na lista de parcelas.
 - Enquanto houver parcelas pendentes, o tipo de honorário da regra não pode ser trocado.
 - Correção por índice e as parcelas fixas que se renovam sozinhas ficam registradas na regra; o cálculo da correção ainda não é feito.
+- A parcela entra na pré-fatura quando o vencimento chega dentro da **antecedência** de Configurações › Honorário fixo (em reais ou em moeda estrangeira). Um cliente pode ter antecedência própria, na ficha do cliente; em branco vale a do escritório.
+
+### Parcelas trazidas do SISJURI
+
+As parcelas do SISJURI vieram para a regra que faturava os honorários do caso no mês de referência da parcela, com o mesmo valor, vencimento e período. As **pendentes** continuam pendentes; as **faturadas** vieram faturadas, com o número das faturas de cada pagador; as **baixadas** vieram baixadas. Nenhuma parcela é cobrada duas vezes: na dúvida, ela vem como faturada, com uma pendência de cadastro para conferir. A numeração é da regra (uma regra com vários casos numera as parcelas de todos eles pela data de vencimento). As condições de êxito não são parcelas e ficam guardadas para o honorário de êxito.
 
 ## Descontos
 
