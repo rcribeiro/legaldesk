@@ -4,7 +4,8 @@
 # Every Host.Api.Tests class is packed into SHARDS shards by its measured time (scripts/oracle-shard-timings.tsv,
 # longest first, each into the lightest shard); the last shard also runs every other test project (Pre-load into
 # Oracle included; LEGALDESK_TEST_LEGACY=1), counted as "@other-projects". A class missing from the file (a new one)
-# counts as the median class, so new classes spread over the shards instead of piling up in one.
+# counts as the median class, so new classes spread over the shards instead of piling up in one. Every shard checks
+# that the packing assigns each listed class exactly once, and fails otherwise.
 #
 #   1..SHARDS        run that shard; writes xUnit XML reports to TestResults/oracle-shard-N, prints each class's
 #                    time and the shard's, and warns past WARN_MINUTES (time to refresh the timings file)
@@ -30,15 +31,15 @@ classes() {
 
 # "shard<TAB>class<TAB>seconds" for every class, and "<last shard><TAB>@other-projects<TAB>seconds".
 plan() {
-  local list
+  local list out
   list=$(classes)
   [[ -n "$list" ]] || { echo "No test classes listed from $DLL" >&2; exit 1; }
-  awk -F'\t' -v timings="$TIMINGS" '
+  out=$(awk -F'\t' -v timings="$TIMINGS" '
     BEGIN {
       while ((getline line < timings) > 0) {
         if (line ~ /^#/ || line == "") continue
         split(line, f, "\t"); w[f[1]] = f[2] + 0
-        if (f[1] != "@other-projects") known[++k] = f[2] + 0
+        if (f[1] !~ /^@/) known[++k] = f[2] + 0
       }
       for (i = 2; i <= k; i++) { v = known[i]; for (j = i - 1; j >= 1 && known[j] > v; j--) known[j + 1] = known[j]; known[j + 1] = v }
       median = k ? known[int((k + 1) / 2)] : 60
@@ -57,7 +58,16 @@ plan() {
       for (s = 2; s <= shards; s++) if (load[s] < load[best]) best = s
       load[best] += $1
       print best "\t" $2 "\t" $1
-    }'
+    }')
+  # Completeness: every listed class in exactly one shard, and nothing else.
+  local assigned
+  assigned=$(awk -F'\t' '$2 !~ /^@/ { print $2 }' <<< "$out" | sort)
+  if [[ "$assigned" != "$(sort -u <<< "$list")" ]]; then
+    echo "The packing doesn't assign every Host.Api.Tests class exactly once:" >&2
+    diff <(sort -u <<< "$list") <(echo "$assigned") >&2 || true
+    exit 1
+  fi
+  echo "$out"
 }
 
 # Seconds per test class (the sum of its tests) from xUnit XML reports: "Namespace.Class<TAB>seconds".
@@ -116,21 +126,30 @@ run_shard() {
 case "${1:?usage: $0 1..$SHARDS|plan|timings XML... [dotnet test args]}" in
   plan)
     out=$(plan)
+    p=$(awk -F'\t' '$1 == "@parallelism" { print $2 }' "$TIMINGS"); p=${p:-3}
+    echo "Estimated test minutes per shard: summed class time / parallelism ($p), or its longest class if longer"
+    echo "(a class's tests run one after another). Add about 3 minutes per job for the build and Oracle's start."
     for s in $(seq 1 "$SHARDS"); do
-      awk -F'\t' -v s="$s" '$1 == s { t += $3; n++; names = names " " $2 }
-        END { printf "shard %d  ~%d min  %d entries:%s\n", s, t / 60, n, names }' <<< "$out"
+      awk -F'\t' -v s="$s" -v p="$p" '$1 == s { t += $3; n++; if ($2 !~ /^@/ && $3 > m) { m = $3; long = $2 }; names = names " " $2 }
+        END { w = t / p; if (m > w) w = m; printf "shard %d  ~%d min (longest %s, %d min)  %d entries:%s\n", s, w / 60, long, m / 60, n, names }' <<< "$out"
     done
     grep -v '^#' "$TIMINGS" | cut -f1 | grep -v '^@' | grep -vxF -f <(cut -f2 <<< "$out") |
       sed 's/^/stale row in the timings file (no such class): /' || true ;;
   timings)
     shift
     (($#)) || { echo "usage: $0 timings report.xml..." >&2; exit 2; }
-    echo "# Seconds per Host.Api.Tests class on Oracle (the sum of its tests), from CI's xUnit reports; see"
-    echo "# scripts/test-oracle-shard.sh. @other-projects is every other test project together (the last shard)."
-    class_times "$@" | awk -F'\t' -v ns="$NS." '
-      index($1, ns) == 1 { print substr($1, length(ns) + 1) "\t" $2; next }
-      { other += $2 }
-      END { print "@other-projects\t" other + 0 }' | sort ;;
+    # Host.Api.Tests classes run in parallel, so their weight is the sum of their tests' times. The other projects
+    # count by their wall time scaled by Host.Api.Tests' parallelism (its summed test time over its wall time), so
+    # both weigh in the same unit.
+    host=() others=()
+    for f in "$@"; do if grep -q "<assembly [^>]*$NS.dll" "$f"; then host+=("$f"); else others+=("$f"); fi; done
+    wall() { (($#)) && cat "$@" | grep -o '<assembly [^>]*>' | grep -o ' time="[^"]*"' | cut -d'"' -f2 | awk '{ s += $1 } END { print s + 0 }' || echo 0; }
+    hosttimes=$(class_times "${host[@]}" | sed -n "s/^$NS\.//p")
+    parallel=$(awk -F'\t' -v w="$(wall "${host[@]}")" '{ s += $2 } END { print (w > 0 ? s / w : 1) }' <<< "$hosttimes")
+    echo "# Seconds per Host.Api.Tests class on Oracle (the sum of its tests), from CI's xUnit reports: refresh with"
+    echo "# scripts/test-oracle-shard.sh timings. @other-projects is every other test project together (the last shard)."
+    awk -v w="$(wall "${others[@]}")" -v p="$parallel" 'BEGIN { printf "@other-projects\t%.0f\n@parallelism\t%.1f\n", w * p, p }'
+    sort <<< "$hosttimes" ;;
   *)
     run_shard "$@" ;;
 esac
