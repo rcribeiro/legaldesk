@@ -210,8 +210,9 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // Rows read = migrated + not migrated, per entity.
         var reconciliation = latest.Reconciliation.ToDictionary(r => r.Entity);
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
-        // Periods and the Professional references (fields of migrated rows, step 205) are not one record per legacy row.
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals"];
+        // Periods, the Professional references (fields of migrated rows, step 205), the rates rebuilt from SISJURI's monthly rows and
+        // the valuation Parity Run (a comparison, no records) are not one record per legacy row.
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))
