@@ -20,8 +20,8 @@ const RESYNC_MS = 60_000;
 /** Activity is shared with the app's other tabs at most this often. */
 const SHARE_MS = 15_000;
 /** User Preferences (docs/specs/timesheet-productivity.md §3.1): ask about Idle Time, and after how many minutes. */
-export const IDLE_ASK = "timers.idleAsk";
-export const IDLE_MINUTES = "timers.idleMinutes";
+export const IDLE_ASK = "timers.idle-ask";
+export const IDLE_MINUTES = "timers.idle-minutes";
 
 export type TimerState = {
   timers: Timer[];
