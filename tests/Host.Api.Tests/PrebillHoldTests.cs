@@ -53,5 +53,23 @@ public sealed class PrebillHoldTests(DatabaseFixture database)
             items = new[] { new { id = ids[0], version = (int)entry["version"]! } },
         }, ct), ct);
         Assert.Equal(1, Assert.Single(await WaitingAsync()).Entries);
+
+        // PrebillHold: off (the default), nothing holds; on, the arrangement waits with time-not-reviewed and the Matter's count.
+        async Task<LegalDesk.Modules.Billing.Application.PrebillHoldResult?> CheckAsync()
+        {
+            await using var scope = factory.Services.CreateTenantScope(tenant);
+            return await scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Billing.Application.PrebillHold>()
+                .CheckAsync([Guid.Parse(team.Matter)], day.AddDays(-3), day, ct);
+        }
+
+        Assert.Null(await CheckAsync());
+        settings = await WorkGroupTeam.JsonAsync(await team.Admin.GetAsync("/api/configuration/settings", ct), ct);
+        await WorkGroupTeam.JsonAsync(await team.Admin.PutAsJsonAsync("/api/configuration/settings", new
+        {
+            basedOn = (int)settings["version"]!,
+            values = new Dictionary<string, object?> { ["billing.holdPrebillsUntilTimeReviewed"] = true },
+        }, ct), ct);
+        var held = await CheckAsync();
+        Assert.Equal(("time-not-reviewed", 1), (held!.Code, Assert.Single(held.Matters).Entries));
     }
 }
