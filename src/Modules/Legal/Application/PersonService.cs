@@ -119,7 +119,9 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         }
 
         // Only the edited fields change; the kind, trade name, registrations, phones, Social Profiles and addresses stay as they are.
-        var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, edit.TaxId, person.StateRegistration, person.MunicipalRegistration,
+        // The masked CPF a User without persons.view-tax-ids was shown, sent back, keeps the stored one (ADR-0036 §11).
+        var taxId = edit.TaxId is { } sent && person.TaxId is { } stored && sent == TaxId.MaskCpf(stored) ? stored : edit.TaxId;
+        var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, taxId, person.StateRegistration, person.MunicipalRegistration,
             edit.Email, person.Phone);
         var previousTaxId = person.TaxId;
         // A Person created as an Invoice Contact stays editable without a CPF/CNPJ; any other Person needs one.

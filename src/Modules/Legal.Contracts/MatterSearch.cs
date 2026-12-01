@@ -23,9 +23,10 @@ public interface IMatterSearch
 /// A search. <paramref name="Boosts"/> are id groups ranked first, in this order, after an exact code (the picker sends
 /// Recent, Favourites, My Matters); they are checked against the words too, so a boosted Matter is never lost to the caps.
 /// <paramref name="Limit"/> is at most 100 (a Client's Matters, "Mostrar mais"); words return at most 50.
+/// <paramref name="FullTaxIds"/>: the User may search by a full CPF (<c>persons.view-tax-ids</c>); otherwise only CNPJs match.
 /// </summary>
 public sealed record MatterSearch(
-    string? Text, Guid? ClientId = null, int Limit = 20, IReadOnlyList<IReadOnlyCollection<Guid>>? Boosts = null);
+    string? Text, Guid? ClientId = null, int Limit = 20, IReadOnlyList<IReadOnlyCollection<Guid>>? Boosts = null, bool FullTaxIds = false);
 
 /// <summary>
 /// The Matters found, best first. <paramref name="More"/>: a word matched more Matters than one keystroke reads, so the

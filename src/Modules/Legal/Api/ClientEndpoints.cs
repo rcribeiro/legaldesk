@@ -22,29 +22,43 @@ internal static class ClientEndpoints
 
         // sort: "name" or "-openedOn" (several with commas); f: "field:operator:value", repeated, all must hold (docs/ux/list-parity.md).
         clients.MapGet("/", async (string? search, OpenStatus? status, ClientStage? stage, PersonKind? kind, bool? withIssues, int? page, int? pageSize,
-            string? sort, string[]? f, ClientService service, CancellationToken ct) =>
-            ClientService.PhoneFilterWithoutDigits(f) is { } noDigits ? ListResults.Problems([noDigits])
-            : ClientService.Fields.TryParse(sort, ClientService.PhoneFilterDigits(f), out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues), criteria, ct))
-                : ListResults.Problems(problems));
+            string? sort, string[]? f, ClientService service, HttpContext http, CancellationToken ct) =>
+        {
+            if (ClientService.PhoneFilterWithoutDigits(f) is { } noDigits)
+            {
+                return ListResults.Problems([noDigits]);
+            }
 
-        clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, CancellationToken ct) =>
-            await service.GetAsync(id, ct) is { } client ? Results.Ok(await ClientResponse.FromAsync(client, service, localities, ct)) : Results.NotFound());
+            if (!ClientService.Fields.TryParse(sort, ClientService.PhoneFilterDigits(f), out var criteria, out var problems))
+            {
+                return ListResults.Problems(problems);
+            }
+
+            var full = await FullTaxIdsAsync(http);
+            return ClientService.TaxIdFieldProblems(criteria, full) is { Count: > 0 } refused
+                ? ListResults.Problems(refused)
+                : Results.Ok(await service.ListAsync(new ClientQuery(search, status, stage, kind, page ?? 1, pageSize ?? 25, withIssues, full), criteria, ct));
+        });
+
+        clients.MapGet("/{id:guid}", async (Guid id, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
+            await service.GetAsync(id, ct) is { } client
+                ? Results.Ok(await ClientResponse.FromAsync(client, service, localities, await FullTaxIdsAsync(http), ct))
+                : Results.NotFound());
 
         clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today), request.Code), ActorOf(http), ct), service, localities, ct, created: true))
+            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today), request.Code), ActorOf(http), ct), service, localities, await FullTaxIdsAsync(http), ct, created: true))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData(), request.Keep()), ActorOf(http), ct), service, localities, ct))
+            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData(), request.Keep()), ActorOf(http), ct), service, localities, await FullTaxIdsAsync(http), ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/close", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), service, localities, ct))
+            await ToHttpAsync(await service.CloseAsync(id, request.Reason, request.On, ActorOf(http), ct), service, localities, await FullTaxIdsAsync(http), ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/reopen", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), service, localities, ct))
+            await ToHttpAsync(await service.ReopenAsync(id, request.Reason, ActorOf(http), ct), service, localities, await FullTaxIdsAsync(http), ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapGet("/{id:guid}/history", async (Guid id, ClientService service, CancellationToken ct) =>
@@ -70,22 +84,36 @@ internal static class ClientEndpoints
             };
         }).RequireAuthorization().WithTags("Clients");
 
-        endpoints.MapGet("/api/persons", async (string taxId, ClientService service, ILocalities localities, CancellationToken ct) =>
+        // Who already has this tax ID (the Client form's duplicate check, Person pickers): only for those who register Persons, and a
+        // CPF lookup only with persons.view-tax-ids (otherwise it would tell whose CPF it is; docs/specs/access-by-permission.md §3.7).
+        endpoints.MapGet("/api/persons", async (string taxId, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
         {
+            var full = await FullTaxIdsAsync(http);
+            if (!full && TaxId.Normalize(taxId).Length == 11)
+            {
+                return Results.Json(new { message = "Your profile doesn't show full CPFs.", problems = new[] { new FieldProblem("taxId", "tax-id-not-permitted", "Your profile doesn't show full CPFs.") } },
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
             var persons = await service.FindPersonsAsync(taxId, ct);
             var municipalities = await AddressRules.MunicipalitiesOfAsync(localities, persons.SelectMany(p => p.Addresses), ct);
-            return Results.Ok(persons.Select(p => PersonResponse.From(p, municipalities)));
+            return Results.Ok(persons.Select(p => PersonResponse.From(p, municipalities, full)));
         })
-            .RequireAuthorization().WithTags("Clients");
+            .RequirePermission(Permissions.ClientsEdit, Permissions.MattersEdit, Permissions.ProfessionalsManage, Permissions.BillingArrangementsEdit, Permissions.PersonsMerge)
+            .WithTags("Clients");
 
         // Person merge tool (ADR-0028), for Tenant Admins: the duplicates of a Person (or tax ID), then the merge.
         var merge = endpoints.MapGroup("/api/persons").RequirePermission(Permissions.PersonsMerge).WithTags("Clients");
-        merge.MapGet("/merge-candidates", async (Guid? personId, string? taxId, PersonMergeService service, CancellationToken ct) =>
-            Results.Ok(await service.CandidatesAsync(personId, taxId, ct)));
+        merge.MapGet("/merge-candidates", async (Guid? personId, string? taxId, PersonMergeService service, HttpContext http, CancellationToken ct) =>
+        {
+            var full = await FullTaxIdsAsync(http);
+            var found = await service.CandidatesAsync(personId, taxId, ct);
+            return Results.Ok(full ? found : found.Select(c => c with { TaxId = TaxId.MaskCpf(c.TaxId) }).ToList());
+        });
         merge.MapPost("/merge", async (MergeRequest request, PersonMergeService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
             await service.MergeAsync(new MergePersons(request.KeepId, request.MergeIds, request.Person), ActorOf(http), ct) switch
             {
-                { Value: { } kept } => Results.Ok(PersonResponse.From(kept, await AddressRules.MunicipalitiesOfAsync(localities, kept.Addresses, ct))),
+                { Value: { } kept } => Results.Ok(PersonResponse.From(kept, await AddressRules.MunicipalitiesOfAsync(localities, kept.Addresses, ct), await FullTaxIdsAsync(http))),
                 var outcome => Results.UnprocessableEntity(new { message = "The merge needs attention.", problems = outcome.Problems }),
             });
     }
@@ -93,13 +121,16 @@ internal static class ClientEndpoints
     internal static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
 
-    private static async Task<IResult> ToHttpAsync(Outcome<Client> outcome, ClientService service, ILocalities localities, CancellationToken ct, bool created = false) => outcome switch
+    /// <summary>Whether the User sees full CPFs (<c>persons.view-tax-ids</c>); every Client and Person response masks them otherwise.</summary>
+    internal static Task<bool> FullTaxIdsAsync(HttpContext http) => http.HasPermissionAsync(Permissions.PersonsViewTaxIds);
+
+    private static async Task<IResult> ToHttpAsync(Outcome<Client> outcome, ClientService service, ILocalities localities, bool fullTaxIds, CancellationToken ct, bool created = false) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
         { Stale: true } => Results.Conflict(new { message = "This Client changed since you loaded it. Reload it and try again." }),
         { Value: { } client } => created
-            ? Results.Created($"/api/clients/{client.Id}", await ClientResponse.FromAsync(client, service, localities, ct))
-            : Results.Ok(await ClientResponse.FromAsync(client, service, localities, ct)),
+            ? Results.Created($"/api/clients/{client.Id}", await ClientResponse.FromAsync(client, service, localities, fullTaxIds, ct))
+            : Results.Ok(await ClientResponse.FromAsync(client, service, localities, fullTaxIds, ct)),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
     };
 }
@@ -137,12 +168,12 @@ internal sealed record ClientResponse(
     ProfessionalRef? ResponsiblePartner, EntryRef? ClientGroup,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
-    public static async Task<ClientResponse> FromAsync(Client c, ClientService service, ILocalities localities, CancellationToken ct)
+    public static async Task<ClientResponse> FromAsync(Client c, ClientService service, ILocalities localities, bool fullTaxIds, CancellationToken ct)
     {
         var group = c.ClientGroupId is { } g ? await service.ClientGroupAsync(g, ct) : null;
         return new(
             c.Id, c.Code, c.Version, c.Stage, c.Status, c.OpenedOn, c.ClosedOn, c.AcceptsNewMatters, c.Confidential, c.Notes,
-            c.CustomFields, PersonResponse.From(c.Person, await AddressRules.MunicipalitiesOfAsync(localities, c.Person.Addresses, ct)),
+            c.CustomFields, PersonResponse.From(c.Person, await AddressRules.MunicipalitiesOfAsync(localities, c.Person.Addresses, ct), fullTaxIds),
             await service.ResponsiblePartnerAsync(c, ct), group, c.CreatedBy, c.CreatedAt, c.UpdatedBy, c.UpdatedAt);
     }
 }
@@ -156,8 +187,9 @@ internal sealed record PersonResponse(
     string? MunicipalRegistration, string? Email, string? Phone, IReadOnlyList<AddressResponse> Addresses,
     IReadOnlyList<EmailResponse> Emails, IReadOnlyList<PhoneResponse> Phones, IReadOnlyList<SocialProfileResponse> SocialProfiles)
 {
-    public static PersonResponse From(Person p, IReadOnlyDictionary<string, MunicipalityView> municipalities) => new(
-        p.Id, p.Version, p.Kind, p.Name, p.TradeName, p.TaxId, p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone,
+    /// <param name="fullTaxIds">The User sees full CPFs (<c>persons.view-tax-ids</c>); otherwise <c>***.456.789-**</c>, a CNPJ as it is.</param>
+    public static PersonResponse From(Person p, IReadOnlyDictionary<string, MunicipalityView> municipalities, bool fullTaxIds) => new(
+        p.Id, p.Version, p.Kind, p.Name, p.TradeName, fullTaxIds ? p.TaxId : TaxId.MaskCpf(p.TaxId), p.StateRegistration, p.MunicipalRegistration, p.Email, p.Phone,
         p.Addresses.OrderBy(a => a.ArchivedAt is not null).ThenByDescending(a => a.Main).ThenBy(a => a.Id).Select(a => AddressResponse.From(a, municipalities)).ToList(),
         Ordered(p.Emails).Select(e => new EmailResponse(e.Id, e.Address, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList(),
         Ordered(p.Phones).Select(e => new PhoneResponse(e.Id, e.Number, e.Kind, e.WhatsApp, e.Label, e.Main, e.ArchivedAt is not null, e.ArchivedAt)).ToList(),

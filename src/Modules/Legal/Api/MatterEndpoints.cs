@@ -50,8 +50,9 @@ internal static class MatterEndpoints
         });
 
         // The Matter picker outside Time & Expense (docs/specs/matter-search.md): one request per keystroke, rate limited.
-        matters.MapGet("/lookup", async (string? q, Guid? clientId, int? limit, IMatterSearch search, CancellationToken ct) =>
-            Results.Ok(MatterLookupResponse.From(await search.SearchAsync(new MatterSearch(q, clientId, limit ?? 20), ct))))
+        matters.MapGet("/lookup", async (string? q, Guid? clientId, int? limit, IMatterSearch search, HttpContext http, CancellationToken ct) =>
+            Results.Ok(MatterLookupResponse.From(await search.SearchAsync(
+                new MatterSearch(q, clientId, limit ?? 20, FullTaxIds: await http.HasPermissionAsync(Permissions.PersonsViewTaxIds)), ct))))
             .RequireRateLimiting(LookupRateLimit.Policy);
 
         // How the firm numbers Matters, for the forms (a typed-number field when allowed): settings only, no table read (ADR-0049).

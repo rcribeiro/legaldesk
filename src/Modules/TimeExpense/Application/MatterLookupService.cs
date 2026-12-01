@@ -59,7 +59,7 @@ internal sealed class MatterLookupService(TimeExpenseDbContext db, IMatterSearch
                 [], false, null, [], 0, professionalId is not null));
         }
 
-        var result = await search.SearchAsync(new MatterSearch(text, query.ClientId, query.Limit ?? 20, [recent, favorites, mine]), ct);
+        var result = await search.SearchAsync(new MatterSearch(text, query.ClientId, query.Limit ?? 20, [recent, favorites, mine], actor.Can(Permissions.PersonsViewTaxIds)), ct);
         return new(new LookupResponse([], [], [], result.Items.Select(Item).ToList(), result.More, result.Client, result.Clients, result.ClientCount,
             professionalId is not null));
     }

@@ -63,7 +63,8 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
             }
         }
 
-        if (TaxIdPrefix(text) is { } taxId && await ByTaxIdAsync(taxId, search.ClientId, limit, boosts, ct) is { Items.Count: > 0 } byTaxId)
+        // A CPF finds a Client only for those who may see CPFs (persons.view-tax-ids, LGPD); a CNPJ is public company data.
+        if (TaxIdPrefix(text) is { } taxId && (taxId.Length != 11 || search.FullTaxIds) && await ByTaxIdAsync(taxId, search.ClientId, limit, boosts, ct) is { Items.Count: > 0 } byTaxId)
         {
             return byTaxId;
         }

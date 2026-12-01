@@ -675,7 +675,8 @@ internal sealed partial class BillingArrangementService(
         var ids = found.Select(p => p.Id).ToList();
         var addresses = await persons.AddressesAsync(ids, ct);
         var points = await persons.ContactPointsAsync(ids, ct);
-        var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
+        // Full CPFs only for those who see them (persons.view-tax-ids, ADR-0036 §11); a CNPJ is public company data.
+        var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PersonsViewTaxIds);
         return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [],
             points.GetValueOrDefault(p.Id)?.Emails.Where(e => !e.Archived).ToList() ?? [],
             points.GetValueOrDefault(p.Id)?.Phones.Where(e => !e.Archived).ToList() ?? [])).ToList();
