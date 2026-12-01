@@ -150,6 +150,15 @@ export function ArrangementEditor() {
     });
   };
 
+  /** One sentence per warning code, with the Payor's name where the warning is about a Payor. */
+  const warningText = (w: { path: string; code: string; message: string }, a: Arrangement) => {
+    const index = /^payors\[(\d+)\]/.exec(w.path)?.[1];
+    const name = index === undefined ? "" : (a.payors[Number(index)]?.personName ?? "");
+    if (w.code === "payor-without-tax-id") return format(m.payorWithoutTaxId, { name });
+    if (w.code === "contact-point-archived") return m.contactFallback;
+    return w.message;
+  };
+
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
     const notNumbers = usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : [];
@@ -197,7 +206,7 @@ export function ArrangementEditor() {
     setErrors({});
     setBanner({
       kind: "ok",
-      text: result.data.warnings.length > 0 ? `${m.arrangementSaved} ${m.contactFallback}` : m.arrangementSaved,
+      text: [m.arrangementSaved, ...new Set(result.data.warnings.map((w) => warningText(w, result.data)))].join(" "),
     });
     if (isNew) navigate(`/billing-arrangements/${result.data.id}`, { replace: true });
     show(result.data);

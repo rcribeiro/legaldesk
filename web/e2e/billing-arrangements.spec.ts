@@ -221,3 +221,39 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
   await expect(page.getByText("Parcela aprovada.")).toBeVisible();
   await expect(instalments.getByRole("row").nth(1)).toContainText("Aprovada");
 });
+
+// A contact created without CPF can be a payor, with a warning to complete the record (ADR-0035 §7).
+test("a payor without CPF is saved with a warning naming it", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const client = `Cliente Sem CPF E2E ${stamp}`;
+  const maria = `Maria Sem CPF ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria sem CPF");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
+
+  await page.getByRole("button", { name: `Contatos e valores próprios: ${client}` }).click();
+  const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${client}` });
+  await contacts.getByRole("button", { name: "Novo contato" }).click();
+  const form = contacts.getByRole("group", { name: "Novo contato" });
+  await form.getByRole("textbox", { name: "Nome" }).fill(maria);
+  await form.getByRole("textbox", { name: "E-mail" }).fill(`maria.${stamp}@contabil.example`);
+  await form.getByRole("button", { name: "Criar contato" }).click();
+  await expect(contacts).toContainText(maria);
+
+  await page.getByRole("searchbox", { name: /Adicionar pagador/ }).fill(maria);
+  await page.getByRole("option", { name: new RegExp(maria) }).click();
+  const shares = page.getByRole("spinbutton", { name: /^Percentual/ });
+  await shares.nth(0).fill("50");
+  await shares.nth(1).fill("50");
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText(`${maria} não tem CPF/CNPJ: complete o cadastro antes de faturar.`)).toBeVisible();
+});

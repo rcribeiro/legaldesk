@@ -14,7 +14,9 @@ type CreatedPerson = {
   kind: string;
   name: string;
   taxId: string | null;
-  emails: { id: string; address: string; label: string | null; main: boolean; archived: boolean }[];
+  emails: { id: string; address: string; label: string | null; main: boolean }[];
+  created: boolean;
+  warnings: { code: string }[];
 };
 
 /**
@@ -28,19 +30,28 @@ export function NewContactForm({ index, onCreated }: { index: number; onCreated:
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   if (!open)
     return (
-      <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
-        <Icon name="person_add" size="sm" /> {m.newContact}
-      </Button>
+      <>
+        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => setOpen(true)}>
+          <Icon name="person_add" size="sm" /> {m.newContact}
+        </Button>
+        {notice && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {notice}
+          </p>
+        )}
+      </>
     );
 
   async function create() {
-    const result = await api.post<CreatedPerson>("/api/persons/invoice-contacts", {
-      name: name.trim(),
-      email: email.trim() || null,
-    });
+    setBusy(true);
+    const result = await api
+      .post<CreatedPerson>("/api/persons/invoice-contacts", { name: name.trim(), email: email.trim() || null })
+      .finally(() => setBusy(false));
     if (!result.ok) return setFailure(result.problems[0]?.message ?? result.message);
     const p = result.data;
     onCreated({
@@ -49,20 +60,19 @@ export function NewContactForm({ index, onCreated }: { index: number; onCreated:
       kind: p.kind,
       taxId: p.taxId,
       addresses: [],
-      emails: p.emails
-        .filter((e) => !e.archived)
-        .map((e) => ({
-          id: e.id,
-          label: e.label ? `${e.address} (${e.label})` : e.address,
-          main: e.main,
-          archived: false,
-        })),
+      emails: p.emails.map((e) => ({
+        id: e.id,
+        label: e.label ? `${e.address} (${e.label})` : e.address,
+        main: e.main,
+        archived: false,
+      })),
       phones: [],
     });
     setOpen(false);
     setName("");
     setEmail("");
     setFailure(null);
+    setNotice(p.warnings.some((w) => w.code === "same-name-exists") ? m.sameNameExists : null);
   }
 
   return (
@@ -87,7 +97,8 @@ export function NewContactForm({ index, onCreated }: { index: number; onCreated:
       <Button
         type="button"
         size="sm"
-        disabled={!name.trim()}
+        disabled={!name.trim() || busy}
+        aria-busy={busy}
         title={name.trim() ? undefined : m.newContactNameNeeded}
         onClick={() => void create()}
       >
