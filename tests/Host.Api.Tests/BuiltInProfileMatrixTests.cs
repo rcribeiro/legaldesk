@@ -56,7 +56,7 @@ public sealed class BuiltInProfileMatrixTests(DatabaseFixture database)
                 initials = $"MX{n}",
                 startedOn = "2024-01-02",
                 login = $"matrix.{key}",
-                period = new { categoryId = category, partner = false, dailyHours = 8m },
+                period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m },
             }, ct), ct, HttpStatusCode.Created))["id"]!;
             await WorkGroupTeam.GiveAsync(admin, key, [$"matrix.{key}"], ct);
         }

@@ -27,9 +27,11 @@ import type { ReferenceControl } from "@/configuration/layout-form";
 import { entryOption, type EntryRef } from "@/features/reference-lists/entry-ref";
 import { entryName } from "@/features/reference-lists/reference-lists";
 import { ReferencePicker } from "@/features/reference-lists/reference-picker";
+import { RecordPicker } from "@/components/record-picker";
 
 type CategoryRef = { id: string; code: string; name: string };
 type Period = {
+  id?: string | null;
   startsOn: string;
   category: CategoryRef;
   partner: boolean;
@@ -123,6 +125,13 @@ export function ProfessionalEditor() {
   const [statusAction, setStatusAction] = useState<"deactivate" | "reactivate" | null>(null);
   const [reason, setReason] = useState("");
   const [endDate, setEndDate] = useState(today);
+  // "Corrigir período": the Office and Practice Group of one period, e.g. a migrated month without them.
+  const [correcting, setCorrecting] = useState<{
+    period: Period;
+    office: PickerOption | null;
+    group: PickerOption | null;
+    reason: string;
+  } | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -258,6 +267,45 @@ export function ProfessionalEditor() {
     setStatusAction(null);
     setReason("");
     setBanner({ kind: "ok", text: m.saved });
+    const h = await api.get<StatusChange[]>(`/api/professionals/${loaded.id}/history`);
+    if (h.ok) setHistory(h.data);
+  }
+
+  // Any entry by name or code, active or not: a past month may name an Office or group closed since.
+  const searchEntries = (list: "offices" | "practice-groups") => async (text: string) => {
+    const r = await api.get<{ items: EntryRef[] }>(
+      `/api/reference-lists/${list}?pageSize=10&search=${encodeURIComponent(text)}`,
+    );
+    return r.ok ? r.data.items.map((e) => entryOption(e, locale)!) : [];
+  };
+
+  async function correct() {
+    if (!loaded || !correcting?.period.id) return;
+    const missing: Record<string, string> = {};
+    if (!correcting.office) missing.correctOffice = pm.required;
+    if (!correcting.group) missing.correctGroup = pm.required;
+    if (!correcting.reason.trim()) missing.correctReason = pm.required;
+    if (Object.keys(missing).length) return setErrors(missing);
+    setBusy(true);
+    const result = await api.post<ProfessionalResponse>(
+      `/api/professionals/${loaded.id}/periods/${correcting.period.id}/correct`,
+      {
+        version: loaded.version,
+        officeId: correcting.office!.id,
+        practiceGroupId: correcting.group!.id,
+        reason: correcting.reason.trim(),
+      },
+    );
+    setBusy(false);
+    if (!result.ok) {
+      setErrors(Object.fromEntries(result.problems.map((p) => [`correct-${p.path}`, message(p)])));
+      setBanner({ kind: "error", text: result.status === 409 ? pm.conflict : pm.attention });
+      return;
+    }
+    show(result.data);
+    setCorrecting(null);
+    setErrors({});
+    setBanner({ kind: "ok", text: m.periodCorrected });
     const h = await api.get<StatusChange[]>(`/api/professionals/${loaded.id}/history`);
     if (h.ok) setHistory(h.data);
   }
@@ -450,11 +498,95 @@ export function ProfessionalEditor() {
                     ) : p.startsOn > loaded.current.startsOn ? (
                       <Badge tone="warning">{m.scheduled}</Badge>
                     ) : null}
+                    {canEdit && p.id && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        data-tour="correct-period"
+                        onClick={() => {
+                          setErrors({});
+                          setCorrecting({
+                            period: p,
+                            office: entryOption(p.office, locale),
+                            group: entryOption(p.practiceGroup, locale),
+                            reason: "",
+                          });
+                        }}
+                      >
+                        <Icon name="edit_calendar" size="sm" /> {m.correctPeriod}
+                      </Button>
+                    )}
                   </Td>
                 </tr>
               ))}
             </tbody>
           </Table>
+          {correcting && (
+            <form
+              className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4"
+              noValidate
+              aria-labelledby="correct-period-heading"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void correct();
+              }}
+            >
+              <h3 id="correct-period-heading" className="w-full text-sm font-semibold">
+                {format(m.correctPeriodTitle, { date: date(correcting.period.startsOn) })}
+              </h3>
+              <p className="w-full text-xs text-muted-foreground">{m.correctPeriodHelp}</p>
+              <Field
+                id="correct-office"
+                label={m.office}
+                required
+                error={errors.correctOffice ?? errors["correct-officeId"]}
+                className="w-64"
+              >
+                <RecordPicker
+                  value={correcting.office}
+                  onChange={(o) => setCorrecting({ ...correcting, office: o })}
+                  search={searchEntries("offices")}
+                  placeholder={m.office}
+                  clearLabel={m.cancel}
+                />
+              </Field>
+              <Field
+                id="correct-group"
+                label={m.practiceGroup}
+                required
+                error={errors.correctGroup ?? errors["correct-practiceGroupId"]}
+                className="w-64"
+              >
+                <RecordPicker
+                  value={correcting.group}
+                  onChange={(o) => setCorrecting({ ...correcting, group: o })}
+                  search={searchEntries("practice-groups")}
+                  placeholder={m.practiceGroup}
+                  clearLabel={m.cancel}
+                />
+              </Field>
+              <Field
+                id="correct-reason"
+                label={m.reason}
+                required
+                error={errors.correctReason ?? errors["correct-reason"]}
+                className="min-w-64 flex-1"
+              >
+                <Input
+                  value={correcting.reason}
+                  onChange={(e) => setCorrecting({ ...correcting, reason: e.target.value })}
+                />
+              </Field>
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy}>
+                  <Icon name="save" /> {m.save}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setCorrecting(null)}>
+                  {m.cancel}
+                </Button>
+              </div>
+            </form>
+          )}
         </section>
       )}
 
@@ -469,7 +601,11 @@ export function ProfessionalEditor() {
             {history.map((h) => (
               <li key={h.id}>
                 <span className="font-semibold">
-                  {h.kind === "Deactivated" ? m.kindDeactivated : m.kindReactivated}
+                  {h.kind === "Deactivated"
+                    ? m.kindDeactivated
+                    : h.kind === "PeriodCorrected"
+                      ? m.kindPeriodCorrected
+                      : m.kindReactivated}
                 </span>
                 {" · "}
                 {h.reason}

@@ -299,6 +299,9 @@ Labels are quoted from the legacy screens. Brazil-specific identifiers keep thei
 | Pre-bill statuses | Em revisão (P), Revisada (R), Em ajuste (AF), Encaminhada (EF/EM), Faturada (FT), Cancelada (C) | En revisión, revisada, en ajuste, enviada a facturar, facturada, anulada | en: In review, Reviewed, Returned for changes, Ready to bill, Billed, Canceled (US spelling, one *l*). |
 | Draft invoice | Minuta (status EM/ME in BKO; SISJURI menu "Minutas") | Borrador de factura | Glossary **Draft Invoice** (ADR-0047, 2026-11-29): the invoice draft the Client approves, distinct from the Pre-bill. en: *draft invoice*. es: *borrador de factura*. |
 | Forwarded for draft invoice / for invoice (Pre-bill statuses) | Encaminhada para minuta / Encaminhada para faturar (BKO `EM` / `EF`; SISJURI "Marcado p/ Emitir Minuta / Fatura") | Enviada a borrador / Enviada a facturar | ADR-0047 §13b. en: *Ready for draft invoice* / *Ready to bill*. |
+| Fixed-fee installment | Parcela (SISJURI "Parcelar", `FAT_CONDVENCIMENTOS`; BKO `_PARCELA`) | Cuota | Glossary **Fixed-fee Instalment** (ADR-0055). en UI: *installment* (North American spelling); docs use *instalment*. |
+| Included in the fixed fee (time line at no charge) | Incluído no honorário fixo | Incluido en el honorario fijo | `docs/specs/prebill-emission.md` §3.4 (SISJURI `VINCTSFATFIXO`). |
+| Cancel pre-bill | Cancelar pré-fatura | Cancelar prefactura | Permission `prebills.cancel` (ADR-0055). |
 | Forward / recall / return to review | Encaminhar / Recolher / Retornar à revisão | Enviar / retirar / devolver a revisión | |
 | Request changes | Solicitar ajuste | Solicitar ajuste | |
 | Mark reviewed / zero out | Marcar revisado / Zerar | Marcar como revisado / poner en cero | en: "Mark as reviewed" / "No charge". |

@@ -38,7 +38,22 @@ async function ensureOwnProfessional(page: Page, stamp: number, cpf: string) {
         personId: ((await person.json()) as { id: string }).id,
         initials: `A${stamp}`.slice(0, 10),
         login: "ana.admin",
-        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+        period: {
+          categoryId: ((await category.json()) as { id: string }).id,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: (
+            (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+          practiceGroupId: (
+            (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+        },
       });
       if (professional.ok) return "created";
       // Another spec created it at the same moment (one Professional per login).
@@ -174,7 +189,22 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
         personId: ((await person.json()) as { id: string }).id,
         initials: `B${stamp}`.slice(0, 10),
         login: "bruno.lawyer",
-        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+        period: {
+          categoryId: ((await category.json()) as { id: string }).id,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: (
+            (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+          practiceGroupId: (
+            (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+        },
       });
       if (professional.ok) return "created";
       const text = await professional.text();
