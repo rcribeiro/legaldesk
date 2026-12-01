@@ -591,9 +591,12 @@ internal sealed class RatesPreload(
             // Month by month, as SISJURI evaluates: every month from the earliest start to the latest end (or this month when open).
             var first = group.Min(x => Month(x.Start)!.Value);
             var openEnded = group.Any(x => x.End is null);
-            // The true last month: the latest closed row's end (even after this month) or, with an open row, at least this month.
+            // The true last month: the latest closed row's end (even after this month); with an open row, at least this month and the
+            // month after the last closed end, so the run the open row leaves after the closed ones end is the one that stays open.
             var lastClosed = group.Where(x => x.End is not null).Select(x => Month(x.End!)!.Value).DefaultIfEmpty(DateOnly.MinValue).Max();
-            var last = openEnded ? Max(Max(latest, group.Max(x => Month(x.Start)!.Value)), lastClosed) : lastClosed;
+            var last = openEnded
+                ? Max(Max(latest, group.Max(x => Month(x.Start)!.Value)), lastClosed == DateOnly.MinValue ? lastClosed : lastClosed.AddMonths(1))
+                : lastClosed;
             var overlap = false;
             (DateOnly Start, DateOnly End, string? Rule, decimal? Value, string? Cumulative, string? Category, bool Open)? run = null;
             var runs = new List<(DateOnly Start, DateOnly End, string? Rule, decimal? Value, string? Cumulative, string? Category, bool Open)>();
