@@ -1,0 +1,8 @@
+{
+  "$comment": "CI budgets (efficiency audit §11). queries: the most database commands one request may run, asserted by [QueryBudget] tests (tests/Host.Api.Tests/QueryBudget.cs). Numbers only go down: lower one whenever a change makes the request cheaper; raising one needs a line in the Spec's 'Volumes and performance' section saying why, and the reviewer checks it.",
+  "queries": {
+    "GET /api/me/access": 2,
+    "GET /api/me/access (first request)": 6,
+    "GET /api/access/profiles": 4
+  }
+}

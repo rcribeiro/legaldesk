@@ -955,8 +955,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnName("rate_table_id");
 
                     b.Property<decimal?>("TariffAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("numeric(18,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("numeric(28,10)")
                         .HasColumnName("tariff_amount");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -1062,8 +1062,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnName("adjustment");
 
                     b.Property<decimal?>("Amount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("numeric(18,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("numeric(28,10)")
                         .HasColumnName("amount");
 
                     b.Property<string>("Combine")
@@ -1110,8 +1110,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnName("note");
 
                     b.Property<decimal?>("Percent")
-                        .HasPrecision(9, 4)
-                        .HasColumnType("numeric(9,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("numeric(28,10)")
                         .HasColumnName("percent");
 
                     b.Property<Guid>("ScopeId")
@@ -1309,6 +1309,107 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasName("pk_billing_counter");
 
                     b.ToTable("billing_counter", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.ValuationParityRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BillingStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("billing_status");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("LegacyCurrency")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("legacy_currency");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<decimal?>("LegacyRate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("numeric(24,10)")
+                        .HasColumnName("legacy_rate");
+
+                    b.Property<decimal?>("LegacyValue")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("numeric(24,10)")
+                        .HasColumnName("legacy_value");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minutes");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date")
+                        .HasColumnName("entry_month");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("problem");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("numeric(24,10)")
+                        .HasColumnName("rate_value");
+
+                    b.Property<DateTimeOffset>("RunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("run_at");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("time_entry_id");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("numeric(24,10)")
+                        .HasColumnName("entry_value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_valuation_parity");
+
+                    b.HasIndex("RunAt")
+                        .HasDatabaseName("ix_valuation_parity_run_at");
+
+                    b.HasIndex("TimeEntryId")
+                        .HasDatabaseName("ix_valuation_parity_time_entry_id");
+
+                    b.HasIndex("RunId", "Outcome")
+                        .HasDatabaseName("ix_valuation_parity_run_id_outcome");
+
+                    b.ToTable("valuation_parity", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ArrangementChange", b =>
@@ -1538,8 +1639,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                                 .HasColumnName("category_id");
 
                             b1.Property<decimal>("Rate")
-                                .HasPrecision(18, 4)
-                                .HasColumnType("numeric(18,4)")
+                                .HasPrecision(28, 10)
+                                .HasColumnType("numeric(28,10)")
                                 .HasColumnName("rate");
 
                             b1.HasKey("VersionId", "CategoryId")

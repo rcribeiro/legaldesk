@@ -140,6 +140,43 @@ export const dataIssueMessages = defineMessages({
     "payor-duplicate.help":
       "O sistema anterior tinha esta pessoa duas vezes como pagadora do caso; as duas linhas foram mantidas na regra de faturamento do caso. Deixe uma só e salve a regra.",
     "payor-fallback-to-client": "Pagador substituído pelo cliente",
+    "rate-table-gap": "Mês sem valores na tabela",
+    "rate-table-gap.help":
+      "O sistema anterior não tinha valores desta tabela neste mês; aqui vale a vigência anterior. Confira e, se preciso, crie a vigência do mês.",
+    "personal-rate-category-differs": "Valor-hora próprio em outra categoria",
+    "personal-rate-category-differs.help":
+      "Na tabela do sistema anterior, a linha do profissional estava em outra categoria que a do seu cadastro naquele mês. Confira o período do profissional ou a exceção.",
+    "matter-terms-gap": "Mês sem honorários no caso",
+    "matter-terms-gap.help":
+      "O sistema anterior não tinha os honorários do caso neste mês; aqui continuam os do mês anterior. Confira os honorários do caso.",
+    "tariff-without-amount": "Valor-hora do caso sem valor",
+    "tariff-without-amount.help":
+      "O caso tinha valor-hora único ou máximo sem o valor; aqui ficou pela tabela. Informe o valor nos honorários do caso, se for o caso.",
+    "overlapping-legacy-rules": "Exceções sobrepostas no sistema anterior",
+    "overlapping-legacy-rules.help":
+      "Duas exceções valiam no mesmo mês; como o sistema anterior, ficou o maior de cada campo. Confira a exceção.",
+    "valuation-no-rate": "Hora sem valor na tabela",
+    "valuation-no-rate.help":
+      "A categoria do profissional não tem valor na tabela do caso no mês, mas o sistema anterior valorizou a hora. Complete a tabela antes da virada.",
+    "valuation-currency": "Moeda do valor diferente",
+    "valuation-currency.help":
+      "O lançamento foi valorizado em outra moeda no sistema anterior. Confira a tabela do caso.",
+    "valuation-differs": "Valor diferente do sistema anterior",
+    "legacy-value-out-of-range": "Valor fora do limite",
+    "legacy-value-out-of-range.help":
+      "Um valor do sistema anterior não cabe nos limites do LegalDesk e não foi trazido; a linha ficou no arquivo do sistema anterior. Informe o valor certo no cadastro.",
+    "legacy-value-rounded": "Valor com mais de 10 casas decimais",
+    "legacy-value-rounded.help":
+      "O valor do sistema anterior tinha mais de 10 casas decimais e foi arredondado a 10. O valor original está aqui; confira.",
+    "valuation-legacy-missing": "Sem valor no sistema anterior",
+    "valuation-legacy-missing.help":
+      "O sistema anterior não tinha o valor deste lançamento (por exemplo, nunca foi sincronizado com o SISJURI). Confira o valor calculado aqui antes da virada.",
+    "valuation-differs.help":
+      "O valor calculado aqui difere do que o sistema anterior guardava (por exemplo, um lançamento não revalorizado depois de uma mudança na tabela). Confira o valor; com Explicar valor no caso você vê cada passo.",
+    "rate-table": "Tabela de honorários",
+    "rate-rule": "Exceção de honorários",
+    "matter-rate-terms": "Honorários do caso",
+    "time-entry-valuation": "Valor de lançamento",
     "payor-fallback-to-client.help":
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
     professional: "Profissional",
@@ -347,6 +384,43 @@ export const dataIssueMessages = defineMessages({
     "payor-duplicate.help":
       "The previous system had this person twice as a payor of the matter; both rows were kept on the matter's billing arrangement. Keep only one and save the arrangement.",
     "payor-fallback-to-client": "Payor replaced by the client",
+    "rate-table-gap": "Month without rates on the table",
+    "rate-table-gap.help":
+      "The previous system had no rates on this table this month; the previous rates apply here. Check and, if needed, add rates for the month.",
+    "personal-rate-category-differs": "Own rate under another classification",
+    "personal-rate-category-differs.help":
+      "On the previous system's table, the timekeeper's row was under another classification than their record that month. Check the timekeeper's period or the exception.",
+    "matter-terms-gap": "Month without matter rates",
+    "matter-terms-gap.help":
+      "The previous system had no rates for the matter this month; the previous month's continue here. Check the matter's rates.",
+    "tariff-without-amount": "Matter hourly rate without an amount",
+    "tariff-without-amount.help":
+      "The matter had a flat or maximum hourly rate without the amount; here it bills from the table. Enter the amount in the matter's rates if it applies.",
+    "overlapping-legacy-rules": "Overlapping exceptions in the previous system",
+    "overlapping-legacy-rules.help":
+      "Two exceptions applied in the same month; as the previous system did, the larger of each field was kept. Check the exception.",
+    "valuation-no-rate": "Time without a rate on the table",
+    "valuation-no-rate.help":
+      "The timekeeper's classification has no rate on the matter's table that month, but the previous system valued the time. Complete the table before cutover.",
+    "valuation-currency": "Value in another currency",
+    "valuation-currency.help":
+      "The previous system valued the entry in another currency. Check the matter's rate table.",
+    "valuation-differs": "Value differs from the previous system",
+    "legacy-value-out-of-range": "Value out of range",
+    "legacy-value-out-of-range.help":
+      "A value from the previous system doesn't fit LegalDesk's limits and wasn't brought; the row stays in the previous system's archive. Enter the right value on the record.",
+    "legacy-value-rounded": "Value with more than 10 decimal places",
+    "legacy-value-rounded.help":
+      "The previous system's value had more than 10 decimal places and was rounded to 10. The original value is here; check it.",
+    "valuation-legacy-missing": "No value in the previous system",
+    "valuation-legacy-missing.help":
+      "The previous system had no value for this entry (for example, it was never synced to SISJURI). Check the value computed here before cutover.",
+    "valuation-differs.help":
+      "The value computed here differs from what the previous system stored (for example, an entry not revalued after a table change). Check it; Explain rate on the matter shows each step.",
+    "rate-table": "Rate table",
+    "rate-rule": "Rate exception",
+    "matter-rate-terms": "Matter rates",
+    "time-entry-valuation": "Time entry value",
     "payor-fallback-to-client.help":
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
     professional: "Timekeeper",
@@ -554,6 +628,43 @@ export const dataIssueMessages = defineMessages({
     "payor-duplicate.help":
       "El sistema anterior tenía a esta persona dos veces como pagadora del asunto; se mantuvieron ambas filas en el acuerdo de facturación del asunto. Deja solo una y guarda el acuerdo.",
     "payor-fallback-to-client": "Pagador reemplazado por el cliente",
+    "rate-table-gap": "Mes sin tarifas en el tarifario",
+    "rate-table-gap.help":
+      "El sistema anterior no tenía tarifas de este tarifario en este mes; aquí vale la vigencia anterior. Revisa y, si hace falta, crea la vigencia del mes.",
+    "personal-rate-category-differs": "Tarifa propia en otra categoría",
+    "personal-rate-category-differs.help":
+      "En el tarifario del sistema anterior, la fila del profesional estaba en otra categoría que la de su registro ese mes. Revisa el período del profesional o la excepción.",
+    "matter-terms-gap": "Mes sin tarifas en el asunto",
+    "matter-terms-gap.help":
+      "El sistema anterior no tenía las tarifas del asunto en este mes; aquí siguen las del mes anterior. Revisa las tarifas del asunto.",
+    "tariff-without-amount": "Tarifa horaria del asunto sin monto",
+    "tariff-without-amount.help":
+      "El asunto tenía tarifa horaria única o máxima sin el monto; aquí factura según el tarifario. Ingresa el monto en las tarifas del asunto si corresponde.",
+    "overlapping-legacy-rules": "Excepciones superpuestas en el sistema anterior",
+    "overlapping-legacy-rules.help":
+      "Dos excepciones valían en el mismo mes; como el sistema anterior, quedó el mayor de cada campo. Revisa la excepción.",
+    "valuation-no-rate": "Hora sin tarifa en el tarifario",
+    "valuation-no-rate.help":
+      "La categoría del profesional no tiene tarifa en el tarifario del asunto ese mes, pero el sistema anterior valorizó la hora. Completa el tarifario antes del cambio.",
+    "valuation-currency": "Valor en otra moneda",
+    "valuation-currency.help":
+      "El sistema anterior valorizó el registro en otra moneda. Revisa el tarifario del asunto.",
+    "valuation-differs": "Valor distinto del sistema anterior",
+    "legacy-value-out-of-range": "Valor fuera de rango",
+    "legacy-value-out-of-range.help":
+      "Un valor del sistema anterior no cabe en los límites de LegalDesk y no se trajo; la fila queda en el archivo del sistema anterior. Ingresa el valor correcto en el registro.",
+    "legacy-value-rounded": "Valor con más de 10 decimales",
+    "legacy-value-rounded.help":
+      "El valor del sistema anterior tenía más de 10 decimales y se redondeó a 10. El valor original está aquí; revísalo.",
+    "valuation-legacy-missing": "Sin valor en el sistema anterior",
+    "valuation-legacy-missing.help":
+      "El sistema anterior no tenía el valor de este registro (por ejemplo, nunca se sincronizó con SISJURI). Revisa el valor calculado aquí antes del cambio.",
+    "valuation-differs.help":
+      "El valor calculado aquí difiere del que guardaba el sistema anterior (por ejemplo, un registro no revalorizado después de un cambio en el tarifario). Revísalo; Explicar tarifa en el asunto muestra cada paso.",
+    "rate-table": "Tarifario",
+    "rate-rule": "Excepción de tarifa",
+    "matter-rate-terms": "Tarifas del asunto",
+    "time-entry-valuation": "Valor del registro",
     "payor-fallback-to-client.help":
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",
     professional: "Profesional",
@@ -654,7 +765,9 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,
       } as Record<string, string>
-    )[entity] ?? entity
+    )[entity] ??
+    (m as Record<string, string>)[entity] ??
+    entity
   );
 }
 
