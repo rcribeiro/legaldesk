@@ -620,6 +620,8 @@ INSERT INTO rcr.pasta_anomes (ano_mes, cod_cliente, pasta, tabela, tpvalorhora, 
 INSERT INTO rcr.pasta_anomes (ano_mes, cod_cliente, pasta, tabela, tpvalorhora, valor_hora)
   SELECT TO_CHAR(ADD_MONTHS(DATE '2024-01-01', level - 1), 'YYYY-MM'), '100', '0002', 'PAD', 'L', 380 FROM dual CONNECT BY level <= 12;
 INSERT INTO rcr.pasta_anomes VALUES ('2024-01', '101', '0001', 'PAD', 'F', NULL);
+-- 100 / 0001 is both m-1 and m-5 in LegalDesk 12 (two Clients share code 100): the row can't be placed (rate-row-ambiguous-matter)
+INSERT INTO rcr.pasta_anomes VALUES ('2024-01', '100', '0001', 'PAD', NULL, NULL);
 -- m-7 (102 / 0001) on USD1 in June 2023, a month the table has no rates yet: ts-3 there is valued by SISJURI, not here (valuation-no-rate).
 INSERT INTO rcr.pasta_anomes VALUES ('2023-06', '102', '0001', 'USD1', NULL, NULL);
 -- Exceptions on m-12: ADV −10% from October; CFO +20 stacked in November, overlapping a CFO +5% replace in November and
@@ -661,9 +663,10 @@ UPDATE ldesk.fat_timesheet SET valor_hora = 399 WHERE id_timesheet = 'ts-bulk-00
 UPDATE rcr.time_sheet SET valor = 199.5 WHERE numero = 100002;
 UPDATE ldesk.fat_timesheet SET valor_hora = 380, situacao = 'F' WHERE id_timesheet = 'ts-bulk-0003';
 UPDATE rcr.time_sheet SET valor = 190, situacao = 'F' WHERE numero = 100003;
--- ts-bulk-0004 stored with a fraction of a cent more (valuation-rounding); ts-bulk-0005 stored in another currency (valuation-currency);
--- ts-3 (written off) valued 100 an hour by SISJURI (valuation-no-rate).
-UPDATE rcr.time_sheet SET valor = valor + 0.006 WHERE numero = 100004; -- 210.006: a different cent, less than one cent apart
+-- ts-bulk-0004 stored with less than a cent more, 210.006, a different cent (valuation-rounding), ts-bulk-0005 stored in another
+-- currency (valuation-currency), ts-3 (written off) valued 100 an hour by SISJURI (valuation-no-rate). No comment line here ends
+-- with a semicolon: SQL*Plus would take it as the end of a statement.
+UPDATE rcr.time_sheet SET valor = valor + 0.006 WHERE numero = 100004;
 UPDATE rcr.time_sheet SET moeda_tabh = 'USD' WHERE numero = 100005;
 UPDATE ldesk.fat_timesheet SET codigo = '100900', valor_hora = 100, id_moedatabh = 'USD' WHERE id_timesheet = 'ts-3';
 INSERT INTO rcr.time_sheet (numero, cod_cliente, pasta, cod_advg, ano_mes, tempo_fatu, valor, moeda_tabh, situacao)
