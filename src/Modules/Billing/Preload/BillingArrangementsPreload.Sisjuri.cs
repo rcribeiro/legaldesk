@@ -517,8 +517,8 @@ internal sealed partial class BillingArrangementsPreload
 
         var data = new ArrangementData(name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
             arrangement.Narrative, arrangement.Notes, Presentation: presentation);
-        var samePayors = payors is null || (payors.Count == arrangement.Payors.Count
-            && payors.Zip(arrangement.Payors).All(x => x.First.PersonId == x.Second.PersonId && x.First.Share == x.Second.Share)
+        // Compared as sets (Person and share, sorted): the database returns owned rows in no particular order.
+        var samePayors = payors is null || (payors.Select(p => (p.PersonId, p.Share)).Order().SequenceEqual(arrangement.Payors.Select(p => (p.PersonId, p.Share)).Order())
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
             && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId));
