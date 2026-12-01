@@ -48,8 +48,23 @@ internal sealed class RateRuleService(
         var ended = await query.CountAsync(r => r.EndMonth < month, ct);
         query = WithStatus(query, q.Status, month);
         var total = await query.CountAsync(ct);
-        var rows = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new(await DescribeAsync(rows, ct), total, page, pageSize, new(inForce, scheduled, ended, inForce + scheduled + ended));
+
+        // Keyset paging in the default order (newest start first, then id): `after` is the last row of the previous page
+        // (ADR-0048: never OFFSET over a whole table). Other orders page by number, for the screens' first pages.
+        var byDefault = criteria.Sort.Count == 0 || criteria.Sort is [{ Field.Name: "startMonth", Descending: true }];
+        List<RateRule> rows;
+        if (byDefault && Cursor(q.After) is { } c)
+        {
+            rows = await query.Where(r => r.StartMonth < c.Start || (r.StartMonth == c.Start && r.Id.CompareTo(c.Id) > 0))
+                .OrderByDescending(r => r.StartMonth).ThenBy(r => r.Id).Take(pageSize).ToListAsync(ct);
+        }
+        else
+        {
+            rows = await criteria.Order(query, db.Database).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        }
+
+        var next = byDefault && rows.Count == pageSize ? $"{rows[^1].StartMonth:yyyy-MM-dd}_{rows[^1].Id:N}" : null;
+        return new(await DescribeAsync(rows, ct), total, page, pageSize, new(inForce, scheduled, ended, inForce + scheduled + ended), next);
     }
 
     /// <summary>Every rule the list shows with these filters, in its order, as a CSV export (one ordered query, ADR-0048 §5).</summary>
@@ -87,14 +102,20 @@ internal sealed class RateRuleService(
             return null;
         }
 
+        // Each level decides for itself, by its terms in force this month (ADR-0039 §2): the Matter whether it takes its parent's
+        // rules, the parent whether it takes the grandparent's, and so on.
+        var month = Months.Start(clock.Today);
         var chain = new List<Guid> { matterId };
-        var inherits = await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == matterId).OrderByDescending(t => t.EffectiveFrom)
-            .Select(t => (bool?)t.InheritParentRules).FirstOrDefaultAsync(ct) ?? true;
-        var parent = matter.ParentMatterId;
-        while (inherits && parent is { } p && !chain.Contains(p) && chain.Count < 20)
+        var current = matter;
+        while (current.ParentMatterId is { } p && !chain.Contains(p) && chain.Count < 20 && await InheritsAsync(current.Id, month, ct))
         {
             chain.Add(p);
-            parent = (await matters.GetAsync([p], ct)).GetValueOrDefault(p)?.ParentMatterId;
+            if ((await matters.GetAsync([p], ct)).GetValueOrDefault(p) is not { } parent)
+            {
+                break;
+            }
+
+            current = parent;
         }
 
         var tableIds = await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == matterId).Select(t => t.RateTableId).Distinct().ToListAsync(ct);
@@ -109,6 +130,11 @@ internal sealed class RateRuleService(
             .ThenBy(r => r.TargetKind).ThenByDescending(r => r.StartMonth)], ct);
     }
 
+    /// <summary>Whether a Matter takes its parent's rules in a month: its terms in force then say so (yes when it has none yet).</summary>
+    private async Task<bool> InheritsAsync(Guid matterId, DateOnly month, CancellationToken ct) =>
+        await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == matterId && t.EffectiveFrom <= month).OrderByDescending(t => t.EffectiveFrom)
+            .Select(t => (bool?)t.InheritParentRules).FirstOrDefaultAsync(ct) ?? true;
+
     public async Task<Outcome<RateRuleView>> CreateAsync(RateRuleData data, Actor actor, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -118,7 +144,13 @@ internal sealed class RateRuleService(
             return Outcome<RateRuleView>.Invalid(problems);
         }
 
-        var rule = RateRule.Create(data with { Currency = data.Currency ?? await DefaultCurrencyAsync(data, ct) }, actor.Login, clock.Now);
+        var currency = data.Currency ?? await DefaultCurrencyAsync(data, ct);
+        if (currency is null && data.Adjustment is RateAdjustment.Fixed or RateAdjustment.AddAmount)
+        {
+            return Outcome<RateRuleView>.Invalid("currency", "currency-required", "The scope has no Rate Table yet: type the amount's currency.");
+        }
+
+        var rule = RateRule.Create(data with { Currency = currency }, actor.Login, clock.Now);
         db.RateRules.Add(rule);
         db.RateChanges.Add(RateChange.Record(RateSubject.RateRule, rule.Id, RateChangeKind.Created, rule.StartMonth, Describe(null, rule), actor.Login, clock.Now));
         await db.SaveChangesAsync(ct);
@@ -140,19 +172,26 @@ internal sealed class RateRuleService(
             return Outcome<RateRuleView>.Conflict();
         }
 
-        if (rule.ScopeKind != data.ScopeKind || rule.ScopeId != data.ScopeId)
+        // Both scopes' locks when a rule moves, in a fixed order, so two moves in opposite directions never wait on each other.
+        foreach (var key in new[] { LockKey(rule.ScopeKind, rule.ScopeId), LockKey(data.ScopeKind, data.ScopeId) }.Distinct().Order(StringComparer.Ordinal))
         {
-            await db.NextAsync(LockKey(rule.ScopeKind, rule.ScopeId), ct); // the old scope too, in a fixed order would need both; moving is rare
+            await db.NextAsync(key, ct);
         }
 
-        var problems = await ValidateAsync(data, rule, ct);
+        var problems = await ValidateAsync(data, rule, ct, locked: true);
         if (problems.Count > 0)
         {
             return Outcome<RateRuleView>.Invalid(problems);
         }
 
+        var currency = data.Currency ?? rule.Currency ?? await DefaultCurrencyAsync(data, ct);
+        if (currency is null && data.Adjustment is RateAdjustment.Fixed or RateAdjustment.AddAmount)
+        {
+            return Outcome<RateRuleView>.Invalid("currency", "currency-required", "The scope has no Rate Table yet: type the amount's currency.");
+        }
+
         var before = Snapshot(rule);
-        rule.Update(data with { Currency = data.Currency ?? rule.Currency ?? await DefaultCurrencyAsync(data, ct) }, actor.Login, clock.Now);
+        rule.Update(data with { Currency = currency }, actor.Login, clock.Now);
         var detail = Describe(before, rule);
         if (detail is null)
         {
@@ -202,6 +241,12 @@ internal sealed class RateRuleService(
         return Outcome<bool>.Ok(true);
     }
 
+    private static (DateOnly Start, Guid Id)? Cursor(string? after) =>
+        after?.Split('_') is [var d, var id] && DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+            && Guid.TryParseExact(id, "N", out var guid)
+            ? (start, guid)
+            : null;
+
     private IQueryable<RateRule> Filtered(RateRuleQuery q, ListCriteria<RateRule> criteria)
     {
         var query = db.RateRules.AsNoTracking();
@@ -237,7 +282,7 @@ internal sealed class RateRuleService(
         _ => query,
     };
 
-    private async Task<List<FieldProblem>> ValidateAsync(RateRuleData data, RateRule? existing, CancellationToken ct)
+    private async Task<List<FieldProblem>> ValidateAsync(RateRuleData data, RateRule? existing, CancellationToken ct, bool locked = false)
     {
         var problems = new List<FieldProblem>();
         if (!Enum.IsDefined(data.ScopeKind))
@@ -253,7 +298,10 @@ internal sealed class RateRuleService(
         }
 
         // The scope's lock first: the overlap check below must see every committed rule of this scope.
-        await db.NextAsync(LockKey(data.ScopeKind, data.ScopeId), ct);
+        if (!locked)
+        {
+            await db.NextAsync(LockKey(data.ScopeKind, data.ScopeId), ct);
+        }
         var start = Months.Start(data.StartMonth);
         var editing = existing is not null;
         var scopeOk = data.ScopeKind switch
@@ -382,8 +430,8 @@ internal sealed class RateRuleService(
         return problems;
     }
 
-    /// <summary>The scope's table currency, when it has one: the table itself, the Matter's terms of the start month, the Client's default.</summary>
-    private async Task<string> DefaultCurrencyAsync(RateRuleData data, CancellationToken ct)
+    /// <summary>The scope's table currency, when it has one: the table itself, the Matter's terms of the start month, the Client's default; null otherwise (never a guess).</summary>
+    private async Task<string?> DefaultCurrencyAsync(RateRuleData data, CancellationToken ct)
     {
         Guid? tableId = data.ScopeKind switch
         {
@@ -392,9 +440,7 @@ internal sealed class RateRuleService(
                 .OrderByDescending(t => t.EffectiveFrom).Select(t => (Guid?)t.RateTableId).FirstOrDefaultAsync(ct),
             _ => await db.ClientRateDefaults.AsNoTracking().Where(d => d.ClientId == data.ScopeId).Select(d => (Guid?)d.RateTableId).FirstOrDefaultAsync(ct),
         };
-        return tableId is { } id && await db.RateTables.AsNoTracking().Where(t => t.Id == id).Select(t => t.Currency).FirstOrDefaultAsync(ct) is { } currency
-            ? currency
-            : BillingArrangement.DefaultCurrency;
+        return tableId is { } id ? await db.RateTables.AsNoTracking().Where(t => t.Id == id).Select(t => t.Currency).FirstOrDefaultAsync(ct) : null;
     }
 
     private Task<IReadOnlyList<RateRuleView>> DescribeAsync(IReadOnlyList<RateRule> rules, CancellationToken ct) => DescribeAsync(rules, ct, null);
@@ -455,7 +501,7 @@ public enum RateRuleStatus
 }
 
 public sealed record RateRuleQuery(
-    RateScope? ScopeKind, Guid? ScopeId, Guid? TargetId, DateOnly? Month, RateRuleStatus? Status, int Page, int PageSize);
+    RateScope? ScopeKind, Guid? ScopeId, Guid? TargetId, DateOnly? Month, RateRuleStatus? Status, int Page, int PageSize, string? After = null);
 
 public sealed record RateRef(Guid Id, string Code, string Name);
 
@@ -464,4 +510,5 @@ public sealed record RateRuleView(RateRule Rule, RateRef Scope, RateRef Target, 
 
 public sealed record RateRuleCounts(int InForce, int Scheduled, int Ended, int All);
 
-public sealed record RateRulePage(IReadOnlyList<RateRuleView> Items, int Total, int Page, int PageSize, RateRuleCounts Counts);
+/// <summary>A page of rules; <paramref name="Next"/> is the cursor of the next page in the default order (null on the last one or another order).</summary>
+public sealed record RateRulePage(IReadOnlyList<RateRuleView> Items, int Total, int Page, int PageSize, RateRuleCounts Counts, string? Next = null);

@@ -20,9 +20,9 @@ internal static class RateRuleEndpoints
 
         // sort and f as in /api/clients (docs/ux/list-parity.md); month = rules in force that month; status = the tabs.
         read.MapGet("/", async (RateScope? scopeKind, Guid? scopeId, Guid? targetId, DateOnly? month, RateRuleStatus? status, int? page, int? pageSize,
-            string? sort, string[]? f, RateRuleService service, CancellationToken ct) =>
+            string? after, string? sort, string[]? f, RateRuleService service, CancellationToken ct) =>
             RateRuleService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(RateRulePageResponse.From(await service.ListAsync(new RateRuleQuery(scopeKind, scopeId, targetId, month, status, page ?? 1, pageSize ?? 25), criteria, ct)))
+                ? Results.Ok(RateRulePageResponse.From(await service.ListAsync(new RateRuleQuery(scopeKind, scopeId, targetId, month, status, page ?? 1, pageSize ?? 25, after), criteria, ct)))
                 : ListResults.Problems(problems));
 
         read.MapGet("/{id:guid}", async (Guid id, RateRuleService service, CancellationToken ct) =>
@@ -122,7 +122,7 @@ internal sealed record RateRuleResponse(
         v.Rule.Note, v.Status, v.Rule.LegacyId);
 }
 
-internal sealed record RateRulePageResponse(IReadOnlyList<RateRuleResponse> Items, int Total, int Page, int PageSize, RateRuleCounts Counts)
+internal sealed record RateRulePageResponse(IReadOnlyList<RateRuleResponse> Items, int Total, int Page, int PageSize, RateRuleCounts Counts, string? Next)
 {
-    public static RateRulePageResponse From(RateRulePage p) => new([.. p.Items.Select(RateRuleResponse.From)], p.Total, p.Page, p.PageSize, p.Counts);
+    public static RateRulePageResponse From(RateRulePage p) => new([.. p.Items.Select(RateRuleResponse.From)], p.Total, p.Page, p.PageSize, p.Counts, p.Next);
 }

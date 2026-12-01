@@ -52,6 +52,27 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
         Assert.Equal(["RateTable", "Client", "Matter", "Matter", "Matter"], forM3.Select(r => (string)r!["scopeKind"]!).ToArray());
         Assert.All(forM3.Where(r => (string)r!["scopeKind"]! == "Matter"), r => Assert.Equal(s.M1, (string)r!["scope"]!["id"]!));
 
+        // The list pages by keyset in its default order: the second page starts after the first's last row.
+        var page1 = (await s.Api.GetFromJsonAsync<JsonObject>("/api/rate-rules?pageSize=2", ct))!;
+        var page2 = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-rules?pageSize=2&after={(string)page1["next"]!}", ct))!;
+        Assert.Empty(page1["items"]!.AsArray().Select(r => (string)r!["id"]!).Intersect(page2["items"]!.AsArray().Select(r => (string)r!["id"]!)));
+
+        // An amount on a scope without any Rate Table needs its currency typed: never a guess.
+        var bare = await s.Api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Outra Empresa Fictícia", taxId = "12.ABC.345/01DE-35", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        Assert.Equal("currency:currency-required", await ProblemAsync(s.Api.PostAsJsonAsync("/api/rate-rules",
+            Rule("Client", (string)bare["id"]!, "Category", s.Adv, "AddAmount", amount: 10m, start: "2026-11-01", currency: null), ct), ct));
+
+        // M3 stops inheriting: its card no longer lists M1's rules.
+        var m3Terms = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/matters/{s.M3}/rate-terms", ct))!["terms"]!.AsArray().Single()!;
+        await s.Api.PutAsJsonAsync($"/api/matters/{s.M3}/rate-terms", new
+        {
+            terms = new[] { new { id = (string)m3Terms["id"]!, version = (int)m3Terms["version"]!, effectiveFrom = (string)m3Terms["effectiveFrom"]!, rateTableId = (string)m3Terms["rateTable"]!["id"]!, inheritParentRules = false } },
+        }, ct).OkAsync(ct);
+        Assert.DoesNotContain((await s.Api.GetFromJsonAsync<JsonArray>($"/api/matters/{s.M3}/rate-rules", ct))!, r => (string)r!["scope"]!["id"]! == s.M1);
+
         // The list counts by status, filters and exports.
         var list = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-rules?scopeKind=Matter&scopeId={s.M1}", ct))!;
         Assert.Equal(3, (int)list["counts"]!["all"]!);
@@ -85,8 +106,8 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
     }
 
     private static object Rule(string scopeKind, string scopeId, string targetKind, string targetId, string adjustment, decimal? amount = null, decimal? percent = null,
-        string start = "2026-11-01", string? end = null, string? invoiceCategory = null, int? version = null) =>
-        new { version, scopeKind, scopeId, targetKind, targetId, adjustment, amount, percent, startMonth = start, endMonth = end, invoiceCategoryId = invoiceCategory };
+        string start = "2026-11-01", string? end = null, string? invoiceCategory = null, int? version = null, string? currency = "BRL") =>
+        new { version, scopeKind, scopeId, targetKind, targetId, adjustment, amount, percent, currency, startMonth = start, endMonth = end, invoiceCategoryId = invoiceCategory };
 
     private static async Task<string> ProblemAsync(Task<HttpResponseMessage> call, CancellationToken ct)
     {

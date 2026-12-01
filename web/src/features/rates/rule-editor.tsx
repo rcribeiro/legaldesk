@@ -117,6 +117,7 @@ export function RuleEditor({
       "table-rule-needs-professional": m.tableNeedsProfessional,
       "category-rate-needs-professional": m.categoryRateNeedsProfessional,
       "invalid-rate": rm.invalidRate,
+      "currency-required": m.currencyHelp,
     })[p.code] ?? (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
   async function save() {
