@@ -28,7 +28,13 @@ internal static class MatterEndpoints
             string? sort, string[]? f, MatterService service, HttpContext http, CancellationToken ct) =>
         {
             var arrangements = await http.HasPermissionAsync(Permissions.BillingArrangementsView);
-            var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(f, arrangements, ct);
+            var (others, reviewers, reviewerProblems) = MatterService.ReviewerFilters(f);
+            if (reviewerProblems.Count > 0)
+            {
+                return ListResults.Problems(reviewerProblems);
+            }
+
+            var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(others, arrangements, ct);
             if (idProblems.Count > 0)
             {
                 // A gated field's filter is 422 field-not-permitted (access-by-permission.md §4); a malformed one 400.
@@ -39,7 +45,7 @@ internal static class MatterEndpoints
 
             return MatterService.Fields.TryParse(sort, rest, out var criteria, out var problems)
                 ? Results.Ok(await service.ListAsync(
-                    new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues, ids), criteria, ct, arrangements))
+                    new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues, ids, reviewers), criteria, ct, arrangements))
                 : ListResults.Problems(problems);
         });
 
@@ -95,21 +101,23 @@ internal static class MatterEndpoints
 internal sealed record CreateMatterRequest(
     Guid ClientId, string Title, string? Description, Guid? ParentMatterId, DateOnly? OpenedOn, bool? Confidential, JsonObject? Custom,
     Guid? ResponsiblePartnerId = null, Guid? RequestingProfessionalId = null, Guid? OriginatingProfessionalId = null, Guid? ReviewerProfessionalId = null,
-    Guid? OfficeId = null, Guid? PracticeAreaId = null, Guid? PracticeSubareaId = null, string? Number = null)
+    Guid? OfficeId = null, Guid? PracticeAreaId = null, Guid? PracticeSubareaId = null, string? Number = null, IReadOnlyList<Guid>? OtherReviewerIds = null)
 {
     public MatterData ToData(DateOnly today) => new(Title, Description, ParentMatterId, OpenedOn ?? today, Confidential ?? false, Custom,
-        ResponsiblePartnerId, RequestingProfessionalId, OriginatingProfessionalId, ReviewerProfessionalId, OfficeId, PracticeAreaId, PracticeSubareaId);
+        ResponsiblePartnerId, RequestingProfessionalId, OriginatingProfessionalId, ReviewerProfessionalId, OfficeId, PracticeAreaId, PracticeSubareaId,
+        OtherReviewerIds ?? []);
 }
 
 internal sealed record UpdateMatterRequest(
     int Version, string Title, string? Description, Guid? ParentMatterId, DateOnly OpenedOn, bool Confidential, JsonObject? Custom,
     Optional<Guid?> ResponsiblePartnerId = default, Optional<Guid?> RequestingProfessionalId = default, Optional<Guid?> OriginatingProfessionalId = default,
     Optional<Guid?> ReviewerProfessionalId = default, Optional<Guid?> OfficeId = default, Optional<Guid?> PracticeAreaId = default,
-    Optional<Guid?> PracticeSubareaId = default)
+    Optional<Guid?> PracticeSubareaId = default, IReadOnlyList<Guid>? OtherReviewerIds = null)
 {
+    /// <remarks><see cref="OtherReviewerIds"/> left out (null) keeps the saved Other Reviewers; an empty list clears them.</remarks>
     public MatterData ToData() => new(Title, Description, ParentMatterId, OpenedOn, Confidential, Custom,
         ResponsiblePartnerId.Value, RequestingProfessionalId.Value, OriginatingProfessionalId.Value, ReviewerProfessionalId.Value, OfficeId.Value,
-        PracticeAreaId.Value, PracticeSubareaId.Value);
+        PracticeAreaId.Value, PracticeSubareaId.Value, OtherReviewerIds);
 
     /// <summary>The reference fields left out (absent means unchanged; null clears).</summary>
     public IReadOnlySet<string> Keep() => new[]
@@ -125,7 +133,7 @@ internal sealed record MatterResponse(
     DateOnly? ClosedOn, bool TimeEntriesBlocked, bool ExpensesBlocked, bool Active, bool Confidential,
     JsonObject Custom, MatterClient Client,
     ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
-    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea,
+    EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea, IReadOnlyList<ProfessionalRef> OtherReviewers,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt)
 {
     public static MatterResponse From(Matter m, MatterReferenceViews r) => new(
@@ -133,7 +141,7 @@ internal sealed record MatterResponse(
         m.ExpensesBlocked, m.Active, m.Confidential,
         m.CustomFields,
         new MatterClient(m.Client.Id, m.Client.Code, m.Client.Person.Name, m.Client.PersonId),
-        r.ResponsiblePartner, r.RequestingProfessional, r.OriginatingProfessional, r.ReviewerProfessional, r.Office, r.PracticeArea, r.PracticeSubarea,
+        r.ResponsiblePartner, r.RequestingProfessional, r.OriginatingProfessional, r.ReviewerProfessional, r.Office, r.PracticeArea, r.PracticeSubarea, r.OtherReviewers,
         m.CreatedBy, m.CreatedAt, m.UpdatedBy, m.UpdatedAt);
 }
 

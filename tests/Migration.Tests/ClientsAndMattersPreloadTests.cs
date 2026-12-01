@@ -118,7 +118,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday").ToListAsync(ct);
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
-             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
+             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "matter:reviewer-not-migrated", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
             issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));
@@ -211,7 +211,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         var reconciliation = latest.Reconciliation.ToDictionary(r => r.Entity);
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
         // Periods and the Professional references (fields of migrated rows, step 205) are not one record per legacy row.
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals"];
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))

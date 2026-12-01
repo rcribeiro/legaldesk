@@ -575,3 +575,17 @@ INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profis
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-15', 'gts-5', 'prof-2', 'R');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-16', 'gts-5', 'prof-2', 'I');
 COMMIT;
+
+-- A Matter's other reviewers (docs/specs/time-review-by-matter.md §6): on m-1, prof-2 held twice (licences), its Responsible
+-- Partner repeated (skipped), a Professional that doesn't exist (a Data Issue); on m-2, prof-6.
+CREATE TABLE ldesk.cad_caso_revisores (
+  id_caso_revisor VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_caso VARCHAR2(50) NOT NULL,
+  id_profissional VARCHAR2(50) NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50), codigo VARCHAR2(50),
+  tipo_revisor VARCHAR2(1), tipo_revisao VARCHAR2(1), ordem_revisao VARCHAR2(50));
+INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-1', 'm-1', 'prof-2', '2');
+INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_licenca, id_caso, id_profissional, ordem_revisao) VALUES ('rev-2', 2, 'm-1', 'prof-2', '3');
+INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-3', 'm-1', 'prof-1', '1');
+INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-4', 'm-1', 'prof-sumido', '10');
+INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional) VALUES ('rev-5', 'm-2', 'prof-6');
+COMMIT;

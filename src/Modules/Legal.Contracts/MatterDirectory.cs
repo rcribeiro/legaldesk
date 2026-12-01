@@ -19,6 +19,13 @@ public interface IMatterDirectory
     /// <summary>The ids of every Matter (the Coverage Check's repair pass: a few hundred thousand ids at most).</summary>
     Task<IReadOnlyList<Guid>> AllIdsAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Who reviews these Matters' time now (ADR-0053 §3, the Matter route): the Responsible Partner, the Matter Reviewer and the
+    /// Other Reviewers, read from the Matters themselves (one query on <c>matter</c> and one on <c>matter_reviewer</c> per 500
+    /// Matters). Authorization of review actions reads this, never a read model. Ids that are no Matter are left out.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, MatterReviewers>> ReviewersAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Matters migrated from these legacy rows (source <c>ldesk.cad_caso</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }
@@ -30,3 +37,50 @@ public interface IMatterDirectory
 public sealed record MatterSummary(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
     bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null);
+
+/// <summary>A Matter's role a Professional holds on its review route (ADR-0053 §3).</summary>
+public enum MatterReviewRole
+{
+    /// <summary>The Matter's Responsible Partner.</summary>
+    Responsible,
+
+    /// <summary>The Matter Reviewer.</summary>
+    Reviewer,
+
+    /// <summary>One of the Other Reviewers.</summary>
+    Other,
+}
+
+/// <summary>
+/// The Professionals on a Matter's review route (ADR-0053 §3), with the Matter's code and Client for read models that list
+/// "the Matters I review". The Other Reviewers never repeat the Responsible Partner or the Matter Reviewer.
+/// </summary>
+public sealed record MatterReviewers(
+    Guid MatterId, string Code, Guid ClientId, Guid? ResponsiblePartnerId, Guid? ReviewerProfessionalId, IReadOnlyList<Guid> OtherReviewerIds)
+{
+    /// <summary>The role <paramref name="professionalId"/> holds on this Matter's route, the strongest first; null when none.</summary>
+    public MatterReviewRole? RoleOf(Guid professionalId) =>
+        professionalId == ResponsiblePartnerId ? MatterReviewRole.Responsible
+        : professionalId == ReviewerProfessionalId ? MatterReviewRole.Reviewer
+        : OtherReviewerIds.Contains(professionalId) ? MatterReviewRole.Other
+        : null;
+
+    /// <summary>Every Professional on the route with their role (a Professional at most once, with the strongest role).</summary>
+    public IEnumerable<(Guid ProfessionalId, MatterReviewRole Role)> Route()
+    {
+        if (ResponsiblePartnerId is { } responsible)
+        {
+            yield return (responsible, MatterReviewRole.Responsible);
+        }
+
+        if (ReviewerProfessionalId is { } reviewer && reviewer != ResponsiblePartnerId)
+        {
+            yield return (reviewer, MatterReviewRole.Reviewer);
+        }
+
+        foreach (var other in OtherReviewerIds.Where(o => o != ResponsiblePartnerId && o != ReviewerProfessionalId).Distinct())
+        {
+            yield return (other, MatterReviewRole.Other);
+        }
+    }
+}

@@ -19,13 +19,14 @@ En **Responsables y clasificación**:
 - **Socio responsable:** un socio activo, o un profesional activo marcado como **revisor**. Un asunto nuevo empieza con el socio responsable del cliente; puedes cambiarlo.
 - **Solicitante** (quien pidió abrir el asunto) y **originador** (quien trajo el trabajo): cualquier profesional activo.
 - **Revisor del asunto:** revisa las horas del asunto antes de facturar; un socio, o un profesional marcado como revisor.
+- **Otros revisores:** otros profesionales que también revisan las horas del asunto, además del socio responsable y el revisor del asunto (por ejemplo, un abogado sénior que acompaña al cliente). Cualquier profesional activo, hasta 20 por asunto; elige uno a la vez y usa la × para quitarlo. El socio responsable y el revisor del asunto no van aquí: ya revisan el asunto.
 - **Oficina**, **área de práctica** y **subárea:** vienen de **Administración › Listas de referencia**. Elige primero el área: la subárea pertenece a ella.
 
 El asunto conserva estos valores cuando un profesional luego se va o deja de ser socio, o cuando un elemento se desactiva; para elegirlos de nuevo, deben estar activos. Todos los campos son opcionales; el estudio puede volverlos obligatorios en el diseño de la pantalla.
 
-En la lista, el **Filtro avanzado** ofrece cada uno; la lista ordena por los nombres de la oficina, el área y la subárea, pero no por el nombre de un profesional. La exportación incluye todos, con siglas y nombres.
+En la lista, el **Filtro avanzado** ofrece cada uno; la lista ordena por los nombres de la oficina, el área y la subárea, pero no por el nombre de un profesional. La exportación incluye todos, con siglas y nombres. El campo **Revisor (cualquier rol)** muestra los asuntos en los que un profesional es socio responsable, revisor del asunto o uno de los otros revisores; la exportación trae la columna **other_reviewers**, con los nombres separados por punto y coma.
 
-En la migración desde LegalDesk 12, estos campos vienen de la oficina, el área y la subárea del asunto y de sus profesionales responsable, solicitante, originador y revisor. Un valor que la migración no encuentra deja el campo vacío y aparece como **pendiente de registro** con el valor anterior: elige el correcto y guarda.
+En la migración desde LegalDesk 12, estos campos vienen de la oficina, el área y la subárea del asunto y de sus profesionales responsable, solicitante, originador y revisor. Un valor que la migración no encuentra deja el campo vacío y aparece como **pendiente de registro** con el valor anterior: elige el correcto y guarda. Los **otros revisores** vienen de los revisores del asunto en LegalDesk 12; uno que no se migró queda fuera y aparece como pendiente, y un asunto con más de 20 recibe los 20 primeros, también con un pendiente.
 
 ## Facturación y pagadores
 

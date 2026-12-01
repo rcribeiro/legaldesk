@@ -30,6 +30,12 @@ export const matterMessages = defineMessages({
     reviewerProfessional: "Revisor do caso",
     reviewerProfessionalHelp:
       "Revisa os lançamentos do caso antes do faturamento: um sócio, ou um profissional revisor.",
+    otherReviewers: "Outros revisores",
+    otherReviewersHelp:
+      "Outros profissionais que revisam as horas do caso, além do sócio responsável e do revisor do caso. Qualquer profissional ativo; até 20.",
+    otherReviewersFull: "O caso já tem 20 outros revisores, o máximo.",
+    removeReviewer: "Tirar {name} dos outros revisores",
+    reviewerAny: "Revisor (qualquer papel)",
     office: "Unidade do escritório",
     practiceArea: "Área jurídica",
     practiceSubarea: "Subárea jurídica",
@@ -117,6 +123,12 @@ export const matterMessages = defineMessages({
     reviewerProfessional: "Matter reviewer",
     reviewerProfessionalHelp:
       "Reviews the matter's time entries before billing: a partner, or a professional flagged reviewer.",
+    otherReviewers: "Additional reviewers",
+    otherReviewersHelp:
+      "Other timekeepers who review the matter's time, besides the responsible attorney and the matter reviewer. Any active timekeeper; up to 20.",
+    otherReviewersFull: "The matter already has 20 additional reviewers, the maximum.",
+    removeReviewer: "Remove {name} from the additional reviewers",
+    reviewerAny: "Reviewer (any role)",
     office: "Office",
     practiceArea: "Practice area",
     practiceSubarea: "Sub-area",
@@ -202,6 +214,12 @@ export const matterMessages = defineMessages({
     originatingProfessionalHelp: "El profesional que trajo el trabajo.",
     reviewerProfessional: "Revisor del asunto",
     reviewerProfessionalHelp: "Revisa las horas del asunto antes de facturar: un socio, o un profesional revisor.",
+    otherReviewers: "Otros revisores",
+    otherReviewersHelp:
+      "Otros profesionales que revisan las horas del asunto, además del socio responsable y el revisor del asunto. Cualquier profesional activo; hasta 20.",
+    otherReviewersFull: "El asunto ya tiene 20 otros revisores, el máximo.",
+    removeReviewer: "Quitar a {name} de los otros revisores",
+    reviewerAny: "Revisor (cualquier rol)",
     office: "Oficina",
     practiceArea: "Área de práctica",
     practiceSubarea: "Subárea",
