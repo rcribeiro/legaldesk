@@ -36,7 +36,7 @@ Keys join `Permissions` (`Identity.Contracts`), never renamed (ADR-0036 §4). La
 | `time-entries.reject` | Recusar horas | Reject time | Rechazar horas | reject with reasons, on their routes |
 | `time-entries.edit-team` | Lançar e alterar horas da equipe | Record and edit team time | Registrar y editar horas del equipo | record, change, delete the time of those they lead, as far as the Work Group's rights allow |
 | `time-entries.unlock-team-periods` | Desbloquear períodos da equipe | Unlock team periods | Desbloquear períodos del equipo | create and end Cut-off Unlocks for the Members they lead with the change right (ADR-0042 amendment) |
-| `time-entries.unlock-own-periods` | Desbloquear os próprios períodos | Unlock own periods | Desbloquear tus propios períodos | create a Cut-off Unlock for their own Professional (with `unlock-periods` or the team rule) |
+| `time-entries.unlock-own-periods` | Desbloquear os próprios períodos | Unlock own periods | Desbloquear tus propios períodos | create, list and end Cut-off Unlocks for their own Professional; needs no other Permission |
 | `professionals.view-details` | Ver dados internos dos profissionais | View professionals' internal details | Ver datos internos de los profesionales | see a Professional's Category, partner flag, hours per day, Professional Periods and their history, Notes and Custom Fields; read Categories |
 | `work-groups.view` | Ver grupos de trabalho | View work groups | Ver grupos de trabajo | read every Work Group; without it, only the groups one belongs to |
 | `matters.view-origination` | Ver originação dos casos | View matter origination | Ver originación de los asuntos | see the Originating Professional of Matters (and of Clients, when it ships) |
@@ -107,7 +107,7 @@ A gate hides data **on the server**: the field is absent (null) from the API, it
 | Revisão de horas list and menu | `record` or `approve-any` | `approve`, `reject` or `approve-any` |
 | Record, change, delete a team member's time | `record` + the Work Group right | `edit-team` + `record` + the Work Group right |
 | Cut-off Unlock for a led Member | `record` + Leader with the change right, no mutual unlocking | `unlock-team-periods` + the same Work Group conditions |
-| Cut-off Unlock of one's own Professional | Active Profile is the Administrator | `unlock-own-periods` (with `unlock-periods` or the team rule) |
+| Cut-off Unlock of one's own Professional | Active Profile is the Administrator | `unlock-own-periods` alone (owner, 2026-12-01: no other unlock Permission or Work Group needed); it also lists and ends one's own unlocks |
 | See everyone's time | `view-all`, `record-for-others` or `approve-any` | `view-all` or `approve-any`. `record-for-others` records for any active Professional and shows the entries the User recorded for others, plus their own and their Work Group scope |
 
 Refusals: missing Permission 403 `approval-not-permitted` (approve/reject), `team-edit-not-permitted`, `unlock-not-permitted`; no route 403 `not-your-team` (as built). The privileged-Profile guard (ADR-0036 §6) and the Keycloak `tenant-admin` bootstrap (§2) stay: they are safeguards, not business roles.
@@ -121,16 +121,20 @@ One migration per step, both providers, history rows by `system`, following `Adm
 - **Grants to built-ins**: rows whose `built_in_key` still exists, `NOT EXISTS` the permission (a Tenant that removed a built-in or already granted it is untouched). Nothing is revoked from a built-in Profile in this Spec; if a later step must revoke, it does so only on Profiles nobody edited since they shipped (pristine test on `access_change`).
 - **New view Permissions keep everyone's screens**: each is also granted to every Profile, **built-in or custom**, that already holds a Permission to edit the same data: `billing-arrangements.view` ← `billing-arrangements.edit`, `.fee-types`; `time-entries.view-billing` ← `set-billable`, `change-billed-as` and the billing review set; `professionals.view-details` ← `professionals.manage`; `work-groups.view` ← `work-groups.manage`; `matters.view-origination` ← `matters.edit`; `persons.view-tax-ids` ← `clients.edit`, `clients.export-tax-ids`, `persons.merge`, `professionals.manage`.
 - **Approve/reject** are new keys granted to Sócio revisor, Gerente jurídico and Coordenador only. Leaders whose Profile has `record` but not `approve` stop approving: the migration does not compensate silently; the Readiness Scan and a Tenant Admin banner on Perfis list them (§3.6). `edit-team` and `unlock-team-periods` likewise.
-- Each Down appends compensating history rows and removes exactly what its Up granted.
+- Each Down appends compensating history rows and removes exactly what its Up granted; a second Down changes nothing.
+- **Read gates for the new built-ins**: `work-groups.view` (Coordenador, Gerente jurídico) and `professionals.view-details` (Gerente jurídico) are granted by step 6's migration together with those keys, to the rows whose `built_in_key` still exists.
+- **Profiles screen banner**: Tenant Admins see, at the top of Administração › Perfis, the Leaders of active time-entries groups who can't approve or unlock their team's time with any Profile they hold (`GET /api/work-groups/leaders-without-permissions`, `profiles.manage` or `work-groups.manage`; at most 100 listed, with the total).
 
 ### 3.6 Readiness Scan findings (Migration Report, Time & Expense and Identity)
 
-- `leader-cannot-approve`: Work Group Leaders (time-entries purpose, active) whose Users hold no Profile with `approve` or `reject`.
-- `leader-cannot-edit-team`: Leaders of groups whose rights over members include record/change/delete, whose Users hold no Profile with `edit-team`.
-- `reviewer-without-billing-review`: Responsible Partners, Matter Reviewers and Other Reviewers whose Users hold no Profile with `time-entries.billing-review` (ADR-0053 Consequences).
-- `records-for-others-unscoped`: Users holding `record-for-others` without `view-all` who lead no Work Group (they will see only what they record).
-- `default-profile-leader`: Users with only the default Profile who lead a Work Group or are Responsible Partners.
-Codes and counts only, with Professional initials; never personal data (ADR-0025).
+Reported by the Work Groups Pre-load step for each active time-entries group (warnings, with the legacy group id; texts in `features/migration-report/messages.ts`), and live on the Profiles screen (§3.5):
+- `work-group-leader-cannot-approve`: a Leader whose sign-in holds no Profile with `approve`, `reject` or `approve-any` (or has no sign-in).
+- `work-group-leader-cannot-edit-team`: the group gives Leaders rights over members and a Leader holds no Profile with `edit-team`.
+- `work-group-leader-cannot-unlock`: the group gives Leaders the change right and a Leader holds no Profile with `unlock-team-periods` or `unlock-periods`.
+- `work-group-leader-default-profile`: a Leader whose sign-in was given no Profile (acts with the default).
+- `recordsForOthersUnscoped` (step 4; a total of the Work Groups step, a count only): Users holding `record-for-others` without `view-all` or `approve-any` who lead no active time-entries group (they will see only what they record).
+- `reviewer-without-billing-review` (`time-review-by-matter.md` plan step 4): Responsible Partners, Matter Reviewers and Other Reviewers whose Users hold no Profile with `time-entries.billing-review` (ADR-0053 Consequences).
+Codes and counts only, with legacy ids; never personal data (ADR-0025).
 
 ### 3.7 Small fixes (same audit)
 
@@ -155,7 +159,7 @@ Permission grants by migration and by Tenant Admins are `access_change` rows, as
 | `time_entry` | 500,000 | 5 million | 25 million |
 | `matter` | 20,000 | 300,000 (mass litigation) | 2 million |
 
-**Queries and indexes:** Permissions come from `IAccess`, resolved once per request from the Active Profile (indexed by `profile_id`); no new query per record. Read gates are endpoint requirements or a projection choice (fields set to null in the same query, or columns left out of the SELECT/export); filter and sort refusals happen before any query. Team authority uses the existing Work Group checks (`TeamAuthority`, indexed by Professional and group). Data Issues per record adds one keyed lookup through the owning module (`CanReadAsync` on one id: the module's primary key and its scope predicate). `record-for-others` scope adds `OR created_by = @me` to the Time Entry list predicate: served by a new index `(created_by, day)` on `time_entry` (both migrations, created concurrently/online) because Secretaries list by day. Migrations are `INSERT … SELECT` over `profile` (< 150 rows). Readiness Scan: one pass over active Work Group memberships (≤ 15,000) and the Matter review route's distinct Professionals (≤ 6,000), joined in memory with Users' Profiles (≤ 6,000 × few).
+**Queries and indexes:** Permissions come from `IAccess`, resolved once per request from the Active Profile (indexed by `profile_id`); no new query per record. Read gates are endpoint requirements or a projection choice (fields set to null in the same query, or columns left out of the SELECT/export); filter and sort refusals happen before any query. Team authority uses the existing Work Group checks (`TeamAuthority`, indexed by Professional and group). Data Issues per record adds one keyed lookup through the owning module (`CanReadAsync` on one id: the module's primary key and its scope predicate). `record-for-others` scope adds `OR created_by = @me` to the Time Entry list predicate: served by a new index `(created_by, day)` on `time_entry` (both migrations, `RecordedByIndex`: CONCURRENTLY on PostgreSQL and ONLINE on Oracle, safe to run again, as `UnbilledTimeIndexWithBillableTime`) because Secretaries list by day. Migrations are `INSERT … SELECT` over `profile` (< 150 rows). Readiness Scan: one pass over active Work Group memberships (≤ 15,000) and the Matter review route's distinct Professionals (≤ 6,000), joined in memory with Users' Profiles (≤ 6,000 × few).
 
 **Pagination:** unchanged (each list keeps its keyset pagination). The Readiness Scan reports counts plus at most 200 examples per finding.
 
@@ -196,7 +200,11 @@ No Profiles Pre-load yet. When it ships, LegalDesk 12 profiles become Tenant Pro
 
 ## 7. Open questions
 
-None open. Decided by the product owner on 2026-12-01: every behaviour a Permission; the two new built-ins; who approves (not Advogado, Paralegal, Estagiário, Secretariado, Faturista); leadership is scope; timekeepers see only the plain billable flag of their entries (checked against LegalDesk 12, §3.3); CPF masked on screen without `persons.view-tax-ids`; migration grants as §3.5. For the owner to confirm (taken as stated): the Tenant Setting `showBillableTimeOnTimesheet` shows each User their own Billable Time without `view-billing` (LegalDesk 12's preference); `record-for-others` shows the entries the User recorded; Administrador financeiro gets billing reads and full CPFs.
+None open. Decided by the product owner on 2026-12-01: every behaviour a Permission; the two new built-ins; who approves (not Advogado, Paralegal, Estagiário, Secretariado, Faturista); leadership is scope; timekeepers see only the plain billable flag of their entries (checked against LegalDesk 12, §3.3); CPF masked on screen without `persons.view-tax-ids`; migration grants as §3.5. Answered on 2026-12-01:
+- **Billable Time on one's own Timesheet depends on the role**: the Tenant Setting `timeExpense.showBillableTimeOnTimesheet` (ADR-0053, #117) is replaced by a Permission, `time-entries.view-own-billable-time` (pt-BR "Ver o tempo revisado das próprias horas"; en "View billable time of own time"; es "Ver el tiempo facturable de tus propias horas"), granted per Profile. Pre-load: LegalDesk 12's `TIMESHEET_EXIBIR_TEMPO_REVISADO` on grants it to the migrated Profiles. Built in step 5, after #117. §3.3's paragraph "Billable Time on the Timesheet" is superseded by this.
+- `record-for-others` shows the entries the User recorded (step 4), LegalDesk 12's `USUARIO_INCLUSAO` included.
+- **Administrador financeiro keeps billing reads and full CPFs** (LGPD art. 7, II, and art. 11, II, a: compliance with a legal obligation, NFS-e and receivables); full-CPF reads in exports stay audited as Exports are today (ADR-0048).
+- **Demo Users** for Coordenador (leads a demo Work Group) and Gerente jurídico, and automated tests per role: an API matrix of key endpoints × every built-in Profile, and an e2e smoke per demo User (sign in, landing page, one allowed and one forbidden action).
 
 ## 8. Delivery plan (PR-sized, in order)
 

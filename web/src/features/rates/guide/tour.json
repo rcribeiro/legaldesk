@@ -1,0 +1,172 @@
+{
+  "feature": "rates",
+  "pages": ["/rates/tables", "/rates/tables/:id", "/rates/rules"],
+  "tours": [
+    {
+      "id": "list",
+      "routes": ["/rates/tables"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-rate-tables']",
+          "title": {
+            "pt-BR": "Tabelas de honorários",
+            "en": "Rate tables",
+            "es": "Tarifarios"
+          },
+          "body": {
+            "pt-BR": "Aqui ficam as tabelas de honorários: o valor-hora de cada categoria, mês a mês.",
+            "en": "Here are the rate tables: the hourly rate of each classification, month by month.",
+            "es": "Aquí están los tarifarios: la tarifa horaria de cada categoría, mes a mes."
+          }
+        },
+        {
+          "target": "[data-tour='new-rate-table']",
+          "title": {
+            "pt-BR": "Nova tabela",
+            "en": "New rate table",
+            "es": "Nuevo tarifario"
+          },
+          "body": {
+            "pt-BR": "Informe a sigla, o nome, a moeda e o mês a partir do qual os valores valem. A moeda não muda depois.",
+            "en": "Enter the code, the name, the currency and the month the rates start in. The currency can't change later.",
+            "es": "Ingresa la sigla, el nombre, la moneda y el mes desde el que valen las tarifas. La moneda no cambia después."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='rate-tables-list']",
+          "title": {
+            "pt-BR": "As tabelas do escritório",
+            "en": "Your firm's rate tables",
+            "es": "Los tarifarios del estudio"
+          },
+          "body": {
+            "pt-BR": "Clique no nome para abrir a tabela e ver os valores. Uma tabela inativa continua nos casos que já a usam.",
+            "en": "Click the name to open the table and see its rates. An inactive table stays on the matters that already use it.",
+            "es": "Haz clic en el nombre para abrir el tarifario y ver sus tarifas. Un tarifario inactivo sigue en los asuntos que ya lo usan."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "routes": ["/rates/tables/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='rate-table-header']",
+          "title": {
+            "pt-BR": "A tabela",
+            "en": "The table",
+            "es": "El tarifario"
+          },
+          "body": {
+            "pt-BR": "Sigla, nome, moeda e situação da tabela.",
+            "en": "The table's code, name, currency and status.",
+            "es": "Sigla, nombre, moneda y estado del tarifario."
+          }
+        },
+        {
+          "target": "[data-tour='rate-table-versions']",
+          "title": {
+            "pt-BR": "Vigências",
+            "en": "Effective months",
+            "es": "Vigencias"
+          },
+          "body": {
+            "pt-BR": "Escolha o mês para ver os valores que valiam nele. Uma nova vigência começa com os valores da anterior.",
+            "en": "Choose a month to see the rates in force then. A new set of rates starts from the previous one.",
+            "es": "Elige el mes para ver las tarifas vigentes en él. Una nueva vigencia empieza con las tarifas de la anterior."
+          }
+        },
+        {
+          "target": "[data-tour='rate-table-rates']",
+          "title": {
+            "pt-BR": "Valor-hora por categoria",
+            "en": "Hourly rate by classification",
+            "es": "Tarifa horaria por categoría"
+          },
+          "body": {
+            "pt-BR": "Uma categoria em branco não tem valor nesta tabela: as horas dela ficam com valor zero.",
+            "en": "A blank classification has no rate in this table: its time is valued at zero.",
+            "es": "Una categoría en blanco no tiene tarifa en este tarifario: sus horas quedan con valor cero."
+          }
+        },
+        {
+          "target": "[data-tour='rate-table-history']",
+          "title": {
+            "pt-BR": "Histórico",
+            "en": "History",
+            "es": "Historial"
+          },
+          "body": {
+            "pt-BR": "Toda alteração fica registrada: quem, quando e os valores antes e depois.",
+            "en": "Every change is recorded: who, when and the values before and after.",
+            "es": "Todo cambio queda registrado: quién, cuándo y los valores antes y después."
+          }
+        }
+      ]
+    },
+    {
+      "id": "rules",
+      "routes": ["/rates/rules"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-rate-rules']",
+          "title": {
+            "pt-BR": "Exceções de honorários",
+            "en": "Rate exceptions",
+            "es": "Excepciones de tarifa"
+          },
+          "body": {
+            "pt-BR": "Aqui ficam todas as exceções de honorários: por tabela, cliente ou caso.",
+            "en": "Here are all rate exceptions: by rate table, client or matter.",
+            "es": "Aquí están todas las excepciones de tarifa: por tarifario, cliente o asunto."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Em vigor, futuras e encerradas",
+            "en": "In force, scheduled and ended",
+            "es": "Vigentes, futuras y finalizadas"
+          },
+          "body": {
+            "pt-BR": "As abas contam as exceções pela situação neste mês.",
+            "en": "The tabs count the exceptions by their status this month.",
+            "es": "Las pestañas cuentan las excepciones por su estado este mes."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='new-rate-rule']",
+          "title": {
+            "pt-BR": "Nova exceção",
+            "en": "New rate exception",
+            "es": "Nueva excepción"
+          },
+          "body": {
+            "pt-BR": "Escolha onde vale, de quem é o valor-hora, o ajuste e os meses. Prefira percentuais: eles acompanham os reajustes da tabela.",
+            "en": "Choose where it applies, whose rate it changes, the adjustment and the months. Prefer percentages: they follow the table's increases.",
+            "es": "Elige dónde vale, de quién es la tarifa, el ajuste y los meses. Prefiere porcentajes: siguen los reajustes del tarifario."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='rate-rules-list']",
+          "title": {
+            "pt-BR": "As exceções",
+            "en": "The exceptions",
+            "es": "Las excepciones"
+          },
+          "body": {
+            "pt-BR": "Use Ações para alterar ou encerrar. Exceções que já valeram não são excluídas: encerre-as.",
+            "en": "Use Actions to edit or end. Exceptions that already applied aren't deleted: end them.",
+            "es": "Usa Acciones para editar o finalizar. Las excepciones que ya se aplicaron no se eliminan: finalízalas."
+          },
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

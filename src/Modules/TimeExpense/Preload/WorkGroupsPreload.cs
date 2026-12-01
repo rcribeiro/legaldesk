@@ -4,6 +4,7 @@ using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 /// arrives flattened through LegalDesk 12. <c>GRUPO_OPORTUNIDADES</c> and <c>ASSUNTO_JURIDICO</c> have no reader in
 /// LegalDesk 12 and are archived only. Reports carry legacy IDs only, never names (ADR-0025).
 /// </summary>
-internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dataIssues, TimeExpenseClock clock) : IPreloadStep
+internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dataIssues, TimeExpenseClock clock, IUserDirectory users) : IPreloadStep
 {
     internal const string GroupSource = "ldesk.cad_grupots";
     private const string ProfessionalSource = "ldesk.cad_profissional";
@@ -51,6 +52,13 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
         // A Professional twice in one legacy group: one membership, Leader if either row was (ADR-0043 amendment).
         new("work-group-duplicate-member", "adr-0043"),
         new("work-group-mutual-approval", "adr-0043"),
+        // Leaders of a time-entries group whose sign-ins hold no Profile that approves (or, with rights over members, edits the
+        // team's time): leading is scope, the Profile is authority (ADR-0043 amendment 2026-12-01). For the Tenant Admin to decide.
+        new("work-group-leader-cannot-approve", "adr-0043"),
+        new("work-group-leader-cannot-edit-team", "adr-0043"),
+        new("work-group-leader-cannot-unlock", "adr-0043"),
+        // A Leader whose sign-in acts only with the default Profile (no Profile given): the Tenant Admin chooses one for them.
+        new("work-group-leader-default-profile", "adr-0043"),
         // A group migrated earlier that LegalDesk 12 no longer has: deactivated, never deleted.
         new("work-group-deleted-in-source", "adr-0043"),
     ];
@@ -92,8 +100,14 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
             list.Add((Text(row["ID_GRUPOTSPROF"])!, Text(row["ID_PROFISSIONAL"])!, Text(row["TIPO"])?.ToUpperInvariant(), since));
         }
 
-        var professionals = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
-            .Select(p => new { p.LegacyId, p.Id }).ToDictionaryAsync(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal, ct);
+        var migrated = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
+            .Select(p => new { p.LegacyId, p.Id, p.Login }).ToListAsync(ct);
+        var professionals = migrated.ToDictionary(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal);
+        var logins = migrated.Where(p => p.Login is not null).ToDictionary(p => p.Id, p => p.Login!);
+        var mayApprove = await users.MayEverAsync(logins.Values.ToList(), TeamReview.ApprovalPermissions, ct);
+        var mayEditTeam = await users.MayEverAsync(logins.Values.ToList(), [Permissions.TimeEntriesEditTeam], ct);
+        var mayUnlock = await users.MayEverAsync(logins.Values.ToList(), [Permissions.TimeEntriesUnlockTeamPeriods, Permissions.TimeEntriesUnlockPeriods], ct);
+        var defaultOnly = await users.DefaultOnlyAsync(logins.Values.ToList(), ct);
         var existingIds = await db.WorkGroups.AsNoTracking().Where(g => g.LegacySource == GroupSource)
             .Select(g => new { g.LegacyId, g.Id }).ToDictionaryAsync(g => g.LegacyId!, g => g.Id, StringComparer.Ordinal, ct);
         var issues = new List<DataIssueInput>();
@@ -160,6 +174,32 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
             {
                 // Two people approve each other's time through this group (LegalDesk 12 allowed it): kept, and shown.
                 report.Warning("work-group-mutual-approval", legacy.Id);
+            }
+
+            if (data.Active && data.Purposes.Contains(WorkGroupPurpose.TimeEntries))
+            {
+                // A Leader without a sign-in (or whose sign-in holds no such Profile) can't act on the team's time.
+                var leaders = wanted.Where(w => w.Role == WorkGroupRole.Leader).Select(w => w.Professional).Distinct().ToList();
+                bool Lacks(Guid professional, IReadOnlySet<string> may) => !logins.TryGetValue(professional, out var login) || !may.Contains(login);
+                if (leaders.Any(l => Lacks(l, mayApprove)))
+                {
+                    report.Warning("work-group-leader-cannot-approve", legacy.Id);
+                }
+
+                if (data.LeadersOverMembers.Count > 0 && leaders.Any(l => Lacks(l, mayEditTeam)))
+                {
+                    report.Warning("work-group-leader-cannot-edit-team", legacy.Id);
+                }
+
+                if (data.LeadersOverMembers.Contains(WorkGroupRight.Change) && leaders.Any(l => Lacks(l, mayUnlock)))
+                {
+                    report.Warning("work-group-leader-cannot-unlock", legacy.Id);
+                }
+
+                if (leaders.Any(l => logins.TryGetValue(l, out var login) && defaultOnly.Contains(login)))
+                {
+                    report.Warning("work-group-leader-default-profile", legacy.Id);
+                }
             }
 
             if (context.DryRun)
@@ -262,6 +302,16 @@ internal sealed class WorkGroupsPreload(TimeExpenseDbContext db, IDataIssues dat
 
         await dataIssues.SyncMigrationIssuesAsync(TimeExpenseDataIssues.WorkGroup, ids, issues, ct);
         report.Totals["active"] = await db.WorkGroups.LongCountAsync(g => g.LegacySource == GroupSource && g.Active, ct);
+
+        // Readiness (docs/specs/access-by-permission.md §3.6, records-for-others-unscoped): Users who record for others without
+        // view-all and lead no time-entries group see only what they record (ADR-0036 §11). A count, never their names (ADR-0025).
+        var recorders = await users.HoldingAsync([Permissions.TimeEntriesRecordForOthers], ct);
+        var seeAll = await users.MayEverAsync(recorders.ToList(), [Permissions.TimeEntriesViewAll, Permissions.TimeEntriesApproveAny], ct);
+        var leaderLogins = (await db.WorkGroups.AsNoTracking().Where(g => g.Active && g.ForTimeEntries).ToListAsync(ct))
+            .SelectMany(g => g.Members.Where(m => m.Role == WorkGroupRole.Leader).Select(m => m.ProfessionalId)).Distinct().ToList();
+        var leading = (await db.Professionals.AsNoTracking().WhereIn(p => p.Id, leaderLogins).Where(p => p.Login != null).Select(p => p.Login!).ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+        report.Totals["recordsForOthersUnscoped"] = recorders.Count(l => !seeAll.Contains(l) && !leading.Contains(l));
     }
 
     private static string Settings(WorkGroup g) =>

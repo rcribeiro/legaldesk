@@ -21,6 +21,10 @@ async function recordFor(page: Page, route: string): Promise<string> {
     expect(response.ok(), `POST ${path}: HTTP ${response.status()} ${await response.text()}`).toBe(true);
     return ((await response.json()) as { id: string }).id;
   };
+  const first = async (path: string) => {
+    const response = await page.request.get(path, { headers });
+    return ((await response.json()) as { items: { id: string }[] }).items[0]!.id;
+  };
   const run = String(Date.now() % 100_000_000);
   const client = () =>
     post("/api/clients", {
@@ -61,7 +65,14 @@ async function recordFor(page: Page, route: string): Promise<string> {
         personId,
         initials: `T${run}`.slice(0, 10),
         startedOn: "2024-03-10",
-        period: { categoryId, partner: false, dailyHours: 8 },
+        period: {
+          categoryId,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: await first("/api/reference-lists/offices?search=SP-DEMO"),
+          practiceGroupId: await first("/api/reference-lists/practice-groups?search=CONT"),
+        },
       });
       return route.replace(":id", id);
     }
@@ -79,6 +90,16 @@ async function recordFor(page: Page, route: string): Promise<string> {
       return route.replace(
         ":id",
         await post("/api/work-groups", { name: `Grupo Tour ${run}`, purposes: ["TimeEntries"] }),
+      );
+    case "/rates/tables/:id":
+      return route.replace(
+        ":id",
+        await post("/api/rate-tables", {
+          code: `T${run}`.slice(0, 10),
+          name: `Tabela Tour ${run}`,
+          currency: "BRL",
+          effectiveFrom: "2026-01-01",
+        }),
       );
     default:
       throw new Error(`No synthetic record for ${route}: add one here.`);

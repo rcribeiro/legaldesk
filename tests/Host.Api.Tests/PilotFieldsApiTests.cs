@@ -126,14 +126,14 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
         // The partner flag is this month's: a Professional who becomes a partner only from next month can't be chosen yet.
         var future = await ProfessionalAsync(api, category, "FFS", "Fábio Fictício Sócio", "52998224725", partner: false, reviewer: false, ct);
         var futureRow = await JsonAsync(await api.GetAsync($"/api/professionals/{future}", ct), ct);
-        var nextMonth = DateTime.UtcNow.AddMonths(1);
+        var nextMonth = FirmClock.Today().AddMonths(1);
         await JsonAsync(await api.PutAsJsonAsync($"/api/professionals/{future}", new
         {
             version = (int)futureRow["version"]!,
             initials = "FFS",
             startedOn = "2020-01-02",
             reviewer = false,
-            period = new { categoryId = category, partner = true, dailyHours = 8m, effectiveFrom = $"{nextMonth:yyyy-MM}-01" },
+            period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner = true, dailyHours = 8m, effectiveFrom = $"{nextMonth:yyyy-MM}-01" },
         }, ct), ct);
         Assert.Equal("responsiblePartnerId:professional-not-partner",
             await ProblemAsync(await api.PostAsJsonAsync("/api/clients", ClientBody("12345678000195", future, null), ct), ct));
@@ -199,20 +199,28 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
             personId = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Zé Fictício", taxId = "13579246828" }, ct), ct, HttpStatusCode.Created))["id"]!,
             initials = "ZF",
             startedOn = "2024-01-02",
-            period = new { categoryId = category, partner = false, dailyHours = 8m, officeId = closed },
+            period = new { practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner = false, dailyHours = 8m, officeId = closed },
         }, ct);
         Assert.Equal("period.officeId:entry-inactive", await ProblemAsync(refused, ct));
 
         var ana = await CreateAsync("AFS", "Ana Fictícia Sócia", "11144477735", sp, tax);
         Assert.Equal(("SP", "Tributário"), ((string)ana["current"]!["office"]!["code"]!, (string)ana["current"]!["practiceGroup"]!["name"]!));
-        await CreateAsync("BFA", "Bia Fictícia Associada", "39053344705", rj, null);
-        await CreateAsync("CFA", "Caio Fictício Associado", "24681357928", null, null);
+        await CreateAsync("BFA", "Bia Fictícia Associada", "39053344705", rj, tax);
+        // Every Professional Period has an Office and a Practice Group (owner, 2026-12-01; ADR-0054 §4).
+        var noOffice = await api.PostAsJsonAsync("/api/professionals", new
+        {
+            personId = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Caio Fictício Associado", taxId = "24681357928" }, ct), ct, HttpStatusCode.Created))["id"]!,
+            initials = "CFA",
+            startedOn = "2024-01-02",
+            period = new { categoryId = category, partner = false, dailyHours = 8m },
+        }, ct);
+        Assert.Equal("period.officeId:required", await ProblemAsync(noOffice, ct));
 
         var byOffice = await JsonAsync(await api.GetAsync("/api/professionals?sort=officeId", ct), ct);
-        Assert.Equal(["BFA", "AFS", "CFA"], byOffice["items"]!.AsArray().Select(p => (string)p!["initials"]!)); // Rio, São Paulo, none last
+        Assert.Equal(["BFA", "AFS"], byOffice["items"]!.AsArray().Select(p => (string)p!["initials"]!)); // Rio, São Paulo
         var inTax = await JsonAsync(await api.GetAsync($"/api/professionals?f=practiceGroupId:in:{tax}", ct), ct);
-        Assert.Equal(["AFS"], inTax["items"]!.AsArray().Select(p => (string)p!["initials"]!));
-        Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/professionals?f=officeId:empty", ct), ct))["total"]!);
+        Assert.Equal(["AFS", "BFA"], inTax["items"]!.AsArray().Select(p => (string)p!["initials"]!));
+        Assert.Equal(0, (int)(await JsonAsync(await api.GetAsync("/api/professionals?f=officeId:empty", ct), ct))["total"]!);
         var csv = await api.ExportStringAsync("professionals", "sort=officeId", ct);
         Assert.Contains("office_code", csv, StringComparison.Ordinal);
         Assert.Contains("Tributário", csv, StringComparison.Ordinal);
@@ -240,7 +248,7 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
             initials,
             reviewer,
             startedOn = "2020-01-02",
-            period = new { categoryId = category, partner, dailyHours = 8m },
+            period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner, dailyHours = 8m },
         }, ct), ct, HttpStatusCode.Created);
         return (string)professional["id"]!;
     }

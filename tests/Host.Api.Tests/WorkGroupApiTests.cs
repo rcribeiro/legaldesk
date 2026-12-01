@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
@@ -311,7 +312,7 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
 /// <summary>A synthetic firm for Work Group tests: Tenant Admin, Professionals BF (bruno.lawyer), CF, DF and EF, a Matter and an Activity Type.</summary>
 internal sealed record WorkGroupTeam(HttpClient Admin, HttpClient Lawyer, string Bruno, string Carla, string Davi, string Eva, string Matter, string ActivityType)
 {
-    public static async Task<WorkGroupTeam> CreateAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, string tenant, CancellationToken ct)
+    public static async Task<WorkGroupTeam> CreateAsync(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory, string tenant, CancellationToken ct, bool coordinators = true)
     {
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -325,7 +326,7 @@ internal sealed record WorkGroupTeam(HttpClient Admin, HttpClient Lawyer, string
         {
             var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId }, ct), ct, HttpStatusCode.Created))["id"]!;
             return (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer");
@@ -338,7 +339,33 @@ internal sealed record WorkGroupTeam(HttpClient Admin, HttpClient Lawyer, string
         }, ct), ct, HttpStatusCode.Created);
         var matter = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var type = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct, HttpStatusCode.Created))["id"]!;
+        if (coordinators)
+        {
+            // Leading says whose time, the Profile what may be done (ADR-0036 §11): these firms' Leaders act with Coordenador.
+            await GiveAsync(admin, BuiltInProfiles.Coordinator, ["bruno.lawyer", "carla.lider", "davi.lider", "eva.socia"], ct);
+        }
+
         return new WorkGroupTeam(admin, lawyer, bruno, carla, davi, eva, matter, type);
+    }
+
+    /// <summary>Gives each sign-in exactly the built-in Profile <paramref name="key"/>.</summary>
+    public static async Task GiveAsync(HttpClient admin, string key, IEnumerable<string> logins, CancellationToken ct)
+    {
+        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var id = (string)profiles.First(p => (string?)p!["builtInKey"] == key)!["id"]!;
+        foreach (var login in logins)
+        {
+            // A known User's Profiles change only with the version read (ADR-0036 §6); an unknown one has none yet.
+            int? version = await VersionAsync(admin, login, ct);
+            await JsonAsync(await admin.PutAsJsonAsync($"/api/access/users/{login}/profiles", new { version, profileIds = new[] { id } }, ct), ct);
+        }
+    }
+
+    /// <summary>The version of a known User's Profiles (null when the Tenant doesn't know them yet).</summary>
+    public static async Task<int?> VersionAsync(HttpClient admin, string login, CancellationToken ct)
+    {
+        var users = (await admin.GetFromJsonAsync<JsonObject>($"/api/access/users?search={login}", ct))!["items"]!.AsArray();
+        return users.FirstOrDefault(u => (string?)u!["login"] == login) is { } user ? (int)user["version"]! : null;
     }
 
     public static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)

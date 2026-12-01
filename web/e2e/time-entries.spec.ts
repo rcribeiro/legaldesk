@@ -38,7 +38,22 @@ async function ensureOwnProfessional(page: Page, stamp: number, cpf: string) {
         personId: ((await person.json()) as { id: string }).id,
         initials: `A${stamp}`.slice(0, 10),
         login: "ana.admin",
-        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+        period: {
+          categoryId: ((await category.json()) as { id: string }).id,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: (
+            (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+          practiceGroupId: (
+            (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+        },
       });
       if (professional.ok) return "created";
       // Another spec created it at the same moment (one Professional per login).
@@ -174,7 +189,22 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
         personId: ((await person.json()) as { id: string }).id,
         initials: `B${stamp}`.slice(0, 10),
         login: "bruno.lawyer",
-        period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+        period: {
+          categoryId: ((await category.json()) as { id: string }).id,
+          partner: false,
+          dailyHours: 8,
+          // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+          officeId: (
+            (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+          practiceGroupId: (
+            (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+              items: { id: string }[];
+            }
+          ).items[0].id,
+        },
       });
       if (professional.ok) return "created";
       const text = await professional.text();
@@ -246,4 +276,23 @@ test("the matter picker finds a matter by its words and keeps favorites", async 
     "aria-pressed",
     "false",
   );
+});
+
+// docs/specs/access-by-permission.md example 10: a secretary (Secretariado: record-for-others, no view-all) records for a
+// partner outside any Work Group of hers, so the Matter picker searches for that partner. Synthetic data only.
+test("a secretary picks a matter for the partner she records for", async ({ page, browser }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  const title = `Parecer secretaria ${stamp}`;
+  await createClientWithMatter(page, `Cliente secretaria ${stamp}`, title);
+
+  const context = await browser.newContext();
+  const secretary = await context.newPage();
+  await signIn(secretary, "iris.secretary");
+  await secretary.goto("/time-entries/new");
+  await secretary.getByRole("combobox", { name: "Profissional" }).fill("CAR");
+  await secretary.getByRole("option", { name: /CAR/ }).first().click();
+  await secretary.getByRole("combobox", { name: "Caso" }).fill(`secretaria ${stamp}`);
+  await expect(secretary.getByRole("option", { name: new RegExp(title) })).toBeVisible();
+  await context.close();
 });

@@ -726,7 +726,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.ToTable("professional_status_change", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PROFESSIONAL_STATUS_CHANGE_KIND", "kind IN ('Deactivated', 'Reactivated')");
+                            t.HasCheckConstraint("CK_PROFESSIONAL_STATUS_CHANGE_KIND", "kind IN ('Deactivated', 'Reactivated', 'PeriodCorrected')");
                         });
                 });
 
@@ -906,6 +906,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.HasIndex("BilledAsProfessionalId")
                         .HasDatabaseName("ix_time_entry_billed_as_professional_id");
+
+                    b.HasIndex("CreatedBy", "WorkedOn")
+                        .HasDatabaseName("ix_time_entry_created_by_worked_on");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()

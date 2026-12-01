@@ -72,6 +72,12 @@ public static class BuiltInProfiles
 
     /// <summary>Administrador financeiro: keeps the finance registries (ADR-0036 §10).</summary>
     public const string FinanceAdmin = "finance-admin";
+
+    /// <summary>Gerente jurídico (en: Practice group leader): quality-reviews everyone's time, no billing data (ADR-0036 §11).</summary>
+    public const string PracticeGroupLeader = "practice-group-leader";
+
+    /// <summary>Coordenador (en: Supervising attorney): approves and corrects the time of the team they lead (ADR-0036 §11).</summary>
+    public const string Coordinator = "coordinator";
 }
 
 /// <summary>The Tenant's known Users (those who opened the app, or were given Profiles), by sign-in name (ADR-0036 §9).</summary>
@@ -88,6 +94,22 @@ public interface IUserDirectory
     /// a registry that it needs them; whether that Profile is active now doesn't matter. Lower-case sign-in names, in order.
     /// </summary>
     Task<IReadOnlyList<string>> HoldersOfAsync(string permission, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Which of <paramref name="logins"/> hold at least one Profile (as Active Profile or not) that grants any of
+    /// <paramref name="anyOf"/>: their assigned Profiles, the Administrator through the sign-in bootstrap, or the default Profile
+    /// when they hold none (unknown sign-ins too). For warnings such as "leaders who can't approve" (ADR-0036 §11).
+    /// </summary>
+    Task<IReadOnlySet<string>> MayEverAsync(IReadOnlyCollection<string> logins, IReadOnlyCollection<string> anyOf, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The known Users holding at least one Profile that grants any of <paramref name="anyOf"/> (assigned, the Administrator
+    /// through the bootstrap, or the default Profile when they hold none). At most a few thousand Users: read at once.
+    /// </summary>
+    Task<IReadOnlySet<string>> HoldingAsync(IReadOnlyCollection<string> anyOf, CancellationToken cancellationToken);
+
+    /// <summary>Which of <paramref name="logins"/> act only with the default Profile: no Profile given and no sign-in bootstrap (unknown sign-ins too).</summary>
+    Task<IReadOnlySet<string>> DefaultOnlyAsync(IReadOnlyCollection<string> logins, CancellationToken cancellationToken);
 }
 
 public sealed record UserContact(string Login, string? Name, string? Email);

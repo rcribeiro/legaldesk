@@ -72,6 +72,8 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         // Worked by Bruno, billed as Ana; a fraction of a minute rounds up; billed, so locked.
         var ts2 = entries["ts-2"];
         Assert.Equal((professionals["prof-2"], professionals["prof-1"], 38, BillingStatus.Billed, true), (ts2.ProfessionalId, ts2.BilledAsProfessionalId, ts2.WorkedMinutes, ts2.BillingStatus, ts2.Locked));
+        // Who recorded it in LegalDesk 12 (USUARIO_INCLUSAO, normalised): a secretary keeps seeing what she recorded (ADR-0036 §11).
+        Assert.Equal(("sara.secretaria", "migration"), (ts2.CreatedBy, ts1.CreatedBy));
         Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
         Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].Reviewed, entries["ts-4"].Locked));
         Assert.Equal((1440, true), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill));

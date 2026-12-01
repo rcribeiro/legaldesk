@@ -52,10 +52,12 @@ export function CutoffExceptionsPage() {
   const { m } = useI18n(cutoffExceptionMessages);
   const { m: tm } = useI18n(timeEntryMessages);
   const anyone = can("time-entries.unlock-periods");
-  // A Leader unlocks only with a Profile that records time (ADR-0042 §4 amendment); otherwise the page says why.
-  const team = useApi<{ total: number }>(anyone || !can("time-entries.record") ? null : TEAM_UNLOCK_COUNT_PATH);
+  // A Leader unlocks only with time-entries.unlock-team-periods (ADR-0042 amendment 2026-12-01); otherwise the page says why.
+  const team = useApi<{ total: number }>(
+    anyone || !can("time-entries.unlock-team-periods") ? null : TEAM_UNLOCK_COUNT_PATH,
+  );
   const leads = team.status === "ok" && team.data.total > 0;
-  const unlocks = anyone || leads;
+  const unlocks = anyone || leads || can("time-entries.unlock-own-periods");
   const windows = can("time-entries.manage-reclassification");
   return (
     <section className="flex flex-col gap-6" aria-labelledby="cutoff-exceptions-heading">

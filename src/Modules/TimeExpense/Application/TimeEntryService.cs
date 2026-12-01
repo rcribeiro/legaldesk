@@ -196,7 +196,9 @@ internal sealed partial class TimeEntryService(
             // Without view-all: the User's own time and their team's (Work Groups with the time-entries purpose, ADR-0043).
             // "Minha equipe" (team) narrows anyone's view to the same set.
             // Each entry is checked against its own day: a Leader sees a member's days while both were in the group.
-            if (await TimeEntryScope.VisibleAsync(source, directory, actor.Login, ct, logger) is not { } visible)
+            // With record-for-others: also what they recorded for others ("Minha equipe" stays the team only).
+            if (await TimeEntryScope.VisibleAsync(source, directory, actor.Login, ct, logger,
+                    recorded: q.Team != true && TimeEntryScope.SeesRecorded(actor.Permissions)) is not { } visible)
             {
                 return null;
             }
@@ -241,7 +243,7 @@ internal sealed partial class TimeEntryService(
     public async Task<TimeEntryView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct)
+        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy)
             ? Shown((await ViewsAsync([entry], ct))[0], await SeesBillableTimeAsync(actor, ct))
             : null;
     }
@@ -288,7 +290,7 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct))
+        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy))
         {
             return Outcome<TimeEntryView>.Missing();
         }
@@ -454,7 +456,7 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> DeleteAsync(Guid id, int? version, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct))
+        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy))
         {
             return Outcome<TimeEntryView>.Missing();
         }
@@ -540,7 +542,7 @@ internal sealed partial class TimeEntryService(
     public async Task<Outcome<TimeEntryView>> DuplicateAsync(Guid id, DateOnly? workedOn, Actor actor, CancellationToken ct)
     {
         var source = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (source is null || !await MaySeeAsync(actor, source.ProfessionalId, source.WorkedOn, ct))
+        if (source is null || !await MaySeeAsync(actor, source.ProfessionalId, source.WorkedOn, ct, source.CreatedBy))
         {
             return Outcome<TimeEntryView>.Missing();
         }
@@ -950,8 +952,10 @@ internal sealed partial class TimeEntryService(
     /// <summary>
     /// Why the actor may not do <paramref name="right"/> (record, change, delete) with <paramref name="professionalId"/>'s time,
     /// or null when they may: <c>time-entries.record-for-others</c> for anyone; with <c>time-entries.record</c>, their own
-    /// Professional, and their team's through Work Groups with the time-entries purpose and that right (ADR-0043). A Leader who
-    /// sees the time but lacks the right is told <c>not-your-professional</c>; anyone else <c>time-entries-not-permitted</c>.
+    /// Professional, and, with <c>time-entries.edit-team</c> too, their team's through Work Groups with the time-entries purpose
+    /// and that right (ADR-0043, amendment 2026-12-01: leading is scope, the Permission is authority). A Leader without
+    /// <c>edit-team</c> is told <c>team-edit-not-permitted</c>; one who sees the time but lacks the group's right
+    /// <c>not-your-professional</c>; anyone else <c>time-entries-not-permitted</c>.
     /// </summary>
     private async Task<Outcome<TimeEntryView>?> RefusalAsync(Actor actor, WorkGroupRight right, Guid professionalId, DateOnly? day, CancellationToken ct)
     {
@@ -965,9 +969,14 @@ internal sealed partial class TimeEntryService(
             return NotPermitted();
         }
 
+        if (await OwnProfessionalIdAsync(actor, ct) == professionalId)
+        {
+            return null; // own time
+        }
+
         if (await workGroups.CanAsync(actor.Login, right, professionalId, WorkGroupPurpose.TimeEntries, day, ct))
         {
-            return null; // own time, or the team's with that right
+            return actor.Can(Permissions.TimeEntriesEditTeam) ? null : TeamEditNotPermitted(); // the team's with that right
         }
 
         return right == WorkGroupRight.Record || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct)
@@ -976,16 +985,19 @@ internal sealed partial class TimeEntryService(
     }
 
     /// <summary>The User's own Professional and the team they lead for time entries (empty when they are no Professional).</summary>
-    /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.record-for-others</c>.</summary>
+    /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.approve-any</c> (not <c>record-for-others</c>, ADR-0036 §11).</summary>
     private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 
-    private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
-        SeesAll(actor) || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct);
+    private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct, string? createdBy = null) =>
+        SeesAll(actor) || (createdBy is not null && createdBy == actor.Login && TimeEntryScope.SeesRecorded(actor.Permissions)) || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct);
 
     private Task<Guid?> OwnProfessionalIdAsync(Actor actor, CancellationToken ct) => TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
 
     private static Outcome<TimeEntryView> NotPermitted() =>
         new(default, [new("professionalId", "time-entries-not-permitted", "Your profile doesn't allow recording or changing this time.")], Forbidden: true);
+
+    private static Outcome<TimeEntryView> TeamEditNotPermitted() =>
+        new(default, [new("professionalId", "team-edit-not-permitted", "Your profile doesn't allow recording or changing your team's time. Ask a Tenant Admin for a profile that does.")], Forbidden: true);
 
     private static Outcome<TimeEntryView> Forbidden() =>
         new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in, or for your team as your Work Groups allow.")], Forbidden: true);

@@ -115,6 +115,7 @@ export function formatDuration(minutes: number): string {
 export function addDays(iso: string, days: number): string {
   const date = new Date(`${iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
   return date.toISOString().slice(0, 10);
 }
 

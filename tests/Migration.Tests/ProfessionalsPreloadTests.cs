@@ -124,7 +124,10 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("2022-07..2022-08", issues.Single(i => i.Code == "history-gap").LegacyValue);
         Assert.Equal("AFA2", issues.Single(i => i.Code == "shared-person" && i.LegacyId == "prof-1").LegacyValue);
-        Assert.Equal(2, professionals["prof-4"].OpenDataIssues);
+        Assert.Equal("2021-05", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-2").LegacyValue);
+        Assert.Equal("2021-05; 2022-09; 2025-01", issues.Single(i => i.Code == "practice-group-missing" && i.LegacyId == "prof-2").LegacyValue);
+        Assert.Equal("current; 2015-02; 2020-01", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-1").LegacyValue);
+        Assert.Equal(4, professionals["prof-4"].OpenDataIssues);
 
         // Reactivated here but still inactive in the legacy system: the next run sets it back, and the history says so.
         await db.Professionals.Where(p => p.LegacyId == "prof-3").ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, ProfessionalStatus.Active).SetProperty(p => p.LeftOn, (DateOnly?)null), ct);
@@ -137,8 +140,12 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
 
     private static readonly string[] Expected =
     [
-        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6", "office-not-found:prof-6", "shared-person:prof-1",
-        "shared-person:prof-5", "virtual-professional:prof-4",
+        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6",
+        // Every Professional Period needs an Office and a Practice Group (owner, 2026-12-01): one issue per Professional listing the
+        // current value and the months without one (prof-2 has both today but not in its first history rows).
+        "office-missing:prof-1", "office-missing:prof-2", "office-missing:prof-3", "office-missing:prof-4", "office-missing:prof-5", "office-missing:prof-6",
+        "office-not-found:prof-6", "practice-group-missing:prof-1", "practice-group-missing:prof-2", "practice-group-missing:prof-3", "practice-group-missing:prof-4",
+        "practice-group-missing:prof-5", "practice-group-missing:prof-6", "shared-person:prof-1", "shared-person:prof-5", "virtual-professional:prof-4",
     ];
 
     private static void AssertReport(PreloadReport report, bool created)
@@ -156,5 +163,44 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             report.For("professional").Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal(4, report.For("professional").Totals["status:Active"]);
         Assert.Equal(2, report.For("professional").Totals["status:Inactive"]);
+    }
+
+    /// <summary>A clock the test moves.</summary>
+    private sealed class TestClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
+    }
+
+    [Fact]
+    public async Task A_rerun_in_a_later_month_keeps_the_periods_and_their_ids()
+    {
+        Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
+        var ct = TestContext.Current.CancellationToken;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:LegalDesk"] = database.ConnectionString,
+            ["Database:Provider"] = database.Provider.ToString(),
+        }.Concat(storage.Settings)).Build();
+        // The last evening of November in Brasília, then two days later: prof-2's current values differ from its open history
+        // row, so the first run starts a period for them in November; the rerun in December must keep it (not move it).
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 30, 22, 0, 0, TimeSpan.FromHours(-3)));
+        await using var services = PreloadRunner.BuildServices(configuration, s => s.AddSingleton<TimeProvider>(clock));
+
+        await PreloadRunner.RunAsync(services, "prof_months", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        List<(Guid Id, DateOnly StartsOn)> before;
+        await using (var scope = services.CreateTenantScope("prof_months"))
+        {
+            var prof2 = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking().SingleAsync(p => p.LegacyId == "prof-2", ct);
+            before = prof2.Periods.OrderBy(p => p.StartsOn).Select(p => (p.Id, p.StartsOn)).ToList();
+        }
+
+        Assert.Equal(new DateOnly(2026, 11, 1), before[^1].StartsOn);
+        clock.Now = new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.FromHours(-3));
+        await PreloadRunner.RunAsync(services, "prof_months", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        await using var after = services.CreateTenantScope("prof_months");
+        var all = await after.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().Professionals.AsNoTracking().ToListAsync(ct);
+        Assert.Equal(before, all.Single(p => p.LegacyId == "prof-2").Periods.OrderBy(p => p.StartsOn).Select(p => (p.Id, p.StartsOn)));
     }
 }

@@ -53,6 +53,15 @@ public static class Permissions
     /// <summary>Dismiss Billing Issues with a reason, and reopen dismissed ones (spec §13a). Faturista.</summary>
     public const string BillingIssuesDismiss = "billing-issues.dismiss";
 
+    /// <summary>Read Rate Tables, Matter Rate Terms and Rate Rules (docs/specs/rates-and-valuation.md §3). A lawyer never has it.</summary>
+    public const string RatesView = "rates.view";
+
+    /// <summary>Change Rate Tables, Matter Rate Terms, Clients' default tables and Rate Rules; implies <see cref="RatesView"/>.</summary>
+    public const string RatesEdit = "rates.edit";
+
+    /// <summary>See the rate and value of Time Entries and every billing amount (ADR-0041; rates spec §3).</summary>
+    public const string BillingViewAmounts = "billing.view-amounts";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
@@ -79,6 +88,48 @@ public static class Permissions
     /// </summary>
     public const string TimeEntriesApproveAny = "time-entries.approve-any";
 
+    /// <summary>
+    /// Approve, and undo an approval or rejection, on the User's routes (the team route today; the Matter route with ADR-0053).
+    /// Leading a Work Group says whose time; this says what (ADR-0036 §11, docs/specs/access-by-permission.md).
+    /// </summary>
+    public const string TimeEntriesApprove = "time-entries.approve";
+
+    /// <summary>Reject with reasons on the User's routes (ADR-0036 §11).</summary>
+    public const string TimeEntriesReject = "time-entries.reject";
+
+    /// <summary>Record, change and delete the time of the Professionals the User leads, as far as the Work Group's rights allow (ADR-0043 amendment 2026-12-01).</summary>
+    public const string TimeEntriesEditTeam = "time-entries.edit-team";
+
+    /// <summary>Create and end Cut-off Unlocks for the Members the User leads with the change right (ADR-0042 amendments).</summary>
+    public const string TimeEntriesUnlockTeamPeriods = "time-entries.unlock-team-periods";
+
+    /// <summary>Create a Cut-off Unlock for one's own Professional; replaces "the Active Profile is the Administrator" (ADR-0042 amendment 2026-12-01).</summary>
+    public const string TimeEntriesUnlockOwnPeriods = "time-entries.unlock-own-periods";
+
+    // Time: review by Matter (ADR-0053; docs/specs/time-review-by-matter.md §3.10). Billing actions take the Matter route
+    // (Responsible Partner, Matter Reviewer, Other Reviewers) or billing-review-any; review edits take the Matter route.
+
+    /// <summary>Mark entries reviewed (Billing Review) and undo it, on the Matter route (ADR-0053 §3). Sócio revisor.</summary>
+    public const string TimeEntriesBillingReview = "time-entries.billing-review";
+
+    /// <summary>The billing actions on any Matter's entries, never one's own (ADR-0053 §3, §6). Administrator only among built-ins.</summary>
+    public const string TimeEntriesBillingReviewAny = "time-entries.billing-review-any";
+
+    /// <summary>Set an entry's Billable Time on the Matter route (LegalDesk 12 <c>EditarTempoRevisado</c>). Sócio revisor.</summary>
+    public const string TimeEntriesEditBillableTime = "time-entries.edit-billable-time";
+
+    /// <summary>Edit the Narrative in review, also on approved entries, until a Pre-bill (LegalDesk 12 <c>EditarDescricao</c>). Sócio revisor.</summary>
+    public const string TimeEntriesEditNarrative = "time-entries.edit-narrative";
+
+    /// <summary>Transfer entries to another Matter on the Matter route (LegalDesk 12 <c>TransferirCaso</c>). Sócio revisor.</summary>
+    public const string TimeEntriesTransfer = "time-entries.transfer";
+
+    /// <summary>Change an entry's day on the Matter route (LegalDesk 12 <c>EditarData</c>). Sócio revisor.</summary>
+    public const string TimeEntriesEditDay = "time-entries.edit-day";
+
+    /// <summary>Record an entry for anyone on a Matter of the User's route, from Revisão por caso (LegalDesk 12 <c>NovoLancamento</c>). Sócio revisor.</summary>
+    public const string TimeEntriesRecordOnReview = "time-entries.record-on-review";
+
     /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -101,14 +152,29 @@ public static class Permissions
         new(EbillingManage, PermissionArea.Billing),
         new(BillingIssuesView, PermissionArea.Billing),
         new(BillingIssuesDismiss, PermissionArea.Billing),
+        new(RatesView, PermissionArea.Billing),
+        new(RatesEdit, PermissionArea.Billing),
+        new(BillingViewAmounts, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),
         new(TimeEntriesChangeBilledAs, PermissionArea.Time),
         new(TimeEntriesUnlockPeriods, PermissionArea.Time),
         new(TimeEntriesManageReclassification, PermissionArea.Time),
+        new(TimeEntriesApprove, PermissionArea.Time),
+        new(TimeEntriesReject, PermissionArea.Time),
         new(TimeEntriesApproveAny, PermissionArea.Time),
+        new(TimeEntriesEditTeam, PermissionArea.Time),
+        new(TimeEntriesUnlockTeamPeriods, PermissionArea.Time),
+        new(TimeEntriesUnlockOwnPeriods, PermissionArea.Time),
         new(TimeEntriesSetBillable, PermissionArea.Time),
+        new(TimeEntriesBillingReview, PermissionArea.Time),
+        new(TimeEntriesBillingReviewAny, PermissionArea.Time),
+        new(TimeEntriesEditBillableTime, PermissionArea.Time),
+        new(TimeEntriesEditNarrative, PermissionArea.Time),
+        new(TimeEntriesTransfer, PermissionArea.Time),
+        new(TimeEntriesEditDay, PermissionArea.Time),
+        new(TimeEntriesRecordOnReview, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),

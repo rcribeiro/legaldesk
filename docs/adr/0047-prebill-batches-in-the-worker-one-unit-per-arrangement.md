@@ -1,5 +1,7 @@
 # Pre-bill Batches: run in the worker, one independent unit per Billing Arrangement, saved filters and schedules
 
+> **Note (2026-12-01, ADR-0055, proposed):** milestone 2 runs emission on a minimal batch core (arrangement, Client or all; units on the worker queue; polling) and milestone 4 adds Batch Filters, schedules, SSE, notifications, check only and skip review: `docs/specs/prebill-emission.md` §3.10.
+
 **Status:** Proposed 2026-11-29, from the product owner's request of the same day (below); amended the same day and on 2026-11-30 with the product owner's answers (performance target, Notifications with MailKit, own worker queue, overlap skipped with a link, `draftRequired` goes to draft, no foreign-Client filter) on replacing Pre-bills, skipping review, correcting fixed amounts and the Faturista's Permissions (§13a-13c, §14), after an exhaustive re-check of SISJURI's filters (research §2). Builds on ADR-0045 §11 (Billing Issues) and refines its last bullet (technical failures). Legacy research: `docs/legacy/prebill-batch-research.md` ("research"); behaviour, Acceptance Examples and plan: `docs/specs/prebill-batches.md`.
 
 After the timesheet period closes, a billing operator (faturista) opens SISJURI v11's Pre-bill emission, applies many filters and starts a batch, then waits until all Pre-bills are generated or until an error interrupts the whole batch. The product owner asked that:

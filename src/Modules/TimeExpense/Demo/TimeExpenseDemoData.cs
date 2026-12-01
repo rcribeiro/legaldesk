@@ -20,7 +20,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
 
     private TimeExpenseDbContext Db => services.GetRequiredService<TimeExpenseDbContext>();
 
-    private static Actor As(string login) => new(login, ["tenant-admin", "user"], Everything, ActsAsAdministrator: true);
+    private static Actor As(string login) => new(login, ["tenant-admin", "user"], Everything);
 
     public async Task<Guid> EnsureCategoryAsync(string code, string name, CancellationToken ct)
     {
@@ -44,7 +44,8 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
     /// already exists (an earlier run, or a test that linked the login) is kept as it is.
     /// </summary>
     public async Task<Guid> EnsureProfessionalAsync(
-        string login, Guid personId, string initials, Guid categoryId, bool partner, bool reviewer, Guid? officeId, DateOnly startedOn, CancellationToken ct)
+        string login, Guid personId, string initials, Guid categoryId, bool partner, bool reviewer, Guid officeId, Guid practiceGroupId, DateOnly startedOn,
+        CancellationToken ct)
     {
         var normalized = Professional.NormalizeLogin(login);
         if (await Db.Professionals.AsNoTracking().Where(p => p.Login == normalized || p.PersonId == personId).OrderBy(p => p.Login == normalized ? 0 : 1)
@@ -54,7 +55,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         }
 
         var data = new ProfessionalData(initials, null, null, reviewer, startedOn, normalized, "Dados sintéticos de demonstração.", null);
-        var period = new PeriodInput(categoryId, partner, 8m, OfficeId: officeId);
+        var period = new PeriodInput(categoryId, partner, 8m, OfficeId: officeId, PracticeGroupId: practiceGroupId);
         return Check(await services.GetRequiredService<ProfessionalService>().CreateAsync(new CreateProfessional(personId, data, period), As("seed"), ct),
             $"professional {login}").Id;
     }

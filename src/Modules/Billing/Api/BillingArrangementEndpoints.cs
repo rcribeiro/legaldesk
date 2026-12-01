@@ -147,10 +147,13 @@ internal sealed record UpdateArrangementRequest(
     IReadOnlyList<PayorRequest>? Payors)
     : ArrangementRequest(Name, FeeTypeId, Currency, InvoiceLanguage, CoverLetterLanguage, Narrative, Notes);
 
-/// <summary>A Payor as sent: no address means the Person's main address.</summary>
-internal sealed record PayorRequest(Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber)
+/// <summary>
+/// A Payor as sent: no address means the Person's main address. <see cref="Overrides"/> or <see cref="Contacts"/> left out keep
+/// what the Payor has (a new Payor: no overrides, itself as its primary Invoice Contact).
+/// </summary>
+internal sealed record PayorRequest(Guid PersonId, Guid? AddressId, decimal Share, string? PoNumber, PayorOverrides? Overrides, IReadOnlyList<InvoiceContactData>? Contacts)
 {
-    public PayorData ToData() => new(PersonId, AddressId, Share, PoNumber);
+    public PayorData ToData() => new(PersonId, AddressId, Share, PoNumber, Overrides, Contacts);
 }
 
 internal sealed record CoverageRequest(int? Version, IReadOnlyList<CoverageInput>? Coverage, string? Reason);

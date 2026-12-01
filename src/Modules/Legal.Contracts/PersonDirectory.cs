@@ -23,7 +23,20 @@ public interface IPersonDirectory
 
     /// <summary>The addresses of these Persons, main first (e.g. to choose a Payor's billing address, ADR-0045 §4).</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<PersonAddressSummary>>> AddressesAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The e-mails, phones and addresses of these Persons, main first, archived ones included and flagged (ADR-0035 §3): a role
+    /// (an Invoice Contact, ADR-0035 §7) shows and validates its choices with them; an archived one falls back to the main one.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, PersonContactPoints>> ContactPointsAsync(IReadOnlyCollection<Guid> personIds, CancellationToken cancellationToken);
 }
+
+/// <summary>A Person's Contact Points as other modules see them (ADR-0035 §1).</summary>
+public sealed record PersonContactPoints(
+    Guid PersonId, IReadOnlyList<ContactPointSummary> Emails, IReadOnlyList<ContactPointSummary> Phones, IReadOnlyList<ContactPointSummary> Addresses);
+
+/// <summary>One Contact Point, as one line ("maria@contabil.example (Financeiro)"); <paramref name="Archived"/> ones are never offered.</summary>
+public sealed record ContactPointSummary(Guid Id, string Label, bool Main, bool Archived);
 
 /// <summary>An address of a Person, as one line ("Rua Exemplo, 100 – São Paulo/SP").</summary>
 public sealed record PersonAddressSummary(Guid Id, Guid PersonId, string Label, bool Main);

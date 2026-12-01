@@ -20,7 +20,9 @@ A leader's rights over members apply **only to the areas checked on the group**.
 
 ## What groups change on the Timesheet
 
-In an active group used for **Time entries**, each leader sees the members' time, for the days both were in the group, and records, changes or deletes it as the group's rights allow; on the Timesheet, they choose between themselves and their team and use the **My team** filter. Leaders can also **unlock** the members' closed days when they may change their time (not other leaders', nor those of someone who leads them). Roles with **Record and correct other timekeepers' time** or **See every timekeeper's time** still apply to any timekeeper, with or without a group. See the [Timesheet](/time-entries) guide.
+In an active group used for **Time entries**, each leader sees the members' time, for the days both were in the group, and records, changes or deletes it as the group's rights allow; on the Timesheet, they choose between themselves and their team and use the **My team** filter. Leaders can also **unlock** the members' closed days when they may change their time (not other leaders', nor those of someone who leads them). **See every timekeeper's time** still applies to any timekeeper, with or without a group; **Record and correct other timekeepers' time** records for anyone but shows only the time that person recorded: for a legal assistant to see all the time of the partner they assist, make them a leader of a group where the partner is a member. See the [Timesheet](/time-entries) guide.
+
+**The group says whose; the role says what.** Leading a group lets a leader **see** the team's time. To **approve**, **reject**, **record or correct** and **unlock** that time, their active role also needs the matching permission (see **Who approves the team's time** in the [Roles](/profiles) guide); among the built-in roles, Sócio revisor, Gerente jurídico and Coordenador have them, and Advogado doesn't. The group's screen warns when a leader has no role that lets them approve, and the migration report lists those leaders.
 
 For now, groups apply to the Timesheet; checking the other areas records what the group is for.
 

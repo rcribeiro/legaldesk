@@ -53,7 +53,15 @@ public sealed class WorkGroupsPreloadTests(DatabaseFixture database, LegacyOracl
             string[] warnings = ["work-group-duplicate-member:gts-4", "work-group-member-rights-expenses-only:gts-4", "work-group-member-rights-purpose:gts-2", "work-group-mutual-approval:gts-5", "work-group-no-purpose:gts-3"];
             Assert.Equal(
                 gone ? [.. warnings.Prepend("work-group-deleted-in-source:gts-gone").Order(StringComparer.Ordinal)] : warnings,
-                groups.Warnings.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
+                groups.Warnings.Where(w => !w.Code.StartsWith("work-group-leader-", StringComparison.Ordinal))
+                    .Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
+            // Nobody holds a Profile that approves yet (every User has the default Advogado): the time-entries groups with
+            // Leaders are reported for the Tenant Admin (ADR-0043 amendment 2026-12-01); the agenda and expenses ones aren't.
+            var leaders = groups.Warnings.Where(w => w.Code == "work-group-leader-cannot-approve").Select(w => w.LegacyId).ToList();
+            Assert.Contains("gts-1", leaders);
+            Assert.Contains("gts-5", leaders);
+            Assert.DoesNotContain("gts-2", leaders);
+            Assert.DoesNotContain("gts-4", leaders);
             Assert.Equal(
                 ["work-group-unknown-professional:gtsp-5", "work-group-unknown-role:gtsp-4"],
                 groups.Issues.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));

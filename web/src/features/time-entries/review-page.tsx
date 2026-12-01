@@ -53,6 +53,7 @@ const STATUSES: ApprovalStatus[] = ["Pending", "Rejected", "Approved"];
 function firstOfLastMonth(today: string): string {
   const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 1);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
   return d.toISOString().slice(0, 10);
 }
 
@@ -119,6 +120,10 @@ export function ReviewPage() {
       ? format(m.withResponseCount, { count: count(list.data.counts.withResponse) })
       : m.withResponse;
   const chosen = items?.filter((e) => selected.has(e.id)) ?? [];
+  // Approve and undo need time-entries.approve, reject time-entries.reject (or approve-any for both): the Profile says what,
+  // the Work Group whose time (ADR-0036 §11). A disabled action says why.
+  const mayApprove = can("time-entries.approve") || can("time-entries.approve-any");
+  const mayReject = can("time-entries.reject") || can("time-entries.approve-any");
   const reasonFor = (code: string | null) => (code ? ((m as Record<string, string>)[`code.${code}`] ?? code) : "");
 
   /** Sends one action for these entries and tells what happened, with the reasons of the ones refused. */
@@ -287,15 +292,29 @@ export function ReviewPage() {
         </span>
         {status === "Pending" ? (
           <>
-            <Button disabled={busy || chosen.length === 0} onClick={() => void act(chosen, "Approve")}>
+            <Button
+              disabled={busy || chosen.length === 0 || !mayApprove}
+              title={mayApprove ? undefined : m.approveNotPermitted}
+              onClick={() => void act(chosen, "Approve")}
+            >
               <Icon name="check" /> {m.approve}
             </Button>
-            <Button variant="outline" disabled={busy || chosen.length === 0} onClick={() => setRejecting(chosen)}>
+            <Button
+              variant="outline"
+              disabled={busy || chosen.length === 0 || !mayReject}
+              title={mayReject ? undefined : m.rejectNotPermitted}
+              onClick={() => setRejecting(chosen)}
+            >
               <Icon name="undo" /> {m.reject}
             </Button>
           </>
         ) : (
-          <Button variant="outline" disabled={busy || chosen.length === 0} onClick={() => void undo(chosen)}>
+          <Button
+            variant="outline"
+            disabled={busy || chosen.length === 0 || !mayApprove}
+            title={mayApprove ? undefined : m.approveNotPermitted}
+            onClick={() => void undo(chosen)}
+          >
             <Icon name="settings_backup_restore" /> {m.undo}
           </Button>
         )}
@@ -381,18 +400,30 @@ export function ReviewPage() {
                         <DropdownMenuContent>
                           {x.approval.status === "Pending" ? (
                             <>
-                              <DropdownMenuItem disabled={busy || x.locked} onSelect={() => void act([x], "Approve")}>
+                              <DropdownMenuItem
+                                disabled={busy || x.locked || !mayApprove}
+                                onSelect={() => void act([x], "Approve")}
+                              >
                                 <Icon name="check" size="sm" /> {m.approve}
                                 {x.locked && <span className="text-xs">— {m.lockedReason}</span>}
+                                {!x.locked && !mayApprove && <span className="text-xs">— {m.approveNotPermitted}</span>}
                               </DropdownMenuItem>
-                              <DropdownMenuItem disabled={busy || x.locked} onSelect={() => setRejecting([x])}>
+                              <DropdownMenuItem
+                                disabled={busy || x.locked || !mayReject}
+                                onSelect={() => setRejecting([x])}
+                              >
                                 <Icon name="undo" size="sm" /> {m.reject}
+                                {!x.locked && !mayReject && <span className="text-xs">— {m.rejectNotPermitted}</span>}
                               </DropdownMenuItem>
                             </>
                           ) : (
-                            <DropdownMenuItem disabled={busy || x.locked} onSelect={() => void undo([x])}>
+                            <DropdownMenuItem
+                              disabled={busy || x.locked || !mayApprove}
+                              onSelect={() => void undo([x])}
+                            >
                               <Icon name="settings_backup_restore" size="sm" /> {m.undo}
                               {x.locked && <span className="text-xs">— {m.lockedReason}</span>}
+                              {!x.locked && !mayApprove && <span className="text-xs">— {m.approveNotPermitted}</span>}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem onSelect={() => setHistory(x)}>

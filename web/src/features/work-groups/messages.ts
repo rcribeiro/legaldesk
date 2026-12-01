@@ -70,6 +70,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Mostrar mais",
     inactiveMember: "Este profissional está inativo e não pode entrar no grupo.",
     memberSince: "Desde",
+    cannotApproveNote:
+      "Lideram o grupo mas não podem aprovar nem recusar horas com nenhum dos seus perfis: {names}. Eles veem as horas da equipe; para que aprovem, dê a eles um perfil como Coordenador em Administração › Perfis.",
     mutualNote:
       "Com estas funções e direitos, dois profissionais deste grupo revisam as horas um do outro. O LegalDesk 12 permitia e o LegalDesk mantém; confira se é o que o escritório quer.",
     backdateTitle: "Dar ao grupo dias de mais de três meses atrás?",
@@ -168,6 +170,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Show more",
     inactiveMember: "This timekeeper is inactive and can't join the group.",
     memberSince: "Since",
+    cannotApproveNote:
+      "These leaders can't approve or reject time with any of their roles: {names}. They see the team's time; for them to approve, give them a role such as Coordenador in Administration › Roles.",
     mutualNote:
       "With these roles and rights, two timekeepers in this group approve each other's time. LegalDesk 12 allowed it and LegalDesk keeps it; check that this is what the firm wants.",
     backdateTitle: "Give the group days from more than three months ago?",
@@ -270,6 +274,8 @@ export const workGroupMessages = defineMessages({
     showMore: "Mostrar más",
     inactiveMember: "Este profesional está inactivo y no puede entrar al grupo.",
     memberSince: "Desde",
+    cannotApproveNote:
+      "Lideran el grupo pero no pueden aprobar ni rechazar horas con ninguno de sus perfiles: {names}. Ven las horas del equipo; para que aprueben, dales un perfil como Coordenador en Administración › Perfiles.",
     mutualNote:
       "Con estas funciones y derechos, dos profesionales de este grupo aprueban las horas del otro. LegalDesk 12 lo permitía y LegalDesk lo mantiene; revisa que sea lo que el estudio quiere.",
     backdateTitle: "¿Dar al grupo días de hace más de tres meses?",
