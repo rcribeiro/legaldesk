@@ -108,10 +108,29 @@ public sealed class TenantProvisioner(
         await catalog.Database.ExecuteSqlRawAsync(createSchema, cancellationToken);
         // In registration order, which is dependency order (ModuleRegistration; ADR-0031): a module whose migration references
         // another module's table is registered, and so migrated, after it.
-        foreach (var migrator in migrators)
+        try
         {
-            logger.LogInformation("Migrating module {Module} in {Schema}", migrator.Module, schemaName);
-            await migrator.MigrateAsync(schemaName, cancellationToken);
+            foreach (var migrator in migrators)
+            {
+                logger.LogInformation("Migrating module {Module} in {Schema}", migrator.Module, schemaName);
+                await migrator.MigrateAsync(schemaName, cancellationToken);
+            }
+        }
+        finally
+        {
+            // Also when a module failed half-way: the modules migrated before it may have changed data (e.g. Permissions).
+            foreach (var migrator in migrators)
+            {
+                try
+                {
+                    await migrator.AfterAllModulesAsync(schemaName, CancellationToken.None);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // Never hide the migration's own error; a failed hook is logged (e.g. its table isn't migrated yet).
+                    logger.LogWarning(e, "After-migration step of module {Module} failed in {Schema}", migrator.Module, schemaName);
+                }
+            }
         }
     }
 }
