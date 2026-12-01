@@ -65,3 +65,7 @@ Wherever LegalDesk shows decimal hours (for example, the Timesheet's week total)
 ## Holidays
 
 **Add next year's national holidays automatically** (off by default): every year from November 1, if next year's national holidays aren't in yet, LegalDesk adds them as the law sets them (Law 662/1949, Law 6,802/1980 and Law 14,759/2023) and tells the administrators. Off, it only tells them, with a link to import them under Firm holidays. Carnival, Ash Wednesday, Good Friday and Corpus Christi are never added automatically, since they depend on state or municipal law.
+
+## Value of time
+
+A time entry's value is the **hourly rate times its billable time**. Under **Rounding of each time entry's value**, choose to round **to the cent per time entry** (the default; for example, 70 minutes at R$ 415.00 are worth R$ 484.17) or **not to round** and leave rounding to the pre-bill total (the same 70 minutes are worth R$ 484.1666…). Firms that came from SISJURI start unrounded, as it stored values. Rounding is always half up: half a cent rounds up.

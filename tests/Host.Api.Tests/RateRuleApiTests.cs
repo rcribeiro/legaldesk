@@ -105,6 +105,43 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/matters/{s.M1}/rate-rules", ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task Explain_shows_every_step_of_a_rate_and_needs_rates_and_amounts()
+    {
+        var s = await SetupAsync("rate_explain");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+        var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}/versions/2026-01", new
+        {
+            version = (int)table["version"]!,
+            rates = new[] { new { categoryId = s.Sr, rate = 600m }, new { categoryId = s.Adv, rate = 400m }, new { categoryId = s.Est, rate = 150m } },
+        }, ct).OkAsync(ct);
+        var personal = await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("RateTable", s.Table, "Professional", s.Cf, "Fixed", amount: 650m, start: "2026-01-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+
+        // Example 1: CF at his personal rate, the base and the personal rate traced.
+        var one = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rates/explain?matterId={s.M1}&professionalId={s.Cf}&month=2026-11", ct))!;
+        Assert.Equal((650m, "BRL", "SR", 650m), ((decimal)one["rate"]!, (string)one["currency"]!, (string)one["category"]!, (decimal)one["value"]!));
+        var steps = one["steps"]!.AsArray();
+        Assert.Equal(["base", "table-personal-rate", "value"], steps.Select(x => (string)x!["step"]!).ToArray());
+        Assert.Equal((600m, 650m, (string)personal["id"]!), ((decimal)steps[1]!["before"]!, (decimal)steps[1]!["after"]!, (string)steps[1]!["sourceId"]!));
+
+        // A Client rule −10% for SR stacks on it; on M3 (inherits M1) too; 70 minutes value with the cents rule.
+        await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Client", s.Client, "Category", s.Sr, "AddPercent", percent: -10m, start: "2026-11-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        var two = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rates/explain?matterId={s.M3}&professionalId={s.Cf}&month=2026-11&minutes=70", ct))!;
+        Assert.Equal((585m, 682.50m), ((decimal)two["rate"]!, (decimal)two["value"]!));
+        Assert.Equal("client", (string)two["steps"]!.AsArray().Single(x => (string)x!["step"]! == "category-rule")!["source"]!);
+
+        // Amounts need billing.view-amounts as well as rates.view: the Administrador financeiro has amounts only, the lawyer neither.
+        var profiles = (await s.Api.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
+        var finance = profiles.Single(p => (string?)p!["builtInKey"] == "finance-admin")!;
+        (await s.Api.PutAsJsonAsync("/api/access/users/fabio.finance/profiles", new { profileIds = new[] { (string)finance["id"]! } }, ct)).EnsureSuccessStatusCode();
+        var fabio = s.Factory.CreateClient().As("fabio.finance", "rate_explain", "user");
+        Assert.Equal(HttpStatusCode.Forbidden, (await fabio.GetAsync($"/api/rates/explain?matterId={s.M1}&professionalId={s.Cf}&month=2026-11", ct)).StatusCode);
+        var lawyer = s.Factory.CreateClient().As("bruno.lawyer", "rate_explain", "user");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/rates/explain?matterId={s.M1}&professionalId={s.Cf}&month=2026-11", ct)).StatusCode);
+    }
+
     private static object Rule(string scopeKind, string scopeId, string targetKind, string targetId, string adjustment, decimal? amount = null, decimal? percent = null,
         string start = "2026-11-01", string? end = null, string? invoiceCategory = null, int? version = null, string? currency = "BRL") =>
         new { version, scopeKind, scopeId, targetKind, targetId, adjustment, amount, percent, currency, startMonth = start, endMonth = end, invoiceCategoryId = invoiceCategory };

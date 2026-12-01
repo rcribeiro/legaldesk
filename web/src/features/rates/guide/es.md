@@ -58,6 +58,20 @@ Una **excepción de tarifa** cambia la tarifa horaria de una **categoría** o de
 
 **Finalizar y eliminar.** Una excepción que ya empezó se **finaliza** en el último mes en que vale; queda en el historial. Solo se pueden eliminar excepciones que todavía no empezaron.
 
+## Cómo se calcula la tarifa horaria
+
+Para las horas de un profesional en un asunto y un mes, la tarifa horaria sale de estos pasos, en este orden:
+
+1. la tarifa de la **categoría** del profesional ese mes en el tarifario del asunto, o su **tarifa propia** en ese tarifario, si existe;
+2. la **tarifa horaria única** del asunto, si existe, la reemplaza (un asunto vinculado sin tarifa propia usa la del asunto principal);
+3. las excepciones de **categoría**: primero la del cliente, después la del asunto principal (cuando el asunto hereda) y por último la del asunto;
+4. las excepciones del **profesional**, en el mismo orden;
+5. la **tarifa horaria máxima** del asunto limita el resultado, que nunca queda negativo.
+
+El **valor del registro** es la tarifa horaria por el **tiempo facturable** (en minutos ÷ 60), redondeado como el estudio eligió en Configuración › Valor de las horas. Los registros no facturables valen cero. La tarifa horaria nunca se redondea.
+
+**Explicar tarifa.** En el panel Tarifas del asunto, **Explicar tarifa** muestra, para un profesional y un mes, cada paso anterior con el tarifario, la excepción o la tarifa del asunto que lo produjo, el valor antes y después, y la categoría impresa en la factura. Quien puede ver importes de facturación tiene este botón.
+
 ## Historial
 
 Todo cambio de un tarifario, de una vigencia, de las tarifas de un asunto o del tarifario predeterminado de un cliente queda registrado, con quién, cuándo y los valores antes y después.

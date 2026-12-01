@@ -31,6 +31,9 @@ public static class BillingModule
         services.AddScoped<RateTableService>();
         services.AddScoped<MatterRateTermsService>();
         services.AddScoped<RateRuleService>();
+        services.AddScoped<RateContextLoader>();
+        services.AddScoped<ValuationService>();
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
         services.AddScoped<BillingArrangementService>();

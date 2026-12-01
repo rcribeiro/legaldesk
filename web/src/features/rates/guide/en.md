@@ -58,6 +58,20 @@ A **rate exception** changes the hourly rate of a **classification** or a **time
 
 **Ending and deleting.** An exception that has started is **ended** at the last month it applies; it stays in the history. Only exceptions that haven't started yet can be deleted.
 
+## How the hourly rate is computed
+
+For a timekeeper's time on a matter in a month, the hourly rate comes from these steps, in this order:
+
+1. the rate of the timekeeper's **classification** that month on the matter's table, or the timekeeper's **own rate** on that table, if any;
+2. the matter's **flat hourly rate**, if any, replaces it (a child matter without its own uses its parent matter's);
+3. **classification** exceptions: the client's first, then the parent matter's (when the matter inherits), then the matter's;
+4. **timekeeper** exceptions, in the same order;
+5. the matter's **maximum hourly rate** limits the result, which is never negative.
+
+A **time entry's value** is the hourly rate times its **billable time** (minutes ÷ 60), rounded as the firm chose under Settings › Value of time. Non-billable entries are worth zero. The hourly rate is never rounded.
+
+**Explain rate.** On the matter's Rates panel, **Explain rate** shows, for a timekeeper and a month, each step above with the table, exception or matter rate that produced it, the rate before and after, and the classification printed on the bill. Users who may see billing amounts have this button.
+
 ## History
 
 Every change to a table, a set of rates, a matter's rates or a client's default table is recorded, with who, when and the values before and after.
