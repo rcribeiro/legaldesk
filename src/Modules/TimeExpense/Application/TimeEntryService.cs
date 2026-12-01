@@ -881,6 +881,37 @@ internal sealed partial class TimeEntryService(
         return Outcome<TimeEntryView>.Ok(Shown(view, await BillingVisibilityAsync(actor, ct)));
     }
 
+    /// <summary>How far back Narrative Suggestions look, and how many they offer (docs/specs/timesheet-productivity.md §3.5).</summary>
+    public const int SuggestionDays = 180;
+    public const int MaxSuggestions = 10;
+
+    /// <summary>
+    /// Narrative Suggestions (glossary): the distinct narratives <paramref name="professionalId"/> wrote on the Matter in the last
+    /// 180 days, newest first (at most 10), and the Activity Type's Default Narrative. Only the Professional's own narratives,
+    /// never colleagues' (LegalDesk 12 offered anyone's on the Matter, TimesheetViewsController.cs:107-137). Empty for a
+    /// Professional the actor may not see. Reads at most 200 rows on <c>(professional_id, worked_on)</c>.
+    /// </summary>
+    public async Task<NarrativeSuggestions> SuggestionsAsync(Guid? professionalId, Guid? matterId, Guid? activityTypeId, Actor actor, CancellationToken ct)
+    {
+        var today = clock.Today;
+        var defaultNarrative = activityTypeId is { } typeId
+            ? await db.ActivityTypes.AsNoTracking().Where(t => t.Id == typeId && t.Active).Select(t => t.DefaultNarrative).FirstOrDefaultAsync(ct)
+            : null;
+        var who = professionalId ?? await OwnProfessionalIdAsync(actor, ct);
+        if (who is not { } pid || matterId is not { } mid || !await MaySeeAsync(actor, pid, today, ct))
+        {
+            return new NarrativeSuggestions([], defaultNarrative);
+        }
+
+        var from = today.AddDays(-SuggestionDays);
+        var recent = await db.TimeEntries.AsNoTracking()
+            .Where(e => e.ProfessionalId == pid && e.WorkedOn >= from && e.MatterId == mid && e.Narrative != null)
+            .OrderByDescending(e => e.WorkedOn).ThenByDescending(e => e.CreatedAt)
+            .Select(e => e.Narrative!).Take(200).ToListAsync(ct);
+        var items = recent.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Take(MaxSuggestions).ToList();
+        return new NarrativeSuggestions(items, defaultNarrative);
+    }
+
     /// <summary>
     /// A new entry with the same Professional, Matter, Activity Type, time, narrative, note and billable flag, on
     /// <paramref name="workedOn"/> (default today), with every rule of a new entry (LegalDesk 12 "Replicar").
@@ -1519,6 +1550,9 @@ public sealed record TimeEntryInput(
 
 public sealed record TimeEntryQuery(
     Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize, bool? Team = null);
+
+/// <summary>Narrative Suggestions: the Professional's own recent narratives on a Matter, newest first, and the Activity Type's Default Narrative.</summary>
+public sealed record NarrativeSuggestions(IReadOnlyList<string> Items, string? DefaultNarrative);
 
 public sealed record ProfessionalRef(Guid Id, string Initials, string Name);
 

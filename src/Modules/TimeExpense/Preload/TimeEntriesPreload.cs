@@ -34,7 +34,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
     /// <summary>Every LegalDesk 12 column this step reads (docs/specs/time-entries.md); the rest is archived only.</summary>
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
-        .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO"),
+        .. Columns("CAD_TIPOATIVIDADE", "ID_TIPOATIVIDADE", "DESCRICAO", "ATIVO", "DESCRICAO_PADRAO"),
         .. Columns("FAT_TIMESHEET", "ID_TIMESHEET", "ID_CASO", "DATA", "ID_PROFISSIONAL_TRAB", "ID_PROFISSIONAL_REV", "ID_TIPOATIVIDADE",
             "HORA_TRABALHADA", "HORA_REVISADA", "DESCRICAO", "OBSERVACAO", "COBRAVEL", "SITUACAO", "REVISAO_FATURAMENTO", "ID_PREFATURA", "ID_REVISAO_FIXO",
             "FLUXO_APROVACAO", "MOTIVO_REPROVACAO", "ID_PROFISSIONAL_REPROVACAO", "DATA_REPROVACAO", "DATA_REENVIO_REVISAO", "JUSTIFICATIVA_PROFISSIONAL",
@@ -167,13 +167,14 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         var report = context.Report.For("activity-type");
         var existing = await db.ActivityTypes.Where(t => t.LegacySource == ActivityTypeSource).ToDictionaryAsync(t => t.LegacyId!, ct);
         var result = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        await foreach (var values in context.Source.QueryAsync($"SELECT a.id_tipoatividade, a.descricao, a.ativo FROM {s}.cad_tipoatividade a ORDER BY a.id_tipoatividade", ct))
+        await foreach (var values in context.Source.QueryAsync($"SELECT a.id_tipoatividade, a.descricao, a.ativo, a.descricao_padrao FROM {s}.cad_tipoatividade a ORDER BY a.id_tipoatividade", ct))
         {
             var row = new Row(values);
             report.CountRead();
             var legacyId = row.Text("ID_TIPOATIVIDADE")!;
             // DESCRICAO is NOT NULL VARCHAR2(100) in LegalDesk 12, as long as the name here.
-            var data = new ActivityTypeData(row.Text("DESCRICAO") ?? legacyId[..Math.Min(legacyId.Length, ActivityType.NameMaxLength)], row.Text("ATIVO") != "N");
+            var data = new ActivityTypeData(row.Text("DESCRICAO") ?? legacyId[..Math.Min(legacyId.Length, ActivityType.NameMaxLength)], row.Text("ATIVO") != "N",
+                row.Text("DESCRICAO_PADRAO")); // the Default Narrative (docs/specs/timesheet-productivity.md §3.5); per-language texts stay archived
             if (existing.TryGetValue(legacyId, out var type))
             {
                 type.Update(data, Actor, clock.Now);

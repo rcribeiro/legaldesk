@@ -83,6 +83,11 @@ internal sealed class ActivityTypeService(TimeExpenseDbContext db, TimeExpenseCl
     {
         var problems = new List<FieldProblem>();
         var name = data.Name?.Trim() ?? "";
+        if (data.DefaultNarrative?.Trim().Length > ActivityType.DefaultNarrativeMaxLength)
+        {
+            problems.Add(new("defaultNarrative", "too-long", $"At most {ActivityType.DefaultNarrativeMaxLength} characters."));
+        }
+
         if (name.Length == 0)
         {
             problems.Add(new("name", "required", "The name is required."));

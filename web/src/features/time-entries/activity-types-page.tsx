@@ -18,7 +18,7 @@ import { useListUrl } from "@/components/list/use-list-url";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, Input } from "@/components/ui/form";
+import { Field, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { Banner } from "@/components/ui/banner";
@@ -47,17 +47,31 @@ export function ActivityTypesPage() {
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
   );
   const list = useApi<ActivityType[]>(`/api/activity-types?r=${refresh}${listParams}`);
-  const [editing, setEditing] = useState<{ id?: string; version?: number; name: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    id?: string;
+    version?: number;
+    name: string;
+    defaultNarrative?: string | null;
+  } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
-  async function save(type: { id?: string; version?: number; name: string; active: boolean }, done: string) {
+  async function save(
+    type: { id?: string; version?: number; name: string; active: boolean; defaultNarrative?: string | null },
+    done: string,
+  ) {
     setBusy(true);
     setBanner(null);
-    const body = { version: type.version, name: type.name.trim(), active: type.active };
+    const body = {
+      version: type.version,
+      name: type.name.trim(),
+      active: type.active,
+      // Always sent: a missing value would clear it.
+      defaultNarrative: type.defaultNarrative?.trim() || null,
+    };
     const result = type.id
       ? await api.put<ActivityType>(`/api/activity-types/${type.id}`, body)
       : await api.post<ActivityType>("/api/activity-types", body);
@@ -100,6 +114,19 @@ export function ActivityTypesPage() {
           maxLength={100}
           autoFocus
           onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+        />
+      </Field>
+      <Field
+        id="activity-type-default-narrative"
+        label={m.defaultNarrative}
+        help={m.defaultNarrativeHelp}
+        className="min-w-64 flex-[2]"
+      >
+        <Textarea
+          rows={2}
+          maxLength={4000}
+          value={editing.defaultNarrative ?? ""}
+          onChange={(e) => setEditing({ ...editing, defaultNarrative: e.target.value })}
         />
       </Field>
       <Button type="submit" disabled={busy}>
@@ -180,7 +207,16 @@ export function ActivityTypesPage() {
                     <DropdownMenu>
                       <RowActionsTrigger />
                       <DropdownMenuContent>
-                        <DropdownMenuItem onSelect={() => setEditing({ id: t.id, version: t.version, name: t.name })}>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setEditing({
+                              id: t.id,
+                              version: t.version,
+                              name: t.name,
+                              defaultNarrative: t.defaultNarrative,
+                            })
+                          }
+                        >
                           <Icon name="edit" size="sm" /> {m.edit}
                         </DropdownMenuItem>
                         <DropdownMenuItem

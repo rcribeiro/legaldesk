@@ -66,6 +66,12 @@ Use as setas para percorrer a lista, **Enter** para escolher e **Esc** para fech
 
 O tempo é **arredondado para cima** em múltiplos da **unidade de tempo** do escritório, **10 minutos** por padrão: `1:01` vira `1:10` (com 6 minutos, vira `1:06`). O administrador define a unidade em **Administração › Configurações**. O formulário mostra o valor arredondado ao lado do campo antes de salvar (por exemplo, "= 1:10").
 
+## Sugestões de descrição
+
+Enquanto você digita a descrição de um lançamento novo, o LegalDesk sugere as descrições que **você** escreveu no mesmo caso nos últimos 180 dias e que começam com o que foi digitado (sem diferenciar maiúsculas e acentos), da mais recente para a mais antiga; a sugestão aparece abaixo do campo. **Tab** aceita, **Alt+↓** mostra a próxima e **Esc** as esconde. Só as suas descrições são sugeridas, nunca as de colegas.
+
+Ao escolher um **tipo de atividade** com **descrição padrão** (definida pelos administradores em Tipos de atividade), ela preenche uma descrição vazia, ou substitui a descrição padrão do tipo anterior, se você não a alterou.
+
 ## Regras
 
 - **Sem datas futuras:** só se lançam horas de hoje ou de dias anteriores. A exceção são os casos do **cliente de tempo complementar** (o cliente interno do escritório, definido em **Administração › Configurações**), que aceitam datas futuras, por exemplo para férias programadas; o formulário avisa quando o caso escolhido é dele.
@@ -202,7 +208,7 @@ Quando o caso é de um cliente que **utiliza e-billing**, o **Lançar horas** mo
 
 ## Tipos de atividade (administradores)
 
-Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas.
+Em [Administração › Tipos de atividade](/time-entries/activity-types), cadastre os tipos que classificam cada lançamento (por exemplo, Consultoria, Audiência, Reunião). Edite o nome na própria lista. Um tipo **inativo** não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm. Não há exclusão. Sem nenhum tipo ativo, ninguém consegue lançar horas. Um tipo pode ter uma **descrição padrão**, que preenche a descrição vazia de um lançamento novo quando o tipo é escolhido.
 
 ## Férias
 

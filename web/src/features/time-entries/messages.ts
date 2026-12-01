@@ -127,6 +127,10 @@ export const timeEntryMessages = defineMessages({
     activityTypesIntro:
       "Classificam cada lançamento de horas (por exemplo, Consultoria, Audiência, Reunião). Um tipo inativo não pode mais ser escolhido, mas os lançamentos que já o usam o mantêm.",
     activityTypeName: "Nome",
+    defaultNarrative: "Descrição padrão",
+    defaultNarrativeHelp:
+      "Preenche a descrição de um lançamento novo quando este tipo é escolhido e a descrição está vazia.",
+    suggestionHint: "Tab aceita a sugestão",
     newActivityType: "Novo tipo de atividade",
     activityTypeSaved: "Tipo de atividade salvo.",
     activityTypeActivated: "Tipo de atividade reativado.",
@@ -259,6 +263,9 @@ export const timeEntryMessages = defineMessages({
     activityTypesIntro:
       "They classify each time entry (e.g. Advice, Hearing, Meeting). An inactive type can no longer be chosen, but entries that already use it keep it.",
     activityTypeName: "Name",
+    defaultNarrative: "Default narrative",
+    defaultNarrativeHelp: "Fills in a new entry's narrative when this type is chosen and the narrative is empty.",
+    suggestionHint: "Tab accepts the suggestion",
     newActivityType: "New activity type",
     activityTypeSaved: "Activity type saved.",
     activityTypeActivated: "Activity type reactivated.",
@@ -393,6 +400,10 @@ export const timeEntryMessages = defineMessages({
     activityTypesIntro:
       "Clasifican cada registro de horas (por ejemplo, Consultoría, Audiencia, Reunión). Un tipo inactivo ya no puede elegirse, pero los registros que ya lo usan lo conservan.",
     activityTypeName: "Nombre",
+    defaultNarrative: "Descripción predeterminada",
+    defaultNarrativeHelp:
+      "Completa la descripción de un registro nuevo cuando se elige este tipo y la descripción está vacía.",
+    suggestionHint: "Tab acepta la sugerencia",
     newActivityType: "Nuevo tipo de actividad",
     activityTypeSaved: "Tipo de actividad guardado.",
     activityTypeActivated: "Tipo de actividad reactivado.",

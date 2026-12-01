@@ -371,7 +371,7 @@ CREATE TABLE ldesk.fat_timesheet_fluxo_aprov (
 INSERT INTO ldesk.cad_motivo_reprovacao (id_motivo_reprovacao, descricao, ativo) VALUES ('mr-1', 'Descrição insuficiente', 'S');
 INSERT INTO ldesk.cad_motivo_reprovacao (id_motivo_reprovacao, descricao, ativo) VALUES ('mr-2', 'Caso errado', 'N');
 
-INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo) VALUES ('act-1', 'Pesquisa', 'S', 'S', 'PES');
+INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo, descricao_padrao) VALUES ('act-1', 'Pesquisa', 'S', 'S', 'PES', 'Pesquisa de jurisprudência fictícia');
 INSERT INTO ldesk.cad_tipoatividade (id_tipoatividade, descricao, cobravel, ativo, codigo) VALUES ('act-2', 'Audiência', 'N', 'N', 'AUD');
 
 -- ts-1: an ordinary pending entry, stored at noon (as LegalDesk 12 stores new entries). ts-2: worked by Bruno, billed as Ana,

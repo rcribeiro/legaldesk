@@ -34,6 +34,7 @@ import { ProfessionalPicker } from "./professional-picker";
 import type { Timer, TimerList } from "@/features/time-entries/timer-api";
 
 import { timeEntryMessages } from "./messages";
+import { useNarrativeSuggestion } from "./narrative-suggestions";
 
 const FIELDS = [
   "professionalId",
@@ -149,6 +150,12 @@ export function TimeEntryForm({
   const [narrative, setNarrative] = useState(entry?.narrative ?? timer?.narrative ?? "");
   const [note, setNote] = useState(entry?.note ?? timer?.note ?? "");
   const [showNote, setShowNote] = useState(!!(entry?.note ?? timer?.note));
+  // Narrative Suggestions and the Default Narrative (docs/specs/timesheet-productivity.md §3.5), for new entries.
+  const {
+    suggestion,
+    next: nextSuggestion,
+    dismiss: dismissSuggestion,
+  } = useNarrativeSuggestion(entry ? "" : professionalId, matter?.id, narrative);
   // A Rejected entry: saving it resubmits it, with the worker's optional response (ADR-0042 §5).
   const rejected = entry?.approval?.status === "Rejected";
   const [response, setResponse] = useState("");
@@ -470,6 +477,10 @@ export function TimeEntryForm({
             ref={activityRef}
             value={activityTypeId}
             onChange={(e) => {
+              // The type's Default Narrative fills an empty narrative, or replaces the previous type's untouched default.
+              const before = typeOptions.find((t) => t.id === activityTypeId)?.defaultNarrative ?? "";
+              const after = typeOptions.find((t) => t.id === e.target.value)?.defaultNarrative ?? "";
+              if (!entry && after && (!narrative.trim() || narrative === before)) setNarrative(after);
               setActivityTypeId(e.target.value);
               clear("activityTypeId");
             }}
@@ -539,7 +550,7 @@ export function TimeEntryForm({
           id="te-narrative"
           label={m.narrative}
           required
-          help={m.narrativeHelp}
+          help={suggestion ? `${m.suggestionHint}: “${suggestion}”` : m.narrativeHelp}
           error={errors.narrative}
           className="sm:col-span-2 lg:col-span-6"
         >
@@ -547,6 +558,21 @@ export function TimeEntryForm({
             rows={3}
             maxLength={4000}
             value={narrative}
+            data-tour="narrative"
+            onKeyDown={(e) => {
+              if (!suggestion) return;
+              if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                setNarrative(suggestion);
+                clear("narrative");
+              } else if (e.key === "ArrowDown" && e.altKey) {
+                e.preventDefault();
+                nextSuggestion();
+              } else if (e.key === "Escape") {
+                e.stopPropagation();
+                dismissSuggestion();
+              }
+            }}
             onChange={(e) => {
               setNarrative(e.target.value);
               clear("narrative");
