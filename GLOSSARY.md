@@ -478,6 +478,38 @@ _Avoid_: Revisores do caso (in the UI: it reads as the Matter Reviewer), co-revi
 A set of **Professionals**, each a Leader or a Member, with purposes (time entries, expenses, agenda, deadlines, vacation, HR, legal team) that decide **whose** records its Leaders see and act on. What a Leader may do with them (approve, reject, edit, unlock) is a **Permission** of their **Active Profile**: leading a group never grants it (ADR-0043, amendment 2026-12-01).
 _Avoid_: Team (unqualified), grupo jurídico (a practice group), department, GRUPOTS
 
+**Timer** (pt-BR: Cronômetro; es: Cronómetro):
+A stopwatch a **User** runs for a **Professional** they record for, with an optional **Matter**, **Activity Type** and **Narrative**, that becomes a **Time Entry** when saved. A User may keep several; at most one runs. It lives on the server, so it keeps counting with no browser open (LegalDesk 12 `SIS_CRONOMETRO`).
+_Avoid_: Stopwatch, clock, running entry, cronometro (in code)
+
+**Idle Time** (pt-BR: Tempo ocioso; es: Tiempo inactivo):
+The time a running **Timer** counted while the User's browser saw no activity, which the User keeps, discards or moves to a new Timer when they return.
+_Avoid_: Away time, pause (a pause is the User's own action)
+
+**Missing Time Reminder** (pt-BR: Lembrete de horas; es: Recordatorio de horas):
+The **Notification** a **Professional**'s User gets on a **Business Day**, at the time they chose, when days they can still complete have **Missing Time**. It replaces LegalDesk 12's TS Monitor e-mails.
+_Avoid_: TS Monitor, alert, late notice
+
+**Narrative Suggestion** (pt-BR: Sugestão de descrição; es: Sugerencia de descripción):
+A **Narrative** proposed while typing, from the **Professional**'s own earlier **Time Entries** on the same **Matter** or the **Activity Type**'s **Default Narrative**; Tab accepts it.
+_Avoid_: Autocomplete (unqualified), template, AI suggestion
+
+**Default Narrative** (pt-BR: Descrição padrão; es: Descripción predeterminada):
+The text an **Activity Type** proposes for the **Narrative** of a new **Time Entry**.
+_Avoid_: Template, descrição modelo
+
+**Narrative Shortcut** (pt-BR: Termo de substituição; es: Atajo de texto; English UI: Text shortcut):
+An abbreviation in the **Tenant**'s list that the **Narrative** field expands to its full text, such as "pi" to "petição inicial" (LegalDesk 12 `CAD_TERMOS_SUBSTITUICAO`). A **Professional**'s initials expand to their name the same way.
+_Avoid_: Macro, snippet, dictionary (unqualified), glossary
+
+**Scheduled Vacation** (pt-BR: Férias agendadas; es: Vacaciones programadas):
+A **Professional**'s vacation from one date to another, recorded once, which becomes a **Time Entry** on the **Vacation Matter** for each of their **Business Days** in it.
+_Avoid_: Leave (unqualified), absence, holiday (a **Firm Holiday** is the firm's)
+
+**Shared Entry** (pt-BR: Lançamento vinculado; es: Registro compartido; English UI: Shared entry):
+A **Time Entry** a **Professional** offers to colleagues who did the same work, such as a meeting. Each colleague accepts it (it becomes their own Time Entry), edits it first, or rejects it; nothing counts as the colleague's time until they accept (LegalDesk 12 `FAT_TIMESHEETVINCULADO`, "timesheet vinculado").
+_Avoid_: Linked entry (in UI), vinculado (in code), split entry
+
 ## Billing
 
 **Billing Arrangement** (pt-BR: Regra de faturamento; es: Acuerdo de facturación):
