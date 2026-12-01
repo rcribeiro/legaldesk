@@ -1,4 +1,3 @@
-using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Calendar.Contracts;
 using Microsoft.EntityFrameworkCore;
