@@ -371,7 +371,7 @@ internal sealed partial class MatterService(
 
         var problems = await ValidateAsync(client, matterId: null, data, OpenStatus.Open, closedOn: null, number: "", actor, ct);
         problems.AddRange(await CheckReferencesAsync(data, saved: null, ct));
-        problems.AddRange(await CheckOtherReviewersAsync(data, [], ct));
+        problems.AddRange(await CheckOtherReviewersAsync(data, new HashSet<Guid>(), ct));
         if (problems.Count > 0)
         {
             return Outcome<Matter>.Invalid(problems);

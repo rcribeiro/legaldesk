@@ -265,7 +265,7 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
                     continue;
                 }
 
-                if (++resolved <= MatterReviewer.Limit)
+                if (++resolved <= LegalDesk.Modules.Legal.Domain.MatterReviewer.Limit)
                 {
                     kept.Add((professional.Value, row.Id));
                 }
@@ -281,7 +281,7 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
                 }
             }
 
-            if (resolved > MatterReviewer.Limit)
+            if (resolved > LegalDesk.Modules.Legal.Domain.MatterReviewer.Limit)
             {
                 report.Issue(LegalDataIssues.TooManyReviewers, legacyMatter);
                 if (matter is not null)

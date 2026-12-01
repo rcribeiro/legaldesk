@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.Legal.Contracts;
-using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,7 +43,10 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         Assert.Empty(m1["otherReviewers"]!.AsArray());
         var m2 = await JsonAsync(await api.PostAsJsonAsync("/api/matters", new
         {
-            clientId = (string)client["id"]!, title = "Contencioso Fictício", responsiblePartnerId = diego, otherReviewerIds = new[] { carla },
+            clientId = (string)client["id"]!,
+            title = "Contencioso Fictício",
+            responsiblePartnerId = diego,
+            otherReviewerIds = new[] { carla },
         }, ct), ct, HttpStatusCode.Created);
         Assert.Equal(["CF"], m2["otherReviewers"]!.AsArray().Select(r => (string)r!["initials"]!));
 
@@ -52,7 +55,10 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         {
             var body = new JsonObject
             {
-                ["version"] = (int)m["version"]!, ["title"] = (string)m["title"]!, ["openedOn"] = (string)m["openedOn"]!, ["confidential"] = false,
+                ["version"] = (int)m["version"]!,
+                ["title"] = (string)m["title"]!,
+                ["openedOn"] = (string)m["openedOn"]!,
+                ["confidential"] = false,
             };
             if (reviewers is not null)
             {
@@ -113,7 +119,10 @@ public sealed class OtherReviewersApiTests(DatabaseFixture database)
         var person = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
         return (string)(await JsonAsync(await api.PostAsJsonAsync("/api/professionals", new
         {
-            personId = person, initials, startedOn = "2020-01-02", period = new { categoryId = category, partner, dailyHours = 8m },
+            personId = person,
+            initials,
+            startedOn = "2020-01-02",
+            period = new { categoryId = category, partner, dailyHours = 8m },
         }, ct), ct, HttpStatusCode.Created))["id"]!;
     }
 
