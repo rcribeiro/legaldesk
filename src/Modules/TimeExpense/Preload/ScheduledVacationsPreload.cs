@@ -35,6 +35,7 @@ internal sealed class ScheduledVacationsPreload(
     public const string TemplateUnmapped = "vacation-template-unmapped";
     public const string WasPendingApproval = "vacation-was-pending-approval";
     public const string TemplateMatterNotInternal = "vacation-template-matter-not-internal";
+    public const string RequestOverlapped = "vacation-request-overlapped";
 
     /// <summary>The Pre-load records for the Professional, past closed periods and closed Matters, as LegalDesk 12's worker did.</summary>
     private static readonly Actor Migration = new("migration", [],
@@ -126,6 +127,35 @@ internal sealed class ScheduledVacationsPreload(
                 fellBack = true;
             }
 
+            // Another migrated request already covers some of these days (LegalDesk 12 didn't stop two overlapping requests): the days
+            // left are scheduled on their own, with a Data Issue; a request covered entirely is a Data Issue on the vacation that covers
+            // it. The firm sees both; nothing blocks the Cutover.
+            (Guid Vacation, DateOnly From, DateOnly To)? overlapped = null;
+            for (var attempt = 0; attempt < 3 && outcome.Value is null && outcome.Problems.Any(p => p.Code == "vacation-overlap"); attempt++)
+            {
+                var range = (From: input.From!.Value, To: input.To!.Value);
+                var other = await db.ScheduledVacations.AsNoTracking()
+                    .Where(v => v.ProfessionalId == professionalId && !v.Canceled && v.From <= range.To && v.To >= range.From)
+                    .OrderBy(v => v.From).Select(v => new { v.Id, v.From, v.To }).FirstAsync(ct);
+                overlapped = (other.Id, other.From, other.To);
+                var left = other.From > range.From ? (range.From, other.From.AddDays(-1)) : (other.To.AddDays(1), range.To);
+                if (left.Item1 > left.Item2)
+                {
+                    break; // covered entirely
+                }
+
+                input = input with { From = left.Item1, To = left.Item2 };
+                outcome = await vacations.CreateAsync(fellBack ? input with { MatterId = null } : input, Migration, (Source, row.Id), ct);
+            }
+
+            if (outcome.Value is null && overlapped is { } covering)
+            {
+                report.CountMerged(); // its days are the covering vacation's; the Data Issue on it names this request
+                records.Add(covering.Vacation);
+                raised.Add(new DataIssueInput(Entity, covering.Vacation, RequestOverlapped, row.Id, $"{from:yyyy-MM-dd}..{to:yyyy-MM-dd}"));
+                continue;
+            }
+
             if (outcome.Value is not { } result)
             {
                 // Without a Vacation Matter or Activity Type (settings) or with an invalid range: the approved vacation must not
@@ -137,6 +167,10 @@ internal sealed class ScheduledVacationsPreload(
             report.CountCreated();
             records.Add(result.Vacation.Id);
             RaiseFor(result.Vacation.Id, row, template, result.Days, Unmapped(template, matterIds, types), fellBack);
+            if (overlapped is not null)
+            {
+                raised.Add(new DataIssueInput(Entity, result.Vacation.Id, RequestOverlapped, row.Id, $"{from:yyyy-MM-dd}..{to:yyyy-MM-dd}"));
+            }
         }
 
         // Every issue of the vacation, on the first run and on each rerun (the sync resolves those no longer raised).

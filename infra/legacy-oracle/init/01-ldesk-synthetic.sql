@@ -471,6 +471,9 @@ INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional
 -- af-4: its template's Matter (m-6) is not the internal client's; it falls back to the Vacation Matter setting with a Data Issue.
 INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_model, timesheet_finalizado)
   VALUES ('af-4', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2030-05-06 00:00:00 -03:00', TIMESTAMP '2030-05-10 00:00:00 -03:00', '{"CasoId":"m-6","TipoAtividadeId":"act-1"}', 'N');
+-- af-5: approved too, overlapping af-1 (LegalDesk 12 allowed it): its days after af-1 are scheduled on their own, with a Data Issue.
+INSERT INTO ldesk.cad_agendamento_ferias (id_agendamento_ferias, id_profissional, situacao, aprovacao_gestor, aprovacao_rh, periodo_inicial, periodo_final, timesheet_model, timesheet_finalizado)
+  VALUES ('af-5', 'prof-1', 'F', 'A', 'A', TIMESTAMP '2030-03-07 00:00:00 -03:00', TIMESTAMP '2030-03-12 00:00:00 -03:00', '{"TipoAtividadeId":"act-1"}', 'N');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).

@@ -185,6 +185,9 @@ export const dataIssueMessages = defineMessages({
     "vacation-day-not-created": "Dia de férias sem lançamento",
     "vacation-day-not-created.help":
       "As férias aprovadas no sistema anterior foram agendadas, mas este dia não recebeu lançamento (o valor diz o motivo). Resolva o motivo e salve as férias de novo em Tempo › Férias: salvar cria os dias que faltam.",
+    "vacation-request-overlapped": "Férias sobrepostas a outras",
+    "vacation-request-overlapped.help":
+      "No sistema anterior havia duas solicitações de férias aprovadas com dias em comum. Os dias em comum ficaram numa só; o valor diz o período pedido. Confira as férias do profissional.",
     "vacation-template-matter-not-internal": "Caso do modelo de férias trocado",
     "vacation-template-matter-not-internal.help":
       "O caso do modelo das férias não é do cliente interno do escritório; os lançamentos foram para o caso de férias de Configurações. Confira os lançamentos das férias.",
@@ -530,6 +533,9 @@ export const dataIssueMessages = defineMessages({
     "vacation-day-not-created": "Vacation day without an entry",
     "vacation-day-not-created.help":
       "The vacation approved in the previous system was scheduled, but this day got no entry (the value says why). Fix the reason and save the vacation again in Time › Vacations: saving creates the missing days.",
+    "vacation-request-overlapped": "Vacation overlapping another",
+    "vacation-request-overlapped.help":
+      "In the previous system two approved vacation requests shared days. The shared days went to one of them; the value is the period requested. Check the timekeeper's vacations.",
     "vacation-template-matter-not-internal": "Vacation template matter replaced",
     "vacation-template-matter-not-internal.help":
       "The vacation template's matter isn't a matter of the firm's internal client; the entries went to the vacation matter in Settings. Check the vacation's entries.",
@@ -875,6 +881,9 @@ export const dataIssueMessages = defineMessages({
     "vacation-day-not-created": "Día de vacaciones sin registro",
     "vacation-day-not-created.help":
       "Las vacaciones aprobadas en el sistema anterior se programaron, pero este día no recibió registro (el valor dice el motivo). Resuelve el motivo y guarda las vacaciones de nuevo en Tiempo › Vacaciones: guardar crea los días que faltan.",
+    "vacation-request-overlapped": "Vacaciones superpuestas a otras",
+    "vacation-request-overlapped.help":
+      "En el sistema anterior había dos solicitudes de vacaciones aprobadas con días en común. Los días en común quedaron en una sola; el valor es el período pedido. Revisa las vacaciones del profesional.",
     "vacation-template-matter-not-internal": "Asunto de la plantilla de vacaciones reemplazado",
     "vacation-template-matter-not-internal.help":
       "El asunto de la plantilla de vacaciones no es del cliente interno del estudio; los registros fueron al asunto de vacaciones de Configuración. Revisa los registros de las vacaciones.",
