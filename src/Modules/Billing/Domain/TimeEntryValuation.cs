@@ -45,6 +45,9 @@ public sealed class TimeEntryValuation
     /// <summary>What triggered it: <c>outbox:{message id}</c>, <c>pre-load</c>, <c>legacy</c>.</summary>
     public string Cause { get; private set; }
 
+    /// <summary>When it was frozen (its entry billed or written off); the §7 check proves nothing changed it after.</summary>
+    public DateTimeOffset? FrozenAt { get; private set; }
+
     public static TimeEntryValuation From(Guid entryId, ValuationResult result, ValuationState state, string cause, DateTimeOffset now)
     {
         var valuation = new TimeEntryValuation { TimeEntryId = entryId };
@@ -66,6 +69,7 @@ public sealed class TimeEntryValuation
         State = ValuationState.Frozen,
         ValuedAt = now,
         Cause = "legacy",
+        FrozenAt = now,
     };
 
     public void Apply(ValuationResult result, ValuationState state, string cause, DateTimeOffset now)
@@ -83,11 +87,24 @@ public sealed class TimeEntryValuation
         State = state;
         ValuedAt = now;
         Cause = cause.Length > CauseMaxLength ? cause[..CauseMaxLength] : cause;
+        FrozenAt = state == ValuationState.Frozen ? FrozenAt ?? now : null;
     }
 
-    public void Freeze() => State = ValuationState.Frozen;
+    public void Freeze(DateTimeOffset now)
+    {
+        if (State != ValuationState.Frozen || FrozenAt is null)
+        {
+            State = ValuationState.Frozen;
+            FrozenAt = now;
+        }
+    }
 
-    public void Thaw() => State = ValuationState.Current;
+    /// <summary>Its entry is Unbilled again (a Pre-bill cancelled): revalued like any other.</summary>
+    public void Thaw()
+    {
+        State = ValuationState.Current;
+        FrozenAt = null;
+    }
 }
 
 /// <summary>A superseded valuation, kept with when and why it changed (ADR-0041 §2: "why did this value change on 12 March?").</summary>
@@ -129,3 +146,39 @@ public sealed class TimeEntryValuationChange
     };
 }
 
+
+/// <summary>
+/// One run of the valuation check (ADR-0041 §7), for the Tenant Admins' report: why it ran, how many pending valuation changes were
+/// older than an hour, and how many billed entries' valuations changed after they were frozen (always zero unless something is
+/// wrong). Every Unbilled entry's fingerprint is recomputed by the "every entry" revaluation the check publishes; stale ones are
+/// rewritten there and show in their history with the check's cause. The last 90 runs are kept.
+/// </summary>
+public sealed class ValuationCheckRun
+{
+    public const int ReasonMaxLength = 100;
+
+    private ValuationCheckRun()
+    {
+        Reason = "";
+    }
+
+    public Guid Id { get; private set; }
+    public DateTimeOffset CheckedAt { get; private set; }
+
+    /// <summary>engine, rounding, nightly (comma-separated).</summary>
+    public string Reason { get; private set; }
+
+    public int StaleOutbox { get; private set; }
+    public int BilledChanged { get; private set; }
+
+    public bool Clean => StaleOutbox == 0 && BilledChanged == 0;
+
+    public static ValuationCheckRun Of(string reason, int staleOutbox, int billedChanged, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(now),
+        CheckedAt = now,
+        Reason = reason.Length > ReasonMaxLength ? reason[..ReasonMaxLength] : reason,
+        StaleOutbox = staleOutbox,
+        BilledChanged = billedChanged,
+    };
+}

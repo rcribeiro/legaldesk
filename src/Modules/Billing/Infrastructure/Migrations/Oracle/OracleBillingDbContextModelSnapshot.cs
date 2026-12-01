@@ -1135,6 +1135,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(64)")
                         .HasColumnName("FINGERPRINT");
 
+                    b.Property<DateTimeOffset?>("FrozenAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("FROZEN_AT");
+
                     b.Property<Guid?>("InvoiceCategoryId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("INVOICE_CATEGORY_ID");
@@ -1247,6 +1251,39 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_TIME_ENTRY_VALUATION_HISTORY_TIME_ENTRY_ID_SUPERSEDED_AT");
 
                     b.ToTable("TIME_ENTRY_VALUATION_HISTORY", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ValuationCheckRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<int>("BilledChanged")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("BILLED_CHANGED");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CHECKED_AT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("REASON");
+
+                    b.Property<int>("StaleOutbox")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("STALE_OUTBOX");
+
+                    b.HasKey("Id")
+                        .HasName("PK_VALUATION_CHECK_RUN");
+
+                    b.HasIndex("CheckedAt")
+                        .HasDatabaseName("IX_VALUATION_CHECK_RUN_CHECKED_AT");
+
+                    b.ToTable("VALUATION_CHECK_RUN", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Infrastructure.BillingCounter", b =>

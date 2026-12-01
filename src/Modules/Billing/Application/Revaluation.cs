@@ -1,3 +1,4 @@
+using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.Legal.Contracts;
@@ -35,7 +36,7 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
             var unbilled = e.BillingStatus == "Unbilled";
             if (!unbilled && current is not null)
             {
-                current.Freeze(); // billed: the valuation it was billed with stays (ADR-0041 §5)
+                current.Freeze(now); // billed: the valuation it was billed with stays (ADR-0041 §5)
                 continue;
             }
 
@@ -70,11 +71,11 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
 /// through <see cref="ITimeEntryFacts"/> in keyset batches of 1,000 (Unbilled only, except when the scope names entries, whose
 /// billing status may have just changed), and values them. Progress is saved after each batch.
 /// </summary>
-internal sealed class ValuationOutboxHandler(BillingDbContext db, ITimeEntryFacts facts, IMatterDirectory matters, ValuationWriter writer) : IOutboxHandler
+internal sealed class ValuationOutboxHandler(BillingDbContext db, ITimeEntryFacts facts, IMatterDirectory matters, ValuationWriter writer, BillingClock clock) : IOutboxHandler
 {
     public string Kind => ValuationScope.Kind;
 
-    public async Task HandleAsync(OutboxMessage message, Func<Task> saveProgress, CancellationToken ct)
+    public async Task<bool> HandleAsync(OutboxMessage message, Func<Task> saveProgress, DateTimeOffset deadline, CancellationToken ct)
     {
         var scope = ValuationScope.FromJson(message.Scope);
         var cause = $"outbox:{message.Id:N}";
@@ -107,6 +108,13 @@ internal sealed class ValuationOutboxHandler(BillingDbContext db, ITimeEntryFact
 
         for (var i = start; i < filters.Count; i++)
         {
+            if (i > start && clock.Now >= deadline)
+            {
+                message.Progress($"{filters[i].Key}|{Guid.Empty:N}"); // the next filter, from its start
+                await saveProgress();
+                return false;
+            }
+
             while (true)
             {
                 var page = await facts.FilteredPageAsync(filters[i].Filter, after, 1000, ct);
@@ -123,10 +131,17 @@ internal sealed class ValuationOutboxHandler(BillingDbContext db, ITimeEntryFact
                 {
                     break;
                 }
+
+                if (clock.Now >= deadline)
+                {
+                    return false; // the run's time is up: resumed from the cursor by the next run
+                }
             }
 
             after = null;
         }
+
+        return true;
     }
 
     /// <summary>The Matters a scope names: its Matters with their descendants, the Clients' Matters, and those whose terms use the tables.</summary>
@@ -229,12 +244,109 @@ internal static class RateChangesOutbox
 }
 
 /// <summary>
-/// Revalues every Unbilled entry when what values them all changes, and checks them nightly (ADR-0041 §3, §7): a deployment with a
-/// new engine version, a change of the Tenant's rounding mode, and once a day the reconciliation (every Unbilled entry's fingerprint
-/// recomputed; only stale valuations are rewritten). Each publishes one "every entry" message; the handler works in bounded,
-/// resumable batches in the worker.
+/// What values every entry at once (ADR-0041 §3, §7): <see cref="SettingsAsync"/> publishes "every Unbilled entry" the first time it
+/// sees a new engine version or a change of the Tenant's rounding mode (the periodic job runs it every minute and a Pre-bill runs
+/// it before reading values); <see cref="NightlyAsync"/> once a day publishes the same (the reconciliation: every Unbilled entry's
+/// fingerprint recomputed, missing valuations written, stale ones rewritten) and checks that no valuation change has waited more
+/// than an hour and that no billed entry's valuation changed after it was frozen. Each run is kept for the report; a run that
+/// finds a problem is logged as an error (the Operations alert).
 /// </summary>
-internal sealed class ValuationCheck(BillingDbContext db, BillingClock clock, ITenantSettings settings) : LegalDesk.Platform.Jobs.Contracts.IPeriodicJob
+internal sealed partial class ValuationChecks(
+    BillingDbContext db, BillingClock clock, ITenantSettings settings, IOutboxClaims outbox, Microsoft.Extensions.Logging.ILogger<ValuationChecks> logger)
+{
+    internal const string RoundingKey = "valuation-rounding";
+
+    /// <summary>True when it published a revaluation of every entry (a new engine version or rounding mode).</summary>
+    public async Task<bool> SettingsAsync(CancellationToken ct)
+    {
+        var reasons = new List<string>();
+        if (await db.NextAsync($"valuation-engine:{ValuationEngine.Version}", ct) == 1)
+        {
+            reasons.Add("engine");
+        }
+
+        if (await RoundingChangedAsync(BillingSettings.Of(await settings.GetAsync(ct)), ct))
+        {
+            reasons.Add("rounding");
+        }
+
+        if (reasons.Count == 0)
+        {
+            return false;
+        }
+
+        await PublishAsync(string.Join(',', reasons), ct);
+        return true;
+    }
+
+    /// <summary>The daily reconciliation; once per Tenant day.</summary>
+    public async Task<ValuationCheckRun?> NightlyAsync(CancellationToken ct)
+    {
+        if (await db.NextAsync($"valuation-check:{clock.Today:yyyy-MM-dd}", ct) != 1)
+        {
+            return null;
+        }
+
+        return await PublishAsync("nightly", ct);
+    }
+
+    private async Task<ValuationCheckRun> PublishAsync(string reason, CancellationToken ct)
+    {
+        var now = clock.Now;
+        var stale = await outbox.PendingOlderThanAsync(ValuationScope.Kind, now.AddHours(-1), ct);
+        var billedChanged = await (
+            from change in db.ValuationChanges
+            join v in db.Valuations on change.TimeEntryId equals v.TimeEntryId
+            where v.State == ValuationState.Frozen && v.FrozenAt != null && change.SupersededAt > v.FrozenAt
+            select change.TimeEntryId).Distinct().CountAsync(ct);
+        var run = ValuationCheckRun.Of(reason, stale, billedChanged, now);
+        db.ValuationChecks.Add(run);
+        db.Outbox.Add(OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(All: true).ToJson(), now));
+        await db.SaveChangesAsync(ct);
+        var keep = await db.ValuationChecks.OrderByDescending(c => c.CheckedAt).Skip(90).Select(c => c.CheckedAt).FirstOrDefaultAsync(ct);
+        if (keep != default)
+        {
+            await db.ValuationChecks.Where(c => c.CheckedAt <= keep).ExecuteDeleteAsync(ct);
+        }
+
+        if (!run.Clean)
+        {
+            LogProblem(stale, billedChanged);
+        }
+
+        return run;
+    }
+
+    /// <summary>
+    /// Whether the mode differs from the last one seen. The last mode is one counter row (upserted); going back to an earlier mode
+    /// is a change too. The first time ever it records the mode and counts as a change only if it isn't the default.
+    /// </summary>
+    private async Task<bool> RoundingChangedAsync(ValuationRounding rounding, CancellationToken ct)
+    {
+        var mode = (long)rounding;
+        var last = await db.Counters.AsNoTracking().Where(c => c.Key == RoundingKey).Select(c => (long?)c.Value).FirstOrDefaultAsync(ct);
+        if (last == mode)
+        {
+            return false;
+        }
+
+        if (await db.Counters.Where(c => c.Key == RoundingKey).ExecuteUpdateAsync(u => u.SetProperty(c => c.Value, mode), ct) == 0)
+        {
+            db.Counters.Add(new BillingCounter { Key = RoundingKey, Value = mode });
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
+
+        return last is not null || rounding != default;
+    }
+
+    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error,
+        Message = "Valuation check found {Stale} valuation changes pending for more than an hour and {BilledChanged} billed entries whose valuation changed after billing")]
+    private partial void LogProblem(int stale, int billedChanged);
+}
+
+/// <summary>The periodic job of <see cref="ValuationChecks"/>: every minute the settings check, once a day the reconciliation.</summary>
+internal sealed class ValuationCheckJob(ValuationChecks checks) : LegalDesk.Platform.Jobs.Contracts.IPeriodicJob
 {
     public string Name => "valuation-check";
 
@@ -242,48 +354,8 @@ internal sealed class ValuationCheck(BillingDbContext db, BillingClock clock, IT
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        var rounding = BillingSettings.Of(await settings.GetAsync(cancellationToken));
-        var reasons = new List<string>();
-        // A counter key is created on its first use: the first time a key is seen, its value is 1.
-        if (await FirstAsync($"valuation-engine:{ValuationEngine.Version}", cancellationToken))
-        {
-            reasons.Add("engine");
-        }
-
-        if (await FirstAsync($"valuation-rounding:{rounding}:{await RoundingChangesAsync(rounding, cancellationToken)}", cancellationToken))
-        {
-            reasons.Add("rounding");
-        }
-
-        if (await FirstAsync($"valuation-check:{clock.Today:yyyy-MM-dd}", cancellationToken))
-        {
-            reasons.Add("nightly");
-        }
-
-        if (reasons.Count > 0)
-        {
-            db.Outbox.Add(OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(All: true).ToJson(), clock.Now));
-            await db.SaveChangesAsync(cancellationToken);
-        }
-    }
-
-    private async Task<bool> FirstAsync(string key, CancellationToken ct) => await db.NextAsync(key, ct) == 1;
-
-    /// <summary>How many times the mode switched, so going back to an earlier mode counts as a new change.</summary>
-    private async Task<long> RoundingChangesAsync(ValuationRounding rounding, CancellationToken ct)
-    {
-        var last = await db.Counters.AsNoTracking().Where(c => c.Key == "valuation-rounding-last").Select(c => c.Value).FirstOrDefaultAsync(ct);
-        var mode = (long)rounding + 1;
-        if (last % 10 != mode)
-        {
-            var next = (last / 10 + 1) * 10 + mode;
-            await db.Counters.Where(c => c.Key == "valuation-rounding-last").ExecuteDeleteAsync(ct);
-            db.Counters.Add(new BillingCounter { Key = "valuation-rounding-last", Value = next });
-            await db.SaveChangesAsync(ct);
-            return next / 10;
-        }
-
-        return last / 10;
+        await checks.SettingsAsync(cancellationToken);
+        await checks.NightlyAsync(cancellationToken);
     }
 }
 
@@ -338,7 +410,7 @@ internal sealed class ValuationQueries(
         }
 
         var client = (await matters.GetAsync([entry.MatterId], ct)).GetValueOrDefault(entry.MatterId)?.ClientId;
-        var lineage = await ValuationDrain.WithAncestorsAsync(matters, [entry.MatterId], ct);
+        var lineage = await ValuationReadiness.WithAncestorsAsync(matters, [entry.MatterId], ct);
         var tables = await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == entry.MatterId).Select(t => t.RateTableId).Distinct().ToListAsync(ct);
         return pending.Select(m => ValuationScope.FromJson(m.Scope)).Any(s =>
             s.All
@@ -350,14 +422,166 @@ internal sealed class ValuationQueries(
     }
 }
 
-/// <summary>
-/// Before a Pre-bill (ADR-0041 §6): handles the pending valuation changes that may touch these Matters, waiting for ones another
-/// worker holds or that wait for a retry, up to <paramref name="timeout"/>. False when some are still pending: the caller raises a
-/// Billing Issue (<c>valuation-pending</c>) and never builds the Pre-bill from stale values. Changes naming entries or
-/// Professionals count as touching (conservative).
-/// </summary>
-internal sealed class ValuationDrain(IOutboxDrain drain, IMatterDirectory matters, BillingDbContext db)
+/// <summary>Billing's <see cref="IValuationReadiness"/> (ADR-0041 §6; the contract says what it does).</summary>
+internal sealed class ValuationReadiness(
+    BillingDbContext db, IOutboxClaims outbox, IMatterDirectory matters, ITimeEntryFacts facts, ValuationWriter writer, ValuationChecks checks,
+    BillingClock clock, TimeProvider time) : IValuationReadiness
 {
+    internal const string IssueCode = "valuation-pending";
+
+    public async Task<ValuationReadinessResult> EnsureCurrentAsync(IReadOnlyCollection<Guid> matterIds, TimeSpan timeout, string user, CancellationToken ct)
+    {
+        if (matterIds.Count == 0)
+        {
+            return new(true, 0, 0);
+        }
+
+        await checks.SettingsAsync(ct); // a new engine or rounding mode is published before the snapshot, and so covered below
+
+        // 1. Snapshot: the pending changes that may touch these Matters, read by keyset (never all at once). Later ones are not
+        //    awaited: what they change was committed after this Pre-bill started.
+        var touching = await TouchingAsync(matterIds, ct);
+
+        // 2. Claim the due ones (no worker handles them meanwhile); wait only for those another worker holds, up to the timeout.
+        var claimed = new List<Guid>();
+        try
+        {
+            var held = new List<Guid>();
+            foreach (var id in touching)
+            {
+                (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) ? claimed : held).Add(id);
+            }
+
+            var until = time.GetUtcNow() + timeout;
+            while (held.Count > 0)
+            {
+                var still = (await outbox.HeldAsync(held, ct)).ToHashSet();
+                foreach (var id in held.Where(id => !still.Contains(id)))
+                {
+                    if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct))
+                    {
+                        claimed.Add(id); // released or its lease ended: ours now; processed ones simply drop out
+                    }
+                }
+
+                held = [.. held.Where(still.Contains)];
+                if (held.Count == 0 || time.GetUtcNow() >= until)
+                {
+                    break;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(250), time, ct);
+            }
+
+            if (held.Count > 0)
+            {
+                await RaiseAsync(matterIds, user, ct);
+                return new(false, 0, held.Count);
+            }
+
+            // 3. Revalue these Matters' Unbilled entries from what is committed now: covers every claimed change for them, whatever
+            //    its scope (a Matter, a Client, a table, a Professional, every entry).
+            var revalued = 0;
+            foreach (var chunk in matterIds.Distinct().Order().Chunk(500))
+            {
+                Guid? after = null;
+                while (true)
+                {
+                    var page = await facts.FilteredPageAsync(new(MatterIds: chunk), after, 1000, ct);
+                    if (page.Count == 0)
+                    {
+                        break;
+                    }
+
+                    revalued += await writer.ValueAsync(page, "pre-bill", ct);
+                    after = page[^1].Id;
+                    if (page.Count < 1000)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            await ResolveAsync(matterIds, user, ct);
+            return new(true, revalued, 0);
+        }
+        finally
+        {
+            await outbox.ReleaseAsync(claimed, ct); // the worker still applies them to other Matters
+        }
+    }
+
+    private async Task<List<Guid>> TouchingAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
+    {
+        var lineage = await WithAncestorsAsync(matters, matterIds, ct); // a change on a parent reaches its children
+        var mine = matterIds.ToHashSet();
+        var clients = (await matters.GetAsync(matterIds, ct)).Values.Select(m => m.ClientId).ToHashSet();
+        var ids = matterIds.ToList();
+        var tables = (await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.MatterId)).Select(t => t.RateTableId).Distinct().ToListAsync(ct)).ToHashSet();
+        var result = new List<Guid>();
+        (DateTimeOffset, Guid)? after = null;
+        while (true)
+        {
+            var page = await outbox.PendingPageAsync(ValuationScope.Kind, after, 500, ct);
+            foreach (var m in page)
+            {
+                var s = ValuationScope.FromJson(m.Scope);
+                if (s.All || s.Professionals is { Count: > 0 }
+                    || s.Entries is { Count: > 0 } && (s.EntryMatters is null || s.EntryMatters.Any(mine.Contains))
+                    || s.Matters?.Any(lineage.Contains) == true || s.Clients?.Any(clients.Contains) == true || s.Tables?.Any(tables.Contains) == true)
+                {
+                    result.Add(m.Id);
+                }
+            }
+
+            if (page.Count < 500)
+            {
+                return result;
+            }
+
+            after = (page[^1].CreatedAt, page[^1].Id);
+        }
+    }
+
+    private async Task RaiseAsync(IReadOnlyCollection<Guid> matterIds, string user, CancellationToken ct)
+    {
+        var now = clock.Now;
+        var month = Months.Start(clock.Today);
+        var found = await matters.GetAsync(matterIds, ct);
+        var ids = matterIds.ToList();
+        var open = await db.Issues.Where(i => i.Code == IssueCode && ids.Contains(i.MatterId) && i.ItemKind == ItemKind.Fees && i.Month == month)
+            .ToDictionaryAsync(i => i.MatterId, ct);
+        foreach (var id in matterIds.Distinct())
+        {
+            var client = found.GetValueOrDefault(id)?.ClientId;
+            if (open.TryGetValue(id, out var issue))
+            {
+                issue.StillOpen(0, now, client, now);
+            }
+            else
+            {
+                db.Issues.Add(BillingIssue.Open(IssueCode, id, client, ItemKind.Fees, month, user, now, clock.Today));
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task ResolveAsync(IReadOnlyCollection<Guid> matterIds, string user, CancellationToken ct)
+    {
+        var ids = matterIds.ToList();
+        var open = await db.Issues.Where(i => i.Code == IssueCode && ids.Contains(i.MatterId) && i.State == BillingIssueState.Open).ToListAsync(ct);
+        foreach (var issue in open)
+        {
+            issue.Resolve(user, clock.Now);
+        }
+
+        if (open.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
     /// <summary>These Matters and every ancestor (one lookup per level).</summary>
     internal static async Task<HashSet<Guid>> WithAncestorsAsync(IMatterDirectory matters, IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
     {
@@ -369,19 +593,5 @@ internal sealed class ValuationDrain(IOutboxDrain drain, IMatterDirectory matter
         }
 
         return result;
-    }
-
-    public async Task<bool> ForMattersAsync(IReadOnlyCollection<Guid> matterIds, TimeSpan timeout, CancellationToken ct)
-    {
-        var mine = await WithAncestorsAsync(matters, matterIds, ct); // a change on a parent reaches its children
-        var clients = (await matters.GetAsync(matterIds, ct)).Values.Select(m => m.ClientId).ToHashSet();
-        var ids = matterIds.ToList();
-        var tables = (await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.MatterId)).Select(t => t.RateTableId).Distinct().ToListAsync(ct)).ToHashSet();
-        return await drain.DrainAsync(ValuationScope.Kind, m =>
-        {
-            var s = ValuationScope.FromJson(m.Scope);
-            return s.All || s.Entries is { Count: > 0 } || s.Professionals is { Count: > 0 }
-                || s.Clients?.Any(clients.Contains) == true || s.Tables?.Any(tables.Contains) == true || s.Matters?.Any(mine.Contains) == true;
-        }, timeout, ct);
     }
 }

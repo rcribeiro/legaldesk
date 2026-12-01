@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LegalDesk.Host.Api.Tests;
 
 /// <summary>Rate Rules (docs/specs/rates-and-valuation.md, "Rate Rule"; ADR-0039). Synthetic data only.</summary>
-public sealed class RateRuleApiTests(DatabaseFixture database)
+public sealed partial class RateRuleApiTests(DatabaseFixture database)
 {
     [Fact]
     public async Task Rules_of_one_scope_and_target_never_share_a_month_and_each_scope_takes_its_targets()
@@ -281,9 +281,9 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
         var m1 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2026-01-05" }, ct));
         var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct));
         var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Recurso Fictício", openedOn = "2026-01-05", parentMatterId = m1 }, ct));
-        return new(factory, api, ct, table, client, m1, m2, m3, sr, adv, est, cf);
+        return new(factory, api, ct, table, client, m1, m2, m3, sr, adv, est, cf, tenant);
     }
 
     private sealed record Setup(ApiFactory Factory, HttpClient Api, CancellationToken Ct, string Table, string Client, string M1, string M2, string M3,
-        string Sr, string Adv, string Est, string Cf);
+        string Sr, string Adv, string Est, string Cf, string Tenant);
 }

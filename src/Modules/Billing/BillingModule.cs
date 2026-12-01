@@ -37,9 +37,10 @@ public static class BillingModule
         services.AddScoped<ValuationService>();
         services.AddScoped<ValuationWriter>();
         services.AddScoped<ValuationQueries>();
-        services.AddScoped<ValuationDrain>();
+        services.AddScoped<ValuationChecks>();
+        services.AddScoped<IValuationReadiness, ValuationReadiness>();
         services.AddOutboxHandler<ValuationOutboxHandler>();
-        services.AddPeriodicJob<ValuationCheck>();
+        services.AddPeriodicJob<ValuationCheckJob>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.RatesPreload>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.ValuationParityPreload>();
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();

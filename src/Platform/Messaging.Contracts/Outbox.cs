@@ -67,6 +67,9 @@ public sealed class OutboxMessage
 
     /// <summary>Extends the claim while the handler works (saved with its progress).</summary>
     public void RenewLease(DateTimeOffset until) => NextAttemptAt = until;
+
+    /// <summary>Its run's time is up: released with its cursor, due again now, so the next run (or another Tenant first) goes on.</summary>
+    public void Yield(DateTimeOffset now) => NextAttemptAt = now;
 }
 
 /// <summary>Maps <see cref="OutboxMessage"/> in a publisher's DbContext without migrations (the Messaging module owns the table).</summary>
@@ -98,8 +101,12 @@ public interface IOutboxHandler
 {
     string Kind { get; }
 
-    /// <summary>Does the work; may record progress with <see cref="OutboxMessage.Progress"/> and save it through the dispatcher.</summary>
-    Task HandleAsync(OutboxMessage message, Func<Task> saveProgress, CancellationToken cancellationToken);
+    /// <summary>
+    /// Does the work; records progress with <see cref="OutboxMessage.Progress"/> and saves it through <paramref name="saveProgress"/>
+    /// (which also renews the lease). Past <paramref name="deadline"/> it stops after the batch it is on and returns false: the
+    /// dispatcher releases the message with its cursor and the next run resumes it. True when the work is done.
+    /// </summary>
+    Task<bool> HandleAsync(OutboxMessage message, Func<Task> saveProgress, DateTimeOffset deadline, CancellationToken cancellationToken);
 }
 
 public static class OutboxServiceCollectionExtensions
@@ -118,16 +125,32 @@ public interface IOutboxStatus
     Task<IReadOnlyList<OutboxMessage>> PendingMessagesAsync(string kind, int take, CancellationToken cancellationToken);
 }
 
-/// <summary>Handles pending messages now, in the caller's scope: before a Pre-bill (ADR-0041 §6) and in tests.</summary>
+/// <summary>Handles pending messages now, in the caller's scope (tests and tools).</summary>
 public interface IOutboxDrain
 {
-    /// <summary>Every pending message of the kind that is due (tests and tools).</summary>
+    /// <summary>Every pending message of the kind that is due, to the end (no time budget).</summary>
     Task<int> DrainAsync(string kind, CancellationToken cancellationToken);
+}
 
-    /// <summary>
-    /// The pending messages of the kind that <paramref name="affects"/> selects (e.g. those touching a Pre-bill's Matters): due ones
-    /// are handled now, ones another worker holds or that wait for a retry are awaited; false when some are still pending after
-    /// <paramref name="timeout"/> (the caller then stops with a clear issue, never uses stale values).
-    /// </summary>
-    Task<bool> DrainAsync(string kind, Func<OutboxMessage, bool> affects, TimeSpan timeout, CancellationToken cancellationToken);
+/// <summary>
+/// The pending messages of a kind, read and claimed one by one, for a caller that must know nothing pending touches its records
+/// (before a Pre-bill, ADR-0041 §6): it snapshots the pending ones by keyset, claims those that are due (so no worker handles them
+/// meanwhile), waits only for the ones another worker holds, does its own bounded work, and releases its claims.
+/// </summary>
+public interface IOutboxClaims
+{
+    /// <summary>Pending messages of the kind after <paramref name="after"/> (creation time, id), oldest first.</summary>
+    Task<IReadOnlyList<OutboxMessage>> PendingPageAsync(string kind, (DateTimeOffset CreatedAt, Guid Id)? after, int take, CancellationToken cancellationToken);
+
+    /// <summary>Claims a due message for <paramref name="lease"/>; false when another worker holds it or it waits for a retry.</summary>
+    Task<bool> TryClaimAsync(Guid id, TimeSpan lease, CancellationToken cancellationToken);
+
+    /// <summary>Of these, the ones still pending and held (claimed by another worker, or waiting for a retry).</summary>
+    Task<IReadOnlyList<Guid>> HeldAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Makes these claimed messages due again now, cursor kept: the worker still does their work for other records.</summary>
+    Task ReleaseAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>How many messages of the kind are still pending although created before <paramref name="before"/> (§7: none older than an hour).</summary>
+    Task<int> PendingOlderThanAsync(string kind, DateTimeOffset before, CancellationToken cancellationToken);
 }

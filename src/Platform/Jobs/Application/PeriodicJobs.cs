@@ -6,14 +6,19 @@ using Microsoft.Extensions.Logging;
 
 namespace LegalDesk.Platform.Jobs.Application;
 
-/// <summary>Runs each <see cref="IPeriodicJob"/> for each Tenant once per its interval (clean-up jobs).</summary>
+/// <summary>
+/// Runs each <see cref="IPeriodicJob"/> for each Tenant once per its interval. Each pass starts with the next Tenant (round-robin),
+/// so with time-bounded jobs (the outbox dispatcher) no Tenant always waits behind the same others.
+/// </summary>
 internal sealed partial class PeriodicJobs(ITenantScopeFactory scopes, TimeProvider clock, ILogger<PeriodicJobs> logger)
 {
     private readonly ConcurrentDictionary<(string Tenant, string Job), DateTimeOffset> lastRun = new();
+    private int pass;
 
     public async Task RunDueAsync(IReadOnlyList<string> tenants, CancellationToken stopping)
     {
-        foreach (var tenant in tenants)
+        var start = tenants.Count == 0 ? 0 : (int)((uint)Interlocked.Increment(ref pass) % (uint)tenants.Count);
+        foreach (var tenant in tenants.Skip(start).Concat(tenants.Take(start)))
         {
             await using var scope = scopes.CreateTenantScope(tenant);
             foreach (var job in scope.ServiceProvider.GetServices<IPeriodicJob>())

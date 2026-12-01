@@ -31,6 +31,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<RateRule> RateRules => Set<RateRule>();
     public DbSet<TimeEntryValuation> Valuations => Set<TimeEntryValuation>();
     public DbSet<TimeEntryValuationChange> ValuationChanges => Set<TimeEntryValuationChange>();
+    public DbSet<ValuationCheckRun> ValuationChecks => Set<ValuationCheckRun>();
     public DbSet<LegalDesk.Platform.Messaging.Contracts.OutboxMessage> Outbox => Set<LegalDesk.Platform.Messaging.Contracts.OutboxMessage>();
 
     /// <summary>The Pre-load writes rates and valuations itself (and compares them in the Parity Run): it publishes no revaluation.</summary>
@@ -289,6 +290,13 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
 
         // Valuations of Time Entries (ADR-0041 §2). time_entry_id references Time & Expense's time_entry (ADR-0031), cascading: an
         // entry deleted takes its current valuation; the history outlives it (no foreign key).
+        var check = modelBuilder.Entity<ValuationCheckRun>();
+        check.ToTable(this.PortableTable("valuation_check_run"));
+        check.Property(c => c.Id).ValueGeneratedNever();
+        check.Property(c => c.Reason).HasMaxLength(ValuationCheckRun.ReasonMaxLength);
+        check.Ignore(c => c.Clean);
+        check.HasIndex(c => c.CheckedAt);
+
         var valuation = modelBuilder.Entity<TimeEntryValuation>();
         valuation.ToTable(this.PortableTable("time_entry_valuation"), t => t.HasAllowedValues<ValuationState>(this, "state"));
         valuation.HasKey(v => v.TimeEntryId);

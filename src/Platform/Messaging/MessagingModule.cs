@@ -25,6 +25,7 @@ public static class MessagingModule
         services.AddScoped<IPeriodicJob>(sp => sp.GetRequiredService<OutboxDispatcher>());
         services.AddScoped<IOutboxStatus, OutboxStatus>();
         services.AddScoped<IOutboxDrain, OutboxDrain>();
+        services.AddScoped<IOutboxClaims, OutboxClaims>();
         return services;
     }
 }

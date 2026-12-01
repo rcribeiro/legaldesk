@@ -148,12 +148,18 @@ internal sealed class ValuationParityPreload(
 
             if (!context.DryRun)
             {
+                // Replace the page's rows and valuations in one transaction: a failure part-way leaves the page as it was.
                 var pageIds = page.Select(x => x.Id).ToList();
-                await db.ValuationParity.Where(p => p.RunId == runId && pageIds.Contains(p.TimeEntryId)).ExecuteDeleteAsync(ct);
-                db.ValuationParity.AddRange(rows);
-                await db.Valuations.Where(v => pageIds.Contains(v.TimeEntryId)).ExecuteDeleteAsync(ct);
-                db.Valuations.AddRange(valuations);
-                await db.SaveChangesAsync(ct);
+                await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+                {
+                    await db.ValuationParity.Where(p => p.RunId == runId && pageIds.Contains(p.TimeEntryId)).ExecuteDeleteAsync(ct);
+                    db.ValuationParity.AddRange(rows);
+                    await db.Valuations.Where(v => pageIds.Contains(v.TimeEntryId)).ExecuteDeleteAsync(ct);
+                    db.Valuations.AddRange(valuations);
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                }
+
                 db.ChangeTracker.Clear();
             }
         }

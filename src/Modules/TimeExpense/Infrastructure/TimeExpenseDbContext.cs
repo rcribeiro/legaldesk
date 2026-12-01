@@ -53,12 +53,13 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
             var entries = ChangeTracker.Entries<TimeEntry>()
                 .Where(e => e.State is EntityState.Added or EntityState.Deleted
                     || e.State == EntityState.Modified && ValuedFields.Any(f => e.Property(f).IsModified))
-                .Select(e => e.Entity.Id).ToList();
+                .Select(e => (e.Entity.Id, e.State == EntityState.Modified ? e.Property(x => x.MatterId).OriginalValue : e.Entity.MatterId, e.Entity.MatterId))
+                .ToList();
             var professionals = ChangeTracker.Entries<ProfessionalPeriod>()
                 .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
                 .Select(e => e.Property("ProfessionalId").CurrentValue).OfType<Guid>().ToList();
             var now = DateTimeOffset.UtcNow;
-            foreach (var scope in ValuationScope.Chunked(entries, ids => new(Entries: ids))
+            foreach (var scope in ValuationScope.ForEntries(entries)
                          .Concat(ValuationScope.Chunked(professionals, ids => new(Professionals: ids))))
             {
                 Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(ValuationScope.Kind, scope.ToJson(), now));
