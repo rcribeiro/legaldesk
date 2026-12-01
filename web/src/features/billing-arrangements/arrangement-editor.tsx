@@ -50,6 +50,23 @@ const payorsOf = (a: Arrangement): PayorRow[] =>
     addresses: p.addresses,
     share: p.share,
     poNumber: p.poNumber ?? "",
+    contacts: p.contacts.map((c) => ({
+      personId: c.personId,
+      personName: c.personName ?? c.personId,
+      emailId: c.emailId ?? "",
+      addressId: c.addressId ?? "",
+      phoneId: c.phoneId ?? "",
+      primary: c.primary,
+      emails: c.emails,
+      phones: c.phones,
+      addresses: c.addresses,
+      fallback: c.fallback,
+    })),
+    overrides: {
+      currency: p.overrides.currency ?? "",
+      invoiceLanguage: p.overrides.invoiceLanguage ?? "",
+      coverLetterLanguage: p.overrides.coverLetterLanguage ?? "",
+    },
   }));
 
 /** Create or edit a Billing Arrangement: settings, Payors, coverage, status and history (docs/specs/billing-arrangements.md §7). */
@@ -143,6 +160,18 @@ export function ArrangementEditor() {
         addressId: p.addressId,
         share: p.share ?? 0,
         poNumber: p.poNumber.trim() || null,
+        overrides: {
+          currency: p.overrides.currency.trim() || null,
+          invoiceLanguage: p.overrides.invoiceLanguage || null,
+          coverLetterLanguage: p.overrides.coverLetterLanguage || null,
+        },
+        contacts: p.contacts.map((c) => ({
+          personId: c.personId,
+          emailId: c.emailId || null,
+          addressId: c.addressId || null,
+          phoneId: c.phoneId || null,
+          primary: c.primary,
+        })),
       })),
     };
     const result = await (
@@ -356,7 +385,17 @@ export function ArrangementEditor() {
 
         <div data-tour="arrangement-payors-section">
           {(loaded || payors.length > 0) && (
-            <PayorsEditor rows={payors} onChange={setPayors} errors={errors} disabled={!canEdit} />
+            <PayorsEditor
+              rows={payors}
+              onChange={setPayors}
+              errors={errors}
+              disabled={!canEdit}
+              terms={{
+                currency: settings.currency.trim().toUpperCase(),
+                invoiceLanguage: settings.invoiceLanguage,
+                coverLetterLanguage: settings.coverLetterLanguage,
+              }}
+            />
           )}
         </div>
 

@@ -627,9 +627,13 @@ internal sealed partial class BillingArrangementService(
     public async Task<IReadOnlyList<PayorCandidate>> PayorCandidatesAsync(string search, Actor actor, CancellationToken ct)
     {
         var found = await persons.SearchAsync(search, 10, ct);
-        var addresses = await persons.AddressesAsync(found.Select(p => p.Id).ToList(), ct);
+        var ids = found.Select(p => p.Id).ToList();
+        var addresses = await persons.AddressesAsync(ids, ct);
+        var points = await persons.ContactPointsAsync(ids, ct);
         var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
-        return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [])).ToList();
+        return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [],
+            points.GetValueOrDefault(p.Id)?.Emails.Where(e => !e.Archived).ToList() ?? [],
+            points.GetValueOrDefault(p.Id)?.Phones.Where(e => !e.Archived).ToList() ?? [])).ToList();
     }
 
     /// <summary>***.456.789-** for a CPF; anything else as it is (the same rule as the Clients export).</summary>
@@ -701,7 +705,9 @@ internal sealed partial class BillingArrangementService(
     internal const string CodeCounter = "arrangement";
 
     private static string PayorsKey(IEnumerable<ArrangementPayor> payors) =>
-        string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"));
+        string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"
+            + $"/{p.CurrencyOverride}/{p.InvoiceLanguageOverride}/{p.CoverLetterLanguageOverride}/"
+            + string.Join(',', p.Contacts.OrderBy(c => c.SortOrder).Select(c => $"{c.PersonId}:{c.EmailId}:{c.AddressId}:{c.PhoneId}:{c.IsPrimary}"))));
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
 
@@ -834,7 +840,25 @@ internal sealed partial class BillingArrangementService(
             {
                 problems.Add(new($"payors[{i}].personId", "payor-duplicate", "This Person is already a Payor of the arrangement."));
             }
+
+            if (payor.Overrides is { } o)
+            {
+                if (o.Currency is { } currency && (currency.Length != 3 || !currency.All(char.IsAsciiLetter)))
+                {
+                    problems.Add(new($"payors[{i}].overrides.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
+                }
+
+                foreach (var (field, language) in new[] { ("invoiceLanguage", o.InvoiceLanguage), ("coverLetterLanguage", o.CoverLetterLanguage) })
+                {
+                    if (language is not null && !BillingArrangement.Languages.Contains(language))
+                    {
+                        problems.Add(new($"payors[{i}].overrides.{field}", "invalid-language", "Choose Portuguese, English or Spanish."));
+                    }
+                }
+            }
         }
+
+        problems.AddRange(await ValidateContactsAsync(payors, ct));
 
         var total = payors.Sum(p => p.Share);
         if (problems.Count == 0 && total != 100m)
@@ -845,10 +869,99 @@ internal sealed partial class BillingArrangementService(
         return problems;
     }
 
+    /// <summary>
+    /// ADR-0035 §7: on each Payor, at least one Invoice Contact and exactly one primary; each Person once, existing and not merged;
+    /// every contact point chosen is that Person's own and not archived (person-contacts-and-names.md, "Role choices").
+    /// </summary>
+    private async Task<IEnumerable<FieldProblem>> ValidateContactsAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
+    {
+        var problems = new List<FieldProblem>();
+        var ids = payors.SelectMany(p => p.Contacts ?? []).Select(c => c.PersonId).Distinct().ToList();
+        if (ids.Count == 0 && payors.All(p => p.Contacts is null))
+        {
+            return problems;
+        }
+
+        var people = await persons.GetAsync(ids, ct);
+        var points = await persons.ContactPointsAsync(ids, ct);
+        for (var i = 0; i < payors.Count; i++)
+        {
+            if (payors[i].Contacts is not { } contacts)
+            {
+                continue;
+            }
+
+            if (contacts.Count == 0)
+            {
+                problems.Add(new($"payors[{i}].contacts", "required", "A Payor needs at least one Invoice Contact."));
+                continue;
+            }
+
+            if (contacts.Count(c => c.Primary) != 1)
+            {
+                problems.Add(new($"payors[{i}].contacts", "one-primary", "Exactly one Invoice Contact must be the primary one."));
+            }
+
+            for (var j = 0; j < contacts.Count; j++)
+            {
+                var contact = contacts[j];
+                var path = $"payors[{i}].contacts[{j}]";
+                if (!people.TryGetValue(contact.PersonId, out var person))
+                {
+                    problems.Add(new($"{path}.personId", "not-found", "This Person does not exist."));
+                    continue;
+                }
+
+                if (person.MergedIntoId is not null)
+                {
+                    problems.Add(new($"{path}.personId", "merged-person", "This Person was merged into another; choose the kept Person."));
+                }
+
+                if (contacts.Take(j).Any(c => c.PersonId == contact.PersonId))
+                {
+                    problems.Add(new($"{path}.personId", "contact-duplicate", "This Person is already an Invoice Contact of this Payor."));
+                }
+
+                var own = points.GetValueOrDefault(contact.PersonId);
+                foreach (var (field, id, list) in new[]
+                {
+                    ("emailId", contact.EmailId, own?.Emails), ("addressId", contact.AddressId, own?.Addresses), ("phoneId", contact.PhoneId, own?.Phones),
+                })
+                {
+                    if (id is not { } chosen)
+                    {
+                        continue;
+                    }
+
+                    var point = (list ?? []).FirstOrDefault(x => x.Id == chosen);
+                    if (point is null)
+                    {
+                        problems.Add(new($"{path}.{field}", "contact-point-not-of-person", "Choose one of this contact's own e-mails, addresses or phones."));
+                    }
+                    else if (point.Archived)
+                    {
+                        problems.Add(new($"{path}.{field}", "contact-point-archived", "This contact point was removed from the Person; choose another or leave it blank."));
+                    }
+                }
+            }
+        }
+
+        return problems;
+    }
+
     /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>
     private async Task<IReadOnlyList<PayorData>> WithMainAddressesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
     {
-        payors = payors.Select(p => p with { PoNumber = string.IsNullOrWhiteSpace(p.PoNumber) ? null : p.PoNumber.Trim() }).ToList();
+        payors = payors.Select(p => p with
+        {
+            PoNumber = string.IsNullOrWhiteSpace(p.PoNumber) ? null : p.PoNumber.Trim(),
+            Overrides = p.Overrides is { } o
+                ? new PayorOverrides(
+                    string.IsNullOrWhiteSpace(o.Currency) ? null : o.Currency.Trim().ToUpperInvariant(),
+                    string.IsNullOrWhiteSpace(o.InvoiceLanguage) ? null : o.InvoiceLanguage,
+                    string.IsNullOrWhiteSpace(o.CoverLetterLanguage) ? null : o.CoverLetterLanguage)
+                : null,
+        }).ToList();
         var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
         if (missing.Count == 0)
         {
@@ -924,8 +1037,10 @@ internal sealed partial class BillingArrangementService(
         var client = (await clients.GetAsync([a.ClientId], ct)).GetValueOrDefault(a.ClientId);
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == f, ct) : null;
         var personIds = a.Payors.Select(p => p.PersonId).ToList();
-        var people = await persons.GetAsync(personIds, ct);
+        var contactIds = a.Payors.SelectMany(p => p.Contacts).Select(c => c.PersonId).ToList();
+        var people = await persons.GetAsync(personIds.Concat(contactIds).Distinct().ToList(), ct);
         var addresses = await persons.AddressesAsync(personIds, ct);
+        var points = await persons.ContactPointsAsync(contactIds.Distinct().ToList(), ct);
         var found = await matters.GetAsync(a.Coverage.Select(c => c.MatterId).Distinct().ToList(), ct);
         var missing = Missing(a, feeType, clock.Today);
         return new ArrangementView(
@@ -935,18 +1050,55 @@ internal sealed partial class BillingArrangementService(
             a.Payors.Select(p => new PayorView(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
-                addresses.GetValueOrDefault(p.PersonId) ?? [])).ToList(),
+                addresses.GetValueOrDefault(p.PersonId) ?? [],
+                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride), PayorTerms.Resolve(a, p),
+                p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())).ToList(),
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today))).ToList(),
             a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt);
     }
 
+    /// <summary>
+    /// An Invoice Contact with its chosen contact points resolved; a blank or archived choice shows the Person's main one, and
+    /// <see cref="InvoiceContactView.Fallback"/> says which choices fell back from an archived one (ADR-0035 §3).
+    /// </summary>
+    private static InvoiceContactView ContactView(InvoiceContact c, IReadOnlyDictionary<Guid, PersonSummary> people, IReadOnlyDictionary<Guid, PersonContactPoints> points)
+    {
+        var own = points.GetValueOrDefault(c.PersonId);
+        var fallback = new List<string>();
+        string? Resolve(string field, Guid? id, IReadOnlyList<ContactPointSummary>? list, bool mainWhenBlank)
+        {
+            var chosen = id is { } x ? (list ?? []).FirstOrDefault(p => p.Id == x) : null;
+            if (chosen is { Archived: false })
+            {
+                return chosen.Label;
+            }
+
+            if (chosen is not null)
+            {
+                fallback.Add(field);
+            }
+
+            return mainWhenBlank || chosen is not null ? (list ?? []).FirstOrDefault(p => p is { Main: true, Archived: false })?.Label : null;
+        }
+
+        var email = Resolve("email", c.EmailId, own?.Emails, mainWhenBlank: true);
+        var phone = Resolve("phone", c.PhoneId, own?.Phones, mainWhenBlank: true);
+        // A blank delivery address is the Payor's billing address, not the contact's main address.
+        var address = Resolve("address", c.AddressId, own?.Addresses, mainWhenBlank: false);
+        return new InvoiceContactView(
+            c.Id, c.PersonId, people.GetValueOrDefault(c.PersonId)?.Name, c.EmailId, email, c.AddressId, address, c.PhoneId, phone, c.IsPrimary, fallback,
+            (own?.Emails ?? []).Where(p => !p.Archived).ToList(), (own?.Phones ?? []).Where(p => !p.Archived).ToList(),
+            (own?.Addresses ?? []).Where(p => !p.Archived).ToList());
+    }
+
     /// <summary>The fields history compares, keyed as the screen translates them.</summary>
     private async Task<Dictionary<string, string>> DescribeAsync(BillingArrangement a, CancellationToken ct)
     {
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().Where(t => t.Id == f).Select(t => t.Code).FirstOrDefaultAsync(ct) : null;
-        var names = await persons.GetAsync(a.Payors.Select(p => p.PersonId).ToList(), ct);
+        var names = await persons.GetAsync(a.Payors.Select(p => p.PersonId).Concat(a.Payors.SelectMany(p => p.Contacts).Select(c => c.PersonId)).Distinct().ToList(), ct);
+        string Name(Guid id) => names.GetValueOrDefault(id)?.Name ?? id.ToString();
         return new()
         {
             ["name"] = a.Name,
@@ -957,8 +1109,14 @@ internal sealed partial class BillingArrangementService(
             ["narrative"] = a.Narrative ?? "",
             ["notes"] = a.Notes ?? "",
             ["payors"] = string.Join("; ", a.Payors.Select(p =>
-                $"{names.GetValueOrDefault(p.PersonId)?.Name ?? p.PersonId.ToString()} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
-                + (p.PoNumber is null ? "" : $" PO {p.PoNumber}"))),
+                $"{Name(p.PersonId)} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
+                + (p.PoNumber is null ? "" : $" PO {p.PoNumber}")
+                + (p.CurrencyOverride is null ? "" : $" currency {p.CurrencyOverride}")
+                + (p.InvoiceLanguageOverride is null ? "" : $" invoiceLanguage {p.InvoiceLanguageOverride}")
+                + (p.CoverLetterLanguageOverride is null ? "" : $" coverLetterLanguage {p.CoverLetterLanguageOverride}"))),
+            ["invoiceContacts"] = string.Join("; ", a.Payors.Select(p =>
+                $"{Name(p.PersonId)}: " + string.Join(", ", p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder)
+                    .Select(c => Name(c.PersonId) + (c.IsPrimary ? " (A/C)" : ""))))),
         };
     }
 
@@ -993,7 +1151,15 @@ public sealed record ArrangementSummary(
     IReadOnlyList<string> Missing, int Matters, int Version, DateTimeOffset UpdatedAt);
 
 public sealed record PayorView(
-    Guid Id, Guid PersonId, string? PersonName, Guid? AddressId, string? AddressLabel, decimal Share, string? PoNumber, IReadOnlyList<PersonAddressSummary> Addresses);
+    Guid Id, Guid PersonId, string? PersonName, Guid? AddressId, string? AddressLabel, decimal Share, string? PoNumber, IReadOnlyList<PersonAddressSummary> Addresses,
+    PayorOverrides Overrides, EffectivePayorTerms Effective, IReadOnlyList<InvoiceContactView> Contacts);
+
+/// <param name="Fallback">The choices (email, phone, address) that pointed at an archived contact point and now show the main one.</param>
+/// <param name="Emails">The contact's e-mails to choose from (not archived); <paramref name="Phones"/> and <paramref name="Addresses"/> likewise.</param>
+public sealed record InvoiceContactView(
+    Guid Id, Guid PersonId, string? PersonName, Guid? EmailId, string? Email, Guid? AddressId, string? AddressLabel, Guid? PhoneId, string? Phone,
+    bool Primary, IReadOnlyList<string> Fallback, IReadOnlyList<ContactPointSummary> Emails, IReadOnlyList<ContactPointSummary> Phones,
+    IReadOnlyList<ContactPointSummary> Addresses);
 
 public sealed record CoverageView(Guid Id, Guid MatterId, string? MatterNumber, string? MatterTitle, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth, bool InForce);
 
@@ -1019,4 +1185,6 @@ public sealed record MatterCoverageView(
 /// <summary>An open "not covered" Billing Issue of the Matter: unbilled items of a kind in a month that no arrangement bills.</summary>
 public sealed record UncoveredMonth(ItemKind ItemKind, DateOnly Month, int Items);
 
-public sealed record PayorCandidate(Guid Id, string Name, string Kind, string? TaxId, IReadOnlyList<PersonAddressSummary> Addresses);
+public sealed record PayorCandidate(
+    Guid Id, string Name, string Kind, string? TaxId, IReadOnlyList<PersonAddressSummary> Addresses, IReadOnlyList<ContactPointSummary> Emails,
+    IReadOnlyList<ContactPointSummary> Phones);
