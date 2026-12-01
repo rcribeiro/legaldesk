@@ -249,3 +249,15 @@ Nos lançamentos de um caso você também **aprova**, **recusa** (com os motivos
 Também nos lançamentos do caso, se o seu perfil permite: **Transferir para outro caso** leva os selecionados para outro caso (que aceite lançamentos; o tempo revisado volta a acompanhar o tempo trabalhado e os revisados voltam para a revisar); **Editar data** muda o dia de um lançamento; e **Lançar horas neste caso** registra horas de qualquer profissional ativo neste caso. Lançamentos aprovados não mudam de caso nem de data (desfaça a aprovação antes), e as duas mudanças seguem o corte de timesheet: num período fechado, a transferência passa com um desbloqueio ou uma janela de reclassificação que cubra o lançamento, e a mudança de data só com um desbloqueio (a janela não move lançamentos de dia).
 
 As ações dependem das permissões do seu perfil (**Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Definir se as horas são cobráveis**); as que ele não permite aparecem desabilitadas com o motivo.
+
+## Lançamentos vinculados
+
+Quando outro profissional participou do mesmo trabalho (uma audiência, uma reunião), vincule o lançamento a ele: no menu **Ações** do lançamento, **Vincular a colegas…**, escolha os colegas e confirme. Só profissionais ativos que já usam o sistema recebem vínculos; você não vincula a si mesmo, e cada lançamento vai a até 20 colegas.
+
+Cada colega recebe um aviso no sino e responde em [Tempo › Lançamentos vinculados](/time-entries/shared):
+
+- **Aceitar** cria o lançamento dele, com o mesmo caso, tipo de atividade, dia, tempo e descrição, e passa por todas as regras de um lançamento novo. Nada conta como hora dele antes de aceitar. Dá para aceitar até 50 de uma vez.
+- **Alterar e aceitar** deixa mudar o tempo ou a descrição antes; assim o lançamento dele não acompanha mais o seu.
+- **Recusar** guarda a resposta, com um motivo se ele quiser; você vê a situação de cada vínculo no próprio lançamento.
+
+Enquanto o lançamento do colega estiver pendente de revisão e ele não o tiver alterado, mudanças no tempo ou na descrição do seu chegam ao dele (cada uma se você deixou marcada ao vincular). Depois que ele alterar o lançamento, ou que ele for aprovado ou recusado na revisão, cada um segue por si. Excluir o seu lançamento desfaz os vínculos ainda pendentes; os já aceitos ficam. Os lançamentos aceitos são cobráveis, como um lançamento novo.

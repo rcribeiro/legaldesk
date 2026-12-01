@@ -38,6 +38,10 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "vacations",
         icon: "beach_access",
         tour: "nav-vacations",
+        to: "/time-entries/shared",
+        label: "sharedEntries",
+        icon: "link",
+        tour: "nav-shared-entries",
         permission: ["time-entries.record", "time-entries.record-for-others"],
       },
       {

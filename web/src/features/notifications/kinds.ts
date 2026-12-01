@@ -1,6 +1,7 @@
 import { exportMessages } from "@/features/exports/messages";
 import { holidayNotificationMessages } from "@/features/firm-holidays/notification-messages";
 import { approvalNotificationMessages } from "@/features/time-entries/approval-notification-messages";
+import { sharedNotificationMessages } from "@/features/time-entries/shared-notification-messages";
 import { interpolate, type Locale } from "@/i18n/locale";
 
 /** A notification as the API returns it. */
@@ -71,6 +72,20 @@ export const NOTIFICATION_KINDS: Record<string, KindText> = {
         ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${values.fixBy}T00:00:00Z`))
         : "";
       return interpolate(n === 1 ? m.notifyOne : m.notifyMany, { count: count(n), date: fixBy });
+    },
+  },
+  // A colleague shared a time entry with the User (docs/specs/timesheet-productivity.md §3.10): who and the day, nothing else.
+  "time-entries.shared": {
+    label: {
+      "pt-BR": sharedNotificationMessages["pt-BR"].kindLabel,
+      en: sharedNotificationMessages.en.kindLabel,
+      es: sharedNotificationMessages.es.kindLabel,
+    },
+    text: (values, locale) => {
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(values.day ?? "")
+        ? new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(new Date(`${values.day}T00:00:00Z`))
+        : "";
+      return interpolate(sharedNotificationMessages[locale].notify, { who: values.offeredBy ?? "", day });
     },
   },
 };

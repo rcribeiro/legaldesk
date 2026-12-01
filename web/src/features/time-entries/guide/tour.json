@@ -10,6 +10,7 @@
     "/time-entries/matter-review/:matterId",
     "/time-entries/rejection-reasons",
     "/time-entries/vacations"
+    "/time-entries/shared"
   ],
   "tours": [
     {
@@ -569,6 +570,49 @@
             "es": "Guarda para crear los registros."
           },
           "optional": true
+      "id": "shared-entries",
+      "routes": ["/time-entries/shared"],
+      "steps": [
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Por situação",
+            "en": "By status",
+            "es": "Por estado"
+          },
+          "body": {
+            "pt-BR": "Pendentes esperam a sua resposta; aceitos já estão nas suas horas; recusados e desfeitos ficam para consulta.",
+            "en": "Pending ones await your answer; accepted ones are in your time; rejected and unshared ones stay for reference.",
+            "es": "Los pendientes esperan tu respuesta; los aceptados ya están en tus horas; los rechazados y retirados quedan para consulta."
+          }
+        },
+        {
+          "target": "[data-tour='accept-selected']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Aceitar vários",
+            "en": "Accept several",
+            "es": "Aceptar varios"
+          },
+          "body": {
+            "pt-BR": "Marque os lançamentos e aceite até 50 de uma vez; os que não puderem ser aceitos ficam marcados, com o motivo.",
+            "en": "Select entries and accept up to 50 at once; any that can't be accepted stay selected, with the reason.",
+            "es": "Marca los registros y acepta hasta 50 a la vez; los que no se puedan aceptar quedan marcados, con el motivo."
+          }
+        },
+        {
+          "target": "[data-tour='shared-list']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Responder um a um",
+            "en": "Answer one by one",
+            "es": "Responder uno a uno"
+          },
+          "body": {
+            "pt-BR": "Aceite como está, altere o tempo ou a descrição antes de aceitar, ou recuse dizendo o motivo.",
+            "en": "Accept as is, change the time or narrative before accepting, or reject with a reason.",
+            "es": "Acepta tal como está, cambia el tiempo o la descripción antes de aceptar, o rechaza indicando el motivo."
+          }
         }
       ]
     }

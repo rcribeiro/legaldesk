@@ -249,3 +249,15 @@ En los registros de un asunto también **apruebas**, **rechazas** (con los motiv
 También en los registros de un asunto, si tu perfil lo permite: **Transferir a otro asunto** lleva los seleccionados a otro asunto (que acepte registros; el tiempo facturable vuelve a seguir el tiempo trabajado y los revisados vuelven a por revisar); **Editar la fecha** cambia el día de un registro; y **Registrar horas en este asunto** registra horas de cualquier profesional activo en este asunto. Los registros aprobados no cambian de asunto ni de fecha (deshaz antes la aprobación), y ambos cambios siguen el cierre de la hoja de tiempo: en un período cerrado, la transferencia pasa con un desbloqueo o una ventana de reclasificación que cubra el registro, y el cambio de fecha solo con un desbloqueo (la ventana no mueve registros de día).
 
 Las acciones dependen de los permisos de tu perfil (**Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Definir si las horas son facturables**); las que no permite aparecen deshabilitadas, con el motivo.
+
+## Registros compartidos
+
+Cuando otro profesional participó en el mismo trabajo (una audiencia, una reunión), comparte el registro con él: en el menú **Acciones** del registro, **Compartir con colegas…**, elige a los colegas y confirma. Solo los profesionales activos que ya usan el sistema reciben registros compartidos; no puedes compartir contigo mismo, y un registro va a hasta 20 colegas.
+
+Cada colega recibe un aviso en la campana y responde en [Tiempo › Registros compartidos](/time-entries/shared):
+
+- **Aceptar** crea su registro con el mismo asunto, tipo de actividad, día, tiempo y descripción, con todas las reglas de un registro nuevo. Nada cuenta como sus horas antes de aceptar. Se pueden aceptar hasta 50 a la vez.
+- **Cambiar y aceptar** le deja cambiar el tiempo o la descripción antes; así su registro ya no sigue al tuyo.
+- **Rechazar** guarda su respuesta, con un motivo si lo da; ves el estado de cada colega en tu registro.
+
+Mientras el registro del colega esté pendiente de revisión y no lo haya cambiado, los cambios en el tiempo o la descripción del tuyo llegan al suyo (cada uno si lo dejaste marcado al compartir). Cuando cambie su registro, o se apruebe o rechace en la revisión, cada uno sigue por su lado. Eliminar tu registro retira los compartidos aún pendientes; los aceptados quedan. Los registros aceptados son facturables, como cualquier registro nuevo.

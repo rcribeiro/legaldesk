@@ -57,6 +57,7 @@ import { CopyEntryDialog, CopyResults, type CopyBatch } from "./copy-dialog";
 import { CopyMattersDialog } from "./copy-matters-dialog";
 import { copyMessages } from "./copy-messages";
 import { timeEntryMessages } from "./messages";
+import { ShareDialog } from "./share-dialog";
 import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
 import { ProfessionalPicker } from "./professional-picker";
@@ -158,6 +159,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [copying, setCopying] = useState<TimeEntry | null>(null);
   const copyWeekKey = useRef<{ target: string; key: string } | null>(null);
   const [copyingToMatters, setCopyingToMatters] = useState<TimeEntry | null>(null);
+  const [sharing, setSharing] = useState<TimeEntry | null>(null);
   const [copyBatch, setCopyBatch] = useState<CopyBatch | null>(null);
   // A new answer remounts the result box, so its retry state never carries over from the last one.
   const [copyRun, setCopyRun] = useState(0);
@@ -712,6 +714,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             if (batch.created > 0)
               setBanner({ kind: "ok", text: cformat(cm.created, { count: String(batch.created) }) });
             setRefresh((x) => x + 1);
+      {sharing && (
+        <ShareDialog
+          entry={sharing}
+          onClose={() => setSharing(null)}
+          onShared={(text) => {
+            setSharing(null);
+            setBanner({ kind: "ok", text });
           }}
         />
       )}
@@ -790,7 +799,11 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   setBanner(null);
                   setCopying(entry);
                 }}
-                onDelete={(entry) => void remove(entry)}
+                onShare={(entry) => {
+              setBanner(null);
+              setSharing(entry);
+            }}
+            onDelete={(entry) => void remove(entry)}
                 mayChange={mayChange}
                 mayDelete={(entry) => may(entry, "Delete")}
                 mayRecord={(entry) => may(entry, "Record")}

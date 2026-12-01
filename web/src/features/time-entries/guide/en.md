@@ -249,3 +249,15 @@ On a matter's entries you also **approve**, **reject** (with reasons) and **undo
 Also on a matter's entries, if your role allows it: **Transfer to another matter** moves the selected entries to another matter (one that accepts time; billable time follows the worked time again and reviewed entries go back to review); **Edit the date** changes an entry's day; and **Record time on this matter** records time for any active timekeeper on this matter. Approved entries don't change matter or date (undo the approval first), and both changes follow the timesheet cut-off: in a closed period a transfer goes through with an unlock or a reclassification window covering the entry, and a date change only with an unlock (a window never moves entries between days).
 
 The actions depend on your role's permissions (**Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Mark time as billable or non-billable**); the ones it doesn't allow show disabled, with the reason.
+
+## Shared entries
+
+When another timekeeper took part in the same work (a hearing, a meeting), share the entry with them: in the entry's **Actions** menu, **Share with colleagues…**, choose the colleagues and confirm. Only active timekeepers who already sign in get shared entries; you can't share with yourself, and one entry goes to at most 20 colleagues.
+
+Each colleague is notified in the bell and answers in [Time › Shared entries](/time-entries/shared):
+
+- **Accept** creates their entry with the same matter, activity type, date, time and narrative, under every rule of a new entry. Nothing counts as their time before they accept. Up to 50 can be accepted at once.
+- **Change and accept** lets them change the time or narrative first; their entry then no longer follows yours.
+- **Reject** keeps their answer, with a reason if they give one; you see each colleague's status on your entry.
+
+While the colleague's entry is pending review and they haven't changed it, changes to your entry's time or narrative reach theirs (each one if you left it checked when sharing). Once they change their entry, or it is approved or rejected in review, each goes its own way. Deleting your entry unshares the pending ones; accepted entries stay. Accepted entries are billable, like any new entry.
