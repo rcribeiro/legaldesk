@@ -31,6 +31,7 @@ public static class LegalModule
         services.AddSingleton<IConfigurableEntity, MatterEntity>();
         services.AddScoped<ClientService>();
         services.AddScoped<MatterService>();
+        services.AddScoped<MatterRouteNotifier>();
         services.AddScoped<PersonMergeService>();
         services.AddScoped<PersonService>();
         services.AddScoped<Demo.LegalDemoData>(); // the demo Tenant's seed only (make seed)
