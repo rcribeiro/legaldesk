@@ -14,13 +14,14 @@ namespace LegalDesk.Modules.TimeExpense.Preload;
 /// <summary>
 /// Pre-load of LegalDesk 12 vacation requests that were approved but whose entries its worker hadn't created yet
 /// (<c>CAD_AGENDAMENTO_FERIAS</c> with <c>SITUACAO = 'F'</c> and <c>TIMESHEET_FINALIZADO = 'N'</c>; LDWorker
-/// LancamentoTimesheetFerias.cs:93-131): each becomes a Scheduled Vacation and its remaining entries are created through
+/// LancamentoTimesheetFerias.cs:93-131), and those still in approval (<c>SITUACAO = 'EA'</c>: their entries are Pending, so the
+/// entries' Time Approval decides them; Data Issue <c>vacation-was-pending-approval</c>): each becomes a Scheduled Vacation and its remaining entries are created through
 /// <see cref="ScheduledVacationService"/>, under every rule of a new entry, so an approved vacation never vanishes at the Cutover
 /// (docs/specs/timesheet-productivity.md §6; owner, 2026-12-01). Matched by legacy key, so a rerun creates nothing twice. The
 /// request's template (<c>TIMESHEET_MODEL</c>) gives the Matter, Activity Type, time per day and narrative; what it lacks comes
 /// from the Tenant Settings. A day that can't be created is a Data Issue on the vacation, with the reason; a vacation that can't
 /// be scheduled at all (no Vacation Matter or Activity Type in the settings) blocks the Cutover until they are set. Finished
-/// requests are already Time Entries (TimeEntriesPreload); pending, rejected and canceled ones stay archived.
+/// requests are already Time Entries (TimeEntriesPreload); rejected and canceled ones stay archived.
 /// </summary>
 internal sealed class ScheduledVacationsPreload(
     TimeExpenseDbContext db, ScheduledVacationService vacations, IMatterDirectory matters, IDataIssues issues) : IPreloadStep
@@ -31,6 +32,7 @@ internal sealed class ScheduledVacationsPreload(
     public const string Entity = "scheduled-vacation";
     public const string DayNotCreated = "vacation-day-not-created";
     public const string TemplateUnmapped = "vacation-template-unmapped";
+    public const string WasPendingApproval = "vacation-was-pending-approval";
 
     /// <summary>The Pre-load records for the Professional, past closed periods and closed Matters, as LegalDesk 12's worker did.</summary>
     private static readonly Actor Migration = new("migration", [],
@@ -44,7 +46,7 @@ internal sealed class ScheduledVacationsPreload(
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
         "CAD_AGENDAMENTO_FERIAS.ID_AGENDAMENTO_FERIAS", "CAD_AGENDAMENTO_FERIAS.ID_PROFISSIONAL", "CAD_AGENDAMENTO_FERIAS.SITUACAO",
-        "CAD_AGENDAMENTO_FERIAS.PERIODO_INICIAL", "CAD_AGENDAMENTO_FERIAS.PERIODO_FINAL", "CAD_AGENDAMENTO_FERIAS.TIMESHEET_MODEL",
+        "CAD_AGENDAMENTO_FERIAS.PERIODO_INICIAL", "CAD_AGENDAMENTO_FERIAS.APROVACAO_GESTOR", "CAD_AGENDAMENTO_FERIAS.PERIODO_FINAL", "CAD_AGENDAMENTO_FERIAS.TIMESHEET_MODEL",
         "CAD_AGENDAMENTO_FERIAS.TIMESHEET_FINALIZADO",
     ];
 
@@ -57,13 +59,13 @@ internal sealed class ScheduledVacationsPreload(
         await foreach (var values in context.Source.QueryAsync(
             "SELECT a.id_agendamento_ferias, a.id_profissional, " +
             "TO_CHAR(a.periodo_inicial AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS inicio, " +
-            "TO_CHAR(a.periodo_final AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS fim, a.timesheet_model " +
+            "TO_CHAR(a.periodo_final AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS fim, a.timesheet_model, a.situacao " +
             $"FROM {context.Source.Schema}.cad_agendamento_ferias a " +
-            "WHERE a.situacao = 'F' AND NVL(a.timesheet_finalizado, 'N') = 'N' ORDER BY a.id_agendamento_ferias", ct))
+            "WHERE (a.situacao = 'F' AND NVL(a.timesheet_finalizado, 'N') = 'N') OR a.situacao = 'EA' ORDER BY a.id_agendamento_ferias", ct))
         {
             report.CountRead();
             rows.Add(new Row(Text(values, "ID_AGENDAMENTO_FERIAS")!, Text(values, "ID_PROFISSIONAL") ?? "",
-                Day(Text(values, "INICIO")), Day(Text(values, "FIM")), Text(values, "TIMESHEET_MODEL")));
+                Day(Text(values, "INICIO")), Day(Text(values, "FIM")), Text(values, "TIMESHEET_MODEL"), Text(values, "SITUACAO") == "EA"));
         }
 
         if (context.DryRun || rows.Count == 0)
@@ -119,6 +121,12 @@ internal sealed class ScheduledVacationsPreload(
             report.CountCreated();
             var vacationId = result.Vacation.Id;
             records.Add(vacationId);
+            if (row.InApproval)
+            {
+                // Not decided in LegalDesk 12: its entries are Pending, so their Time Approval is now the decision point (owner, 2026-12-01).
+                raised.Add(new DataIssueInput(Entity, vacationId, WasPendingApproval, row.Id, "EA"));
+            }
+
             if ((template.Matter is not null && matterId is null) || (template.ActivityType is not null && typeId is null))
             {
                 raised.Add(new DataIssueInput(Entity, vacationId, TemplateUnmapped, row.Id, $"{template.Matter}/{template.ActivityType}"));
@@ -145,7 +153,7 @@ internal sealed class ScheduledVacationsPreload(
     private static string? Text(IReadOnlyDictionary<string, object?> values, string column) =>
         values.GetValueOrDefault(column) is { } v and not DBNull && Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() is { Length: > 0 } s ? s : null;
 
-    private sealed record Row(string Id, string Professional, DateOnly? From, DateOnly? To, string? Model);
+    private sealed record Row(string Id, string Professional, DateOnly? From, DateOnly? To, string? Model, bool InApproval);
 
     /// <summary>
     /// The entry template the requester filled in (<c>TIMESHEET_MODEL</c>, a Timesheet as JSON: <c>CasoId</c>, <c>TipoAtividadeId</c>,

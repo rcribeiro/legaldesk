@@ -185,6 +185,9 @@ export const dataIssueMessages = defineMessages({
     "vacation-day-not-created": "Dia de férias sem lançamento",
     "vacation-day-not-created.help":
       "As férias aprovadas no sistema anterior foram agendadas, mas este dia não recebeu lançamento (o valor diz o motivo). Lance o dia ou ajuste as férias.",
+    "vacation-was-pending-approval": "Férias que estavam em aprovação",
+    "vacation-was-pending-approval.help":
+      "No sistema anterior estas férias ainda aguardavam aprovação. Elas foram agendadas e os lançamentos estão pendentes: aprovar ou recusar os lançamentos decide as férias.",
     "vacation-template-unmapped": "Modelo de férias incompleto",
     "vacation-template-unmapped.help":
       "O caso ou o tipo de atividade do modelo das férias não foi trazido; valeram os de Configurações. Confira os lançamentos das férias.",
@@ -524,6 +527,9 @@ export const dataIssueMessages = defineMessages({
     "vacation-day-not-created": "Vacation day without an entry",
     "vacation-day-not-created.help":
       "The vacation approved in the previous system was scheduled, but this day got no entry (the value says why). Record the day or change the vacation.",
+    "vacation-was-pending-approval": "Vacation that was awaiting approval",
+    "vacation-was-pending-approval.help":
+      "In the previous system this vacation was still awaiting approval. It was scheduled and its entries are pending: approving or rejecting the entries decides it.",
     "vacation-template-unmapped": "Incomplete vacation template",
     "vacation-template-unmapped.help":
       "The vacation template's matter or activity type wasn't brought over; the ones in Settings were used. Check the vacation's entries.",
@@ -863,6 +869,9 @@ export const dataIssueMessages = defineMessages({
     "vacation-day-not-created": "Día de vacaciones sin registro",
     "vacation-day-not-created.help":
       "Las vacaciones aprobadas en el sistema anterior se programaron, pero este día no recibió registro (el valor dice el motivo). Registra el día o ajusta las vacaciones.",
+    "vacation-was-pending-approval": "Vacaciones que estaban en aprobación",
+    "vacation-was-pending-approval.help":
+      "En el sistema anterior estas vacaciones aún esperaban aprobación. Se programaron y sus registros están pendientes: aprobar o rechazar los registros las decide.",
     "vacation-template-unmapped": "Plantilla de vacaciones incompleta",
     "vacation-template-unmapped.help":
       "El asunto o el tipo de actividad de la plantilla de vacaciones no se trajo; se usaron los de Configuración. Revisa los registros de las vacaciones.",

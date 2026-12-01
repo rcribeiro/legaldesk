@@ -27,16 +27,17 @@ public sealed class ScheduledVacationsPreloadTests(DatabaseFixture database, Leg
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var first = (await PreloadRunner.RunAsync(services, "vacation_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct)).For("scheduled-vacation");
-        Assert.Equal((1L, 1L), (first.Read, first.Created)); // af-1 only: af-2 is finished, af-3 still in approval
+        Assert.Equal((2L, 2L), (first.Read, first.Created)); // af-1 approved and af-3 in approval; af-2 is finished
+        Assert.Contains(first.Issues, i => i.Code == "vacation-was-pending-approval" && i.LegacyId == "af-3");
         var second = (await PreloadRunner.RunAsync(services, "vacation_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct)).For("scheduled-vacation");
-        Assert.Equal((0L, 1L), (second.Created, second.Updated));
+        Assert.Equal((0L, 2L), (second.Created, second.Updated));
 
         await using var tenant = services.CreateTenantScope("vacation_preload");
         var db = tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
-        var vacation = await db.ScheduledVacations.AsNoTracking().SingleAsync(ct);
+        var vacation = await db.ScheduledVacations.AsNoTracking().SingleAsync(v => v.LegacyId == "af-1", ct);
         Assert.Equal(("af-1", new DateOnly(2030, 3, 4), new DateOnly(2030, 3, 8)), (vacation.LegacyId, vacation.From, vacation.To));
         var entries = await db.TimeEntries.AsNoTracking().Where(e => e.ScheduledVacationId == vacation.Id).ToListAsync(ct);
-        Assert.Equal(5 - first.Issues.Count, entries.Count); // Monday to Friday, less any day refused (raised as a Data Issue)
+        Assert.Equal(5 - first.Issues.Count(i => i.Code == "vacation-day-not-created" && i.LegacyId == "af-1"), entries.Count); // Monday to Friday, less any refused day
         Assert.All(entries, e => Assert.Equal("Férias fictícias", e.Narrative));
     }
 }

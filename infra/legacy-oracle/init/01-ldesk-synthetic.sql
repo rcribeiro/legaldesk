@@ -454,7 +454,7 @@ INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_
 INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos, data_inclusao)
   VALUES ('tm-4', 'prof-1', 'Madrugada', TIMESTAMP '2025-02-05 01:30:00 -03:00', 120000, 'N', '{}', TIMESTAMP '2025-02-05 01:30:00 -03:00');
 -- Vacation requests (LDESK.CAD_AGENDAMENTO_FERIAS, columns of Model/Models/AgendamentoDeFerias.cs, without tablespaces): one approved
--- whose entries the worker hadn't created (migrated as a Scheduled Vacation), one already finished and one still in approval (both left).
+-- whose entries the worker hadn't created and one still in approval (both migrated as Scheduled Vacations), one already finished (left).
 CREATE TABLE ldesk.cad_agendamento_ferias (
   id_agendamento_ferias VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
   id_profissional_responsavel VARCHAR2(50), id_profissional_rh VARCHAR2(50), situacao VARCHAR2(2), aprovacao_gestor VARCHAR2(2), aprovacao_rh VARCHAR2(2),
