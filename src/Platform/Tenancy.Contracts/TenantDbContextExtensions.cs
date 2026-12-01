@@ -169,7 +169,9 @@ public abstract class TenantDbContextDesignTimeFactory<TContext>(string module, 
 /// pool uses, so the schema must be set on every open; EF opens and closes the connection around each query outside a
 /// transaction, which made that two round trips per query. The context keeps its connection open instead (the close is
 /// suppressed; disposing the context returns the session to the pool), so the ALTER runs once per context, and never relies
-/// on what a pooled session was used for before.
+/// on what a pooled session was used for before. The cost: a context holds one session from its first query until it is
+/// disposed (a request, a Widget's scope, a job's scope), not only while a query runs; size Oracle's <c>Max Pool Size</c>
+/// for concurrent requests plus Widget parallelism (6 per dashboard request) plus the worker (ADR-0026, as built).
 /// </summary>
 internal sealed class OracleCurrentSchema(string schema) : DbConnectionInterceptor
 {
@@ -178,16 +180,33 @@ internal sealed class OracleCurrentSchema(string schema) : DbConnectionIntercept
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = _sql;
-        command.ExecuteNonQuery();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = _sql;
+            command.ExecuteNonQuery();
+        }
+        catch
+        {
+            // Never keep a session still on its previous borrower's schema: closed, the next query opens (and sets) again.
+            connection.Close();
+            throw;
+        }
     }
 
     public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
     {
-        await using var command = connection.CreateCommand();
-        command.CommandText = _sql;
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = _sql;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        catch
+        {
+            await connection.CloseAsync(); // see ConnectionOpened
+            throw;
+        }
     }
 
     // Keep the session (already on the schema) until the context is disposed: EF then sees it open and does not reopen it.

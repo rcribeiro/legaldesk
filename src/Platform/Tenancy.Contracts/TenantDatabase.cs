@@ -33,8 +33,17 @@ public sealed class TenantDatabase : IAsyncDisposable, IDisposable
         ConnectionString = connectionString;
         if (provider == DatabaseProvider.PostgreSql)
         {
-            // Whatever the configured string says: no Tenant schema by default, and session state always reset on return.
-            var builder = new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = NoTenantSearchPath, NoResetOnClose = false };
+            // Whatever the configured string says: no Tenant schema by default, session state always reset on return, pooled
+            // physical connections (one session per open, which the per-open search_path relies on), never multiplexed
+            // (multiplexing shares a physical connection between concurrent commands of different opens, so session state
+            // such as search_path would leak between Tenants).
+            var builder = new NpgsqlConnectionStringBuilder(connectionString)
+            {
+                SearchPath = NoTenantSearchPath,
+                NoResetOnClose = false,
+                Pooling = true,
+                Multiplexing = false,
+            };
             postgres = NpgsqlDataSource.Create(builder.ConnectionString);
         }
     }
@@ -68,14 +77,32 @@ internal sealed class PostgresSearchPath(string schema) : DbConnectionIntercepto
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
-        using var command = Command(connection);
-        Verify(command.ExecuteScalar());
+        try
+        {
+            using var command = Command(connection);
+            Verify(command.ExecuteScalar());
+        }
+        catch
+        {
+            // Never leave it open on an unknown schema: EF would see it open and run the next query on it. Closed, the next
+            // query opens it again and this hook runs again (or fails again).
+            connection.Close();
+            throw;
+        }
     }
 
     public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
     {
-        await using var command = Command(connection);
-        Verify(await command.ExecuteScalarAsync(cancellationToken));
+        try
+        {
+            await using var command = Command(connection);
+            Verify(await command.ExecuteScalarAsync(cancellationToken));
+        }
+        catch
+        {
+            await connection.CloseAsync(); // see ConnectionOpened
+            throw;
+        }
     }
 
     private NpgsqlCommand Command(DbConnection connection)

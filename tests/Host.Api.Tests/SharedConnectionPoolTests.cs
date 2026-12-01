@@ -116,6 +116,49 @@ public sealed class SharedConnectionPoolTests(DatabaseFixture database)
         Assert.Equal(TenantDatabase.NoTenantSearchPath, await command.ExecuteScalarAsync(ct));
     }
 
+    [Fact]
+    public void The_PostgreSQL_pool_is_never_multiplexed_nor_unpooled_whatever_the_connection_string_says()
+    {
+        Assert.SkipWhen(Oracle, "PostgreSQL only.");
+        using var tenantDatabase = new TenantDatabase(DatabaseProvider.PostgreSql, database.ConnectionString + ";Multiplexing=true;Pooling=false;No Reset On Close=true;Search Path=public");
+        var used = new NpgsqlConnectionStringBuilder(tenantDatabase.Postgres.ConnectionString);
+        Assert.Equal((true, false, false, TenantDatabase.NoTenantSearchPath), (used.Pooling, used.Multiplexing, used.NoResetOnClose, used.SearchPath));
+    }
+
+    [Fact]
+    public async Task A_failed_schema_hook_closes_the_connection_so_no_query_runs_on_an_unknown_schema()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, b) = ("pool_hook_a", "pool_hook_b");
+        await CreateMarkedSchemasAsync(a, b, ct);
+        await using var factory = Factory(maxPoolSize: 1);
+        var tenantDatabase = factory.Services.GetRequiredService<TenantDatabase>();
+
+        // Tenant A uses the one physical connection first, so its schema was the last one set on it.
+        await using (var scope = factory.Services.CreateTenantScope(a))
+        {
+            Assert.Equal([a], await MarkersAsync(scope.ServiceProvider.GetRequiredService<AuditDbContext>(), ct));
+        }
+
+        // A schema the hook can't set (simulated failure: neither database accepts the name): every query fails, the
+        // connection is closed each time, and nothing is read from whatever schema the session had.
+        var options = new DbContextOptionsBuilder<AuditDbContext>().UseTenantSchema(tenantDatabase, "\"unterminated", "audit").Options;
+        await using (var broken = new AuditDbContext(options))
+        {
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                await Assert.ThrowsAnyAsync<DbException>(() => MarkersAsync(broken, ct));
+                Assert.Equal(System.Data.ConnectionState.Closed, broken.Database.GetDbConnection().State);
+            }
+        }
+
+        // The same physical connection then serves Tenant B with B's schema.
+        await using (var scope = factory.Services.CreateTenantScope(b))
+        {
+            Assert.Equal([b], await MarkersAsync(scope.ServiceProvider.GetRequiredService<AuditDbContext>(), ct));
+        }
+    }
+
     /// <summary>
     /// The audit's guard (efficiency audit §1.1): 50 Tenants used one after another need one physical connection, and in
     /// parallel no more than the pool's maximum. With the schema in the connection string it was one pool, and at least
