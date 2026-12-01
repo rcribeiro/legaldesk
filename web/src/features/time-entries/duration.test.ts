@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   addDays,
+  billableMinutes,
   decimalAsClock,
   formatDecimalHours,
   formatDuration,
@@ -22,6 +23,7 @@ const conformance = JSON.parse(
 ) as {
   roundUp: { minutes: number; increment: number; expected: number }[];
   invalidIncrements: number[];
+  billableMinutes: { minutes: number; increment: number; expected: number | null }[];
   toDecimalHours: { minutes: number; expected: string }[];
   fromDecimalHours: { hours: string; expected: number }[];
 };
@@ -33,6 +35,14 @@ for (const c of conformance.roundUp) {
 for (const increment of conformance.invalidIncrements) {
   test(`conformance: increment ${increment} is refused`, () => assert.throws(() => roundUp(10, increment), RangeError));
 }
+for (const c of conformance.billableMinutes) {
+  test(`conformance: billable time ${c.minutes} with ${c.increment}`, () =>
+    assert.equal(billableMinutes(c.minutes, c.increment), c.expected));
+}
+test("billable time is whole minutes only", () => {
+  assert.equal(billableMinutes(1.5, 10), null);
+  assert.equal(billableMinutes(Number.NaN, 10), null);
+});
 for (const c of conformance.toDecimalHours) {
   test(`conformance: ${c.minutes} minutes in decimal hours`, () => assert.equal(toDecimalHours(c.minutes), c.expected));
 }

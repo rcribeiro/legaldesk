@@ -382,6 +382,12 @@ INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_tr
   SELECT 'ts-bulk-' || LPAD(level, 4, '0'), 'm-12', FROM_TZ(CAST(DATE '2024-02-12' + MOD(level, 300) AS TIMESTAMP) + INTERVAL '12' HOUR, '-03:00'),
          'prof-6', 'prof-6', 'act-1', 30, 'Lançamento sintético ' || level, 'P', 'g-1'
   FROM dual CONNECT BY level <= 1005;
+-- Revised time (HORA_REVISADA, Billable Time; docs/specs/time-review-by-matter.md §6). LegalDesk 12 sets it to the worked time on
+-- every save, so it equals HORA_TRABALHADA unless a reviewer changed it: ts-1 equal; ts-2 revised to 40 (37.5 worked); ts-3 revised
+-- with a fraction of a minute (45.5); ts-7 revised above 24 hours (1600); the others equal.
+UPDATE ldesk.fat_timesheet SET hora_revisada = hora_trabalhada WHERE id_timesheet NOT IN ('ts-1', 'ts-2');
+UPDATE ldesk.fat_timesheet SET hora_revisada = 45.5 WHERE id_timesheet = 'ts-3';
+UPDATE ldesk.fat_timesheet SET hora_revisada = 1600 WHERE id_timesheet = 'ts-7';
 -- Their review (FLUXO_APROVACAO P/A/R): ts-1 rejected by Bruno (prof-2) with two reasons and a note, then justified by its worker
 -- and waiting for Bruno's decision on it (SITUACAO_JUSTIFICATIVA P: Pending here, with the response); ts-2 approved; ts-4 rejected
 -- by its own worker (prof-2: a self-approval), its justification refused (R: stays Rejected); ts-7 an unknown value; ts-8 pending

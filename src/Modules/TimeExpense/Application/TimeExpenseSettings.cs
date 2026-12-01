@@ -57,6 +57,13 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     public const int DefaultRejectedGraceDays = 2;
     public const int MaxRejectedGraceDays = 30;
 
+    /// <summary>
+    /// Whether the Timesheet shows each entry's Billable Time (read-only) and the billable total to every User, default off
+    /// (LegalDesk 12 <c>TIMESHEET_EXIBIR_TEMPO_REVISADO</c>, default N; docs/specs/time-review-by-matter.md §3.2 rule 7). Off, only
+    /// Users who see everyone's time see them there.
+    /// </summary>
+    public const string ShowBillableTimeOnTimesheet = "timeExpense.showBillableTimeOnTimesheet";
+
     public const int MaxToleranceDays = 30;
     public const int MaxRollingBusinessDays = 60;
 
@@ -71,6 +78,7 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(CutoffWeekly, TenantSettingType.Text),
         new(CutoffRollingBusinessDays, TenantSettingType.Integer, Min: 1, Max: MaxRollingBusinessDays),
         new(RejectedGraceDays, TenantSettingType.Integer, (long)DefaultRejectedGraceDays, Min: 0, Max: MaxRejectedGraceDays),
+        new(ShowBillableTimeOnTimesheet, TenantSettingType.Boolean, false),
         .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]
         {
             new(ToleranceDays(k), TenantSettingType.Integer, 0L, Min: 0, Max: MaxToleranceDays),
@@ -210,4 +218,17 @@ internal sealed record TimeEntryPolicy(int IncrementMinutes, Guid? Complementary
     public bool AcceptsFutureDays(Guid matterClientId) => ComplementaryTimeClientId == matterClientId;
 
     public int RoundUp(int minutes) => TimeEntryRules.RoundUp(minutes, IncrementMinutes);
+}
+
+/// <summary>
+/// Who sees Billable Time (docs/specs/time-review-by-matter.md §3.2 rule 7): Profiles that see everyone's time
+/// (<c>time-entries.view-all</c>), or everyone when the Tenant turns on <c>timeExpense.showBillableTimeOnTimesheet</c>. The one
+/// predicate for entry views, totals, list filters and sort, exports and the <c>time-entries</c> Dataset. TODO: the permissions
+/// audit's <c>time-entries.view-billing</c> replaces view-all here once it ships; the Matter route joins it in plan step 3.
+/// </summary>
+internal static class BillableTimeVisibility
+{
+    public static bool Sees(IReadOnlySet<string>? permissions, TenantSettingValues settings) =>
+        permissions?.Contains(LegalDesk.Platform.Identity.Contracts.Permissions.TimeEntriesViewAll) == true
+        || settings.Boolean(TimeExpenseSettings.ShowBillableTimeOnTimesheet);
 }

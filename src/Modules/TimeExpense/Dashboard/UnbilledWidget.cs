@@ -6,7 +6,8 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 
 /// <summary>
 /// <c>time.unbilled</c>, "Horas não faturadas" (docs/specs/home-dashboard.md §4): billable, Unbilled Time Entries that are not
-/// on a Pre-bill, whatever their date: the total, the number of Matters, and the minutes by Client (the 7 largest and "Outros").
+/// on a Pre-bill, whatever their date: the total Billable Time (ADR-0053 §1: what will be billed, a reviewer's cut included), the
+/// number of Matters, and the minutes by Client (the 7 largest and "Outros").
 /// <b>Hours only:</b> its value needs rates, which Billing defines. For Profiles that see everyone's time
 /// (<c>time-entries.view-all</c>); the link opens the time entries list with the same filters, so it shows the same total.
 /// </summary>
@@ -37,7 +38,7 @@ internal sealed class UnbilledWidget : IWidgetDefinition
     public async Task<WidgetResult> RunAsync(WidgetRun run, CancellationToken cancellationToken)
     {
         var result = await run.Data.QueryAsync(TimeEntriesDataset.DatasetKey, new DatasetQuery(
-            [new DatasetGroup("client")], [DatasetMeasure.Sum("minutes"), new DatasetMeasure(MeasureKind.Count, "matters")], Filters), cancellationToken);
+            [new DatasetGroup("client")], [DatasetMeasure.Sum("billableMinutes"), new DatasetMeasure(MeasureKind.Count, "matters")], Filters), cancellationToken);
         var categories = result.Rows.Select(r => new BarCategory(r.Dimensions[0].Key, r.Dimensions[0].Label, r.Measures[0]));
         return new WidgetResult(
             new BarData(ValueUnit.Minutes, result.Rows.Sum(r => r.Measures[0]), (int)result.Rows.Sum(r => r.Measures[1]), CategoryFold.Fold(categories)),

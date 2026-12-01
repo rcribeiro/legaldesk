@@ -137,7 +137,18 @@ O Início segue a mesma regra: os seus indicadores de horas contam as horas que 
 
 ## A semana
 
-O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana**, também em horas decimais (por exemplo, 1:30 = 1,50 h, sempre com duas casas, arredondadas a partir do total em minutos), e o total **cobrável**.
+O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anterior**, **Esta semana** e **Próxima semana**. Cada dia mostra o total de horas lançadas (hoje fica destacado); clique em um dia para ver só os lançamentos dele, e clique de novo para voltar à semana. Acima da lista aparecem o **total da semana**, também em horas decimais (por exemplo, 1:30 = 1,50 h, sempre com duas casas, arredondadas a partir do total em minutos), e, para quem pode vê-lo, o **tempo cobrável**.
+
+## Tempo trabalhado e tempo revisado
+
+Cada lançamento tem dois tempos:
+
+- o **tempo trabalhado**, que o profissional lançou. Só ele (ou quem lança por ele) o altera; os limites do dia (24 horas e o limite diário da categoria) e as metas de horas contam este tempo;
+- o **tempo revisado**, que é o que será cobrado do cliente. Ele **acompanha o tempo trabalhado**: quando o profissional corrige o tempo, o tempo revisado muda junto.
+
+Quando um revisor define o tempo revisado (por exemplo, no LegalDesk 12, antes da migração), ele **fica como foi definido**, mesmo que o tempo trabalhado ou a data mudem depois (se o lançamento for **movido para outro caso**, ele volta a acompanhar o tempo trabalhado, porque a decisão era sobre a cobrança do caso anterior), e pode ser **maior** que o tempo trabalhado (o escritório pode cobrar um mínimo, por exemplo): a lista mostra _acima do trabalhado_. O tempo revisado vai de zero a 24 horas e não é arredondado de novo se a unidade de tempo do escritório mudar.
+
+O **tempo cobrável** acima da lista é a soma do tempo revisado dos lançamentos cobráveis; o indicador **Horas não faturadas** do Início também soma o tempo revisado. O tempo revisado (a coluna **Tempo revisado**, o filtro, a ordenação, o total cobrável e a coluna da exportação) aparece para quem vê as horas de todos; os demais profissionais só o veem se o administrador ligar **Mostrar o tempo revisado no timesheet** em Configurações. Sem isso, a lista e a exportação mostram só o tempo trabalhado, e filtrar ou ordenar pelo tempo revisado não é aceito. Ninguém altera o tempo revisado no formulário do lançamento.
 
 **Todo o período:** o widget **Horas não faturadas** do Início abre o Timesheet com todas as datas, e não uma semana. O título diz **Todo o período**, o **Total** é o da lista inteira com os filtros, e os dias da semana não aparecem. **Esta semana** volta à visão por semana.
 
@@ -171,6 +182,6 @@ Em [Administração › Motivos de recusa](/time-entries/rejection-reasons), que
 - A ordenação e os filtros ficam no endereço da página. Salve-o nos favoritos ou envie a um colega para abrir a mesma lista.
 - **Exportar** gera um arquivo CSV da lista, com os filtros e a ordenação atuais, que abre no Excel. Até 10.000 linhas o arquivo baixa na hora; acima disso, o LegalDesk pergunta se você quer exportar em segundo plano, prepara o arquivo enquanto você continua trabalhando e avisa no sino quando estiver pronto. Os arquivos ficam em [Minhas exportações](/exports). O máximo é 1.000.000 de linhas, o que uma planilha consegue abrir.
 
-Por exemplo, os lançamentos cobráveis da semana com mais de duas horas: _Cobrável é igual a Sim_ e _Tempo (minutos) é maior que 120_. Os totais da semana acompanham os filtros. A lista de tipos de atividade também ordena e filtra assim.
+Por exemplo, os lançamentos cobráveis da semana com mais de duas horas: _Cobrável é igual a Sim_ e _Tempo trabalhado (minutos) é maior que 120_. Os totais da semana acompanham os filtros. A lista de tipos de atividade também ordena e filtra assim.
 
 No filtro **Caso**, digite o código, o CNPJ do cliente ou palavras do título ou do cliente, como no campo Caso do formulário, e marque os casos que quer ver.

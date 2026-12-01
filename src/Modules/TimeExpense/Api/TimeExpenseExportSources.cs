@@ -30,7 +30,13 @@ internal sealed class TimeEntryExportSource(TimeEntryService service) : IListExp
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
         }
 
-        return new(await service.ExportAsync(entries, criteria, new Actor(actor.Login, [], actor.Permissions), cancellationToken), []);
+        var who = new Actor(actor.Login, [], actor.Permissions);
+        if (await service.BillableFieldProblemsAsync(criteria, who, cancellationToken) is { Count: > 0 } hidden)
+        {
+            return ListExportPlan.Invalid(hidden);
+        }
+
+        return new(await service.ExportAsync(entries, criteria, who, cancellationToken), []);
     }
 }
 

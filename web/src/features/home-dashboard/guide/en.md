@@ -60,7 +60,7 @@ Your hours this month by matter, largest first. With more than 7 matters, the re
 
 For profiles that see everyone's time (such as the built-in Sócio revisor and Faturista). It shows every timekeeper's **billable** time that **hasn't been billed** and **isn't on a pre-bill**, from any date:
 
-- the total in h:mm and on how many matters;
+- the total in h:mm and on how many matters, counting each entry's **billable time** (what will be billed; see the Timesheet guide);
 - the hours by client, largest first, with the rest added up in **Other**.
 
 It's hours only: the amount depends on the rates, which come with billing. **View all** opens the Timesheet with all dates and the same filters (_Billable is Yes_, _Billing status is Unbilled_, _On a pre-bill is No_), with the same total.

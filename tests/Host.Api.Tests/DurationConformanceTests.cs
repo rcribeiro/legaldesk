@@ -12,6 +12,9 @@ public sealed class DurationConformanceTests
     public static TheoryData<int, int, int> RoundUpCases() =>
         [.. File["roundUp"]!.AsArray().Select(c => ((int)c!["minutes"]!, (int)c["increment"]!, (int)c["expected"]!))];
 
+    public static TheoryData<int, int, int?> BillableMinutesCases() =>
+        [.. File["billableMinutes"]!.AsArray().Select(c => ((int)c!["minutes"]!, (int)c["increment"]!, (int?)c["expected"]))];
+
     public static TheoryData<long, string> ToDecimalHoursCases() =>
         [.. File["toDecimalHours"]!.AsArray().Select(c => ((long)c!["minutes"]!, (string)c["expected"]!))];
 
@@ -22,6 +25,11 @@ public sealed class DurationConformanceTests
     [MemberData(nameof(RoundUpCases))]
     public void Time_is_rounded_up_to_the_billing_increment(int minutes, int increment, int expected) =>
         Assert.Equal(expected, Durations.RoundUp(minutes, increment));
+
+    [Theory]
+    [MemberData(nameof(BillableMinutesCases))]
+    public void Billable_time_is_rounded_up_and_kept_within_one_day(int minutes, int increment, int? expected) =>
+        Assert.Equal(expected, Durations.BillableMinutes(minutes, increment));
 
     public static TheoryData<int> InvalidIncrements() => [.. File["invalidIncrements"]!.AsArray().Select(c => (int)c!)];
 

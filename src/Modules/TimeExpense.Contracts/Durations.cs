@@ -20,6 +20,20 @@ public static class Durations
         return minutes <= 0 ? minutes : (minutes + incrementMinutes - 1) / incrementMinutes * incrementMinutes;
     }
 
+    /// <summary>A day has 24 hours: neither Worked Time nor Billable Time of one entry exceeds it (LegalDesk 12 RN-187).</summary>
+    public const int MinutesPerDay = 24 * 60;
+
+    /// <summary>
+    /// Billable Time (glossary) from the minutes a reviewer typed: rounded up to the Billing Increment like Worked Time, but 0 is
+    /// kept (bill nothing) and more than the Worked Time is allowed (ADR-0053 §1). Null when out of range: negative, or more than
+    /// <see cref="MinutesPerDay"/> after rounding (1,439 minutes with an increment of 7 round to 1,442).
+    /// </summary>
+    public static int? BillableMinutes(int minutes, int incrementMinutes)
+    {
+        var rounded = RoundUp(minutes, incrementMinutes);
+        return rounded is >= 0 and <= MinutesPerDay ? rounded : null;
+    }
+
     /// <summary>
     /// Decimal Hours (glossary) of a number of minutes: minutes / 60, rounded to two decimal places, halves away from zero
     /// (Oracle <c>ROUND(x, 2)</c>; LegalDesk 12 reports compute <c>ROUND(SUM(minutes) / 60, 2)</c>). 10 minutes are 0.17 h,
