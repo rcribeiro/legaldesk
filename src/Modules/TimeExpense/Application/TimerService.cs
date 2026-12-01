@@ -56,7 +56,16 @@ internal sealed class TimerService(TimeExpenseDbContext db, TimeEntryService ent
         var timer = Timer.Create(actor.Login, professionalId, input.Fields, day, 0, now);
         if (input.Start)
         {
-            await PauseRunningAsync(actor.Login, now, ct);
+            try
+            {
+                await PauseRunningAsync(actor.Login, now, ct);
+            }
+            catch (DbUpdateException)
+            {
+                db.ChangeTracker.Clear();
+                return Stale();
+            }
+
             timer.Start(now);
         }
 
@@ -206,7 +215,19 @@ internal sealed class TimerService(TimeExpenseDbContext db, TimeEntryService ent
         }
 
         var now = clock.Now;
-        if (await act(timer, now) is { } problem)
+        FieldProblem? problem;
+        try
+        {
+            problem = await act(timer, now);
+        }
+        catch (DbUpdateException)
+        {
+            // Pausing the running Timer raced another tab's start or pause: reload and try again.
+            db.ChangeTracker.Clear();
+            return Stale();
+        }
+
+        if (problem is not null)
         {
             return Outcome<TimerView>.Invalid([problem]);
         }
