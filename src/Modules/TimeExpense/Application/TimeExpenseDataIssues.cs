@@ -101,12 +101,12 @@ internal static class TimeExpenseDataIssues
     public const string PracticeGroupNotFound = "practice-group-not-found";
 
     /// <summary>
-    /// The legacy Professional has no Office (<c>CAD_PROFISSIONAL.ID_ESCRITORIO</c> empty): every Professional Period needs one
+    /// The legacy Professional has no Office now (<c>CAD_PROFISSIONAL.ID_ESCRITORIO</c>) or in some month of its history (<c>CAD_RESUMOHISTORICO.ID_ESCRITORIO</c>); the value lists them ("atual; 2021-05"): every Professional Period needs one
     /// (owner, 2026-12-01; ADR-0054 §4); until it is set, those days count the whole-firm and national holidays.
     /// </summary>
     public const string OfficeMissing = "office-missing";
 
-    /// <summary>The legacy Professional has no legal group (<c>CAD_PROFISSIONAL.ID_GRUPOJURIDICO</c> empty): every period needs one.</summary>
+    /// <summary>The legacy Professional has no legal group now or in some month of its history (<c>ID_GRUPOJURIDICO</c>); the value lists them: every period needs one.</summary>
     public const string PracticeGroupMissing = "practice-group-missing";
 
     /// <summary>A legacy placeholder Professional (<c>VIRTUAL = 'S'</c>) used by managerial allocation.</summary>

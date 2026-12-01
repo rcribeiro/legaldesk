@@ -124,6 +124,9 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("2022-07..2022-08", issues.Single(i => i.Code == "history-gap").LegacyValue);
         Assert.Equal("AFA2", issues.Single(i => i.Code == "shared-person" && i.LegacyId == "prof-1").LegacyValue);
+        Assert.Equal("2021-05", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-2").LegacyValue);
+        Assert.Equal("2021-05; 2022-09; 2025-01", issues.Single(i => i.Code == "practice-group-missing" && i.LegacyId == "prof-2").LegacyValue);
+        Assert.Equal("atual; 2015-02; 2020-01", issues.Single(i => i.Code == "office-missing" && i.LegacyId == "prof-1").LegacyValue);
         Assert.Equal(4, professionals["prof-4"].OpenDataIssues);
 
         // Reactivated here but still inactive in the legacy system: the next run sets it back, and the history says so.
@@ -138,9 +141,10 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
     private static readonly string[] Expected =
     [
         "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6",
-        // Every Professional needs an Office and a Practice Group (owner, 2026-12-01): only prof-2 has both today.
-        "office-missing:prof-1", "office-missing:prof-3", "office-missing:prof-4", "office-missing:prof-5", "office-missing:prof-6",
-        "office-not-found:prof-6", "practice-group-missing:prof-1", "practice-group-missing:prof-3", "practice-group-missing:prof-4",
+        // Every Professional Period needs an Office and a Practice Group (owner, 2026-12-01): one issue per Professional listing the
+        // current value and the months without one (prof-2 has both today but not in its first history rows).
+        "office-missing:prof-1", "office-missing:prof-2", "office-missing:prof-3", "office-missing:prof-4", "office-missing:prof-5", "office-missing:prof-6",
+        "office-not-found:prof-6", "practice-group-missing:prof-1", "practice-group-missing:prof-2", "practice-group-missing:prof-3", "practice-group-missing:prof-4",
         "practice-group-missing:prof-5", "practice-group-missing:prof-6", "shared-person:prof-1", "shared-person:prof-5", "virtual-professional:prof-4",
     ];
 

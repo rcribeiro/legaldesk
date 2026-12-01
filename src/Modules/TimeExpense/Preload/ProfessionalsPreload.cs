@@ -53,13 +53,9 @@ internal sealed class ProfessionalsPreload(
         {
             if (legacy is null)
             {
-                // Every Professional needs one now (owner, 2026-12-01): an empty current value is migrated empty with a Data Issue,
-                // never skipped (saving the Professional then asks for it). Earlier months without one stay history.
-                if (month is null)
-                {
-                    found.Add((missingCode, null));
-                }
-
+                // Every Professional Period needs one (owner, 2026-12-01): an empty value, current or of any month of the history,
+                // is migrated empty and listed in one Data Issue per Professional ("atual; 2021-05; …"), never skipped.
+                found.Add((missingCode, month ?? "atual"));
                 return null;
             }
 
@@ -275,7 +271,12 @@ internal sealed class ProfessionalsPreload(
             if (context.DryRun)
             {
                 report.CountCreated();
-                found.ForEach(f => report.Issue(f.Code, legacyId));
+                // One per code, as the real run raises them (the Readiness Scan counts Professionals, not months).
+                foreach (var (code, _) in JoinMissingEntries(found))
+                {
+                    report.Issue(code, legacyId);
+                }
+
                 continue;
             }
 

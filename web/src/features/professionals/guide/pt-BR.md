@@ -26,7 +26,7 @@ A categoria, o sócio e as horas por dia têm **vigência mensal**: as horas de 
 
 Cada profissional tem, obrigatoriamente, uma **unidade do escritório** (onde trabalha) e um **grupo jurídico** (sua equipe), escolhidos em **Administração › Tabelas de apoio**; sem eles o cadastro não é salvo. Os feriados da unidade contam no corte de timesheet e na meta de horas do profissional. Como a categoria, os dois valem por mês: uma mudança vale a partir do mês em **Vigência a partir de**, e os meses anteriores mantêm a unidade e o grupo que tinham. Só itens ativos podem ser escolhidos; o profissional mantém um item desativado depois. A lista filtra por unidade e grupo jurídico e ordena pelos nomes deles, e a exportação traz os dois.
 
-Na migração do LegalDesk 12, a unidade e o grupo jurídico de cada mês vêm do histórico mensal do profissional; um que não foi migrado, ou que estava vazio lá, deixa o campo vazio com uma **pendência de cadastro**; até que alguém escolha a unidade, os dias do profissional contam só os feriados de todo o escritório e os nacionais.
+Na migração do LegalDesk 12, a unidade e o grupo jurídico de cada mês vêm do histórico mensal do profissional; um que não foi migrado, ou que estava vazio lá (no cadastro ou em algum mês do histórico), deixa o campo vazio com uma **pendência de cadastro** que lista os meses; nesses meses, os dias do profissional contam só os feriados de todo o escritório e os nacionais.
 
 ## Inativar ou reativar
 

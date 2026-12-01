@@ -26,7 +26,7 @@ La categoría, el socio y las horas diarias tienen **vigencia mensual**: las hor
 
 Cada profesional debe tener una **oficina** (donde trabaja) y un **grupo de práctica** (su equipo), elegidos en **Administración › Listas de referencia**; sin ellos el registro no se guarda. Los feriados de la oficina cuentan en el cierre de horas y en la meta de horas del profesional. Como la categoría, ambos valen por mes: un cambio vale desde el mes en **Vigente desde**, y los meses anteriores conservan la oficina y el grupo que tenían. Solo se pueden elegir elementos activos; el profesional conserva un elemento que luego se desactiva. La lista filtra por oficina y grupo de práctica y ordena por sus nombres, y la exportación incluye ambos.
 
-En la migración desde LegalDesk 12, la oficina y el grupo de cada mes vienen del historial mensual del profesional; uno que no se migró, o que estaba vacío allí, deja el campo vacío con un **pendiente de registro**; hasta que alguien elija la oficina, los días del profesional cuentan solo los feriados de todo el estudio y los nacionales.
+En la migración desde LegalDesk 12, la oficina y el grupo de cada mes vienen del historial mensual del profesional; uno que no se migró, o que estaba vacío allí (en el registro o en algún mes del historial), deja el campo vacío con un **pendiente de registro** que lista los meses; en esos meses, los días del profesional cuentan solo los feriados de todo el estudio y los nacionales.
 
 ## Inactivar o reactivar
 
