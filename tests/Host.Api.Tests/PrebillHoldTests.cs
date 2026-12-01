@@ -30,7 +30,12 @@ public sealed class PrebillHoldTests(DatabaseFixture database)
         {
             ids.Add((string)(await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", new
             {
-                professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = $"{day:yyyy-MM-dd}", minutes, narrative = "Pesquisa fictícia",
+                professionalId = team.Bruno,
+                matterId = team.Matter,
+                activityTypeId = team.ActivityType,
+                workedOn = $"{day:yyyy-MM-dd}",
+                minutes,
+                narrative = "Pesquisa fictícia",
             }, ct), ct, HttpStatusCode.Created))["id"]!);
         }
 
@@ -44,7 +49,8 @@ public sealed class PrebillHoldTests(DatabaseFixture database)
         var entry = await WorkGroupTeam.JsonAsync(await team.Admin.GetAsync($"/api/time-entries/{ids[0]}", ct), ct);
         await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync("/api/time-entries/billing-review", new
         {
-            action = "mark-reviewed", items = new[] { new { id = ids[0], version = (int)entry["version"]! } },
+            action = "mark-reviewed",
+            items = new[] { new { id = ids[0], version = (int)entry["version"]! } },
         }, ct), ct);
         Assert.Equal(1, Assert.Single(await WaitingAsync()).Entries);
     }
