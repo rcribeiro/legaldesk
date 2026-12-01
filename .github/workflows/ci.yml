@@ -161,7 +161,7 @@ jobs:
       # dev server: the dev server transforms every module on request and, over a full run, crashed Node in V8
       # (SIGTRAP, "Trace/breakpoint trap") and refused every page after it. The build takes seconds.
       - name: Build the web app for e2e
-        run: npm --prefix web exec -- vite build
+        run: npm --prefix web run bundle
 
       - name: Start the stack and seed the synthetic demo Tenant
         run: make up seed

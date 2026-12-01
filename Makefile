@@ -45,8 +45,8 @@ up: $(ENV_FILE) ## Start every service (PostgreSQL, Keycloak, Mailpit, SeaweedFS
 	@echo "  SeaweedFS   http://localhost:8888  (filer)  · S3 API http://localhost:8333"
 
 preview: $(ENV_FILE) web/node_modules ## Serve the web app's production build on :5173 instead of the dev server, as CI's e2e does (`make up` goes back)
-	@# vite build only: `npm run build` also runs `tsc -b`, which isn't a CI gate.
-	$(TOOL) npm --prefix web exec -- vite build
+	@# `bundle` is vite build alone: `npm run build` also runs `tsc -b`, which is not a CI gate.
+	$(TOOL) npm --prefix web run bundle
 	WEB_SCRIPT=preview $(COMPOSE) up -d --wait web
 
 realm-sync: ## Apply infra/keycloak/realm-dev.json to the running Keycloak realm (keeps users and sessions)
