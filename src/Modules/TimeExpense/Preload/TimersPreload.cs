@@ -111,7 +111,7 @@ internal sealed class TimersPreload(TimeExpenseDbContext db, TimeExpenseClock cl
                 }
 
                 // Migrated Professionals get their sign-in later: until then the Timer waits, unclaimed, for that User's first read.
-                var created = Timer.Create(professional.Login ?? Timer.Unclaimed, professional.Id, fields, draft.Day ?? DateOnly.FromDateTime((row.Created ?? row.Started ?? now).UtcDateTime), seconds, row.Created ?? now);
+                var created = Timer.Create(professional.Login, professional.Id, fields, draft.Day ?? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(row.Created ?? row.Started ?? now, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).DateTime), seconds, row.Created ?? now);
                 created.SetLegacyKey(Source, row.Id);
                 db.Timers.Add(created);
                 report.CountCreated();

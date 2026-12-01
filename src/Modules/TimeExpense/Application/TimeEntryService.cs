@@ -327,7 +327,8 @@ internal sealed partial class TimeEntryService(
 
         // The daily checks (24 hours, Daily Hour Limit) sum the day and then save: the Professional's row is locked first, so
         // two saves for the same Professional run one after the other and can't both pass them.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Inside a caller's transaction (saving a Timer deletes it in the same one), that transaction commits; otherwise our own.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await LockProfessionalsAsync([input.ProfessionalId], ct);
         var (data, problems) = await ValidateAsync(input, existing: null, actor, ct, billableCopied);
         if (problems.Count > 0)
@@ -351,6 +352,10 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Ok(IdOnly(entry));
         }
 
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await BillingVisibilityAsync(actor, ct)));
     }
 

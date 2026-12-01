@@ -1,10 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -116,6 +118,63 @@ public sealed class TimerApiTests(DatabaseFixture database)
         Assert.All(answers, r => Assert.True(r.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict, r.StatusCode.ToString()));
         var running = (await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/timers", ct))!["timers"]!.AsArray().Count(t => t!["runningSince"] is not null);
         Assert.Equal(1, running);
+    }
+
+    [Fact]
+    public async Task A_timer_is_saved_once_even_by_two_saves_at_the_same_moment_and_unknown_records_are_422()
+    {
+        var s = await StartAsync("tm_save_race");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/timers", new { matterId = Guid.NewGuid() }, ct), "matter-not-found", ct);
+        await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/timers", new { activityTypeId = Guid.NewGuid() }, ct), "activity-type-not-found", ct);
+
+        var timer = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/timers", new { matterId = s.MatterId, activityTypeId = s.ActivityTypeId, start = true }, ct), ct, HttpStatusCode.Created);
+        s.Clock.Now = s.Clock.Now.AddMinutes(30);
+        var body = new { version = (int)timer["version"]!, narrative = "Reunião fictícia" };
+        var answers = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => s.Lawyer.PostAsJsonAsync($"/api/timers/{(string)timer["id"]!}/save", body, ct)));
+        Assert.Equal(1, answers.Count(a => a.StatusCode == HttpStatusCode.Created));
+        Assert.All(answers.Where(a => a.StatusCode != HttpStatusCode.Created), a => Assert.True(a.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound, a.StatusCode.ToString()));
+        var day = s.Clock.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={day}&to={day}", ct))!["total"]!);
+        Assert.Empty((await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/timers", ct))!["timers"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Creates_at_the_same_moment_never_pass_twenty_timers_and_migrated_timers_are_claimed_within_the_limit()
+    {
+        var s = await StartAsync("tm_limit_race");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < 18; i++)
+        {
+            await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/timers", new { title = $"T{i}" }, ct), ct, HttpStatusCode.Created);
+        }
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(i => s.Lawyer.PostAsJsonAsync("/api/timers", new { title = $"R{i}" }, ct)));
+        Assert.Equal(2, answers.Count(a => a.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(20, (await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/timers", ct))!["timers"]!.AsArray().Count);
+
+        // Two migrated Timers of Bruno's, unclaimed (no owner): none fits, so both wait; after a delete, one is claimed.
+        await using (var scope = s.Factory.Services.CreateTenantScope("tm_limit_race"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext>();
+            var bruno = await db.Professionals.SingleAsync(p => p.Login == "bruno.lawyer", ct);
+            for (var i = 0; i < 2; i++)
+            {
+                db.Timers.Add(LegalDesk.Modules.TimeExpense.Domain.Timer.Create(null, bruno.Id, new(null, null, null, null, $"Migrado {i}"), new DateOnly(2025, 2, 3), 60, s.Clock.Now));
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        var list = (await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/timers", ct))!["timers"]!.AsArray();
+        Assert.Equal(20, list.Count);
+        var first = list[0]!;
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Lawyer.DeleteAsync($"/api/timers/{(string)first["id"]!}?version={(int)first["version"]!}", ct)).StatusCode);
+        var after = (await s.Lawyer.GetFromJsonAsync<JsonObject>("/api/timers", ct))!["timers"]!.AsArray();
+        Assert.Equal(20, after.Count);
+        Assert.Single(after, t => ((string?)t!["title"])?.StartsWith("Migrado", StringComparison.Ordinal) == true);
     }
 
     private sealed record Setup(WebApplicationFactory<Program> Factory, MovableClock Clock, HttpClient Admin, HttpClient Lawyer, string MatterId, string ActivityTypeId);

@@ -19,18 +19,18 @@ public sealed class Timer : IVersioned
 
     public const int TitleMaxLength = 100;
 
-    /// <summary>The owner of a migrated Timer whose Professional had no sign-in yet: the Professional's User claims it on first read.</summary>
-    public const string Unclaimed = "";
 
     private Timer()
     {
-        Owner = "";
     }
 
     public Guid Id { get; private set; }
 
-    /// <summary>The User's sign-in: only they see and drive it.</summary>
-    public string Owner { get; private set; }
+    /// <summary>
+    /// The User's sign-in: only they see and drive it. Null for a migrated Timer whose Professional had no sign-in yet: that
+    /// Professional's User claims it on their first list (never an empty string, which Oracle stores as NULL).
+    /// </summary>
+    public string? Owner { get; private set; }
 
     public Guid ProfessionalId { get; private set; }
 
@@ -71,7 +71,7 @@ public sealed class Timer : IVersioned
 
     public bool Running => RunningSince is not null;
 
-    public static Timer Create(string owner, Guid professionalId, TimerFields fields, DateOnly workedOn, long elapsedSeconds, DateTimeOffset now)
+    public static Timer Create(string? owner, Guid professionalId, TimerFields fields, DateOnly workedOn, long elapsedSeconds, DateTimeOffset now)
     {
         var timer = new Timer { Id = Guid.CreateVersion7(now), Owner = owner, ProfessionalId = professionalId, WorkedOn = workedOn, CreatedAt = now };
         timer.Change(fields, now);
@@ -101,9 +101,11 @@ public sealed class Timer : IVersioned
         UpdatedAt = now;
     }
 
+    internal void Claim(string owner) => Owner = owner;
+
     public void Start(DateTimeOffset now)
     {
-        if (Running)
+        if (Running || Owner is null)
         {
             return;
         }
