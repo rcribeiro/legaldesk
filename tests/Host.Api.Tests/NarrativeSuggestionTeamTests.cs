@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json.Nodes;
 using LegalDesk.TestSupport;
 
 namespace LegalDesk.Host.Api.Tests;
@@ -33,7 +32,12 @@ public sealed class NarrativeSuggestionTeamTests(DatabaseFixture database)
 
         object Entry(DateOnly day, string narrative) => new
         {
-            professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = day.ToString("yyyy-MM-dd"), minutes = 30, narrative,
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = day.ToString("yyyy-MM-dd"),
+            minutes = 30,
+            narrative,
         };
         await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(today.AddDays(-30), "Narrativa antiga"), ct), ct, HttpStatusCode.Created);
         await WorkGroupTeam.JsonAsync(await team.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(today.AddDays(-2), "Narrativa recente"), ct), ct, HttpStatusCode.Created);
