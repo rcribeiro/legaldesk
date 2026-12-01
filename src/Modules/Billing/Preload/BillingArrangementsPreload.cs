@@ -428,20 +428,18 @@ internal sealed class BillingArrangementsPreload(
             : await db.Instalments.Where(i => arrangementIds.Contains(i.ArrangementId)).ToListAsync(ct);
         var byArrangement = existing.ToLookup(i => i.ArrangementId);
 
-        // The batch's legacy keys already migrated under another rule's arrangement: re-homed, never duplicated (unique legacy key).
-        var elsewhere = new Dictionary<string, FixedFeeInstalment>(StringComparer.Ordinal);
+        // Every migrated instalment of the batch's legacy keys, whichever arrangement holds it: a row moved to another rule is re-homed,
+        // never duplicated (the legacy key is unique).
+        var byLegacyKey = existing.Where(i => i.LegacySource == InstalmentSource && i.LegacyId is not null).ToDictionary(i => i.LegacyId!, StringComparer.Ordinal);
+        var batchKeys = rules.SelectMany(r => r).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         if (!context.DryRun)
         {
-            var known = existing.Select(i => i.Id).ToHashSet();
-            foreach (var chunk in rules.SelectMany(r => r).Select(r => r.Id).Chunk(500))
+            foreach (var chunk in batchKeys.Where(k => !byLegacyKey.ContainsKey(k)).Chunk(500))
             {
                 var keys = chunk.ToList();
                 foreach (var other in await db.Instalments.Where(i => i.LegacySource == InstalmentSource && keys.Contains(i.LegacyId!)).ToListAsync(ct))
                 {
-                    if (!known.Contains(other.Id))
-                    {
-                        elsewhere[other.LegacyId!] = other;
-                    }
+                    byLegacyKey[other.LegacyId!] = other;
                 }
             }
         }
@@ -466,7 +464,6 @@ internal sealed class BillingArrangementsPreload(
             }
 
             var mine = byArrangement[arrangement.Id].ToList();
-            var byKey = mine.Where(i => i.LegacySource == InstalmentSource && i.LegacyId is not null).ToDictionary(i => i.LegacyId!, StringComparer.Ordinal);
             var next = mine.Count == 0 ? 1 : mine.Max(i => i.Number) + 1;
             foreach (var row in rows)
             {
@@ -492,7 +489,7 @@ internal sealed class BillingArrangementsPreload(
                     Clip(row.Description, FixedFeeTerms.DescriptionMaxLength), Clip(row.Note, FixedFeeInstalment.TextMaxLength));
                 var corrected = row.Corrected is { } c ? Money.Round(c) : (decimal?)null;
                 var invoiceKey = status == InstalmentStatus.Billed ? row.Prebill : null; // a pending one keeps no invoice
-                if (byKey.Remove(row.Id, out var instalment) || elsewhere.Remove(row.Id, out instalment))
+                if (byLegacyKey.Remove(row.Id, out var instalment))
                 {
                     if (instalment.Status == InstalmentStatus.Pending)
                     {
@@ -521,7 +518,7 @@ internal sealed class BillingArrangementsPreload(
             }
 
             // Pending migrated instalments of this rule whose legacy row is gone: kept, flagged.
-            foreach (var orphan in byKey.Values.Where(i => i.Status == InstalmentStatus.Pending))
+            foreach (var orphan in mine.Where(i => i.Status == InstalmentStatus.Pending && i.LegacySource == InstalmentSource && i.LegacyId is { } key && !batchKeys.Contains(key)))
             {
                 records.Add(orphan.Id);
                 issues.Add(new DataIssueInput(BillingDataIssues.Instalment, orphan.Id, BillingDataIssues.InstalmentRemovedInLegacy, orphan.LegacyId, null));
