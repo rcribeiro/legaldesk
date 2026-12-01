@@ -251,6 +251,9 @@ export const billingMessages = defineMessages({
     moveHelp:
       "A regra atual deixa de faturar este tipo de lançamento no mês anterior. Lançamentos de meses anteriores ficam com ela.",
     moved: "Regra trocada.",
+    childOfParent: "Faturado pela regra de faturamento do caso principal {parent}.",
+    childOfParentHelp:
+      "Um caso filho é sempre faturado pelas regras do caso principal; para mudar, troque a regra do caso principal.",
     viewArrangement: "Ver regra",
     // Client tab
     clientArrangements: "Regras de faturamento",
@@ -536,6 +539,9 @@ export const billingMessages = defineMessages({
     moveHelp:
       "The current arrangement stops billing this kind of item the month before. Items of earlier months stay with it.",
     moved: "Arrangement changed.",
+    childOfParent: "Billed by the parent matter's billing arrangement ({parent}).",
+    childOfParentHelp:
+      "A child matter is always billed by its parent matter's arrangements; to change it, change the parent matter's arrangement.",
     viewArrangement: "View arrangement",
     // Client tab
     clientArrangements: "Billing arrangements",
@@ -821,6 +827,9 @@ export const billingMessages = defineMessages({
     moveHelp:
       "El acuerdo actual deja de facturar este tipo de registro el mes anterior. Los registros de meses anteriores se quedan con él.",
     moved: "Acuerdo cambiado.",
+    childOfParent: "Facturado por el acuerdo de facturación del asunto principal ({parent}).",
+    childOfParentHelp:
+      "Un asunto hijo siempre se factura con los acuerdos del asunto principal; para cambiarlo, cambia el acuerdo del asunto principal.",
     viewArrangement: "Ver acuerdo",
     // Client tab
     clientArrangements: "Acuerdos de facturación",

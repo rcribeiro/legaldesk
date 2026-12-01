@@ -44,6 +44,8 @@ internal sealed partial class MatterService(
         .Reference("officeId", m => m.OfficeId, sortKey: m => m.Office!.NameSearch)
         .Reference("practiceAreaId", m => m.PracticeAreaId, sortKey: m => m.PracticeArea!.NameSearch)
         .Reference("practiceSubareaId", m => m.PracticeSubareaId, sortKey: m => m.PracticeSubarea!.NameSearch)
+        // The Parent Matter ("Caso principal"): a child is billed by its parent's arrangements (billing-arrangements §2 rule 16).
+        .Reference("parentMatterId", m => m.ParentMatterId, sortKey: m => m.ParentMatter!.CodeKey)
         .ThenBy(m => m.Id)
         .SortByDefault("clientName,clientCode,number");
 
@@ -107,7 +109,8 @@ internal sealed partial class MatterService(
             ("office_code", r => r.Office?.Code), ("office", r => r.Office?.Name),
             ("practice_area_code", r => r.PracticeArea?.Code), ("practice_area", r => r.PracticeArea?.Name),
             ("practice_subarea_code", r => r.PracticeSubarea?.Code), ("practice_subarea", r => r.PracticeSubarea?.Name),
-            ("other_reviewers", r => string.Join("; ", (r.OtherReviewers ?? []).Select(p => p.Name)))];
+            ("other_reviewers", r => string.Join("; ", (r.OtherReviewers ?? []).Select(p => p.Name))),
+            ("parent_matter_code", r => r.ParentMatter?.Code), ("parent_matter", r => r.ParentMatter?.Title)];
         if (arrangements)
         {
             columns.AddRange([
@@ -279,7 +282,7 @@ internal sealed partial class MatterService(
         m.Office == null ? null : new EntryRef(m.Office.Id, m.Office.Code, m.Office.Name, m.Office.NameEn, m.Office.NameEs),
         m.PracticeArea == null ? null : new EntryRef(m.PracticeArea.Id, m.PracticeArea.Code, m.PracticeArea.Name, m.PracticeArea.NameEn, m.PracticeArea.NameEs),
         m.PracticeSubarea == null ? null : new EntryRef(m.PracticeSubarea.Id, m.PracticeSubarea.Code, m.PracticeSubarea.Name, m.PracticeSubarea.NameEn, m.PracticeSubarea.NameEs),
-        null);
+        null, null, m.ParentMatter == null ? null : new ParentMatterRef(m.ParentMatter.Id, m.ParentMatter.Code, m.ParentMatter.Title));
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
     private IQueryable<Matter> Filtered(MatterQuery q, ListCriteria<Matter> criteria)
@@ -410,7 +413,7 @@ internal sealed partial class MatterService(
 
         // Its own Billing Arrangement: the Client's Person pays 100%, at its main address (ADR-0045 §2).
         var created = new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, client.Id, client.PersonId,
-            client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id);
+            client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id, matter.ParentMatterId);
         foreach (var setup in billing)
         {
             try
@@ -467,12 +470,26 @@ internal sealed partial class MatterService(
         {
             problems.AddRange(await CheckOtherReviewersAsync(data, matter.OtherReviewers.Select(r => r.ProfessionalId).ToHashSet(), ct));
         }
+        // A child Matter is billed by its parent's arrangements (billing-arrangements §2 rule 16): becoming one (or changing parent) is
+        // refused while its coverage isn't on them; the editor offers to move it, through Billing, and saves again.
+        if (problems.Count == 0 && data.ParentMatterId is { } parentId && parentId != matter.ParentMatterId)
+        {
+            foreach (var setup in billing)
+            {
+                if (await setup.ChildCoverageProblemAsync(matter.Id, parentId, ct) is { } reason)
+                {
+                    problems.Add(new("parentMatterId", "child-matter-rides-parent", reason));
+                }
+            }
+        }
+
         if (problems.Count > 0)
         {
             return Outcome<Matter>.Invalid(problems);
         }
 
         var routeBefore = RouteKey(matter);
+        var parentBefore = matter.ParentMatterId;
         matter.Update(data, actor.Login, clock.Now);
         try
         {
@@ -487,6 +504,15 @@ internal sealed partial class MatterService(
         {
             await routes.NotifyAsync([matter.Id], ct); // the Matter review route (ADR-0053 §3)
         }
+
+        if (matter.ParentMatterId is { } newParent && newParent != parentBefore)
+        {
+            foreach (var setup in billing)
+            {
+                await setup.OnParentSetAsync(matter.Id, newParent, actor.Login, ct); // Billing re-checks under its lock (rule 16)
+            }
+        }
+
         await LegalDataIssues.ResolveAfterMatterSaveAsync(dataIssues, matter.Id, actor.Login, ct);
         return Outcome<Matter>.Ok(matter);
     }
@@ -727,7 +753,7 @@ public sealed record MatterListItem(
     [property: System.Text.Json.Serialization.JsonIgnore] MatterProfessionalIds Ids,
     ProfessionalRef? ResponsiblePartner, ProfessionalRef? RequestingProfessional, ProfessionalRef? OriginatingProfessional, ProfessionalRef? ReviewerProfessional,
     EntryRef? Office, EntryRef? PracticeArea, EntryRef? PracticeSubarea, IReadOnlyList<MatterArrangement>? BillingArrangements = null,
-    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<ProfessionalRef>? OtherReviewers = null)
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<ProfessionalRef>? OtherReviewers = null, ParentMatterRef? ParentMatter = null)
 {
     internal IEnumerable<Guid> ProfessionalIds => new[] { Ids.Responsible, Ids.Requesting, Ids.Originating, Ids.Reviewer }.OfType<Guid>();
 
@@ -739,6 +765,9 @@ public sealed record MatterListItem(
         ReviewerProfessional = ProfessionalRef.Of(Ids.Reviewer, people),
     };
 }
+
+/// <summary>A Matter's Parent Matter as the list shows it ("Caso principal").</summary>
+public sealed record ParentMatterRef(Guid Id, string Code, string Title);
 
 /// <summary>A Matter's Professional ids, as the list reads them before their names (ADR-0051 §5).</summary>
 public sealed record MatterProfessionalIds(Guid? Responsible, Guid? Requesting, Guid? Originating, Guid? Reviewer);

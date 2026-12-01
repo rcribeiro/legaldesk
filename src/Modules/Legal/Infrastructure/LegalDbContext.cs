@@ -194,7 +194,7 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
         var matter = modelBuilder.Entity<Matter>();
         matter.ToTable(this.PortableTable("matter"), t => t.HasAllowedValues<OpenStatus>(this, "status"));
         matter.HasOne(m => m.Client).WithMany().HasForeignKey(m => m.ClientId).OnDelete(DeleteBehavior.Restrict);
-        matter.HasOne<Matter>().WithMany().HasForeignKey(m => m.ParentMatterId).OnDelete(DeleteBehavior.Restrict);
+        matter.HasOne(m => m.ParentMatter).WithMany().HasForeignKey(m => m.ParentMatterId).OnDelete(DeleteBehavior.Restrict);
         matter.Property(m => m.Number).HasMaxLength(50).HasPortableName(this, "matter_number");
         matter.Property(m => m.Title).HasMaxLength(200);
         matter.Property(m => m.NormalizedTitle).HasMaxLength(200);

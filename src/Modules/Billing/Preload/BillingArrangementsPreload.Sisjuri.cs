@@ -55,7 +55,7 @@ internal sealed partial class BillingArrangementsPreload
     ];
 
     /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>
-    private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
+    private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied or CoverageLeftOnRule) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
 
     /// <summary>Maps SISJURI's groups; returns the legacy ids of the Matters it took (their Billing issues are its own).</summary>
     private async Task<HashSet<string>> GroupsAsync(PreloadContext context, string s, IReadOnlySet<string> ruleMatters, CancellationToken ct)

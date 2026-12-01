@@ -35,6 +35,7 @@ internal sealed partial class BillingArrangementsPreload(
     public const string CoverageConflict = MatterPayorIssues.CoverageConflict;
     public const string ArrangementCreated = MatterPayorIssues.ArrangementCreated;
     public const string LegacyRuleNotApplied = MatterPayorIssues.LegacyRuleNotApplied;
+    public const string CoverageLeftOnRule = MatterPayorIssues.CoverageLeftOnRule;
     private const string BackOfficePreference = "LD_BACKOFFICE";
     public const string OpenLegacyDraftInvoice = "open-legacy-draft-invoice";
     private const string Actor = "migration";
@@ -111,10 +112,127 @@ internal sealed partial class BillingArrangementsPreload(
 
         // SISJURI's groups of Casos (RCR.PASTA), for the Matters no active LegalDesk 12 rule bills; they sync their own Data Issues.
         var handled = await GroupsAsync(context, s, rules?.InRule ?? [], ct);
+
+        // LegalDesk 12's children (ID_CASO_MAE) ride their parents' arrangements too (rule 16), last, after every other move.
+        var children = await ChildrenRideParentsAsync(context, s, handled, ct);
         if (rules is { MatterIds: { } matterIds } && !context.DryRun)
         {
-            await SyncRuleIssuesAsync(matterIds, rules.Issues, handled, ct);
+            await SyncRuleIssuesAsync(matterIds, [.. rules.Issues, .. children.Issues], handled, ct);
         }
+        else if (!context.DryRun && children.Records.Count > 0)
+        {
+            await dataIssues.SyncMigrationIssuesAsync(MatterEntity, children.Records, children.Issues, ct, c => c == MatterPayorIssues.GroupMemberOwnPayors);
+        }
+    }
+
+    private const string ChildReason = "Caso filho faturado pelas regras do caso principal";
+
+    /// <summary>
+    /// Billing-arrangements §2 rule 16 for LegalDesk 12's children (<c>CAD_CASO.ID_CASO_MAE</c>; SISJURI's are its groups'): each kind of
+    /// a child moves, all its months, onto the arrangement that bills its parent's same kind this month; the child's own arrangement,
+    /// left empty, is deactivated. A child whose own Payors differ from its parent's arrangement's gets the informational Data Issue
+    /// <c>group-member-own-payors</c> with its LegalDesk 12 Payor code. Parents go before their children (by depth), so a grandchild
+    /// ends on the top Matter's arrangement. Children are a few per parent: a few statements per child.
+    /// </summary>
+    private async Task<(List<Guid> Records, List<DataIssueInput> Issues)> ChildrenRideParentsAsync(PreloadContext context, string s, HashSet<string> handled, CancellationToken ct)
+    {
+        var report = context.Report.For("billing-arrangement");
+        if (!(await ColumnsAsync(context, s, "CAD_CASO", ct)).Contains("ID_CASO_MAE"))
+        {
+            return ([], []);
+        }
+
+        var legacy = new List<(string Child, string? Payor)>();
+        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso, c.id_clientepagador FROM {s}.cad_caso c WHERE c.id_caso_mae IS NOT NULL ORDER BY c.id_caso", ct))
+        {
+            if (!handled.Contains(Text(values, "ID_CASO")!))
+            {
+                legacy.Add((Text(values, "ID_CASO")!, Text(values, "ID_CLIENTEPAGADOR")));
+            }
+        }
+
+        report.Totals["children"] = legacy.Count;
+        if (context.DryRun || legacy.Count == 0)
+        {
+            return ([], []);
+        }
+
+        var ids = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, legacy.Select(l => l.Child).ToList(), ct);
+        var summaries = await matters.GetAsync(ids.Values.ToList(), ct);
+        var records = new List<Guid>();
+        var issues = new List<DataIssueInput>();
+        var touched = new HashSet<Guid>();
+        var month = Months.Start(clock.Today);
+
+        // Parents before their children (a grandchild follows its parent once the parent rides the grandparent).
+        int Depth(Guid id)
+        {
+            var depth = 0;
+            for (var at = id; summaries.GetValueOrDefault(at)?.ParentMatterId is { } up && summaries.ContainsKey(up) && depth < 50; at = up)
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+
+        legacy = [.. legacy.OrderBy(l => ids.TryGetValue(l.Child, out var id) ? Depth(id) : 0)];
+        foreach (var (child, payor) in legacy)
+        {
+            if (!ids.TryGetValue(child, out var childId) || summaries.GetValueOrDefault(childId)?.ParentMatterId is not { } parentId)
+            {
+                continue;
+            }
+
+            records.Add(childId);
+            var billing = await ChildCoverage.ParentArrangementsAsync(db, parentId, month, ct);
+            foreach (var (kind, parent) in billing)
+            {
+                var (cid, k, target) = (childId, kind, parent.Id);
+                if (await db.Coverage.Where(c => c.MatterId == cid && c.ItemKind == k && c.ArrangementId != target)
+                        .ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, target), ct) > 0)
+                {
+                    touched.Add(target);
+                    report.Count("childCoverageMoved");
+                }
+            }
+
+            // The child's own arrangement (Legal's migration made one per Matter): emptied, deactivated; its Payors compared.
+            var own = await db.Arrangements.Include(a => a.Coverage).FirstOrDefaultAsync(a => a.LegacySource == LegalLegacySources.Matter && a.LegacyId == child, ct);
+            var parentFees = billing.TryGetValue(ItemKind.Fees, out var fees) ? await db.Arrangements.AsNoTracking().FirstOrDefaultAsync(a => a.Id == fees.Id, ct) : null;
+            if (own is not null && parentFees is not null && own.Id != parentFees.Id)
+            {
+                var mine = own.Payors.Select(p => (p.PersonId, p.Share)).Order().ToList();
+                var theirs = parentFees.Payors.Select(p => (p.PersonId, p.Share)).Order().ToList();
+                if (!mine.SequenceEqual(theirs))
+                {
+                    issues.Add(new DataIssueInput(MatterEntity, childId, MatterPayorIssues.GroupMemberOwnPayors, child, $"{payor ?? "?"}:100"));
+                    report.Issue(MatterPayorIssues.GroupMemberOwnPayors, child);
+                }
+
+                if (own.Active && own.Coverage.Count == 0)
+                {
+                    own.Deactivate(ChildReason, Actor, clock.Now);
+                    touched.Add(own.Id);
+                }
+                else if (!own.Active && own.InactiveReason == ChildReason && own.Coverage.Count > 0)
+                {
+                    own.Activate(Actor, clock.Now);
+                    touched.Add(own.Id);
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
+
+        foreach (var chunk in touched.Chunk(500))
+        {
+            var list = chunk.ToList();
+            await db.RefreshStatusAsync(db.Arrangements.Where(a => list.Contains(a.Id)), month, force: true, ct);
+        }
+
+        return (records, issues);
     }
 
     /// <summary>What the LegalDesk 12 rules decided: the Matters an active rule bills (legacy ids), and the Data Issues on Matters.</summary>
@@ -262,7 +380,7 @@ internal sealed partial class BillingArrangementsPreload(
             await LoadRulesAsync(context, report, chunk, winsByRule, payorsByRule, matterIds, clientIds, clientPersons, feeTypes, payorFindings, ct);
         }
 
-        await ReturnCoverageToOwnArrangementsAsync(wins, matterIds, ct);
+        var left = await ReturnCoverageToOwnArrangementsAsync(wins, matterIds, ct);
         if (tables.Contains("CAD_REGRA_FATURAMENTO_PARCELA"))
         {
             await InstalmentsAsync(context, s, feesWon, matterCodes, matterIds, ct);
@@ -273,6 +391,7 @@ internal sealed partial class BillingArrangementsPreload(
         var issues = conflicts.Where(c => matterIds.ContainsKey(c.Key))
             .Select(c => new DataIssueInput(MatterEntity, matterIds[c.Key], CoverageConflict, c.Key, c.Value))
             .Concat(outside.Where(matterIds.ContainsKey).Select(m => new DataIssueInput(MatterEntity, matterIds[m], ArrangementCreated, m, null)))
+            .Concat(left.Select(l => new DataIssueInput(MatterEntity, matterIds[l.Key], CoverageLeftOnRule, l.Key, l.Value)))
             .Concat(payorFindings.SelectMany(f => membersByRule[f.Key].Distinct(StringComparer.Ordinal).Where(matterIds.ContainsKey)
                 .SelectMany(m => f.Value.Select(x => new DataIssueInput(MatterEntity, matterIds[m], x.Code, m, x.Value)))))
             .GroupBy(i => (i.RecordId, i.Code))
@@ -354,7 +473,7 @@ internal sealed partial class BillingArrangementsPreload(
         // A run where LegalDesk 12 was the back-office may have given rules coverage: every Matter's rule-held coverage goes back to its own
         // arrangement (the SISJURI groups then take it), and every rule arrangement is deactivated with a reason a later L run reverses.
         // Their pending instalments stay pending on the inactive arrangement, which emission never bills.
-        await ReturnCoverageToOwnArrangementsAsync(new(), matterIds, ct);
+        var left = await ReturnCoverageToOwnArrangementsAsync(new(), matterIds, ct);
         var deactivated = new List<Guid>();
         while (await db.Arrangements.Where(a => a.LegacySource == RuleSource && a.Active).OrderBy(a => a.Id).Take(500).ToListAsync(ct) is { Count: > 0 } page)
         {
@@ -373,7 +492,8 @@ internal sealed partial class BillingArrangementsPreload(
             await db.RefreshStatusAsync(db.Arrangements.Where(a => ids.Contains(a.Id)), Months.Start(clock.Today), force: true, ct);
         }
 
-        var issues = named.Where(n => matterIds.ContainsKey(n.Key)).Select(n => new DataIssueInput(MatterEntity, matterIds[n.Key], LegacyRuleNotApplied, n.Key, n.Value)).ToList();
+        var issues = named.Where(n => matterIds.ContainsKey(n.Key)).Select(n => new DataIssueInput(MatterEntity, matterIds[n.Key], LegacyRuleNotApplied, n.Key, n.Value))
+            .Concat(left.Select(l => new DataIssueInput(MatterEntity, matterIds[l.Key], CoverageLeftOnRule, l.Key, l.Value))).ToList();
         return new([], matterIds, issues);
     }
 
@@ -383,7 +503,7 @@ internal sealed partial class BillingArrangementsPreload(
     /// </summary>
     private async Task SyncRuleIssuesAsync(IReadOnlyDictionary<string, Guid> matterIds, List<DataIssueInput> issues, HashSet<string> handled, CancellationToken ct)
     {
-        static bool Coverage(string code) => code is CoverageConflict or ArrangementCreated or LegacyRuleNotApplied;
+        static bool Coverage(string code) => code is CoverageConflict or ArrangementCreated or LegacyRuleNotApplied or CoverageLeftOnRule;
         static bool Payors(string code) => !Coverage(code) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
         foreach (var chunk in matterIds.Chunk(1000))
         {
@@ -811,8 +931,13 @@ internal sealed partial class BillingArrangementsPreload(
     /// A re-run (or the delta) after a rule stopped winning a Matter's kind (the rule became inactive, or the Matter left it): those
     /// coverage rows go back to the Matter's own arrangement, reactivated if needed, so no Matter is left with an inactive one.
     /// </summary>
-    private async Task ReturnCoverageToOwnArrangementsAsync(Dictionary<(string Matter, ItemKind Kind), string> wins, IReadOnlyDictionary<string, Guid> matterIds, CancellationToken ct)
+    /// <returns>
+    /// The Matters (legacy id → rule) that have no own arrangement to go back to: their rows stay on the rule's arrangement, which no
+    /// longer bills them, and each gets Data Issue <c>coverage-left-on-rule</c> (the firm moves them with "Trocar regra…").
+    /// </returns>
+    private async Task<Dictionary<string, string>> ReturnCoverageToOwnArrangementsAsync(Dictionary<(string Matter, ItemKind Kind), string> wins, IReadOnlyDictionary<string, Guid> matterIds, CancellationToken ct)
     {
+        var kept = new Dictionary<string, string>(StringComparer.Ordinal);
         var legacyOf = matterIds.ToDictionary(m => m.Value, m => m.Key);
         var held = await db.Coverage.AsNoTracking()
             .Join(db.Arrangements.Where(a => a.LegacySource == RuleSource), c => c.ArrangementId, a => a.Id, (c, a) => new { c.MatterId, c.ItemKind, Rule = a.LegacyId! })
@@ -824,9 +949,15 @@ internal sealed partial class BillingArrangementsPreload(
             var own = await db.Arrangements.Where(a => a.LegacySource == LegalLegacySources.Matter && keys.Contains(a.LegacyId!)).ToDictionaryAsync(a => a.LegacyId!, StringComparer.Ordinal, ct);
             foreach (var h in chunk)
             {
-                if (!legacyOf.TryGetValue(h.MatterId, out var legacy) || !own.TryGetValue(legacy, out var arrangement))
+                if (!legacyOf.TryGetValue(h.MatterId, out var legacy))
                 {
-                    continue; // a Matter without its own arrangement keeps the rule's row (Legal's step reports the Matter)
+                    continue; // not a migrated Matter of this legacy
+                }
+
+                if (!own.TryGetValue(legacy, out var arrangement))
+                {
+                    kept[legacy] = !kept.TryGetValue(legacy, out var named) ? h.Rule : named.Split("; ").Contains(h.Rule) ? named : $"{named}; {h.Rule}";
+                    continue; // no own arrangement to go back to: the row stays where it is
                 }
 
                 if (!arrangement.Active)
@@ -843,6 +974,8 @@ internal sealed partial class BillingArrangementsPreload(
             await db.RefreshStatusAsync(db.Arrangements.Where(a => ownIds.Contains(a.Id)), Months.Start(clock.Today), force: true, ct);
             db.ChangeTracker.Clear();
         }
+
+        return kept;
     }
 
     /// <summary>A migrated Matter's own arrangement that its rule took every row from is deactivated (it would bill nothing).</summary>

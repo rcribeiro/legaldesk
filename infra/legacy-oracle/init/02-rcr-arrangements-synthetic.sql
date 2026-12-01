@@ -27,6 +27,11 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
   VALUES ('m-21', '0003', 'c-holding', '103', 'Parecer Societário Fictício', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-06-03 00:00:00 -03:00');
 
+-- A grandchild for the child-Matter rule (billing-arrangements §2 rule 16): m-22 is a child of m-3, itself a child of m-2, paid by
+-- m-2's Payor (no Data Issue).
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura, id_caso_mae)
+  VALUES ('m-22', '0005', 'c-acme-01', '100', 'Agravo Fictício', 'pt', 'pg-holding', 'A', TIMESTAMP '2023-03-01 00:00:00 -03:00', 'm-3');
+
 -- Client 103: Casos 1 (m-12), 2 (m-20) and 3 (m-21) are a mother/child group under 1, a Misto with two Payors (p-acme 60,
 -- p-holding 40) and two invoice copies (to address 1, p-holding's, and to an address that was never brought over). Caso 2 has the
 -- mother's Payors, in another currency (arrangement-member-differs), without expenses. Caso 3 had Payors of its own in SISJURI

@@ -86,6 +86,10 @@ En la pantalla del asunto, en el recuadro **Facturación**, usa **Cambiar acuerd
 
 Por ejemplo, para facturar los gastos de los asuntos 0001 y 0002 en un acuerdo "Gastos trimestrales" desde enero de 2027: un gasto de 0001 del 20/12/2026 se queda con el acuerdo propio del asunto; uno del 05/01/2027 va a "Gastos trimestrales"; las horas de 0001 siguen en su acuerdo propio.
 
+## Asuntos hijos
+
+Un asunto hijo (con **asunto principal**) siempre se factura con los acuerdos del asunto principal: cada tipo de registro del hijo queda en el acuerdo que factura el mismo tipo en el principal. Por eso LegalDesk rechaza agregar un asunto hijo a un acuerdo que no factura al principal, o mover un tipo de registro del hijo a un acuerdo distinto del del principal; el mensaje indica el acuerdo correcto. En la tarjeta **Facturación** del asunto hijo, **Cambiar acuerdo…** queda deshabilitado.
+
 ## Listo para facturar
 
 Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el mes actual, los porcentajes de los pagadores suman 100 % y tiene todo lo que exige su tipo de honorario. Un acuerdo **incompleto** se puede guardar; la pantalla muestra qué falta, y no factura mientras esté así. Los tipos de honorario con fijo, tope o mínimo quedan incompletos hasta que las condiciones del fijo y los topes lleguen al sistema.

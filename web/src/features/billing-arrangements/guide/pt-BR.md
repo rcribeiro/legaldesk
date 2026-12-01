@@ -86,6 +86,10 @@ Na tela do caso, no quadro **Faturamento**, use **Trocar regra…** em um tipo d
 
 Por exemplo, para faturar as despesas dos casos 0001 e 0002 numa regra "Despesas trimestrais" a partir de janeiro de 2027: uma despesa de 0001 de 20/12/2026 fica com a regra própria do caso; uma de 05/01/2027 vai para "Despesas trimestrais"; as horas de 0001 continuam na regra própria.
 
+## Casos filhos
+
+Um caso filho (com **caso principal**) é sempre faturado pelas regras do caso principal: cada tipo de lançamento do filho fica na regra que fatura o mesmo tipo no caso principal. Por isso, o LegalDesk recusa incluir um caso filho numa regra que não fatura o caso principal, ou trocar a regra de um tipo de lançamento do filho para uma regra diferente da do caso principal; a mensagem diz qual é a regra certa. No quadro **Faturamento** do caso filho, **Trocar regra…** fica desabilitado.
+
 ## Pronta para faturar
 
 Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês atual, os percentuais dos pagadores somam 100% e tem tudo o que o seu tipo de honorário exige. Uma regra **incompleta** pode ser salva; a tela lista o que falta, e ela não fatura enquanto estiver assim. Os tipos de honorário com fixo, limite ou mínimo ficam incompletos até as condições do fixo e os limites chegarem ao sistema.
