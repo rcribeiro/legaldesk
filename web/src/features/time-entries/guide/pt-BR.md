@@ -9,7 +9,7 @@ Um **lançamento de horas** registra o tempo que um profissional trabalhou em um
 3. Escolha o **tipo de atividade**.
 4. Confira a **data** (hoje, por padrão) e informe o **tempo**.
 5. Escreva a **descrição**. Se quiser, clique em **Adicionar observação interna** para uma anotação que o cliente não vê.
-6. Desmarque **Cobrável** se o tempo não deve ser cobrado do cliente. Só perfis com a permissão **Definir se as horas são cobráveis** (nos perfis que já vêm prontos: Administrador, Administrador de faturamento, Faturista e Sócio revisor) alteram este campo. Para os demais, o lançamento novo fica cobrável e, ao alterar um lançamento, o que estava gravado é mantido; a caixa aparece sem poder ser marcada, com o motivo. Ninguém define se as próprias horas são cobráveis: peça a um revisor ou ao faturamento.
+6. **Cobrável** aparece só para consulta: o lançamento novo é cobrável, e quem decide se ele será cobrado do cliente são os revisores do caso (o sócio responsável, o revisor do caso e os outros revisores), na revisão das horas do caso, não no formulário. O mesmo vale para o profissional em nome de quem as horas são cobradas: é quem trabalhou, salvo se um revisor do caso mudar.
 7. Clique em **Salvar lançamento**.
 
 A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Consultoria") e limpa o formulário, mantendo o profissional e a data, para você lançar o próximo em seguida.
@@ -83,7 +83,7 @@ A **tolerância** é contada em **dias úteis** (de segunda a sexta, menos os fe
 
 **Cada unidade tem seus dias úteis.** Os dias de um profissional são contados no calendário da **unidade do escritório** em que ele estava naquele mês (a unidade do seu período no cadastro de profissionais): os feriados de todo o escritório, os nacionais, os do estado e do município da unidade e os da própria unidade. Assim, o mesmo período pode fechar num dia em São Paulo e em outro no Rio de Janeiro, e um feriado estadual de São Paulo só adia o corte de quem é de lá. Quem não tem unidade no mês usa os feriados de todo o escritório e os nacionais. O aviso do Timesheet diz qual calendário vale para você. A tolerância de lançamentos recusados, os desbloqueios e as janelas de reclassificação seguem a mesma regra.
 
-Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. Corrigir apenas o profissional revisado de um lançamento também não depende do corte. Para lançar ou reclassificar num período fechado sem essa exceção, peça um **desbloqueio** ou uma **janela de reclassificação** (abaixo).
+Perfis com a exceção **Pode lançar em período fechado** (Administrador e Faturista, por padrão) não são afetados; o aviso diz isso a eles. A revisão das horas pelos revisores do caso (tempo revisado, cobrável, descrição, profissional revisado) também não depende do corte: ela não muda o que o profissional lançou. Para lançar ou reclassificar num período fechado sem essa exceção, peça um **desbloqueio** ou uma **janela de reclassificação** (abaixo).
 
 ## Desbloqueios e reclassificações
 
@@ -104,7 +104,7 @@ Os lançamentos passam por uma **revisão**: cada um fica **Pendente**, **Aprova
 
 Em [Tempo › Revisão de horas](/time-entries/review) você vê os lançamentos que pode revisar num **período** (de no máximo um ano; a tela abre do primeiro dia do mês passado até hoje), filtra por profissional e por caso, e alterna entre **Pendentes**, **Recusados** e **Aprovados**, cada aba com a sua quantidade. Marque os lançamentos (ou todos os da página) e use **Aprovar** ou **Recusar**; no menu **Ações** de cada linha há também **Desfazer** e o **Histórico** da revisão. Se algum lançamento não puder ser revisado (por exemplo, porque o profissional o alterou nesse meio-tempo), a tela diz quantos e por quê, e os demais são revisados.
 
-- **Aprovar** bloqueia o lançamento: ninguém mais o altera nem o exclui, nem o profissional revisado e o faturável. Para corrigir, o revisor usa **Desfazer**, e o lançamento volta a pendente.
+- **Aprovar** bloqueia o registro do lançamento: o profissional não o altera nem o exclui. Para corrigir, o revisor usa **Desfazer**, e o lançamento volta a pendente. Aprovar não trava o faturamento: os revisores do caso ainda podem ajustar o tempo revisado, se é cobrável e a descrição que o cliente lê.
 - **Recusar** pede pelo menos um **motivo** da lista do escritório e, se quiser, uma observação. O profissional é avisado no sino e por e-mail (ele pode desligar o e-mail em **Preferências › Notificações**).
 - A revisão **não depende do corte de timesheet**: aprovar, recusar e desfazer valem também em períodos fechados, porque não mudam o que foi lançado.
 - Lançamentos **faturados**, em **write-off**, **revisados pelo faturamento** ou em **pré-fatura** não mudam de revisão.
@@ -123,7 +123,6 @@ O que mais você pode fazer depende do seu **perfil ativo** (no canto superior d
 
 - **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio). Além das suas horas e das da sua equipe, você vê **as horas que você mesmo lançou** para outros; as demais horas de um sócio, por exemplo, só aparecem para quem tem **Ver as horas de todos os profissionais** ou é responsável por ele num grupo de trabalho. Nas horas trazidas do LegalDesk 12, conta quem as incluiu lá, pelo nome de usuário.
 - **Ver as horas de todos os profissionais** (Sócio revisor, Faturista, Administrador): você filtra o Timesheet por profissional.
-- **Alterar o profissional revisado** (Sócio revisor, Faturista, Administrador): o formulário mostra **Profissional revisado**, em nome de quem as horas serão cobradas. Deixe vazio para cobrar em nome de quem trabalhou. Ninguém altera o das próprias horas: o campo não aparece nos seus lançamentos. Quem não pode lançar horas daquele profissional (como o sócio revisor) abre o lançamento com os demais campos bloqueados e altera só este. As ações sem permissão aparecem desabilitadas com o motivo.
 
 ### Grupos de trabalho: a sua equipe
 

@@ -71,13 +71,13 @@ Users with these permissions aren't bound by the matching rule. Give them to who
 
 **Who adds clients and matters.** Among the built-in roles, only **Faturista**, **Administrador de faturamento** and Administrador add and change clients and matters; the others look them up. To change that, tick **Add and change clients** and **Add and change matters** on the role.
 
-**Mark time as billable or non-billable** is a separate permission too, held by Administrador, Administrador de faturamento, Faturista and Sócio revisor. Without it, new time is **billable** and editing an entry keeps its stored value; the **Billable** box shows but can't be changed, with the reason. As with the billed-as timekeeper, nobody marks their **own** time, even with the permission. In a closed period, changing whether time is billable needs an unlock, a reclassification window or the closed-period exception.
+**Mark time as billable or non-billable** is a separate permission too, held by Administrador, Administrador de faturamento, Faturista and Sócio revisor. It applies when reviewing time, on the matters where the user's timekeeper is the responsible attorney, the matter reviewer or an additional reviewer (or with **Review time on every matter**); on the entry form, the **Billable** box is read-only. Nobody marks their own time, except on the matters they review.
 
 **Billing issues.** Seeing the [billing issues](/billing-issues) list belongs to Faturista, Sócio revisor, Administrador de faturamento and Administrador; dismissing and reopening issues, to Faturista and Administrador.
 
 **Matter review.** Among the built-in roles, these permissions belong to **Sócio revisor**: **Review time by matter**, **Edit billable time**, **Edit narratives in review**, **Transfer time to another matter**, **Edit the date in review** and **Record time from matter review**. They apply on the matters where the user's timekeeper is the responsible attorney, the matter reviewer or one of the additional reviewers. **Review time on every matter** stays with Administrador only; give it to another role only if its users should review billing on any matter. A partner who uses the Advogado role needs Sócio revisor (or these permissions on their role) to review.
 
-**Change the billed-as timekeeper** is a separate permission: with it you can change only the billed-as timekeeper of the time you can see, even without the right to record that timekeeper's time (for example, a reviewing partner). Nobody changes who their own time is billed as, even with it. Administrador has all of these permissions.
+**Change the billed-as timekeeper** is a separate permission: it also applies when reviewing time, on the matters the user reviews. Nobody changes who their own time is billed as. Administrador has all of these permissions.
 
 ## Give users roles
 

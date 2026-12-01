@@ -33,6 +33,12 @@ internal static class TimeApprovalEndpoints
         entries.MapPost("/approval", async (BulkApprovalRequest request, TimeApprovalService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.ActOnAsync(request.Items ?? [], new ApprovalInput(request.Action, null, request.ReasonIds, request.Note), await ActorOfAsync(http), ct)));
 
+        // Billing Review and the billing actions (ADR-0053; docs/specs/time-review-by-matter.md §3.4, §3.9).
+        entries.MapPost("/billing-review", async (BillingReviewInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.ActAsync(request, await ActorOfAsync(http), ct)));
+        entries.MapPost("/billing-review/matter", async (MatterWideInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.MarkMatterAsync(request, await ActorOfAsync(http), ct)));
+
         entries.MapGet("/{id:guid}/approval-history", async (Guid id, TimeApprovalService service, HttpContext http, CancellationToken ct) =>
             await service.HistoryAsync(id, await ActorOfAsync(http), ct) is { } history ? Results.Ok(history) : Results.NotFound());
 
@@ -54,7 +60,7 @@ internal static class TimeApprovalEndpoints
     private static IResult ToHttp<T>(Outcome<T> outcome) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
-        { Stale: true } => Results.Conflict(new { message = "This time entry changed since you loaded it. Reload it and try again." }),
+        { Stale: true } => Results.Conflict(new { message = outcome.Problems.FirstOrDefault()?.Message ?? "This time entry changed since you loaded it. Reload it and try again.", problems = outcome.Problems }),
         { Forbidden: true } => Results.Json(new { message = outcome.Problems.FirstOrDefault()?.Message ?? "Your profile doesn't allow this.", problems = outcome.Problems }, statusCode: StatusCodes.Status403Forbidden),
         { Value: { } value } => Results.Ok(value),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),

@@ -64,6 +64,12 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     /// </summary>
     public const string ShowBillableTimeOnTimesheet = "timeExpense.showBillableTimeOnTimesheet";
 
+    /// <summary>
+    /// Lowering Billable Time below the Worked Time needs a justification, kept on the history row (LegalDesk 12
+    /// <c>JUSTIFICA_CORTE_HORAS</c>, default N; ADR-0053 §9).
+    /// </summary>
+    public const string JustifyBillableCuts = "timeExpense.justifyBillableCuts";
+
     public const int MaxToleranceDays = 30;
     public const int MaxRollingBusinessDays = 60;
 
@@ -79,6 +85,7 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(CutoffRollingBusinessDays, TenantSettingType.Integer, Min: 1, Max: MaxRollingBusinessDays),
         new(RejectedGraceDays, TenantSettingType.Integer, (long)DefaultRejectedGraceDays, Min: 0, Max: MaxRejectedGraceDays),
         new(ShowBillableTimeOnTimesheet, TenantSettingType.Boolean, false),
+        new(JustifyBillableCuts, TenantSettingType.Boolean, false),
         .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]
         {
             new(ToleranceDays(k), TenantSettingType.Integer, 0L, Min: 0, Max: MaxToleranceDays),

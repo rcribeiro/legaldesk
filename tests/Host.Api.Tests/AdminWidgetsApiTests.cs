@@ -282,8 +282,9 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
         await db.SaveChangesAsync(ct);
     }
 
-    private static async Task<string> RecordAsync(Setup s, string professional, string matter, int minutes, bool billable, CancellationToken ct) =>
-        (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", new
+    private static async Task<string> RecordAsync(Setup s, string professional, string matter, int minutes, bool billable, CancellationToken ct)
+    {
+        var id = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", new
         {
             professionalId = professional,
             matterId = matter,
@@ -291,8 +292,14 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
             workedOn = "2026-11-24",
             minutes,
             narrative = "Trabalho fictício",
-            billable,
         }, ct), ct, HttpStatusCode.Created))["id"]!;
+        if (!billable)
+        {
+            await BillingActions.NonBillableAsync(s.Admin, id, ct); // a billing action, never the Timesheet (ADR-0053 §7)
+        }
+
+        return id;
+    }
 
     private static async Task<Guid> RunAsync(Setup s, string kind, int problems, CancellationToken ct)
     {
