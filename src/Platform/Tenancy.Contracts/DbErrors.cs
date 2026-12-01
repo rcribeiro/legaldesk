@@ -39,6 +39,28 @@ public static partial class DbErrors
         return false;
     }
 
+    /// <summary>
+    /// The error is a cancelled command (or its wait), on either database: <see cref="OperationCanceledException"/> (what Npgsql
+    /// throws, wrapping PostgreSQL 57014 query_canceled), PostgreSQL 57014 itself, or Oracle ORA-01013 "user requested cancel",
+    /// which ODP.NET throws as an <c>OracleException</c>, often under ORA-00604, instead of a cancellation.
+    /// </summary>
+    public static bool IsCancellation(Exception error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+        {
+            switch (e)
+            {
+                case OperationCanceledException:
+                case Npgsql.PostgresException { SqlState: "57014" }:
+                case Oracle.ManagedDataAccess.Client.OracleException ora when ora.Number == 1013 || ora.Errors.Cast<Oracle.ManagedDataAccess.Client.OracleError>().Any(x => x.Number == 1013)
+                    || ora.Message.Contains("ORA-01013", StringComparison.Ordinal):
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     [GeneratedRegex(@"\((?:[^.()]+\.)?(?<name>[^.()]+)\)", RegexOptions.CultureInvariant)]
     private static partial Regex OracleConstraint();
 }

@@ -25,6 +25,13 @@ public static class TenancyModule
         return services;
     }
 
+    /// <summary>
+    /// First in the pipeline: a request the client abandoned ends as a cancellation on both databases, never as an error
+    /// (<see cref="ClientAbortMiddleware"/>).
+    /// </summary>
+    public static IApplicationBuilder UseClientAbortHandling(this IApplicationBuilder app) =>
+        app.UseMiddleware<ClientAbortMiddleware>();
+
     /// <summary>Call after UseAuthentication and before UseAuthorization.</summary>
     public static IApplicationBuilder UseTenantResolution(this IApplicationBuilder app) =>
         app.UseMiddleware<TenantResolutionMiddleware>();
