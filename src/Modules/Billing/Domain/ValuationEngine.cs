@@ -230,6 +230,9 @@ public static class ValuationEngine
             v4 = 0m;
         }
 
+        // The rate is kept with 10 decimal places, as stored (numeric(28,10)): the value is computed from exactly the stored rate.
+        v4 = Money.Round(v4, Money.RawScale);
+
         // 6. The value, from the stored whole minutes (never from Decimal Hours, ADR-0044 §3).
         var raw = input.Billable ? v4 * input.BillableMinutes / 60m : 0m;
         var value = rounding == ValuationRounding.TwoDecimals ? Money.Round(raw, 2) : Money.Round(raw, Money.RawScale);
