@@ -202,7 +202,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             rate.ToTable(this.PortableTable("rate_table_rate"), t => t.HasRange(this, "rate", 0m, RateTableService.MaxRate));
             rate.WithOwner().HasForeignKey("VersionId");
             rate.HasKey("VersionId", nameof(RateTableRate.CategoryId));
-            rate.Property(r => r.Rate).HasPrecision(18, 4);
+            rate.Property(r => r.Rate).HasPrecision(28, 10); // rates keep 10 decimal places (legacy values are never rounded silently)
             rate.HasIndex(r => r.CategoryId);
         });
         rateVersion.Navigation(v => v.Rates).HasField("_rates");
@@ -214,7 +214,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         terms.HasIndex(t => t.RateTableId);
         terms.HasOne<RateTable>().WithMany().HasForeignKey(t => t.RateTableId).OnDelete(DeleteBehavior.Restrict);
         terms.Property(t => t.HourlyTariff).HasConversion<string>().HasMaxLength(20);
-        terms.Property(t => t.TariffAmount).HasPrecision(18, 4);
+        terms.Property(t => t.TariffAmount).HasPrecision(28, 10);
         terms.Property(t => t.CreatedBy).HasMaxLength(200);
         terms.Property(t => t.UpdatedBy).HasMaxLength(200);
         terms.Property(t => t.LegacySource).HasMaxLength(60);
@@ -246,8 +246,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         rule.Property(r => r.TargetKind).HasConversion<string>().HasMaxLength(20);
         rule.Property(r => r.Adjustment).HasConversion<string>().HasMaxLength(30);
         rule.Property(r => r.Combine).HasConversion<string>().HasMaxLength(20);
-        rule.Property(r => r.Amount).HasPrecision(18, 4);
-        rule.Property(r => r.Percent).HasPrecision(9, 4);
+        rule.Property(r => r.Amount).HasPrecision(28, 10);
+        rule.Property(r => r.Percent).HasPrecision(28, 10);
         rule.Property(r => r.Currency).HasMaxLength(3);
         rule.Property(r => r.Note).HasMaxLength(RateRule.NoteMaxLength);
         rule.Property(r => r.CreatedBy).HasMaxLength(200);

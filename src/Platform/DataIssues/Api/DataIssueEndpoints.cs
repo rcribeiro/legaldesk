@@ -17,16 +17,21 @@ internal static class DataIssueEndpoints
     {
         var api = endpoints.MapGroup("/api/data-issues").RequireAuthorization().WithTags("Data Issues");
 
-        api.MapGet("/record/{entity}/{recordId:guid}", async (string entity, Guid recordId, IDataIssues issues, CancellationToken ct) =>
-            TypedResults.Ok(await issues.ForRecordAsync(entity, recordId, ct)));
+        api.MapGet("/record/{entity}/{recordId:guid}", async (string entity, Guid recordId, IDataIssues issues, DataIssueService service, HttpContext http, CancellationToken ct) =>
+        {
+            var access = await http.AccessAsync();
+            return service.HiddenFor(access.Has).Contains(entity) ? Results.Forbid() : Results.Ok(await issues.ForRecordAsync(entity, recordId, ct));
+        });
 
         var admin = api.MapGroup("").RequirePermission(Permissions.DataIssuesManage);
 
         // status: Open (default), Resolved, Accepted or All.
         // sort and f as in /api/clients (docs/ux/list-parity.md).
-        admin.MapGet("/", async (string? entity, string? code, string? status, int? page, int? pageSize, string? sort, string[]? f, DataIssueService service, CancellationToken ct) =>
+        admin.MapGet("/", async (string? entity, string? code, string? status, int? page, int? pageSize, string? sort, string[]? f, DataIssueService service,
+            HttpContext http, CancellationToken ct) =>
             DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50, criteria), ct))
+                ? Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50, criteria,
+                    service.HiddenFor((await http.AccessAsync()).Has)), ct))
                 : ListResults.Problems(problems));
 
         admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>

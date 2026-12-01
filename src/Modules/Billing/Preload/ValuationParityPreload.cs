@@ -18,7 +18,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// </summary>
 internal sealed class ValuationParityPreload(
     BillingDbContext db, BillingClock clock, ITimeEntryFacts entries, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings,
-    IDataIssues dataIssues) : IPreloadStep
+    IDataIssues dataIssues, ICategoryDirectory categories, IProfessionalDirectory professionals) : IPreloadStep
 {
     private const string EntrySource = "ldesk.fat_timesheet";
 
@@ -43,10 +43,12 @@ internal sealed class ValuationParityPreload(
         var report = context.Report.For("valuation-parity");
         report.RowForRow = false;
         var s = context.Source.Schema;
-        var sisjuri = await ReadableAsync(context, "SELECT COUNT(*) AS n FROM rcr.time_sheet", ct);
+        var sisjuri = await ReadableAsync(context, "SELECT numero FROM rcr.time_sheet WHERE 1 = 0", ct);
         var currencies = await CurrencyCodesAsync(context, s, ct);
-        var rounding = BillingSettings.Of(await settings.GetAsync(ct));
-        var mismatches = await PersonalRateMismatchesAsync(ct);
+
+        // A Readiness Scan values as the Pre-load will: SISJURI Tenants start with raw values (the rates step sets it).
+        var rounding = sisjuri && context.DryRun ? ValuationRounding.Raw : BillingSettings.Of(await settings.GetAsync(ct));
+        var mismatches = sisjuri ? await PersonalRateMismatchesAsync(context, s, ct) : [];
         var runId = context.RunId;
         var runAt = clock.Now;
         if (!context.DryRun)
@@ -56,7 +58,6 @@ internal sealed class ValuationParityPreload(
             await db.ValuationParity.Where(p => p.RunId != previous && p.RunId != runId).ExecuteDeleteAsync(ct);
         }
 
-        var totals = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var flaggedIds = new List<Guid>();
         var issues = new List<DataIssueInput>();
         Guid? after = null;
@@ -76,43 +77,44 @@ internal sealed class ValuationParityPreload(
             foreach (var e in page)
             {
                 report.CountRead();
+                var month = Months.Start(e.WorkedOn);
                 var category = history.TryGetValue(e.BilledAsProfessionalId, out var ps) ? PeriodCategory.For(ps, e.WorkedOn) : null;
                 var ours = ValuationEngine.Evaluate(new(e.BilledAsProfessionalId, category, e.MatterId, e.WorkedOn, e.BillableMinutes, e.Billable), rate, rounding);
                 var old = legacy.GetValueOrDefault(e.LegacyId ?? "");
-                var outcome = Classify(e, ours, old, mismatches.Contains((e.BilledAsProfessionalId, Months.Start(e.WorkedOn))));
-                report.Count($"outcome:{outcome}");
-                if (e.BillingStatus == "Unbilled")
-                {
-                    Add(totals, $"legacy:{old?.Currency ?? "?"}", old?.Value ?? 0m);
-                    Add(totals, $"ours:{ours.Currency ?? "?"}", ours.Value);
-                }
+                var table = rate.TermsFor(e.MatterId, month)?.RateTableId;
+                var outcome = Classify(e, ours, old, table is { } t && mismatches.Contains((e.BilledAsProfessionalId, month, t)));
+                var legacyId = e.LegacyId ?? e.Id.ToString();
 
-                if (ParityOutcome.Flagged.Contains(outcome))
+                // Literal codes, so the catalogue test sees each one (IntentionalDivergenceCatalogueTests).
+                switch (outcome)
                 {
-                    flaggedIds.Add(e.Id);
-                    issues.Add(new(BillingDataIssueRecords.ValuationEntity, e.Id, outcome, e.LegacyId,
-                        string.Create(CultureInfo.InvariantCulture, $"{old?.Rate} {old?.Currency} → {ours.Rate} {ours.Currency}")));
-                    report.Issue(outcome, e.LegacyId ?? e.Id.ToString());
-                }
-                else
-                {
-                    // Literal codes, so the catalogue test sees each one (IntentionalDivergenceCatalogueTests).
-                    var legacyId = e.LegacyId ?? e.Id.ToString();
-                    switch (outcome)
-                    {
-                        case ParityOutcome.Rounding:
-                            report.Warning("valuation-rounding", legacyId);
-                            break;
-                        case ParityOutcome.LegacyZero:
-                            report.Warning("valuation-legacy-zero", legacyId);
-                            break;
-                        case ParityOutcome.PersonalRateCategory:
-                            report.Warning("valuation-personal-rate-category", legacyId);
-                            break;
-                        case ParityOutcome.BilledKept:
-                            report.Warning("valuation-billed-kept", legacyId);
-                            break;
-                    }
+                    case ParityOutcome.Equal:
+                        report.Count("outcome:equal");
+                        break;
+                    case ParityOutcome.Rounding:
+                        report.Count("outcome:valuation-rounding");
+                        report.Warning("valuation-rounding", legacyId);
+                        break;
+                    case ParityOutcome.LegacyZero:
+                        report.Count("outcome:valuation-legacy-zero");
+                        report.Warning("valuation-legacy-zero", legacyId);
+                        break;
+                    case ParityOutcome.PersonalRateCategory:
+                        report.Count("outcome:valuation-personal-rate-category");
+                        report.Warning("valuation-personal-rate-category", legacyId);
+                        break;
+                    case ParityOutcome.BilledKept:
+                        report.Count("outcome:valuation-billed-kept");
+                        report.Warning("valuation-billed-kept", legacyId);
+                        break;
+                    default:
+                        // Flagged: a Data Issue on the entry's valuation (its legacy value needs billing.view-amounts to be read).
+                        report.Count($"outcome:{outcome}");
+                        report.Issue(outcome, legacyId);
+                        flaggedIds.Add(e.Id);
+                        issues.Add(new(BillingDataIssueRecords.ValuationEntity, e.Id, outcome, e.LegacyId,
+                            string.Create(CultureInfo.InvariantCulture, $"{old?.Rate} {old?.Currency} → {ours.Rate} {ours.Currency}")));
+                        break;
                 }
 
                 rows.Add(new ValuationParityRow
@@ -124,7 +126,7 @@ internal sealed class ValuationParityPreload(
                     LegacyId = e.LegacyId,
                     MatterId = e.MatterId,
                     ProfessionalId = e.BilledAsProfessionalId,
-                    Month = Months.Start(e.WorkedOn),
+                    Month = month,
                     Minutes = e.BillableMinutes,
                     BillingStatus = e.BillingStatus,
                     Outcome = outcome,
@@ -140,19 +142,16 @@ internal sealed class ValuationParityPreload(
 
             if (!context.DryRun)
             {
-                await db.ValuationParity.Where(p => p.RunId == runId && page.Select(x => x.Id).Contains(p.TimeEntryId)).ExecuteDeleteAsync(ct);
+                var pageIds = page.Select(x => x.Id).ToList();
+                await db.ValuationParity.Where(p => p.RunId == runId && pageIds.Contains(p.TimeEntryId)).ExecuteDeleteAsync(ct);
                 db.ValuationParity.AddRange(rows);
                 await db.SaveChangesAsync(ct);
                 db.ChangeTracker.Clear();
             }
         }
 
-        // Totals of Unbilled entries per currency, in cents (the report keeps whole numbers): what will be billed after Cutover.
-        foreach (var (key, value) in totals)
-        {
-            report.Totals[$"{key}:cents"] = (long)Money.Round(value * 100m, 0);
-        }
-
+        // Money stays out of the report (Migration Report readers may not see amounts): totals per currency are in the "Valorização"
+        // section, behind billing.view-amounts (GET /api/migration/valuation-parity).
         if (!context.DryRun)
         {
             await dataIssues.SyncMigrationIssuesAsync(BillingDataIssueRecords.ValuationEntity, flaggedIds, issues, ct);
@@ -160,17 +159,22 @@ internal sealed class ValuationParityPreload(
     }
 
     /// <summary>
-    /// One outcome per entry, the first that applies (spec, Valuation Parity Run). Compared: currency exactly, rate at 4 decimals
-    /// (LegalDesk 12's VALOR_HORA), value at 2.
+    /// One outcome per entry, the first that applies (spec, Valuation Parity Run). Compared: currency exactly (a missing one never
+    /// matches), rate at 4 decimals (LegalDesk 12's VALOR_HORA), value at 2. A legacy value missing altogether (no row, or SISJURI's
+    /// value null) is flagged: never computed from something else.
     /// </summary>
     internal static string Classify(TimeEntryFact entry, ValuationResult ours, LegacyValuation? old, bool personalRateCategory)
     {
-        var legacyValue = old?.Value ?? 0m;
-        var legacyRate = old?.Rate ?? 0m;
+        if (old?.Value is not { } legacyValue)
+        {
+            return ours.Value == 0m && entry.BillableMinutes == 0 ? ParityOutcome.Equal : ParityOutcome.LegacyMissing;
+        }
+
+        var legacyRate = old.Rate ?? 0m;
         var sameRate = Money.Round(legacyRate, 4) == Money.Round(ours.Rate, 4);
         var sameValue = Money.Round(legacyValue, 2) == Money.Round(ours.Value, 2);
-        var sameCurrency = old?.Currency is null || ours.Currency is null || string.Equals(old.Currency, ours.Currency, StringComparison.Ordinal);
-        if (ours.Value == 0m && legacyValue == 0m && legacyRate == 0m || sameRate && sameValue && sameCurrency)
+        var sameCurrency = old.Currency is not null && ours.Currency is not null && string.Equals(old.Currency, ours.Currency, StringComparison.Ordinal);
+        if (ours.Value == 0m && legacyValue == 0m || sameRate && sameValue && sameCurrency)
         {
             return ParityOutcome.Equal;
         }
@@ -185,7 +189,7 @@ internal sealed class ValuationParityPreload(
             return ParityOutcome.LegacyZero;
         }
 
-        if (ours.Problem == "no-rate-for-category" && legacyValue > 0m)
+        if (ours.Problem is "no-rate-for-category" or "no-table-version" or "no-rate-terms" && legacyValue > 0m)
         {
             return ParityOutcome.NoRate;
         }
@@ -200,11 +204,8 @@ internal sealed class ValuationParityPreload(
             return ParityOutcome.BilledKept;
         }
 
-        return sameCurrency ? ParityOutcome.Differs : ParityOutcome.Currency;
+        return old.Currency is not null && ours.Currency is not null && !sameCurrency ? ParityOutcome.Currency : ParityOutcome.Differs;
     }
-
-    private static void Add(Dictionary<string, decimal> totals, string key, decimal value) =>
-        totals[key] = totals.GetValueOrDefault(key) + value;
 
     private static async Task<bool> ReadableAsync(PreloadContext context, string sql, CancellationToken ct)
     {
@@ -241,7 +242,10 @@ internal sealed class ValuationParityPreload(
         return result;
     }
 
-    /// <summary>The legacy rate, value and currency of these entries: SISJURI's VALOR when readable, else LegalDesk 12's rate × revised minutes / 60.</summary>
+    /// <summary>
+    /// The legacy rate, value and currency of these entries. With SISJURI: its stored value (TIME_SHEET.VALOR, read by its key NUMERO =
+    /// LegalDesk 12's CODIGO); a missing or null one stays missing (flagged). Without SISJURI: LegalDesk 12's rate × revised minutes / 60.
+    /// </summary>
     private static async Task<Dictionary<string, LegacyValuation>> LegacyValuesAsync(
         PreloadContext context, string s, bool sisjuri, Dictionary<string, string> currencies, IReadOnlyList<string> ids, CancellationToken ct)
     {
@@ -249,20 +253,32 @@ internal sealed class ValuationParityPreload(
         foreach (var chunk in ids.Chunk(500))
         {
             var list = string.Join(", ", chunk.Select(id => $"'{id.Replace("'", "''", StringComparison.Ordinal)}'"));
-            var sql = sisjuri
-                ? $"""
-                  SELECT t.id_timesheet, t.valor_hora, t.id_moedatabh, t.hora_revisada, ts.valor AS valor_ssjr, ts.moeda_tabh
-                  FROM {s}.fat_timesheet t LEFT JOIN rcr.time_sheet ts ON TO_CHAR(ts.numero) = t.codigo
-                  WHERE t.id_timesheet IN ({list})
-                  """
-                : $"SELECT t.id_timesheet, t.valor_hora, t.id_moedatabh, t.hora_revisada FROM {s}.fat_timesheet t WHERE t.id_timesheet IN ({list})";
-            await foreach (var r in context.Source.QueryAsync(sql, ct))
+            var numbers = new Dictionary<long, string>();
+            await foreach (var r in context.Source.QueryAsync(
+                $"SELECT t.id_timesheet, t.codigo, t.id_moedatabh, {RatesPreload.Num("t.valor_hora")}, {RatesPreload.Num("t.hora_revisada")} FROM {s}.fat_timesheet t WHERE t.id_timesheet IN ({list})", ct))
             {
+                var id = RatesPreload.Text(r, "ID_TIMESHEET")!;
                 var rate = RatesPreload.Decimal(r, "VALOR_HORA");
                 var currencyId = RatesPreload.Text(r, "ID_MOEDATABH");
-                var currency = RatesPreload.Text(r, "MOEDA_TABH") ?? (currencyId is null ? null : currencies.GetValueOrDefault(currencyId, currencyId));
-                var value = RatesPreload.Decimal(r, "VALOR_SSJR") ?? (rate ?? 0m) * (RatesPreload.Decimal(r, "HORA_REVISADA") ?? 0m) / 60m;
-                result[RatesPreload.Text(r, "ID_TIMESHEET")!] = new(rate, value, currency);
+                var currency = currencyId is null ? null : currencies.GetValueOrDefault(currencyId, currencyId);
+                decimal? value = sisjuri ? null : (rate ?? 0m) * (RatesPreload.Decimal(r, "HORA_REVISADA") ?? 0m) / 60m;
+                result[id] = new(rate, value, currency);
+                if (sisjuri && long.TryParse(RatesPreload.Text(r, "CODIGO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero))
+                {
+                    numbers[numero] = id;
+                }
+            }
+
+            if (numbers.Count > 0)
+            {
+                var keys = string.Join(", ", numbers.Keys.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+                await foreach (var r in context.Source.QueryAsync($"SELECT numero, {RatesPreload.Num("valor")}, moeda_tabh FROM rcr.time_sheet WHERE numero IN ({keys})", ct))
+                {
+                    if (long.TryParse(RatesPreload.Text(r, "NUMERO"), NumberStyles.None, CultureInfo.InvariantCulture, out var numero) && numbers.TryGetValue(numero, out var id))
+                    {
+                        result[id] = result[id] with { Value = RatesPreload.Decimal(r, "VALOR"), Currency = RatesPreload.Text(r, "MOEDA_TABH") ?? result[id].Currency };
+                    }
+                }
             }
         }
 
@@ -270,37 +286,49 @@ internal sealed class ValuationParityPreload(
     }
 
     /// <summary>
-    /// (Professional, month) pairs whose personal rate row named another Category than the Professional Period (the Rate Rules'
-    /// <c>personal-rate-category-differs</c> issue): SISJURI valued them by the row's Category.
+    /// (Professional, month, Rate Table) where SISJURI's row for the Professional named another Category than the Professional
+    /// Period: SISJURI valued that month by the row's Category (ADR-0039 §6.1; spec question 2). One pass over the monthly rows.
     /// </summary>
-    private async Task<HashSet<(Guid, DateOnly)>> PersonalRateMismatchesAsync(CancellationToken ct)
+    private async Task<HashSet<(Guid, DateOnly, Guid)>> PersonalRateMismatchesAsync(PreloadContext context, string s, CancellationToken ct)
     {
-        var flagged = await db.RateRules.AsNoTracking().Where(r => r.LegacySource == RatesPreload.PersonalRateSource).ToListAsync(ct);
-        var result = new HashSet<(Guid, DateOnly)>();
-        var issueKeys = new HashSet<string>(StringComparer.Ordinal);
-        // The rules themselves carry the months; only those with the issue count.
-        foreach (var rule in flagged)
+        var tables = await db.RateTables.AsNoTracking().Where(t => t.LegacySource == RatesPreload.TableSource).ToDictionaryAsync(t => t.LegacyId!, t => t.Id, ct);
+        var categoryIds = (await categories.ListAsync(ct)).Where(c => c.LegacyId is not null).ToDictionary(c => c.LegacyId!, c => c.Id, StringComparer.Ordinal);
+        var catByCode = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        await foreach (var r in context.Source.QueryAsync($"SELECT id_categoria, codigo, sigla FROM {s}.cad_categoria", ct))
         {
-            var open = await dataIssues.ForRecordAsync(RatesPreload.RuleEntity, rule.Id, ct);
-            if (!open.Any(i => i.Code == "personal-rate-category-differs" && i.Status == DataIssueStatus.Open))
+            if (categoryIds.TryGetValue(RatesPreload.Text(r, "ID_CATEGORIA")!, out var id))
             {
-                continue;
-            }
-
-            var end = rule.EndMonth ?? Months.Start(clock.Today);
-            for (var m = rule.StartMonth; m <= end; m = m.AddMonths(1))
-            {
-                result.Add((rule.TargetId, m));
+                catByCode[RatesPreload.Text(r, "CODIGO") ?? RatesPreload.Text(r, "SIGLA")!] = id;
             }
         }
 
-        _ = issueKeys;
+        var profLegacy = new Dictionary<string, string>(StringComparer.Ordinal);
+        await foreach (var r in context.Source.QueryAsync($"SELECT id_profissional, codigo FROM {s}.cad_profissional", ct))
+        {
+            profLegacy[RatesPreload.Text(r, "CODIGO")!] = RatesPreload.Text(r, "ID_PROFISSIONAL")!;
+        }
+
+        var profIds = await professionals.FindByLegacyIdsAsync("ldesk.cad_profissional", [.. profLegacy.Values], ct);
+        var history = await periods.CategoriesAsync([.. profIds.Values], ct);
+        var result = new HashSet<(Guid, DateOnly, Guid)>();
+        await foreach (var r in context.Source.QueryAsync("SELECT ano_mes, dthctabela, dthccodadvg, dthccategoria FROM rcr.dethonor_anomes", ct))
+        {
+            if (RatesPreload.Month(RatesPreload.Text(r, "ANO_MES")) is { } month
+                && tables.TryGetValue(RatesPreload.Text(r, "DTHCTABELA")!.Trim(), out var table)
+                && profLegacy.TryGetValue(RatesPreload.Text(r, "DTHCCODADVG")!, out var legacyProf) && profIds.TryGetValue(legacyProf, out var prof)
+                && catByCode.TryGetValue(RatesPreload.Text(r, "DTHCCATEGORIA") ?? "", out var rowCategory)
+                && history.TryGetValue(prof, out var ps) && PeriodCategory.For(ps, month) is { } own && own != rowCategory)
+            {
+                result.Add((prof, month, table));
+            }
+        }
+
         return result;
     }
 }
 
 /// <summary>A legacy valuation: the rate (VALOR_HORA), the value (VALOR, or rate × revised time) and the currency.</summary>
-internal sealed record LegacyValuation(decimal? Rate, decimal Value, string? Currency);
+internal sealed record LegacyValuation(decimal? Rate, decimal? Value, string? Currency);
 
 /// <summary>The Parity Run's outcomes (spec, Valuation Parity Run), as stored and reported.</summary>
 public static class ParityOutcome
@@ -313,9 +341,10 @@ public static class ParityOutcome
     public const string BilledKept = "valuation-billed-kept";
     public const string Currency = "valuation-currency";
     public const string Differs = "valuation-differs";
+    public const string LegacyMissing = "valuation-legacy-missing";
 
     /// <summary>Differences nobody explained: Data Issues the Tenant reviews before accepting the Pre-load.</summary>
-    public static readonly IReadOnlySet<string> Flagged = new HashSet<string>(StringComparer.Ordinal) { NoRate, Currency, Differs };
+    public static readonly IReadOnlySet<string> Flagged = new HashSet<string>(StringComparer.Ordinal) { NoRate, Currency, Differs, LegacyMissing };
 }
 
 /// <summary>One migrated Time Entry's comparison in a Parity Run (table <c>valuation_parity</c>; the last two runs are kept).</summary>

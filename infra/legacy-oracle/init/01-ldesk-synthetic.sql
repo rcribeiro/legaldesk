@@ -611,12 +611,17 @@ INSERT INTO rcr.dethonor_anomes (ano_mes, dthctabela, dthccodadvg, dthccategoria
   FROM rcr.honorario_anomes h
   JOIN (SELECT 'CFO' advg, 'ADV' cat FROM dual UNION ALL SELECT 'AFA', 'SOC' FROM dual) p ON p.cat = h.categ_advg
   WHERE h.tabela = 'PAD';
+-- In March 2024 CFO's row was edited to SOC (and SOC's rate), while CFO stayed ADV: SISJURI valued March by the row (600), the
+-- platform by the Professional Period (ADV 400): personal-rate-category-differs / valuation-personal-rate-category.
+UPDATE rcr.dethonor_anomes SET dthccategoria = 'SOC', dthnvalor = 600 WHERE dthccodadvg = 'CFO' AND ano_mes = '2024-03';
 -- Matter terms: m-12 on PAD all year; m-2 on PAD with a maximum hourly rate of 380; m-6 with a flat tariff and no amount.
 INSERT INTO rcr.pasta_anomes (ano_mes, cod_cliente, pasta, tabela, tpvalorhora, valor_hora)
   SELECT TO_CHAR(ADD_MONTHS(DATE '2024-01-01', level - 1), 'YYYY-MM'), '103', '0001', 'PAD', NULL, NULL FROM dual CONNECT BY level <= 12;
 INSERT INTO rcr.pasta_anomes (ano_mes, cod_cliente, pasta, tabela, tpvalorhora, valor_hora)
   SELECT TO_CHAR(ADD_MONTHS(DATE '2024-01-01', level - 1), 'YYYY-MM'), '100', '0002', 'PAD', 'L', 380 FROM dual CONNECT BY level <= 12;
 INSERT INTO rcr.pasta_anomes VALUES ('2024-01', '101', '0001', 'PAD', 'F', NULL);
+-- m-7 (102 / 0001) on USD1 in June 2023, a month the table has no rates yet: ts-3 there is valued by SISJURI, not here (valuation-no-rate).
+INSERT INTO rcr.pasta_anomes VALUES ('2023-06', '102', '0001', 'USD1', NULL, NULL);
 -- Exceptions on m-12: ADV −10% from October; CFO +20 stacked in November, overlapping a CFO +5% replace in November and
 -- December (overlapping-legacy-rules: SISJURI takes MAX of each column, so November is V 20 S and December P 5 N).
 -- On m-2: AFA rule C printing EST (Categoria Nova), open-ended.
@@ -624,6 +629,9 @@ INSERT INTO ssjr.cad_exchoncateg_hist VALUES ('103', '0001', 'ADV', 'P', -10, '2
 INSERT INTO ssjr.cad_exchonprof_hist VALUES ('103', '0001', 'CFO', 'ADV', 'S', 'V', 20, '2024-11', '2024-11');
 INSERT INTO ssjr.cad_exchonprof_hist VALUES ('103', '0001', 'CFO', 'ADV', 'N', 'P', 5, '2024-11', '2024-12');
 INSERT INTO ssjr.cad_exchonprof_hist VALUES ('100', '0002', 'AFA', 'EST', NULL, 'C', NULL, '2024-01', NULL);
+-- Two open-ended ADV exceptions on m-2, the second from June: January to May +10, June on +30 (MAX), only the last one open.
+INSERT INTO ssjr.cad_exchoncateg_hist VALUES ('100', '0002', 'ADV', 'V', 10, '2024-01', NULL);
+INSERT INTO ssjr.cad_exchoncateg_hist VALUES ('100', '0002', 'ADV', 'V', 30, '2024-06', NULL);
 
 -- The bulk entries (m-12, CFO, 30 minutes) as SISJURI valued them: CFO 420 (personal) to June, ADV 450 July to September,
 -- 405 in October (−10%), 425 in November (405 + 20), 472.5 in December (450 × 1.05, replace). LegalDesk 12 keeps the rate
@@ -631,6 +639,7 @@ INSERT INTO ssjr.cad_exchonprof_hist VALUES ('100', '0002', 'AFA', 'EST', NULL, 
 UPDATE ldesk.fat_timesheet SET codigo = TO_CHAR(100000 + TO_NUMBER(SUBSTR(id_timesheet, 9))),
   id_moedatabh = 'BRL',
   valor_hora = CASE
+    WHEN TO_CHAR(data, 'YYYY-MM') = '2024-03' THEN 600
     WHEN TO_CHAR(data, 'YYYY-MM') <= '2024-06' THEN 420
     WHEN TO_CHAR(data, 'YYYY-MM') <= '2024-09' THEN 450
     WHEN TO_CHAR(data, 'YYYY-MM') = '2024-10' THEN 405
@@ -648,6 +657,13 @@ UPDATE ldesk.fat_timesheet SET valor_hora = 399 WHERE id_timesheet = 'ts-bulk-00
 UPDATE rcr.time_sheet SET valor = 199.5 WHERE numero = 100002;
 UPDATE ldesk.fat_timesheet SET valor_hora = 380, situacao = 'F' WHERE id_timesheet = 'ts-bulk-0003';
 UPDATE rcr.time_sheet SET valor = 190, situacao = 'F' WHERE numero = 100003;
+-- ts-bulk-0004 stored with a fraction of a cent more (valuation-rounding); ts-bulk-0005 stored in another currency (valuation-currency);
+-- ts-3 (written off) valued 100 an hour by SISJURI (valuation-no-rate).
+UPDATE rcr.time_sheet SET valor = valor + 0.004 WHERE numero = 100004;
+UPDATE rcr.time_sheet SET moeda_tabh = 'USD' WHERE numero = 100005;
+UPDATE ldesk.fat_timesheet SET codigo = '100900', valor_hora = 100, id_moedatabh = 'USD' WHERE id_timesheet = 'ts-3';
+INSERT INTO rcr.time_sheet (numero, cod_cliente, pasta, cod_advg, ano_mes, tempo_fatu, valor, moeda_tabh, situacao)
+  VALUES (100900, '102', '0001', 'MFS', '2023-06', 4.55, 75.8333333333, 'USD', 'W');
 GRANT SELECT ON rcr.tabhonor TO ldesk;
 GRANT SELECT ON rcr.honorario_anomes TO ldesk;
 GRANT SELECT ON rcr.dethonor_anomes TO ldesk;

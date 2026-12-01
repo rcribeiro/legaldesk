@@ -36,6 +36,8 @@ public static class BillingModule
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.RatesPreload>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.ValuationParityPreload>();
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();
+        services.AddScoped<Api.ValuationParityQueries>();
+        services.AddListExportSource<Api.ValuationParityExportSource>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
@@ -74,6 +76,7 @@ public static class BillingModule
         EbillingProfileEndpoints.Map(endpoints);
         RateEndpoints.Map(endpoints);
         RateRuleEndpoints.Map(endpoints);
+        ValuationParityEndpoints.Map(endpoints);
         return endpoints;
     }
 }

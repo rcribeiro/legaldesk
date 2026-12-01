@@ -60,4 +60,8 @@ internal sealed class BillingDataIssueRecords(BillingDbContext db, IMatterDirect
     }
 
     public Task OpenIssuesChangedAsync(string entity, IReadOnlyDictionary<Guid, int> openIssues, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>Rates and values are money: their issues need <c>billing.view-amounts</c> (legacy values carry legacy rates), the rest <c>rates.view</c>.</summary>
+    public string? ReadPermission(string entity) =>
+        entity == ValuationEntity ? LegalDesk.Platform.Identity.Contracts.Permissions.BillingViewAmounts : LegalDesk.Platform.Identity.Contracts.Permissions.RatesView;
 }

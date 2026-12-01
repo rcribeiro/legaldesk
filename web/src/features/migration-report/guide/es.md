@@ -14,12 +14,12 @@ Cuando el estudio migra del sistema anterior a LegalDesk, el equipo de migració
 
 ## Control del valor de las horas
 
-En la precarga, LegalDesk calcula el valor de cada registro de horas traído del sistema anterior, con los tarifarios, las tarifas de los asuntos y las excepciones que vinieron con él, y lo compara con el valor que SISJURI guardaba. La fila **Control del valor de las horas** muestra cuántos registros dieron el mismo valor y cada diferencia:
+En la precarga, LegalDesk calcula el valor de cada registro de horas traído del sistema anterior, con los tarifarios, las tarifas de los asuntos y las excepciones que vinieron con él, y lo compara con el valor que SISJURI guardaba. La sección **Valorización** (para quien puede ver importes de facturación) muestra cuántos registros dieron el mismo valor y cada diferencia:
 
 - **explicadas** (avisos): solo redondeo; valor cero en el sistema anterior, que dejaba la hora sin valor cuando no encontraba la tarifa; tarifa propia del profesional en otra categoría que la de su registro; registro ya facturado, que mantiene el valor del sistema anterior;
-- **a revisar** (en [Pendientes de registro](/data-issues)): hora sin tarifa en el tarifario, otra moneda o cualquier otro valor distinto, por ejemplo un registro que el sistema anterior no revalorizó después de un cambio en el tarifario.
+- **a revisar** (en [Pendientes de registro](/data-issues)): hora sin tarifa en el tarifario, otra moneda, registro sin valor en el sistema anterior o cualquier otro valor distinto, por ejemplo un registro que el sistema anterior no revalorizó después de un cambio en el tarifario.
 
-Los totales en centavos, por moneda, de los registros aún no facturados muestran cuánto facturaría cada sistema después del cambio. Resuelve los registros a revisar antes de aceptar.
+Los totales por moneda de los registros aún no facturados muestran cuánto facturaría cada sistema después del cambio, y la lista a revisar se puede exportar. Resuelve los registros a revisar antes de aceptar.
 
 ## Aceptar el informe
 

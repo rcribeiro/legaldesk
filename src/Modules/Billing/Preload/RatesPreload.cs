@@ -92,28 +92,49 @@ internal sealed class RatesPreload(
 
         // 3. Personal rates (Rate Table rules), 4. Matter terms, 5. exceptions (Matter rules).
         var rules = new List<RateRule>();
-        var issues = new List<DataIssueInput>();
+        List<DataIssueInput> issues = [];
         await LoadPersonalRatesAsync(context, tables, categoryRates, codes, rules, issues, ct);
         await LoadTermsAsync(context, tables, codes, issues, ct);
         await LoadExceptionsAsync(context, codes, rules, issues, ct);
 
         if (!context.DryRun)
         {
-            // Rules are rebuilt each run (matched by their legacy key in the report); a rule a User created is never touched.
-            await db.RateRules.Where(r => r.LegacySource == PersonalRateSource || r.LegacySource == CategoryRuleSource || r.LegacySource == ProfessionalRuleSource)
-                .ExecuteDeleteAsync(ct);
-            db.RateRules.AddRange(rules);
+            // Rules are matched by legacy key, so a rerun keeps their ids (and history): unchanged ones stay, ones the Pre-load wrote
+            // are refreshed from the legacy rows, ones a User changed since are left as the User left them (ADR-0017), and migrated
+            // rules whose legacy rows are gone are removed unless a User changed them.
+            var existing = await db.RateRules
+                .Where(r => r.LegacySource == PersonalRateSource || r.LegacySource == CategoryRuleSource || r.LegacySource == ProfessionalRuleSource)
+                .ToDictionaryAsync(r => (r.LegacySource!, r.LegacyId!), ct);
+            var ids = new Dictionary<Guid, Guid>();
+            foreach (var rule in rules)
+            {
+                if (existing.Remove((rule.LegacySource!, rule.LegacyId!), out var stored))
+                {
+                    ids[rule.Id] = stored.Id;
+                    if (stored.UpdatedBy == Actor && stored.Data != rule.Data)
+                    {
+                        stored.Update(rule.Data, Actor, clock.Now);
+                    }
+                }
+                else
+                {
+                    db.RateRules.Add(rule);
+                }
+            }
+
+            db.RateRules.RemoveRange(existing.Values.Where(r => r.UpdatedBy == Actor));
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
+            issues = [.. issues.Select(i => i.Entity == RuleEntity && ids.TryGetValue(i.RecordId, out var kept) ? i with { RecordId = kept } : i)];
             var ruleIds = await db.RateRules.Where(r => r.LegacySource != null).Select(r => r.Id).ToListAsync(ct);
             await dataIssues.SyncMigrationIssuesAsync(RuleEntity, ruleIds, [.. issues.Where(i => i.Entity == RuleEntity)], ct);
             await dataIssues.SyncMigrationIssuesAsync(TableEntity, [.. tables.Values.Select(t => t.Id)], [.. issues.Where(i => i.Entity == TableEntity)], ct);
             var termMatters = await db.MatterRateTerms.Where(t => t.LegacySource == TermsSource).Select(t => t.MatterId).Distinct().ToListAsync(ct);
             await dataIssues.SyncMigrationIssuesAsync(TermsEntity, termMatters, [.. issues.Where(i => i.Entity == TermsEntity)], ct);
 
-            // SISJURI stores values unrounded (TIME_SHEET.VALOR): the Tenant starts that way, and may change it (spec, Pre-load).
-            var current = await settings.GetAsync(ct);
-            if (current.Text(BillingSettings.ValuationRounding) != BillingSettings.Raw)
+            // SISJURI stores values unrounded (TIME_SHEET.VALOR): the Tenant starts that way on its first Pre-load; a rerun never
+            // resets a choice the Tenant made since (spec, Pre-load).
+            if (_firstRun)
             {
                 await settings.ChangeAsync(null, new Dictionary<string, JsonElement> { [BillingSettings.ValuationRounding] = JsonSerializer.SerializeToElement(BillingSettings.Raw) },
                     Actor, "Pre-load: SISJURI stores values unrounded", ct);
@@ -132,7 +153,7 @@ internal sealed class RatesPreload(
     {
         try
         {
-            await foreach (var _ in context.Source.QueryAsync("SELECT COUNT(*) AS n FROM rcr.tabhonor", ct))
+            await foreach (var _ in context.Source.QueryAsync("SELECT tabela FROM rcr.tabhonor WHERE 1 = 0", ct))
             {
             }
 
@@ -212,6 +233,7 @@ internal sealed class RatesPreload(
             : await db.RateTables.Include(t => t.Versions).ThenInclude(v => v.Rates).Where(t => t.LegacySource == TableSource)
                 .AsSplitQuery().ToDictionaryAsync(t => t.LegacyId!, StringComparer.Ordinal, ct);
         var result = new Dictionary<string, RateTable>(StringComparer.Ordinal);
+        _firstRun = existing.Count == 0;
         await foreach (var r in context.Source.QueryAsync("SELECT tabela, moeda, observacao, status FROM rcr.tabhonor ORDER BY tabela", ct))
         {
             report.CountRead();
@@ -256,7 +278,7 @@ internal sealed class RatesPreload(
         var rates = new Dictionary<(string, string, Guid), decimal>();
         var byTable = new Dictionary<string, SortedDictionary<string, Dictionary<Guid, decimal>>>(StringComparer.Ordinal);
         var unknown = context.Report.For("rate-table-version");
-        await foreach (var r in context.Source.QueryAsync("SELECT ano_mes, tabela, categ_advg, valor_hora FROM rcr.honorario_anomes ORDER BY tabela, ano_mes", ct))
+        await foreach (var r in context.Source.QueryAsync($"SELECT ano_mes, tabela, categ_advg, {Num("valor_hora")} FROM rcr.honorario_anomes ORDER BY tabela, ano_mes", ct))
         {
             unknown.CountRead();
             var table = Text(r, "TABELA")!.Trim();
@@ -277,7 +299,7 @@ internal sealed class RatesPreload(
                 months[month] = row = [];
             }
 
-            var value = Decimal(r, "VALOR_HORA") ?? 0m;
+            var value = Amount(r, "VALOR_HORA", TableEntity, tables[table].Id, $"{table}/{month}/{Text(r, "CATEG_ADVG")}", _issues) ?? 0m;
             row[category] = value;
             rates[(table, month, category)] = value;
         }
@@ -337,6 +359,9 @@ internal sealed class RatesPreload(
 
     private readonly List<DataIssueInput> _issues = [];
 
+    /// <summary>No migrated table existed before this run: the Tenant's first Pre-load of rates.</summary>
+    private bool _firstRun;
+
     /// <summary>
     /// Personal rates month by month (research §6.4): a rule only where the Professional's row differs from the Category's rate of
     /// that table and month; consecutive months with the same value merge into one dated fixed rule.
@@ -350,7 +375,7 @@ internal sealed class RatesPreload(
         var runs = new List<(string Table, string Advg, DateOnly Start, DateOnly End, decimal Value, bool CategoryDiffers)>();
         (string Table, string Advg, DateOnly Start, DateOnly End, decimal Value, bool CategoryDiffers)? open = null;
         await foreach (var r in context.Source.QueryAsync(
-            "SELECT ano_mes, dthctabela, dthccodadvg, dthccategoria, dthnvalor FROM rcr.dethonor_anomes ORDER BY dthctabela, dthccodadvg, ano_mes", ct))
+            $"SELECT ano_mes, dthctabela, dthccodadvg, dthccategoria, {Num("dthnvalor")} FROM rcr.dethonor_anomes ORDER BY dthctabela, dthccodadvg, ano_mes", ct))
         {
             report.CountRead();
             var table = Text(r, "DTHCTABELA")!.Trim();
@@ -364,7 +389,7 @@ internal sealed class RatesPreload(
                 continue;
             }
 
-            var value = Decimal(r, "DTHNVALOR") ?? 0m;
+            var value = Amount(r, "DTHNVALOR", TableEntity, tables[table].Id, $"{table}/{monthText}/{advg}", issues) ?? 0m;
             var personal = !categoryRates.TryGetValue((table, monthText, rowCategory), out var categoryRate) || categoryRate != value;
             var periodCategory = history.TryGetValue(professional, out var ps) ? PeriodCategory.For(ps, month) : null;
             var differs = periodCategory is { } pc && pc != rowCategory;
@@ -440,7 +465,7 @@ internal sealed class RatesPreload(
         }
 
         await foreach (var r in context.Source.QueryAsync(
-            "SELECT ano_mes, cod_cliente, pasta, tabela, tpvalorhora, valor_hora FROM rcr.pasta_anomes ORDER BY cod_cliente, pasta, ano_mes", ct))
+            $"SELECT ano_mes, cod_cliente, pasta, tabela, tpvalorhora, {Num("valor_hora")} FROM rcr.pasta_anomes ORDER BY cod_cliente, pasta, ano_mes", ct))
         {
             report.CountRead();
             var key = MatterKey(Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!);
@@ -476,7 +501,7 @@ internal sealed class RatesPreload(
             }
 
             var tariff = Text(r, "TPVALORHORA");
-            var amount = Decimal(r, "VALOR_HORA");
+            var amount = Amount(r, "VALOR_HORA", TermsEntity, matterId, $"{key}/{monthText}", issues);
             var now = (tableCode, tariff, amount);
             if (previous != now)
             {
@@ -492,6 +517,12 @@ internal sealed class RatesPreload(
                 var terms = MatterRateTerms.Create(matterId, new(month, table.Id, kind, kind == HourlyTariff.None ? null : amount, !child), Actor, clock.Now);
                 terms.SetLegacyKey(TermsSource, $"{key}/{monthText}");
                 batch.Add(terms);
+                if (!_termCurrencies.TryGetValue(matterId, out var currencies))
+                {
+                    _termCurrencies[matterId] = currencies = [];
+                }
+
+                currencies.Add((month, table.Currency));
                 if (!batchMatters.Contains(matterId))
                 {
                     batchMatters.Add(matterId);
@@ -516,19 +547,19 @@ internal sealed class RatesPreload(
         var latest = Months.Start(clock.Today);
         var rows = new List<LegacyRule>();
         await foreach (var r in context.Source.QueryAsync(
-            "SELECT cod_cliente, pasta, categoria, regra, valor, ano_mes, anomes_fim FROM ssjr.cad_exchoncateg_hist", ct))
+            $"SELECT cod_cliente, pasta, categoria, regra, {Num("valor")}, ano_mes, anomes_fim FROM ssjr.cad_exchoncateg_hist", ct))
         {
             report.CountRead();
-            rows.Add(new(CategoryRuleSource, Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!, Text(r, "CATEGORIA")!, null, Text(r, "REGRA"), Decimal(r, "VALOR"), null,
-                Text(r, "ANO_MES")!, Text(r, "ANOMES_FIM")));
+            rows.Add(new(CategoryRuleSource, Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!, Text(r, "CATEGORIA")!, null, Text(r, "REGRA"), Decimal(r, "VALOR", out var overflow), null,
+                Text(r, "ANO_MES")!, Text(r, "ANOMES_FIM"), overflow ? Text(r, "VALOR") : null));
         }
 
         await foreach (var r in context.Source.QueryAsync(
-            "SELECT cod_cliente, pasta, cod_advg, categoria, cumulativo, regra, valor, ano_mes, anomes_fim FROM ssjr.cad_exchonprof_hist", ct))
+            $"SELECT cod_cliente, pasta, cod_advg, categoria, cumulativo, regra, {Num("valor")}, ano_mes, anomes_fim FROM ssjr.cad_exchonprof_hist", ct))
         {
             report.CountRead();
             rows.Add(new(ProfessionalRuleSource, Text(r, "COD_CLIENTE")!, Text(r, "PASTA")!, Text(r, "COD_ADVG")!, Text(r, "CATEGORIA"), Text(r, "REGRA"),
-                Decimal(r, "VALOR"), Text(r, "CUMULATIVO"), Text(r, "ANO_MES")!, Text(r, "ANOMES_FIM")));
+                Decimal(r, "VALOR", out var overflow), Text(r, "CUMULATIVO"), Text(r, "ANO_MES")!, Text(r, "ANOMES_FIM"), overflow ? Text(r, "VALOR") : null));
         }
 
         var history = await periods.CategoriesAsync([.. codes.Professionals.Values.Distinct()], ct);
@@ -551,6 +582,12 @@ internal sealed class RatesPreload(
                 continue;
             }
 
+            // A value beyond the platform's range can't be a rule: the Matter gets a Data Issue with the raw value, the row stays archived.
+            foreach (var bad in group.Where(x => x.OutOfRange is not null))
+            {
+                issues.Add(new(TermsEntity, matterId, "legacy-value-out-of-range", $"{legacy}/{bad.Start}", bad.OutOfRange));
+            }
+
             // Month by month, as SISJURI evaluates: every month from the earliest start to the latest end (or this month when open).
             var first = group.Min(x => Month(x.Start)!.Value);
             var openEnded = group.Any(x => x.End is null);
@@ -560,7 +597,7 @@ internal sealed class RatesPreload(
             var runs = new List<(DateOnly Start, DateOnly End, string? Rule, decimal? Value, string? Cumulative, string? Category, bool Open)>();
             for (var m = first; m <= last; m = m.AddMonths(1))
             {
-                var inForce = group.Where(x => Month(x.Start)!.Value <= m && (x.End is null || Month(x.End)!.Value >= m)).ToList();
+                var inForce = group.Where(x => x.OutOfRange is null && Month(x.Start)!.Value <= m && (x.End is null || Month(x.End)!.Value >= m)).ToList();
                 if (inForce.Count > 1)
                 {
                     overlap = true;
@@ -570,7 +607,7 @@ internal sealed class RatesPreload(
                 {
                     if (run is { } r)
                     {
-                        runs.Add(r);
+                        runs.Add(r with { Open = false }); // a gap: it ended the month before
                         run = null;
                     }
 
@@ -590,7 +627,7 @@ internal sealed class RatesPreload(
                 {
                     if (run is { } prev)
                     {
-                        runs.Add(prev);
+                        runs.Add(prev with { Open = false }); // the values changed: only the last run may stay open
                     }
 
                     run = (m, m, rule, value, cumulative, category, stillOpen);
@@ -602,8 +639,15 @@ internal sealed class RatesPreload(
                 runs.Add(tail);
             }
 
-            foreach (var x in runs)
+            foreach (var raw in runs)
             {
+                var x = raw;
+                if (x.Value is { } exact && Ten(exact) != exact)
+                {
+                    issues.Add(new(TermsEntity, matterId, "legacy-value-rounded", $"{legacy}/{Months.Text(x.Start)}", exact.ToString(CultureInfo.InvariantCulture)));
+                    x = x with { Value = Ten(exact) };
+                }
+
                 var (adjustment, amount, percent) = x.Rule switch
                 {
                     "F" => (RateAdjustment.Fixed, (decimal?)(x.Value ?? 0m), (decimal?)null),
@@ -630,7 +674,7 @@ internal sealed class RatesPreload(
                 RateCombine? combine = adjustment is RateAdjustment.AddAmount or RateAdjustment.AddPercent
                     ? professional && x.Cumulative == "S" ? RateCombine.Stack : RateCombine.Replace
                     : null;
-                var currency = adjustment is RateAdjustment.Fixed or RateAdjustment.AddAmount ? await MatterCurrencyAsync(matterId, x.Start, ct) : null;
+                var currency = adjustment is RateAdjustment.Fixed or RateAdjustment.AddAmount ? MatterCurrency(matterId, x.Start) : null;
                 var end = x.Open ? (DateOnly?)null : x.End;
                 var newRule = RateRule.Create(new(RateScope.Matter, matterId, professional ? RateTarget.Professional : RateTarget.Category, targetId, adjustment,
                     amount, percent, currency, combine, invoiceCategory, x.Start, end, null), Actor, clock.Now);
@@ -644,22 +688,14 @@ internal sealed class RatesPreload(
         }
     }
 
-    private readonly Dictionary<(Guid, DateOnly), string> _currencies = [];
+    /// <summary>The terms this run built, per Matter (start month, table currency), so the currency is right in a dry run too.</summary>
+    private readonly Dictionary<Guid, List<(DateOnly From, string Currency)>> _termCurrencies = [];
 
-    /// <summary>The currency of the Matter's table in a month (the legacy amounts are in it), BRL when the Matter has no terms.</summary>
-    private async Task<string> MatterCurrencyAsync(Guid matterId, DateOnly month, CancellationToken ct)
-    {
-        if (_currencies.TryGetValue((matterId, month), out var known))
-        {
-            return known;
-        }
-
-        var tableId = db.MatterRateTerms.Local.Where(t => t.MatterId == matterId && t.EffectiveFrom <= month).MaxBy(t => t.EffectiveFrom)?.RateTableId
-            ?? await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == matterId && t.EffectiveFrom <= month).OrderByDescending(t => t.EffectiveFrom)
-                .Select(t => (Guid?)t.RateTableId).FirstOrDefaultAsync(ct);
-        var currency = tableId is { } id ? await db.RateTables.AsNoTracking().Where(t => t.Id == id).Select(t => t.Currency).FirstOrDefaultAsync(ct) : null;
-        return _currencies[(matterId, month)] = currency ?? BillingArrangement.DefaultCurrency;
-    }
+    /// <summary>The currency of the Matter's table in a month (legacy amounts are in it); null when the Matter has no terms then.</summary>
+    private string? MatterCurrency(Guid matterId, DateOnly month) =>
+        _termCurrencies.TryGetValue(matterId, out var list)
+            ? list.Where(t => t.From <= month).OrderByDescending(t => t.From).Select(t => (string?)t.Currency).FirstOrDefault()
+            : null;
 
     /// <summary>A legacy row whose Matter isn't here: ambiguous (two Matters share the code) or unknown.</summary>
     private static void UnknownMatter(EntityReport report, LegacyCodes codes, string key, string legacyId)
@@ -688,18 +724,69 @@ internal sealed class RatesPreload(
         var other => Convert.ToString(other, CultureInfo.InvariantCulture),
     };
 
-    internal static decimal? Decimal(IReadOnlyDictionary<string, object?> row, string column) => row.GetValueOrDefault(column) switch
+    /// <summary>
+    /// A legacy number, read as text (<see cref="Num"/>) so no value is lost: null when the column is null or doesn't fit a decimal
+    /// (<paramref name="overflow"/> then says so; the caller raises it, never crashes).
+    /// </summary>
+    internal static decimal? Decimal(IReadOnlyDictionary<string, object?> row, string column, out bool overflow)
     {
-        null or DBNull => null,
-        decimal d => d,
-        string text => decimal.Parse(text, CultureInfo.InvariantCulture),
-        var other => Convert.ToDecimal(other, CultureInfo.InvariantCulture),
-    };
+        overflow = false;
+        switch (row.GetValueOrDefault(column))
+        {
+            case null or DBNull:
+                return null;
+            case decimal d:
+                return d;
+            case var other:
+                var text = Convert.ToString(other, CultureInfo.InvariantCulture)!.Trim();
+                if (decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                {
+                    return value;
+                }
+
+                overflow = true;
+                return null;
+        }
+    }
+
+    internal static decimal? Decimal(IReadOnlyDictionary<string, object?> row, string column) => Decimal(row, column, out _);
+
+    /// <summary>An Oracle NUMBER column as exact text (any precision), aliased to its name: decimals beyond .NET's range don't break the read.</summary>
+    internal static string Num(string column, string? alias = null) =>
+        $"TO_CHAR({column}, 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''') AS {alias ?? column[(column.LastIndexOf('.') + 1)..]}";
+
+    /// <summary>
+    /// A legacy amount for <paramref name="entity"/>'s record: a value beyond the platform's range is a Data Issue
+    /// (<c>legacy-value-out-of-range</c>, null here); one with more than 10 decimal places is rounded to them, with a Data Issue
+    /// (<c>legacy-value-rounded</c>) carrying the raw value. Never silently changed, never a crash.
+    /// </summary>
+    private static decimal? Amount(
+        IReadOnlyDictionary<string, object?> row, string column, string entity, Guid recordId, string legacyKey, List<DataIssueInput> issues)
+    {
+        var value = Decimal(row, column, out var overflow);
+        if (overflow)
+        {
+            issues.Add(new(entity, recordId, "legacy-value-out-of-range", legacyKey, Text(row, column)));
+            return null;
+        }
+
+        if (value is { } v && Ten(v) != v)
+        {
+            issues.Add(new(entity, recordId, "legacy-value-rounded", legacyKey, Text(row, column)));
+            return Ten(v);
+        }
+
+        return value;
+    }
+
+    /// <summary>Rates keep 10 decimal places: a legacy value with more is rounded to them, with a Data Issue carrying the raw value.</summary>
+    internal static decimal Ten(decimal value) => Math.Round(value, 10, MidpointRounding.AwayFromZero);
 
     private static bool Same(Dictionary<Guid, decimal> a, Dictionary<Guid, decimal> b) => a.Count == b.Count && a.All(x => b.TryGetValue(x.Key, out var v) && v == x.Value);
 
     private sealed record LegacyRule(
-        string Source, string Client, string Pasta, string Target, string? Category, string? Rule, decimal? Value, string? Cumulative, string Start, string? End);
+        string Source, string Client, string Pasta, string Target, string? Category, string? Rule, decimal? Value, string? Cumulative, string Start, string? End,
+        string? OutOfRange);
 
     private sealed record LegacyCodes(
         Dictionary<string, Guid> Categories, Dictionary<string, Guid> Professionals, Dictionary<string, Guid> Matters, HashSet<string> Ambiguous,

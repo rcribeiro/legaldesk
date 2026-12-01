@@ -14,12 +14,12 @@ When the firm moves from the legacy system to LegalDesk, the migration team firs
 
 ## Time value check
 
-During the pre-load, LegalDesk computes the value of every time entry brought from the previous system, from the rate tables, matter rates and exceptions that came with it, and compares it with the value SISJURI stored. The **Time value check** row shows how many entries got the same value and each difference:
+During the pre-load, LegalDesk computes the value of every time entry brought from the previous system, from the rate tables, matter rates and exceptions that came with it, and compares it with the value SISJURI stored. The **Time values** section (for users who may see billing amounts) shows how many entries got the same value and each difference:
 
 - **explained** (warnings): rounding only; a zero value in the previous system, which left time without a value when it found no rate; a timekeeper's own rate under another classification than their record; an entry already billed, which keeps the previous system's value;
-- **to check** (in [Data issues](/data-issues)): time without a rate on the table, another currency or any other different value, for example an entry the previous system didn't revalue after a table change.
+- **to check** (in [Data issues](/data-issues)): time without a rate on the table, another currency, an entry without a value in the previous system or any other different value, for example an entry the previous system didn't revalue after a table change.
 
-The totals in cents, per currency, of entries not yet billed show how much each system would bill after cutover. Resolve the entries to check before accepting.
+The totals per currency of entries not yet billed show how much each system would bill after cutover, and the list to check can be exported. Resolve the entries to check before accepting.
 
 ## Accepting the report
 

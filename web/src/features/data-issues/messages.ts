@@ -156,6 +156,15 @@ export const dataIssueMessages = defineMessages({
     "valuation-currency.help":
       "O lançamento foi valorizado em outra moeda no sistema anterior. Confira a tabela do caso.",
     "valuation-differs": "Valor diferente do sistema anterior",
+    "legacy-value-out-of-range": "Valor fora do limite",
+    "legacy-value-out-of-range.help":
+      "Um valor do sistema anterior não cabe nos limites do LegalDesk e não foi trazido; a linha ficou no arquivo do sistema anterior. Informe o valor certo no cadastro.",
+    "legacy-value-rounded": "Valor com mais de 10 casas decimais",
+    "legacy-value-rounded.help":
+      "O valor do sistema anterior tinha mais de 10 casas decimais e foi arredondado a 10. O valor original está aqui; confira.",
+    "valuation-legacy-missing": "Sem valor no sistema anterior",
+    "valuation-legacy-missing.help":
+      "O sistema anterior não tinha o valor deste lançamento (por exemplo, nunca foi sincronizado com o SISJURI). Confira o valor calculado aqui antes da virada.",
     "valuation-differs.help":
       "O valor calculado aqui difere do que o sistema anterior guardava (por exemplo, um lançamento não revalorizado depois de uma mudança na tabela). Confira o valor; com Explicar valor no caso você vê cada passo.",
     "rate-table": "Tabela de honorários",
@@ -385,6 +394,15 @@ export const dataIssueMessages = defineMessages({
     "valuation-currency.help":
       "The previous system valued the entry in another currency. Check the matter's rate table.",
     "valuation-differs": "Value differs from the previous system",
+    "legacy-value-out-of-range": "Value out of range",
+    "legacy-value-out-of-range.help":
+      "A value from the previous system doesn't fit LegalDesk's limits and wasn't brought; the row stays in the previous system's archive. Enter the right value on the record.",
+    "legacy-value-rounded": "Value with more than 10 decimal places",
+    "legacy-value-rounded.help":
+      "The previous system's value had more than 10 decimal places and was rounded to 10. The original value is here; check it.",
+    "valuation-legacy-missing": "No value in the previous system",
+    "valuation-legacy-missing.help":
+      "The previous system had no value for this entry (for example, it was never synced to SISJURI). Check the value computed here before cutover.",
     "valuation-differs.help":
       "The value computed here differs from what the previous system stored (for example, an entry not revalued after a table change). Check it; Explain rate on the matter shows each step.",
     "rate-table": "Rate table",
@@ -614,6 +632,15 @@ export const dataIssueMessages = defineMessages({
     "valuation-currency.help":
       "El sistema anterior valorizó el registro en otra moneda. Revisa el tarifario del asunto.",
     "valuation-differs": "Valor distinto del sistema anterior",
+    "legacy-value-out-of-range": "Valor fuera de rango",
+    "legacy-value-out-of-range.help":
+      "Un valor del sistema anterior no cabe en los límites de LegalDesk y no se trajo; la fila queda en el archivo del sistema anterior. Ingresa el valor correcto en el registro.",
+    "legacy-value-rounded": "Valor con más de 10 decimales",
+    "legacy-value-rounded.help":
+      "El valor del sistema anterior tenía más de 10 decimales y se redondeó a 10. El valor original está aquí; revísalo.",
+    "valuation-legacy-missing": "Sin valor en el sistema anterior",
+    "valuation-legacy-missing.help":
+      "El sistema anterior no tenía el valor de este registro (por ejemplo, nunca se sincronizó con SISJURI). Revisa el valor calculado aquí antes del cambio.",
     "valuation-differs.help":
       "El valor calculado aquí difiere del que guardaba el sistema anterior (por ejemplo, un registro no revalorizado después de un cambio en el tarifario). Revísalo; Explicar tarifa en el asunto muestra cada paso.",
     "rate-table": "Tarifario",

@@ -114,6 +114,13 @@ public sealed class RateTableApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/rate-tables", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/rate-tables", new { code = "X", name = "X", currency = "BRL", effectiveFrom = "2026-01-01" }, ct)).StatusCode);
 
+        // Data Issues of rates and valuations carry legacy rates: a lawyer can't read them, a Tenant Admin can.
+        var someId = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/data-issues/record/time-entry-valuation/{someId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/data-issues/record/rate-rule/{someId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/data-issues/record/time-entry-valuation/{someId}", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync("/api/migration/valuation-parity", ct)).StatusCode);
+
         var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
         string[] Permissions(string key) => [.. profiles.Single(p => (string?)p!["builtInKey"] == key)!["permissions"]!.AsArray().Select(p => (string)p!)];
         Assert.Subset(Permissions("billing-admin").ToHashSet(), new HashSet<string> { "rates.view", "rates.edit", "billing.view-amounts" });

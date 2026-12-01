@@ -35,15 +35,32 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
         await using var services = PreloadRunner.BuildServices(configuration);
 
         var first = await PreloadRunner.RunAsync(services, "rates_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        Dictionary<string, Guid> firstIds;
+        await using (var scope = services.CreateTenantScope("rates_preload"))
+        {
+            firstIds = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().RateRules.AsNoTracking().ToDictionaryAsync(r => r.LegacyId!, r => r.Id, ct);
+        }
+
         var second = await PreloadRunner.RunAsync(services, "rates_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         foreach (var report in new[] { first, second })
         {
+            // Every outcome kind, each from one synthetic case (infra/legacy-oracle/init); March's entries are the personal-rate case.
             var parity = report.For("valuation-parity");
-            Assert.Equal(1L, parity.Totals[$"outcome:{ParityOutcome.LegacyZero}"]);
-            Assert.Equal(1L, parity.Totals[$"outcome:{ParityOutcome.Differs}"]);
-            Assert.Equal(1L, parity.Totals[$"outcome:{ParityOutcome.BilledKept}"]);
-            Assert.Equal(parity.Read - 3, parity.Totals[$"outcome:{ParityOutcome.Equal}"]);
-            Assert.Equal(["valuation-differs:ts-bulk-0002"], parity.Issues.Select(f => $"{f.Code}:{f.LegacyId}").ToArray());
+            long Outcome(string code) => parity.Totals.GetValueOrDefault($"outcome:{code}");
+            Assert.Equal(1L, Outcome(ParityOutcome.LegacyZero));
+            Assert.Equal(1L, Outcome(ParityOutcome.Differs));
+            Assert.Equal(1L, Outcome(ParityOutcome.BilledKept));
+            Assert.Equal(1L, Outcome(ParityOutcome.Rounding));
+            Assert.Equal(1L, Outcome(ParityOutcome.Currency));
+            Assert.Equal(1L, Outcome(ParityOutcome.NoRate));
+            Assert.Equal(5L, Outcome(ParityOutcome.LegacyMissing)); // LegalDesk 12 entries never synced to SISJURI (no TIME_SHEET row)
+            Assert.True(Outcome(ParityOutcome.PersonalRateCategory) > 0);
+            Assert.Equal(parity.Read, parity.Totals.Where(t => t.Key.StartsWith("outcome:", StringComparison.Ordinal)).Sum(t => t.Value));
+            Assert.Equal(
+                ["valuation-currency:ts-bulk-0005", "valuation-differs:ts-bulk-0002", "valuation-legacy-missing:ts-1", "valuation-legacy-missing:ts-2",
+                 "valuation-legacy-missing:ts-5", "valuation-legacy-missing:ts-7", "valuation-legacy-missing:ts-8", "valuation-no-rate:ts-3"],
+                parity.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal).ToArray());
+            Assert.DoesNotContain(parity.Totals.Keys, k => k.EndsWith(":cents", StringComparison.Ordinal)); // no money in the report
             Assert.Contains(report.For("matter-rate-terms").Warnings, w => w.Code == "rate-row-ambiguous-matter");
         }
 
@@ -63,10 +80,16 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
         var issues = tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>();
         Assert.True(await issues.Issues.AnyAsync(i => i.Code == "rate-table-gap" && i.RecordId == tables["USD1"].Id, ct));
 
-        // CFO's personal rate: 420 from January to June 2024 only (July on equals the Category's rate).
+        // CFO's personal rate: 420 in January and February and from April to June 2024 (March's row was SOC's rate; July on equals ADV's).
         var rules = await db.RateRules.AsNoTracking().ToListAsync(ct);
-        var personal = Assert.Single(rules, r => r.ScopeKind == RateScope.RateTable);
-        Assert.Equal((cfo, 420m, "2024-01", "2024-06"), (personal.TargetId, personal.Amount!.Value, Months.Text(personal.StartMonth), Months.Text(personal.EndMonth!.Value)));
+        Assert.Equal(["2024-01:2024-02", "2024-04:2024-06"], rules.Where(r => r.ScopeKind == RateScope.RateTable).OrderBy(r => r.StartMonth)
+            .Select(r => $"{Months.Text(r.StartMonth)}:{Months.Text(r.EndMonth!.Value)}").ToArray());
+        Assert.All(rules.Where(r => r.ScopeKind == RateScope.RateTable), r => Assert.Equal((cfo, 420m), (r.TargetId, r.Amount!.Value)));
+
+        // Two open-ended legacy exceptions on m-2: only the last stays open; the first ends the month before the second starts.
+        Assert.Equal(["AddAmount:10:2024-01:2024-05", "AddAmount:30:2024-06:open"], rules
+            .Where(r => r.ScopeId == matters["m-2"] && r.TargetKind == RateTarget.Category).OrderBy(r => r.StartMonth)
+            .Select(r => $"{r.Adjustment}:{r.Amount:0.##}:{Months.Text(r.StartMonth)}:{(r.EndMonth is { } e ? Months.Text(e) : "open")}").ToArray());
 
         // m-12's exceptions month by month: ADV −10% from October (open), CFO +20 stacked in November, CFO +5% replace in December
         // (the overlapping rows, each month taking SISJURI's MAX of each column), with the overlap as a Data Issue.
@@ -79,12 +102,14 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
         // m-2: the maximum hourly rate and AFA's rule C printing EST; m-6: a flat tariff without amount kept as none, with a Data Issue.
         var m2Terms = Assert.Single(await db.MatterRateTerms.AsNoTracking().Where(t => t.MatterId == matters["m-2"]).ToListAsync(ct));
         Assert.Equal((HourlyTariff.Maximum, 380m), (m2Terms.HourlyTariff, m2Terms.TariffAmount!.Value));
-        var c = Assert.Single(rules, r => r.ScopeId == matters["m-2"]);
+        var c = Assert.Single(rules, r => r.ScopeId == matters["m-2"] && r.TargetKind == RateTarget.Professional);
         Assert.Equal((RateAdjustment.UseCategoryRate, categories["cat-est"]), (c.Adjustment, c.InvoiceCategoryId!.Value));
         Assert.Equal(HourlyTariff.None, (await db.MatterRateTerms.AsNoTracking().SingleAsync(t => t.MatterId == matters["m-6"], ct)).HourlyTariff);
         Assert.True(await issues.Issues.AnyAsync(i => i.Code == "tariff-without-amount" && i.RecordId == matters["m-6"], ct));
 
-        // The last two runs are kept; the values match SISJURI's month by month.
+        Assert.Equal(firstIds, rules.ToDictionary(r => r.LegacyId!, r => r.Id)); // a rerun keeps the migrated rules (and their ids)
+
+        // The last two runs are kept; the values match SISJURI's month by month; a rerun keeps the migrated rules' ids.
         var parityRows = await db.ValuationParity.AsNoTracking().ToListAsync(ct);
         Assert.Equal(2, parityRows.Select(p => p.RunId).Distinct().Count());
         var latest = parityRows.Where(p => p.RunAt == parityRows.Max(x => x.RunAt)).ToList();
@@ -92,5 +117,6 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
         Assert.Equal([420m, 450m, 405m, 425m, 472.5m],
             latest.Where(p => p.LegacyId!.StartsWith("ts-bulk-", StringComparison.Ordinal) && p.Outcome == ParityOutcome.Equal)
                 .GroupBy(p => p.Month).OrderBy(g => g.Key).Select(g => g.First().Rate).Distinct().ToArray());
+        Assert.All(latest.Where(p => p.Outcome == ParityOutcome.PersonalRateCategory), p => Assert.Equal((3, 400m, 600m), (p.Month.Month, p.Rate, p.LegacyRate!.Value)));
     }
 }
