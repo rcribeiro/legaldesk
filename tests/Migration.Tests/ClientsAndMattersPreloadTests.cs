@@ -118,7 +118,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group").ToListAsync(ct);
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
-             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
+             "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
              "person:possible-duplicate", "person:unknown-country", "person:unknown-municipality", "person:unknown-municipality"],
             issues.Select(i => $"{i.Entity}:{i.Code}").Order(StringComparer.Ordinal));
         Assert.All(issues, i => Assert.Equal(DataIssueStatus.Open, i.Status));

@@ -57,23 +57,37 @@ internal static class BillingArrangementEndpoints
         matters.MapGet("/", async (Guid matterId, DateOnly? month, BillingArrangementService service, BillingClock clock, CancellationToken ct) =>
             Results.Ok(await service.MatterCoverageAsync(matterId, month ?? clock.Today, ct))).RequireAuthorization();
 
-        // Billing Issues "not covered" (ADR-0045 §2, Coverage Check): the list, and a check run now.
-        var issues = endpoints.MapGroup("/api/billing-issues").RequireAuthorization().WithTags("Billing arrangements");
-        issues.MapGet("/", async (BillingIssueState? state, Guid? matterId, BillingDbContext db, CancellationToken ct) =>
+        // Billing Issues (spec §13, §13a): the list for billing-issues.view; dismiss and reopen for billing-issues.dismiss.
+        var issues = endpoints.MapGroup("/api/billing-issues").WithTags("Billing issues");
+        issues.MapGet("/", async (BillingIssueState? state, string? code, Guid? clientId, Guid? matterId, Guid? arrangementId, Guid? batchId, string? after,
+            int? pageSize, string? sort, string[]? f, BillingIssueService service, CancellationToken ct) =>
+            BillingIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(new BillingIssueQuery(state, code, clientId, matterId, arrangementId, batchId, after, pageSize ?? 25), criteria, ct))
+                : ListResults.Problems(problems)).RequirePermission(Permissions.BillingIssuesView);
+        issues.MapGet("/{id:guid}/history", async (Guid id, BillingIssueService service, CancellationToken ct) =>
+            await service.HistoryAsync(id, ct) is { } history ? Results.Ok(history) : Results.NotFound()).RequirePermission(Permissions.BillingIssuesView);
+        issues.MapPost("/{id:guid}/dismiss", async (Guid id, ReasonRequest? request, BillingIssueService service, HttpContext http, CancellationToken ct) =>
+            IssueHttp(await service.DismissAsync(id, request?.Reason, FeeTypeEndpoints.ActorOf(http).Login, ct))).RequirePermission(Permissions.BillingIssuesDismiss);
+        issues.MapPost("/{id:guid}/reopen", async (Guid id, ReasonRequest? request, BillingIssueService service, HttpContext http, CancellationToken ct) =>
+            IssueHttp(await service.ReopenAsync(id, request?.Reason, FeeTypeEndpoints.ActorOf(http).Login, ct))).RequirePermission(Permissions.BillingIssuesDismiss);
+
+        // "Verificar de novo": the Coverage Check of these issues' Matters, now (at most 100 issues; one Matter's check is short).
+        // Needs billing-issues.dismiss, like the other actions that change an issue's state.
+        issues.MapPost("/recheck", async (RecheckRequest request, BillingIssueService service, HttpContext http, CancellationToken ct) =>
         {
-            var query = db.Issues.AsNoTracking();
-            if (state is { } s)
+            var ids = request.Ids ?? [];
+            if (ids.Count is 0 or > BillingIssueService.MaxRecheck)
             {
-                query = query.Where(i => i.State == s);
+                return Results.UnprocessableEntity(new
+                {
+                    message = "Some fields need attention.",
+                    problems = new[] { new { path = "ids", code = "ids-count", message = $"Choose between 1 and {BillingIssueService.MaxRecheck} issues." } },
+                });
             }
 
-            if (matterId is { } m)
-            {
-                query = query.Where(i => i.MatterId == m);
-            }
+            return Results.Ok(await service.RecheckAsync(ids, FeeTypeEndpoints.ActorOf(http).Login, ct));
+        }).RequirePermission(Permissions.BillingIssuesDismiss); // it writes: it may reopen or resolve issues
 
-            return Results.Ok(await query.OrderByDescending(i => i.Month).ThenBy(i => i.MatterId).Take(500).ToListAsync(ct));
-        });
         // Queued for the Worker, which runs it within a minute: a full check reads every Matter and never runs in a request.
         issues.MapPost("/coverage-check", async (BillingDbContext db, BillingClock clock, HttpContext http, CancellationToken ct) =>
         {
@@ -83,7 +97,7 @@ internal static class BillingArrangementEndpoints
             return Results.Accepted($"/api/billing-issues/coverage-check/{request.Id}", request);
         }).RequirePermission(Permissions.BillingArrangementsEdit);
         issues.MapGet("/coverage-check/{id:guid}", async (Guid id, BillingDbContext db, CancellationToken ct) =>
-            await db.CoverageCheckRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } request ? Results.Ok(request) : Results.NotFound());
+            await db.CoverageCheckRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } request ? Results.Ok(request) : Results.NotFound()).RequireAuthorization();
 
         matters.MapPost("/move", async (Guid matterId, MoveCoverage request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await service.MoveAsync(matterId, request, FeeTypeEndpoints.ActorOf(http), ct) switch
@@ -97,6 +111,14 @@ internal static class BillingArrangementEndpoints
 
     private static async Task<Actor> ActorAsync(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", (await http.AccessAsync()).Permissions);
+
+    private static IResult IssueHttp(Outcome<BillingIssueView> outcome) => outcome switch
+    {
+        { NotFound: true } => Results.NotFound(),
+        { Stale: true } => Results.Conflict(new { message = "This Billing Issue changed since you loaded it. Reload the list and try again.", code = "issue-changed" }),
+        { Value: { } view } => Results.Ok(view),
+        _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),
+    };
 
     private static IResult ToHttp(Outcome<ArrangementView> outcome, bool created = false) => outcome switch
     {
@@ -136,3 +158,5 @@ internal sealed record CoverageRequest(int? Version, IReadOnlyList<CoverageInput
 internal sealed record DeactivateRequest(DateOnly? LastMonth, string? Reason);
 
 internal sealed record ReasonRequest(string? Reason);
+
+internal sealed record RecheckRequest(IReadOnlyList<Guid>? Ids);

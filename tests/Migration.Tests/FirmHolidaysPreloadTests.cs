@@ -15,7 +15,7 @@ namespace LegalDesk.Migration.Tests;
 public sealed class FirmHolidaysPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
-    public async Task Pre_load_maps_holidays_one_per_day_and_can_run_again()
+    public async Task Pre_load_maps_holidays_per_Office_with_their_hours_and_codes_and_can_run_again()
     {
         Assert.SkipUnless(LegacyOracleFixture.Enabled, "Set LEGALDESK_TEST_LEGACY=1 to run Pre-load tests (starts the legacy Oracle).");
         var ct = TestContext.Current.CancellationToken;
@@ -28,21 +28,38 @@ public sealed class FirmHolidaysPreloadTests(DatabaseFixture database, LegacyOra
 
         var first = await PreloadRunner.RunAsync(services, "hol_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var second = await PreloadRunner.RunAsync(services, "hol_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-        foreach (var (report, created, updated) in new[] { (first, 4L, 0L), (second, 0L, 4L) })
+        foreach (var (report, created, updated) in new[] { (first, 7L, 0L), (second, 0L, 7L) })
         {
             var holidays = report.For("firm-holiday");
-            Assert.Equal((5L, created, updated, 1L), (holidays.Read, holidays.Created, holidays.Updated, holidays.Merged)); // reconciles row for row
+            Assert.Equal((8L, created, updated, 1L), (holidays.Read, holidays.Created, holidays.Updated, holidays.Merged)); // reconciles row for row
             Assert.Empty(holidays.Problems);
             Assert.Equal(
-                ["holiday-same-day:fer-4", "office-holiday-tenant-wide:fer-5"],
+                ["holiday-code-repeated:fer-7", "holiday-same-day:fer-6", "holiday-type-mismatch:fer-8"],
                 holidays.Warnings.Select(w => $"{w.Code}:{w.LegacyId}").Order(StringComparer.Ordinal));
         }
 
+        // Every row keeps its Office (null: the whole firm), never merged across Offices (ADR-0054 §13).
         await using var tenant = services.CreateTenantScope("hol_preload");
         var saved = await tenant.ServiceProvider.GetRequiredService<CalendarDbContext>().FirmHolidays.AsNoTracking().ToListAsync(ct);
+        var offices = await tenant.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Infrastructure.LegalDbContext>().Offices.AsNoTracking()
+            .ToDictionaryAsync(o => o.Id, o => o.LegacyId!, ct);
         Assert.Equal(
-            [("fer-1", "2000-01-01", true), ("fer-2", "2000-12-25", true), ("fer-3", "2027-02-08", false), ("fer-5", "2000-01-25", true)],
-            saved.OrderBy(h => h.LegacyId, StringComparer.Ordinal).Select(h => (h.LegacyId!, h.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), h.EveryYear)));
-        Assert.All(saved, h => Assert.Equal("ldesk.cad_feriado", h.LegacySource));
+            [
+                ("fer-1", "2000-01-01", true, "firm", (string?)"CONF"), ("fer-2", "2000-12-25", true, "firm", null), ("fer-3", "2027-02-08", false, "firm", null),
+                ("fer-4", "2000-12-25", true, "esc-2", null), ("fer-5", "2000-01-25", true, "esc-2", null), ("fer-7", "2027-12-24", false, "esc-sp", null),
+                ("fer-8", "2028-11-15", false, "firm", null),
+            ],
+            saved.OrderBy(h => h.LegacyId, StringComparer.Ordinal).Select(h => (h.LegacyId!, h.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                h.EveryYear, h.OfficeId is { } o ? offices[o] : "firm", h.Code)));
+        Assert.All(saved, h => Assert.Equal(("ldesk.cad_feriado", LegalDesk.Platform.Calendar.Domain.HolidaySource.Preload), (h.LegacySource, h.Source)));
+        var partial = saved.Single(h => h.LegacyId == "fer-7");
+        Assert.Equal(4m, partial.HoursOff);
+        Assert.True(saved.Single(h => h.LegacyId == "fer-3").CountsForDeadlines);
+
+        // The SP Office's calendar has its half day; the Tenant calendar doesn't.
+        var calendars = await tenant.ServiceProvider.GetRequiredService<LegalDesk.Platform.Calendar.Contracts.IBusinessDays>().GetAllAsync(ct);
+        var sp = offices.Single(o => o.Value == "esc-sp").Key;
+        Assert.Equal(4m, calendars.For(sp).PartialHoursOff(new DateOnly(2027, 12, 24)));
+        Assert.True(calendars.Tenant.IsBusinessDay(new DateOnly(2027, 12, 24)));
     }
 }

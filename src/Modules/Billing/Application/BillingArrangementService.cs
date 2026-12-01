@@ -243,7 +243,28 @@ internal sealed partial class BillingArrangementService(
             await dataIssues.ResolveAsync(MatterPayorIssues.Entity, matterId, MatterPayorIssues.Codes, actor.Login, ct);
         }
 
+        await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
+    }
+
+    /// <summary>
+    /// A User saved an arrangement the Coverage Check made for a Matter left without one: reviewing it was the fix, so its
+    /// <see cref="BillingIssue.ArrangementRepaired"/> issue is resolved (spec §13a).
+    /// </summary>
+    private async Task ResolveRepairedAsync(Guid arrangementId, string user, CancellationToken ct)
+    {
+        var repaired = await db.Issues.AsNoTracking()
+            .Where(i => i.ArrangementId == arrangementId && i.Code == BillingIssue.ArrangementRepaired && i.State == BillingIssueState.Open)
+            .Select(i => i.Id).ToListAsync(ct);
+        if (repaired.Count == 0)
+        {
+            return;
+        }
+
+        // Only the history rows are tracked here: the arrangement was saved already.
+        db.ChangeTracker.Clear();
+        await BillingIssueResolution.ResolveAsync(db, repaired, alsoDismissed: false, user, clock.Now, ct);
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
@@ -388,6 +409,7 @@ internal sealed partial class BillingArrangementService(
 
         await transaction.CommitAsync(ct);
         await CheckQuietlyAsync(matterIds, actor.Login, ct); // settles the "not covered" issues this coverage now covers
+        await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
         return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
     }
 
@@ -500,7 +522,7 @@ internal sealed partial class BillingArrangementService(
             return new KindCoverage(kind, current is null ? null : Ref(current.ArrangementId));
         }).ToList();
         var history = rows.Select(r => new MatterCoverageRow(r.Id, r.ItemKind, Ref(r.ArrangementId), r.FromMonth, r.ToMonth)).ToList();
-        var issues = await db.Issues.AsNoTracking().Where(i => i.MatterId == matterId && i.State == BillingIssueState.Open)
+        var issues = await db.Issues.AsNoTracking().Where(i => i.MatterId == matterId && i.Code == BillingIssue.NotCovered && i.State == BillingIssueState.Open)
             .OrderBy(i => i.Month).ThenBy(i => i.ItemKind).Select(i => new UncoveredMonth(i.ItemKind, i.Month, i.Items)).ToListAsync(ct);
         return new MatterCoverageView(matterId, Months.Start(month), kinds, history, issues);
     }

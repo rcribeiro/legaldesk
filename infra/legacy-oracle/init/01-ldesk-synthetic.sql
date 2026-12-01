@@ -446,17 +446,22 @@ INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor,
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempots', 'TEMPO_TS', 'Exibir o tempo dos time sheets em <HM> horas e minutos ou <UT> UTs.', 'O', 'HM', 'Timesheet');
 COMMIT;
 -- Holidays (LDESK.CAD_FERIADO, "Instalação LegalDesk 01 - Estrutura Dados.sql":7202-7220, without tablespaces): yearly ones
--- (ANO null), a dated one, an office's copy of a yearly one on the same day, and an office's own holiday.
+-- (ANO null), a dated one, an office's copy of a yearly one on the same day (kept: another scope), and an office's own holiday.
 CREATE TABLE ldesk.cad_feriado (
   id_feriado VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, data TIMESTAMP WITH TIME ZONE NOT NULL,
   descricao VARCHAR2(200) NOT NULL, id_escritorio VARCHAR2(50), tipo VARCHAR2(1) DEFAULT 'V', quantidade_horas NUMBER,
   data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
   codigo VARCHAR2(50), dia NUMBER, mes NUMBER, ano NUMBER, conta_prazo_juridico VARCHAR2(1) DEFAULT 'N');
-INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-1', TIMESTAMP '2015-01-01 00:00:00 -02:00', 'Confraternização Universal', 'V', 1, 1, NULL);
-INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-2', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal', 'V', 25, 12, NULL);
-INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-3', TIMESTAMP '2027-02-08 00:00:00 -03:00', 'Carnaval', 'F', 8, 2, 2027);
-INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-4', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal (filial)', 'esc-2', 'V', 25, 12, NULL);
-INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-5', TIMESTAMP '2015-01-25 00:00:00 -02:00', 'Aniversário da cidade fictícia', 'esc-2', 'V', NULL, NULL, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano, codigo) VALUES ('fer-1', TIMESTAMP '2015-01-01 00:00:00 -02:00', 'Confraternização Universal', 'F', 1, 1, NULL, 'CONF');
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-2', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal', 'F', 25, 12, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano, conta_prazo_juridico) VALUES ('fer-3', TIMESTAMP '2027-02-08 00:00:00 -03:00', 'Carnaval', 'V', 8, 2, 2027, 'S');
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-4', TIMESTAMP '2015-12-25 00:00:00 -02:00', 'Natal (filial)', 'esc-2', 'F', 25, 12, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-5', TIMESTAMP '2015-01-25 00:00:00 -02:00', 'Aniversário da cidade fictícia', 'esc-2', 'F', NULL, NULL, NULL);
+-- Another row of the same Office on the same day (merged), a partial day of one Office with an integration code repeated from
+-- fer-1 (kept without it), and a dated row typed as yearly (the year wins).
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano) VALUES ('fer-6', TIMESTAMP '2015-01-25 12:00:00 -02:00', 'Aniversário (cópia)', 'esc-2', 'F', 25, 1, NULL);
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, id_escritorio, tipo, dia, mes, ano, quantidade_horas, codigo) VALUES ('fer-7', TIMESTAMP '2027-12-24 00:00:00 -03:00', 'Véspera de Natal (meio expediente)', 'esc-sp', 'V', 24, 12, 2027, 4, 'CONF');
+INSERT INTO ldesk.cad_feriado (id_feriado, data, descricao, tipo, dia, mes, ano) VALUES ('fer-8', TIMESTAMP '2028-11-15 00:00:00 -03:00', 'Proclamação da República', 'F', 15, 11, 2028);
 COMMIT;
 
 -- Reference Lists (docs/specs/pilot-fields.md §5). Table shapes copied from "Instalação LegalDesk 01 - Estrutura Dados.sql"
@@ -491,9 +496,9 @@ CREATE TABLE ldesk.cad_grupoempresa (
   id_grupoempresa VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(100) NOT NULL,
   data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50),
   codigo VARCHAR2(50));
-INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla) VALUES ('esc-sp', 'emp-1', 'Unidade Fictícia Paulista', 'S', '001', 'SP');
-INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla) VALUES ('esc-rj', 'emp-1', 'Unidade Fictícia Carioca', 'S', '002', 'RJ');
-INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo) VALUES ('esc-2', 'emp-1', 'Unidade Fictícia Antiga', 'N', '003');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla, id_pais, id_estado, id_cidade) VALUES ('esc-sp', 'emp-1', 'Unidade Fictícia Paulista', 'S', '001', 'SP', 'pais-br', 'uf-sp', 'cid-sp');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, sigla, id_pais, id_cidade) VALUES ('esc-rj', 'emp-1', 'Unidade Fictícia Carioca', 'S', '002', 'RJ', 'pais-br', 'cid-rj');
+INSERT INTO ldesk.cad_escritorio (id_escritorio, id_empresa, nome, ativo, codigo, id_pais, id_cidade) VALUES ('esc-2', 'emp-1', 'Unidade Fictícia Antiga', 'N', '003', 'pais-br', 'cid-ficticia');
 INSERT INTO ldesk.cad_areajuridica (id_areajuridica, nome, sigla, ativo) VALUES ('area-trab', 'Trabalhista Fictício', 'TRAB', 'S');
 INSERT INTO ldesk.cad_areajuridica (id_areajuridica, nome, sigla, ativo) VALUES ('area-trib', 'Tributário Fictício', 'TRIB', 'S');
 INSERT INTO ldesk.cad_subareajuridica (id_subareajuridica, id_areajuridica, nome, sigla, ativo) VALUES ('sub-trab-cons', 'area-trab', 'Consultivo', 'CONS', 'S');

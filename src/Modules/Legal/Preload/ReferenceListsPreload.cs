@@ -2,6 +2,8 @@ using System.Globalization;
 using LegalDesk.Modules.Legal.Application;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +14,7 @@ namespace LegalDesk.Modules.Legal.Preload;
 /// (docs/specs/pilot-fields.md §5), matched by legacy key so it runs again. The code is <c>SIGLA</c>, or <c>CODIGO</c> when
 /// there is none; names and active flags are kept as they are (ADR-0017), duplicates included. Reports carry legacy IDs only.
 /// </summary>
-internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock) : IPreloadStep
+internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock, ILocalities localities, IDataIssues dataIssues) : IPreloadStep
 {
     private const string Actor = "migration";
     internal const string OfficeSource = "ldesk.cad_escritorio";
@@ -29,6 +31,7 @@ internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock)
     public IReadOnlyCollection<string> MappedColumns { get; } =
     [
         "CAD_ESCRITORIO.ID_ESCRITORIO", "CAD_ESCRITORIO.SIGLA", "CAD_ESCRITORIO.CODIGO", "CAD_ESCRITORIO.NOME", "CAD_ESCRITORIO.ATIVO",
+        "CAD_ESCRITORIO.ID_PAIS", "CAD_ESCRITORIO.ID_ESTADO", "CAD_ESCRITORIO.ID_CIDADE",
         "CAD_AREAJURIDICA.ID_AREAJURIDICA", "CAD_AREAJURIDICA.SIGLA", "CAD_AREAJURIDICA.CODIGO", "CAD_AREAJURIDICA.NOME", "CAD_AREAJURIDICA.ATIVO",
         "CAD_SUBAREAJURIDICA.ID_SUBAREAJURIDICA", "CAD_SUBAREAJURIDICA.ID_AREAJURIDICA", "CAD_SUBAREAJURIDICA.SIGLA", "CAD_SUBAREAJURIDICA.CODIGO",
         "CAD_SUBAREAJURIDICA.NOME", "CAD_SUBAREAJURIDICA.ATIVO",
@@ -46,8 +49,9 @@ internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock)
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var s = context.Source.Schema;
-        await LoadAsync(context, "office", OfficeSource, db.Offices,
+        var offices = await LoadAsync(context, "office", OfficeSource, db.Offices,
             $"SELECT id_escritorio AS id, sigla, codigo, nome, ativo FROM {s}.cad_escritorio ORDER BY id_escritorio", ct);
+        var officeIssues = await LocateOfficesAsync(context, offices, ct);
         var areas = await LoadAsync(context, "practice-area", PracticeAreaSource, db.PracticeAreas,
             $"SELECT id_areajuridica AS id, sigla, codigo, nome, ativo FROM {s}.cad_areajuridica ORDER BY id_areajuridica", ct);
         await LoadAsync(context, "practice-subarea", PracticeSubareaSource, db.PracticeSubareas,
@@ -70,7 +74,83 @@ internal sealed class ReferenceListsPreload(LegalDbContext db, LegalClock clock)
         if (!context.DryRun)
         {
             await db.SaveChangesAsync(ct);
+            await dataIssues.SyncMigrationIssuesAsync(LegalDataIssues.Office, offices.Values.ToList(), officeIssues, ct);
         }
+    }
+
+    /// <summary>
+    /// Each Office's place (ADR-0054 §2): the country from <c>ID_PAIS</c>, and in Brazil the IBGE Municipality of
+    /// <c>ID_CIDADE</c> by the ADR-0032 matcher. An unknown country stays Brazil with <c>office-country-unknown</c>; a city (or a
+    /// bare state) that matches no Municipality leaves it empty with <c>office-municipality-not-found</c>, holding the legacy
+    /// value; the Office migrates either way. An Office a Tenant Admin changed keeps its location.
+    /// </summary>
+    private async Task<List<DataIssueInput>> LocateOfficesAsync(PreloadContext context, Dictionary<string, Guid> offices, CancellationToken ct)
+    {
+        var report = context.Report.For("office");
+        var s = context.Source.Schema;
+        var countries = (await localities.CountriesAsync(ct)).Select(c => c.IsoCode).ToHashSet(StringComparer.Ordinal);
+        var matcher = new MunicipalityMatcher(await localities.AllMunicipalitiesAsync(ct));
+        // CAD_CIDADE.CODIGO_IBGE came with a later LegalDesk 12 update: read only when the install has it.
+        var hasIbge = false;
+        await foreach (var row in context.Source.QueryAsync($"""
+            SELECT COUNT(*) AS n FROM all_tab_columns
+            WHERE owner = UPPER('{s}') AND table_name = 'CAD_CIDADE' AND column_name = 'CODIGO_IBGE'
+            """, ct))
+        {
+            hasIbge = Convert.ToInt64(row["N"], CultureInfo.InvariantCulture) > 0;
+        }
+
+        var ibge = hasIbge ? "ci.codigo_ibge" : "CAST(NULL AS VARCHAR2(7))";
+        var issues = new List<DataIssueInput>();
+        await foreach (var row in context.Source.QueryAsync($"""
+            SELECT e.id_escritorio AS id, pa.sigla AS pais, ci.id_cidade, ci.nome AS cidade, ci.codigo AS codigo_cidade,
+                   ci.codigo2 AS codigo2_cidade, {ibge} AS codigo_ibge, COALESCE(ec.sigla, es.sigla) AS estado
+            FROM {s}.cad_escritorio e
+            LEFT JOIN {s}.cad_cidade ci ON ci.id_cidade = e.id_cidade
+            LEFT JOIN {s}.cad_estado ec ON ec.id_estado = ci.id_estado
+            LEFT JOIN {s}.cad_estado es ON es.id_estado = e.id_estado
+            LEFT JOIN {s}.cad_pais pa ON pa.id_pais = e.id_pais
+            ORDER BY e.id_escritorio
+            """, ct))
+        {
+            var legacyId = Text(row, "ID")!;
+            if (!offices.TryGetValue(legacyId, out var id) || await db.Offices.FindAsync([id], ct) is not { } office)
+            {
+                continue;
+            }
+
+            var country = Text(row, "PAIS")?.ToUpperInvariant() switch
+            {
+                null or "BR" or "BRA" or "BRASIL" or "1058" => Office.DefaultCountry,
+                { Length: 2 } two when countries.Contains(two) => two,
+                _ => null,
+            };
+            if (country is null)
+            {
+                issues.Add(new(LegalDataIssues.Office, id, LegalDataIssues.OfficeCountryUnknown, legacyId, Text(row, "PAIS")));
+                country = Office.DefaultCountry;
+            }
+
+            string? municipality = null;
+            if (country == Office.DefaultCountry && (Text(row, "ID_CIDADE") is not null || Text(row, "ESTADO") is not null))
+            {
+                municipality = matcher.Match(new LegacyCity(Text(row, "CODIGO_IBGE"), Text(row, "CODIGO_CIDADE"), Text(row, "CODIGO2_CIDADE"),
+                    Text(row, "CIDADE"), Text(row, "ESTADO"))).Code;
+                if (municipality is null)
+                {
+                    issues.Add(new(LegalDataIssues.Office, id, LegalDataIssues.OfficeMunicipalityNotFound, legacyId,
+                        string.Join(", ", new[] { Text(row, "CIDADE"), Text(row, "ESTADO") }.OfType<string>())));
+                }
+            }
+
+            report.Count(municipality is not null ? "location:municipality" : country != Office.DefaultCountry ? "location:abroad" : "location:none");
+            if (office.UpdatedBy == Actor && !office.IsAt(country, municipality))
+            {
+                office.SetLocation(country, municipality, Actor, clock.Now);
+            }
+        }
+
+        return issues;
     }
 
     /// <summary>One list: every row created or updated by legacy key. Returns the legacy ID → id of every entry, also in a dry run.</summary>

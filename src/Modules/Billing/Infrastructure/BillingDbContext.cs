@@ -19,6 +19,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ArrangementChange> ArrangementChanges => Set<ArrangementChange>();
     public DbSet<BillingCounter> Counters => Set<BillingCounter>();
     public DbSet<BillingIssue> Issues => Set<BillingIssue>();
+    public DbSet<BillingIssueEvent> IssueEvents => Set<BillingIssueEvent>();
     public DbSet<CoverageCheckRequest> CoverageCheckRequests => Set<CoverageCheckRequest>();
     public DbSet<EbillingProfile> EbillingProfiles => Set<EbillingProfile>();
 
@@ -131,8 +132,31 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         issue.Property(i => i.State).HasConversion<string>().HasMaxLength(20);
         issue.Property(i => i.OpenedBy).HasMaxLength(200);
         issue.Property(i => i.ClosedBy).HasMaxLength(200);
+        issue.Property(i => i.DismissReason).HasMaxLength(BillingIssue.ReasonMaxLength);
         issue.HasIndex(i => new { i.Code, i.MatterId, i.ItemKind, i.Month }).IsUnique();
         issue.HasIndex(i => new { i.State, i.MatterId });
+
+        // The list's order and tabs, and its filters (spec §13a, Volumes and performance). The batch is a plain id until Pre-bill
+        // Batches exist (ADR-0047); the Client is another module's, checked by Legal when the Matter was saved.
+        issue.HasOne<BillingArrangement>().WithMany().HasForeignKey(i => i.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        issue.HasIndex(i => new { i.State, i.OpenedAt, i.Id });
+        issue.HasIndex(i => new { i.OpenedAt, i.Id }); // the All tab
+        issue.HasIndex(i => new { i.MatterId, i.OpenedAt, i.Id }); // one Matter's issues (its Billing card's link)
+        issue.HasIndex(i => new { i.State, i.Code }); // the type chips
+        issue.HasIndex(i => new { i.ClientId, i.State });
+        issue.HasIndex(i => new { i.ArrangementId, i.State });
+        issue.HasIndex(i => i.BatchId);
+        issue.HasIndex(i => i.OpenedOn);
+
+        var issueEvent = modelBuilder.Entity<BillingIssueEvent>();
+        issueEvent.ToTable(this.PortableTable("billing_issue_event"), t => t.HasAllowedValues<BillingIssueEventKind>(this, "kind"));
+        issueEvent.Property(e => e.Id).ValueGeneratedNever();
+        issueEvent.HasOne<BillingIssue>().WithMany().HasForeignKey(e => e.IssueId).OnDelete(DeleteBehavior.Cascade);
+        issueEvent.HasIndex(e => new { e.IssueId, e.At });
+        issueEvent.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+        issueEvent.Property(e => e.At).HasPortableName(this, "occurred_at"); // AT and BY are reserved on Oracle
+        issueEvent.Property(e => e.By).HasMaxLength(200).HasPortableName(this, "changed_by");
+        issueEvent.Property(e => e.Reason).HasMaxLength(BillingIssue.ReasonMaxLength);
 
         var request = modelBuilder.Entity<CoverageCheckRequest>();
         request.ToTable(this.PortableTable("billing_coverage_check_request"));

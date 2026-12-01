@@ -651,6 +651,14 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(50)")
                         .HasColumnName("CODE");
 
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("NVARCHAR2(2)")
+                        .HasDefaultValue("BR")
+                        .HasColumnName("COUNTRY_CODE");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CREATED_AT");
@@ -670,6 +678,11 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasMaxLength(60)
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("LEGACY_SOURCE");
+
+                    b.Property<string>("MunicipalityCode")
+                        .HasMaxLength(7)
+                        .HasColumnType("NVARCHAR2(7)")
+                        .HasColumnName("MUNICIPALITY_CODE");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -714,6 +727,9 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.HasIndex("Code")
                         .HasDatabaseName("IX_OFFICE_CODE");
 
+                    b.HasIndex("MunicipalityCode")
+                        .HasDatabaseName("IX_OFFICE_MUNICIPALITY_CODE");
+
                     b.HasIndex("NameSearch")
                         .HasDatabaseName("IX_OFFICE_NAME_SEARCH");
 
@@ -722,7 +738,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasDatabaseName("IX_OFFICE_LEGACY_SOURCE_LEGACY_ID")
                         .HasFilter("\"LEGACY_SOURCE\" IS NOT NULL AND \"LEGACY_ID\" IS NOT NULL");
 
-                    b.ToTable("OFFICE", (string)null);
+                    b.ToTable("OFFICE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OFFICE_MUNICIPALITY_CODE", "MUNICIPALITY_CODE IS NULL OR COUNTRY_CODE = 'BR'");
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Legal.Domain.Person", b =>

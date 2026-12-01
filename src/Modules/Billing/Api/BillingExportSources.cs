@@ -54,3 +54,29 @@ internal sealed class FeeTypeExportSource(FeeTypeService service) : IListExportS
         return new(await service.ExportAsync(active, criteria, cancellationToken), []);
     }
 }
+
+/// <summary>Billing Issues as an Export (ADR-0048 §2): the query string of <c>GET /api/billing-issues</c>, for <c>billing-issues.view</c>.</summary>
+internal sealed class BillingIssueExportSource(BillingIssueService service) : IListExportSource
+{
+    public string Key => "billing-issues";
+
+    public string FileStem => "pendencias-de-faturamento";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Pendências de faturamento", ["en"] = "Billing issues", ["es"] = "Pendientes de facturación" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.BillingIssuesView];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var issues = new BillingIssueQuery(q.Enum<BillingIssueState>("state"), q.Text("code"), q.Id("clientId"), q.Id("matterId"), q.Id("arrangementId"),
+            q.Id("batchId"), null, 1);
+        if (!BillingIssueService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(issues, criteria, cancellationToken), []);
+    }
+}

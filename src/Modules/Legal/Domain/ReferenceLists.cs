@@ -89,7 +89,34 @@ public abstract class ReferenceListEntry : IVersioned
 }
 
 /// <summary>A location of the Tenant where Matters are run and Professionals are based (glossary: Office).</summary>
-public sealed class Office : ReferenceListEntry;
+/// <remarks>
+/// Its location decides which state and municipal Firm Holidays apply to it (ADR-0054 §2): a country and, for a Brazilian
+/// Office, an IBGE Municipality (ADR-0032), whose state is the UF. Without a Municipality it has only the whole-firm and
+/// national holidays.
+/// </remarks>
+public sealed class Office : ReferenceListEntry
+{
+    public const string DefaultCountry = "BR";
+
+    /// <summary>ISO 3166-1 alpha-2; Brazil unless told otherwise.</summary>
+    public string CountryCode { get; private set; } = DefaultCountry;
+
+    /// <summary>The 7-digit IBGE code of a Brazilian Office's Municipality; null when unknown (or abroad).</summary>
+    public string? MunicipalityCode { get; private set; }
+
+    /// <summary>Applies an already-validated location: a Municipality only in Brazil.</summary>
+    public void SetLocation(string countryCode, string? municipalityCode, string user, DateTimeOffset now)
+    {
+        CountryCode = countryCode;
+        MunicipalityCode = countryCode == DefaultCountry ? municipalityCode : null;
+        UpdatedBy = user;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Whether <paramref name="countryCode"/> and <paramref name="municipalityCode"/> are where it already is.</summary>
+    public bool IsAt(string countryCode, string? municipalityCode) =>
+        CountryCode == countryCode && MunicipalityCode == (countryCode == DefaultCountry ? municipalityCode : null);
+}
 
 /// <summary>The area of law of a Matter (glossary: Practice Area).</summary>
 public sealed class PracticeArea : ReferenceListEntry;

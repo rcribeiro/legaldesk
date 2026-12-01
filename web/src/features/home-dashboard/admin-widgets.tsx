@@ -7,6 +7,7 @@
 import { type BarData } from "@/components/charts/chart-data";
 import { defineMessages, interpolate, type Locale } from "@/i18n/locale";
 
+import { billingIssueMessages, describeCode } from "@/features/billing-issues/messages";
 import { dataIssueMessages, describeIssue, entityLabel, issueKey } from "@/features/data-issues/messages";
 
 import { KpiAndBars, MigrationStatus, type MigrationRun } from "./admin-widget-views";
@@ -27,6 +28,11 @@ const admin = defineMessages({
     issuesHeader: "Tipo",
     issuesCount: "{count} tipos",
     issuesNone: "Nenhuma pendência de cadastro em aberto.",
+    billingIssuesTitle: "Pendências de faturamento",
+    billingIssuesDescription:
+      "O que impede o faturamento correto, por tipo: lançamentos sem regra de faturamento e, com a emissão de pré-faturas, o que impedir cada regra. Clique num tipo para ver a lista.",
+    billingIssuesCaption: "pendências abertas",
+    billingIssuesNone: "Nenhuma pendência de faturamento aberta.",
     migrationTitle: "Situação da migração",
     migrationDescription:
       "A última varredura de prontidão e a última pré-carga: quando rodaram, quantos registros foram migrados, quantos ficaram para trás e se o relatório foi aceito.",
@@ -60,6 +66,11 @@ const admin = defineMessages({
     issuesHeader: "Type",
     issuesCount: "{count} types",
     issuesNone: "No open data issues.",
+    billingIssuesTitle: "Billing issues",
+    billingIssuesDescription:
+      "What keeps work from being billed correctly, by type: entries with no billing arrangement and, once pre-bills are generated, what stops each arrangement. Click a type to see the list.",
+    billingIssuesCaption: "open billing issues",
+    billingIssuesNone: "No open billing issues.",
     migrationTitle: "Migration status",
     migrationDescription:
       "The latest readiness scan and the latest pre-load: when they ran, how many records were migrated, how many were left behind, and whether the report was accepted.",
@@ -93,6 +104,11 @@ const admin = defineMessages({
     issuesHeader: "Tipo",
     issuesCount: "{count} tipos",
     issuesNone: "Ningún pendiente de registro abierto.",
+    billingIssuesTitle: "Pendientes de facturación",
+    billingIssuesDescription:
+      "Lo que impide facturar correctamente, por tipo: registros sin acuerdo de facturación y, con la emisión de prefacturas, lo que impida cada acuerdo. Haz clic en un tipo para ver la lista.",
+    billingIssuesCaption: "pendientes abiertos",
+    billingIssuesNone: "Ningún pendiente de facturación abierto.",
     migrationTitle: "Estado de la migración",
     migrationDescription:
       "El último análisis de preparación y la última precarga: cuándo se ejecutaron, cuántos registros se migraron, cuántos quedaron pendientes y si se aceptó el informe.",
@@ -178,6 +194,33 @@ registerWidgets({
       );
     },
     empty: ({ data, locale }) => ((data as BarData).total === 0 ? { message: admin[locale].issuesNone } : null),
+  },
+  "billing.billing-issues": {
+    title: both("billingIssuesTitle"),
+    description: both("billingIssuesDescription"),
+    hasTable: true,
+    render: (args) => {
+      const m = admin[args.locale];
+      const names = billingIssueMessages[args.locale];
+      const data = args.data as BarData;
+      return (
+        <KpiAndBars
+          args={{
+            ...args,
+            data: {
+              ...data,
+              categories: data.categories.map((c) =>
+                c.key === "__others__" ? c : { ...c, label: describeCode(names, c.key).label },
+              ),
+            },
+          }}
+          caption={m.billingIssuesCaption}
+          header={m.issuesHeader}
+          countLabel={(n) => interpolate(m.issuesCount, { count: args.count(n) })}
+        />
+      );
+    },
+    empty: ({ data, locale }) => ((data as BarData).total === 0 ? { message: admin[locale].billingIssuesNone } : null),
   },
   "admin.migration-status": {
     title: both("migrationTitle"),

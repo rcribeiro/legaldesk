@@ -1,8 +1,12 @@
 using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Calendar.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Localities.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LegalDesk.Modules.Legal.Application;
 
@@ -23,7 +27,10 @@ public static class ReferenceLists
 internal static class ReferenceListFields<T>
     where T : ReferenceListEntry
 {
-    public static readonly ListFields<T> Fields = new ListFields<T>()
+    public static readonly ListFields<T> Fields = typeof(T) == typeof(Office) ? (ListFields<T>)(object)OfficeFields() : Common<T>();
+
+    private static ListFields<TEntry> Common<TEntry>()
+        where TEntry : ReferenceListEntry => new ListFields<TEntry>()
         .Code("code", e => e.Code)
         .Text("name", e => e.Name, key: e => e.NameSearch)
         .Text("nameEn", e => e.NameEn)
@@ -31,13 +38,19 @@ internal static class ReferenceListFields<T>
         .Boolean("active", e => e.Active)
         .ThenBy(e => e.Id)
         .SortByDefault("name");
+
+    /// <summary>Offices also filter by their location (ADR-0054 §2); the UF is the Municipality's, shown but not stored.</summary>
+    private static ListFields<Office> OfficeFields() => Common<Office>()
+        .Code("countryCode", o => o.CountryCode)
+        .Code("municipalityCode", o => o.MunicipalityCode, sortable: false);
 }
 
 /// <summary>
 /// Reads and changes the Reference Lists. Changes need <c>configuration.manage</c> (the endpoints check it). Entries are never
 /// deleted: deactivate instead.
 /// </summary>
-internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
+internal sealed class ReferenceListService(
+    LegalDbContext db, LegalClock clock, ILocalities localities, IDataIssues dataIssues, IServiceProvider services)
 {
     public async Task<ReferenceEntryPage> ListAsync<T>(ReferenceEntryQuery q, ListCriteria<T> criteria, CancellationToken ct)
         where T : ReferenceListEntry
@@ -58,7 +71,8 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
         var rows = await ViewsAsync(await criteria.Order(query, db.Database).ToListAsync(ct), ct);
         return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
             ("code", r => r.Code), ("name", r => r.Name), ("name_en", r => r.NameEn), ("name_es", r => r.NameEs), ("active", r => r.Active),
-            ("practice_area", r => r.PracticeArea?.Name)]);
+            ("practice_area", r => r.PracticeArea?.Name), ("country", r => r.CountryCode), ("municipality_code", r => r.MunicipalityCode),
+            ("municipality", r => r.MunicipalityName), ("uf", r => r.Uf)]);
     }
 
     /// <summary>Views of entries; a sub-area carries its Practice Area's names (screens show "Área › Subárea").</summary>
@@ -69,7 +83,16 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
         var areas = areaIds.Count == 0
             ? new Dictionary<Guid, AreaNames>()
             : await db.PracticeAreas.AsNoTracking().Where(a => areaIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => new AreaNames(a.Name, a.NameEn, a.NameEs), ct);
-        return entries.Select(e => ReferenceEntryView.From(e, e is PracticeSubarea sub ? areas.GetValueOrDefault(sub.PracticeAreaId) : null)).ToList();
+        var places = await PlacesAsync(entries, ct);
+        return entries.Select(e => ReferenceEntryView.From(e, e is PracticeSubarea sub ? areas.GetValueOrDefault(sub.PracticeAreaId) : null, places)).ToList();
+    }
+
+    /// <summary>The Municipalities of these Offices (one query per page); empty for other lists.</summary>
+    private async Task<IReadOnlyDictionary<string, MunicipalityView>> PlacesAsync<T>(IReadOnlyList<T> entries, CancellationToken ct)
+        where T : ReferenceListEntry
+    {
+        var codes = entries.OfType<Office>().Select(o => o.MunicipalityCode).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return codes.Count == 0 ? new Dictionary<string, MunicipalityView>() : await localities.MunicipalitiesAsync(codes, ct);
     }
 
     private IQueryable<T> Filtered<T>(ReferenceEntryQuery q, ListCriteria<T> criteria)
@@ -110,12 +133,14 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
 
     public async Task<ReferenceEntryView?> GetAsync<T>(Guid id, CancellationToken ct)
         where T : ReferenceListEntry =>
-        await db.Set<T>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct) is { } entry ? ReferenceEntryView.From(entry) : null;
+        await db.Set<T>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct) is { } entry ? (await ViewsAsync([entry], ct))[0] : null;
 
-    public async Task<Outcome<ReferenceEntryView>> CreateAsync<T>(ReferenceEntryData data, Guid? practiceAreaId, Actor actor, CancellationToken ct)
+    public async Task<Outcome<ReferenceEntryView>> CreateAsync<T>(
+        ReferenceEntryData data, Guid? practiceAreaId, OfficeLocationInput? location, Actor actor, CancellationToken ct)
         where T : ReferenceListEntry, new()
     {
         var problems = await ValidateAsync<T>(data, exceptId: null, practiceAreaId, current: null, ct);
+        var place = typeof(T) == typeof(Office) ? await ValidateLocationAsync(location ?? new(Office.DefaultCountry, null), problems, ct) : null;
         if (typeof(T) == typeof(PracticeSubarea))
         {
             if (practiceAreaId is null)
@@ -141,6 +166,11 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
         }
 
         entry.Update(data, actor.Login, clock.Now);
+        if (entry is Office office && place is { } p)
+        {
+            office.SetLocation(p.CountryCode!, p.MunicipalityCode, actor.Login, clock.Now);
+        }
+
         db.Set<T>().Add(entry);
         try
         {
@@ -151,10 +181,15 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
             return Duplicate(); // another User saved the same code or name in between (the unique indexes, ADR-0003: integrity)
         }
 
-        return Outcome<ReferenceEntryView>.Ok(ReferenceEntryView.From(entry));
+        return Outcome<ReferenceEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
     }
 
-    public async Task<Outcome<ReferenceEntryView>> UpdateAsync<T>(Guid id, int version, ReferenceEntryData data, Actor actor, CancellationToken ct)
+    /// <summary>
+    /// Changes an entry. An Office's location changes only when <paramref name="location"/> is sent (null keeps it), so
+    /// activating or deactivating an Office never moves it.
+    /// </summary>
+    public async Task<Outcome<ReferenceEntryView>> UpdateAsync<T>(
+        Guid id, int version, ReferenceEntryData data, OfficeLocationInput? location, Actor actor, CancellationToken ct)
         where T : ReferenceListEntry
     {
         var entry = await db.Set<T>().FirstOrDefaultAsync(e => e.Id == id, ct);
@@ -169,12 +204,26 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
         }
 
         var problems = await ValidateAsync<T>(data, id, (entry as PracticeSubarea)?.PracticeAreaId, entry, ct);
+        var place = entry is Office && location is not null ? await ValidateLocationAsync(location, problems, ct) : null;
         if (problems.Count > 0)
         {
             return Outcome<ReferenceEntryView>.Invalid(problems);
         }
 
+        var moved = entry is Office office && place is { } p && !office.IsAt(p.CountryCode!, p.MunicipalityCode);
+        if (moved && services.GetService<IOfficeCalendarGuard>() is { } guard
+            && await guard.CheckMoveAsync(entry.Id, place!.CountryCode!, place.MunicipalityCode, ct) is { } refusal)
+        {
+            // Its calendar there would move or reopen a closed Cut-off period (ADR-0054 §6).
+            return Outcome<ReferenceEntryView>.Invalid([new FieldProblem("municipalityCode", refusal.Code, refusal.Message, refusal.Params)]);
+        }
+
         entry.Update(data, actor.Login, clock.Now);
+        if (moved)
+        {
+            ((Office)(ReferenceListEntry)entry).SetLocation(place!.CountryCode!, place.MunicipalityCode, actor.Login, clock.Now);
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -188,7 +237,46 @@ internal sealed class ReferenceListService(LegalDbContext db, LegalClock clock)
             return Duplicate();
         }
 
-        return Outcome<ReferenceEntryView>.Ok(ReferenceEntryView.From(entry));
+        if (entry is Office saved && place is not null)
+        {
+            await LegalDataIssues.ResolveAfterOfficeSaveAsync(dataIssues, saved, actor.Login, ct);
+        }
+
+        if (moved)
+        {
+            services.GetService<IBusinessDays>()?.Forget(); // its calendar changes at once on this instance
+        }
+
+        return Outcome<ReferenceEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
+    }
+
+    /// <summary>
+    /// A known country, and for Brazil an optional known Municipality (ADR-0032, ADR-0054 §2); a Municipality abroad is
+    /// refused. Returns the normalized location, or null with problems added.
+    /// </summary>
+    private async Task<OfficeLocationInput?> ValidateLocationAsync(OfficeLocationInput location, List<FieldProblem> problems, CancellationToken ct)
+    {
+        var country = string.IsNullOrWhiteSpace(location.CountryCode) ? Office.DefaultCountry : location.CountryCode.Trim().ToUpperInvariant();
+        var municipality = string.IsNullOrWhiteSpace(location.MunicipalityCode) ? null : location.MunicipalityCode.Trim();
+        var before = problems.Count;
+        if (country != Office.DefaultCountry && !(await localities.CountriesAsync(ct)).Any(c => c.IsoCode == country))
+        {
+            problems.Add(new("countryCode", "unknown-country", "Choose a country from the list."));
+        }
+
+        if (municipality is not null)
+        {
+            if (country != Office.DefaultCountry)
+            {
+                problems.Add(new("municipalityCode", "municipality-only-in-brazil", "Only an Office in Brazil has an IBGE Municipality."));
+            }
+            else if (!(await localities.MunicipalitiesAsync([municipality], ct)).ContainsKey(municipality))
+            {
+                problems.Add(new("municipalityCode", "unknown-municipality", "Choose the Municipality from the list."));
+            }
+        }
+
+        return problems.Count > before ? null : new(country, municipality);
     }
 
     private static Outcome<ReferenceEntryView> Duplicate() =>
@@ -262,19 +350,42 @@ public sealed record ReferenceEntryQuery(string? Search, bool? Active, Guid? Pra
 public sealed record AreaNames(string Name, string? NameEn, string? NameEs);
 
 /// <summary>An entry as the API returns it; <paramref name="PracticeAreaId"/> only for sub-areas.</summary>
+/// <remarks>The location fields are an Office's only: its country, its Municipality's IBGE code, name and UF.</remarks>
 public sealed record ReferenceEntryView(
     Guid Id, int Version, string? Code, string Name, string? NameEn, string? NameEs, bool Active, Guid? PracticeAreaId, string? LegacyId,
-    AreaNames? PracticeArea = null)
+    AreaNames? PracticeArea = null, string? CountryCode = null, string? MunicipalityCode = null, string? MunicipalityName = null, string? Uf = null)
 {
-    public static ReferenceEntryView From(ReferenceListEntry e, AreaNames? area = null) =>
-        new(e.Id, e.Version, e.Code, e.Name, e.NameEn, e.NameEs, e.Active, (e as PracticeSubarea)?.PracticeAreaId, e.LegacyId, area);
+    public static ReferenceEntryView From(ReferenceListEntry e, AreaNames? area = null, IReadOnlyDictionary<string, MunicipalityView>? places = null)
+    {
+        var view = new ReferenceEntryView(e.Id, e.Version, e.Code, e.Name, e.NameEn, e.NameEs, e.Active, (e as PracticeSubarea)?.PracticeAreaId, e.LegacyId, area);
+        if (e is not Office office)
+        {
+            return view;
+        }
+
+        var place = office.MunicipalityCode is { } code ? places?.GetValueOrDefault(code) : null;
+        return view with { CountryCode = office.CountryCode, MunicipalityCode = office.MunicipalityCode, MunicipalityName = place?.Name, Uf = place?.Uf };
+    }
 }
+
+/// <summary>An Office's location as sent: the country (default Brazil) and, in Brazil, the IBGE Municipality (optional).</summary>
+public sealed record OfficeLocationInput(string? CountryCode, string? MunicipalityCode);
 
 public sealed record ReferenceEntryPage(IReadOnlyList<ReferenceEntryView> Items, int Total, int Page, int PageSize);
 
-/// <summary>Legal's <see cref="IReferenceLists"/>: the Reference Lists for other modules, read-only.</summary>
-internal sealed class ReferenceListDirectory(LegalDbContext db) : IReferenceLists
+/// <summary>Legal's <see cref="IReferenceLists"/> and <see cref="IOfficeLocations"/>: the Reference Lists for other modules, read-only.</summary>
+internal sealed class ReferenceListDirectory(LegalDbContext db, ILocalities localities) : IReferenceLists, IOfficeLocations
 {
+    public async Task<IReadOnlyList<OfficeLocation>> ListOfficesAsync(CancellationToken cancellationToken)
+    {
+        var offices = await db.Offices.AsNoTracking()
+            .Select(o => new { o.Id, o.Code, o.Name, o.Active, o.CountryCode, o.MunicipalityCode }).ToListAsync(cancellationToken);
+        var codes = offices.Select(o => o.MunicipalityCode).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var places = codes.Count == 0 ? new Dictionary<string, MunicipalityView>() : await localities.MunicipalitiesAsync(codes, cancellationToken);
+        return offices.Select(o => new OfficeLocation(o.Id, o.Code, o.Name, o.Active, o.CountryCode, o.MunicipalityCode,
+            o.MunicipalityCode is { } c && places.TryGetValue(c, out var m) ? m.Uf : null)).ToList();
+    }
+
     public async Task<IReadOnlyDictionary<Guid, ReferenceEntrySummary>> GetAsync(ReferenceList list, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
         var result = new Dictionary<Guid, ReferenceEntrySummary>();

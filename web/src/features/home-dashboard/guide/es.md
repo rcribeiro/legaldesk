@@ -69,6 +69,10 @@ Son solo horas: el monto depende de las tarifas, que llegan con la facturación.
 
 Para los perfiles que atienden los pendientes de registro (como el perfil Administrador). Muestra cuántos pendientes están **abiertos** y cuántos hay de cada tipo (el registro y el problema, con los nombres de la pantalla Pendientes de registro). Haz clic en un tipo para abrir la lista filtrada por él. Los pendientes resueltos o aceptados tal como están no cuentan.
 
+## Pendientes de facturación
+
+Para los perfiles que atienden la facturación (de fábrica, Faturista, Sócio revisor y Administrador de facturación). Muestra cuántos [pendientes de facturación](/billing-issues) están **abiertos** y cuántos hay de cada tipo, como registros sin acuerdo de facturación. Haz clic en un tipo para abrir la lista filtrada por él. Los pendientes resueltos o descartados no cuentan.
+
 ## Estado de la migración
 
 Para los perfiles que siguen el informe de migración (como el perfil Administrador). Muestra el último **análisis de preparación** y la última **precarga** que terminaron: cuándo, cuántos registros se migraron, cuántos quedaron pendientes y cuántos avisos hubo.

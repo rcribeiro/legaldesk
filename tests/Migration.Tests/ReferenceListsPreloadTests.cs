@@ -50,7 +50,7 @@ public sealed class ReferenceListsPreloadTests(DatabaseFixture database, LegacyO
             var lists = edit.ServiceProvider.GetRequiredService<LegalDesk.Modules.Legal.Application.ReferenceListService>();
             var rj = await edit.ServiceProvider.GetRequiredService<LegalDbContext>().Offices.AsNoTracking().SingleAsync(o => o.LegacyId == "esc-rj", ct);
             var changed = await lists.UpdateAsync<LegalDesk.Modules.Legal.Domain.Office>(rj.Id, rj.Version,
-                new("RJ", "Unidade Carioca (renomeada)", "Rio office", null, Active: false), new("ana.admin", ["tenant-admin"]), ct);
+                new("RJ", "Unidade Carioca (renomeada)", "Rio office", null, Active: false), null, new("ana.admin", ["tenant-admin"]), ct);
             Assert.NotNull(changed.Value);
         }
 
@@ -66,6 +66,13 @@ public sealed class ReferenceListsPreloadTests(DatabaseFixture database, LegacyO
         Assert.Equal(
             [("esc-2", "003", "Unidade Fictícia Antiga", false), ("esc-rj", "RJ", "Unidade Carioca (renomeada)", false), ("esc-sp", "SP", "Unidade Fictícia Paulista", true)],
             offices.Select(o => (o.LegacyId!, o.Code!, o.Name, o.Active)));
+        // Offices keep their place (ADR-0054 §2): SP's city by its IBGE code, RJ's by name and UF; the old Office's city is no
+        // Municipality, so it has none and a Data Issue holds the legacy city.
+        Assert.Equal([(null, "BR"), ("3304557", "BR"), ("3550308", "BR")], offices.Select(o => (o.MunicipalityCode, o.CountryCode)));
+        Assert.Equal(1, first.For("office").Totals["location:none"]);
+        var issues = tenant.ServiceProvider.GetRequiredService<LegalDesk.Platform.DataIssues.Contracts.IDataIssues>();
+        var old = offices.Single(o => o.LegacyId == "esc-2");
+        Assert.Equal(["office-municipality-not-found"], (await issues.ForRecordAsync("office", old.Id, ct)).Select(i => i.Code));
         var areas = await db.PracticeAreas.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.LegacyId, ct);
         var subarea = await db.PracticeSubareas.AsNoTracking().SingleAsync(s => s.LegacyId == "sub-trab-cons", ct);
         Assert.Equal(("CONS", "area-trab"), (subarea.Code, areas[subarea.PracticeAreaId]));

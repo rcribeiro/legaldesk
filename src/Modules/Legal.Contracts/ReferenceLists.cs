@@ -35,3 +35,15 @@ public sealed record ReferenceEntrySummary(Guid Id, string? Code, string Name, s
         _ => Name,
     };
 }
+
+/// <summary>
+/// Where each Office is (ADR-0054 §2), for the Calendar, which gives each Office the state and municipal Firm Holidays of its
+/// place. Every Office, active or not: past months of a Professional may be counted on an Office closed since.
+/// </summary>
+public interface IOfficeLocations
+{
+    Task<IReadOnlyList<OfficeLocation>> ListOfficesAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>An Office's place: its country (ISO alpha-2), and in Brazil its IBGE Municipality and that Municipality's UF (null when unknown).</summary>
+public sealed record OfficeLocation(Guid Id, string? Code, string Name, bool Active, string CountryCode, string? MunicipalityCode, string? Uf);

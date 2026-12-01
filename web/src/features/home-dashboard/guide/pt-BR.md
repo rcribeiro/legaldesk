@@ -69,6 +69,10 @@ São só horas: o valor em reais depende das tabelas de honorários, que chegam 
 
 Para quem cuida das pendências de cadastro (como o Administrador). Mostra quantas pendências estão **em aberto** e quantas há de cada tipo (o cadastro e o problema, com os nomes da tela Pendências de cadastro). Clique num tipo para abrir a lista filtrada por ele. Pendências resolvidas ou aceitas como estão não contam.
 
+## Pendências de faturamento
+
+Para quem cuida do faturamento (de fábrica, Faturista, Sócio revisor e Administrador de faturamento). Mostra quantas [pendências de faturamento](/billing-issues) estão **abertas** e quantas há de cada tipo, como lançamentos sem regra de faturamento. Clique num tipo para abrir a lista filtrada por ele. Pendências resolvidas ou descartadas não contam.
+
 ## Situação da migração
 
 Para quem acompanha o relatório de migração (como o Administrador). Mostra a última **varredura de prontidão** e a última **pré-carga** que terminaram: quando, quantos registros foram migrados, quantos ficaram para trás e quantos avisos houve.

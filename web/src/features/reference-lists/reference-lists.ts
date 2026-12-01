@@ -22,6 +22,11 @@ export type ReferenceEntry = {
   practiceAreaId: string | null;
   /** Sub-areas only: the Practice Area's names ("Área › Subárea"). */
   practiceArea?: { name: string; nameEn: string | null; nameEs: string | null } | null;
+  /** Offices only (ADR-0054): the country, and in Brazil the IBGE Municipality, its name and UF. */
+  countryCode?: string | null;
+  municipalityCode?: string | null;
+  municipalityName?: string | null;
+  uf?: string | null;
 };
 
 export type ReferenceEntryPage = { items: ReferenceEntry[]; total: number; page: number; pageSize: number };

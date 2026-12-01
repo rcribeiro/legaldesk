@@ -22,6 +22,8 @@ export const PERMISSIONS = [
   "billing-arrangements.edit",
   "billing-arrangements.fee-types",
   "ebilling.manage",
+  "billing-issues.view",
+  "billing-issues.dismiss",
   "time-entries.record",
   "time-entries.view-all",
   "time-entries.record-for-others",

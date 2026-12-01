@@ -11,6 +11,7 @@ import { useApi } from "@/useApi";
 
 import { fromMonthInput, ITEM_KINDS, toMonthInput, type Arrangement, type ItemKind } from "./api";
 import { billingMessages } from "./messages";
+import { firmMonth } from "./firm-month";
 
 type Row = { key: string; matterId: string; itemKind: ItemKind; from: string; to: string };
 
@@ -211,7 +212,7 @@ export function CoverageEditor({
                   key: `new-${next++}`,
                   matterId: "",
                   itemKind: "Fees",
-                  from: new Date().toISOString().slice(0, 7),
+                  from: firmMonth(),
                   to: "",
                 },
               ])

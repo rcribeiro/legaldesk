@@ -28,7 +28,8 @@ export async function signIn(page: Page, user: DemoLogin, signInLabel = "Entrar"
   await page.locator("#username").fill(user);
   await page.locator("#password").fill(password!);
   await page.locator("#kc-login").click();
-  await expect(page.getByTestId("tenant")).toHaveText("demo");
+  // The first sign-ins after `make seed` reach a cold API (JIT, first queries of every module): more than the default 5 s on CI.
+  await expect(page.getByTestId("tenant")).toHaveText("demo", { timeout: 30_000 });
 }
 
 /** A valid CPF that no other run used: 9 random digits plus its check digits. */

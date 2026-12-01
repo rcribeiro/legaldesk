@@ -16,6 +16,14 @@ En **Administración › Listas de referencia** están las listas que usan los r
 
 La sigla y el nombre no se repiten en la misma lista (mayúsculas y acentos no cuentan). Dos áreas distintas pueden tener subáreas con el mismo nombre.
 
+## Ubicación de la oficina
+
+Cada **oficina** tiene una **ubicación**: el país y, en Brasil, el **municipio** (de la lista del IBGE; el estado viene del municipio).
+
+Para indicarla, edita la oficina y elige el país, el estado y el municipio en **Ubicación**. La columna **Municipio** muestra dónde está cada oficina; el **Filtro avanzado** filtra por país y por el código IBGE del municipio. Activar o desactivar la oficina no cambia su ubicación.
+
+En la migración, la ubicación viene de la ciudad de la oficina en LegalDesk 12. Cuando esa ciudad no corresponde a ningún municipio del IBGE, la oficina queda sin municipio y aparece en **Pendientes de registro** con la ciudad anterior, hasta que un administrador elija el municipio.
+
 ## Desactivar en lugar de eliminar
 
 Los elementos no se eliminan, porque clientes, asuntos y profesionales apuntan a ellos. En el menú **Acciones** de cada fila, **Desactivar** quita el elemento de las opciones: no se puede volver a elegir, y los registros que ya lo tienen lo conservan. **Reactivar** lo devuelve.

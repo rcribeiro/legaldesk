@@ -1,0 +1,92 @@
+{
+  "feature": "billing-issues",
+  "pages": ["/billing-issues"],
+  "tours": [
+    {
+      "id": "main",
+      "routes": ["/billing-issues"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-billing-issues']",
+          "title": {
+            "pt-BR": "Pendências de faturamento",
+            "en": "Billing issues",
+            "es": "Pendientes de facturación"
+          },
+          "body": {
+            "pt-BR": "O que impede o faturamento correto: por exemplo, lançamentos que nenhuma regra de faturamento cobre.",
+            "en": "What keeps work from being billed correctly: for example, entries that no billing arrangement covers.",
+            "es": "Lo que impide facturar correctamente: por ejemplo, registros que ningún acuerdo de facturación cubre."
+          }
+        },
+        {
+          "target": "[data-tour='billing-issues-types']",
+          "title": {
+            "pt-BR": "Por tipo",
+            "en": "By type",
+            "es": "Por tipo"
+          },
+          "body": {
+            "pt-BR": "Quantas pendências há de cada tipo. Clique em um tipo para ver só ele.",
+            "en": "How many issues there are of each type. Click a type to see only that one.",
+            "es": "Cuántos pendientes hay de cada tipo. Haz clic en un tipo para ver solo ese."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Abertas, resolvidas e descartadas",
+            "en": "Open, resolved and dismissed",
+            "es": "Abiertos, resueltos y descartados"
+          },
+          "body": {
+            "pt-BR": "Ao corrigir a causa, a pendência se resolve sozinha. As descartadas ficam com o motivo.",
+            "en": "When the cause is fixed, the issue resolves on its own. Dismissed ones keep their reason.",
+            "es": "Al corregir la causa, el pendiente se resuelve solo. Los descartados conservan su motivo."
+          }
+        },
+        {
+          "target": "[data-tour='billing-issues-list']",
+          "title": {
+            "pt-BR": "Onde corrigir",
+            "en": "Where to fix",
+            "es": "Dónde corregir"
+          },
+          "body": {
+            "pt-BR": "Cada linha diz a causa e onde corrigir. Em Ações: Corrigir, Verificar de novo, Descartar com motivo e Histórico.",
+            "en": "Each row states the cause and where to fix it. Under Actions: Fix, Check again, Dismiss with a reason, and History.",
+            "es": "Cada fila indica la causa y dónde corregirla. En Acciones: Corregir, Verificar de nuevo, Descartar con motivo e Historial."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='advanced-filter']",
+          "title": {
+            "pt-BR": "Filtrar",
+            "en": "Filter",
+            "es": "Filtrar"
+          },
+          "body": {
+            "pt-BR": "Filtre por caso, tipo de lançamento, mês e mais. Os filtros ficam no endereço da página.",
+            "en": "Filter by matter, item kind, month and more. Filters stay in the page's address.",
+            "es": "Filtra por asunto, tipo de registro, mes y más. Los filtros quedan en la dirección de la página."
+          }
+        },
+        {
+          "target": "[data-tour='billing-issues-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Gere uma planilha com as pendências do filtro atual para dividir o trabalho com a equipe.",
+            "en": "Create a spreadsheet of the current filter's issues to split the work across your team.",
+            "es": "Genera una planilla con los pendientes del filtro actual para repartir el trabajo con el equipo."
+          }
+        }
+      ]
+    }
+  ]
+}
