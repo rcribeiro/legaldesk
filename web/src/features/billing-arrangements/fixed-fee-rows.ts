@@ -1,0 +1,60 @@
+import type { Locale } from "@/i18n/locale";
+
+import type { BillingMethod, FixedFeeTerms } from "./api";
+import { formatDecimalInput, parseDecimalInput } from "./decimal-input.ts";
+import type { FixedFeeRow } from "./fixed-fee-editor";
+
+export type { FixedFeeRow };
+
+/** The billing methods that have fixed-fee terms (spec §4). */
+export const FIXED_METHODS: BillingMethod[] = ["FixedInstalments", "Mixed", "MinimumValue"];
+
+const text = (v: string | number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+
+export const fixedFeeOf = (t: FixedFeeTerms | null, locale: Locale): FixedFeeRow => ({
+  currency: text(t?.currency),
+  baseValue: formatDecimalInput(t?.baseValue, locale),
+  baseDate: text(t?.baseDate),
+  periodicityMonths: text(t?.periodicityMonths),
+  referenceStart: text(t?.referenceStart),
+  referenceEnd: text(t?.referenceEnd),
+  firstDueDate: text(t?.firstDueDate),
+  correction: t?.correction ?? "None",
+  correctionIndex: text(t?.correctionIndex),
+  correctionPeriodicityMonths: text(t?.correctionPeriodicityMonths),
+  openEnded: t?.openEnded ?? false,
+  billAtMatterEnd: t?.billAtMatterEnd ?? false,
+  description: text(t?.description),
+});
+
+const orNull = (v: string) => (v.trim() === "" ? null : v.trim());
+
+const numberOrNull = (v: string, locale: Locale) => parseDecimalInput(v, locale);
+
+/** The terms' numeric fields that aren't numbers, keyed as the server names them (fixedFee.baseValue…). */
+export const fixedFeeNumberErrors = (r: FixedFeeRow, locale: Locale): string[] =>
+  (
+    [
+      ["baseValue", r.baseValue],
+      ["periodicityMonths", r.periodicityMonths],
+      ["correctionPeriodicityMonths", r.correction === "None" ? "" : r.correctionPeriodicityMonths],
+    ] as const
+  )
+    .filter(([, v]) => Number.isNaN(parseDecimalInput(v, locale)))
+    .map(([k]) => `fixedFee.${k}`);
+
+export const fixedFeeBody = (r: FixedFeeRow, locale: Locale): FixedFeeTerms => ({
+  currency: orNull(r.currency),
+  baseValue: numberOrNull(r.baseValue, locale),
+  baseDate: orNull(r.baseDate),
+  periodicityMonths: numberOrNull(r.periodicityMonths, locale),
+  referenceStart: orNull(r.referenceStart),
+  referenceEnd: orNull(r.referenceEnd),
+  firstDueDate: orNull(r.firstDueDate),
+  correction: r.correction,
+  correctionIndex: r.correction === "None" ? null : orNull(r.correctionIndex),
+  correctionPeriodicityMonths: r.correction === "None" ? null : numberOrNull(r.correctionPeriodicityMonths, locale),
+  openEnded: r.openEnded,
+  billAtMatterEnd: r.billAtMatterEnd,
+  description: orNull(r.description),
+});

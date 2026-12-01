@@ -126,6 +126,16 @@
           "optional": true
         },
         {
+          "target": "[data-tour='arrangement-fixed-fee']",
+          "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
+          "body": {
+            "pt-BR": "Nas regras de honorário fixo: moeda, valor de cada parcela, periodicidade, período de referência e primeiro vencimento.",
+            "en": "On flat-fee arrangements: currency, amount of each installment, frequency, reference period and first due date.",
+            "es": "En los acuerdos de honorario fijo: moneda, monto de cada cuota, periodicidad, período de referencia y primer vencimiento."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='arrangement-save']",
           "title": {
             "pt-BR": "Salvar",

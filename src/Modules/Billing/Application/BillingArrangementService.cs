@@ -27,6 +27,10 @@ internal sealed partial class BillingArrangementService(
         .Reference("feeTypeId", a => a.FeeTypeId)
         .Code("currency", a => a.Currency)
         .Boolean("active", a => a.Active)
+        .Boolean("instalmentsNeedApproval", a => a.InstalmentsNeedApproval)
+        .Code("fixedCurrency", a => a.FixedCurrency)
+        .Date("fixedFirstDueDate", a => a.FixedFirstDueDate)
+        .Date("fixedReferenceEnd", a => a.FixedReferenceEnd)
         .Instant("updatedAt", a => a.UpdatedAt)
         .ThenBy(a => a.Id)
         .SortByDefault("name,code");
@@ -77,7 +81,11 @@ internal sealed partial class BillingArrangementService(
             }, cancellationToken: ct), [
             ("code", r => r.A.Code), ("name", r => r.A.Name), ("client_code", r => r.C?.Code), ("client_name", r => r.C?.Name),
             ("fee_type", r => r.A.FeeTypeId is { } f ? feeTypes.GetValueOrDefault(f) : null),
-            ("currency", r => r.A.Currency), ("status", r => r.A.Status.ToString()), ("active", r => r.A.Active)]);
+            ("currency", r => r.A.Currency), ("status", r => r.A.Status.ToString()), ("active", r => r.A.Active),
+            ("fixed_currency", r => r.A.FixedCurrency), ("fixed_base_value", r => r.A.FixedBaseValue), ("fixed_periodicity_months", r => r.A.FixedPeriodicityMonths),
+            ("fixed_reference_start", r => r.A.FixedReferenceStart), ("fixed_reference_end", r => r.A.FixedReferenceEnd),
+            ("fixed_first_due_date", r => r.A.FixedFirstDueDate), ("fixed_correction", r => r.A.FixedCorrection.ToString()),
+            ("fixed_open_ended", r => r.A.FixedOpenEnded), ("instalments_need_approval", r => r.A.InstalmentsNeedApproval)]);
     }
 
     /// <summary>The list's filters, except the status (the status tabs count across it).</summary>
@@ -218,6 +226,22 @@ internal sealed partial class BillingArrangementService(
         if (problems.Count > 0)
         {
             return Outcome<ArrangementView>.Invalid(problems);
+        }
+
+        if (data.FeeTypeId != arrangement.FeeTypeId)
+        {
+            // Spec §2 rule 14: refused while pending instalments exist; a method with no fixed fee clears the terms.
+            if (await db.Instalments.AnyAsync(i => i.ArrangementId == arrangement.Id && i.Status == InstalmentStatus.Pending, ct))
+            {
+                return Outcome<ArrangementView>.Invalid("feeTypeId", "pending-instalments", "Delete or bill the pending instalments before changing the Fee Type.");
+            }
+
+            var method = await db.FeeTypes.AsNoTracking().Where(t => t.Id == data.FeeTypeId).Select(t => (BillingMethod?)t.Method).FirstOrDefaultAsync(ct);
+            if (method is not (BillingMethod.FixedInstalments or BillingMethod.Mixed or BillingMethod.MinimumValue))
+            {
+                data = data with { FixedFee = null };
+                arrangement.ClearFixedFee();
+            }
         }
 
         var payorsBefore = PayorsKey(arrangement.Payors);
@@ -795,8 +819,61 @@ internal sealed partial class BillingArrangementService(
             }
         }
 
+        if (data.FixedFee is { } terms)
+        {
+            problems.AddRange(ValidateFixedFee(terms));
+        }
+
         problems.AddRange(await ValidatePayorsAsync(payors, ct));
         return problems;
+    }
+
+    /// <summary>Spec §4.1: each value that is there is valid; what is missing only keeps the arrangement incomplete.</summary>
+    private static IEnumerable<FieldProblem> ValidateFixedFee(FixedFeeTerms t)
+    {
+        if (t.Currency is { } c && !string.IsNullOrWhiteSpace(c) && (c.Trim().Length != 3 || !c.Trim().All(char.IsAsciiLetter)))
+        {
+            yield return new("fixedFee.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD.");
+        }
+
+        if (t.BaseValue is { } v && (v <= 0 || decimal.Round(v, 2) != v || v > 999_999_999_999m))
+        {
+            yield return new("fixedFee.baseValue", "invalid-value", "More than zero, with up to two decimals.");
+        }
+
+        if (t.PeriodicityMonths is { } p && (p < 1 || p > 120))
+        {
+            yield return new("fixedFee.periodicityMonths", "invalid-value", "From 1 to 120 months.");
+        }
+
+        if (t.CorrectionPeriodicityMonths is { } cp && (cp < 1 || cp > 120))
+        {
+            yield return new("fixedFee.correctionPeriodicityMonths", "invalid-value", "From 1 to 120 months.");
+        }
+
+        if (!Enum.IsDefined(t.Correction))
+        {
+            yield return new("fixedFee.correction", "invalid-value", "Choose none, an index or a conversion table.");
+        }
+        else if (t.Correction != FixedFeeCorrection.None && string.IsNullOrWhiteSpace(t.CorrectionIndex))
+        {
+            yield return new("fixedFee.correctionIndex", "required", "Name the index or table that corrects the amount.");
+        }
+
+        if (t.ReferenceStart is { } start && t.ReferenceEnd is { } end && end < start)
+        {
+            yield return new("fixedFee.referenceEnd", "before-reference-start", "The reference end can't be before its start.");
+        }
+
+        if (t.ReferenceStart is { } s2 && t.FirstDueDate is { } due && Months.Start(due) <= Months.Start(s2))
+        {
+            yield return new("fixedFee.firstDueDate", "due-before-reference", "The first due date falls after the month its reference period starts in.");
+        }
+
+        if (t.Description is { } d && d.Trim().Length > FixedFeeTerms.DescriptionMaxLength)
+        {
+            yield return new("fixedFee.description", "too-long", $"At most {FixedFeeTerms.DescriptionMaxLength} characters.");
+        }
     }
 
     /// <summary>Spec §2 rule 8, on every save: each Person once, shares more than 0 with two decimals adding up to exactly 100.00.</summary>
@@ -1044,7 +1121,14 @@ internal sealed partial class BillingArrangementService(
             case BillingMethod.HourlyInvoiceCap:
                 missing.Add("invoice-cap");
                 break;
-            case BillingMethod.FixedInstalments or BillingMethod.MinimumValue:
+            case BillingMethod.FixedInstalments:
+                if (a.FixedFee.MissingForInstalments().Count > 0)
+                {
+                    missing.Add("fixed-fee");
+                }
+
+                break;
+            case BillingMethod.MinimumValue:
                 missing.Add("fixed-fee");
                 break;
             case BillingMethod.Mixed:
@@ -1101,7 +1185,7 @@ internal sealed partial class BillingArrangementService(
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today))).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? []);
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? [], a.FixedFee, a.InstalmentsNeedApproval);
     }
 
     /// <summary>
@@ -1153,6 +1237,8 @@ internal sealed partial class BillingArrangementService(
             ["coverLetterLanguage"] = a.CoverLetterLanguage ?? "",
             ["narrative"] = a.Narrative ?? "",
             ["notes"] = a.Notes ?? "",
+            ["fixedFee"] = FixedFeeText(a.FixedFee),
+            ["instalmentsNeedApproval"] = a.InstalmentsNeedApproval ? "yes" : "no",
             ["payors"] = string.Join("; ", a.Payors.Select(p =>
                 $"{Name(p.PersonId)} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
                 + (p.PoNumber is null ? "" : $" PO {p.PoNumber}")
@@ -1164,6 +1250,11 @@ internal sealed partial class BillingArrangementService(
                     .Select(c => Name(c.PersonId) + (c.IsPrimary ? " (A/C)" : ""))))),
         };
     }
+
+    private static string FixedFeeText(FixedFeeTerms t) => t.MissingForInstalments().Count == 6 && t.BaseDate is null
+        ? ""
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{t.Currency} {t.BaseValue:0.00} every {t.PeriodicityMonths} months, reference {t.ReferenceStart:yyyy-MM-dd}..{t.ReferenceEnd:yyyy-MM-dd}, first due {t.FirstDueDate:yyyy-MM-dd}{(t.Correction == FixedFeeCorrection.None ? "" : $", correction {t.Correction} {t.CorrectionIndex}")}{(t.OpenEnded ? ", open-ended" : "")}{(t.BillAtMatterEnd ? ", at the end of the Matter" : "")}");
 
     private static string? Diff(Dictionary<string, string> before, Dictionary<string, string> after)
     {
@@ -1212,7 +1303,7 @@ public sealed record ArrangementView(
     Guid Id, int Version, string Code, string Name, ClientRef Client, Guid? ClientPersonId, FeeTypeRef? FeeType, string Currency, string InvoiceLanguage,
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
-    DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings);
+    DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings, FixedFeeTerms FixedFee, bool InstalmentsNeedApproval);
 
 public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth);
 
