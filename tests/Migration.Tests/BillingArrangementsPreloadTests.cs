@@ -117,13 +117,28 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         // again, so no Matter is left with an inactive arrangement; reactivated, the rule takes them again.
         await SetActiveAsync("r-maria", false, ct);
         await LegacyAsync("UPDATE ldesk.cad_regra_faturamento_parcela SET id_regra_faturamento = 'r-consult' WHERE id_regra_faturamento_parc = 'rpar-2'", ct);
+        await LegacyAsync("UPDATE ldesk.cad_regra_faturamento SET id_moeda = 'USD' WHERE id_regra_faturamento = 'r-consult'", ct);
         await LegacyAsync("DELETE FROM ldesk.cad_regra_faturamento_parcela WHERE id_regra_faturamento_parc = 'rpar-4'", ct);
         try
         {
-            await PreloadRunner.RunAsync(services, "ba_preload", "Delta", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-            await using (var delta = services.CreateTenantScope("ba_preload"))
+            // One rule per write batch: rpar-2's new rule (r-consult) is written in a batch before its old one (r-recente).
+            LegalDesk.Modules.Billing.Preload.BillingArrangementsPreload.RulesPerBatch = 1;
+            PreloadReport delta;
+            try
             {
-                var after = delta.ServiceProvider.GetRequiredService<BillingDbContext>();
+                delta = await PreloadRunner.RunAsync(services, "ba_preload", "Delta", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            }
+            finally
+            {
+                LegalDesk.Modules.Billing.Preload.BillingArrangementsPreload.RulesPerBatch = 500;
+            }
+
+            // Flagged once, after every batch: the deleted rpar-4 only, never the re-homed rpar-2.
+            Assert.Equal(["instalment-removed-in-legacy:rpar-4"],
+                delta.For("fixed-fee-instalment").Issues.Where(i => i.Code == "instalment-removed-in-legacy").Select(i => $"{i.Code}:{i.LegacyId}"));
+            await using (var deltaScope = services.CreateTenantScope("ba_preload"))
+            {
+                var after = deltaScope.ServiceProvider.GetRequiredService<BillingDbContext>();
                 var m6Own = await after.Arrangements.AsNoTracking().Include(a => a.Coverage).SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-6", ct);
                 Assert.True(m6Own.Active);
                 Assert.Equal("Expenses,Fees,Services,SuccessFees", string.Join(",", m6Own.Coverage.Select(c => c.ItemKind.ToString()).Order(StringComparer.Ordinal)));
@@ -133,19 +148,20 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
                 // rpar-4 was deleted in the legacy: the pending instalment stays, flagged for the firm.
                 var removed = await after.Instalments.AsNoTracking().SingleAsync(i => i.LegacyId == "rpar-4", ct);
                 Assert.Equal(InstalmentStatus.Pending, removed.Status);
-                Assert.Contains(await delta.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.RecordId == removed.Id).Select(i => i.Code).ToListAsync(ct),
+                Assert.Contains(await deltaScope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.RecordId == removed.Id).Select(i => i.Code).ToListAsync(ct),
                     c => c == "instalment-removed-in-legacy");
 
                 // rpar-2 moved to r-consult in the legacy: the same row now belongs to r-consult's arrangement, number 1, on m-1.
                 var moved = await after.Instalments.AsNoTracking().SingleAsync(i => i.LegacyId == "rpar-2", ct);
                 var consult = await after.Arrangements.AsNoTracking().SingleAsync(a => a.LegacyId == "r-consult", ct);
-                Assert.Equal((consult.Id, 1, matters["m-1"]), (moved.ArrangementId, moved.Number, moved.MatterId));
+                Assert.Equal((consult.Id, 1, matters["m-1"], "USD"), (moved.ArrangementId, moved.Number, moved.MatterId, moved.Currency)); // its new arrangement's currency
             }
         }
         finally
         {
             await SetActiveAsync("r-maria", true, ct);
             await LegacyAsync("UPDATE ldesk.cad_regra_faturamento_parcela SET id_regra_faturamento = 'r-recente' WHERE id_regra_faturamento_parc = 'rpar-2'", ct);
+            await LegacyAsync("UPDATE ldesk.cad_regra_faturamento SET id_moeda = 'BRL' WHERE id_regra_faturamento = 'r-consult'", ct);
             await LegacyAsync(
                 "INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, id_prefatura, numero_parcela, data_vencimento, valor_base, situacao) " +
                 "VALUES ('rpar-4', 'r-recente', 'pf-1', 4, TIMESTAMP '2027-01-05 00:00:00 -03:00', 5000, 'C')", ct);

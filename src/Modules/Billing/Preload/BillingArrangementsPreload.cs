@@ -355,6 +355,10 @@ internal sealed class BillingArrangementsPreload(
             ? new Dictionary<string, (Guid Id, string Currency)>(StringComparer.Ordinal)
             : (await db.Arrangements.AsNoTracking().Where(a => a.LegacySource == RuleSource).Select(a => new { a.Id, a.LegacyId, a.Currency }).ToListAsync(ct))
                 .ToDictionary(a => a.LegacyId!, a => (a.Id, a.Currency), StringComparer.Ordinal);
+        _orphans.Clear();
+        _rehomed.Clear();
+        _anyInstalments = !context.DryRun && await db.Instalments.AnyAsync(ct);
+        _anyMigrated = _anyInstalments && await db.Instalments.AnyAsync(i => i.LegacySource == InstalmentSource, ct);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var pending = new List<List<LegacyInstalment>>();
         var current = new List<LegacyInstalment>();
@@ -373,7 +377,7 @@ internal sealed class BillingArrangementsPreload(
             {
                 pending.Add(current);
                 current = [];
-                if (pending.Count == 500)
+                if (pending.Count >= RulesPerBatch)
                 {
                     await WriteInstalmentsAsync(context, report, pending, arrangements, feesWon, matterCodes, matterIds, ct);
                     pending.Clear();
@@ -395,22 +399,50 @@ internal sealed class BillingArrangementsPreload(
             return;
         }
 
-        // Rules whose every legacy instalment is gone: their pending migrated ones are flagged too.
+        // Rules whose every legacy instalment is gone: their pending migrated ones are orphans too.
         var gone = arrangements.Where(a => !seen.Contains(a.Key)).Select(a => a.Value.Id).ToList();
         foreach (var chunk in gone.Chunk(500))
         {
-            var ids = chunk.ToList();
-            var orphans = await db.Instalments.AsNoTracking()
-                .Where(i => ids.Contains(i.ArrangementId) && i.LegacySource == InstalmentSource && i.Status == InstalmentStatus.Pending)
-                .Select(i => new { i.Id, i.LegacyId }).ToListAsync(ct);
-            if (orphans.Count > 0)
+            if (!_anyMigrated)
             {
-                await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Instalment, orphans.Select(o => o.Id).ToList(),
-                    orphans.Select(o => new DataIssueInput(BillingDataIssues.Instalment, o.Id, BillingDataIssues.InstalmentRemovedInLegacy, o.LegacyId, null)).ToList(),
-                    ct, BillingDataIssues.InstalmentCodes.Contains);
+                break;
+            }
+
+            var ids = chunk.ToList();
+            foreach (var o in await db.Instalments.AsNoTracking()
+                .Where(i => ids.Contains(i.ArrangementId) && i.LegacySource == InstalmentSource && i.Status == InstalmentStatus.Pending)
+                .Select(i => new { i.Id, i.LegacyId }).ToListAsync(ct))
+            {
+                _orphans.TryAdd(o.Id, o.LegacyId!);
             }
         }
+
+        // Every batch has run: what no batch re-homed is gone from the legacy, counted and flagged once.
+        var orphans = _orphans.Where(o => !_rehomed.Contains(o.Key)).ToList();
+        foreach (var chunk in orphans.Chunk(500))
+        {
+            foreach (var (_, legacyId) in chunk)
+            {
+                report.Issue(BillingDataIssues.InstalmentRemovedInLegacy, legacyId);
+            }
+
+            await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Instalment, chunk.Select(o => o.Key).ToList(),
+                chunk.Select(o => new DataIssueInput(BillingDataIssues.Instalment, o.Key, BillingDataIssues.InstalmentRemovedInLegacy, o.Value, null)).ToList(),
+                ct, BillingDataIssues.InstalmentCodes.Contains);
+        }
     }
+
+    /// <summary>Rules per write batch (500; a test lowers it to cross batches).</summary>
+    internal static int RulesPerBatch { get; set; } = 500;
+
+    private readonly Dictionary<Guid, string> _orphans = [];
+    private readonly HashSet<Guid> _rehomed = [];
+
+    /// <summary>Whether any instalment was migrated before (a first run skips the lookups of existing ones).</summary>
+    private bool _anyMigrated;
+
+    /// <summary>Whether the Tenant has any instalment at all (numbering starts at 1 otherwise).</summary>
+    private bool _anyInstalments;
 
     /// <summary>One batch of rules' instalments: their existing rows in one query, the changes in one save, their Data Issues in one sync.</summary>
     private async Task WriteInstalmentsAsync(
@@ -423,7 +455,7 @@ internal sealed class BillingArrangementsPreload(
         }
 
         var arrangementIds = rules.Select(r => r[0].Rule).Where(arrangements.ContainsKey).Select(r => arrangements[r].Id).ToList();
-        var existing = context.DryRun || arrangementIds.Count == 0
+        var existing = context.DryRun || arrangementIds.Count == 0 || !_anyInstalments
             ? []
             : await db.Instalments.Where(i => arrangementIds.Contains(i.ArrangementId)).ToListAsync(ct);
         var byArrangement = existing.ToLookup(i => i.ArrangementId);
@@ -432,7 +464,7 @@ internal sealed class BillingArrangementsPreload(
         // never duplicated (the legacy key is unique).
         var byLegacyKey = existing.Where(i => i.LegacySource == InstalmentSource && i.LegacyId is not null).ToDictionary(i => i.LegacyId!, StringComparer.Ordinal);
         var batchKeys = rules.SelectMany(r => r).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        if (!context.DryRun)
+        if (!context.DryRun && _anyMigrated)
         {
             foreach (var chunk in batchKeys.Where(k => !byLegacyKey.ContainsKey(k)).Chunk(500))
             {
@@ -495,8 +527,9 @@ internal sealed class BillingArrangementsPreload(
                     {
                         if (instalment.ArrangementId != arrangement.Id)
                         {
-                            instalment.MoveTo(arrangement.Id, next++, Actor, now);
+                            instalment.MoveTo(arrangement.Id, next++, arrangement.Currency, Actor, now);
                             rehomed.Add(instalment.Id);
+                            _rehomed.Add(instalment.Id);
                         }
 
                         instalment.Set(data, Actor, now);
@@ -517,12 +550,11 @@ internal sealed class BillingArrangementsPreload(
                 issues.AddRange(found.Select(f => new DataIssueInput(BillingDataIssues.Instalment, instalment.Id, f.Code, row.Id, f.Value)));
             }
 
-            // Pending migrated instalments of this rule whose legacy row is gone: kept, flagged.
+            // Pending migrated instalments of this rule whose legacy row isn't in this batch: gone, unless a later batch re-homes them
+            // (the row moved to a rule read later); flagged once every batch has run.
             foreach (var orphan in mine.Where(i => i.Status == InstalmentStatus.Pending && i.LegacySource == InstalmentSource && i.LegacyId is { } key && !batchKeys.Contains(key)))
             {
-                records.Add(orphan.Id);
-                issues.Add(new DataIssueInput(BillingDataIssues.Instalment, orphan.Id, BillingDataIssues.InstalmentRemovedInLegacy, orphan.LegacyId, null));
-                report.Issue(BillingDataIssues.InstalmentRemovedInLegacy, orphan.LegacyId!);
+                _orphans.TryAdd(orphan.Id, orphan.LegacyId!);
             }
         }
 
@@ -531,8 +563,6 @@ internal sealed class BillingArrangementsPreload(
             return;
         }
 
-        // One re-homed in this batch after its old rule flagged it as gone: it isn't gone.
-        issues.RemoveAll(i => i.Code == BillingDataIssues.InstalmentRemovedInLegacy && rehomed.Contains(i.RecordId));
         await db.SaveChangesAsync(ct);
         await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Instalment, records, issues, ct, BillingDataIssues.InstalmentCodes.Contains);
         db.ChangeTracker.Clear();
@@ -573,12 +603,13 @@ internal sealed class BillingArrangementsPreload(
 
             // LegalDesk 12 uses the corrected value only when it is above zero (BackOffice LegalDesk 02 - Objetos.sql:150); zero is "not
             // corrected", a negative one is kept out with a Data Issue.
-            if (Corrected is < 0m)
+            // A value that rounds to 0,00 counts as absent too, with its Data Issue (it was set, but to less than a cent).
+            if (Corrected is { } set && (set < 0m || (set > 0m && Money.Round(set) == 0m)))
             {
-                found.Add((BillingDataIssues.InstalmentCorrectedNotPositive, Inv(Corrected.Value)));
+                found.Add((BillingDataIssues.InstalmentCorrectedNotPositive, Inv(set)));
             }
 
-            if (Corrected is <= 0m)
+            if (Corrected is { } kept && Money.Round(kept) <= 0m)
             {
                 Corrected = null;
             }

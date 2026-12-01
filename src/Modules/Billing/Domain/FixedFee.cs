@@ -231,12 +231,13 @@ public sealed class FixedFeeInstalment : IVersioned
 
     /// <summary>
     /// The Pre-load: a pending legacy instalment whose row moved to another rule now belongs to that rule's arrangement, under the
-    /// next free number there (never a second row with the same legacy key).
+    /// next free number there and in its currency (never a second row with the same legacy key).
     /// </summary>
-    internal void MoveTo(Guid arrangementId, int number, string user, DateTimeOffset now)
+    internal void MoveTo(Guid arrangementId, int number, string currency, string user, DateTimeOffset now)
     {
         ArrangementId = arrangementId;
         Number = number;
+        Currency = currency; // billed in its new arrangement's currency
         Touch(user, now);
     }
 
