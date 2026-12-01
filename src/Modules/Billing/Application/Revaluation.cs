@@ -500,48 +500,48 @@ internal sealed class ValuationReadiness(
         //    awaited: what they change was committed after this Pre-bill started.
         var touching = await TouchingAsync(matterIds, ct);
 
-        // 2. Claim the due ones (no worker handles them meanwhile); wait only for those another worker holds, up to the timeout.
+        // 2. Claim the due ones (no worker handles them meanwhile), all or none: when another worker holds one, give back what was
+        //    claimed and try again every 200-300 ms, up to the timeout. Keeping some claims while waiting for others deadlocks two Pre-bill
+        //    units of one batch that touch the same changes (each holding what the other waits for).
         var claimed = new List<OutboxClaim>();
         try
         {
-            var held = new List<Guid>();
-            foreach (var id in touching)
-            {
-                if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) is { } claim)
-                {
-                    claimed.Add(claim);
-                }
-                else
-                {
-                    held.Add(id);
-                }
-            }
-
             var until = time.GetUtcNow() + timeout;
-            while (held.Count > 0)
+            var pending = touching;
+            while (true)
             {
-                var still = (await outbox.HeldAsync(held, ct)).ToHashSet();
-                foreach (var id in held.Where(id => !still.Contains(id)))
+                var held = new List<Guid>();
+                foreach (var id in pending)
                 {
                     if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) is { } claim)
                     {
-                        claimed.Add(claim); // released, or its worker's claim ended: ours now; processed ones simply drop out
+                        claimed.Add(claim);
+                    }
+                    else
+                    {
+                        held.Add(id);
                     }
                 }
 
-                held = [.. held.Where(still.Contains)];
-                if (held.Count == 0 || time.GetUtcNow() >= until)
+                if (held.Count > 0)
+                {
+                    held = [.. await outbox.HeldAsync(held, ct)]; // processed meanwhile: nothing to wait for
+                }
+
+                if (held.Count == 0)
                 {
                     break;
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(250), time, ct);
-            }
+                await outbox.ReleaseAsync(claimed, ct);
+                claimed.Clear();
+                if (time.GetUtcNow() >= until)
+                {
+                    await RaiseAsync(matterIds, user, ct);
+                    return new(false, 0, held.Count);
+                }
 
-            if (held.Count > 0)
-            {
-                await RaiseAsync(matterIds, user, ct);
-                return new(false, 0, held.Count);
+                await Task.Delay(TimeSpan.FromMilliseconds(200 + Random.Shared.Next(100)), time, ct); // jitter: two units don't retry in step
             }
 
             // 3. Revalue these Matters' Unbilled entries from what is committed now: covers every claimed change for them, whatever
