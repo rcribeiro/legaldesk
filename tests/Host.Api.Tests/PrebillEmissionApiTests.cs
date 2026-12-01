@@ -60,6 +60,9 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
         Assert.All(lines, l => Assert.Equal(("Time", 400m, 400.00m, 60), ((string)l!["kind"]!, (decimal)l["rate"]!, (decimal)l["value"]!, (int)l["minutes"]!)));
         Assert.Equal(entries.Order(), lines.Select(l => (string)l!["sourceId"]!).Order());
+        // Read from the entry and the Professional for the page (ADR-0055 §2), never copied onto the line.
+        Assert.All(lines, l => Assert.Equal(("Pesquisa fictícia", "Pesquisa"), ((string)l!["narrative"]!, (string)l["activityType"]!)));
+        Assert.All(lines, l => Assert.EndsWith("Fictício", (string)l!["billedAs"]!, StringComparison.Ordinal));
         Assert.Equal(10m, (decimal)page["snapshot"]!["discounts"]![0]!["percent"]!);
 
         // Example 12: the arrangement's discount becomes 15%; the Pre-bill keeps the terms it was generated with.

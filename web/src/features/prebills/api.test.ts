@@ -11,9 +11,7 @@ import {
   monthText,
   payorAmountsOf,
   previousMonth,
-  professionalIds,
   reviewStates,
-  type PrebillLine,
   type PrebillPayorAmount,
 } from "./api.ts";
 
@@ -84,11 +82,6 @@ test("a section's Payor amounts come in the Payors' order, never summed", () => 
     payorAmountsOf(amounts, "m1").map((a) => a.payorId),
     ["a", "b"],
   );
-});
-
-test("one name lookup per page: the distinct billed-as Professionals", () => {
-  const line = (billedAsId: string | null) => ({ billedAsId }) as PrebillLine;
-  assert.deepEqual(professionalIds([line("p2"), line("p1"), line("p2"), line(null)]), ["p1", "p2"]);
 });
 
 test("a new batch defaults to last month", () => {

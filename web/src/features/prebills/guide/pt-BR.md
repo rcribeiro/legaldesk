@@ -61,7 +61,7 @@ Quando a regra tem mais de um **pagador**, cada caso mostra a parte de cada um, 
 
 ## Ver os lançamentos
 
-Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
 
 ## Valores mudaram desde a geração
 

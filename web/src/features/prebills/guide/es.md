@@ -61,7 +61,7 @@ Cuando el acuerdo tiene más de un **pagador**, cada asunto muestra la parte de 
 
 ## Ver los registros
 
-Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
 
 ## Los valores cambiaron desde la generación
 

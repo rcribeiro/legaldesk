@@ -160,6 +160,11 @@ export type PrebillLine = {
   matterId: string;
   day: string;
   billedAsId: string | null;
+  /** The billed-as Professional, "initials · name"; null when unknown. */
+  billedAs: string | null;
+  /** Read from the Time Entry (locked while on the Pre-bill); null on instalment lines. */
+  narrative: string | null;
+  activityType: string | null;
   categoryId: string | null;
   invoiceCategoryId: string | null;
   minutes: number | null;
@@ -336,11 +341,6 @@ export function instalmentOf(
 /** The Payor amounts of one Matter section, in the Payors' order (as stored; never summed in the browser). */
 export function payorAmountsOf(amounts: readonly PrebillPayorAmount[], matterId: string): PrebillPayorAmount[] {
   return amounts.filter((a) => a.matterId === matterId).sort((a, b) => a.payorPosition - b.payorPosition);
-}
-
-/** The distinct billed-as Professionals of a page of lines, for one name lookup per page (at most the page size). */
-export function professionalIds(lines: readonly PrebillLine[]): string[] {
-  return [...new Set(lines.map((l) => l.billedAsId).filter((id): id is string => !!id))].sort();
 }
 
 /** The first day of the month before `today` and its last day (yyyy-MM-dd): the default fees period of a new batch. */

@@ -15,7 +15,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// paged by keyset; a Pre-bill is a firm-wide billing record, so <c>prebills.view</c> sees every one (§3.12). Without
 /// <c>billing.view-amounts</c> every money field is null (§3.11).
 /// </summary>
-internal sealed class PrebillService(BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPrebillItems items, BillingClock clock)
+internal sealed class PrebillService(
+    BillingDbContext db, IClientDirectory clients, IMatterDirectory matters, IPrebillItems items, IProfessionalDirectory professionals, BillingClock clock)
 {
     /// <summary>The Tenant's Pre-bill numbers (<c>billing_counter</c>).</summary>
     public const string NumberKey = "prebill";
@@ -185,8 +186,16 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
         var page = rows.Take(pageSize).ToList();
         var amounts = actor.Can(ViewAmounts);
         var next = rows.Count > pageSize ? new LineCursor(page[^1].MatterPosition, page[^1].Day, page[^1].Id).ToString() : null;
+        // The entries' Narrative and Activity Type (read from the entry, locked while on the Pre-bill: ADR-0055 §2) and the billed-as
+        // Professionals' names: one query each for the page (≤ 200 lines), never one per line.
+        var texts = await items.TextsAsync(page.Where(l => l.Kind != PrebillLineKind.Instalment).Select(l => l.SourceId).ToList(), ct);
+        var billedAs = page.Where(l => l.BilledAsId is not null).Select(l => l.BilledAsId!.Value).Distinct().ToList();
+        var names = billedAs.Count == 0 ? new Dictionary<Guid, ProfessionalSummary>() : await professionals.GetAsync(billedAs, clock.Today, ct);
         return new PrebillLinePage(page.Select(l => new PrebillLineView(
-            l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.BilledAsId, l.CategoryId, l.InvoiceCategoryId, l.Minutes,
+            l.Id, l.Kind, l.SourceId, l.MatterId, l.Day, l.BilledAsId,
+            l.BilledAsId is { } who && names.GetValueOrDefault(who) is { } p ? $"{p.Initials} · {p.Name}" : null,
+            texts.GetValueOrDefault(l.SourceId)?.Narrative, texts.GetValueOrDefault(l.SourceId)?.ActivityType,
+            l.CategoryId, l.InvoiceCategoryId, l.Minutes,
             amounts ? l.Rate : null, l.RateCurrency, amounts ? l.Value : null, l.Factor, l.ReviewState, InstalmentFor(l.Instalment, amounts))).ToList(), next, pageSize);
     }
 
@@ -434,7 +443,8 @@ public sealed record PrebillView(
     string? CancelReason, int Version);
 
 public sealed record PrebillLineView(
-    Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, DateOnly Day, Guid? BilledAsId, Guid? CategoryId, Guid? InvoiceCategoryId, int? Minutes,
+    Guid Id, PrebillLineKind Kind, Guid SourceId, Guid MatterId, DateOnly Day, Guid? BilledAsId, string? BilledAs, string? Narrative, string? ActivityType,
+    Guid? CategoryId, Guid? InvoiceCategoryId, int? Minutes,
     decimal? Rate, string? RateCurrency, decimal? Value, decimal Factor, string? ReviewState, string? Instalment);
 
 public sealed record PrebillLinePage(IReadOnlyList<PrebillLineView> Items, string? Next, int PageSize);
