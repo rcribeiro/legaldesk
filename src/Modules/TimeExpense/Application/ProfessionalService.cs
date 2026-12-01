@@ -75,7 +75,7 @@ internal sealed partial class ProfessionalService(
         return ListExport.Of(rows.Count, () => ListCsv.From(rows), [
             ("initials", r => r.Initials), ("name", r => r.Name), ("display_name", r => r.DisplayName), ("bar_number", r => r.BarNumber),
             ("login", r => r.Login), ("category_code", r => r.Category.Code), ("category", r => r.Category.Name), ("partner", r => r.Partner),
-            ("reviewer", r => r.Reviewer), ("daily_hours", r => r.DailyHours), ("status", r => r.Status.ToString()), ("started_on", r => r.StartedOn),
+            ("reviewer", r => r.Reviewer), ("daily_hours", r => r.DailyHours), ("status", r => r.Status), ("started_on", r => r.StartedOn),
             ("left_on", r => r.LeftOn), ("office_code", r => r.Office?.Code), ("office", r => r.Office?.Name),
             ("practice_group_code", r => r.PracticeGroup?.Code), ("practice_group", r => r.PracticeGroup?.Name)]);
     }

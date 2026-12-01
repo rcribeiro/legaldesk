@@ -9,6 +9,7 @@ using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -31,7 +32,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var matter = await MatterAsync(api, client, "Consultoria Fictícia", ct, openedOn: "2026-11-03");
 
         var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
-        Assert.Equal("1 – Consultoria Fictícia", (string)arrangement["name"]!);
+        Assert.Equal("1/1 – Consultoria Fictícia", (string)arrangement["name"]!);
         Assert.Equal(("HORA", "BRL", "pt-BR"), ((string)arrangement["feeType"]!["code"]!, (string)arrangement["currency"]!, (string)arrangement["invoiceLanguage"]!));
         Assert.Equal(
             ["Fees:2026-11-01", "Services:2026-11-01", "Expenses:2026-11-01", "SuccessFees:2026-11-01"],
@@ -100,8 +101,8 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             coverage = rows.Select(r => r.matterId == (string)m1["id"]! ? r with { fromMonth = "2026-12-01" } : r),
         }, ct);
         var problem = await ProblemAsync(overlap, ct);
-        Assert.Equal("coverage-overlap", (string)problem["code"]!);
-        Assert.Contains("1 – Consultoria Fictícia", (string)problem["message"]!);
+        Assert.Equal("coverage-overlap-until", (string)problem["code"]!); // the other row has a last month
+        Assert.Contains("1/1 – Consultoria Fictícia", (string)problem["message"]!);
         Assert.Contains("2026-12", (string)problem["message"]!);
 
         // Example 5: another Client's Matter is refused.
@@ -121,7 +122,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         Assert.Equal(3, (int)list["total"]!);
         // "Despesas trimestrais" covers nothing this month yet, so it is not ready to bill (spec §2 rule 7).
         Assert.Equal((2, 1, 0), ((int)list["counts"]!["ready"]!, (int)list["counts"]!["incomplete"]!, (int)list["counts"]!["inactive"]!));
-        Assert.Equal(["1 – Consultoria Fictícia", "2 – Contencioso Fictício", "Despesas trimestrais"], list["items"]!.AsArray().Select(i => (string)i!["name"]!).ToArray());
+        Assert.Equal(["1/1 – Consultoria Fictícia", "1/2 – Contencioso Fictício", "Despesas trimestrais"], list["items"]!.AsArray().Select(i => (string)i!["name"]!).ToArray());
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         Assert.Equal([60m, 40m], saved["payors"]!.AsArray().Select(p => (decimal)p!["share"]!).ToArray());
         Assert.Equal((string)second["person"]!["addresses"]![0]!["id"]!, (string)saved["payors"]![1]!["addressId"]!); // the main address by default
         var history = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{arrangement["id"]}/history", ct))!;
-        Assert.Contains("60.00%", (string)history.First(h => (string)h!["kind"]! == "Updated")!["detail"]!);
+        Assert.Contains("\"share\":\"60.00\"", (string)history.First(h => (string)h!["kind"]! == "Updated")!["detail"]!);
     }
 
     [Fact]
@@ -544,7 +545,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var page = (await api.GetFromJsonAsync<JsonObject>("/api/matters?sort=title", ct))!["items"]!.AsArray();
         var row1 = page.Single(i => (string)i!["id"]! == (string)m1["id"]!)!;
         Assert.Equal(
-            ["1 – Consultoria Fictícia:Fees,Services,SuccessFees", "Despesas juntas:Expenses"],
+            ["1/1 – Consultoria Fictícia:Fees,Services,SuccessFees", "Despesas juntas:Expenses"],
             row1["billingArrangements"]!.AsArray().Select(a => $"{a!["name"]}:{string.Join(',', a["kinds"]!.AsArray().Select(k => (string)k!))}").ToArray());
         var row2 = page.Single(i => (string)i!["id"]! == (string)m2["id"]!)!;
         Assert.Equal((string)own2["id"]!, (string)Assert.Single(row2["billingArrangements"]!.AsArray())!["id"]!);
@@ -565,13 +566,13 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
             var source = scope.ServiceProvider.GetServices<IListExportSource>().Single(x => x.Key == "matters");
             var plan = await source.PrepareAsync("sort=title", new ExportActor("ana.admin", permissions.ToHashSet()), ct);
             using var file = new MemoryStream();
-            await plan.Export!.WriteAsync(file, null, ct);
+            await plan.Export!.WriteAsync(file, null, ListCsvLanguage.Machine, ct);
             return System.Text.Encoding.UTF8.GetString(file.ToArray());
         }
 
         var csv = await CsvAsync(Permissions.BillingArrangementsView);
         Assert.Contains("billing_arrangements", csv, StringComparison.Ordinal);
-        Assert.Contains("1 – Consultoria Fictícia (Fees, Services, SuccessFees); Despesas juntas (Expenses)", csv, StringComparison.Ordinal);
+        Assert.Contains("1/1 – Consultoria Fictícia (Fees, Services, SuccessFees); Despesas juntas (Expenses)", csv, StringComparison.Ordinal);
 
         // Without billing-arrangements.view (Advogado): no arrangements in the rows, the filter refused.
         await api.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { await ProfileIdAsync(api, "lawyer", ct) } }, ct).OkAsync(ct);

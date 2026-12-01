@@ -58,7 +58,11 @@ Use **Inativar**, informe o **último mês** que a regra fatura e o motivo. A ab
 
 ## Histórico
 
-Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois: dados da regra, pagadores e abrangência.
+Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pedido) e os valores antes e depois, uma alteração por linha e no idioma da tela: dados da regra ("Nome: … → …"), pagadores com seus percentuais e abrangência pelo código do caso ("Honorários do caso 63/2: sem cobertura → a partir de 11/2026").
+
+## Dois botões de salvar
+
+**Salvar regra** salva os dados da regra e os pagadores. A abrangência é salva à parte, com **Salvar abrangência** e o motivo da mudança, porque mexe no que cada caso fatura. Se você alterou a abrangência e clicar em **Salvar regra**, o LegalDesk pergunta antes, porque as alterações da abrangência não salvas seriam descartadas.
 
 ## Quem altera as regras
 

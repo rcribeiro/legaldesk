@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import {
@@ -94,7 +95,7 @@ export function FeeTypesPage() {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
       setBanner({
         kind: "error",
-        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+        text: failureText(result, message, pm, onFields("code", "method", "name", "nameEn", "nameEs")),
       });
       return;
     }
@@ -226,7 +227,7 @@ export function FeeTypesPage() {
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !editing && conditions.length === 0 ? (
         <EmptyState
@@ -255,41 +256,39 @@ export function FeeTypesPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={5} />
-            ) : (
-              list.data.map((t) => (
-                <tr key={t.id} className={t.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                  <Td className="font-mono">{t.code}</Td>
-                  <Td className="font-semibold">{feeTypeName(t, locale)}</Td>
-                  <Td>{methodLabel(t.method)}</Td>
-                  <Td>
-                    <Badge tone={t.active ? "success" : "neutral"}>{t.active ? m.active : m.inactive}</Badge>
-                  </Td>
-                  <Td className="text-right">
-                    <DropdownMenu>
-                      <RowActionsTrigger />
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onSelect={() => setEditing(toDraft(t))}>
-                          <Icon name="edit" size="sm" /> {m.edit}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void save(
-                              { ...toDraft(t), active: !t.active },
-                              t.active ? m.feeTypeDeactivated : m.feeTypeActivated,
-                            )
-                          }
-                        >
-                          <Icon name={t.active ? "block" : "check_circle"} size="sm" />{" "}
-                          {t.active ? m.deactivate : m.activate}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </Td>
-                </tr>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={5} />
+              : list.data.map((t) => (
+                  <tr key={t.id} className={t.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
+                    <Td className="font-mono">{t.code}</Td>
+                    <Td className="font-semibold">{feeTypeName(t, locale)}</Td>
+                    <Td>{methodLabel(t.method)}</Td>
+                    <Td>
+                      <Badge tone={t.active ? "success" : "neutral"}>{t.active ? m.active : m.inactive}</Badge>
+                    </Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => setEditing(toDraft(t))}>
+                            <Icon name="edit" size="sm" /> {m.edit}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void save(
+                                { ...toDraft(t), active: !t.active },
+                                t.active ? m.feeTypeDeactivated : m.feeTypeActivated,
+                              )
+                            }
+                          >
+                            <Icon name={t.active ? "block" : "check_circle"} size="sm" />{" "}
+                            {t.active ? m.deactivate : m.activate}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}

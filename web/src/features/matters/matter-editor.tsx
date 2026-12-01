@@ -151,7 +151,7 @@ export function MatterEditor() {
   const [client, setClient] = useState<ClientSummary | null>(null);
   const [values, setValues] = useState<Values>({ openedOn: today, confidential: false, status: "Open", custom: {} });
   const [parentId, setParentId] = useState<string>("");
-  const [siblings, setSiblings] = useState<{ id: string; number: string; title: string }[]>([]);
+  const [siblings, setSiblings] = useState<{ id: string; code: string; title: string }[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [pending, setPending] = useState<{ action: Action; label: string } | null>(null);
@@ -191,9 +191,7 @@ export function MatterEditor() {
   useEffect(() => {
     if (!client) return;
     void api
-      .get<{ items: { id: string; number: string; title: string }[] }>(
-        `/api/matters?clientId=${client.id}&pageSize=100`,
-      )
+      .get<{ items: { id: string; code: string; title: string }[] }>(`/api/matters?clientId=${client.id}&pageSize=100`)
       .then((r) => {
         if (r.ok) setSiblings(r.data.items.filter((s) => s.id !== id));
       });
@@ -401,7 +399,7 @@ export function MatterEditor() {
               <option value="">{m.none}</option>
               {siblings.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.number} · {s.title}
+                  {s.code} · {s.title}
                 </option>
               ))}
             </Select>

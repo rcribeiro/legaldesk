@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
@@ -105,7 +106,7 @@ function Editor({
     setBusy(false);
     if (!result.ok) {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, problemText(p)])));
-      setBanner(result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message);
+      setBanner(failureText(result, problemText, pm, onFields("description", "name", "permissions")));
       return;
     }
     reload(); // the User's own Active Profile may have changed

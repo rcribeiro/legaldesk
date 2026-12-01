@@ -52,7 +52,7 @@ As participações encerradas aparecem em **Participações encerradas**, com o 
 
 ## Histórico
 
-Cada grupo guarda o seu **Histórico**: quem alterou, quando e o quê, por exemplo `members: +BF (Member) -CF` (entrou BF como integrante, saiu CF) ou `deactivated` (inativado). Os profissionais aparecem pela sigla. O histórico não pode ser alterado.
+Cada grupo guarda o seu **Histórico**: quem alterou, quando e o quê, uma alteração por linha e no idioma da tela, por exemplo "Integrantes: +BF (Integrante), −CF" (entrou BF como integrante, saiu CF) ou "Grupo inativado". Os profissionais aparecem pela sigla. O histórico não pode ser alterado; linhas gravadas antes desta forma, e as da migração, aparecem como foram registradas.
 
 ## Na tela do profissional
 

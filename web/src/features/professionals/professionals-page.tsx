@@ -28,7 +28,7 @@ import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
 import type { CategoryOption } from "./fields";
 import type { EntryRef } from "@/features/reference-lists/entry-ref";
-import { entryName } from "@/features/reference-lists/reference-lists";
+import { entryLabel, entryName, type ReferenceEntryPage } from "@/features/reference-lists/reference-lists";
 import { useEntryFilter } from "@/features/reference-lists/use-entry-filter";
 
 import { professionalMessages } from "./messages";
@@ -74,6 +74,11 @@ export function ProfessionalsPage() {
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const result = useApi<ProfessionalPage>(`/api/professionals?page=${page}&pageSize=${pageSize}&${filters}${api}`);
   const categories = useApi<CategoryOption[]>("/api/professional-categories");
+  // "Mais filtros" offers the Offices and Practice Groups too, as conditions of the advanced filter (I-17).
+  const offices = useApi<ReferenceEntryPage>("/api/reference-lists/offices?pageSize=50&sort=name");
+  const practiceGroups = useApi<ReferenceEntryPage>("/api/reference-lists/practice-groups?pageSize=50&sort=name");
+  const entryOptions = (page: typeof offices) =>
+    (page.status === "ok" ? page.data.items : []).map((e) => ({ value: e.id, label: entryLabel(e, locale) }));
   const categoryOptions = (categories.status === "ok" ? categories.data : []).map((c) => ({
     value: c.id,
     label: `${c.name} (${c.code})`,
@@ -151,6 +156,8 @@ export function ProfessionalsPage() {
               { value: "false", label: m.withoutLogin },
             ],
           },
+          { key: "officeId", label: m.office, options: entryOptions(offices), asCondition: true },
+          { key: "practiceGroupId", label: m.practiceGroup, options: entryOptions(practiceGroups), asCondition: true },
           { key: "withIssues", label: dm.issuesFilter, options: [{ value: "true", label: dm.withIssues }] },
         ]}
       />
@@ -174,7 +181,9 @@ export function ProfessionalsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState icon="badge" title={m.firstTitle} body={m.firstBody} action={isAdmin ? newButton : undefined} />
@@ -200,53 +209,51 @@ export function ProfessionalsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
-                <SkeletonRows columns={10} />
-              ) : (
-                result.data.items.map((p) => (
-                  <tr key={p.id} className="hover:bg-muted">
-                    <Td className="font-semibold tabular-nums">{p.initials}</Td>
-                    <Td>
-                      <Link
-                        to={`/professionals/${p.id}`}
-                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                      >
-                        {p.displayName ?? p.name}
-                      </Link>
-                      {p.displayName && <span className="block text-xs text-muted-foreground">{p.name}</span>}
-                      <IssuesBadge count={p.openIssues} />
-                    </Td>
-                    <Td>
-                      {p.category.name}
-                      {p.partner && (
-                        <Badge tone="neutral" className="ml-2">
-                          {m.partner}
+              {result.status !== "ok"
+                ? result.status === "loading" && <SkeletonRows columns={10} />
+                : result.data.items.map((p) => (
+                    <tr key={p.id} className="hover:bg-muted">
+                      <Td className="font-semibold tabular-nums">{p.initials}</Td>
+                      <Td>
+                        <Link
+                          to={`/professionals/${p.id}`}
+                          className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                        >
+                          {p.displayName ?? p.name}
+                        </Link>
+                        {p.displayName && <span className="block text-xs text-muted-foreground">{p.name}</span>}
+                        <IssuesBadge count={p.openIssues} />
+                      </Td>
+                      <Td>
+                        {p.category.name}
+                        {p.partner && (
+                          <Badge tone="neutral" className="ml-2">
+                            {m.partner}
+                          </Badge>
+                        )}
+                      </Td>
+                      <Td>{p.office ? entryName(p.office, locale) : ""}</Td>
+                      <Td>{p.practiceGroup ? entryName(p.practiceGroup, locale) : ""}</Td>
+                      <Td>{p.barNumber}</Td>
+                      <Td>{p.login}</Td>
+                      <Td>
+                        <Badge tone={p.status === "Active" ? "success" : "neutral"}>
+                          {p.status === "Active" ? m.statusActive : m.statusInactive}
                         </Badge>
-                      )}
-                    </Td>
-                    <Td>{p.office ? entryName(p.office, locale) : ""}</Td>
-                    <Td>{p.practiceGroup ? entryName(p.practiceGroup, locale) : ""}</Td>
-                    <Td>{p.barNumber}</Td>
-                    <Td>{p.login}</Td>
-                    <Td>
-                      <Badge tone={p.status === "Active" ? "success" : "neutral"}>
-                        {p.status === "Active" ? m.statusActive : m.statusInactive}
-                      </Badge>
-                    </Td>
-                    <Td className="tabular-nums">{date(p.startedOn)}</Td>
-                    <Td className="text-right">
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/professionals/${p.id}`)}>
-                            <Icon name="edit" size="sm" /> {m.edit}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </Td>
-                  </tr>
-                ))
-              )}
+                      </Td>
+                      <Td className="tabular-nums">{date(p.startedOn)}</Td>
+                      <Td className="text-right">
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => navigate(`/professionals/${p.id}`)}>
+                              <Icon name="edit" size="sm" /> {m.edit}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </Td>
+                    </tr>
+                  ))}
             </tbody>
           </Table>
           {result.status === "ok" && (

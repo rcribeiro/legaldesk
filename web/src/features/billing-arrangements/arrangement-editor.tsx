@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
-import { problemMessages } from "@/api/problem-messages";
+import { useProblems } from "@/api/use-problems";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
@@ -16,6 +18,7 @@ import { ClientPicker } from "@/features/matters/client-picker";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { CoverageEditor } from "./coverage-editor";
+import { historyLines } from "./history";
 import { billingMessages } from "./messages";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
 import { firmMonth } from "./firm-month";
@@ -61,8 +64,37 @@ export function ArrangementEditor() {
   const api = useApiClient();
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
-  const { m, locale, dateTime, format } = useI18n(billingMessages);
-  const { m: pm } = useI18n(problemMessages);
+  const { m, locale, dateTime, format, number } = useI18n(billingMessages);
+  const { pm, describe, failure } = useProblems();
+  const { confirm, dialog } = useConfirm();
+  const [coverageDirty, setCoverageDirty] = useState(false);
+  const onCoverageDirty = useCallback((dirty: boolean) => setCoverageDirty(dirty), []);
+  const historyWords = {
+    fields: {
+      name: m.name,
+      feeType: m.feeType,
+      currency: m.currency,
+      invoiceLanguage: m.invoiceLanguage,
+      coverLetterLanguage: m.coverLetterLanguage,
+      narrative: m.narrative,
+      notes: m.notes,
+      payors: m.payors,
+    },
+    kinds: {
+      Fees: m["kind.Fees"],
+      Services: m["kind.Services"],
+      Expenses: m["kind.Expenses"],
+      SuccessFees: m["kind.SuccessFees"],
+    },
+    languages: { "pt-BR": m["language.pt-BR"], en: m["language.en"], es: m["language.es"] },
+    empty: m.historyEmptyValue,
+    coverage: m.historyCoverage,
+    openFrom: m.historyOpenFrom,
+    range: m.historyRange,
+    none: m.historyNoCoverage,
+    more: m.historyMore,
+  };
+  const percent = (share: number) => `${number(share)}%`;
   const canEdit = can("billing-arrangements.edit");
   const feeTypes = useApi<FeeType[]>("/api/fee-types");
 
@@ -109,25 +141,38 @@ export function ArrangementEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per arrangement
   }, [api, id, isNew]);
 
-  const message = (p: ApiProblem) =>
-    p.code === "duplicate-name"
-      ? m.duplicateName
-      : p.code === "would-leave-items-uncovered"
-        ? `${pm[p.code]} (${p.message})`
-        : p.code in pm
-          ? pm[p.code as keyof typeof pm]
-          : p.message;
-  const fail = (status: number, problems: ApiProblem[], text: string) => {
-    setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
-    const leaves = problems.find((p) => p.code === "would-leave-items-uncovered" || p.code === "last-coverage");
-    setBanner({
-      kind: "error",
-      text: status === 409 ? pm.conflict : leaves ? message(leaves) : problems.length ? pm.attention : text,
-    });
+  const message = (p: ApiProblem) => (p.code === "duplicate-name" ? m.duplicateName : describe(p));
+  const shownFields = onFields(
+    "clientId",
+    "name",
+    "feeTypeId",
+    "currency",
+    "invoiceLanguage",
+    "coverLetterLanguage",
+    "narrative",
+    "notes",
+    "reason",
+    "lastMonth",
+    "payors",
+    "payors[",
+  );
+  const fail = (result: { status: number; message: string; problems: ApiProblem[] }) => {
+    setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
+    setBanner({ kind: "error", text: failure(result, shownFields) });
   };
 
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
+    // Coverage is saved on its own (with a reason): saving only the settings would drop its unsaved rows (I-10).
+    if (
+      coverageDirty &&
+      !(await confirm({
+        title: m.unsavedCoverageTitle,
+        description: m.unsavedCoverage,
+        confirmLabel: m.saveArrangementOnly,
+      }))
+    )
+      return;
     setBusy(true);
     setBanner(null);
     const body = {
@@ -150,7 +195,7 @@ export function ArrangementEditor() {
         ? api.post<Arrangement>("/api/billing-arrangements", { clientId: client.id, ...body })
         : api.put<Arrangement>(`/api/billing-arrangements/${id}`, { version: loaded!.version, ...body })
     ).finally(() => setBusy(false));
-    if (!result.ok) return fail(result.status, result.problems, result.message);
+    if (!result.ok) return fail(result);
     setErrors({});
     setBanner({ kind: "ok", text: m.arrangementSaved });
     if (isNew) navigate(`/billing-arrangements/${result.data.id}`, { replace: true });
@@ -167,7 +212,7 @@ export function ArrangementEditor() {
             reason: reason.trim() || null,
           })
     ).finally(() => setBusy(false));
-    if (!result.ok) return fail(result.status, result.problems, result.message);
+    if (!result.ok) return fail(result);
     setDeactivating(false);
     setReason("");
     setErrors({});
@@ -184,6 +229,7 @@ export function ArrangementEditor() {
 
   return (
     <section className="flex flex-col gap-6" aria-labelledby="arrangement-heading">
+      {dialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
@@ -386,6 +432,7 @@ export function ArrangementEditor() {
             key={loaded.version}
             arrangement={loaded}
             canEdit={canEdit && loaded.active}
+            onDirtyChange={onCoverageDirty}
             onSaved={(a, text) => {
               setBanner({ kind: "ok", text });
               show(a);
@@ -417,7 +464,9 @@ export function ArrangementEditor() {
                       {m.reason}: {h.reason}
                     </p>
                   )}
-                  {h.detail && <pre className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">{h.detail}</pre>}
+                  {h.detail && (
+                    <HistoryDetail detail={h.detail} lines={historyLines(h.detail, historyWords, { percent })} />
+                  )}
                 </li>
               ))}
             </ol>
@@ -425,5 +474,17 @@ export function ArrangementEditor() {
         </section>
       )}
     </section>
+  );
+}
+
+/** A history row's changes, one per line; a row from before the structured format, as it was written. */
+function HistoryDetail({ detail, lines }: { detail: string; lines: string[] | null }) {
+  if (lines === null) return <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">{detail}</p>;
+  return (
+    <ul className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
   );
 }

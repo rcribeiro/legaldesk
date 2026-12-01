@@ -121,7 +121,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     {
         var query = Ordered(q, Filtered(q));
         return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<DataIssue, DataIssueItem>(ListSnapshot.ReadAsync(db.Database, query.AsAsyncEnumerable, ct), DescribeAsync, cancellationToken: ct), [
-            ("entity", i => i.Issue.Entity), ("code", i => i.Issue.Code), ("status", i => i.Issue.Status.ToString()), ("record", i => i.Record?.Label),
+            ("entity", i => i.Issue.Entity), ("code", i => i.Issue.Code), ("status", i => i.Issue.Status), ("record", i => i.Record?.Label),
             ("link", i => i.Record?.Link), ("legacy_id", i => i.Issue.LegacyId), ("legacy_value", i => i.Issue.LegacyValue), ("raised_at", i => i.Issue.RaisedAt),
             ("closed_at", i => i.Issue.ClosedAt), ("closed_by", i => i.Issue.ClosedBy), ("note", i => i.Issue.Note)]);
     }

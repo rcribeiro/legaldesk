@@ -59,7 +59,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         // The export holds what the list shows, in its order.
         var csv = await api.ExportStringAsync("clients", "sort=-code&f=openedOn:lte:2024-01-02", ct);
         var lines = csv.TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("code;name;", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("\"Código\";\"Nome\";", lines[0], StringComparison.Ordinal);
         Assert.Equal(["\"2\"", "\"1\""], lines.Skip(1).Select(l => l.Split(';')[0]));
     }
 

@@ -248,7 +248,7 @@ export default function DashboardBoard({
           </Button>
         </section>
       ) : (
-        <ol className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4" data-testid="dashboard-grid">
+        <ol className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-4" data-testid="dashboard-grid">
           {shown.map((w, index) => (
             <WidgetCard
               key={w.key}

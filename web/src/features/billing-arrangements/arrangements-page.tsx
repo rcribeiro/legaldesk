@@ -165,7 +165,9 @@ export function ArrangementsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState icon="request_quote" title={m.arrangementsEmptyTitle} body={m.arrangementsEmptyBody} />
@@ -189,60 +191,60 @@ export function ArrangementsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
-                <SkeletonRows columns={8} />
-              ) : (
-                result.data.items.map((x) => (
-                  <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                    <Td className="tabular-nums">{x.code}</Td>
-                    <Td>
-                      <Link
-                        to={`/billing-arrangements/${x.id}`}
-                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                      >
-                        {x.name}
-                      </Link>
-                    </Td>
-                    <Td>
-                      <span className="tabular-nums">{x.client.code}</span> · {x.client.name}
-                    </Td>
-                    <Td>{x.feeType ? feeTypeName(x.feeType, locale) : "—"}</Td>
-                    <Td>{x.currency}</Td>
-                    <Td className="tabular-nums">{count(x.matters)}</Td>
-                    <Td>
-                      <Badge tone={TONES[x.status]}>{m[`status.${x.status}`]}</Badge>
-                    </Td>
-                    <Td className="text-right">
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/billing-arrangements/${x.id}`)}>
-                            <Icon name="edit" size="sm" /> {m.open}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => navigate(`/billing-arrangements?clientId=${x.client.id}`)}>
-                            <Icon name="request_quote" size="sm" /> {m.clientArrangements} · {x.client.code}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={!canEdit || !x.active}
-                            onSelect={() => navigate(`/billing-arrangements/${x.id}?deactivate=1`)}
-                          >
-                            <Icon name="block" size="sm" /> {m.deactivate}
-                            {!canEdit && <span className="text-xs">— {am.notPermitted}</span>}
-                            {canEdit && !x.active && <span className="text-xs">— {m["status.Inactive"]}</span>}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={!canEdit}
-                            onSelect={() => navigate(`/billing-arrangements/new?clientId=${x.client.id}`)}
-                          >
-                            <Icon name="add" size="sm" /> {m.newArrangement}
-                            {!canEdit && <span className="text-xs">— {am.notPermitted}</span>}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </Td>
-                  </tr>
-                ))
-              )}
+              {result.status !== "ok"
+                ? result.status === "loading" && <SkeletonRows columns={8} />
+                : result.data.items.map((x) => (
+                    <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
+                      <Td className="tabular-nums">{x.code}</Td>
+                      <Td>
+                        <Link
+                          to={`/billing-arrangements/${x.id}`}
+                          className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                        >
+                          {x.name}
+                        </Link>
+                      </Td>
+                      <Td>
+                        <span className="tabular-nums">{x.client.code}</span> · {x.client.name}
+                      </Td>
+                      <Td>{x.feeType ? feeTypeName(x.feeType, locale) : "—"}</Td>
+                      <Td>{x.currency}</Td>
+                      <Td className="tabular-nums">{count(x.matters)}</Td>
+                      <Td>
+                        <Badge tone={TONES[x.status]}>{m[`status.${x.status}`]}</Badge>
+                      </Td>
+                      <Td className="text-right">
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => navigate(`/billing-arrangements/${x.id}`)}>
+                              <Icon name="edit" size="sm" /> {m.open}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => navigate(`/billing-arrangements?clientId=${x.client.id}`)}
+                            >
+                              <Icon name="request_quote" size="sm" /> {m.clientArrangements} · {x.client.code}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={!canEdit || !x.active}
+                              onSelect={() => navigate(`/billing-arrangements/${x.id}?deactivate=1`)}
+                            >
+                              <Icon name="block" size="sm" /> {m.deactivate}
+                              {!canEdit && <span className="text-xs">— {am.notPermitted}</span>}
+                              {canEdit && !x.active && <span className="text-xs">— {m["status.Inactive"]}</span>}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={!canEdit}
+                              onSelect={() => navigate(`/billing-arrangements/new?clientId=${x.client.id}`)}
+                            >
+                              <Icon name="add" size="sm" /> {m.newArrangement}
+                              {!canEdit && <span className="text-xs">— {am.notPermitted}</span>}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </Td>
+                    </tr>
+                  ))}
             </tbody>
           </Table>
           {result.status === "ok" && (

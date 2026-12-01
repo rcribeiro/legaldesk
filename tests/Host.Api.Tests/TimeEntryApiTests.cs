@@ -653,9 +653,9 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         var headers = lines[0].TrimStart('\uFEFF').Split(';').Select(h => h.Trim('"')).ToList();
         int Column(string key) => headers.FindIndex(h => h == key);
-        Assert.True(Column("minutes") >= 0 && Column("billable_minutes") >= 0, lines[0]);
+        Assert.True(Column("Minutos") >= 0 && Column("Minutos faturáveis") >= 0, lines[0]);
         var cutRow = lines.Single(l => l.Contains("Cortado", StringComparison.Ordinal)).Split(';');
-        Assert.Equal(("130", "90"), (cutRow[Column("minutes")].Trim('"'), cutRow[Column("billable_minutes")].Trim('"')));
+        Assert.Equal(("130", "90"), (cutRow[Column("Minutos")].Trim('"'), cutRow[Column("Minutos faturáveis")].Trim('"')));
 
         // The Timesheet shows Billable Time to everyone only when the Tenant turns it on (default off).
         Assert.False((bool)(await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/settings", ct), ct))["showBillableTime"]!);
@@ -697,7 +697,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.NotEqual(HttpStatusCode.Created, export.StatusCode);
         Assert.Contains("\"field-not-permitted\"", await export.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         var csv = await s.Lawyer.ExportStringAsync("time-entries", day, ct);
-        Assert.DoesNotContain("billable_minutes", csv.Split("\r\n")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Minutos faturáveis", csv.Split("\r\n")[0], StringComparison.Ordinal);
 
         async Task<DatasetResult> MeasureAsync()
         {
@@ -717,7 +717,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.Equal((90, true), ((int)mine["billableMinutes"]!, (bool)mine["billableMinutesSet"]!));
         list = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}&f=billableMinutes:gt:60&sort=-billableMinutes", ct), ct);
         Assert.Equal((1, 90), ((int)list["total"]!, (int)list["totals"]!["billableMinutes"]!));
-        Assert.Contains("billable_minutes", (await s.Lawyer.ExportStringAsync("time-entries", day, ct)).Split("\r\n")[0], StringComparison.Ordinal);
+        Assert.Contains("Minutos faturáveis", (await s.Lawyer.ExportStringAsync("time-entries", day, ct)).Split("\r\n")[0], StringComparison.Ordinal);
         Assert.Equal(90m, (await MeasureAsync()).Rows.Sum(r => r.Measures[0]));
     }
 
@@ -770,7 +770,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var rows = lines.Skip(1).ToList();
         Assert.Equal(Count, rows.Count);
         Assert.Equal(Count, rows.Distinct(StringComparer.Ordinal).Count());
-        var column = Array.FindIndex(lines[0].TrimStart('\uFEFF').Split(';'), h => h.Trim('"') == "minutes"); // by name, not position
+        var column = Array.FindIndex(lines[0].TrimStart('\uFEFF').Split(';'), h => h.Trim('"') == "Minutos"); // by name, not position (pt-BR: the requester's language)
         Assert.True(column >= 0, lines[0]);
         var minutes = rows.Select(r => int.Parse(r.Split(';')[column].Trim('"'), System.Globalization.CultureInfo.InvariantCulture)).ToList();
         Assert.Equal(minutes.Order().ToList(), minutes);

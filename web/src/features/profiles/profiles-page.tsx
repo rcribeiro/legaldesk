@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess, type ProfileRef } from "@/auth/access";
@@ -185,65 +186,63 @@ function ProfilesTab({ saved }: { saved: string | null }) {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={5} />
-            ) : (
-              list.data.map((p) => (
-                <tr key={p.id} className="hover:bg-muted" data-testid={`profile-row-${p.builtInKey ?? p.id}`}>
-                  <Td>
-                    <Link to={`/profiles/${p.id}`} className="font-semibold hover:underline">
-                      {p.name}
-                    </Link>
-                    <span className="ml-2 inline-flex gap-1">
-                      {p.isDefault && <Badge tone="success">{m.defaultBadge}</Badge>}
-                      {p.locked && (
-                        <Badge>
-                          <Icon name="lock" size="sm" /> {m.builtInBadge}
-                        </Badge>
-                      )}
-                    </span>
-                  </Td>
-                  <Td className="hidden max-w-md text-sm text-muted-foreground md:table-cell">{p.description}</Td>
-                  <Td className="tabular-nums">{p.allPermissions ? m.allPermissions : p.permissions.length}</Td>
-                  <Td className="tabular-nums">
-                    <Link to={`/profiles?tab=users&profileId=${p.id}`} className="hover:underline">
-                      {p.users}
-                    </Link>
-                    {p.isDefault && p.implicitUsers > 0 && (
-                      <span className="block text-xs text-muted-foreground">
-                        {format(m.implicitUsers, { count: p.implicitUsers })}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={5} />
+              : list.data.map((p) => (
+                  <tr key={p.id} className="hover:bg-muted" data-testid={`profile-row-${p.builtInKey ?? p.id}`}>
+                    <Td>
+                      <Link to={`/profiles/${p.id}`} className="font-semibold hover:underline">
+                        {p.name}
+                      </Link>
+                      <span className="ml-2 inline-flex gap-1">
+                        {p.isDefault && <Badge tone="success">{m.defaultBadge}</Badge>}
+                        {p.locked && (
+                          <Badge>
+                            <Icon name="lock" size="sm" /> {m.builtInBadge}
+                          </Badge>
+                        )}
                       </span>
-                    )}
-                  </Td>
-                  <Td className="text-right">
-                    <DropdownMenu>
-                      <RowActionsTrigger />
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onSelect={() => navigate(`/profiles/${p.id}`)}>
-                          <Icon name={p.locked ? "visibility" : "edit"} size="sm" /> {m.editProfile}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => navigate(`/profiles/new?from=${p.id}`)}>
-                          <Icon name="content_copy" size="sm" /> {m.duplicateProfile}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={p.locked || p.isDefault || p.users > 0}
-                          reason={
-                            p.locked
-                              ? m.deleteLocked
-                              : p.isDefault
-                                ? m.deleteDefault
-                                : format(m.deleteInUse, { count: p.users })
-                          }
-                          onSelect={() => void remove(p)}
-                        >
-                          <Icon name="delete" size="sm" /> {m.deleteProfile}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </Td>
-                </tr>
-              ))
-            )}
+                    </Td>
+                    <Td className="hidden max-w-md text-sm text-muted-foreground md:table-cell">{p.description}</Td>
+                    <Td className="tabular-nums">{p.allPermissions ? m.allPermissions : p.permissions.length}</Td>
+                    <Td className="tabular-nums">
+                      <Link to={`/profiles?tab=users&profileId=${p.id}`} className="hover:underline">
+                        {p.users}
+                      </Link>
+                      {p.isDefault && p.implicitUsers > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          {format(m.implicitUsers, { count: p.implicitUsers })}
+                        </span>
+                      )}
+                    </Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => navigate(`/profiles/${p.id}`)}>
+                            <Icon name={p.locked ? "visibility" : "edit"} size="sm" /> {m.editProfile}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => navigate(`/profiles/new?from=${p.id}`)}>
+                            <Icon name="content_copy" size="sm" /> {m.duplicateProfile}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={p.locked || p.isDefault || p.users > 0}
+                            reason={
+                              p.locked
+                                ? m.deleteLocked
+                                : p.isDefault
+                                  ? m.deleteDefault
+                                  : format(m.deleteInUse, { count: p.users })
+                            }
+                            onSelect={() => void remove(p)}
+                          >
+                            <Icon name="delete" size="sm" /> {m.deleteProfile}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}
@@ -325,7 +324,7 @@ function UsersTab() {
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path, problemText(p)])));
-      setBanner({ kind: "error", text: r.status === 409 ? pm.conflict : r.problems.length ? pm.attention : r.message });
+      setBanner({ kind: "error", text: failureText(r, problemText, pm, onFields("login", "profileIds")) });
       return;
     }
     setErrors({});
@@ -456,46 +455,44 @@ function UsersTab() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={5} />
-            ) : (
-              list.data.items.map((u) => (
-                <tr key={u.login} className="hover:bg-muted" data-testid={`user-row-${u.login}`}>
-                  <Td className="font-semibold">{u.login}</Td>
-                  <Td className="hidden md:table-cell">
-                    {u.name}
-                    {u.email && <span className="block text-xs text-muted-foreground">{u.email}</span>}
-                  </Td>
-                  <Td>
-                    {u.profiles.length === 0 && !u.signInAdministrator ? (
-                      <span className="text-sm text-muted-foreground">{m.noProfile}</span>
-                    ) : (
-                      <span className="flex flex-wrap gap-1">
-                        {u.signInAdministrator && (
-                          <Badge title={m.signInAdministratorHelp}>
-                            <Icon name="lock" size="sm" /> {m.signInAdministrator}
-                          </Badge>
-                        )}
-                        {u.profiles.map((p: ProfileRef) => (
-                          <Badge key={p.id}>{p.name}</Badge>
-                        ))}
-                      </span>
-                    )}
-                  </Td>
-                  <Td className="hidden text-sm md:table-cell">{u.lastSeenAt ? dateTime(u.lastSeenAt) : m.never}</Td>
-                  <Td className="text-right">
-                    <DropdownMenu>
-                      <RowActionsTrigger />
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onSelect={() => setEditing(editingOf(u))}>
-                          <Icon name="manage_accounts" size="sm" /> {m.changeProfiles}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </Td>
-                </tr>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={5} />
+              : list.data.items.map((u) => (
+                  <tr key={u.login} className="hover:bg-muted" data-testid={`user-row-${u.login}`}>
+                    <Td className="font-semibold">{u.login}</Td>
+                    <Td className="hidden md:table-cell">
+                      {u.name}
+                      {u.email && <span className="block text-xs text-muted-foreground">{u.email}</span>}
+                    </Td>
+                    <Td>
+                      {u.profiles.length === 0 && !u.signInAdministrator ? (
+                        <span className="text-sm text-muted-foreground">{m.noProfile}</span>
+                      ) : (
+                        <span className="flex flex-wrap gap-1">
+                          {u.signInAdministrator && (
+                            <Badge title={m.signInAdministratorHelp}>
+                              <Icon name="lock" size="sm" /> {m.signInAdministrator}
+                            </Badge>
+                          )}
+                          {u.profiles.map((p: ProfileRef) => (
+                            <Badge key={p.id}>{p.name}</Badge>
+                          ))}
+                        </span>
+                      )}
+                    </Td>
+                    <Td className="hidden text-sm md:table-cell">{u.lastSeenAt ? dateTime(u.lastSeenAt) : m.never}</Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => setEditing(editingOf(u))}>
+                            <Icon name="manage_accounts" size="sm" /> {m.changeProfiles}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}
@@ -551,19 +548,17 @@ function HistoryTab() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={5} />
-            ) : (
-              list.data.items.map((c) => (
-                <tr key={c.id}>
-                  <Td className="text-sm whitespace-nowrap">{dateTime(c.occurredAt)}</Td>
-                  <Td className="text-sm">{c.changedBy}</Td>
-                  <Td className="text-sm">{labels[`kind.${c.kind}`]}</Td>
-                  <Td className="text-sm">{c.login ?? c.profileName}</Td>
-                  <Td className="hidden text-sm text-muted-foreground md:table-cell">{detail(c.detail)}</Td>
-                </tr>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={5} />
+              : list.data.items.map((c) => (
+                  <tr key={c.id}>
+                    <Td className="text-sm whitespace-nowrap">{dateTime(c.occurredAt)}</Td>
+                    <Td className="text-sm">{c.changedBy}</Td>
+                    <Td className="text-sm">{labels[`kind.${c.kind}`]}</Td>
+                    <Td className="text-sm">{c.login ?? c.profileName}</Td>
+                    <Td className="hidden text-sm text-muted-foreground md:table-cell">{detail(c.detail)}</Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}

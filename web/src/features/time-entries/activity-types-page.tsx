@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import {
@@ -65,7 +66,7 @@ export function ActivityTypesPage() {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
       setBanner({
         kind: "error",
-        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+        text: failureText(result, message, pm, onFields("name")),
       });
       return;
     }
@@ -146,7 +147,7 @@ export function ActivityTypesPage() {
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !editing && conditions.length === 0 ? (
         <EmptyState
@@ -173,39 +174,37 @@ export function ActivityTypesPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={3} />
-            ) : (
-              list.data.map((t) => (
-                <tr key={t.id} className={t.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                  <Td className="font-semibold">{t.name}</Td>
-                  <Td>
-                    <Badge tone={t.active ? "success" : "neutral"}>{t.active ? m.active : m.inactive}</Badge>
-                  </Td>
-                  <Td className="text-right">
-                    <DropdownMenu>
-                      <RowActionsTrigger />
-                      <DropdownMenuContent>
-                        <DropdownMenuItem onSelect={() => setEditing({ id: t.id, version: t.version, name: t.name })}>
-                          <Icon name="edit" size="sm" /> {m.edit}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            void save(
-                              { ...t, active: !t.active },
-                              t.active ? m.activityTypeDeactivated : m.activityTypeActivated,
-                            )
-                          }
-                        >
-                          <Icon name={t.active ? "block" : "check_circle"} size="sm" />{" "}
-                          {t.active ? m.deactivate : m.activate}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </Td>
-                </tr>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={3} />
+              : list.data.map((t) => (
+                  <tr key={t.id} className={t.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
+                    <Td className="font-semibold">{t.name}</Td>
+                    <Td>
+                      <Badge tone={t.active ? "success" : "neutral"}>{t.active ? m.active : m.inactive}</Badge>
+                    </Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem onSelect={() => setEditing({ id: t.id, version: t.version, name: t.name })}>
+                            <Icon name="edit" size="sm" /> {m.edit}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void save(
+                                { ...t, active: !t.active },
+                                t.active ? m.activityTypeDeactivated : m.activityTypeActivated,
+                              )
+                            }
+                          >
+                            <Icon name={t.active ? "block" : "check_circle"} size="sm" />{" "}
+                            {t.active ? m.deactivate : m.activate}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}

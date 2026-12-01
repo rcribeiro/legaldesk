@@ -65,6 +65,8 @@ type MatterPage = {
   total: number;
   pageSize: number;
   counts: { open: number; closed: number; all: number };
+  /** A broad search (a common surname) counts at most 1,000 Matters per status. */
+  countsCapped?: boolean;
 };
 
 const FILTER_KEYS = ["search", "status", "clientId", "blocked", "active", "confidential", "withIssues"] as const;
@@ -102,6 +104,8 @@ export function MattersPage() {
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
   const filters = new URLSearchParams(Object.fromEntries(Object.entries(values).filter(([, v]) => v))).toString();
   const result = useApi<MatterPage>(`/api/matters?page=${page}&pageSize=${pageSize}&${filters}${api}`);
+  const capped = result.status === "ok" && result.data.countsCapped === true;
+  const total = result.status === "ok" ? result.data.total : 0;
   const clientId = values.clientId ?? "";
   const filtered = FILTER_KEYS.some((k) => k !== "status" && k !== "clientId" && values[k]) || conditions.length > 0;
   const yesNo = [
@@ -177,19 +181,28 @@ export function MattersPage() {
             value: "Open",
             label: m.statusOpen,
             count: result.status === "ok" ? result.data.counts.open : undefined,
+            atLeast: capped && result.status === "ok" && result.data.counts.open >= 1000,
             tone: "success",
           },
           {
             value: "Closed",
             label: m.statusClosed,
             count: result.status === "ok" ? result.data.counts.closed : undefined,
+            atLeast: capped && result.status === "ok" && result.data.counts.closed >= 1000,
           },
-          { value: "", label: lm.all, count: result.status === "ok" ? result.data.counts.all : undefined },
+          {
+            value: "",
+            label: lm.all,
+            count: result.status === "ok" ? result.data.counts.all : undefined,
+            atLeast: capped,
+          },
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
-      <ResultCount count={result.status === "ok" ? result.data.total : null} />
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
+      <ResultCount count={result.status === "ok" ? result.data.total : null} atLeast={capped && total >= 1000} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
           icon="create_new_folder"
@@ -227,101 +240,99 @@ export function MattersPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
-                <SkeletonRows columns={arrangements ? 10 : 9} />
-              ) : (
-                result.data.items.map((x) => (
-                  <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                    <Td>
-                      <span className="tabular-nums">{x.clientCode}</span> · {x.clientName}
-                    </Td>
-                    <Td className="tabular-nums">{x.code}</Td>
-                    <Td>
-                      <Link
-                        to={`/matters/${x.id}`}
-                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                      >
-                        {x.title}
-                      </Link>
-                      <IssuesBadge count={x.openIssues} />
-                    </Td>
-                    <Td title={x.responsiblePartner?.name}>{x.responsiblePartner?.initials}</Td>
-                    <Td>{name(x.office)}</Td>
-                    <Td>
-                      {name(x.practiceArea)}
-                      {x.practiceSubarea && (
-                        <span className="block text-xs text-muted-foreground">{name(x.practiceSubarea)}</span>
-                      )}
-                    </Td>
-                    {arrangements && (
+              {result.status !== "ok"
+                ? result.status === "loading" && <SkeletonRows columns={arrangements ? 10 : 9} />
+                : result.data.items.map((x) => (
+                    <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
                       <Td>
-                        {x.billingArrangements?.length ? (
-                          <ul className="flex flex-col gap-0.5">
-                            {x.billingArrangements.map((a) => (
-                              <li key={a.id}>
-                                <Link
-                                  to={`/billing-arrangements/${a.id}`}
-                                  className={a.active ? "hover:underline" : "text-muted-foreground hover:underline"}
-                                >
-                                  {a.name}
-                                </Link>
-                                {x.billingArrangements!.length > 1 && (
-                                  <span className="text-xs text-muted-foreground">
-                                    {" "}
-                                    ({a.kinds.map((k) => bm[`kind.${k}`]).join(", ")})
-                                  </span>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <span className="text-muted-foreground">{m.noArrangement}</span>
+                        <span className="tabular-nums">{x.clientCode}</span> · {x.clientName}
+                      </Td>
+                      <Td className="tabular-nums">{x.code}</Td>
+                      <Td>
+                        <Link
+                          to={`/matters/${x.id}`}
+                          className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                        >
+                          {x.title}
+                        </Link>
+                        <IssuesBadge count={x.openIssues} />
+                      </Td>
+                      <Td title={x.responsiblePartner?.name}>{x.responsiblePartner?.initials}</Td>
+                      <Td>{name(x.office)}</Td>
+                      <Td>
+                        {name(x.practiceArea)}
+                        {x.practiceSubarea && (
+                          <span className="block text-xs text-muted-foreground">{name(x.practiceSubarea)}</span>
                         )}
                       </Td>
-                    )}
-                    <Td>
-                      <span className="flex flex-wrap gap-1">
-                        <Badge tone={x.status === "Closed" ? "neutral" : "success"}>
-                          {x.status === "Closed" ? m.statusClosed : m.statusOpen}
-                        </Badge>
-                        {x.timeEntriesBlocked && <Badge tone="warning">{m.timeEntriesBlocked}</Badge>}
-                        {x.expensesBlocked && <Badge tone="warning">{m.expensesBlocked}</Badge>}
-                        {!x.active && <Badge>{m.inactive}</Badge>}
-                      </span>
-                    </Td>
-                    <Td className="tabular-nums">{date(x.openedOn)}</Td>
-                    <Td className="text-right">
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/matters/${x.id}`)}>
-                            <Icon name="edit" size="sm" /> {m.open}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={x.timeEntriesBlocked || !records}
-                            onSelect={() => navigate(`/time-entries/new?matterId=${x.id}`)}
-                          >
-                            <Icon name="more_time" size="sm" /> {m.recordTime}
-                            {(x.timeEntriesBlocked || !records) && (
-                              <span className="text-xs">— {records ? m.recordTimeBlocked : am.notPermitted}</span>
-                            )}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${x.clientId}`)}>
-                            <Icon name="folder_open" size="sm" /> {m.clientMatters}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={!can("matters.edit")}
-                            onSelect={() => navigate(`/matters/new?clientId=${x.clientId}`)}
-                          >
-                            <Icon name="create_new_folder" size="sm" /> {m.newMatter}
-                            {!can("matters.edit") && <span className="text-xs">— {am.notPermitted}</span>}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </Td>
-                  </tr>
-                ))
-              )}
+                      {arrangements && (
+                        <Td>
+                          {x.billingArrangements?.length ? (
+                            <ul className="flex flex-col gap-0.5">
+                              {x.billingArrangements.map((a) => (
+                                <li key={a.id}>
+                                  <Link
+                                    to={`/billing-arrangements/${a.id}`}
+                                    className={a.active ? "hover:underline" : "text-muted-foreground hover:underline"}
+                                  >
+                                    {a.name}
+                                  </Link>
+                                  {x.billingArrangements!.length > 1 && (
+                                    <span className="text-xs text-muted-foreground">
+                                      {" "}
+                                      ({a.kinds.map((k) => bm[`kind.${k}`]).join(", ")})
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <span className="text-muted-foreground">{m.noArrangement}</span>
+                          )}
+                        </Td>
+                      )}
+                      <Td>
+                        <span className="flex flex-wrap gap-1">
+                          <Badge tone={x.status === "Closed" ? "neutral" : "success"}>
+                            {x.status === "Closed" ? m.statusClosed : m.statusOpen}
+                          </Badge>
+                          {x.timeEntriesBlocked && <Badge tone="warning">{m.timeEntriesBlocked}</Badge>}
+                          {x.expensesBlocked && <Badge tone="warning">{m.expensesBlocked}</Badge>}
+                          {!x.active && <Badge>{m.inactive}</Badge>}
+                        </span>
+                      </Td>
+                      <Td className="tabular-nums">{date(x.openedOn)}</Td>
+                      <Td className="text-right">
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => navigate(`/matters/${x.id}`)}>
+                              <Icon name="edit" size="sm" /> {m.open}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={x.timeEntriesBlocked || !records}
+                              onSelect={() => navigate(`/time-entries/new?matterId=${x.id}`)}
+                            >
+                              <Icon name="more_time" size="sm" /> {m.recordTime}
+                              {(x.timeEntriesBlocked || !records) && (
+                                <span className="text-xs">— {records ? m.recordTimeBlocked : am.notPermitted}</span>
+                              )}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${x.clientId}`)}>
+                              <Icon name="folder_open" size="sm" /> {m.clientMatters}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={!can("matters.edit")}
+                              onSelect={() => navigate(`/matters/new?clientId=${x.clientId}`)}
+                            >
+                              <Icon name="create_new_folder" size="sm" /> {m.newMatter}
+                              {!can("matters.edit") && <span className="text-xs">— {am.notPermitted}</span>}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </Td>
+                    </tr>
+                  ))}
             </tbody>
           </Table>
           {result.status === "ok" && (

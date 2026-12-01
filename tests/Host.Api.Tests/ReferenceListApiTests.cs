@@ -56,7 +56,7 @@ public sealed class ReferenceListApiTests(DatabaseFixture database)
         var byIds = await JsonAsync(await lawyer.GetAsync($"/api/reference-lists/offices?ids={(string)sp["id"]!}&ids={Guid.NewGuid()}", ct), ct);
         Assert.Equal(["São Paulo"], byIds["items"]!.AsArray().Select(o => (string)o!["name"]!));
         var csv = await lawyer.ExportStringAsync("reference-lists", "list=offices&sort=code", ct);
-        Assert.Contains("code;name;name_en;name_es;active", csv.Replace(",", ";", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("\"Código\";\"Nome\";\"Nome em inglês\";\"Nome em espanhol\";\"Ativo\"", csv, StringComparison.Ordinal);
         Assert.Contains("Sao Paulo HQ", csv, StringComparison.Ordinal);
 
         // Deactivate with the version read; a stale version is refused; there is no delete.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { failureText } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText } from "@/api/problem-text";
@@ -138,6 +139,7 @@ export function FirmHolidaysPage() {
     if (p.code === "unknown-state") return m.unknownState;
     return problemText(p, pm, date);
   };
+  // Intl's own case: "sexta-feira" in Portuguese and "viernes" in Spanish are lower case, "Friday" capitalised (I-15).
   const weekday = (iso: string) =>
     new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
   // A yearly 29 February has no day in a year that isn't a leap year: it doesn't show there.
@@ -154,13 +156,12 @@ export function FirmHolidaysPage() {
   const rows = scopeTab ? all.filter((h) => h.scope === scopeTab) : all;
   const filteredOffice = offices.find((o) => o.id === officeFilter);
 
-  function fail(status: number, problems: ApiProblem[], text: string) {
-    setErrors(Object.fromEntries(problems.map((p) => [p.path, message(p)])));
-    const shown = problems.find((p) => p.path === "date" && p.code === "holiday-in-closed-period");
-    setBanner({
-      kind: "error",
-      text: status === 409 ? pm.conflict : shown ? message(shown) : problems.length ? pm.attention : text,
-    });
+  // The form's fields show their problems; any other refusal (a day the Cut-off closed, a delete) has no field: the banner
+  // says why, in words (I-02).
+  function fail(result: { status: number; message: string; problems: ApiProblem[] }, onForm: boolean) {
+    setErrors(onForm ? Object.fromEntries(result.problems.map((p) => [p.path, message(p)])) : {});
+    const formFields = new Set(["name", "uf", "municipalityCode", "officeId", "hoursOff", "code", "countryCode"]);
+    setBanner({ kind: "error", text: failureText(result, message, pm, (path) => onForm && formFields.has(path)) });
   }
 
   async function save(h: Editing) {
@@ -192,7 +193,7 @@ export function FirmHolidaysPage() {
       ? await api.put<FirmHoliday>(`/api/firm-holidays/${h.id}`, body)
       : await api.post<FirmHoliday>("/api/firm-holidays", body);
     setBusy(false);
-    if (!result.ok) return fail(result.status, result.problems, result.message);
+    if (!result.ok) return fail(result, true);
     setErrors({});
     setEditing(null);
     setBanner({ kind: "ok", text: m.saved });
@@ -210,7 +211,7 @@ export function FirmHolidaysPage() {
     if (!yes) return;
     setBanner(null);
     const result = await api.del(`/api/firm-holidays/${h.id}?version=${h.version}`);
-    if (!result.ok) return fail(result.status, result.problems, result.message);
+    if (!result.ok) return fail(result, false);
     setBanner({ kind: "ok", text: m.deleted });
     setRefresh((r) => r + 1);
   }
@@ -490,7 +491,9 @@ export function FirmHolidaysPage() {
       )}
       {tabs}
 
-      {list.status === "error" && <ListError message={list.message} onClear={() => setRefresh((r) => r + 1)} />}
+      {list.status === "error" && (
+        <ListError message={list.message} problems={list.problems} onClear={() => setRefresh((r) => r + 1)} />
+      )}
       {list.status === "ok" && rows.length === 0 ? (
         <EmptyState
           icon="event_busy"
@@ -519,52 +522,50 @@ export function FirmHolidaysPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={6} />
-            ) : (
-              rows.map((h) => (
-                <tr key={h.id} className="hover:bg-muted">
-                  <Td className="tabular-nums">{date(h.day)}</Td>
-                  <Td className="capitalize">{weekday(h.day)}</Td>
-                  <Td>
-                    <span className="font-semibold">{h.name}</span>
-                    {h.hoursOff != null && (
-                      <span className="block text-xs text-muted-foreground">
-                        {format(m.hoursOffValue, {
-                          hours: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(h.hoursOff),
-                        })}
-                      </span>
-                    )}
-                    {h.source === "Preload" && (
-                      <span className="block text-xs text-muted-foreground">{m.sourcePreload}</span>
-                    )}
-                  </Td>
-                  <Td>
-                    <Badge tone="neutral">
-                      {placeLabel(h, { firm: m.scopeFirm, national: m.scopeNational }, municipalities, officeNames)}
-                    </Badge>
-                  </Td>
-                  <Td>
-                    <Badge tone={h.everyYear ? "success" : "neutral"}>{h.everyYear ? m.repeats : m.once}</Badge>
-                  </Td>
-                  <Td className="text-right">
-                    {canEdit && (
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => edit(h)}>
-                            <Icon name="edit" size="sm" /> {m.edit}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => void remove(h)}>
-                            <Icon name="delete" size="sm" /> {m.delete}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </Td>
-                </tr>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={6} />
+              : rows.map((h) => (
+                  <tr key={h.id} className="hover:bg-muted">
+                    <Td className="tabular-nums">{date(h.day)}</Td>
+                    <Td>{weekday(h.day)}</Td>
+                    <Td>
+                      <span className="font-semibold">{h.name}</span>
+                      {h.hoursOff != null && (
+                        <span className="block text-xs text-muted-foreground">
+                          {format(m.hoursOffValue, {
+                            hours: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(h.hoursOff),
+                          })}
+                        </span>
+                      )}
+                      {h.source === "Preload" && (
+                        <span className="block text-xs text-muted-foreground">{m.sourcePreload}</span>
+                      )}
+                    </Td>
+                    <Td>
+                      <Badge tone="neutral">
+                        {placeLabel(h, { firm: m.scopeFirm, national: m.scopeNational }, municipalities, officeNames)}
+                      </Badge>
+                    </Td>
+                    <Td>
+                      <Badge tone={h.everyYear ? "success" : "neutral"}>{h.everyYear ? m.repeats : m.once}</Badge>
+                    </Td>
+                    <Td className="text-right">
+                      {canEdit && (
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => edit(h)}>
+                              <Icon name="edit" size="sm" /> {m.edit}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => void remove(h)}>
+                              <Icon name="delete" size="sm" /> {m.delete}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}

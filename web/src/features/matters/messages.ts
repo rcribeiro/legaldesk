@@ -5,7 +5,7 @@ export const matterMessages = defineMessages({
   "pt-BR": {
     matters: "Casos",
     newMatter: "Novo caso",
-    search: "Buscar por título, número ou cliente",
+    search: "Buscar por código, título, cliente ou CNPJ/CPF",
     all: "Todas as situações",
     empty: "Nenhum caso encontrado.",
     previous: "Anterior",
@@ -91,7 +91,7 @@ export const matterMessages = defineMessages({
   en: {
     matters: "Matters",
     newMatter: "New matter",
-    search: "Search by title, matter number or client",
+    search: "Search by matter code, title, client or CNPJ/CPF",
     all: "All statuses",
     empty: "No matters found.",
     previous: "Previous",
@@ -178,7 +178,7 @@ export const matterMessages = defineMessages({
   es: {
     matters: "Asuntos",
     newMatter: "Nuevo asunto",
-    search: "Buscar por título, número o cliente",
+    search: "Buscar por código, título, cliente o CNPJ/CPF",
     all: "Todos los estados",
     empty: "No se encontraron asuntos.",
     previous: "Anterior",

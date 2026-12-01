@@ -159,11 +159,11 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
 
         // The export carries codes and names.
         var clientsCsv = await api.ExportStringAsync("clients", $"f=responsiblePartnerId:in:{partner}", ct);
-        Assert.Contains("responsible_partner_initials", clientsCsv, StringComparison.Ordinal);
+        Assert.Contains("Sigla do sócio responsável", clientsCsv, StringComparison.Ordinal);
         Assert.Contains("AFS", clientsCsv, StringComparison.Ordinal);
         Assert.Contains("Grupo Fictício", clientsCsv, StringComparison.Ordinal);
         var mattersCsv = await api.ExportStringAsync("matters", "sort=officeId", ct);
-        Assert.Contains("office_code", mattersCsv, StringComparison.Ordinal);
+        Assert.Contains("Código da unidade", mattersCsv, StringComparison.Ordinal);
         Assert.Contains("RFR", mattersCsv, StringComparison.Ordinal);
         Assert.Contains("Consultivo", mattersCsv, StringComparison.Ordinal);
     }
@@ -214,7 +214,7 @@ public sealed class PilotFieldsApiTests(DatabaseFixture database)
         Assert.Equal(["AFS"], inTax["items"]!.AsArray().Select(p => (string)p!["initials"]!));
         Assert.Equal(1, (int)(await JsonAsync(await api.GetAsync("/api/professionals?f=officeId:empty", ct), ct))["total"]!);
         var csv = await api.ExportStringAsync("professionals", "sort=officeId", ct);
-        Assert.Contains("office_code", csv, StringComparison.Ordinal);
+        Assert.Contains("Código da unidade", csv, StringComparison.Ordinal);
         Assert.Contains("Tributário", csv, StringComparison.Ordinal);
 
         // A move to another office from a month on keeps the earlier months' office (ADR-0033).

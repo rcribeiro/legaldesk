@@ -72,6 +72,100 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         return words.Count == 0 ? MatterSearchResult.Empty : await ByWordsAsync(words, search.ClientId, Math.Min(limit, WordResultCap), boosts, ct);
     }
 
+    /// <summary>
+    /// The Matters list's search box (I-06): the picker's matching as a filter, so the list keeps its sort, status counts and
+    /// paging. In order: a whole Matter Code (the unique <c>code_key</c> index); a client code and separator, with or without the
+    /// Matter number; a CNPJ or CPF, punctuated or not (the Person's tax ID index, at most 50 Persons and 200 Clients); else every
+    /// word of two characters or more starts a word of the Matter or of its Client (single letters are ignored). Each word is first
+    /// measured with the picker's caps (<see cref="RawTermCap"/> Matter terms, <see cref="ClientCap"/> Clients). A narrow word
+    /// filters by the UNION of the Matters its terms find and the Matters of the Clients its terms find (range scans of the term
+    /// indexes). A broad word (a common surname) filters by an EXISTS probe of the term indexes per Matter instead, so a page of
+    /// the list stops after its rows; when every word is broad the result says so (<see cref="MatterListFilter.Broad"/>) and the
+    /// list bounds its counts. The list is never refused for a common word: the caps belong to the picker.
+    /// </summary>
+    internal static async Task<MatterListFilter> WhereMatchesAsync(LegalDbContext db, IQueryable<Matter> query, string search, CancellationToken ct)
+    {
+        var text = search.Trim();
+        if (text.Length == 0)
+        {
+            return new(query, false);
+        }
+
+        if (MatterCodeFormat.Key(text) is { Length: > 0 } key && key.Any(char.IsAsciiDigit) && !EndsWithSeparator(text)
+            && await db.Matters.AsNoTracking().AnyAsync(m => m.CodeKey == key, ct))
+        {
+            return new(query.Where(m => m.CodeKey == key), false);
+        }
+
+        if (CodePattern().Match(text) is { Success: true } code)
+        {
+            var clientCode = code.Groups["client"].Value;
+            var upperCode = clientCode.ToUpperInvariant();
+            var clientId = await db.Clients.AsNoTracking().Where(c => c.Code == clientCode || c.Code == upperCode).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            if (clientId is { } client)
+            {
+                var number = code.Groups["number"].Value;
+                if (number.Length == 0)
+                {
+                    return new(query.Where(m => m.ClientId == client), false);
+                }
+
+                var candidates = new[] { number, number.ToUpperInvariant(), number.TrimStart('0') }.Where(n => n.Length > 0).Distinct().ToList();
+                if (await db.Matters.AsNoTracking().AnyAsync(m => m.ClientId == client && candidates.Contains(m.Number), ct))
+                {
+                    return new(query.Where(m => m.ClientId == client && candidates.Contains(m.Number)), false);
+                }
+            }
+        }
+
+        if (TaxIdPrefix(text) is { } taxId)
+        {
+            var upper = SearchTerms.UpperBound(taxId);
+            var persons = await db.Persons.AsNoTracking()
+                .Where(p => string.Compare(p.TaxId, taxId) >= 0 && string.Compare(p.TaxId, upper) < 0 && p.TaxId!.StartsWith(taxId) && p.MergedIntoId == null)
+                .Select(p => p.Id).Take(TaxIdPersonCap).ToListAsync(ct);
+            var clients = persons.Count == 0 ? [] : await db.Clients.AsNoTracking().Where(c => persons.Contains(c.PersonId)).Select(c => c.Id).Take(ClientCap).ToListAsync(ct);
+            if (clients.Count > 0)
+            {
+                return new(query.Where(m => clients.Contains(m.ClientId)), false);
+            }
+        }
+
+        var words = SearchTerms.OfQuery(text).Where(w => w.Length >= 2).ToList();
+        if (words.Count == 0)
+        {
+            return new(query, false); // single letters only: no filter (the box needs at least two characters of a word)
+        }
+
+        var narrow = false;
+        foreach (var word in words)
+        {
+            var upper = SearchTerms.UpperBound(word);
+            var terms = await db.MatterSearchTerms.AsNoTracking().Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .Select(t => t.MatterId).Take(RawTermCap + 1).CountAsync(ct);
+            var clients = await db.ClientSearchTerms.AsNoTracking().Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                .Select(t => t.ClientId).Distinct().Take(ClientCap + 1).CountAsync(ct);
+            if (terms <= RawTermCap && clients <= ClientCap)
+            {
+                // Narrow: the Matters it finds, as a UNION of two id sets the database builds from index ranges.
+                var ofMatters = db.MatterSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0).Select(t => t.MatterId);
+                var clientIds = db.ClientSearchTerms.Where(t => string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0).Select(t => t.ClientId);
+                var ofClients = db.Matters.Where(x => clientIds.Contains(x.ClientId)).Select(x => x.Id);
+                var ids = ofMatters.Union(ofClients);
+                query = query.Where(m => ids.Contains(m.Id));
+                narrow = true;
+            }
+            else
+            {
+                // Broad: probed per Matter on the primary key (matter_id, term) and on client_search_term (client_id, term).
+                query = query.Where(m => db.MatterSearchTerms.Any(t => t.MatterId == m.Id && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0)
+                    || db.ClientSearchTerms.Any(t => t.ClientId == m.ClientId && string.Compare(t.Term, word) >= 0 && string.Compare(t.Term, upper) < 0));
+            }
+        }
+
+        return new(query, !narrow);
+    }
+
     private static bool EndsWithSeparator(string text) => text[^1] is '/' or '-' or '.' or '_';
 
     /// <summary>A client code, a separator (/ - .) and an optional Matter number: <c>1023/7</c>, <c>1023-7</c>, <c>1023/</c>.</summary>
@@ -424,4 +518,13 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
     private static IQueryable<MatterSearchHit> HitQuery(IQueryable<Matter> matters) => matters.Select(m => new MatterSearchHit(
         new MatterSummary(m.Id, m.Number, m.Title, m.ClientId, m.Client.Code, m.Client.Person.Name, m.Status == OpenStatus.Closed, m.ClosedOn, m.TimeEntriesBlocked, m.Active, m.OpenedOn, m.Code),
         false, m.OpenedOn));
+}
+
+/// <summary>
+/// The Matters list filtered by its search box. <paramref name="Broad"/>: every word was too common to read whole (a surname):
+/// the filter is a per-Matter probe, so the list counts at most <see cref="MatterListFilter.CountCap"/> rows per status.
+/// </summary>
+internal sealed record MatterListFilter(IQueryable<Matter> Query, bool Broad)
+{
+    public const int CountCap = 1_000;
 }

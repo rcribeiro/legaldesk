@@ -34,7 +34,7 @@ Abre el profesional y haz clic en **Inactivar**: indica el motivo y la fecha de 
 
 ## Encontrar un profesional
 
-Busca por nombre, sigla, matrícula, usuario o CPF. Usa las pestañas **Activo**, **Inactivo** y **Todos**, y **Más filtros** para categoría, socio, usuario y pendientes de registro.
+Busca por nombre, sigla, matrícula, usuario o CPF. Usa las pestañas **Activo**, **Inactivo** y **Todos**, y **Más filtros** para categoría, socio, usuario, oficina, grupo jurídico y pendientes de registro.
 
 ## Campos del estudio
 

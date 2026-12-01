@@ -319,7 +319,7 @@ export function ReviewPage() {
         )}
       </div>
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       {items && items.length === 0 ? (
         <EmptyState
           icon="fact_check"

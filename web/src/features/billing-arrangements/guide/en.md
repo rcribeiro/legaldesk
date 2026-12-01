@@ -58,7 +58,11 @@ Use **Deactivate**, enter the **last month** the arrangement bills and the reaso
 
 ## History
 
-Every change is recorded on the arrangement, with who, when, the reason (when asked) and the values before and after: arrangement details, payors and coverage.
+Every change is recorded on the arrangement, with who, when, the reason (when asked) and the values before and after, one change per line in the language of the screen: arrangement details ("Name: … → …"), payors with their percentages, and coverage by matter code ("Fees of matter 63/2: not covered → from 11/2026 on").
+
+## Two save buttons
+
+**Save arrangement** saves the arrangement details and payors. Coverage is saved separately, with **Save coverage** and the reason for the change, because it changes what each matter bills. If you changed the coverage and click **Save arrangement**, LegalDesk asks first, because the unsaved coverage changes would be discarded.
 
 ## Who changes arrangements
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { failureText } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
@@ -98,7 +99,9 @@ export function SettingsPage() {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path.replace(/^settings\./, ""), problemText(p)])));
       setBanner({
         kind: "error",
-        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+        text: failureText(result, problemText, pm, (p) =>
+          [CLIENT, INCREMENT, MATTER].includes(p.replace(/^settings\./, "")),
+        ),
       });
       return;
     }

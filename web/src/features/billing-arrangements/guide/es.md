@@ -58,7 +58,11 @@ Usa **Desactivar**, indica el **último mes** que factura el acuerdo y el motivo
 
 ## Historial
 
-Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después: datos del acuerdo, pagadores y cobertura.
+Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuando se pide) y los valores antes y después, un cambio por línea y en el idioma de la pantalla: datos del acuerdo ("Nombre: … → …"), pagadores con sus porcentajes y cobertura por código del asunto ("Honorarios del asunto 63/2: sin cobertura → desde 11/2026").
+
+## Dos botones de guardar
+
+**Guardar acuerdo** guarda los datos del acuerdo y los pagadores. La cobertura se guarda aparte, con **Guardar cobertura** y el motivo del cambio, porque modifica lo que factura cada asunto. Si cambiaste la cobertura y haces clic en **Guardar acuerdo**, LegalDesk pregunta antes, porque los cambios de cobertura sin guardar se descartarían.
 
 ## Quién modifica los acuerdos
 

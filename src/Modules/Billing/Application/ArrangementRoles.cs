@@ -33,7 +33,7 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
             return null; // already done (a repair or a retry got there first)
         }
 
-        var name = (await FreeNamesAsync([(matter.ClientId, OwnName(matter.Number, matter.Title))], ct))[0];
+        var name = (await FreeNamesAsync([(matter.ClientId, OwnName(matter.Code.Length > 0 ? matter.Code : matter.Number, matter.Title))], ct))[0];
         var data = new ArrangementData(name, await DefaultFeeTypeAsync(ct), BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null);
         var code = (await db.NextAsync(BillingArrangementService.CodeCounter, ct)).ToString(CultureInfo.InvariantCulture);
         var now = clock.Now;
@@ -73,7 +73,7 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
 
         var main = (await persons.AddressesAsync([client.PersonId], ct)).GetValueOrDefault(client.PersonId)?.FirstOrDefault(a => a.Main)?.Id;
         var arrangementId = await CreateOwnAsync(
-            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main), CoverageCheck.SystemUser, ct);
+            new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, matter.ClientId, client.PersonId, main, matter.Code), CoverageCheck.SystemUser, ct);
 
         // The issue that tells the billing team is saved with the arrangement, in one transaction: if either fails, neither is
         // kept and the next check tries again.
@@ -160,7 +160,7 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
             {
                 // Codes reserved for the whole batch, names checked in one query.
                 var first = await db.NextRangeAsync(BillingArrangementService.CodeCounter, toCreate.Count, ct);
-                var names = await FreeNamesAsync(toCreate.Select(m => (m.ClientId, OwnName(m.Number, m.Title))).ToList(), ct);
+                var names = await FreeNamesAsync(toCreate.Select(m => (m.ClientId, OwnName(m.Code.Length > 0 ? m.Code : m.Number, m.Title))).ToList(), ct);
                 for (var i = 0; i < toCreate.Count; i++)
                 {
                     var m = toCreate[i];
@@ -185,7 +185,7 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
         }
     }
 
-    /// <summary>"0001 – Consultoria Fictícia" (spec §1), cut to the name's length.</summary>
+    /// <summary>"1023/7 – Consultoria Fictícia" (spec §1): the Matter Code, or its number when it has none; cut to the name's length.</summary>
     internal static string OwnName(string number, string title)
     {
         var name = BillingArrangement.Normalize($"{number} – {title}");

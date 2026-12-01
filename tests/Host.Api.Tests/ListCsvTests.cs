@@ -25,6 +25,26 @@ public sealed class ListCsvTests
         Assert.Equal("\"true\"", ListCsv.Cell(true));
     }
 
+    private enum Stage { Active }
+
+    [Fact]
+    public async Task Headers_yes_no_and_enum_labels_follow_the_requester_s_language_and_the_columns_keep_their_order()
+    {
+        async Task<string> WriteAsync(ListCsvLanguage language)
+        {
+            var stream = new MemoryStream();
+            await ListCsv.WriteAsync(stream, ListCsv.From([1]), [("code", n => n), ("active", _ => true), ("opened_on", _ => new DateOnly(2026, 11, 30)), ("purposes", _ => new[] { LegalDesk.Modules.TimeExpense.Contracts.WorkGroupPurpose.TimeEntries, LegalDesk.Modules.TimeExpense.Contracts.WorkGroupPurpose.Expenses })],
+                TestContext.Current.CancellationToken, language: language);
+            return System.Text.Encoding.UTF8.GetString(stream.ToArray()[3..]);
+        }
+
+        Assert.Equal("\"Código\";\"Ativo\";\"Data de abertura\";\"Módulos\"\r\n\"1\";\"Sim\";\"2026-11-30\";\"Timesheet (horas), Despesas\"\r\n", await WriteAsync(ListCsvLanguage.For("pt-BR")));
+        Assert.Equal("\"Code\";\"Active\";\"Opened on\";\"Modules\"\r\n\"1\";\"Yes\";\"2026-11-30\";\"Time entries, Expenses\"\r\n", await WriteAsync(ListCsvLanguage.For("en")));
+        Assert.StartsWith("\"Código\";\"Activo\"", await WriteAsync(ListCsvLanguage.For("es")), StringComparison.Ordinal);
+        Assert.Equal("code;active;opened_on;purposes\r\n\"1\";\"true\";\"2026-11-30\";\"TimeEntries Expenses\"\r\n", await WriteAsync(ListCsvLanguage.Machine));
+        Assert.Equal("Active", ListCsvLanguage.For("pt-BR").Label(Stage.Active)); // an enum without words keeps its name
+    }
+
     [Fact]
     public async Task An_export_streams_the_BOM_once_then_the_header_and_rows()
     {
@@ -81,5 +101,59 @@ public sealed class ListCsvTests
         {
             Assert.Equal(ListText.SearchKey(literals[0][i].ToString()), ListText.SearchKey(literals[1][i].ToString()));
         }
+    }
+
+    /// <summary>Every column an export declares (<c>ListExport.Of(…, [("key", …)])</c>) has words in the three languages.</summary>
+    [Fact]
+    public void Every_export_column_has_a_header_in_each_language()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "LegalDesk.sln")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var headers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root.FullName, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            if (!text.Contains("ListExport.Of(", StringComparison.Ordinal) && !text.Contains("columns.AddRange(", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // A column is ("snake_key", row => …); list fields use camelCase keys, so snake_case or one lower-case word only.
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(?<![A-Za-z])\(""([a-z][a-z0-9_]*)"",\s*\w+\s*=>"))
+            {
+                headers.Add(m.Groups[1].Value);
+            }
+        }
+
+        Assert.True(headers.Count > 50, $"found {headers.Count} columns");
+        Assert.Empty(headers.Where(h => !ListCsvLanguage.Knows(h)).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Every enum value an export writes has a label.</summary>
+    [Fact]
+    public void Every_exported_enum_value_has_a_label()
+    {
+        Enum[] values =
+        [
+            .. Enum.GetValues<LegalDesk.Modules.Legal.Domain.ClientStage>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Legal.Domain.OpenStatus>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.TimeExpense.Domain.BillingStatus>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.TimeExpense.Domain.ApprovalStatus>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.TimeExpense.Domain.ProfessionalStatus>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.ArrangementStatus>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.BillingMethod>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Platform.Exports.Domain.ExportState>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.TimeExpense.Contracts.WorkGroupPurpose>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.TimeExpense.Contracts.WorkGroupRight>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Billing.Domain.BillingIssueState>().Cast<Enum>(),
+            .. Enum.GetValues<LegalDesk.Modules.Billing.Contracts.ItemKind>().Cast<Enum>(),
+        ];
+        Assert.Empty(values.Where(v => !ListCsvLanguage.KnowsValue(v)).Select(v => $"{v.GetType().Name}.{v}"));
     }
 }

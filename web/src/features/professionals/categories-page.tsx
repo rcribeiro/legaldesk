@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import {
@@ -92,7 +93,7 @@ export function CategoriesPage() {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
       setBanner({
         kind: "error",
-        text: result.problems.length ? pm.attention : result.status === 409 ? pm.conflict : result.message,
+        text: failureText(result, message, pm, onFields("code", "name", "dailyLimitMinutes")),
       });
       return;
     }
@@ -183,7 +184,7 @@ export function CategoriesPage() {
 
       <FilterBar filters={[]} values={{}} onChange={go} advanced={{ fields: advanced, conditions }} />
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+      {list.status === "error" && <ListError message={list.message} problems={list.problems} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.length : null} />
       {list.status === "ok" && list.data.length === 0 && !editing && conditions.length === 0 ? (
         <EmptyState
@@ -213,47 +214,45 @@ export function CategoriesPage() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={6} />
-            ) : (
-              list.data.map((c) => (
-                <tr key={c.id} className="hover:bg-muted">
-                  <Td className="font-semibold">{c.code}</Td>
-                  <Td>{c.name}</Td>
-                  <Td>
-                    <Badge tone={c.active ? "success" : "neutral"}>{c.active ? m.active : m.inactive}</Badge>
-                  </Td>
-                  <Td className="tabular-nums">
-                    {c.dailyLimitMinutes ? formatDuration(c.dailyLimitMinutes) : m.noDailyHourLimit}
-                  </Td>
-                  <Td className="tabular-nums">{c.professionals}</Td>
-                  <Td className="text-right">
-                    <DropdownMenu>
-                      <RowActionsTrigger />
-                      <DropdownMenuContent>
-                        <DropdownMenuItem
-                          onSelect={() =>
-                            setEditing({
-                              id: c.id,
-                              version: c.version,
-                              code: c.code,
-                              name: c.name,
-                              limit: c.dailyLimitMinutes ? formatDuration(c.dailyLimitMinutes) : "",
-                            })
-                          }
-                        >
-                          <Icon name="edit" size="sm" /> {m.editCategory}
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => void save({ ...c, active: !c.active })}>
-                          <Icon name={c.active ? "block" : "check_circle"} size="sm" />{" "}
-                          {c.active ? m.deactivateCategory : m.activateCategory}
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </Td>
-                </tr>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={6} />
+              : list.data.map((c) => (
+                  <tr key={c.id} className="hover:bg-muted">
+                    <Td className="font-semibold">{c.code}</Td>
+                    <Td>{c.name}</Td>
+                    <Td>
+                      <Badge tone={c.active ? "success" : "neutral"}>{c.active ? m.active : m.inactive}</Badge>
+                    </Td>
+                    <Td className="tabular-nums">
+                      {c.dailyLimitMinutes ? formatDuration(c.dailyLimitMinutes) : m.noDailyHourLimit}
+                    </Td>
+                    <Td className="tabular-nums">{c.professionals}</Td>
+                    <Td className="text-right">
+                      <DropdownMenu>
+                        <RowActionsTrigger />
+                        <DropdownMenuContent>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              setEditing({
+                                id: c.id,
+                                version: c.version,
+                                code: c.code,
+                                name: c.name,
+                                limit: c.dailyLimitMinutes ? formatDuration(c.dailyLimitMinutes) : "",
+                              })
+                            }
+                          >
+                            <Icon name="edit" size="sm" /> {m.editCategory}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => void save({ ...c, active: !c.active })}>
+                            <Icon name={c.active ? "block" : "check_circle"} size="sm" />{" "}
+                            {c.active ? m.deactivateCategory : m.activateCategory}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </Td>
+                  </tr>
+                ))}
           </tbody>
         </Table>
       )}

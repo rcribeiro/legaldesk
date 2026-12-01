@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
@@ -28,6 +29,7 @@ import {
   type WorkGroupHistoryPage,
   type WorkGroupProfessional,
 } from "./api";
+import { workGroupHistoryLines, type WorkGroupHistoryWords } from "./history";
 import { workGroupMessages } from "./messages";
 
 type Member = { professional: WorkGroupProfessional; role: Role; joinedOn?: string; leftOn?: string | null };
@@ -97,7 +99,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           : p.code === "inactive-member"
             ? m.inactiveMember
             : p.code in dateProblems
-              ? dateProblems[p.code]
+              ? (dateProblems[p.code] ?? p.message)
               : p.code in pm
                 ? pm[p.code as keyof typeof pm]
                 : p.message;
@@ -209,7 +211,14 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
           }),
         ),
       );
-      setBanner(result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message);
+      setBanner(
+        failureText(
+          result,
+          problemText,
+          pm,
+          onFields("name", "purposes", "leadersOverMembers", "leadersOverLeaders", "members["),
+        ),
+      );
       return;
     }
     navigate(`/work-groups?saved=${encodeURIComponent(result.data.name)}`);
@@ -313,6 +322,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
             value={draft.leadersOverMembers}
             disabled={readOnly}
             labels={labels}
+            error={errors.leadersOverMembers}
             onChange={(rights) => setDraft({ ...draft, leadersOverMembers: rights })}
           />
           <fieldset className="flex flex-col gap-2 rounded-lg border p-4">
@@ -420,7 +430,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
                     <span title={m.memberEndsHelp}>{m.memberEnds}</span>
                   </Th>
                   <Th>
-                    <span className="sr-only">{m.removeMember}</span>
+                    <span className="sr-only">{m.removeColumn}</span>
                   </Th>
                 </tr>
               </thead>
@@ -623,6 +633,7 @@ function RightsFieldset({
   value,
   disabled,
   labels,
+  error,
   onChange,
 }: {
   legend: string;
@@ -631,6 +642,7 @@ function RightsFieldset({
   value: Right[];
   disabled: boolean;
   labels: Record<string, string>;
+  error?: string;
   onChange: (rights: Right[]) => void;
 }) {
   return (
@@ -639,6 +651,11 @@ function RightsFieldset({
       <p id={`work-group-${name}-help`} className="text-xs text-muted-foreground">
         {help}
       </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <div className="flex flex-wrap gap-4">
         {RIGHTS.map((r) => (
           <label key={r} className="flex items-center gap-2 text-sm">
@@ -661,7 +678,30 @@ function RightsFieldset({
 /** The group's history, newest first, 50 at a time ("Mostrar mais" reads the next page by cursor). */
 function History({ id, version }: { id: string; version: number }) {
   const api = useApiClient();
-  const { m, dateTime } = useI18n(workGroupMessages);
+  const { m, dateTime, date } = useI18n(workGroupMessages);
+  const words: WorkGroupHistoryWords = {
+    created: m.historyCreated,
+    activated: m.historyActivated,
+    deactivated: m.historyDeactivated,
+    name: m.name,
+    purposes: m.purposes,
+    overMembers: m.leadersOverMembers,
+    seeLeaders: m.leadersSeeLeaders,
+    overLeaders: m.leadersOverLeaders,
+    members: m.members,
+    yes: m.yes,
+    no: m.no,
+    none: m.none,
+    more: m.historyMore,
+    from: m.historyFrom,
+    until: m.historyUntil,
+    on: m.historyOn,
+    startMoved: m.historyStartMoved,
+    date,
+    purpose: Object.fromEntries(PURPOSES.map((p) => [p, m[`purpose.${p}`]])),
+    right: { See: m["right.See"], Record: m["right.Record"], Change: m["right.Change"], Delete: m["right.Delete"] },
+    role: { Leader: m["role.Leader"], Member: m["role.Member"] },
+  };
   const first = useApi<WorkGroupHistoryPage>(`/api/work-groups/${id}/history?v=${version}`);
   const [more, setMore] = useState<{ items: WorkGroupChange[]; next: string | null } | null>(null);
   const items = [...(first.status === "ok" ? first.data.items : []), ...(more?.items ?? [])];
@@ -687,7 +727,9 @@ function History({ id, version }: { id: string; version: number }) {
               <tr key={`${h.changedAt}-${i}`}>
                 <Td className="whitespace-nowrap tabular-nums">{dateTime(h.changedAt)}</Td>
                 <Td>{h.changedBy}</Td>
-                <Td className="break-words">{h.change}</Td>
+                <Td className="break-words">
+                  <ChangeLines change={h.change} words={words} />
+                </Td>
               </tr>
             ))}
           </tbody>
@@ -709,5 +751,18 @@ function History({ id, version }: { id: string; version: number }) {
         </Button>
       )}
     </section>
+  );
+}
+
+/** A history row's changes, one per line; a plain-text row (older ones, the Pre-load's) as it was written. */
+function ChangeLines({ change, words }: { change: string; words: WorkGroupHistoryWords }) {
+  const lines = workGroupHistoryLines(change, words);
+  if (lines === null) return <>{change}</>;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {lines.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
   );
 }

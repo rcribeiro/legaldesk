@@ -112,9 +112,9 @@ public sealed class BillingIssueApiTests(DatabaseFixture database)
         // Export: the same rows as the list, with names.
         var csv = await s.Fabio.ExportStringAsync("billing-issues", "state=Resolved", ct);
         var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("code;state;client_code;client_name;matter_code", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("\"Código\";\"Situação\";\"Código do cliente\";\"Cliente\";\"Caso\"", lines[0].TrimStart('\uFEFF'), StringComparison.Ordinal); // pt-BR: the requester's language
         Assert.Equal(4, lines.Length);
-        Assert.All(lines.Skip(1), l => Assert.StartsWith("\"not-covered\";\"Resolved\";", l, StringComparison.Ordinal));
+        Assert.All(lines.Skip(1), l => Assert.StartsWith("\"not-covered\";\"Resolvida\";", l, StringComparison.Ordinal));
 
         // Home Dashboard: the Widget counts the open issues by code, and the Dataset counts what the list counts, per state.
         var widget = await WidgetAsync(s.Fabio, "billing.billing-issues", ct);

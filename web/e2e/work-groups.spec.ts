@@ -79,8 +79,10 @@ test("a Tenant Admin creates a work group, changes its members and deactivates i
   await expect(row).toContainText("1");
   await row.getByRole("link", { name }).click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Histórico" })).toContainText(`+${leader} (Leader)`);
-  await expect(page.getByRole("region", { name: "Histórico" })).toContainText(`+${member} (Member) from 2026-01-05`);
+  await expect(page.getByRole("region", { name: "Histórico" })).toContainText(`+${leader} (Responsável)`);
+  await expect(page.getByRole("region", { name: "Histórico" })).toContainText(
+    `+${member} (Integrante) desde 05/01/2026`,
+  );
 
   // Removing the member and deactivating each ask first.
   await page.getByRole("button", { name: new RegExp(`Remover ${member}`) }).click();

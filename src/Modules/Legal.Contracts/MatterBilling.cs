@@ -19,13 +19,17 @@ public interface IMatterBillingSetup
     Task SyncMigratedMattersAsync(IReadOnlyList<MigratedMatter> matters, CancellationToken cancellationToken);
 }
 
-/// <summary>A Matter just created, with what its own Billing Arrangement copies from it and its Client.</summary>
+/// <summary>
+/// A Matter just created, with what its own Billing Arrangement copies from it and its Client. <paramref name="Code"/>: its
+/// Matter Code (ADR-0049), which names the arrangement.
+/// </summary>
 public sealed record NewMatter(
-    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId);
+    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, Guid ClientPersonId, Guid? ClientMainAddressId, string Code = "");
 
 /// <summary>A migrated Matter, its legacy key and the Payor resolved from the legacy (at 100%).</summary>
 public sealed record MigratedMatter(
-    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, string LegacySource, string LegacyId, Guid PayorPersonId, Guid? PayorAddressId);
+    Guid MatterId, string Number, string Title, DateOnly OpenedOn, Guid ClientId, string LegacySource, string LegacyId, Guid PayorPersonId, Guid? PayorAddressId,
+    string Code = "");
 
 /// <summary>
 /// What other modules know about a Person's roles that Legal's own screens show (ADR-0031 §4): the module that holds

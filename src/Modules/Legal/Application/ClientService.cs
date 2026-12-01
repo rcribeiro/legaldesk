@@ -95,7 +95,7 @@ internal sealed class ClientService(
         List<(string, Func<ClientExportRow, object?>)> columns = [
             ("code", r => r.Item.Code), ("name", r => r.Item.Name), ("trade_name", r => r.Item.TradeName),
             ("tax_id", r => fullTaxIds ? r.Item.TaxId : TaxId.MaskCpf(r.Item.TaxId)),
-            ("stage", r => r.Item.Stage.ToString()), ("status", r => r.Item.Status.ToString()), ("opened_on", r => r.Item.OpenedOn),
+            ("stage", r => r.Item.Stage), ("status", r => r.Item.Status), ("opened_on", r => r.Item.OpenedOn),
             ("open_issues", r => r.Item.OpenIssues),
             ("responsible_partner_initials", r => ProfessionalRef.Of(r.Item.ResponsiblePartnerId, people)?.Initials),
             ("responsible_partner", r => ProfessionalRef.Of(r.Item.ResponsiblePartnerId, people)?.Name),

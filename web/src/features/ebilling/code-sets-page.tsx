@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem, type ApiResult } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
@@ -51,7 +52,7 @@ export function CodeSetsPage() {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
       setBanner({
         kind: "error",
-        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+        text: failureText(result, message, pm, onFields("code", "description", "key", "name", "phase", "type")),
       });
       return false;
     }
@@ -135,7 +136,9 @@ export function CodeSetsPage() {
           {m.officialSets}
         </h2>
         <p className="text-sm text-muted-foreground">{m.officialSetsIntro}</p>
-        {seeds.status === "error" && <ListError message={seeds.message} onClear={() => setRefresh((r) => r + 1)} />}
+        {seeds.status === "error" && (
+          <ListError message={seeds.message} problems={seeds.problems} onClear={() => setRefresh((r) => r + 1)} />
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           {seeds.status === "ok" &&
             seeds.data.map((seed) => (
@@ -212,7 +215,9 @@ export function CodeSetsPage() {
         <h2 id="sets-heading" className="text-base font-semibold">
           {m.yourSets}
         </h2>
-        {sets.status === "error" && <ListError message={sets.message} onClear={() => setRefresh((r) => r + 1)} />}
+        {sets.status === "error" && (
+          <ListError message={sets.message} problems={sets.problems} onClear={() => setRefresh((r) => r + 1)} />
+        )}
         {sets.status === "ok" && sets.data.length === 0 ? (
           <EmptyState icon="qr_code_2" title={m.emptyTitle} body={m.emptyBody} />
         ) : (
@@ -229,42 +234,40 @@ export function CodeSetsPage() {
               </tr>
             </thead>
             <tbody>
-              {sets.status !== "ok" ? (
-                <SkeletonRows columns={5} />
-              ) : (
-                sets.data.map((set) => (
-                  <tr key={set.id} className={set.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
-                    <Td className="font-mono font-semibold">{set.key}</Td>
-                    <Td>
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() => setOpenId(openId === set.id ? null : set.id)}
-                      >
-                        {set.name}
-                      </button>
-                    </Td>
-                    <Td className="text-right">{set.codes}</Td>
-                    <Td>
-                      <Badge tone={set.active ? "success" : "neutral"}>{set.active ? m.active : m.inactive}</Badge>
-                    </Td>
-                    <Td className="text-right">
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => setOpenId(set.id)}>
-                            <Icon name="list" size="sm" /> {m.open}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem disabled={busy || !canManage} onSelect={() => void toggle(set)}>
-                            <Icon name={set.active ? "block" : "check_circle"} size="sm" />{" "}
-                            {set.active ? m.deactivate : m.activateSet}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </Td>
-                  </tr>
-                ))
-              )}
+              {sets.status !== "ok"
+                ? sets.status === "loading" && <SkeletonRows columns={5} />
+                : sets.data.map((set) => (
+                    <tr key={set.id} className={set.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
+                      <Td className="font-mono font-semibold">{set.key}</Td>
+                      <Td>
+                        <button
+                          type="button"
+                          className="text-left hover:underline"
+                          onClick={() => setOpenId(openId === set.id ? null : set.id)}
+                        >
+                          {set.name}
+                        </button>
+                      </Td>
+                      <Td className="text-right">{set.codes}</Td>
+                      <Td>
+                        <Badge tone={set.active ? "success" : "neutral"}>{set.active ? m.active : m.inactive}</Badge>
+                      </Td>
+                      <Td className="text-right">
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => setOpenId(set.id)}>
+                              <Icon name="list" size="sm" /> {m.open}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem disabled={busy || !canManage} onSelect={() => void toggle(set)}>
+                              <Icon name={set.active ? "block" : "check_circle"} size="sm" />{" "}
+                              {set.active ? m.deactivate : m.activateSet}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </Td>
+                    </tr>
+                  ))}
             </tbody>
           </Table>
         )}
@@ -336,7 +339,14 @@ function CodeSetPanel({
       setErrors(
         Object.fromEntries(r.problems.map((p) => [p.path, p.code in pm ? pm[p.code as keyof typeof pm] : p.message])),
       );
-      setError(r.status === 409 ? pm.conflict : r.problems.length ? pm.attention : r.message);
+      setError(
+        failureText(
+          r,
+          (p) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message),
+          pm,
+          onFields("code", "description", "key", "name", "phase", "type"),
+        ),
+      );
       return;
     }
     setErrors({});

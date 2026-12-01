@@ -72,7 +72,7 @@ public sealed class FeeTypeApiTests(DatabaseFixture database)
         }
 
         var csv = await admin.ExportStringAsync("fee-types", "sort=code", ct);
-        Assert.Contains("code", csv, StringComparison.Ordinal);
+        Assert.Contains("\"Código\"", csv, StringComparison.Ordinal);
         Assert.Contains("HORA-LG", csv, StringComparison.Ordinal);
         Assert.Equal(8, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length - 1);
     }

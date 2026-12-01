@@ -124,7 +124,9 @@ export function WorkGroupsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
@@ -151,49 +153,47 @@ export function WorkGroupsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
-                <SkeletonRows columns={6} />
-              ) : (
-                result.data.items.map((g) => (
-                  <tr key={g.id} className="hover:bg-muted">
-                    <Td>
-                      <Link
-                        to={`/work-groups/${g.id}`}
-                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                      >
-                        {g.name}
-                      </Link>
-                      {!g.active && (
-                        <Badge tone="neutral" className="ml-2">
-                          {m.inactive}
-                        </Badge>
-                      )}
-                    </Td>
-                    <Td>
-                      <span className="flex flex-wrap gap-1">
-                        {ordered(g.purposes, PURPOSES).map((p) => (
-                          <Badge key={p} tone="neutral">
-                            {labels[`purpose.${p}`]}
+              {result.status !== "ok"
+                ? result.status === "loading" && <SkeletonRows columns={6} />
+                : result.data.items.map((g) => (
+                    <tr key={g.id} className="hover:bg-muted">
+                      <Td>
+                        <Link
+                          to={`/work-groups/${g.id}`}
+                          className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                        >
+                          {g.name}
+                        </Link>
+                        {!g.active && (
+                          <Badge tone="neutral" className="ml-2">
+                            {m.inactive}
                           </Badge>
-                        ))}
-                      </span>
-                    </Td>
-                    <Td className="tabular-nums">{g.leaders}</Td>
-                    <Td className="tabular-nums">{g.members}</Td>
-                    <Td className="tabular-nums">{dateTime(g.updatedAt)}</Td>
-                    <Td className="text-right">
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/work-groups/${g.id}`)}>
-                            <Icon name={canManage ? "edit" : "visibility"} size="sm" /> {m.edit}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </Td>
-                  </tr>
-                ))
-              )}
+                        )}
+                      </Td>
+                      <Td>
+                        <span className="flex flex-wrap gap-1">
+                          {ordered(g.purposes, PURPOSES).map((p) => (
+                            <Badge key={p} tone="neutral">
+                              {labels[`purpose.${p}`]}
+                            </Badge>
+                          ))}
+                        </span>
+                      </Td>
+                      <Td className="tabular-nums">{g.leaders}</Td>
+                      <Td className="tabular-nums">{g.members}</Td>
+                      <Td className="tabular-nums">{dateTime(g.updatedAt)}</Td>
+                      <Td className="text-right">
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => navigate(`/work-groups/${g.id}`)}>
+                              <Icon name={canManage ? "edit" : "visibility"} size="sm" /> {m.edit}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </Td>
+                    </tr>
+                  ))}
             </tbody>
           </Table>
           {result.status === "ok" && (

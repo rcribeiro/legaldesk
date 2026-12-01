@@ -27,7 +27,7 @@ import { ClientArrangements } from "@/features/billing-arrangements/matter-billi
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 import { ClientEbillingCard } from "@/features/ebilling/client-ebilling-card";
 
-import { clientFields, defaultClientLayout } from "./fields";
+import { clientFields, defaultClientLayout, formatTaxId } from "./fields";
 import { clientMessages } from "./messages";
 
 type Address = {
@@ -96,7 +96,9 @@ function toValues(c: ClientResponse): Values {
     responsiblePartnerId: c.responsiblePartner?.id ?? null,
     clientGroupId: c.clientGroup?.id ?? null,
     custom: c.custom ?? {},
-    ...Object.fromEntries(PERSON_FIELDS.map((f) => [f, c.person[f]])),
+    ...Object.fromEntries(
+      PERSON_FIELDS.map((f) => [f, f === "taxId" ? formatTaxId(c.person.taxId) || null : c.person[f]]),
+    ), // CNPJ/CPF as people read them (I-16)
     email: c.person.email,
     phone: c.person.phone,
   };

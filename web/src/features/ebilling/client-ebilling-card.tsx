@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { useAccess } from "@/auth/access";
@@ -106,7 +107,12 @@ function ProfileForm({
       );
       setBanner({
         kind: "error",
-        text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
+        text: failureText(
+          result,
+          (p) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message),
+          pm,
+          onFields("codeSetId", "format"),
+        ),
       });
       return;
     }

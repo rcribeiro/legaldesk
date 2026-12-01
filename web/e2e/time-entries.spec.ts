@@ -215,7 +215,7 @@ test("the matter picker finds a matter by its words and keeps favorites", async 
   await box.fill(`busca ${stamp}`);
   const option = page.getByRole("option", { name: new RegExp(title) });
   await expect(option).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "1 casos" })).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: /^1 caso$/ })).toHaveCount(1);
 
   // Star it: confirmed by the pressed star, then listed under Favoritos when the box is empty.
   const star = page.getByRole("button", { name: new RegExp(`Marcar .* como favorito`) }).first();

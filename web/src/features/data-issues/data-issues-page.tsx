@@ -231,7 +231,9 @@ export function DataIssuesPage() {
         </form>
       )}
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.items.length === 0 && conditions.length > 0 ? (
         <EmptyState icon="search_off" title={lm.noResults} />
@@ -253,82 +255,80 @@ export function DataIssuesPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
-                <SkeletonRows columns={6} />
-              ) : (
-                result.data.items.map(({ issue, record }) => {
-                  const { label, help } = describeIssue(m, issue.code);
-                  return (
-                    <tr key={issue.id} className="hover:bg-muted">
-                      <Td>
-                        <span className="block text-xs text-muted-foreground">{entityLabel(issue.entity)}</span>
-                        {record?.link ? (
-                          <Link
-                            to={record.link}
-                            className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                          >
-                            {record.label}
-                          </Link>
-                        ) : (
-                          <span>{record?.label ?? issue.recordId}</span>
-                        )}
-                      </Td>
-                      <Td>
-                        <span className="font-semibold">{label}</span>
-                        <span className="block text-xs text-muted-foreground">{help}</span>
-                      </Td>
-                      <Td className="font-mono text-xs break-all">{issue.legacyValue ?? "—"}</Td>
-                      <Td className="tabular-nums">{date(issue.raisedAt.slice(0, 10))}</Td>
-                      <Td>
-                        <Badge
-                          tone={
-                            issue.status === "Open" ? "warning" : issue.status === "Resolved" ? "success" : "neutral"
-                          }
-                        >
-                          {statusLabel(issue.status)}
-                        </Badge>
-                        {issue.note && issue.status === "Accepted" && (
-                          <span className="block text-xs text-muted-foreground">{issue.note}</span>
-                        )}
-                      </Td>
-                      <Td className="text-right">
-                        <DropdownMenu>
-                          <RowActionsTrigger />
-                          <DropdownMenuContent>
-                            <DropdownMenuItem
-                              disabled={!record?.link}
-                              reason={m.noLink}
-                              onSelect={() => record?.link && navigate(record.link)}
+              {result.status !== "ok"
+                ? result.status === "loading" && <SkeletonRows columns={6} />
+                : result.data.items.map(({ issue, record }) => {
+                    const { label, help } = describeIssue(m, issue.code);
+                    return (
+                      <tr key={issue.id} className="hover:bg-muted">
+                        <Td>
+                          <span className="block text-xs text-muted-foreground">{entityLabel(issue.entity)}</span>
+                          {record?.link ? (
+                            <Link
+                              to={record.link}
+                              className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
                             >
-                              <Icon name="open_in_new" size="sm" /> {m.openRecord}
-                            </DropdownMenuItem>
-                            {issue.code === "possible-duplicate" && issue.entity === "person" && (
+                              {record.label}
+                            </Link>
+                          ) : (
+                            <span>{record?.label ?? issue.recordId}</span>
+                          )}
+                        </Td>
+                        <Td>
+                          <span className="font-semibold">{label}</span>
+                          <span className="block text-xs text-muted-foreground">{help}</span>
+                        </Td>
+                        <Td className="font-mono text-xs break-all">{issue.legacyValue ?? "—"}</Td>
+                        <Td className="tabular-nums">{date(issue.raisedAt.slice(0, 10))}</Td>
+                        <Td>
+                          <Badge
+                            tone={
+                              issue.status === "Open" ? "warning" : issue.status === "Resolved" ? "success" : "neutral"
+                            }
+                          >
+                            {statusLabel(issue.status)}
+                          </Badge>
+                          {issue.note && issue.status === "Accepted" && (
+                            <span className="block text-xs text-muted-foreground">{issue.note}</span>
+                          )}
+                        </Td>
+                        <Td className="text-right">
+                          <DropdownMenu>
+                            <RowActionsTrigger />
+                            <DropdownMenuContent>
+                              <DropdownMenuItem
+                                disabled={!record?.link}
+                                reason={m.noLink}
+                                onSelect={() => record?.link && navigate(record.link)}
+                              >
+                                <Icon name="open_in_new" size="sm" /> {m.openRecord}
+                              </DropdownMenuItem>
+                              {issue.code === "possible-duplicate" && issue.entity === "person" && (
+                                <DropdownMenuItem
+                                  disabled={issue.status !== "Open"}
+                                  reason={m.acceptOnlyOpen}
+                                  onSelect={() => navigate(`/persons/merge?personId=${issue.recordId}`)}
+                                >
+                                  <Icon name="merge" size="sm" /> {m.mergeRecords}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
                                 disabled={issue.status !== "Open"}
                                 reason={m.acceptOnlyOpen}
-                                onSelect={() => navigate(`/persons/merge?personId=${issue.recordId}`)}
+                                onSelect={() => {
+                                  setBanner(null);
+                                  setReason("");
+                                  setPending(issue);
+                                }}
                               >
-                                <Icon name="merge" size="sm" /> {m.mergeRecords}
+                                <Icon name="done" size="sm" /> {m.accept}
                               </DropdownMenuItem>
-                            )}
-                            <DropdownMenuItem
-                              disabled={issue.status !== "Open"}
-                              reason={m.acceptOnlyOpen}
-                              onSelect={() => {
-                                setBanner(null);
-                                setReason("");
-                                setPending(issue);
-                              }}
-                            >
-                              <Icon name="done" size="sm" /> {m.accept}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </Td>
-                    </tr>
-                  );
-                })
-              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </Td>
+                      </tr>
+                    );
+                  })}
             </tbody>
           </Table>
           {result.status === "ok" && (

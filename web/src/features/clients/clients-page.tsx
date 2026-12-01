@@ -155,7 +155,9 @@ export function ClientsPage() {
         ]}
       />
 
-      {result.status === "error" && <ListError message={result.message} onClear={clearAll} />}
+      {result.status === "error" && (
+        <ListError message={result.message} problems={result.problems} onClear={clearAll} />
+      )}
       <ResultCount count={result.status === "ok" ? result.data.total : null} />
       {result.status === "ok" && result.data.counts.all === 0 && !filtered ? (
         <EmptyState
@@ -193,56 +195,54 @@ export function ClientsPage() {
               </tr>
             </thead>
             <tbody>
-              {result.status !== "ok" ? (
-                <SkeletonRows columns={9} />
-              ) : (
-                result.data.items.map((c) => (
-                  <tr key={c.id} className="hover:bg-muted">
-                    <Td className="tabular-nums">{c.code}</Td>
-                    <Td>
-                      <Link
-                        to={`/clients/${c.id}`}
-                        className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
-                      >
-                        {c.name}
-                      </Link>
-                      {c.tradeName && <span className="block text-xs text-muted-foreground">{c.tradeName}</span>}
-                      <IssuesBadge count={c.openIssues} />
-                    </Td>
-                    <Td className="tabular-nums">{formatTaxId(c.taxId)}</Td>
-                    <Td title={c.responsiblePartner?.name}>{c.responsiblePartner?.initials}</Td>
-                    <Td>{c.clientGroup ? entryName(c.clientGroup, locale) : ""}</Td>
-                    <Td>{stageLabel(c.stage)}</Td>
-                    <Td>
-                      <Badge tone={c.status === "Closed" ? "neutral" : "success"}>
-                        {c.status === "Closed" ? m.statusClosed : m.statusOpen}
-                      </Badge>
-                    </Td>
-                    <Td className="tabular-nums">{date(c.openedOn)}</Td>
-                    <Td className="text-right">
-                      <DropdownMenu>
-                        <RowActionsTrigger />
-                        <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/clients/${c.id}`)}>
-                            <Icon name="edit" size="sm" /> {m.edit}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${c.id}`)}>
-                            <Icon name="folder_open" size="sm" /> {m.matters}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={c.status === "Closed" || !can("matters.edit")}
-                            reason={can("matters.edit") ? m.closedReason : am.notPermitted}
-                            onSelect={() => navigate(`/matters/new?clientId=${c.id}`)}
-                          >
-                            <Icon name="create_new_folder" size="sm" /> {m.newMatter}
-                            {!can("matters.edit") && <span className="text-xs">— {am.notPermitted}</span>}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </Td>
-                  </tr>
-                ))
-              )}
+              {result.status !== "ok"
+                ? result.status === "loading" && <SkeletonRows columns={9} />
+                : result.data.items.map((c) => (
+                    <tr key={c.id} className="hover:bg-muted">
+                      <Td className="tabular-nums">{c.code}</Td>
+                      <Td>
+                        <Link
+                          to={`/clients/${c.id}`}
+                          className="font-semibold text-[var(--ds-foreground-brand)] hover:underline"
+                        >
+                          {c.name}
+                        </Link>
+                        {c.tradeName && <span className="block text-xs text-muted-foreground">{c.tradeName}</span>}
+                        <IssuesBadge count={c.openIssues} />
+                      </Td>
+                      <Td className="tabular-nums">{formatTaxId(c.taxId)}</Td>
+                      <Td title={c.responsiblePartner?.name}>{c.responsiblePartner?.initials}</Td>
+                      <Td>{c.clientGroup ? entryName(c.clientGroup, locale) : ""}</Td>
+                      <Td>{stageLabel(c.stage)}</Td>
+                      <Td>
+                        <Badge tone={c.status === "Closed" ? "neutral" : "success"}>
+                          {c.status === "Closed" ? m.statusClosed : m.statusOpen}
+                        </Badge>
+                      </Td>
+                      <Td className="tabular-nums">{date(c.openedOn)}</Td>
+                      <Td className="text-right">
+                        <DropdownMenu>
+                          <RowActionsTrigger />
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => navigate(`/clients/${c.id}`)}>
+                              <Icon name="edit" size="sm" /> {m.edit}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => navigate(`/matters?clientId=${c.id}`)}>
+                              <Icon name="folder_open" size="sm" /> {m.matters}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              disabled={c.status === "Closed" || !can("matters.edit")}
+                              reason={can("matters.edit") ? m.closedReason : am.notPermitted}
+                              onSelect={() => navigate(`/matters/new?clientId=${c.id}`)}
+                            >
+                              <Icon name="create_new_folder" size="sm" /> {m.newMatter}
+                              {!can("matters.edit") && <span className="text-xs">— {am.notPermitted}</span>}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </Td>
+                    </tr>
+                  ))}
             </tbody>
           </Table>
           {result.status === "ok" && (

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { useApiClient, type ApiProblem } from "@/api/http";
-import { problemMessages } from "@/api/problem-messages";
+import { onFields } from "@/api/failure-text";
+import { useApiClient } from "@/api/http";
+import { useProblems } from "@/api/use-problems";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
   const { can } = useAccess();
   const { m: am } = useI18n(accessMessages);
   const { m, format } = useI18n(billingMessages);
-  const { m: pm } = useI18n(problemMessages);
+  const { describe: message, failure } = useProblems();
   const [refresh, setRefresh] = useState(0);
   const coverage = useApi<MatterCoverage>(`/api/matters/${matterId}/billing-coverage?r=${refresh}`);
   const [moving, setMoving] = useState<ItemKind | null>(null);
@@ -38,7 +39,6 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const canEdit = can("billing-arrangements.edit");
-  const message = (p: ApiProblem) => (p.code in pm ? pm[p.code as keyof typeof pm] : p.message);
 
   async function move() {
     if (!moving) return;
@@ -53,7 +53,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
       .finally(() => setBusy(false));
     if (!result.ok) {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
-      setBanner({ kind: "error", text: result.problems.length ? pm.attention : result.message });
+      setBanner({ kind: "error", text: failure(result, onFields("arrangementId", "fromMonth", "reason")) });
       return;
     }
     setErrors({});
@@ -151,7 +151,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
             label={`${m.moveTo} (${m[`kind.${moving}`]})`}
             required
             error={errors.arrangementId}
-            className="min-w-64 flex-1"
+            className="min-w-64 basis-full"
           >
             <Select value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="" />
@@ -163,7 +163,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
                 ))}
             </Select>
           </Field>
-          <Field id="move-from" label={m.moveFrom} help={m.moveHelp} error={errors.fromMonth}>
+          <Field id="move-from" label={m.moveFrom} help={m.moveHelp} error={errors.fromMonth} className="w-48">
             <Input type="month" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field id="move-reason" label={m.reason} required error={errors.reason} className="min-w-48 flex-1">

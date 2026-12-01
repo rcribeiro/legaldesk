@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 
+import { failureText, onFields } from "@/api/failure-text";
 import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe, wallClock } from "@/api/problem-text";
@@ -232,7 +233,15 @@ function UnlocksSection({ teamOnly }: { teamOnly: boolean }) {
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path, text(p)])));
-      return setBanner({ kind: "error", text: r.problems.length ? pm.attention : r.message });
+      return setBanner({
+        kind: "error",
+        text: failureText(
+          r,
+          text,
+          pm,
+          onFields("clientId", "from", "matterId", "professionalId", "reason", "to", "until", "users"),
+        ),
+      });
     }
     setErrors({});
     setForm(null);
@@ -331,39 +340,37 @@ function UnlocksSection({ teamOnly }: { teamOnly: boolean }) {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={6} />
-            ) : (
-              list.data.map((u) => (
-                <Fragment key={u.id}>
-                  <tr>
-                    <Td className="font-semibold" title={u.professional?.name}>
-                      {u.professional?.initials}
-                    </Td>
-                    <Td className="tabular-nums">
-                      {date(u.from)} – {date(u.to)}
-                    </Td>
-                    <Td className="tabular-nums">{wallClock(u.until, date)}</Td>
-                    <Td className="max-w-72 truncate" title={u.reason}>
-                      {u.reason}
-                    </Td>
-                    <Td>{u.createdBy}</Td>
-                    <Td>
-                      <Status item={u} />
-                    </Td>
-                  </tr>
-                  <EndAction
-                    item={u}
-                    path="/api/cutoff-unlocks"
-                    columns={6}
-                    onEnded={(ok, t) => {
-                      setBanner({ kind: ok ? "ok" : "error", text: t });
-                      setRefresh((x) => x + 1);
-                    }}
-                  />
-                </Fragment>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={6} />
+              : list.data.map((u) => (
+                  <Fragment key={u.id}>
+                    <tr>
+                      <Td className="font-semibold" title={u.professional?.name}>
+                        {u.professional?.initials}
+                      </Td>
+                      <Td className="tabular-nums">
+                        {date(u.from)} – {date(u.to)}
+                      </Td>
+                      <Td className="tabular-nums">{wallClock(u.until, date)}</Td>
+                      <Td className="max-w-72 truncate" title={u.reason}>
+                        {u.reason}
+                      </Td>
+                      <Td>{u.createdBy}</Td>
+                      <Td>
+                        <Status item={u} />
+                      </Td>
+                    </tr>
+                    <EndAction
+                      item={u}
+                      path="/api/cutoff-unlocks"
+                      columns={6}
+                      onEnded={(ok, t) => {
+                        setBanner({ kind: ok ? "ok" : "error", text: t });
+                        setRefresh((x) => x + 1);
+                      }}
+                    />
+                  </Fragment>
+                ))}
           </tbody>
         </Table>
       )}
@@ -424,7 +431,15 @@ function WindowsSection() {
     setBusy(false);
     if (!r.ok) {
       setErrors(Object.fromEntries(r.problems.map((p) => [p.path, text(p)])));
-      return setBanner({ kind: "error", text: r.problems.length ? pm.attention : r.message });
+      return setBanner({
+        kind: "error",
+        text: failureText(
+          r,
+          text,
+          pm,
+          onFields("clientId", "from", "matterId", "professionalId", "reason", "to", "until", "users"),
+        ),
+      });
     }
     setErrors({});
     setForm(null);
@@ -552,45 +567,43 @@ function WindowsSection() {
             </tr>
           </thead>
           <tbody>
-            {list.status !== "ok" ? (
-              <SkeletonRows columns={6} />
-            ) : (
-              list.data.map((w) => (
-                <Fragment key={w.id}>
-                  <tr>
-                    <Td className="tabular-nums">
-                      {date(w.from)} – {date(w.to)}
-                    </Td>
-                    <Td>
-                      {[
-                        w.client ? `${w.client.code} · ${w.client.name}` : m.anyClient,
-                        w.matter ? `${w.matter.code} · ${w.matter.name}` : null,
-                        w.professional ? w.professional.initials : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" / ")}
-                    </Td>
-                    <Td>{w.users.length ? w.users.join(", ") : m.anyone}</Td>
-                    <Td className="tabular-nums">{wallClock(w.until, date)}</Td>
-                    <Td className="max-w-72 truncate" title={w.reason}>
-                      {w.reason}
-                    </Td>
-                    <Td>
-                      <Status item={w} />
-                    </Td>
-                  </tr>
-                  <EndAction
-                    item={w}
-                    path="/api/reclassification-windows"
-                    columns={6}
-                    onEnded={(ok, t) => {
-                      setBanner({ kind: ok ? "ok" : "error", text: t });
-                      setRefresh((x) => x + 1);
-                    }}
-                  />
-                </Fragment>
-              ))
-            )}
+            {list.status !== "ok"
+              ? list.status === "loading" && <SkeletonRows columns={6} />
+              : list.data.map((w) => (
+                  <Fragment key={w.id}>
+                    <tr>
+                      <Td className="tabular-nums">
+                        {date(w.from)} – {date(w.to)}
+                      </Td>
+                      <Td>
+                        {[
+                          w.client ? `${w.client.code} · ${w.client.name}` : m.anyClient,
+                          w.matter ? `${w.matter.code} · ${w.matter.name}` : null,
+                          w.professional ? w.professional.initials : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" / ")}
+                      </Td>
+                      <Td>{w.users.length ? w.users.join(", ") : m.anyone}</Td>
+                      <Td className="tabular-nums">{wallClock(w.until, date)}</Td>
+                      <Td className="max-w-72 truncate" title={w.reason}>
+                        {w.reason}
+                      </Td>
+                      <Td>
+                        <Status item={w} />
+                      </Td>
+                    </tr>
+                    <EndAction
+                      item={w}
+                      path="/api/reclassification-windows"
+                      columns={6}
+                      onEnded={(ok, t) => {
+                        setBanner({ kind: ok ? "ok" : "error", text: t });
+                        setRefresh((x) => x + 1);
+                      }}
+                    />
+                  </Fragment>
+                ))}
           </tbody>
         </Table>
       )}

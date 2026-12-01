@@ -47,12 +47,19 @@ public sealed class ExportApiTests(DatabaseFixture database)
         var file = await anonymous.GetAsync(url, ct);
         Assert.Equal(HttpStatusCode.OK, file.StatusCode);
         Assert.Equal("attachment", file.Content.Headers.ContentDisposition?.DispositionType);
-        Assert.StartsWith("code;name;", System.Text.Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(ct)).TrimStart('﻿'), StringComparison.Ordinal);
+        // In the requester's language (no preference: pt-BR), the columns in their usual order (I-20).
+        Assert.StartsWith("\"Código\";\"Nome\";", System.Text.Encoding.UTF8.GetString(await file.Content.ReadAsByteArrayAsync(ct)).TrimStart('﻿'), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(url, ct)).StatusCode); // one use
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync($"/api/exports/{id}/file?token=exp_small.wrong", ct)).StatusCode);
 
         await anonymous.GetAsync(await s.LinkAsync(s.Lawyer, id), ct); // a second download within the retention
         Assert.Equal(2, await s.DbAsync(db => db.Downloads.CountAsync(d => d.ExportId == Guid.Parse(id) && d.DownloadedBy == "bruno.lawyer" && d.Via == ExportDownloadVia.Api, ct)));
+
+        // A User who chose English gets English headers and labels.
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Lawyer.PutAsJsonAsync("/api/me/preferences/locale", new { value = "en" }, ct)).StatusCode);
+        var english = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "clients", query = "sort=name" }, ct), ct, HttpStatusCode.Created);
+        var text = System.Text.Encoding.UTF8.GetString(await (await anonymous.GetAsync(await s.LinkAsync(s.Lawyer, (string)english["id"]!), ct)).Content.ReadAsByteArrayAsync(ct));
+        Assert.StartsWith("\"Code\";\"Name\";", text.TrimStart('\uFEFF'), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -371,14 +378,14 @@ public sealed class ExportApiTests(DatabaseFixture database)
 
         // The Administrator has every Permission: the file has the main contacts, and the Export says so.
         var full = await s.Admin.ExportStringAsync("clients", "", ct);
-        Assert.Contains(";email;phone;social_profile", full.Split('\n')[0], StringComparison.Ordinal);
+        Assert.Contains(";\"E-mail\";\"Telefone\";\"Rede social\"", full.Split('\n')[0], StringComparison.Ordinal);
         Assert.Contains("contato@empresa.example", full, StringComparison.Ordinal);
         Assert.Contains("(11) 98765-4321", full, StringComparison.Ordinal);
         Assert.Contains("linkedin.com/company/exemplo", full, StringComparison.Ordinal);
 
         // The default Advogado hasn't it: no contact columns at all.
         var plain = await s.Lawyer.ExportStringAsync("clients", "", ct);
-        Assert.DoesNotContain("email", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("E-mail", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("contato@empresa.example", plain, StringComparison.Ordinal);
 
         // Granted to the lawyer's Profile: a background Export records it; revoked before the worker starts: permission-lost.

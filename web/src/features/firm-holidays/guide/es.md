@@ -11,7 +11,7 @@ Cambiar los feriados cambia los días hábiles de ahí en adelante: un período 
 3. Marca **Se repite cada año** para un feriado de fecha fija, como el 25/12 o el 1/05: vale cada año en el mismo día y mes. Déjalo sin marcar para un feriado de una sola fecha, como Carnaval, Corpus Christi o un día puente que decida el estudio.
 4. Haz clic en **Guardar**: la pantalla lo confirma y muestra el feriado en su año.
 
-Un feriado anual el 29/02 solo cuenta en los años bisiestos. No se pueden registrar dos feriados el mismo día con el mismo alcance.
+Un feriado anual el 29/02 solo cuenta en los años bisiestos. No se pueden registrar dos feriados el mismo día con el mismo alcance: ni dos fechas iguales, ni un feriado de una sola fecha en el día y mes de un feriado del mismo alcance que se repite cada año (por ejemplo, otro feriado el 11/08/2026 cuando el Día del Abogado, 11/08, ya se repite), ni un feriado que se repite cada año en un día y mes que ya tiene, en el mismo alcance, un feriado de una sola fecha de este año o de años siguientes (elimínalo antes). Los feriados de una sola fecha de años pasados no impiden nada: son historial. La pantalla indica qué feriado ya ocupa ese día. Cambiar solo el nombre de un feriado siempre es posible. En la migración, un feriado de una sola fecha en el día de un feriado anual se mantiene y aparece en el informe de la migración.
 
 ## Dónde vale el feriado
 

@@ -90,6 +90,8 @@ export type Coverage = {
   id: string;
   matterId: string;
   matterNumber: string | null;
+  /** The Matter Code (63/2), how screens write the Matter. */
+  matterCode: string | null;
   matterTitle: string | null;
   itemKind: ItemKind;
   fromMonth: string;

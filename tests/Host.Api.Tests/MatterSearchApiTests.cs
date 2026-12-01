@@ -103,6 +103,40 @@ public sealed class MatterSearchApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task The_Matters_list_search_box_matches_like_the_picker()
+    {
+        var s = await StartAsync("msearch_list");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        async Task<List<string>> ListAsync(string search) =>
+            [.. (await JsonAsync(await s.Admin.GetAsync($"/api/matters?pageSize=100&search={Uri.EscapeDataString(search)}", ct), ct))["items"]!.AsArray()
+                .Select(i => (string)i!["code"]!).Order()];
+
+        // A Matter Code with any separator, a client code and separator, a CNPJ with or without punctuation, words in any order.
+        Assert.Equal(["1023/2"], await ListAsync("1023/2"));
+        Assert.Equal(["1023/2"], await ListAsync("1023-2"));
+        Assert.Equal(["1023/1", "1023/2"], await ListAsync("1023/"));
+        Assert.Equal(["1023/1", "1023/2"], await ListAsync("12.345.678/0001-90"));
+        Assert.Equal(["1023/1", "1023/2"], await ListAsync("12345678000190"));
+        Assert.Equal(["1023/1"], await ListAsync("trab avila"));
+        Assert.Empty(await ListAsync("inexistente"));
+        Assert.Equal(["1023/1"], await ListAsync("trab avila x")); // a single letter is ignored
+
+        // A word as common as "silva" (more Clients than the picker reads) still lists: a page, with counts bounded at 1,000.
+        var broad = await JsonAsync(await s.Admin.GetAsync("/api/matters?search=silva&pageSize=25&sort=code", ct), ct);
+        Assert.Equal(25, broad["items"]!.AsArray().Count);
+        Assert.Equal(255, (int)broad["total"]!); // 2001's five Matters and the 250 Silva Clients' one each
+        Assert.False((bool)broad["countsCapped"]!);
+        Assert.All(broad["items"]!.AsArray(), i => Assert.Contains("SILVA", ((string)i!["clientName"]!).ToUpperInvariant(), StringComparison.Ordinal));
+        Assert.Equal(["2001/1", "2001/2", "2001/3", "2001/4", "2001/5"], await ListAsync("silva 2001"));
+
+        // The status counts and the total follow the search.
+        var page = await JsonAsync(await s.Admin.GetAsync("/api/matters?search=1023%2F&pageSize=1", ct), ct);
+        Assert.Equal(2, (int)page["total"]!);
+        Assert.Single(page["items"]!.AsArray());
+    }
+
+    [Fact]
     public async Task Search_terms_follow_title_and_number_changes_and_new_Matters()
     {
         var s = await StartAsync("msearch_maint");

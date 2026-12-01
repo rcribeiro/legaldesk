@@ -166,7 +166,7 @@ internal sealed class ClientsAndMattersPreload(
 
             // Each Matter's Payor goes to its own Billing Arrangement (ADR-0045 §10), once the Matters are saved.
             var migrated = matterPayors.Select(x => new MigratedMatter(x.Matter.Id, x.Matter.Number, x.Matter.Title, x.Matter.OpenedOn, x.Matter.ClientId,
-                MatterSource, x.LegacyId, x.Payor.PersonId, x.Payor.AddressId)).ToList();
+                MatterSource, x.LegacyId, x.Payor.PersonId, x.Payor.AddressId, x.Matter.Code)).ToList();
             foreach (var setup in billing)
             {
                 await setup.SyncMigratedMattersAsync(migrated, ct);

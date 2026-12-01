@@ -88,18 +88,26 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         var history = historyPage["items"]!.AsArray().Select(h => (string)h!["change"]!).ToList();
         Assert.Null(historyPage["next"]?.GetValue<Guid?>());
         Assert.Equal(3, history.Count);
-        Assert.Contains("name: Contencioso → Contencioso Cível", history[0], StringComparison.Ordinal);
-        Assert.Contains("deactivated", history[0], StringComparison.Ordinal);
-        Assert.Contains("+Expenses", history[0], StringComparison.Ordinal);
-        Assert.Equal("members: BF Member → Leader -DF", history[1]);
-        Assert.StartsWith("created: Contencioso;", history[2], StringComparison.Ordinal);
-        Assert.Contains("+CF (Leader)", history[2], StringComparison.Ordinal);
+        // Structured, so the screen words it in the User's language (I-05).
+        var settings = JsonNode.Parse(history[0])!["items"]!.AsArray();
+        Assert.Contains(settings, i => (string)i!["t"]! == "name" && (string)i["before"]! == "Contencioso" && (string)i["after"]! == "Contencioso Cível");
+        Assert.Contains(settings, i => (string)i!["t"]! == "active" && !(bool)i["after"]!);
+        Assert.Contains(settings, i => (string)i!["t"]! == "purposes" && i["added"]!.AsArray().Select(p => (string)p!).SequenceEqual(["Expenses"]));
+        var membersChange = JsonNode.Parse(history[1])!["items"]![0]!;
+        Assert.Equal("members", (string)membersChange["t"]!);
+        var memberChanges = membersChange["changes"]!.AsArray();
+        Assert.Contains(memberChanges, c => (string)c!["k"]! == "RoleChanged" && (string)c["who"]! == "BF" && (string)c["after"]! == "Leader");
+        Assert.Contains(memberChanges, c => (string)c!["k"]! == "Removed" && (string)c["who"]! == "DF");
+        var createdChange = JsonNode.Parse(history[2])!["items"]!.AsArray();
+        Assert.Equal("created", (string)createdChange[0]!["t"]!);
+        Assert.Equal("Contencioso", (string)createdChange[0]!["name"]!);
+        Assert.Contains(createdChange[1]!["changes"]!.AsArray(), a => (string)a!["k"]! == "Added" && (string)a["who"]! == "CF" && (string)a["role"]! == "Leader");
 
         // The history pages by keyset: two rows, then the third.
         var page1 = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history?pageSize=2", ct))!;
         Assert.Equal(2, page1["items"]!.AsArray().Count);
         var page2 = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history?pageSize=2&before={(string)page1["next"]!}", ct))!;
-        Assert.StartsWith("created:", (string)page2["items"]![0]!["change"]!, StringComparison.Ordinal);
+        Assert.Contains("\"created\"", (string)page2["items"]![0]!["change"]!, StringComparison.Ordinal);
 
         // One save for settings and members; memberships have periods: removed ones end, re-added ones start again.
         var oneSave = await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync($"/api/work-groups/{id}", new
@@ -140,8 +148,8 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         var filtered = await WorkGroupTeam.JsonAsync(await admin.GetAsync("/api/work-groups?f=expenses:eq:true", ct), ct);
         Assert.Equal(0, (int)filtered["total"]!);
         var csv = await admin.ExportStringAsync("work-groups", "sort=name", ct);
-        Assert.Contains("name;active;purposes", csv.Split('\n')[0], StringComparison.Ordinal);
-        Assert.Contains("\"Contencioso Cível\";\"true\";\"TimeEntries\"", csv, StringComparison.Ordinal);
+        Assert.Contains("\"Nome\";\"Ativo\";\"Módulos\"", csv.Split('\n')[0], StringComparison.Ordinal); // the requester's language (pt-BR)
+        Assert.Contains("\"Contencioso Cível\";\"Sim\";\"Timesheet (horas)\"", csv, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -219,10 +227,14 @@ public sealed class WorkGroupApiTests(DatabaseFixture database)
         var history = (await admin.GetFromJsonAsync<JsonObject>($"/api/work-groups/{id}/history", ct))!["items"]!.AsArray().Select(h => (string)h!["change"]!).ToList();
         // The clock stands still, so the rows share their instant: compared as a set.
         Assert.Equal(4, history.Count);
-        Assert.Contains("members: +BF (Member) from 2026-11-15", history);
-        Assert.Contains("members: -BF (Member) on 2026-11-10", history);
-        Assert.Contains("members: CF (Leader) from 2026-11-20 → 2026-11-01", history);
-        Assert.Contains(history, h => h.Contains("+CF (Leader) +BF (Member) from 2026-11-01", StringComparison.Ordinal));
+        // Each row's membership changes, as "kind who role/days" (the screen words them in the User's language).
+        static List<string> Changes(string row) => [.. JsonNode.Parse(row)!["items"]!.AsArray().Where(i => (string)i!["t"]! == "members")
+            .SelectMany(i => i!["changes"]!.AsArray()).Select(c => string.Join(' ', c!.AsObject().Select(p => (string?)p.Value)))];
+        var rows = history.Select(Changes).ToList();
+        Assert.Contains(rows, r => r.SequenceEqual(["Added BF Member 2026-11-15"]));
+        Assert.Contains(rows, r => r.SequenceEqual(["Ended BF Member 2026-11-10"]));
+        Assert.Contains(rows, r => r.SequenceEqual(["StartMoved CF Leader 2026-11-20 2026-11-01"]));
+        Assert.Contains(rows, r => r.SequenceEqual(["Added CF Leader", "Added BF Member 2026-11-01"]));
     }
 
     [Fact]
