@@ -28,6 +28,9 @@ public static class BillingModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<BillingClock>();
         services.AddScoped<FeeTypeService>();
+        // Hold Pre-bills until time is reviewed (ADR-0053 §8): the setting and the check the Pre-bill emission calls.
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
+        services.AddScoped<PrebillHold>();
         services.AddScoped<BillingArrangementService>();
         services.AddScoped<Demo.BillingDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<MatterBillingSetup>();
