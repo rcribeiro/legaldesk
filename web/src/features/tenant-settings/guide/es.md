@@ -65,3 +65,7 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 ## Feriados
 
 **Agregar solos los feriados nacionales del próximo año** (apagado por defecto): cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, LegalDesk los agrega según la ley (Ley 662/1949, Ley 6.802/1980 y Ley 14.759/2023) y avisa a los administradores. Apagado, solo avisa, con el enlace para importarlos en Feriados del estudio. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi nunca se agregan solos, porque dependen de ley estatal o municipal.
+
+## Valor de las horas
+
+El valor de un registro es la **tarifa horaria por el tiempo facturable**. En **Redondeo del valor de cada registro**, elige redondear **al centavo en cada registro** (lo predeterminado; por ejemplo, 70 minutos a R$ 415,00 valen R$ 484,17) o **no redondear** y dejar el redondeo para el total de la prefactura (los mismos 70 minutos valen R$ 484,1666…). Los estudios que vienen de SISJURI empiezan sin redondear, como él guardaba el valor. El redondeo es siempre comercial: medio centavo redondea hacia arriba.

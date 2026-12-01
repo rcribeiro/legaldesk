@@ -20,6 +20,7 @@ import {
   type RateTableSummary,
 } from "./api";
 import { ratesMessages } from "./messages";
+import { ExplainRate } from "./explain-rate";
 import { RateHistory } from "./rate-history";
 import { ScopeRules } from "./scope-rules";
 
@@ -40,7 +41,15 @@ type Row = {
 export function MatterRatesCard({ matterId, code, title }: { matterId: string; code: string; title: string }) {
   const { can } = useAccess();
   if (!can("rates.view") && !can("rates.edit")) return null; // a lawyer never sees what an hour is billed at
-  return <MatterRates matterId={matterId} code={code} title={title} canEdit={can("rates.edit")} />;
+  return (
+    <MatterRates
+      matterId={matterId}
+      code={code}
+      title={title}
+      canEdit={can("rates.edit")}
+      canExplain={can("billing.view-amounts")}
+    />
+  );
 }
 
 function MatterRates({
@@ -48,11 +57,13 @@ function MatterRates({
   code,
   title,
   canEdit,
+  canExplain,
 }: {
   matterId: string;
   code: string;
   title: string;
   canEdit: boolean;
+  canExplain: boolean;
 }) {
   const api = useApiClient();
   const { m, locale, format, number } = useI18n(ratesMessages);
@@ -301,6 +312,8 @@ function MatterRates({
           </div>
         </form>
       )}
+
+      {canExplain && <ExplainRate matterId={matterId} />}
 
       <ScopeRules kind="Matter" scope={{ id: matterId, code, name: title }} canEdit={canEdit} />
 
