@@ -77,11 +77,11 @@ public sealed class HolidayImportApiTests(DatabaseFixture database)
         }
 
         var admin = factory.CreateClient().As("ana.admin", "cal_import_big", "tenant-admin", "user");
-        // 2,000 whole-firm days from 2030 on, one per line; a quoted name holds the separator.
+        // 2,000 whole-firm days from 2031 on (2030 has the year's own suggested days), one per line; a quoted name holds the separator.
         var csv = new System.Text.StringBuilder("date;name;scope\n");
         for (var i = 0; i < 2000; i++)
         {
-            csv.Append(System.Globalization.CultureInfo.InvariantCulture, $"{new DateOnly(2030, 1, 1).AddDays(i):yyyy-MM-dd};\"Dia {i}; fictício\";todo\n");
+            csv.Append(System.Globalization.CultureInfo.InvariantCulture, $"{new DateOnly(2031, 1, 1).AddDays(i):yyyy-MM-dd};\"Dia {i}; fictício\";todo\n");
         }
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
