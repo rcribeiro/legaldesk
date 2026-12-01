@@ -144,7 +144,7 @@ internal sealed class EmissionGenerator(
         var versions = new List<PrebillItemVersion>();
         var causes = new Dictionary<(Guid MatterId, string Code), (int Entries, SortedSet<string> Problems, HashSet<Guid> Professionals)>();
         var currencies = new Dictionary<Guid, (SortedSet<string> Codes, int Entries)>();
-        var timeMonths = new HashSet<DateOnly>();
+        var monthsByMatter = new Dictionary<Guid, HashSet<DateOnly>>(); // the months billed, per Matter (discounts in force in each)
         PrebillTimeCursor? after = null;
         while (true)
         {
@@ -169,7 +169,7 @@ internal sealed class EmissionGenerator(
                     var kept = valuations.GetValueOrDefault(item.Id);
                     draftLines.Add(new PrebillDraftLine(PrebillLineKind.TimeInFixedFee, item.Id, item.MatterId, item.WorkedOn, 0m, 1m, item.BillableMinutes,
                         kept?.Rate, kept?.Currency, item.BilledAsProfessionalId, kept?.CategoryId, kept?.InvoiceCategoryId, null, kept?.Fingerprint, ReviewState(item)));
-                    timeMonths.Add(Months.Start(item.WorkedOn));
+                    BilledIn(monthsByMatter, item.MatterId, item.WorkedOn);
                     versions.Add(new PrebillItemVersion(item.Id, item.Version));
                     continue;
                 }
@@ -200,7 +200,7 @@ internal sealed class EmissionGenerator(
                     continue; // the unit ends with Billing Issues: only the counts matter from here on
                 }
 
-                timeMonths.Add(Months.Start(item.WorkedOn));
+                BilledIn(monthsByMatter, item.MatterId, item.WorkedOn);
 
                 draftLines.Add(new PrebillDraftLine(PrebillLineKind.Time, item.Id, item.MatterId, item.WorkedOn, valued.Value, 1m, item.BillableMinutes,
                     valued.Rate, valued.Currency, item.BilledAsProfessionalId, valued.CategoryId, valued.InvoiceCategoryId, null, valued.Fingerprint, ReviewState(item)));
@@ -261,20 +261,27 @@ internal sealed class EmissionGenerator(
         var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
         // Discounts in force in every month billed (the time's months, an instalment's reference month); when they differ between
         // those months the Pre-bill is not built (Billing Issue), rather than apply one month's discounts to another month's work.
-        timeMonths.UnionWith(instalments.Select(i => Months.Start(i.ReferenceStart)));
+        foreach (var instalment in instalments)
+        {
+            BilledIn(monthsByMatter, instalment.MatterId, instalment.ReferenceStart);
+        }
+
+        var timeMonths = monthsByMatter.Values.SelectMany(m => m).ToHashSet();
         if (timeMonths.Count == 0)
         {
             timeMonths.Add(month);
         }
 
-        if (PrebillInputBuilder.Discounts(arrangement, timeMonths) is not { } inForce)
+        // A Matter's own discount (its fees coverage row) follows the same rule, per Matter over its months.
+        var matterDiscounts = PrebillInputBuilder.MatterDiscounts(arrangement, monthsByMatter);
+        if (PrebillInputBuilder.Discounts(arrangement, timeMonths) is not { } inForce || matterDiscounts is null)
         {
             return new PrebillIssuesFound([new EmissionIssue(DiscountsDifferByMonth, firstMatter, month, 0,
                 Json(new { months = timeMonths.Order().Select(m => m.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)) }))]);
         }
 
         var discounts = inForce.Terms;
-        var mathInput = PrebillInputBuilder.Build(arrangement, inForce, batch.FeesTo, matterCodes, mathLines,
+        var mathInput = PrebillInputBuilder.Build(arrangement, inForce, matterDiscounts, matterCodes, mathLines,
             instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i))).ToList(), lineMatters);
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.Payors.ToList();
@@ -311,6 +318,16 @@ internal sealed class EmissionGenerator(
         { Problem: "no-category" } => "missing-professional-period",
         _ => "missing-rate",
     };
+
+    private static void BilledIn(Dictionary<Guid, HashSet<DateOnly>> months, Guid matterId, DateOnly day)
+    {
+        if (!months.TryGetValue(matterId, out var set))
+        {
+            months[matterId] = set = [];
+        }
+
+        set.Add(Months.Start(day));
+    }
 
     private static decimal Amount(FixedFeeInstalment instalment) => Money.Round(instalment.CorrectedValue is > 0m ? instalment.CorrectedValue.Value : instalment.BaseValue);
 

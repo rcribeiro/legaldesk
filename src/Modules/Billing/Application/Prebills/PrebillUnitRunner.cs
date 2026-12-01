@@ -90,10 +90,10 @@ internal sealed class PrebillUnitRunner(
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            // The arrangement's claim row, locked until the commit: a revaluation of its Matters (ValuationWriter) takes the same row
-            // before saving, so it either finishes before this unit reads the valuations or flags this Pre-bill once it is committed.
-            await db.PrebillArrangementClaims.Where(c => c.ArrangementId == unit.ArrangementId)
-                .ExecuteUpdateAsync(u => u.SetProperty(c => c.ClaimedAt, c => c.ClaimedAt), ct);
+            // The arrangement's row, locked until the commit: a revaluation of its Matters (ValuationWriter) takes the same row before
+            // saving, so it either finishes before this unit reads the valuations or flags this Pre-bill once it is committed. The row
+            // always exists (a claim row is inserted by the batch, possibly after a writer looked for it).
+            await db.Arrangements.Where(a => a.Id == unit.ArrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
             var arrangement = await db.Arrangements.Include(a => a.Coverage).AsSplitQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
             var feeType = arrangement.FeeTypeId is { } typeId ? await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == typeId, ct) : null;
             var ranges = PrebillRouting.Ranges(arrangement.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo);

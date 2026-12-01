@@ -69,6 +69,12 @@ internal sealed class PrebillValuesChanged(BillingDbContext db, BillingClock clo
         }
     }
 
+    private Task<bool> AnyLineDiffersAsync(Guid prebillId, CancellationToken ct) =>
+        db.PrebillLines.AsNoTracking()
+            .Where(l => l.PrebillId == prebillId && l.Kind == PrebillLineKind.Time)
+            .Join(db.Valuations, l => l.SourceId, v => v.TimeEntryId, (l, v) => new { Line = l.Fingerprint, Now = v.Fingerprint })
+            .AnyAsync(x => x.Line != x.Now, ct);
+
     private async Task ApplyAsync(Guid prebillId, decimal delta, bool differs, string cause, int lines, CancellationToken ct)
     {
         var prebill = await db.Prebills.FirstAsync(p => p.Id == prebillId, ct);
@@ -79,8 +85,10 @@ internal sealed class PrebillValuesChanged(BillingDbContext db, BillingClock clo
 
         var before = prebill.ValuesChangedBy;
         var total = Money.Round((before ?? 0m) + delta);
-        // Still different while the sum differs or a line of this batch differs; back to matching when neither (ADR-0041 §5).
-        var by = total != 0m || differs ? total : (decimal?)null;
+        // Still different while the sum differs or a line of this batch differs. Differences elsewhere may cancel out to 0,00, so
+        // before saying "matching again" one indexed EXISTS over its lines confirms no line differs any more (ADR-0041 §5); only then.
+        var stillDiffers = total != 0m || differs || (before is not null && await AnyLineDiffersAsync(prebillId, ct));
+        var by = stillDiffers ? total : (decimal?)null;
         if (prebill.MarkValuesChanged(by))
         {
             db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.ValuesChanged, "valuation", clock.Now, prebill.Version + 1, cause,

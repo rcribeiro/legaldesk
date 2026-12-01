@@ -15,7 +15,7 @@ public sealed record InstalmentAmount(Guid MatterId, decimal Amount);
 
 /// <summary>
 /// The money function's input from an arrangement's terms (spec §3.4 step 7, §3.6): one builder for emission and the Parity Run. Pure.
-/// Matters in Matter code order (ties by id); each Matter's discount percent from its fees coverage row covering the batch date; the
+/// Matters in Matter code order (ties by id); each Matter's own discount from its fees coverage rows over its months billed; the
 /// arrangement's fee discounts in force in the months billed.
 /// </summary>
 public static class PrebillInputBuilder
@@ -46,18 +46,39 @@ public static class PrebillInputBuilder
         return new PrebillDiscounts(first, [.. first.Select(d => terms[d.Id])]);
     }
 
+    /// <summary>
+    /// Each Matter's own discount (the percent on its fees coverage row) in force in every month billed for it; null when it differs
+    /// between those months (the same rule as the arrangement's discounts). A Matter with no month billed has none.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, decimal?>? MatterDiscounts(BillingArrangement arrangement, IReadOnlyDictionary<Guid, HashSet<DateOnly>> monthsByMatter)
+    {
+        var rows = arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).ToList();
+        var result = new Dictionary<Guid, decimal?>();
+        foreach (var (matterId, months) in monthsByMatter)
+        {
+            var percents = months.Select(m => rows.Where(c => c.MatterId == matterId && c.Covers(m)).Select(c => c.MatterDiscountPercent).FirstOrDefault()).Distinct().ToList();
+            if (percents.Count > 1)
+            {
+                return null;
+            }
+
+            result[matterId] = percents.FirstOrDefault();
+        }
+
+        return result;
+    }
+
     public static PrebillMathInput Build(
-        BillingArrangement arrangement, PrebillDiscounts discounts, DateOnly feesTo, IReadOnlyDictionary<Guid, string> matterCodes,
+        BillingArrangement arrangement, PrebillDiscounts discounts, IReadOnlyDictionary<Guid, decimal?> matterDiscounts, IReadOnlyDictionary<Guid, string> matterCodes,
         IReadOnlyDictionary<Guid, List<MathTimeLine>> time, IReadOnlyList<InstalmentAmount> instalments, IEnumerable<Guid>? otherMatters = null)
     {
-        var feeRows = arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).ToList();
         var matterIds = time.Keys.Concat(instalments.Select(i => i.MatterId)).Concat(otherMatters ?? []).Distinct()
             .OrderBy(m => matterCodes.GetValueOrDefault(m) ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
         var matters = matterIds.Select(m => new MathMatter(
             m, matterCodes.GetValueOrDefault(m) ?? "",
             time.TryGetValue(m, out var lines) ? lines : [],
             instalments.Where(i => i.MatterId == m).Select(i => i.Amount).ToList(),
-            feeRows.Where(c => c.MatterId == m && c.Covers(feesTo)).Select(c => c.MatterDiscountPercent).FirstOrDefault())).ToList();
+            matterDiscounts.GetValueOrDefault(m))).ToList();
         return new PrebillMathInput(matters, discounts.Math, arrangement.Payors.Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList()); // a Payor's own discount replaces the arrangement's for its part (§3.6)
     }
 }

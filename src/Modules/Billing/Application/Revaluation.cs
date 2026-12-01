@@ -97,9 +97,9 @@ internal sealed class ValuationWriter(
         // The valuations and the "values changed" of the Pre-bills in review they reach are saved together (ADR-0041 §5).
         await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null)
         {
-            // Lock order, always: claim rows first, then valuations. Up to here this transaction has only read (no valuation row or
-            // version is locked: the reads above take no locks and nothing is saved yet), so while it waits on a claim a unit holds,
-            // the unit never waits on it: a unit locks its claim, reads valuations (no locks), links Time Entries and writes its own
+            // Lock order, always: arrangement rows first, then valuations. Up to here this transaction has only read (no valuation row or
+            // version is locked: the reads above take no locks and nothing is saved yet), so while it waits on an arrangement a unit holds,
+            // the unit never waits on it: a unit locks its arrangement, reads valuations (no locks), links Time Entries and writes its own
             // rows, none of which this writer locks. A caller that passes in its own transaction must not have written valuations in it.
             if (changed.Count > 0)
             {
@@ -123,9 +123,11 @@ internal sealed class ValuationWriter(
     }
 
     /// <summary>
-    /// Waits for any Pre-bill unit building an arrangement of these Matters (it holds its claim row until its commit), in arrangement
-    /// order: then the "values changed" step below sees its lines; a unit starting later reads these valuations. One lookup of the
-    /// arrangements (IN lists of 500) and one locking statement per 500, only when a valuation changed.
+    /// Waits for any Pre-bill unit building an arrangement of these Matters: a unit holds its arrangement's row locked until its commit,
+    /// and so does this writer, locking every arrangement covering the Matters one by one in id order (two writers never deadlock).
+    /// Then the "values changed" step below sees a committed unit's lines, and a unit starting later reads these valuations. Arrangement
+    /// rows always exist, so no unit can slip in between this lookup and the lock (a claim row could be inserted after it). Only when
+    /// a valuation changed: one lookup of the arrangements (IN lists of 500) and one locking statement per arrangement.
     /// </summary>
     private async Task LockUnitsAsync(IReadOnlyList<TimeEntryFact> entries, IReadOnlyList<Prebills.ValuationDelta> changed, CancellationToken ct)
     {
@@ -137,19 +139,11 @@ internal sealed class ValuationWriter(
             arrangements.UnionWith(await db.Coverage.AsNoTracking().Where(c => matterIds.Contains(c.MatterId)).Select(c => c.ArrangementId).Distinct().ToListAsync(ct));
         }
 
-        // Only arrangements a batch holds right now (usually none), each locked on its own in id order, so two writers never deadlock.
-        var claimed = new SortedSet<Guid>();
-        foreach (var chunk in arrangements.Chunk(500))
+        foreach (var arrangementId in arrangements)
         {
-            var list = chunk.ToList();
-            claimed.UnionWith(await db.PrebillArrangementClaims.AsNoTracking().Where(c => list.Contains(c.ArrangementId)).Select(c => c.ArrangementId).ToListAsync(ct));
+            await db.Arrangements.Where(a => a.Id == arrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
         }
-
-        foreach (var arrangementId in claimed)
-        {
-            await db.PrebillArrangementClaims.Where(c => c.ArrangementId == arrangementId)
-                .ExecuteUpdateAsync(u => u.SetProperty(c => c.ClaimedAt, c => c.ClaimedAt), ct);
-        }
+    }
     }
 }
 

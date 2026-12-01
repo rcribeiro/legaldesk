@@ -137,6 +137,107 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     }
 
     [Fact(Timeout = 180_000)]
+    public async Task A_revaluation_waits_for_a_unit_holding_its_arrangement_even_before_any_claim_exists()
+    {
+        var s = await SetupAsync("pe_lock");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var arrangement = Guid.Parse((string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!);
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        await s.DrainValuationsAsync();
+
+        // A unit's transaction holds the arrangement's row (no claim row anywhere); the rate changes; the worker must wait for it.
+        await using var unit = s.Factory.Services.CreateTenantScope(s.Tenant);
+        var db = unit.ServiceProvider.GetRequiredService<BillingDbContext>();
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await db.Arrangements.Where(a => a.Id == arrangement).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
+            var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+            await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}/versions/2026-01", new { version = (int)table["version"]!, rates = new[] { new { categoryId = s.Sr, rate = 360m } } }, ct).OkAsync(ct);
+            var revaluation = Task.Run(s.DrainValuationsAsync, ct);
+            await Task.Delay(1000, ct);
+            Assert.False(revaluation.IsCompleted);
+            await transaction.CommitAsync(ct);
+            await revaluation.WaitAsync(TimeSpan.FromSeconds(60), ct);
+        }
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task Values_changed_stays_while_other_lines_differ_even_when_the_differences_add_up_to_zero()
+    {
+        var s = await SetupAsync("pe_flag");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var adv = await Id(s.Api.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct);
+        var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        async Task RatesAsync(decimal sr, decimal est, decimal advogado)
+        {
+            table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+            await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}/versions/2026-01", new
+            {
+                version = (int)table["version"]!,
+                rates = new[] { new { categoryId = s.Sr, rate = sr }, new { categoryId = s.Est, rate = est }, new { categoryId = adv, rate = advogado } },
+            }, ct).OkAsync(ct);
+            await s.DrainValuationsAsync();
+        }
+
+        await RatesAsync(400m, 200m, 300m);
+        var av = await Id(s.Api.PostAsJsonAsync("/api/professionals", new
+        {
+            personId = await Id(s.Api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Antônio Fictício", taxId = "39053344705" }, ct), ct),
+            initials = "AV",
+            startedOn = "2024-01-02",
+            period = new { officeId = await StaffReferences.OfficeAsync(s.Api), practiceGroupId = await StaffReferences.PracticeGroupAsync(s.Api), categoryId = adv, partner = false, dailyHours = 8m },
+        }, ct), ct);
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+        await s.EntryAsync(s.M1, s.Es, "2026-10-05", 60);
+        await s.EntryAsync(s.M1, av, "2026-10-05", 60);
+        var arrangement = (string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!;
+        await s.BatchAsync(new { arrangementIds = new[] { arrangement }, feesTo = "2026-10-31" });
+        var id = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement}", ct))!["items"]![0]!["id"]!;
+        async Task<(bool, decimal?)> FlagAsync()
+        {
+            var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{id}", ct))!;
+            return ((bool)page["valuesChanged"]!, (decimal?)page["valuesChangedBy"]);
+        }
+
+        await RatesAsync(440m, 160m, 310m); // +40, −40, +10
+        Assert.Equal((true, 10.00m), await FlagAsync());
+        await RatesAsync(440m, 160m, 300m); // AV's line matches again; CF's and ES's still differ, adding up to 0,00
+        Assert.Equal((true, 0.00m), await FlagAsync());
+        await RatesAsync(400m, 200m, 300m); // every line matches again
+        Assert.Equal((false, (decimal?)null), await FlagAsync());
+    }
+
+    [Fact(Timeout = 180_000)]
+    public async Task A_Matter_discount_that_changes_between_the_months_billed_stops_the_Pre_bill()
+    {
+        var s = await SetupAsync("pe_matter_discount");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var rows = arrangement["coverage"]!.AsArray().SelectMany(c => (string)c!["itemKind"]! == "Fees"
+            ? new object[]
+            {
+                new { matterId = (string)c["matterId"]!, itemKind = "Fees", fromMonth = (string)c["fromMonth"]!, toMonth = (string?)"2026-09-01", matterDiscountPercent = (decimal?)10m },
+                new { matterId = (string)c["matterId"]!, itemKind = "Fees", fromMonth = (string)"2026-10-01", toMonth = (string?)c["toMonth"], matterDiscountPercent = (decimal?)5m },
+            }
+            : [new { matterId = (string)c["matterId"]!, itemKind = (string)c["itemKind"]!, fromMonth = (string)c["fromMonth"]!, toMonth = (string?)c["toMonth"], matterDiscountPercent = (decimal?)null }]).ToList();
+        await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/coverage", new { version = (int)arrangement["version"]!, coverage = rows }, ct).OkAsync(ct);
+        await s.EntryAsync(s.M1, s.Cf, "2026-09-10", 60);
+        await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
+
+        var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
+        var issue = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray().Single()!;
+        Assert.Equal("discounts-differ-by-month", (string)issue["code"]!);
+
+        // One month at a time, each is billed with its own Matter discount.
+        await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesFrom = "2026-10-01", feesTo = "2026-10-31" });
+        var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!;
+        Assert.Equal(380.00m, (decimal)row["total"]!); // 400,00 less 5%
+    }
+
+    [Fact(Timeout = 180_000)]
     public async Task Billing_Issues_are_collected_per_arrangement_and_never_stop_the_others()
     {
         var s = await SetupAsync("pe_issues");
@@ -391,12 +492,12 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var m2 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Contencioso Fictício", openedOn = "2026-01-05" }, ct), ct);
         var m3 = await Id(api.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Tributário Fictício", openedOn = "2026-01-05" }, ct), ct);
         var activity = await Id(api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct);
-        return new Setup(baseFactory, factory, api, ct, tenant, table, client, m1, m2, m3, sr, cf, es, activity);
+        return new Setup(baseFactory, factory, api, ct, tenant, table, client, m1, m2, m3, sr, est, cf, es, activity);
     }
 
     private sealed record Setup(
         ApiFactory Base, WebApplicationFactory<Program> Factory, HttpClient Api, CancellationToken Ct, string Tenant, string Table, string Client, string M1, string M2,
-        string M3, string Sr, string Cf, string Es, string Activity) : IAsyncDisposable
+        string M3, string Sr, string Est, string Cf, string Es, string Activity) : IAsyncDisposable
     {
         public async Task<string> EntryAsync(string matter, string professional, string day, int minutes) =>
             (string)(await Api.PostAsJsonAsync("/api/time-entries",
