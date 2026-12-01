@@ -36,7 +36,7 @@ Open **Contacts and own values** on the payor's row to edit them.
 
 ## A payor's own values
 
-Each payor receives its own invoice for its share. Some values can be different for it: **currency**, **invoice language** and **cover letter language**. Left blank, the arrangement's value applies.
+Each payor receives its own invoice for its share. Some values can be different for it: **currency**, **invoice language**, **cover letter language** and **discount (%)**. A payor's own discount replaces the arrangement's percentage discounts on its share: for example, with payors of 60% and 40%, a 10% standard discount and a 20% own discount for the second, fees of R$ 1,000.00 get a R$ 60.00 discount on the first one's share and R$ 80.00 on the second's. Left blank, the arrangement's value applies.
 
 Next to each one, the screen shows the **effective value** and where it comes from: "from the arrangement" or "this payor's". For example, in an arrangement billed in reais, the payor "Fictícia Holding Inc." with currency USD is billed its share in dollars ("USD (this payor's)") and stays in Portuguese ("Portuguese (from the arrangement)"). Clearing its currency goes back to "BRL (from the arrangement)". When any payor has its own values, the payors section says how many.
 

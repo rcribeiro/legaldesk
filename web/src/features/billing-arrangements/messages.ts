@@ -97,6 +97,8 @@ export const billingMessages = defineMessages({
     payorOverrides: "Valores próprios deste pagador",
     payorOverridesHelp: "Em branco, vale o valor da regra. A fatura deste pagador usa os valores efetivos.",
     fromArrangement: "Da regra",
+    payorDiscount: "Desconto (%)",
+    noStandardDiscount: "Efetivo: sem desconto padrão (da regra)",
     effectiveFromArrangement: "Efetivo: {value} (da regra)",
     effectiveFromPayor: "Efetivo: {value} (deste pagador)",
     // Fixed fee (spec §4.1)
@@ -368,6 +370,8 @@ export const billingMessages = defineMessages({
     payorOverrides: "This payor's own values",
     payorOverridesHelp: "Leave blank to use the arrangement's value. This payor's invoice uses the effective values.",
     fromArrangement: "From the arrangement",
+    payorDiscount: "Discount (%)",
+    noStandardDiscount: "Effective: no standard discount (from the arrangement)",
     effectiveFromArrangement: "Effective: {value} (from the arrangement)",
     effectiveFromPayor: "Effective: {value} (this payor's)",
     // Fixed fee (spec §4.1)
@@ -640,6 +644,8 @@ export const billingMessages = defineMessages({
     payorOverrides: "Valores propios de este pagador",
     payorOverridesHelp: "En blanco, vale el valor del acuerdo. La factura de este pagador usa los valores efectivos.",
     fromArrangement: "Del acuerdo",
+    payorDiscount: "Descuento (%)",
+    noStandardDiscount: "Efectivo: sin descuento estándar (del acuerdo)",
     effectiveFromArrangement: "Efectivo: {value} (del acuerdo)",
     effectiveFromPayor: "Efectivo: {value} (de este pagador)",
     // Fixed fee (spec §4.1)

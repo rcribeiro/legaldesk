@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
+import type { Locale } from "@/i18n/locale";
 import { useApi } from "@/useApi";
 
 import { ClientPicker } from "@/features/matters/client-picker";
@@ -25,6 +26,7 @@ import {
   type FixedFeeRow,
   WHOLE_NUMBER_FIELDS,
 } from "./fixed-fee-rows";
+import { formatDecimalInput, parseDecimalInput } from "./decimal-input.ts";
 import { billingMessages } from "./messages";
 import {
   discountNumberErrors,
@@ -62,7 +64,7 @@ const settingsOf = (a: Arrangement): Settings => ({
   notes: a.notes ?? "",
 });
 
-const payorsOf = (a: Arrangement): PayorRow[] =>
+const payorsOf = (a: Arrangement, locale: Locale): PayorRow[] =>
   a.payors.map((p) => ({
     personId: p.personId,
     personName: p.personName ?? p.personId,
@@ -87,6 +89,7 @@ const payorsOf = (a: Arrangement): PayorRow[] =>
       currency: p.overrides.currency ?? "",
       invoiceLanguage: p.overrides.invoiceLanguage ?? "",
       coverLetterLanguage: p.overrides.coverLetterLanguage ?? "",
+      discount: formatDecimalInput(p.overrides.discount, locale),
     },
   }));
 
@@ -138,7 +141,7 @@ export function ArrangementEditor() {
   const show = (a: Arrangement) => {
     setLoaded(a);
     setSettings(settingsOf(a));
-    setPayors(payorsOf(a));
+    setPayors(payorsOf(a, locale));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
     setNeedApproval(a.instalmentsNeedApproval);
     setDiscounts(discountRowsOf(a, locale));
@@ -180,6 +183,9 @@ export function ArrangementEditor() {
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
     const notNumbers = [
+      ...payors.flatMap((p, i) =>
+        Number.isNaN(parseDecimalInput(p.overrides.discount, locale)) ? [`payors[${i}].overrides.discount`] : [],
+      ),
       ...(usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : []),
       ...discountNumberErrors(discounts, locale),
     ];
@@ -210,6 +216,7 @@ export function ArrangementEditor() {
           currency: p.overrides.currency.trim() || null,
           invoiceLanguage: p.overrides.invoiceLanguage || null,
           coverLetterLanguage: p.overrides.coverLetterLanguage || null,
+          discount: parseDecimalInput(p.overrides.discount, locale),
         },
         contacts: p.contacts.map((c) => ({
           personId: c.personId,
@@ -449,6 +456,7 @@ export function ArrangementEditor() {
                 currency: settings.currency.trim().toUpperCase(),
                 invoiceLanguage: settings.invoiceLanguage,
                 coverLetterLanguage: settings.coverLetterLanguage,
+                standardDiscount: loaded?.discounts.find((d) => d.standard)?.value ?? null,
               }}
             />
           )}

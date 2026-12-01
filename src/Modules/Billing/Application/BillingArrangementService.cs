@@ -747,7 +747,7 @@ internal sealed partial class BillingArrangementService(
 
     private static string PayorsKey(IEnumerable<ArrangementPayor> payors) =>
         string.Join(';', payors.OrderBy(p => p.PersonId).Select(p => $"{p.PersonId}/{p.AddressId}/{p.Share.ToString(CultureInfo.InvariantCulture)}/{p.PoNumber}"
-            + $"/{p.CurrencyOverride}/{p.InvoiceLanguageOverride}/{p.CoverLetterLanguageOverride}/"
+            + $"/{p.CurrencyOverride}/{p.InvoiceLanguageOverride}/{p.CoverLetterLanguageOverride}/{p.DiscountOverride}/"
             + string.Join(',', p.Contacts.OrderBy(c => c.SortOrder).Select(c => $"{c.PersonId}:{c.EmailId}:{c.AddressId}:{c.PhoneId}:{c.IsPrimary}"))));
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
@@ -1035,6 +1035,11 @@ internal sealed partial class BillingArrangementService(
                     problems.Add(new($"payors[{i}].overrides.currency", "invalid-currency", "Use the currency's three-letter code, for example BRL or USD."));
                 }
 
+                if (o.Discount is { } discount && (discount < -99.99m || discount > 100m || discount == 0m || decimal.Round(discount, 2) != discount))
+                {
+                    problems.Add(new($"payors[{i}].overrides.discount", "invalid-value", "A percentage from -99.99 (a surcharge) to 100.00, not zero, with up to two decimals."));
+                }
+
                 foreach (var (field, language) in new[] { ("invoiceLanguage", o.InvoiceLanguage), ("coverLetterLanguage", o.CoverLetterLanguage) })
                 {
                     if (language is not null && !BillingArrangement.Languages.Contains(language))
@@ -1189,7 +1194,8 @@ internal sealed partial class BillingArrangementService(
                 ? new PayorOverrides(
                     string.IsNullOrWhiteSpace(o.Currency) ? null : o.Currency.Trim().ToUpperInvariant(),
                     string.IsNullOrWhiteSpace(o.InvoiceLanguage) ? null : o.InvoiceLanguage,
-                    string.IsNullOrWhiteSpace(o.CoverLetterLanguage) ? null : o.CoverLetterLanguage)
+                    string.IsNullOrWhiteSpace(o.CoverLetterLanguage) ? null : o.CoverLetterLanguage,
+                    o.Discount)
                 : null,
         }).ToList();
         var missing = payors.Where(p => p.AddressId is null).Select(p => p.PersonId).Distinct().ToList();
@@ -1288,7 +1294,7 @@ internal sealed partial class BillingArrangementService(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
                 addresses.GetValueOrDefault(p.PersonId) ?? [],
-                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride), PayorTerms.Resolve(a, p),
+                new PayorOverrides(p.CurrencyOverride, p.InvoiceLanguageOverride, p.CoverLetterLanguageOverride, p.DiscountOverride), PayorTerms.Resolve(a, p, clock.Today),
                 p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder).Select(c => ContactView(c, people, points)).ToList())).ToList(),
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
@@ -1357,7 +1363,8 @@ internal sealed partial class BillingArrangementService(
                 + (p.PoNumber is null ? "" : $" PO {p.PoNumber}")
                 + (p.CurrencyOverride is null ? "" : $" currency {p.CurrencyOverride}")
                 + (p.InvoiceLanguageOverride is null ? "" : $" invoiceLanguage {p.InvoiceLanguageOverride}")
-                + (p.CoverLetterLanguageOverride is null ? "" : $" coverLetterLanguage {p.CoverLetterLanguageOverride}"))),
+                + (p.CoverLetterLanguageOverride is null ? "" : $" coverLetterLanguage {p.CoverLetterLanguageOverride}")
+                + (p.DiscountOverride is { } d ? $" discount {d.ToString("0.00", CultureInfo.InvariantCulture)}%" : ""))),
             ["invoiceContacts"] = string.Join("; ", a.Payors.Select(p =>
                 $"{Name(p.PersonId)}: " + string.Join(", ", p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder)
                     .Select(c => Name(c.PersonId) + (c.IsPrimary ? " (A/C)" : ""))))),

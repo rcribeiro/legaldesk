@@ -83,6 +83,8 @@ export type PayorOverrides = {
   currency: string | null;
   invoiceLanguage: string | null;
   coverLetterLanguage: string | null;
+  /** The Payor's own discount (%), replacing the arrangement's percentage discounts on its share. */
+  discount: number | null;
 };
 
 export type EffectiveOrigin = "Arrangement" | "Payor";
@@ -118,7 +120,12 @@ export type Payor = {
   poNumber: string | null;
   addresses: PersonAddress[];
   overrides: PayorOverrides;
-  effective: { currency: Effective; invoiceLanguage: Effective; coverLetterLanguage: Effective };
+  effective: {
+    currency: Effective;
+    invoiceLanguage: Effective;
+    coverLetterLanguage: Effective;
+    discount: { percent: number | null; origin: EffectiveOrigin };
+  };
   contacts: InvoiceContact[];
 };
 
