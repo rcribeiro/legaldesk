@@ -39,11 +39,17 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingIssuesView, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
+            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.TimeEntriesSetBillable],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
+        // billing-arrangements.view (access-by-permission.md §3.2): the billing and finance Profiles and the reviewing partner only.
+        string[] PermissionsOf(string key) => profiles.Single(p => (string)p!["builtInKey"]! == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToArray();
+        Assert.All([BuiltInProfiles.Partner, BuiltInProfiles.BillingClerk, BuiltInProfiles.BillingAdmin, BuiltInProfiles.FinanceAdmin],
+            key => Assert.Contains(Permissions.BillingArrangementsView, PermissionsOf(key)));
+        Assert.All([BuiltInProfiles.Lawyer, BuiltInProfiles.Paralegal, BuiltInProfiles.Trainee, BuiltInProfiles.Secretary, BuiltInProfiles.ReadOnly],
+            key => Assert.DoesNotContain(Permissions.BillingArrangementsView, PermissionsOf(key)));
         var financeAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.FinanceAdmin)!;
         Assert.Equal("Administrador financeiro", (string)financeAdmin["name"]!);
-        Assert.Empty(financeAdmin["permissions"]!.AsArray());
+        Assert.Equal([Permissions.BillingArrangementsView], financeAdmin["permissions"]!.AsArray().Select(p => (string)p!));
 
         // The Keycloak tenant-admin realm role always holds the Administrator Profile (the bootstrap), active by default.
         var mine = (await admin.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
@@ -322,6 +328,60 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal("Administrador de faturamento (LegalDesk)", (string)added["name"]!);
         Assert.Equal(5, added["permissions"]!.AsArray().Count);
         Assert.Single(profiles, p => (string?)p!["builtInKey"] == BuiltInProfiles.FinanceAdmin);
+    }
+
+    [Fact]
+    public async Task Billing_arrangements_view_keeps_the_screens_of_Profiles_that_edit_arrangements_with_a_system_history_row_and_its_Down_undoes_only_that()
+    {
+        // access-by-permission.md example 3: a Tenant Profile "Contratos" with billing-arrangements.edit before the migration has
+        // billing-arrangements.view after it, with a history row by "system".
+        var (factory, admin, _) = await StartAsync("acc_baview");
+        await using var _f = factory;
+        var ct = TestContext.Current.CancellationToken;
+        async Task RunAsync(bool up)
+        {
+            await using var scope = factory.Services.CreateTenantScope("acc_baview");
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var builder = new MigrationBuilder(db.Database.ProviderName);
+            var oracle = database.Provider == DatabaseProvider.Oracle;
+            if (up)
+            {
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.BillingArrangementsViewSeed.Up(builder, oracle);
+            }
+            else
+            {
+                LegalDesk.Platform.Identity.Infrastructure.Migrations.BillingArrangementsViewSeed.Down(builder, oracle);
+            }
+
+            foreach (var sql in builder.Operations.OfType<SqlOperation>())
+            {
+                await db.Database.ExecuteSqlRawAsync(sql.Sql, ct);
+            }
+        }
+
+        async Task<string[]> PermissionsOfAsync(string name) =>
+            (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!.Single(p => (string)p!["name"]! == name)!["permissions"]!.AsArray()
+                .Select(x => (string)x!).Order(StringComparer.Ordinal).ToArray();
+        async Task<List<string?>> SystemDetailsAsync(string profileName) =>
+            (await admin.GetFromJsonAsync<JsonObject>("/api/access/changes?pageSize=200", ct))!["items"]!.AsArray()
+                .Where(h => (string)h!["changedBy"]! == "system" && (string?)h["profileName"] == profileName).Select(h => (string?)h!["detail"]).ToList();
+
+        await RunAsync(up: false); // as before the migration
+        Assert.DoesNotContain(Permissions.BillingArrangementsView, await PermissionsOfAsync("Faturista"));
+        await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles", new { name = "Contratos", permissions = new[] { Permissions.BillingArrangementsEdit } }, ct), ct, HttpStatusCode.Created);
+
+        await RunAsync(up: true);
+        Assert.Equal([Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsView], await PermissionsOfAsync("Contratos"));
+        Assert.Contains(Permissions.BillingArrangementsView, await PermissionsOfAsync("Faturista"));
+        Assert.DoesNotContain(Permissions.BillingArrangementsView, await PermissionsOfAsync("Advogado"));
+        Assert.Contains("+billing-arrangements.view (view-gates-2026-12-01)", await SystemDetailsAsync("Contratos"));
+
+        await RunAsync(up: true); // again: nothing more
+        Assert.Single(await SystemDetailsAsync("Contratos"), d => d == "+billing-arrangements.view (view-gates-2026-12-01)");
+
+        await RunAsync(up: false);
+        Assert.Equal([Permissions.BillingArrangementsEdit], await PermissionsOfAsync("Contratos"));
+        Assert.Contains("-billing-arrangements.view (view-gates-2026-12-01-undone)", await SystemDetailsAsync("Contratos"));
     }
 
     [Fact]

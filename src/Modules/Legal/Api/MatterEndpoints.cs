@@ -22,11 +22,26 @@ internal static class MatterEndpoints
         var matters = endpoints.MapGroup("/api/matters").RequireAuthorization().WithTags("Matters");
 
         // sort and f as in /api/clients (docs/ux/list-parity.md).
+        // The Billing Arrangements that bill each Matter only with billing-arrangements.view: left out of the rows otherwise, and
+        // their filter refused (billing-arrangements.md §7.1).
         matters.MapGet("/", async (Guid? clientId, string? search, OpenStatus? status, bool? active, bool? blocked, bool? confidential, bool? withIssues, int? page, int? pageSize,
-            string? sort, string[]? f, MatterService service, CancellationToken ct) =>
-            MatterService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues), criteria, ct))
-                : ListResults.Problems(problems));
+            string? sort, string[]? f, MatterService service, HttpContext http, CancellationToken ct) =>
+        {
+            var arrangements = await http.HasPermissionAsync(Permissions.BillingArrangementsView);
+            var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(f, arrangements, ct);
+            if (idProblems.Count > 0)
+            {
+                // A gated field's filter is 422 field-not-permitted (access-by-permission.md §4); a malformed one 400.
+                return idProblems.Any(p => p.Code == "field-not-permitted")
+                    ? Results.UnprocessableEntity(new { message = "Your profile can't filter by this field.", problems = idProblems })
+                    : ListResults.Problems(idProblems);
+            }
+
+            return MatterService.Fields.TryParse(sort, rest, out var criteria, out var problems)
+                ? Results.Ok(await service.ListAsync(
+                    new MatterQuery(clientId, search, status, active, page ?? 1, pageSize ?? 25, blocked, confidential, withIssues, ids), criteria, ct, arrangements))
+                : ListResults.Problems(problems);
+        });
 
         // The Matter picker outside Time & Expense (docs/specs/matter-search.md): one request per keystroke, rate limited.
         matters.MapGet("/lookup", async (string? q, Guid? clientId, int? limit, IMatterSearch search, CancellationToken ct) =>

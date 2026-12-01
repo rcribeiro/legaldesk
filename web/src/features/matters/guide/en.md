@@ -33,6 +33,8 @@ When you save a new matter, it gets its own **billing arrangement**: it bills th
 
 The **Billing** card on the matter's page shows which arrangement bills each kind of item this month. A kind with no arrangement shows as **Not covered** and won't be billed. Use **Change arrangement…** to move a kind of item to another arrangement of the same client from a month, for example to bill the expenses of several matters together.
 
+On the matters list, the **Billing arrangement** column shows which arrangement bills each matter this month, linked to it. When kinds of item are billed by different arrangements (for example, the expenses by an arrangement shared by several matters), all of them show, each with the kinds it bills. **No billing arrangement** means nothing of the matter is covered this month. In the **Advanced filter**, the **Billing arrangement** field finds an arrangement by name or code and shows the matters it bills this month; the export has the same arrangements. The column, the filter and the export's columns show only to users with the permission **View billing arrangements** (in the standard profiles: Administrator, Sócio revisor, Faturista, Administrador de faturamento and Administrador financeiro).
+
 ## Close, block and deactivate
 
 - **Close/Reopen** requires a reason, which is kept in the history.

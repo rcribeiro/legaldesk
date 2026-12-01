@@ -19,6 +19,7 @@ export const PERMISSIONS = [
   "professionals.manage",
   "activity-types.manage",
   "work-groups.manage",
+  "billing-arrangements.view",
   "billing-arrangements.edit",
   "billing-arrangements.fee-types",
   "ebilling.manage",
