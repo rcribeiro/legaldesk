@@ -20,6 +20,8 @@ export type CopyItem = {
   sourceId: string;
   workedOn: string;
   ok: boolean;
+  /** The Matter, when copied to Matters. */
+  matterId?: string | null;
   entryId: string | null;
   problems: { path: string; code: string; message: string; params?: Record<string, string> | null }[];
 };

@@ -54,6 +54,7 @@ import { addDays, weekStart } from "./duration";
 import { useMatterFilter } from "./matter-filter";
 import { approvalMessages } from "./approval-messages";
 import { CopyEntryDialog, CopyResults, type CopyBatch } from "./copy-dialog";
+import { CopyMattersDialog } from "./copy-matters-dialog";
 import { copyMessages } from "./copy-messages";
 import { timeEntryMessages } from "./messages";
 import { TimeEntriesTable } from "./time-entries-table";
@@ -153,6 +154,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
   const [copying, setCopying] = useState<TimeEntry | null>(null);
+  const [copyingToMatters, setCopyingToMatters] = useState<TimeEntry | null>(null);
   const [copyBatch, setCopyBatch] = useState<CopyBatch | null>(null);
   // A new answer remounts the result box, so its retry state never carries over from the last one.
   const [copyRun, setCopyRun] = useState(0);
@@ -663,6 +665,18 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           }}
         />
       )}
+      {copyingToMatters && (
+        <CopyMattersDialog
+          entry={copyingToMatters}
+          incrementMinutes={settings.incrementMinutes}
+          onClose={() => setCopyingToMatters(null)}
+          onCopied={(batch) => {
+            if (batch.created > 0)
+              setBanner({ kind: "ok", text: cformat(cm.created, { count: String(batch.created) }) });
+            setRefresh((x) => x + 1);
+          }}
+        />
+      )}
       {confirmDialog}
 
       {gridView && gridProfessional && (
@@ -720,6 +734,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   document.getElementById("main")?.scrollTo({ top: 0 });
                 }}
                 onDuplicate={(entry) => void duplicate(entry)}
+            onCopyToMatters={(entry) => {
+              setBanner(null);
+              setCopyingToMatters(entry);
+            }}
                 onCopy={(entry) => {
                   setBanner(null);
                   setCopying(entry);

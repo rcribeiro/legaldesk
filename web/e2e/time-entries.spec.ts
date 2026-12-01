@@ -529,3 +529,57 @@ test("a timer is started from the header and saved as a time entry", async ({ pa
   await button.click();
   await expect(page.locator("[data-tour='timer-panel'] li").filter({ hasText: label })).toHaveCount(0);
 });
+
+// docs/specs/timesheet-productivity.md §3.4, Acceptance Example 6: one entry copied to another matter of the same client.
+test("an entry is copied to another matter from its Actions menu", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  await createClientWithMatter(page, `Cliente casos ${stamp}`, `Caso origem ${stamp}`);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  const target = `Caso destino ${stamp}`;
+  const narrative = `Reunião multi-caso ${stamp}`;
+  const created = await page.evaluate(
+    async ({ stamp, matterId, target, narrative, day }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const matter = (await (await call("GET", `/api/matters/${matterId}`)).json()) as { clientId: string };
+      const other = await call("POST", "/api/matters", {
+        clientId: matter.clientId,
+        title: target,
+        openedOn: "2024-01-02",
+      });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade casos ${stamp}` });
+      const me = await call("GET", "/api/professionals/me");
+      if (!other.ok || !type.ok || !me.ok) return `setup failed: ${other.status} ${type.status} ${me.status}`;
+      const entry = await call("POST", "/api/time-entries", {
+        professionalId: ((await me.json()) as { id: string }).id,
+        matterId,
+        activityTypeId: ((await type.json()) as { id: string }).id,
+        workedOn: day,
+        minutes: 60,
+        narrative,
+      });
+      return entry.ok ? "ok" : `entry failed: ${entry.status}`;
+    },
+    { stamp, matterId, target, narrative, day: isoDay(-1) },
+  );
+  expect(created).toBe("ok");
+
+  await page.goto(`/time-entries?day=${isoDay(-1)}&from=${isoDay(-1)}`);
+  const row = page.getByRole("row", { name: new RegExp(narrative) });
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Copiar para outros casos…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Copiar para outros casos" });
+  await dialog.getByRole("combobox", { name: "1. Caso" }).fill(target);
+  await page.getByRole("option", { name: new RegExp(target) }).click();
+  await dialog.getByRole("button", { name: "Copiar" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
+});
