@@ -38,7 +38,7 @@ Un **pagador** es el tomador de la NFS-e y necesita CPF o CNPJ. Una persona sin 
 
 ## Valores propios de un pagador
 
-Cada pagador recibe su propia factura, por su parte. Algunos valores pueden ser distintos para él: **moneda**, **idioma de la factura** e **idioma de la carta**. En blanco, vale el valor del acuerdo.
+Cada pagador recibe su propia factura, por su parte. Algunos valores pueden ser distintos para él: **moneda**, **idioma de la factura**, **idioma de la carta** y **descuento (%)**. El descuento propio de un pagador reemplaza, en su parte, los descuentos porcentuales del acuerdo: por ejemplo, con pagadores de 60 % y 40 %, descuento estándar de 10 % y descuento propio de 20 % para el segundo, honorarios de R$ 1.000,00 tienen un descuento de R$ 60,00 en la parte del primero y de R$ 80,00 en la del segundo. En blanco, vale el valor del acuerdo.
 
 Junto a cada uno, la pantalla muestra el **valor efectivo** y de dónde viene: "del acuerdo" o "de este pagador". Por ejemplo, en un acuerdo en reales, el pagador "Fictícia Holding Inc." con moneda USD factura su parte en dólares ("USD (de este pagador)") y sigue en portugués ("Portugués (del acuerdo)"). Borrar su moneda vuelve a "BRL (del acuerdo)". Cuando algún pagador tiene valores propios, la sección de pagadores avisa cuántos.
 

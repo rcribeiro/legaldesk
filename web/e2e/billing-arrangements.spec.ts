@@ -139,6 +139,8 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   await details.getByRole("textbox", { name: "Moeda" }).fill("USD");
   await expect(details).toContainText("Efetivo: USD (deste pagador)");
   await expect(details).toContainText("Efetivo: Português (da regra)");
+  await details.getByRole("textbox", { name: /^Desconto \(%\)/ }).fill("20");
+  await expect(details).toContainText("Efetivo: 20,00% (deste pagador)");
   const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${holding}` });
   await contacts.getByRole("searchbox", { name: /Adicionar contato/ }).fill(contact);
   await page.getByRole("option", { name: new RegExp(contact) }).click();

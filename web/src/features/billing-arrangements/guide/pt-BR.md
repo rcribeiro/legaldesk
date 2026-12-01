@@ -38,7 +38,7 @@ Um **pagador** é o tomador da NFS-e e precisa de CPF ou CNPJ. Uma pessoa sem CP
 
 ## Valores próprios de um pagador
 
-Cada pagador recebe a sua própria fatura, pela sua parte. Alguns valores podem ser diferentes para ele: **moeda**, **idioma do relatório** e **idioma da carta**. Em branco, vale o valor da regra.
+Cada pagador recebe a sua própria fatura, pela sua parte. Alguns valores podem ser diferentes para ele: **moeda**, **idioma do relatório**, **idioma da carta** e **desconto (%)**. O desconto próprio de um pagador substitui, na parte dele, os descontos percentuais da regra: por exemplo, com pagadores de 60% e 40%, desconto padrão de 10% e desconto próprio de 20% para o segundo, honorários de R$ 1.000,00 têm desconto de R$ 60,00 na parte do primeiro e de R$ 80,00 na do segundo. Em branco, vale o valor da regra.
 
 Ao lado de cada um, a tela mostra o **valor efetivo** e de onde ele vem: "da regra" ou "deste pagador". Por exemplo, numa regra em reais, o pagador "Fictícia Holding Inc." com moeda USD fatura a sua parte em dólares ("USD (deste pagador)") e continua em português ("Português (da regra)"). Apagar a moeda dele volta a "BRL (da regra)". Quando algum pagador tem valores próprios, a seção de pagadores avisa quantos.
 
