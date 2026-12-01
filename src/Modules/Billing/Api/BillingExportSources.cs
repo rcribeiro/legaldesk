@@ -80,3 +80,53 @@ internal sealed class BillingIssueExportSource(BillingIssueService service) : IL
         return new(await service.ExportAsync(issues, criteria, cancellationToken), []);
     }
 }
+
+/// <summary>Rate Tables as an Export: the query string of <c>GET /api/rate-tables</c>, for <c>rates.view</c> (a short list, read whole).</summary>
+internal sealed class RateTableExportSource(RateTableService service) : IListExportSource
+{
+    public string Key => "rate-tables";
+
+    public string FileStem => "tabelas-de-honorarios";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Tabelas de honorários", ["en"] = "Rate tables", ["es"] = "Tarifarios" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.RatesView, LegalDesk.Platform.Identity.Contracts.Permissions.RatesEdit];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var active = q.Boolean("active");
+        if (!RateTableService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(active, criteria, cancellationToken), []);
+    }
+}
+
+/// <summary>Rate Rules as an Export: the query string of <c>GET /api/rate-rules</c>, for <c>rates.view</c>.</summary>
+internal sealed class RateRuleExportSource(RateRuleService service) : IListExportSource
+{
+    public string Key => "rate-rules";
+
+    public string FileStem => "excecoes-de-honorarios";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Exceções de honorários", ["en"] = "Rate exceptions", ["es"] = "Excepciones de tarifa" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.RatesView, LegalDesk.Platform.Identity.Contracts.Permissions.RatesEdit];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var rules = new RateRuleQuery(q.Enum<RateScope>("scopeKind"), q.Id("scopeId"), q.Id("targetId"), null, q.Enum<RateRuleStatus>("status"), 1, 1);
+        if (!RateRuleService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(rules, criteria, cancellationToken), []);
+    }
+}

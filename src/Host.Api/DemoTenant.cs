@@ -131,7 +131,7 @@ internal static class DemoTenant
     /// <summary>The last <paramref name="count"/> weekdays up to today in Brasília, most recent first.</summary>
     private static DateOnly[] LastBusinessDays(int count)
     {
-        var day = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3));
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, LegalDesk.Platform.Calendar.Contracts.BusinessCalendar.DefaultTimeZone).DateTime);
         var days = new List<DateOnly>();
         while (days.Count < count)
         {
