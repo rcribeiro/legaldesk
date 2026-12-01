@@ -25,7 +25,7 @@ public sealed partial class LegacySettingsTests(LegacyOracleFixture legacy)
             Assert.Contains("GROUP BY", sql, StringComparison.OrdinalIgnoreCase); // aggregates, never single rows
             Assert.Contains("= :key", sql, StringComparison.Ordinal); // the key is a bind parameter
             var selected = sql[..Regex.Match(sql, @"\sFROM\s", RegexOptions.IgnoreCase).Index]; // the select list (queries span lines)
-            Assert.DoesNotMatch(CodeColumn(), selected);
+            Assert.DoesNotMatch(CodeColumn(), Regex.Replace(selected, "'[^']*'", "''")); // labels like 'CODIGO1' are text, not columns
             Assert.DoesNotContain(";", sql, StringComparison.Ordinal);
         }
     }
