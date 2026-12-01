@@ -93,8 +93,15 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
 /// <summary>Compares the outcomes per pre-bill and, on failure, lists every one (the default message cuts dictionaries short).</summary>
 internal sealed class OutcomesByNumber : IEqualityComparer<IDictionary<long, string>>
 {
-    public bool Equals(IDictionary<long, string>? x, IDictionary<long, string>? y) =>
-        Text(x) == Text(y) || throw new Xunit.Sdk.XunitException($"Expected {Text(x)}\nActual   {Text(y)}");
+    public bool Equals(IDictionary<long, string>? x, IDictionary<long, string>? y)
+    {
+        if (Text(x) != Text(y))
+        {
+            throw new Xunit.Sdk.XunitException($"Expected {Text(x)}\nActual   {Text(y)}");
+        }
+
+        return true;
+    }
 
     public int GetHashCode(IDictionary<long, string> obj) => 0;
 
