@@ -165,6 +165,7 @@ export function minOpenDay(status: CutoffStatus | null, professionalId: string |
   if (status.unlocks.some((u) => u.professionalId === professionalId)) return undefined;
   const d = new Date(`${status.closedThrough}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
   return d.toISOString().slice(0, 10);
 }
 

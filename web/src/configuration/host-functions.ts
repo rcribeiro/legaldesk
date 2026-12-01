@@ -33,6 +33,7 @@ function parseDate(iso: string): Date {
   return new Date(`${iso}T12:00:00Z`);
 }
 
+// eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 /** Adds business days, skipping Saturdays, Sundays and the given ISO holidays. */

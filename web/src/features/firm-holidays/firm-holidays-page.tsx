@@ -18,6 +18,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { firmToday } from "@/features/billing-arrangements/firm-month";
 import { dayIn, HOLIDAY_SCOPES, placeLabel, type FirmHoliday, type HolidayScope } from "./holidays";
 import { ImportPanel } from "./import-panel";
 import { firmHolidayMessages } from "./messages";
@@ -59,7 +60,7 @@ export function FirmHolidaysPage() {
   // The yearly reminder links here with ?year= (ADR-0054 §11).
   const [year, setYear] = useState(() => {
     const asked = Number(new URLSearchParams(window.location.search).get("year"));
-    return Number.isInteger(asked) && asked >= 2003 && asked <= 2199 ? asked : new Date().getFullYear();
+    return Number.isInteger(asked) && asked >= 2003 && asked <= 2199 ? asked : Number(firmToday().slice(0, 4));
   });
   const [importing, setImporting] = useState(false);
   const [refresh, setRefresh] = useState(0);
