@@ -356,6 +356,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("arrangement_id");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
                     b.Property<Guid?>("BatchId")
                         .HasColumnType("uuid")
                         .HasColumnName("batch_id");
@@ -382,6 +386,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("code");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("detail");
 
                     b.Property<string>("DismissReason")
                         .HasMaxLength(500)
@@ -992,6 +1001,761 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_MATTER_RATE_TERMS_HOURLY_TARIFF", "hourly_tariff IN ('None', 'Flat', 'Maximum')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Prebill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("arrangement_id");
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid?>("BatchUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_unit_id");
+
+                    b.Property<Guid?>("BillingAttorneyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_attorney_id");
+
+                    b.Property<Guid?>("BillingOfficeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_office_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CanceledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("canceled_at");
+
+                    b.Property<string>("CanceledBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("canceled_by");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discounts");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("engine_version");
+
+                    b.Property<decimal>("Expenses")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("expenses");
+
+                    b.Property<DateOnly?>("FeesFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("fees_from");
+
+                    b.Property<decimal>("FeesGross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("fees_gross");
+
+                    b.Property<decimal>("FeesNet")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("fees_net");
+
+                    b.Property<DateOnly>("FeesTo")
+                        .HasColumnType("date")
+                        .HasColumnName("fees_to");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generated_at");
+
+                    b.Property<string>("GeneratedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("generated_by");
+
+                    b.Property<string>("ItemKinds")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("item_kinds");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_count");
+
+                    b.Property<int>("MatterCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("matter_count");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minutes");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint")
+                        .HasColumnName("prebill_number");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("snapshot");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total");
+
+                    b.Property<bool>("ValuesChanged")
+                        .HasColumnType("boolean")
+                        .HasColumnName("values_changed");
+
+                    b.Property<decimal?>("ValuesChangedBy")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("values_changed_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_prebill_batch_id");
+
+                    b.HasIndex("BatchUnitId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_batch_unit_id");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_prebill_number");
+
+                    b.HasIndex("GeneratedAt", "Id")
+                        .HasDatabaseName("ix_prebill_generated_at_id");
+
+                    b.HasIndex("ArrangementId", "GeneratedAt", "Id")
+                        .HasDatabaseName("ix_prebill_arrangement_id_generated_at_id");
+
+                    b.HasIndex("BillingAttorneyId", "GeneratedAt", "Id")
+                        .HasDatabaseName("ix_prebill_billing_attorney_id_generated_at_id");
+
+                    b.HasIndex("ClientId", "GeneratedAt", "Id")
+                        .HasDatabaseName("ix_prebill_client_id_generated_at_id");
+
+                    b.HasIndex("State", "GeneratedAt", "Id")
+                        .HasDatabaseName("ix_prebill_state_generated_at_id");
+
+                    b.ToTable("prebill", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_STATE", "state IN ('InReview', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillArrangementClaim", b =>
+                {
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("arrangement_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<DateTimeOffset>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("ArrangementId")
+                        .HasName("pk_prebill_arrangement_claim");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("ix_prebill_arrangement_claim_batch_id");
+
+                    b.ToTable("prebill_arrangement_claim", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CanceledBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("canceled_by");
+
+                    b.Property<string>("Criterion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("criterion");
+
+                    b.Property<DateTimeOffset?>("ExpandedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expanded_at");
+
+                    b.Property<DateOnly?>("FeesFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("fees_from");
+
+                    b.Property<DateOnly>("FeesTo")
+                        .HasColumnType("date")
+                        .HasColumnName("fees_to");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("ItemKinds")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("item_kinds");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("bigint")
+                        .HasColumnName("batch_number");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<Guid?>("ProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Selection")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("selection");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_batch");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_batch_idempotency_key");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_batch_batch_number");
+
+                    b.HasIndex("RequestedBy", "RequestedAt")
+                        .HasDatabaseName("ix_prebill_batch_requested_by_requested_at");
+
+                    b.HasIndex("State", "RequestedAt")
+                        .HasDatabaseName("ix_prebill_batch_state_requested_at");
+
+                    b.ToTable("prebill_batch", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_CRITERION", "criterion IN ('Arrangements', 'Clients', 'All')");
+
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_STATE", "state IN ('Expanding', 'Running', 'Finished', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillBatchUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("arrangement_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("Issues")
+                        .HasColumnType("integer")
+                        .HasColumnName("issues");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid?>("OtherBatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("other_batch_id");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid?>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("integer")
+                        .HasColumnName("weight");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_batch_unit");
+
+                    b.HasIndex("ArrangementId")
+                        .HasDatabaseName("ix_prebill_batch_unit_arrangement_id");
+
+                    b.HasIndex("BatchId", "ArrangementId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_batch_unit_batch_id_arrangement_id");
+
+                    b.HasIndex("BatchId", "Outcome", "Weight", "Id")
+                        .HasDatabaseName("ix_prebill_batch_unit_batch_id_outcome_weight_id");
+
+                    b.ToTable("prebill_batch_unit", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_UNIT_OUTCOME", "outcome IN ('Queued', 'Running', 'Generated', 'NothingToBill', 'BillingIssues', 'Failed', 'SkippedInOtherBatch', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillDiscount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("Base")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount_base");
+
+                    b.Property<bool>("Itemised")
+                        .HasColumnType("boolean")
+                        .HasColumnName("itemised");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("label");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<Guid?>("PayorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payor_id");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("discount_percent");
+
+                    b.Property<bool>("Percentage")
+                        .HasColumnType("boolean")
+                        .HasColumnName("percentage");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_discount");
+
+                    b.HasIndex("PrebillId", "MatterId", "Position")
+                        .HasDatabaseName("ix_prebill_discount_prebill_id_matter_id_position");
+
+                    b.ToTable("prebill_discount", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("detail");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("prebill_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_event");
+
+                    b.HasIndex("PrebillId", "At")
+                        .HasDatabaseName("ix_prebill_event_prebill_id_at");
+
+                    b.ToTable("prebill_event", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "kind IN ('Generated', 'ValuesChanged', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BilledAsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billed_as_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<decimal>("Factor")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("factor");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<string>("Instalment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("instalment");
+
+                    b.Property<Guid?>("InvoiceCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_category_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("matter_position");
+
+                    b.Property<int?>("Minutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minutes");
+
+                    b.Property<bool?>("OverrideBillable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("override_billable");
+
+                    b.Property<Guid?>("OverrideBilledAsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("override_billed_as_id");
+
+                    b.Property<int?>("OverrideMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("override_minutes");
+
+                    b.Property<string>("OverrideNarrative")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("override_narrative");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.Property<decimal?>("Rate")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("rate");
+
+                    b.Property<string>("RateCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("rate_currency");
+
+                    b.Property<string>("ReviewState")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("review_state");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<Guid?>("ValuationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("valuation_id");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("line_value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_line");
+
+                    b.HasIndex("SourceId")
+                        .HasDatabaseName("ix_prebill_line_source_id");
+
+                    b.HasIndex("PrebillId", "SourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_line_prebill_id_source_id");
+
+                    b.HasIndex("PrebillId", "MatterPosition", "Day", "Id")
+                        .HasDatabaseName("ix_prebill_line_prebill_id_matter_position_day_id");
+
+                    b.ToTable("prebill_line", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "kind IN ('Time', 'Instalment', 'TimeInFixedFee')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillMatter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discounts");
+
+                    b.Property<decimal>("Expenses")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("expenses");
+
+                    b.Property<decimal>("FeesGross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("fees_gross");
+
+                    b.Property<decimal>("FeesNet")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("fees_net");
+
+                    b.Property<int>("Lines")
+                        .HasColumnType("integer")
+                        .HasColumnName("lines");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minutes");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_matter");
+
+                    b.HasIndex("MatterId")
+                        .HasDatabaseName("ix_prebill_matter_matter_id");
+
+                    b.HasIndex("PrebillId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_prebill_matter_prebill_id_position");
+
+                    b.ToTable("prebill_matter", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorAmount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discounts");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("gross");
+
+                    b.Property<string>("ItemKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("item_kind");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("matter_id");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("net");
+
+                    b.Property<Guid>("PayorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payor_id");
+
+                    b.Property<int>("PayorPosition")
+                        .HasColumnType("integer")
+                        .HasColumnName("payor_position");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prebill_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prebill_payor_amount");
+
+                    b.HasIndex("PrebillId", "PayorPosition", "MatterId")
+                        .HasDatabaseName("ix_prebill_payor_amount_prebill_id_payor_position_matter_id");
+
+                    b.ToTable("prebill_payor_amount", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateChange", b =>
@@ -1861,6 +2625,100 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_matter_rate_terms_rate_table_rate_table_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Prebill", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_billing_arrangement_arrangement_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillArrangementClaim", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_arrangement_claim_billing_arrangement_arrangement_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.PrebillBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_arrangement_claim_prebill_batch_batch_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillBatchUnit", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_batch_unit_billing_arrangement_arrangement_id");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.PrebillBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_batch_unit_prebill_batch_batch_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillDiscount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_discount_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillEvent", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_event_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillLine", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_line_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillMatter", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_matter_prebill_prebill_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorAmount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prebill_payor_amount_prebill_prebill_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>

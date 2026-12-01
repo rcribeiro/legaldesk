@@ -121,7 +121,7 @@ Cada usuário lança horas para o **seu próprio profissional** e vê os seus la
 
 O que mais você pode fazer depende do seu **perfil ativo** (no canto superior direito; veja o guia de Perfis):
 
-- **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio). Além das suas horas e das da sua equipe, você vê **as horas que você mesmo lançou** para outros; as demais horas de um sócio, por exemplo, só aparecem para quem tem **Ver as horas de todos os profissionais** ou é responsável por ele num grupo de trabalho. Nas horas trazidas do LegalDesk 12, conta quem as incluiu lá, pelo nome de usuário.
+- **Lançar e corrigir horas de outros profissionais** (Secretariado, Faturista, Administrador): você busca o profissional por nome ou sigla no formulário e filtra o Timesheet por profissional (por padrão, o próprio). Ao lançar para alguém, o formulário considera os dias fechados e os desbloqueios **desse profissional**. Além das suas horas e das da sua equipe, você vê **as horas que você mesmo lançou** para outros; as demais horas de um sócio, por exemplo, só aparecem para quem tem **Ver as horas de todos os profissionais** ou é responsável por ele num grupo de trabalho. Nas horas trazidas do LegalDesk 12, conta quem as incluiu lá, pelo nome de usuário.
 - **Ver as horas de todos os profissionais** (Sócio revisor, Faturista, Administrador): você filtra o Timesheet por profissional.
 
 ### Grupos de trabalho: a sua equipe

@@ -108,7 +108,7 @@ A gate hides data **on the server**: the field is absent (null) from the API, it
 | Record, change, delete a team member's time | `record` + the Work Group right | `edit-team` + `record` + the Work Group right |
 | Cut-off Unlock for a led Member | `record` + Leader with the change right, no mutual unlocking | `unlock-team-periods` + the same Work Group conditions |
 | Cut-off Unlock of one's own Professional | Active Profile is the Administrator | `unlock-own-periods` alone (owner, 2026-12-01: no other unlock Permission or Work Group needed); it also lists and ends one's own unlocks |
-| See everyone's time | `view-all`, `record-for-others` or `approve-any` | `view-all` or `approve-any`. `record-for-others` records for any active Professional and shows the entries the User recorded for others, plus their own and their Work Group scope |
+| See everyone's time | `view-all`, `record-for-others` or `approve-any` | `view-all` or `approve-any`. `record-for-others` records for any active Professional and shows the entries the User recorded for others, plus their own and their Work Group scope; the Timesheet's Cut-off status for a Professional they record for shows that Professional's closes and unlocks |
 
 Refusals: missing Permission 403 `approval-not-permitted` (approve/reject), `team-edit-not-permitted`, `unlock-not-permitted`; no route 403 `not-your-team` (as built). The privileged-Profile guard (ADR-0036 §6) and the Keycloak `tenant-admin` bootstrap (§2) stay: they are safeguards, not business roles.
 

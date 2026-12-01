@@ -62,6 +62,18 @@ public static class Permissions
     /// <summary>See the rate and value of Time Entries and every billing amount (ADR-0041; rates spec §3).</summary>
     public const string BillingViewAmounts = "billing.view-amounts";
 
+    /// <summary>List, open and export Pre-bills (docs/specs/prebill-emission.md §3.12): every Pre-bill of the Tenant, a firm-wide billing record.</summary>
+    public const string PrebillsView = "prebills.view";
+
+    /// <summary>Cancel a Pre-bill in review, releasing its items (spec §3.2); apart from review, as LegalDesk 12's CANCELAR grant.</summary>
+    public const string PrebillsCancel = "prebills.cancel";
+
+    /// <summary>Start, cancel and re-run own Pre-bill Batches (ADR-0047 §14); re-process Billing Issues.</summary>
+    public const string PrebillBatchesRun = "prebill-batches.run";
+
+    /// <summary>See every Pre-bill Batch of the Tenant, not only one's own (ADR-0047 §14).</summary>
+    public const string PrebillBatchesViewAll = "prebill-batches.view-all";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
@@ -165,6 +177,10 @@ public static class Permissions
         new(RatesView, PermissionArea.Billing),
         new(RatesEdit, PermissionArea.Billing),
         new(BillingViewAmounts, PermissionArea.Billing),
+        new(PrebillsView, PermissionArea.Billing),
+        new(PrebillsCancel, PermissionArea.Billing),
+        new(PrebillBatchesRun, PermissionArea.Billing),
+        new(PrebillBatchesViewAll, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),

@@ -56,6 +56,7 @@ public static class TimeExpenseModule
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
         services.AddScoped<ITimeEntryFacts, TimeEntryFacts>();
         services.AddScoped<ITimeEntryVisibility, TimeEntryVisibility>();
+        services.AddScoped<IPrebillItems, PrebillItems>(); // Billing's Pre-bill units (docs/specs/prebill-emission.md §3.7)
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();

@@ -20,6 +20,7 @@ export const BILLING_ISSUE_CODES = [
   "fixed-fee-incomplete",
   "missing-correction-index",
   "valuation-pending",
+  "prebill-not-reconciled",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -189,6 +190,10 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "Uma alteração de valor-hora ainda estava sendo aplicada aos lançamentos deste caso quando a pré-fatura foi gerada; ela não foi gerada com valores antigos.",
     "fix.valuation-pending": "Gerar a pré-fatura de novo em alguns minutos",
+    "code.prebill-not-reconciled": "Pré-fatura não conferiu",
+    "help.prebill-not-reconciled":
+      "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
+    "fix.prebill-not-reconciled": "Fale com o suporte; depois, reprocesse",
   },
   en: {
     title: "Billing issues",
@@ -302,6 +307,10 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "A rate change was still being applied to this matter's time entries when the pre-bill was generated, so it wasn't generated with outdated values.",
     "fix.valuation-pending": "Generate the pre-bill again in a few minutes",
+    "code.prebill-not-reconciled": "Prebill didn't reconcile",
+    "help.prebill-not-reconciled":
+      "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
+    "fix.prebill-not-reconciled": "Contact support, then reprocess",
   },
   es: {
     title: "Pendientes de facturación",
@@ -415,6 +424,10 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "Un cambio de tarifa horaria todavía se estaba aplicando a los registros de este asunto cuando se generó la prefactura; no se generó con valores desactualizados.",
     "fix.valuation-pending": "Generar la prefactura de nuevo en unos minutos",
+    "code.prebill-not-reconciled": "La prefactura no cuadró",
+    "help.prebill-not-reconciled":
+      "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",
+    "fix.prebill-not-reconciled": "Contacta a soporte y luego reprocesa",
   },
 });
 

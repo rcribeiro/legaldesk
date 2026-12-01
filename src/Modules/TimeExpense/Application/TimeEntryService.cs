@@ -1005,8 +1005,10 @@ internal sealed partial class TimeEntryService(
         var calendars = await businessDays.GetAllAsync(ct);
         var now = clock.Now;
         var me = await OwnProfessionalIdAsync(actor, ct);
-        // Another Professional's calendar only when the User may see their time today; otherwise the User's own.
-        var asked = professionalId is { } pid && pid != me && await MaySeeAsync(actor, pid, calendars.Tenant.DayOf(now), ct) ? pid : me;
+        // Another Professional's calendar only when the User may see their time today or records for others (the secretary
+        // recording for a partner sees the partner's closes and unlocks, access-by-permission §3.4); otherwise the User's own.
+        var recordsFor = actor.Can(Permissions.TimeEntriesRecordForOthers);
+        var asked = professionalId is { } pid && pid != me && (recordsFor || await MaySeeAsync(actor, pid, calendars.Tenant.DayOf(now), ct)) ? pid : me;
         var professional = asked is { } askedId ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == askedId, ct) : null;
         var officeId = professional?.PeriodFor(calendars.Tenant.DayOf(now)).OfficeId;
         var calendar = calendars.For(officeId);
@@ -1018,7 +1020,8 @@ internal sealed partial class TimeEntryService(
         if (!SeesAll(actor))
         {
             // The User's own, and their team's where they see some of the unlocked days (ADR-0043 amendment).
-            unlocks = unlocks.Where(u => u.ProfessionalId == own
+            // With record-for-others, also the asked Professional's: the form checks the closed days of whoever it records for.
+            unlocks = unlocks.Where(u => u.ProfessionalId == own || (recordsFor && asked is not null && u.ProfessionalId == asked)
                 || team!.Periods.GetValueOrDefault(u.ProfessionalId)?.Any(p => p.From <= u.To && (p.To is null || u.From < p.To)) == true).ToList();
         }
 

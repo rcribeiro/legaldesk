@@ -121,7 +121,7 @@ Each user records time for **their own timekeeper** and sees their own entries (
 
 What else you can do depends on your **active role** (top right; see the Roles guide):
 
-- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default). Besides your own and your team's time, you see **the time you recorded** for others; the rest of a partner's time, for example, shows only to those with **See every timekeeper's time** or who lead them in a work group. For time brought over from LegalDesk 12, what counts is who entered it there, by user name.
+- **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default). When you record for someone, the form follows **that timekeeper's** closed days and unlocks. Besides your own and your team's time, you see **the time you recorded** for others; the rest of a partner's time, for example, shows only to those with **See every timekeeper's time** or who lead them in a work group. For time brought over from LegalDesk 12, what counts is who entered it there, by user name.
 - **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
 
 ### Work groups: your team
