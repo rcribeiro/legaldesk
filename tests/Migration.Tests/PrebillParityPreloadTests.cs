@@ -36,7 +36,7 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
         {
             var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
             var units = await db.PrebillParityUnits.AsNoTracking().ToDictionaryAsync(u => u.Number, ct);
-            Assert.Equal(
+            Assert.Equal<IDictionary<long, string>>(
                 new Dictionary<long, string>
                 {
                     [7001] = PrebillParityOutcome.ReviewEditNotSynced,
