@@ -1309,7 +1309,7 @@ internal sealed partial class BillingArrangementService(
             a.Id, a.Version, a.Code, a.Name, new ClientRef(a.ClientId, client?.Code ?? "", client?.Name ?? ""), client?.PersonId,
             feeType is null ? null : FeeTypeRef.From(feeType), a.Currency, a.InvoiceLanguage, a.CoverLetterLanguage, a.Narrative, a.Notes,
             a.Active, a.InactiveReason, StatusOf(a, missing), missing,
-            a.Payors.Select(p => new PayorView(
+            a.PayorsInOrder().Select(p => new PayorView(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
                 addresses.GetValueOrDefault(p.PersonId) ?? [],
@@ -1377,14 +1377,14 @@ internal sealed partial class BillingArrangementService(
             ["discounts"] = string.Join("; ", a.Discounts.OrderBy(d => d.SortOrder).Select(d => d.Describe())),
             ["presentation"] = a.Presentation == InvoicePresentation.EachMatter ? "EachMatter"
                 : $"AsOneMatter {a.PresentedAsTitle ?? a.PresentedAsMatterId?.ToString()}{(a.ShowLineMatter ? " showLineMatter" : "")}",
-            ["payors"] = string.Join("; ", a.Payors.Select(p =>
+            ["payors"] = string.Join("; ", a.PayorsInOrder().Select(p =>
                 $"{Name(p.PersonId)} {p.Share.ToString("0.00", CultureInfo.InvariantCulture)}%"
                 + (p.PoNumber is null ? "" : $" PO {p.PoNumber}")
                 + (p.CurrencyOverride is null ? "" : $" currency {p.CurrencyOverride}")
                 + (p.InvoiceLanguageOverride is null ? "" : $" invoiceLanguage {p.InvoiceLanguageOverride}")
                 + (p.CoverLetterLanguageOverride is null ? "" : $" coverLetterLanguage {p.CoverLetterLanguageOverride}")
                 + (p.DiscountOverride is { } d ? $" discount {d.ToString("0.00", CultureInfo.InvariantCulture)}%" : ""))),
-            ["invoiceContacts"] = string.Join("; ", a.Payors.Select(p =>
+            ["invoiceContacts"] = string.Join("; ", a.PayorsInOrder().Select(p =>
                 $"{Name(p.PersonId)}: " + string.Join(", ", p.Contacts.OrderByDescending(c => c.IsPrimary).ThenBy(c => c.SortOrder)
                     .Select(c => Name(c.PersonId) + (c.IsPrimary ? " (A/C)" : ""))))),
         };
