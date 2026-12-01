@@ -368,3 +368,111 @@ test("an entry is repeated over several days and a refused day is retried on ano
   await result.getByRole("button", { name: "Tentar de novo" }).click();
   await expect(result).toContainText("Criado.");
 });
+
+/** An ISO date in the firm's time zone (the demo Tenant's), `days` from today. */
+const gridDay = (days: number) => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
+  return date.toISOString().slice(0, 10);
+};
+
+// docs/specs/timesheet-productivity.md §3.6, Acceptance Example 10: typing a time into a cell of the week grid.
+test("the week grid changes an entry's time when a new time is typed into its cell", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const title = `Caso grade ${stamp}`;
+  await createClientWithMatter(page, `Cliente grade ${stamp}`, title);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  const day = gridDay(-1);
+  const created = await page.evaluate(
+    async ({ stamp, matterId, day }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const type = await call("POST", "/api/activity-types", { name: `Atividade grade ${stamp}` });
+      const me = await call("GET", "/api/professionals/me");
+      if (!type.ok || !me.ok) return `setup failed: ${type.status} ${me.status}`;
+      const entry = await call("POST", "/api/time-entries", {
+        professionalId: ((await me.json()) as { id: string }).id,
+        matterId,
+        activityTypeId: ((await type.json()) as { id: string }).id,
+        workedOn: day,
+        minutes: 60,
+        narrative: `Grade fictícia ${stamp}`,
+      });
+      return entry.ok ? "ok" : `entry failed: ${entry.status}`;
+    },
+    { stamp, matterId, day },
+  );
+  expect(created).toBe("ok");
+
+  await page.goto(`/time-entries?from=${day}&view=week-grid`);
+  const grid = page.locator("[data-tour='week-grid']");
+  const row = grid.getByRole("row").filter({ hasText: title });
+  const cell = row.locator("input[value='1:00']");
+  await expect(cell).toHaveCount(1);
+  await cell.fill("2");
+  await cell.press("Enter");
+  await expect(grid.getByRole("status")).toContainText("Tempo atualizado: 2:00.");
+  await expect(row.locator("input[value='2:00']")).toHaveCount(1);
+
+  // A future day's cell is read-only and says why under the grid.
+  const future = gridDay(1);
+  if (future.slice(0, 7) === day.slice(0, 7) && new Date(`${future}T00:00:00Z`).getUTCDay() !== 1) {
+    const futureCell = row.getByRole("textbox", { name: new RegExp(`${future.slice(8, 10)}/${future.slice(5, 7)}`) });
+    await futureCell.focus();
+    await expect(page.locator("#week-grid-why")).toHaveText("Dia futuro.");
+    await expect(futureCell).toHaveAttribute("readonly", "");
+  }
+});
+
+// docs/specs/timesheet-productivity.md §3.6: typing a time into an empty cell asks for the activity type and narrative.
+test("the week grid records a new entry typed into an empty cell", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const title = `Caso grade nova ${stamp}`;
+  await createClientWithMatter(page, `Cliente grade nova ${stamp}`, title);
+  const matterId = new URL(page.url()).pathname.split("/").pop()!;
+  const activity = `Atividade grade nova ${stamp}`;
+  const created = await page.evaluate(
+    async ({ matterId, activity }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(path, {
+          method,
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      const type = await call("POST", "/api/activity-types", { name: activity });
+      const me = (await (await call("GET", "/api/professionals/me")).json()) as { id: string };
+      const favorite = await call("PUT", `/api/professionals/${me.id}/favorite-matters/${matterId}`);
+      return type.ok && favorite.ok ? "ok" : `setup failed: ${type.status} ${favorite.status}`;
+    },
+    { matterId, activity },
+  );
+  expect(created).toBe("ok");
+
+  const day = gridDay(-1);
+  await page.goto(`/time-entries?from=${day}&view=week-grid`);
+  const grid = page.locator("[data-tour='week-grid']");
+  const row = grid.getByRole("row").filter({ hasText: title });
+  const cell = row.getByRole("textbox", { name: new RegExp(`${day.slice(8, 10)}/${day.slice(5, 7)}`) });
+  await cell.fill("1:30");
+  await cell.press("Enter");
+  const form = page.locator("[data-tour='week-grid-new']");
+  await form.getByRole("combobox", { name: "Tipo de atividade" }).selectOption({ label: activity });
+  await form.getByRole("textbox", { name: "Descrição" }).fill(`Nova na grade ${stamp}`);
+  await form.getByRole("button", { name: "Salvar lançamento" }).click();
+  await expect(grid.getByRole("status")).toContainText("Lançamento salvo: 1:30");
+  await expect(row.locator("input[value='1:30']")).toHaveCount(1);
+});
