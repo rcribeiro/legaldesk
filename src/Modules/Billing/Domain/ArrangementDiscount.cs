@@ -129,5 +129,5 @@ public static class ArrangementMath
 
     /// <summary>The Payors in the arrangement's order, with their shares and own discounts (prebill-emission.md §3.6 step 6).</summary>
     public static IReadOnlyList<MathPayor> Payors(BillingArrangement arrangement) =>
-        arrangement.Payors.Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList();
+        arrangement.PayorsInOrder().Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList();
 }
