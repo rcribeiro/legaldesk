@@ -51,7 +51,8 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
                     [7302] = PrebillParityOutcome.PayorCent,
                     [7303] = PrebillParityOutcome.LegacyValueTyped,
                 },
-                units.ToDictionary(u => u.Key, u => u.Value.Outcome));
+                units.ToDictionary(u => u.Key, u => u.Value.Outcome),
+                new OutcomesByNumber());
             Assert.Equal("flat-fee-services", units[7206].Reason);
             Assert.Equal((ParityUnitKind.Invoiced, ParityUnitKind.Open), (units[7301].Kind, units[7201].Kind));
 
@@ -88,3 +89,15 @@ public sealed class PrebillParityPreloadTests(DatabaseFixture database, LegacyOr
         }
     }
 }
+
+/// <summary>Compares the outcomes per pre-bill and, on failure, lists every one (the default message cuts dictionaries short).</summary>
+internal sealed class OutcomesByNumber : IEqualityComparer<IDictionary<long, string>>
+{
+    public bool Equals(IDictionary<long, string>? x, IDictionary<long, string>? y) =>
+        Text(x) == Text(y) || throw new Xunit.Sdk.XunitException($"Expected {Text(x)}\nActual   {Text(y)}");
+
+    public int GetHashCode(IDictionary<long, string> obj) => 0;
+
+    private static string Text(IDictionary<long, string>? d) => d is null ? "" : string.Join(", ", d.OrderBy(p => p.Key).Select(p => $"{p.Key}={p.Value}"));
+}
+
