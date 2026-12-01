@@ -64,7 +64,8 @@ public static class MatterPayorIssues
     /// Payor's, and those Billing's Pre-load raises (<see cref="RaisedByBillingPreload"/>).
     /// </summary>
     public static IReadOnlyList<string> Codes { get; } =
-        [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated];
+        [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
+            PayorOverrideInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -82,5 +83,12 @@ public static class MatterPayorIssues
     public const string PayorNotMigrated = "payor-not-migrated";
 
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
-    public static IReadOnlyList<string> RaisedByBillingPreload { get; } = [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated];
+    /// <summary>
+    /// A Payor's own value in the billing rule (discount, currency or language) the platform can't keep: a discount of 0 or
+    /// outside −99.99..100, or a currency or language it doesn't know (raised by Billing's Pre-load). The value names the Payor
+    /// and the legacy value; the rest of the Payor migrates.
+    /// </summary>
+    public const string PayorOverrideInvalid = "payor-override-invalid";
+
+    public static IReadOnlyList<string> RaisedByBillingPreload { get; } = [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorOverrideInvalid];
 }

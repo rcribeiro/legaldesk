@@ -251,6 +251,9 @@ export const dataIssueMessages = defineMessages({
     "payor-not-migrated": "Pagador da regra não foi trazido",
     "payor-not-migrated.help":
       "Um pagador da regra de faturamento do sistema anterior (código ao lado) não foi trazido e ficou de fora. Confira os pagadores da regra e salve.",
+    "payor-override-invalid": "Valor próprio do pagador não trazido",
+    "payor-override-invalid.help":
+      "Um desconto, moeda ou idioma próprio de um pagador da regra do sistema anterior não pôde ser mantido (desconto zero ou fora de −99,99 a 100, moeda ou idioma desconhecido): o pagador foi trazido sem ele. Confira os valores próprios do pagador na regra e salve.",
     "instalment-on-open-legacy-prebill": "Parcela em pré-fatura aberta no sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "A parcela estava numa pré-fatura ainda aberta (número e situação ao lado). Pré-faturas abertas não são trazidas: a parcela veio pendente, liberada para ser faturada no LegalDesk. Aceite a pendência depois de conferir.",
@@ -534,6 +537,9 @@ export const dataIssueMessages = defineMessages({
     "payor-not-migrated": "A payor of the rule wasn't brought over",
     "payor-not-migrated.help":
       "A payor of the previous system's billing rule (code shown) wasn't brought over and was left out. Check the arrangement's payors and save it.",
+    "payor-override-invalid": "A payor's own value wasn't brought over",
+    "payor-override-invalid.help":
+      "A payor's own discount, currency or language in the previous system's billing rule couldn't be kept (a zero discount or one outside −99.99 to 100, an unknown currency or language): the payor came over without it. Check the payor's own values on the arrangement and save it.",
     "instalment-on-open-legacy-prebill": "Installment on an open prebill in the previous system",
     "instalment-on-open-legacy-prebill.help":
       "The installment was on a prebill that was still open (number and status shown). Open prebills aren't brought over: the installment came in pending, free to be billed in LegalDesk. Accept the issue once checked.",
@@ -820,6 +826,9 @@ export const dataIssueMessages = defineMessages({
     "payor-not-migrated": "Un pagador de la regla no se trajo",
     "payor-not-migrated.help":
       "Un pagador de la regla de facturación del sistema anterior (código al lado) no se trajo y quedó fuera. Revisa los pagadores del acuerdo y guárdalo.",
+    "payor-override-invalid": "Un valor propio del pagador no se trajo",
+    "payor-override-invalid.help":
+      "Un descuento, moneda o idioma propio de un pagador de la regla del sistema anterior no se pudo mantener (descuento cero o fuera de −99,99 a 100, moneda o idioma desconocido): el pagador se trajo sin él. Revisa los valores propios del pagador en el acuerdo y guárdalo.",
     "instalment-on-open-legacy-prebill": "Cuota en una prefactura abierta del sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "La cuota estaba en una prefactura aún abierta (número y estado al lado). Las prefacturas abiertas no se traen: la cuota llegó pendiente, libre para facturarse en LegalDesk. Acepta la pendiente después de revisarla.",

@@ -67,6 +67,13 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal(100m, rules["r-maria"].Payors.Sum(p => p.Share));
         Assert.Equal([50m, 40m], rules["r-recente"].Payors.Select(p => p.Share).OrderByDescending(s => s)); // kept: not ready until fixed
         Assert.Equal(100m, Assert.Single(rules["r-consult"].Payors).Share);
+
+        // The holding's own values come with it (DESCONTO_PADRAO, ID_MOEDA and ID_IDIOMA* read by their ISO codes); values equal to
+        // the arrangement's are not stored; those the platform can't keep are Data Issues below, and the Payor still migrates.
+        var holdingPerson = (await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-holding", ct)).PersonId;
+        var withOwn = rules["r-maria"].Payors.Single(p => p.PersonId == holdingPerson);
+        Assert.Equal((20m, "USD", "en", (string?)null), (withOwn.DiscountOverride, withOwn.CurrencyOverride, withOwn.InvoiceLanguageOverride, withOwn.CoverLetterLanguageOverride));
+        Assert.All(rules["r-maria"].Payors.Where(p => p.PersonId != holdingPerson), p => Assert.False(p.HasOverrides));
         var fixedType = await billing.FeeTypes.AsNoTracking().SingleAsync(t => t.Code == "FIXO", ct);
         Assert.Equal(fixedType.Id, rules["r-recente"].FeeTypeId);
 
@@ -112,6 +119,7 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.DoesNotContain(issues, i => i.Code == "arrangement-created" && i.LegacyId == "m-6");
         Assert.Equal("c-temp", issues.Single(i => i.Code == "payor-not-migrated" && i.LegacyId == "m-1").LegacyValue);
         Assert.Equal("90", issues.Single(i => i.Code == "payor-shares-not-100" && i.LegacyId == "m-4").LegacyValue);
+        Assert.Equal("c-maria: discount 0.00; c-acme-01: coverLetterLanguage de-DE", issues.Single(i => i.Code == "payor-override-invalid" && i.LegacyId == "m-6").LegacyValue);
 
         // The delta after r-maria became inactive in the legacy: its Matters' coverage goes back to their own arrangements, active
         // again, so no Matter is left with an inactive arrangement; reactivated, the rule takes them again.

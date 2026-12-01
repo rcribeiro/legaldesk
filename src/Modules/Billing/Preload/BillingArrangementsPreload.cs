@@ -63,7 +63,8 @@ internal sealed class BillingArrangementsPreload(
         .. Columns("CAD_REGRA_FATURAMENTO", "ID_REGRA_FATURAMENTO", "NOME", "ID_CLIENTE", "ID_MOEDA", "ID_TIPOHONORARIO", "COBRAR_DESPESA", "COBRAR_TABELADO",
             "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO"),
         .. Columns("CAD_REGRA_FATURAMENTO_CASO", "ID_REGRA_FATURAMENTO", "ID_CASO"),
-        .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO"),
+        .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO", "DESCONTO_PADRAO", "ID_MOEDA", "ID_IDIOMARELATORIO",
+            "ID_IDIOMACARTA"),
         .. Columns("CAD_TIPOHONORARIOS", "ID_TIPOHONORARIO", "CODIGO"),
         .. Columns("CAD_REGRA_FATURAMENTO_PARCELA", "ID_REGRA_FATURAMENTO_PARC", "ID_REGRA_FATURAMENTO", "ID_PREFATURA", "NUMERO_PARCELA", "DATA_VENCIMENTO",
             "DATA_REF_INICIAL", "DATA_REF_FINAL", "VALOR_BASE", "VALOR_ATUALIZADO", "DESCRICAO", "INSTRUCAO_REVISAO", "SITUACAO", "REVISADO"),
@@ -122,11 +123,27 @@ internal sealed class BillingArrangementsPreload(
             members.Add((Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_CASO")!));
         }
 
-        var payors = new List<(string Rule, string Client, decimal Share)>();
+        // The per-Payor overrides (billing-arrangements §8: DESCONTO_PADRAO, ID_MOEDA, ID_IDIOMARELATORIO, ID_IDIOMACARTA) exist only
+        // where the BackOffice update added them (BackOffice LegalDesk 01 - Estrutura Dados.sql:5586-5871); currencies and languages
+        // are ids of CAD_MOEDA / CAD_IDIOMA, read by their ISO code.
+        var payorColumns = await ColumnsAsync(context, s, "CAD_REGRA_FATURAMENTO_PAGADOR", ct);
+        string Optional(string column, string expression) => payorColumns.Contains(column) ? expression : $"NULL AS {column.ToLowerInvariant()}";
+        var currencyIso = tables.Contains("CAD_MOEDA") && payorColumns.Contains("ID_MOEDA")
+            ? $"COALESCE((SELECT m.iso FROM {s}.cad_moeda m WHERE m.id_moeda = p.id_moeda), p.id_moeda) AS moeda" : Optional("ID_MOEDA", "p.id_moeda AS moeda");
+        string LanguageIso(string column) => tables.Contains("CAD_IDIOMA") && payorColumns.Contains(column)
+            ? $"COALESCE((SELECT i.iso FROM {s}.cad_idioma i WHERE i.id_idioma = p.{column.ToLowerInvariant()}), p.{column.ToLowerInvariant()}) AS {column.ToLowerInvariant()}"
+            : $"NULL AS {column.ToLowerInvariant()}";
+        var payors = new List<LegacyPayor>();
         await foreach (var values in context.Source.QueryAsync(
-            $"SELECT p.id_regra_faturamento, p.id_pagador, p.perc_divisao FROM {s}.cad_regra_faturamento_pagador p ORDER BY p.id_regra_faturamento, p.id_regra_faturamento_pag", ct))
+            $"""
+            SELECT p.id_regra_faturamento, p.id_pagador, p.perc_divisao, {Optional("DESCONTO_PADRAO", "p.desconto_padrao")}, {currencyIso},
+                   {LanguageIso("ID_IDIOMARELATORIO")}, {LanguageIso("ID_IDIOMACARTA")}
+            FROM {s}.cad_regra_faturamento_pagador p ORDER BY p.id_regra_faturamento, p.id_regra_faturamento_pag
+            """, ct))
         {
-            payors.Add((Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_PAGADOR")!, Convert.ToDecimal(values["PERC_DIVISAO"], CultureInfo.InvariantCulture)));
+            payors.Add(new LegacyPayor(Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_PAGADOR")!, Convert.ToDecimal(values["PERC_DIVISAO"], CultureInfo.InvariantCulture),
+                values.GetValueOrDefault("DESCONTO_PADRAO") is { } d and not DBNull ? Convert.ToDecimal(d, CultureInfo.InvariantCulture) : null,
+                Text(values, "MOEDA"), Text(values, "ID_IDIOMARELATORIO"), Text(values, "ID_IDIOMACARTA")));
         }
 
         // Per Matter and Item Kind (billing-arrangements §8): the active rules that bill that kind of the Matter; the most recently
@@ -209,7 +226,7 @@ internal sealed class BillingArrangementsPreload(
         var winsByRule = wins.GroupBy(w => w.Value, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.GroupBy(w => w.Key.Matter, StringComparer.Ordinal).Select(m => (Matter: m.Key, Kinds: m.Select(w => w.Key.Kind).ToArray())).ToList(), StringComparer.Ordinal);
         var membersByRule = members.ToLookup(m => m.Rule, m => m.Matter, StringComparer.Ordinal);
-        var payorsByRule = payors.ToLookup(p => p.Rule, p => (p.Client, p.Share), StringComparer.Ordinal);
+        var payorsByRule = payors.ToLookup(p => p.Rule, StringComparer.Ordinal);
         foreach (var chunk in rules.Chunk(500))
         {
             await LoadRulesAsync(context, report, chunk, winsByRule, payorsByRule, matterIds, clientIds, clientPersons, feeTypes, payorFindings, ct);
@@ -228,7 +245,10 @@ internal sealed class BillingArrangementsPreload(
             .Concat(outside.Where(matterIds.ContainsKey).Select(m => new DataIssueInput(MatterEntity, matterIds[m], ArrangementCreated, m, null)))
             .Concat(payorFindings.SelectMany(f => membersByRule[f.Key].Distinct(StringComparer.Ordinal).Where(matterIds.ContainsKey)
                 .SelectMany(m => f.Value.Select(x => new DataIssueInput(MatterEntity, matterIds[m], x.Code, m, x.Value)))))
-            .GroupBy(i => (i.RecordId, i.Code)).Select(g => g.First())
+            .GroupBy(i => (i.RecordId, i.Code))
+            .Select(g => g.Key.Code == MatterPayorIssues.PayorOverrideInvalid
+                ? g.First() with { LegacyValue = string.Join("; ", g.Select(i => i.LegacyValue).Distinct(StringComparer.Ordinal)) }
+                : g.First())
             .ToList();
         foreach (var finding in payorFindings.SelectMany(f => f.Value.Select(x => (x.Code, f.Key))))
         {
@@ -244,7 +264,7 @@ internal sealed class BillingArrangementsPreload(
 
     private async Task LoadRulesAsync(
         PreloadContext context, EntityReport report, Rule[] chunk, Dictionary<string, List<(string Matter, ItemKind[] Kinds)>> wins,
-        ILookup<string, (string Client, decimal Share)> payors, IReadOnlyDictionary<string, Guid> matterIds, IReadOnlyDictionary<string, Guid> clientIds,
+        ILookup<string, LegacyPayor> payors, IReadOnlyDictionary<string, Guid> matterIds, IReadOnlyDictionary<string, Guid> clientIds,
         IReadOnlyDictionary<Guid, ClientSummary> clientPersons, Dictionary<string, Guid> feeTypes, Dictionary<string, List<(string Code, string Value)>> findings,
         CancellationToken ct)
     {
@@ -262,12 +282,11 @@ internal sealed class BillingArrangementsPreload(
                 continue;
             }
 
-            var shares = Shares(rule, payors[rule.Id].ToList(), clientIds, clientPersons, client, findings);
-
+            var currency = rule.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : BillingArrangement.DefaultCurrency;
+            var shares = Shares(rule, payors[rule.Id].ToList(), clientIds, clientPersons, client, findings, currency);
             var data = new ArrangementData(
                 ArrangementName(rule), rule.FeeTypeCode is { } code && FeeTypeCodes.TryGetValue(code, out var seeded) && feeTypes.TryGetValue(seeded, out var type) ? type : null,
-                rule.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null,
-                Clip(rule.Narrative), Clip(rule.Notes));
+                currency, BillingArrangement.DefaultLanguage, null, Clip(rule.Narrative), Clip(rule.Notes));
             if (existing.TryGetValue(rule.Id, out var arrangement))
             {
                 arrangement.Update(data, arrangement.PayorsChangedByUser ? arrangement.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList() : shares, Actor, now);
@@ -736,11 +755,24 @@ internal sealed class BillingArrangementsPreload(
         }
     }
 
+    /// <summary>The columns a legacy table has (optional columns differ between LegalDesk 12 installations).</summary>
+    private static async Task<HashSet<string>> ColumnsAsync(PreloadContext context, string s, string table, CancellationToken ct)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var values in context.Source.QueryAsync(
+            $"SELECT column_name FROM all_tab_columns WHERE owner = '{s.ToUpperInvariant()}' AND table_name = '{table}'", ct))
+        {
+            found.Add(Text(values, "COLUMN_NAME")!);
+        }
+
+        return found;
+    }
+
     private static async Task<HashSet<string>> TablesAsync(PreloadContext context, string s, CancellationToken ct)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
         await foreach (var values in context.Source.QueryAsync(
-            $"SELECT table_name FROM all_tables WHERE owner = '{s.ToUpperInvariant()}' AND table_name IN ('CAD_REGRA_FATURAMENTO', 'CAD_REGRA_FATURAMENTO_PARCELA', 'FAT_PREFATURA', 'FAT_PREFATURA_BKO')", ct))
+            $"SELECT table_name FROM all_tables WHERE owner = '{s.ToUpperInvariant()}' AND table_name IN ('CAD_REGRA_FATURAMENTO', 'CAD_REGRA_FATURAMENTO_PARCELA', 'FAT_PREFATURA', 'FAT_PREFATURA_BKO', 'CAD_MOEDA', 'CAD_IDIOMA')", ct))
         {
             found.Add(Text(values, "TABLE_NAME")!);
         }
@@ -754,20 +786,20 @@ internal sealed class BillingArrangementsPreload(
     /// is not ready to bill until fixed). A Payor whose Client wasn't migrated is left out, with Data Issue <c>payor-not-migrated</c>.
     /// </summary>
     private static List<PayorData> Shares(
-        Rule rule, List<(string Client, decimal Share)> legacy, IReadOnlyDictionary<string, Guid> clientIds, IReadOnlyDictionary<Guid, ClientSummary> persons,
-        ClientSummary client, Dictionary<string, List<(string Code, string Value)>> findings)
+        Rule rule, List<LegacyPayor> legacy, IReadOnlyDictionary<string, Guid> clientIds, IReadOnlyDictionary<Guid, ClientSummary> persons,
+        ClientSummary client, Dictionary<string, List<(string Code, string Value)>> findings, string currency)
     {
         void Find(string code, string value) => (findings.TryGetValue(rule.Id, out var list) ? list : findings[rule.Id] = []).Add((code, value));
-        var known = new List<(Guid Person, decimal Share)>();
-        foreach (var (payor, share) in legacy)
+        var known = new List<(Guid Person, decimal Share, PayorOverrides? Overrides)>();
+        foreach (var payor in legacy)
         {
-            if (clientIds.TryGetValue(payor, out var id) && persons.TryGetValue(id, out var summary))
+            if (clientIds.TryGetValue(payor.Client, out var id) && persons.TryGetValue(id, out var summary))
             {
-                known.Add((summary.PersonId, share));
+                known.Add((summary.PersonId, payor.Share, Overrides(payor, currency, value => Find(MatterPayorIssues.PayorOverrideInvalid, $"{payor.Client}: {value}"))));
             }
             else
             {
-                Find(MatterPayorIssues.PayorNotMigrated, payor);
+                Find(MatterPayorIssues.PayorNotMigrated, payor.Client);
             }
         }
 
@@ -788,7 +820,66 @@ internal sealed class BillingArrangementsPreload(
             Find(MatterPayorIssues.PayorSharesNot100, total.ToString("0.#######", CultureInfo.InvariantCulture));
         }
 
-        return known.Select((k, i) => new PayorData(k.Person, null, rounded[i])).ToList();
+        return known.Select((k, i) => new PayorData(k.Person, null, rounded[i], Overrides: k.Overrides)).ToList();
+    }
+
+    /// <summary>
+    /// A Payor's own values (spec §8): kept only when set and different from the arrangement's; a value the platform can't
+    /// keep (a discount of 0 or outside −99.99..100, an unknown currency or language) is reported, and the rest migrates.
+    /// </summary>
+    private static PayorOverrides? Overrides(LegacyPayor payor, string currency, Action<string> invalid)
+    {
+        decimal? discount = null;
+        if (payor.Discount is { } d)
+        {
+            if (d == 0m || d < -99.99m || d > 100m || decimal.Round(d, 2) != d)
+            {
+                invalid(string.Create(CultureInfo.InvariantCulture, $"discount {d:0.00}"));
+            }
+            else
+            {
+                discount = d;
+            }
+        }
+
+        string? ownCurrency = null;
+        if (payor.Currency is { } c)
+        {
+            var iso = c.Trim().ToUpperInvariant();
+            if (iso.Length != 3 || !iso.All(char.IsAsciiLetterUpper))
+            {
+                invalid($"currency {c}");
+            }
+            else if (iso != currency)
+            {
+                ownCurrency = iso;
+            }
+        }
+
+        string? Language(string? legacy, string what)
+        {
+            if (legacy is null)
+            {
+                return null;
+            }
+
+            var language = legacy.Trim().ToLowerInvariant() switch
+            {
+                var l when l.StartsWith("pt", StringComparison.Ordinal) => "pt-BR",
+                var l when l.StartsWith("en", StringComparison.Ordinal) => "en",
+                var l when l.StartsWith("es", StringComparison.Ordinal) => "es",
+                _ => null,
+            };
+            if (language is null)
+            {
+                invalid($"{what} {legacy}");
+            }
+
+            return language == BillingArrangement.DefaultLanguage ? null : language;
+        }
+
+        var overrides = new PayorOverrides(ownCurrency, Language(payor.InvoiceLanguage, "invoiceLanguage"), Language(payor.CoverLetterLanguage, "coverLetterLanguage"), discount);
+        return overrides == new PayorOverrides() ? null : overrides;
     }
 
     private static string ArrangementName(Rule rule)
@@ -801,6 +892,10 @@ internal sealed class BillingArrangementsPreload(
 
     private static string? Text(IReadOnlyDictionary<string, object?> values, string column) =>
         values.GetValueOrDefault(column) is { } v and not DBNull && Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() is { Length: > 0 } s ? s : null;
+
+    /// <summary>A LegalDesk 12 rule Payor: its Client, share and own values (currency and languages as ISO codes).</summary>
+    private sealed record LegacyPayor(
+        string Rule, string Client, decimal Share, decimal? Discount, string? Currency, string? InvoiceLanguage, string? CoverLetterLanguage);
 
     private sealed record Rule(
         string Id, string Name, string Client, string? Currency, bool BillsExpenses, bool BillsServices, bool Active, string? Narrative, string? Notes,
