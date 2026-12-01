@@ -340,7 +340,10 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         // A second period from 2024 (another Category), then both made as a migration leaves them: no Office, no group.
         await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", new
         {
-            version = (int)created["version"]!, initials = "RF", startedOn = "2023-01-02", reviewer = false,
+            version = (int)created["version"]!,
+            initials = "RF",
+            startedOn = "2023-01-02",
+            reviewer = false,
             period = new { officeId = office, practiceGroupId = group, categoryId = senior, partner = false, dailyHours = 8m, effectiveFrom = "2024-01-01" },
         }, ct), ct);
         await using (var legacy = factory.Services.CreateTenantScope("prof_fix"))
@@ -369,7 +372,11 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         // Given for this month on, the save works, but the earlier months still lack them: the issues stay open.
         row = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", new
         {
-            version = (int)row["version"]!, initials = "RF", displayName = "Rita", startedOn = "2023-01-02", reviewer = false,
+            version = (int)row["version"]!,
+            initials = "RF",
+            displayName = "Rita",
+            startedOn = "2023-01-02",
+            reviewer = false,
             period = new { officeId = office, practiceGroupId = group, categoryId = senior, partner = false, dailyHours = 8m },
         }, ct), ct);
         Assert.Equal(["office-missing", "practice-group-missing"], await OpenAsync());
