@@ -345,17 +345,17 @@ internal sealed partial class TimeEntryService(
         db.TimeEntries.Add(entry);
         AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         if (quiet)
         {
             await RecordedAsync(entry, actor.Login, ct);
             return Outcome<TimeEntryView>.Ok(IdOnly(entry));
         }
 
-        if (transaction is not null)
-        {
-            await transaction.CommitAsync(ct);
-        }
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await BillingVisibilityAsync(actor, ct)));
     }
 
