@@ -70,8 +70,14 @@ public sealed class SharedEntry : IVersioned
     public static SharedEntry Offer(Guid sourceEntryId, Guid colleagueProfessionalId, bool syncTime, bool syncNarrative, string user, DateTimeOffset now) =>
         new()
         {
-            Id = Guid.CreateVersion7(now), SourceEntryId = sourceEntryId, ColleagueProfessionalId = colleagueProfessionalId, Status = SharedEntryStatus.Pending,
-            SyncTime = syncTime, SyncNarrative = syncNarrative, OfferedBy = user, OfferedAt = now,
+            Id = Guid.CreateVersion7(now),
+            SourceEntryId = sourceEntryId,
+            ColleagueProfessionalId = colleagueProfessionalId,
+            Status = SharedEntryStatus.Pending,
+            SyncTime = syncTime,
+            SyncNarrative = syncNarrative,
+            OfferedBy = user,
+            OfferedAt = now,
         };
 
     /// <summary>Accepted: the colleague's own entry. Edited before accepting, it never follows the source (TimesheetViewsController.cs:205-210).</summary>

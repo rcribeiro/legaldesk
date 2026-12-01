@@ -49,7 +49,12 @@ public sealed class SharedEntryApiTests(DatabaseFixture database)
         // A change Carla's day can't take (it would pass 24 hours) leaves hers as it was, and Bruno is told.
         await JsonAsync<JsonObject>(await carla.PostAsJsonAsync("/api/time-entries", new
         {
-            professionalId = team.Carla, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = "2026-12-09", minutes = 1350, narrative = "Plantão fictício",
+            professionalId = team.Carla,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = "2026-12-09",
+            minutes = 1350,
+            narrative = "Plantão fictício",
         }, ct), ct, HttpStatusCode.Created);
         source = await UpdateAsync(team.Lawyer, team, source, 120, "Audiência fictícia longa", ct);
         mine = await carla.GetFromJsonAsync<JsonObject>($"/api/time-entries/{carlasEntry}", ct);
@@ -102,10 +107,12 @@ public sealed class SharedEntryApiTests(DatabaseFixture database)
         // Not to oneself; not to a Professional without a sign-in (LegalDesk 12: "ainda não é usuário do sistema").
         await WorkGroupTeam.AssertProblemAsync(team.Lawyer.PostAsJsonAsync($"/api/time-entries/{(string)second["id"]!}/shares", new { colleagues = new[] { new { professionalId = team.Bruno } } }, ct), "share-with-self", ct);
         var person = (string)(await JsonAsync<JsonObject>(await team.Admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Gil Fictício", taxId = "86288366757" }, ct), ct, HttpStatusCode.Created))["id"]!;
-        var category = (string)(await team.Admin.GetFromJsonAsync<JsonObject>("/api/professional-categories", ct))!["items"]![0]!["id"]!;
+        var category = (string)(await team.Admin.GetFromJsonAsync<JsonArray>("/api/professional-categories", ct))![0]!["id"]!;
         var gil = (string)(await JsonAsync<JsonObject>(await team.Admin.PostAsJsonAsync("/api/professionals", new
         {
-            personId = person, initials = "GF", startedOn = "2024-01-02",
+            personId = person,
+            initials = "GF",
+            startedOn = "2024-01-02",
             period = new { officeId = await StaffReferences.OfficeAsync(team.Admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(team.Admin), categoryId = category, partner = false, dailyHours = 8m },
         }, ct), ct, HttpStatusCode.Created))["id"]!;
         await WorkGroupTeam.AssertProblemAsync(team.Lawyer.PostAsJsonAsync($"/api/time-entries/{(string)second["id"]!}/shares", new { colleagues = new[] { new { professionalId = gil } } }, ct), "professional-has-no-user", ct);
@@ -124,14 +131,25 @@ public sealed class SharedEntryApiTests(DatabaseFixture database)
     private static async Task<JsonObject> EntryAsync(WorkGroupTeam team, HttpClient client, int minutes, string narrative, CancellationToken ct) =>
         await JsonAsync<JsonObject>(await client.PostAsJsonAsync("/api/time-entries", new
         {
-            professionalId = team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType, workedOn = "2026-12-09", minutes, narrative,
+            professionalId = team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = "2026-12-09",
+            minutes,
+            narrative,
         }, ct), ct, HttpStatusCode.Created);
 
     private static async Task<JsonObject> UpdateAsync(HttpClient client, WorkGroupTeam team, JsonObject entry, int minutes, string narrative, CancellationToken ct, string? professionalId = null) =>
         await JsonAsync<JsonObject>(await client.PutAsJsonAsync($"/api/time-entries/{(string)entry["id"]!}", new
         {
-            version = (int)entry["version"]!, professionalId = professionalId ?? team.Bruno, matterId = team.Matter, activityTypeId = team.ActivityType,
-            workedOn = "2026-12-09", minutes, narrative, billable = true,
+            version = (int)entry["version"]!,
+            professionalId = professionalId ?? team.Bruno,
+            matterId = team.Matter,
+            activityTypeId = team.ActivityType,
+            workedOn = "2026-12-09",
+            minutes,
+            narrative,
+            billable = true,
         }, ct), ct);
 
     private static async Task<T> JsonAsync<T>(HttpResponseMessage response, CancellationToken ct, HttpStatusCode expected = HttpStatusCode.OK)

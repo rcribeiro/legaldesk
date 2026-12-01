@@ -800,10 +800,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   setCopying(entry);
                 }}
                 onShare={(entry) => {
-              setBanner(null);
-              setSharing(entry);
-            }}
-            onDelete={(entry) => void remove(entry)}
+                  setBanner(null);
+                  setSharing(entry);
+                }}
+                onDelete={(entry) => void remove(entry)}
                 mayChange={mayChange}
                 mayDelete={(entry) => may(entry, "Delete")}
                 mayRecord={(entry) => may(entry, "Record")}

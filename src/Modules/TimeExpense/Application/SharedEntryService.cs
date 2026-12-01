@@ -1,5 +1,4 @@
 using System.Globalization;
-using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Identity.Contracts;
@@ -343,8 +342,12 @@ internal sealed class SharedEntryService(
 /// </summary>
 internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider services, INotifications notifications, TimeExpenseClock clock) : IEntryChangeHandler
 {
-    /// <summary>The sync writes the colleague's entry as whoever records for them would; it never passes a closed period.</summary>
-    private static readonly Actor Sync = new("shared-entry-sync", [], new HashSet<string>(StringComparer.Ordinal) { Permissions.TimeEntriesRecordForOthers });
+    /// <summary>
+    /// The sync writes the colleague's entry as whoever records for them would (and sees it, to find it); it never passes a closed
+    /// period, a blocked Matter or the daily limits.
+    /// </summary>
+    private static readonly Actor Sync = new("shared-entry-sync", [],
+        new HashSet<string>(StringComparer.Ordinal) { Permissions.TimeEntriesRecordForOthers, Permissions.TimeEntriesViewAll });
 
     private bool _syncing;
 
