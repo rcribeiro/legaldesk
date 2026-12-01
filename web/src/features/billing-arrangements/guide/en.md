@@ -40,6 +40,18 @@ Each payor receives its own invoice for its share. Some values can be different 
 
 Next to each one, the screen shows the **effective value** and where it comes from: "from the arrangement" or "this payor's". For example, in an arrangement billed in reais, the payor "Fictícia Holding Inc." with currency USD is billed its share in dollars ("USD (this payor's)") and stays in Portuguese ("Portuguese (from the arrangement)"). Clearing its currency goes back to "BRL (from the arrangement)". When any payor has its own values, the payors section says how many.
 
+## Flat fee and installments
+
+On an arrangement whose fee type is **flat fee in installments**, fill in the **flat fee terms**: the currency, the **base amount** of each installment, the **frequency** (every how many months), the **reference start and end** and the **first due date**. Without them, the arrangement is incomplete.
+
+**Generate installments** creates them from these terms: the first is due on the first due date and the next ones every so many months, as long as the due date is not after the reference end. Each installment has its **reference period**: from the first day of the previous due date's month to the last day of the month before its own due date (the first starts at the reference start). For example, monthly with the first due date on 10/05/2026: the installment due on 12/05/2026 is November 2026's. The installments go on the arrangement's matter with the lowest number.
+
+- You can generate again only after deleting the pending installments.
+- A **pending** installment can be changed (due date, amount) or deleted.
+- With **Installments need approval**, each installment is approved in the installments list.
+- While there are pending installments, the arrangement's fee type can't be changed.
+- Adjustment by an index and recurring installments are recorded on the arrangement; the adjustment is not computed yet.
+
 ## Matters and items covered
 
 Each **coverage** row says which kind of item of a matter the arrangement bills, **from which month** and, optionally, **until which month**. The kinds of items are **fees** (time, and what the fee type computes from it, such as a flat fee, a cap or a minimum), **flat-fee services**, **expenses** and **success fees**.

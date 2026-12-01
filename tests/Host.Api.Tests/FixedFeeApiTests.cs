@@ -1,0 +1,199 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Platform.Tenancy;
+using LegalDesk.Platform.Tenancy.Application;
+using LegalDesk.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LegalDesk.Host.Api.Tests;
+
+/// <summary>
+/// Fixed-fee terms and Fixed-fee Instalments (docs/specs/billing-arrangements.md §4.1, plan step 6; prebill-emission.md §9
+/// step 4): generation as SISJURI's "Parcelar", approval, locks, the Fee Type change rule and readiness. Synthetic data only.
+/// </summary>
+public sealed class FixedFeeApiTests(DatabaseFixture database)
+{
+    [Fact]
+    public void Generation_follows_SISJURI_due_dates_and_reference_periods()
+    {
+        var terms = new FixedFeeTerms
+        {
+            Currency = "BRL",
+            BaseValue = 5000m,
+            PeriodicityMonths = 1,
+            ReferenceStart = new DateOnly(2026, 9, 1),
+            ReferenceEnd = new DateOnly(2027, 8, 31),
+            FirstDueDate = new DateOnly(2026, 10, 5),
+            Description = "Honorários mensais",
+        };
+        var matter = Guid.NewGuid();
+        var schedule = FixedFeeSchedule.Generate(terms, matter);
+        Assert.Equal(11, schedule.Count); // 05/10/2026 … 05/08/2027
+        Assert.Equal((new DateOnly(2026, 9, 1), new DateOnly(2026, 9, 30), new DateOnly(2026, 10, 5)), (schedule[0].ReferenceStart, schedule[0].ReferenceEnd, schedule[0].DueDate));
+        // Example 6's instalment: reference 11/2026, due 05/12/2026.
+        Assert.Equal((new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), new DateOnly(2026, 12, 5)), (schedule[2].ReferenceStart, schedule[2].ReferenceEnd, schedule[2].DueDate));
+        Assert.All(schedule, i => Assert.Equal((5000m, matter, "Honorários mensais"), (i.BaseValue, i.MatterId, i.Description)));
+
+        // Quarterly: periods of three months after the first; a due date on the 31st keeps the month's last day.
+        var quarterly = FixedFeeSchedule.Generate(terms with { PeriodicityMonths = 3, FirstDueDate = new DateOnly(2026, 10, 31), ReferenceStart = new DateOnly(2026, 7, 1) }, matter);
+        Assert.Equal([new DateOnly(2026, 10, 31), new DateOnly(2027, 1, 31), new DateOnly(2027, 4, 30), new DateOnly(2027, 7, 31)], quarterly.Select(i => i.DueDate).ToArray());
+        Assert.Equal((new DateOnly(2026, 7, 1), new DateOnly(2026, 9, 30)), (quarterly[0].ReferenceStart, quarterly[0].ReferenceEnd));
+        Assert.Equal((new DateOnly(2026, 10, 1), new DateOnly(2026, 12, 31)), (quarterly[1].ReferenceStart, quarterly[1].ReferenceEnd));
+
+        Assert.Empty(FixedFeeSchedule.Generate(terms with { BaseValue = null }, matter));
+        Assert.Equal(FixedFeeSchedule.MaxInstalments, FixedFeeSchedule.Generate(terms with { ReferenceEnd = new DateOnly(2200, 1, 1) }, matter).Count);
+    }
+
+    [Fact]
+    public async Task A_fixed_fee_arrangement_is_ready_with_its_terms_and_its_instalments_are_generated_approved_and_locked()
+    {
+        var (factory, api, ct) = await ApiAsync("ff_flow");
+        await using var _ = factory;
+        var client = await api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        var fixo = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
+
+        // Fixed fee type with no terms: incomplete, and "Gerar parcelas" says what is missing.
+        arrangement = await PutAsync(api, arrangement, fixo, null, null, ct).OkAsync(ct);
+        Assert.Equal(("Incomplete", "fixed-fee"), ((string)arrangement["status"]!, (string)arrangement["missing"]![0]!));
+        var incomplete = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/generate", new { version = (int)arrangement["version"]! }, ct);
+        Assert.Contains("fixed-fee-incomplete", await incomplete.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        var terms = new
+        {
+            currency = "brl",
+            baseValue = 5000m,
+            periodicityMonths = 1,
+            referenceStart = "2026-09-01",
+            referenceEnd = "2027-08-31",
+            firstDueDate = "2026-10-05",
+            correction = "None",
+            description = "Parcela mensal",
+        };
+        arrangement = await PutAsync(api, arrangement, fixo, terms, true, ct).OkAsync(ct);
+        Assert.Equal(("Ready", "BRL", true), ((string)arrangement["status"]!, (string)arrangement["fixedFee"]!["currency"]!, (bool)arrangement["instalmentsNeedApproval"]!));
+
+        var page = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/generate", new { version = (int)arrangement["version"]! }, ct).OkAsync(ct);
+        var items = page["items"]!.AsArray();
+        Assert.Equal(11, items.Count);
+        Assert.All(items, i => Assert.Equal(((string)matter["id"]!, "Pending", false), ((string)i!["matterId"]!, (string)i["status"]!, (bool)i["approved"]!)));
+        Assert.Equal(11, (int)page["counts"]!["Pending"]!);
+
+        // The arrangements list filters by the fixed-fee fields.
+        var listed = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=instalmentsNeedApproval:eq:true&f=fixedCurrency:eq:BRL", ct))!;
+        Assert.Equal((string)arrangement["id"]!, (string)Assert.Single(listed["items"]!.AsArray())!["id"]!);
+
+        // Generating again while pending ones exist is refused.
+        arrangement = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        var again = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/generate", new { version = (int)arrangement["version"]! }, ct);
+        Assert.Contains("pending-instalments", await again.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        // Approve the third; change the fourth.
+        var third = items[2]!;
+        var approved = await api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/{third["id"]}/approve", new { version = (int)third["version"]! }, ct).OkAsync(ct);
+        Assert.Equal((true, "ana.admin"), ((bool)approved["approved"]!, (string)approved["approvedBy"]!));
+        var fourth = items[3]!;
+        var changed = await api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/{fourth["id"]}", new
+        {
+            version = (int)fourth["version"]!,
+            matterId = (string)matter["id"]!,
+            referenceStart = "2026-12-01",
+            referenceEnd = "2026-12-31",
+            dueDate = "2027-01-10",
+            baseValue = 5500m,
+        }, ct).OkAsync(ct);
+        Assert.Equal((5500m, "2027-01-10"), ((decimal)changed["baseValue"]!, (string)changed["dueDate"]!));
+
+        // On a Pre-bill, an instalment is locked: no change, approval or delete.
+        await using (var scope = factory.Services.CreateTenantScope("ff_flow"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var row = await db.Instalments.SingleAsync(i => i.Id == Guid.Parse((string)third["id"]!), ct);
+            row.MarkOnPrebill("emission", DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var locked = await api.DeleteAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/{third["id"]}?version={(int)approved["version"]!}", ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, locked.StatusCode);
+        Assert.Contains("instalment-locked", await locked.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        var deleted = await api.DeleteAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/{items[0]!["id"]}?version={(int)items[0]!["version"]!}", ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+
+        // A Fee Type change is refused while pending instalments exist (spec §2 rule 14).
+        arrangement = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        var hora = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "HORA")!["id"]!;
+        var refused = await PutAsync(api, arrangement, hora, null, null, ct);
+        Assert.Contains("pending-instalments", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        var history = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{arrangement["id"]}/history", ct))!.Select(h => (string)h!["kind"]!).ToList();
+        Assert.Contains("InstalmentsGenerated", history);
+        Assert.Contains("InstalmentApproved", history);
+        Assert.Contains("InstalmentDeleted", history);
+    }
+
+    [Fact]
+    public async Task Two_generations_at_once_number_the_instalments_once()
+    {
+        var (factory, api, ct) = await ApiAsync("ff_race");
+        await using var _ = factory;
+        var client = await api.PostAsJsonAsync("/api/clients", new
+        {
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia", openedOn = "2026-09-01" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        var fixo = (string)(await api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
+        var terms = new { currency = "BRL", baseValue = 5000m, periodicityMonths = 1, referenceStart = "2026-09-01", referenceEnd = "2027-08-31", firstDueDate = "2026-10-05", correction = "None" };
+        arrangement = await PutAsync(api, arrangement, fixo, terms, false, ct).OkAsync(ct);
+
+        var url = $"/api/billing-arrangements/{arrangement["id"]}/instalments/generate";
+        var calls = await Task.WhenAll(
+            api.PostAsJsonAsync(url, new { version = (int)arrangement["version"]! }, ct),
+            api.PostAsJsonAsync(url, new { version = (int)arrangement["version"]! }, ct));
+        Assert.Single(calls, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(calls, r => r.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity);
+        var page = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}/instalments?pageSize=200", ct))!;
+        Assert.Equal(Enumerable.Range(1, 11), page["items"]!.AsArray().Select(i => (int)i!["number"]!));
+    }
+
+    [Fact]
+    public async Task The_fixed_fee_Tenant_Settings_have_their_defaults()
+    {
+        var (factory, api, ct) = await ApiAsync("ff_settings");
+        await using var _ = factory;
+        var settings = (await api.GetFromJsonAsync<JsonObject>("/api/configuration/settings", ct))!["values"]!;
+        Assert.Equal((0, 0, true), ((int)settings["billing.instalmentLeadDays"]!, (int)settings["billing.instalmentLeadDaysForeign"]!, (bool)settings["billing.fixedFeeConsumesTime"]!));
+    }
+
+    private static Task<HttpResponseMessage> PutAsync(HttpClient api, JsonObject arrangement, string feeTypeId, object? fixedFee, bool? needApproval, CancellationToken ct) =>
+        api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId,
+            currency = (string)arrangement["currency"]!,
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
+            fixedFee,
+            instalmentsNeedApproval = needApproval,
+        }, ct);
+
+    private async Task<(ApiFactory Factory, HttpClient Api, CancellationToken Ct)> ApiAsync(string tenant)
+    {
+        var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync(tenant, "Synthetic Firm " + tenant, TestContext.Current.CancellationToken);
+        }
+
+        return (factory, factory.CreateClient().As("ana.admin", tenant, "tenant-admin", "user"), TestContext.Current.CancellationToken);
+    }
+}

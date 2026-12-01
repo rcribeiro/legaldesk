@@ -133,6 +133,55 @@ export type Coverage = {
   inForce: boolean;
 };
 
+/** Fixed-fee terms (spec §4.1); dates are yyyy-MM-dd. */
+export type FixedFeeTerms = {
+  currency: string | null;
+  baseValue: number | null;
+  baseDate: string | null;
+  periodicityMonths: number | null;
+  referenceStart: string | null;
+  referenceEnd: string | null;
+  firstDueDate: string | null;
+  correction: "None" | "Index" | "ConversionTable";
+  correctionIndex: string | null;
+  correctionPeriodicityMonths: number | null;
+  openEnded: boolean;
+  billAtMatterEnd: boolean;
+  description: string | null;
+};
+
+export type InstalmentStatus = "Pending" | "OnPrebill" | "Billed" | "WrittenOff";
+
+/** A Fixed-fee Instalment (glossary). */
+export type Instalment = {
+  id: string;
+  version: number;
+  number: number;
+  matterId: string;
+  matterNumber: string | null;
+  matterTitle: string | null;
+  referenceStart: string;
+  referenceEnd: string;
+  dueDate: string;
+  baseValue: number;
+  correctedValue: number | null;
+  currency: string;
+  description: string | null;
+  reviewNote: string | null;
+  status: InstalmentStatus;
+  approved: boolean;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  locked: boolean;
+  legacyId: string | null;
+};
+
+export type InstalmentPage = {
+  items: Instalment[];
+  next: { dueDate: string; number: number } | null;
+  counts: Record<InstalmentStatus, number>;
+};
+
 export type Arrangement = {
   id: string;
   version: number;
@@ -157,6 +206,8 @@ export type Arrangement = {
   updatedBy: string;
   /** Things the save fixed by itself, e.g. a removed contact point replaced by the main one. */
   warnings: { path: string; code: string; message: string }[];
+  fixedFee: FixedFeeTerms;
+  instalmentsNeedApproval: boolean;
 };
 
 export type ArrangementChange = {
@@ -169,7 +220,13 @@ export type ArrangementChange = {
     | "CoverageMovedOut"
     | "Deactivated"
     | "Activated"
-    | "PayorsMerged";
+    | "PayorsMerged"
+    | "InstalmentsGenerated"
+    | "InstalmentAdded"
+    | "InstalmentChanged"
+    | "InstalmentApproved"
+    | "InstalmentUnapproved"
+    | "InstalmentDeleted";
   reason: string | null;
   detail: string | null;
   changedBy: string;
