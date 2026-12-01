@@ -38,6 +38,15 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     internal bool SuppressOutbox { get; set; }
     public DbSet<LegalDesk.Modules.Billing.Preload.ValuationParityRow> ValuationParity => Set<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
     public DbSet<FixedFeeInstalment> Instalments => Set<FixedFeeInstalment>();
+    public DbSet<Prebill> Prebills => Set<Prebill>();
+    public DbSet<PrebillMatter> PrebillMatters => Set<PrebillMatter>();
+    public DbSet<PrebillLine> PrebillLines => Set<PrebillLine>();
+    public DbSet<PrebillDiscount> PrebillDiscounts => Set<PrebillDiscount>();
+    public DbSet<PrebillPayorAmount> PrebillPayorAmounts => Set<PrebillPayorAmount>();
+    public DbSet<PrebillEvent> PrebillEvents => Set<PrebillEvent>();
+    public DbSet<PrebillBatch> PrebillBatches => Set<PrebillBatch>();
+    public DbSet<PrebillBatchUnit> PrebillBatchUnits => Set<PrebillBatchUnit>();
+    public DbSet<PrebillArrangementClaim> PrebillArrangementClaims => Set<PrebillArrangementClaim>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -209,6 +218,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         issue.Property(i => i.OpenedBy).HasMaxLength(200);
         issue.Property(i => i.ClosedBy).HasMaxLength(200);
         issue.Property(i => i.DismissReason).HasMaxLength(BillingIssue.ReasonMaxLength);
+        issue.Property(i => i.Detail).HasMaxLength(BillingIssue.DetailMaxLength);
         issue.HasIndex(i => new { i.Code, i.MatterId, i.ItemKind, i.Month }).IsUnique();
         issue.HasIndex(i => new { i.State, i.MatterId });
 
@@ -400,6 +410,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         rateChange.Property(c => c.Detail).HasMaxLength(RateChange.DetailMaxLength);
         rateChange.Property(c => c.ChangedBy).HasMaxLength(200);
         rateChange.HasIndex(c => new { c.Subject, c.SubjectId, c.ChangedAt });
+        PrebillModel.Configure(modelBuilder, this);
 
         var counter = modelBuilder.Entity<BillingCounter>();
         counter.ToTable(this.PortableTable("billing_counter"));

@@ -359,6 +359,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ARRANGEMENT_ID");
 
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ATTEMPTS");
+
                     b.Property<Guid?>("BatchId")
                         .HasColumnType("RAW(16)")
                         .HasColumnName("BATCH_ID");
@@ -385,6 +389,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasMaxLength(60)
                         .HasColumnType("NVARCHAR2(60)")
                         .HasColumnName("CODE");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("DETAIL");
 
                     b.Property<string>("DismissReason")
                         .HasMaxLength(500)
@@ -1004,6 +1013,770 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_MATTER_RATE_TERMS_HOURLY_TARIFF", "HOURLY_TARIFF IN ('None', 'Flat', 'Maximum')");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Prebill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ARRANGEMENT_ID");
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BATCH_ID");
+
+                    b.Property<Guid?>("BatchUnitId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BATCH_UNIT_ID");
+
+                    b.Property<Guid?>("BillingAttorneyId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLING_ATTORNEY_ID");
+
+                    b.Property<Guid?>("BillingOfficeId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLING_OFFICE_ID");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("CANCEL_REASON");
+
+                    b.Property<DateTimeOffset?>("CanceledAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CANCELED_AT");
+
+                    b.Property<string>("CanceledBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CANCELED_BY");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("DISCOUNTS");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ENGINE_VERSION");
+
+                    b.Property<decimal>("Expenses")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("EXPENSES");
+
+                    b.Property<string>("FeesFrom")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FEES_FROM");
+
+                    b.Property<decimal>("FeesGross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("FEES_GROSS");
+
+                    b.Property<decimal>("FeesNet")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("FEES_NET");
+
+                    b.Property<string>("FeesTo")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FEES_TO");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("GENERATED_AT");
+
+                    b.Property<string>("GeneratedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("GENERATED_BY");
+
+                    b.Property<string>("ItemKinds")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("ITEM_KINDS");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LINE_COUNT");
+
+                    b.Property<int>("MatterCount")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MATTER_COUNT");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("PREBILL_NUMBER");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("CLOB")
+                        .HasColumnName("SNAPSHOT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("STATE");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("TOTAL");
+
+                    b.Property<bool>("ValuesChanged")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("VALUES_CHANGED");
+
+                    b.Property<decimal?>("ValuesChangedBy")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("VALUES_CHANGED_BY");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("IX_PREBILL_BATCH_ID");
+
+                    b.HasIndex("BatchUnitId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_BATCH_UNIT_ID")
+                        .HasFilter("\"BATCH_UNIT_ID\" IS NOT NULL");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_PREBILL_NUMBER");
+
+                    b.HasIndex("GeneratedAt", "Id")
+                        .HasDatabaseName("IX_PREBILL_GENERATED_AT_ID");
+
+                    b.HasIndex("ArrangementId", "GeneratedAt", "Id")
+                        .HasDatabaseName("IX_PREBILL_ARRANGEMENT_ID_GENERATED_AT_ID");
+
+                    b.HasIndex("BillingAttorneyId", "GeneratedAt", "Id")
+                        .HasDatabaseName("IX_PREBILL_BILLING_ATTORNEY_ID_GENERATED_AT_ID");
+
+                    b.HasIndex("ClientId", "GeneratedAt", "Id")
+                        .HasDatabaseName("IX_PREBILL_CLIENT_ID_GENERATED_AT_ID");
+
+                    b.HasIndex("State", "GeneratedAt", "Id")
+                        .HasDatabaseName("IX_PREBILL_STATE_GENERATED_AT_ID");
+
+                    b.ToTable("PREBILL", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_SNAPSHOT", "SNAPSHOT IS JSON");
+
+                            t.HasCheckConstraint("CK_PREBILL_STATE", "STATE IN ('InReview', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillArrangementClaim", b =>
+                {
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ARRANGEMENT_ID");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BATCH_ID");
+
+                    b.Property<DateTimeOffset>("ClaimedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CLAIMED_AT");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("UNIT_ID");
+
+                    b.HasKey("ArrangementId")
+                        .HasName("PK_PREBILL_ARRANGEMENT_CLAIM");
+
+                    b.HasIndex("BatchId")
+                        .HasDatabaseName("IX_PREBILL_ARRANGEMENT_CLAIM_BATCH_ID");
+
+                    b.ToTable("PREBILL_ARRANGEMENT_CLAIM", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillBatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("CanceledBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CANCELED_BY");
+
+                    b.Property<string>("Criterion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("CRITERION");
+
+                    b.Property<DateTimeOffset?>("ExpandedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("EXPANDED_AT");
+
+                    b.Property<string>("FeesFrom")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FEES_FROM");
+
+                    b.Property<string>("FeesTo")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("FEES_TO");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("FINISHED_AT");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(320)
+                        .HasColumnType("NVARCHAR2(320)")
+                        .HasColumnName("IDEMPOTENCY_KEY");
+
+                    b.Property<string>("ItemKinds")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("ITEM_KINDS");
+
+                    b.Property<long>("Number")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("BATCH_NUMBER");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PARENT_ID");
+
+                    b.Property<Guid?>("ProfileId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFILE_ID");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("REQUESTED_AT");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("REQUESTED_BY");
+
+                    b.Property<string>("Selection")
+                        .HasColumnType("CLOB")
+                        .HasColumnName("SELECTION");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("STATE");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_BATCH");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_BATCH_IDEMPOTENCY_KEY")
+                        .HasFilter("\"IDEMPOTENCY_KEY\" IS NOT NULL");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_BATCH_BATCH_NUMBER");
+
+                    b.HasIndex("RequestedBy", "RequestedAt")
+                        .HasDatabaseName("IX_PREBILL_BATCH_REQUESTED_BY_REQUESTED_AT");
+
+                    b.HasIndex("State", "RequestedAt")
+                        .HasDatabaseName("IX_PREBILL_BATCH_STATE_REQUESTED_AT");
+
+                    b.ToTable("PREBILL_BATCH", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_CRITERION", "CRITERION IN ('Arrangements', 'Clients', 'All')");
+
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_SELECTION", "SELECTION IS JSON");
+
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_STATE", "STATE IN ('Expanding', 'Running', 'Finished', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillBatchUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid>("ArrangementId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ARRANGEMENT_ID");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ATTEMPTS");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BATCH_ID");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("ERROR_CODE");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("FINISHED_AT");
+
+                    b.Property<int>("Issues")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ISSUES");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("JOB_ID");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("NOTE");
+
+                    b.Property<Guid?>("OtherBatchId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("OTHER_BATCH_ID");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("OUTCOME");
+
+                    b.Property<Guid?>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("STARTED_AT");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("WEIGHT");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_BATCH_UNIT");
+
+                    b.HasIndex("ArrangementId")
+                        .HasDatabaseName("IX_PREBILL_BATCH_UNIT_ARRANGEMENT_ID");
+
+                    b.HasIndex("BatchId", "ArrangementId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_BATCH_UNIT_BATCH_ID_ARRANGEMENT_ID");
+
+                    b.HasIndex("BatchId", "Outcome", "Weight", "Id")
+                        .HasDatabaseName("IX_PREBILL_BATCH_UNIT_BATCH_ID_OUTCOME_WEIGHT_ID");
+
+                    b.ToTable("PREBILL_BATCH_UNIT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_BATCH_UNIT_OUTCOME", "OUTCOME IN ('Queued', 'Running', 'Generated', 'NothingToBill', 'BillingIssues', 'Failed', 'SkippedInOtherBatch', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillDiscount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("AMOUNT");
+
+                    b.Property<decimal>("Base")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("DISCOUNT_BASE");
+
+                    b.Property<bool>("Itemised")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("ITEMISED");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("LABEL");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<Guid?>("PayorId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PAYOR_ID");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("DECIMAL(9,4)")
+                        .HasColumnName("DISCOUNT_PERCENT");
+
+                    b.Property<bool>("Percentage")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("PERCENTAGE");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("POSITION");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("SOURCE");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SOURCE_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_DISCOUNT");
+
+                    b.HasIndex("PrebillId", "MatterId", "Position")
+                        .HasDatabaseName("IX_PREBILL_DISCOUNT_PREBILL_ID_MATTER_ID_POSITION");
+
+                    b.ToTable("PREBILL_DISCOUNT", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("OCCURRED_AT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CHANGED_BY");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("DETAIL");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("KIND");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("REASON");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PREBILL_VERSION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_EVENT");
+
+                    b.HasIndex("PrebillId", "At")
+                        .HasDatabaseName("IX_PREBILL_EVENT_PREBILL_ID_AT");
+
+                    b.ToTable("PREBILL_EVENT", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_EVENT_KIND", "KIND IN ('Generated', 'ValuesChanged', 'Canceled')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<Guid?>("BilledAsId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("BILLED_AS_ID");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CATEGORY_ID");
+
+                    b.Property<string>("Day")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("DAY");
+
+                    b.Property<decimal>("Factor")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("DECIMAL(18,10)")
+                        .HasColumnName("FACTOR");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("FINGERPRINT");
+
+                    b.Property<string>("Instalment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("NVARCHAR2(1000)")
+                        .HasColumnName("INSTALMENT");
+
+                    b.Property<Guid?>("InvoiceCategoryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("INVOICE_CATEGORY_ID");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("NVARCHAR2(30)")
+                        .HasColumnName("KIND");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<int>("MatterPosition")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MATTER_POSITION");
+
+                    b.Property<int?>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<bool?>("OverrideBillable")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("OVERRIDE_BILLABLE");
+
+                    b.Property<Guid?>("OverrideBilledAsId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("OVERRIDE_BILLED_AS_ID");
+
+                    b.Property<int?>("OverrideMinutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("OVERRIDE_MINUTES");
+
+                    b.Property<string>("OverrideNarrative")
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("OVERRIDE_NARRATIVE");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.Property<decimal?>("Rate")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("DECIMAL(18,6)")
+                        .HasColumnName("RATE");
+
+                    b.Property<string>("RateCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("NVARCHAR2(3)")
+                        .HasColumnName("RATE_CURRENCY");
+
+                    b.Property<string>("ReviewState")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("REVIEW_STATE");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("SOURCE_ID");
+
+                    b.Property<Guid?>("ValuationId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("VALUATION_ID");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("DECIMAL(18,6)")
+                        .HasColumnName("LINE_VALUE");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_LINE");
+
+                    b.HasIndex("SourceId")
+                        .HasDatabaseName("IX_PREBILL_LINE_SOURCE_ID");
+
+                    b.HasIndex("PrebillId", "SourceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_LINE_PREBILL_ID_SOURCE_ID");
+
+                    b.HasIndex("PrebillId", "MatterPosition", "Day", "Id")
+                        .HasDatabaseName("IX_PREBILL_LINE_PREBILL_ID_MATTER_POSITION_DAY_ID");
+
+                    b.ToTable("PREBILL_LINE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PREBILL_LINE_KIND", "KIND IN ('Time', 'Instalment', 'TimeInFixedFee')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillMatter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("DISCOUNTS");
+
+                    b.Property<decimal>("Expenses")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("EXPENSES");
+
+                    b.Property<decimal>("FeesGross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("FEES_GROSS");
+
+                    b.Property<decimal>("FeesNet")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("FEES_NET");
+
+                    b.Property<int>("Lines")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("LINES");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("POSITION");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_MATTER");
+
+                    b.HasIndex("MatterId")
+                        .HasDatabaseName("IX_PREBILL_MATTER_MATTER_ID");
+
+                    b.HasIndex("PrebillId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PREBILL_MATTER_PREBILL_ID_POSITION");
+
+                    b.ToTable("PREBILL_MATTER", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorAmount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<decimal>("Discounts")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("DISCOUNTS");
+
+                    b.Property<decimal>("Gross")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("GROSS");
+
+                    b.Property<string>("ItemKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ITEM_KIND");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<decimal>("Net")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("DECIMAL(18,2)")
+                        .HasColumnName("NET");
+
+                    b.Property<Guid>("PayorId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PAYOR_ID");
+
+                    b.Property<int>("PayorPosition")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("PAYOR_POSITION");
+
+                    b.Property<Guid>("PrebillId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PREBILL_ID");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PREBILL_PAYOR_AMOUNT");
+
+                    b.HasIndex("PrebillId", "PayorPosition", "MatterId")
+                        .HasDatabaseName("IX_PREBILL_PAYOR_AMOUNT_PREBILL_ID_PAYOR_POSITION_MATTER_ID");
+
+                    b.ToTable("PREBILL_PAYOR_AMOUNT", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateChange", b =>
@@ -1879,6 +2652,100 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_MATTER_RATE_TERMS_RATE_TABLE_RATE_TABLE_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.Prebill", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillArrangementClaim", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_ARRANGEMENT_CLAIM_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.PrebillBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_ARRANGEMENT_CLAIM_PREBILL_BATCH_BATCH_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillBatchUnit", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.BillingArrangement", null)
+                        .WithMany()
+                        .HasForeignKey("ArrangementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_BATCH_UNIT_BILLING_ARRANGEMENT_ARRANGEMENT_ID");
+
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.PrebillBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_BATCH_UNIT_PREBILL_BATCH_BATCH_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillDiscount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_DISCOUNT_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillEvent", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_EVENT_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillLine", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_LINE_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillMatter", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_MATTER_PREBILL_PREBILL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.PrebillPayorAmount", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.Billing.Domain.Prebill", null)
+                        .WithMany()
+                        .HasForeignKey("PrebillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PREBILL_PAYOR_AMOUNT_PREBILL_PREBILL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateTableVersion", b =>

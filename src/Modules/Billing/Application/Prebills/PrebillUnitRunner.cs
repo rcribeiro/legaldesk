@@ -1,0 +1,241 @@
+using System.Globalization;
+using System.Text.Json;
+using LegalDesk.Modules.Billing.Contracts;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.TimeExpense.Contracts;
+using LegalDesk.Platform.Jobs.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace LegalDesk.Modules.Billing.Application.Prebills;
+
+/// <summary>
+/// Runs one Pre-bill Batch unit in the worker (job kind <c>prebill-unit</c>; ADR-0047 §3-5, docs/specs/prebill-emission.md §3.4
+/// step 9, §3.10). In one transaction: the generator's decision, the Pre-bill with its sections, lines, discounts, Payor amounts and
+/// "generated" event, the items' link, the Billing Issues raised or resolved, the unit's outcome and the release of the arrangement's
+/// claim. A Billing Issue is an outcome; any exception (a concurrent edit of an item, a lost connection) rolls everything back and
+/// the queue retries the unit (3 runs, then <see cref="PrebillUnitOutcome.Failed"/>). A unit that committed is never run again: its
+/// outcome is final and the Pre-bill's <c>batch_unit_id</c> is unique.
+/// </summary>
+internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress) : IJobHandler
+{
+    public const string Kind = "prebill-unit";
+
+    /// <summary>The worker runs this many units of a Tenant at once (ADR-0047 §8: <c>billing.prebillBatchParallelism</c>, default 4).</summary>
+    public const int Parallelism = 4;
+
+    /// <summary>Lines written per statement batch (spec §4).</summary>
+    public const int LineBatch = 500;
+
+    string IJobHandler.Kind => Kind;
+
+    public JobLimits Limits => new(Parallelism, TimeSpan.FromMinutes(10));
+
+    public async Task RunAsync(JobRun run, CancellationToken ct)
+    {
+        var unit = await db.PrebillBatchUnits.FirstOrDefaultAsync(u => u.Id == run.SubjectId, ct);
+        if (unit is null || unit.Ended)
+        {
+            return;
+        }
+
+        var batch = await db.PrebillBatches.AsNoTracking().FirstAsync(b => b.Id == unit.BatchId, ct);
+        if (batch.State == PrebillBatchState.Canceled)
+        {
+            unit.End(PrebillUnitOutcome.Canceled, clock.Now);
+            await ReleaseClaimAsync(unit, ct);
+            await db.SaveChangesAsync(ct);
+            await progress.FinishIfDoneAsync(batch.Id, ct);
+            return;
+        }
+
+        unit.Start(clock.Now);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The batch was canceled (or another worker took the unit) after it was read: whoever changed it decided its outcome.
+            return;
+        }
+
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            var arrangement = await db.Arrangements.Include(a => a.Coverage).AsSplitQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
+            var feeType = arrangement.FeeTypeId is { } typeId ? await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == typeId, ct) : null;
+            var ranges = PrebillRouting.Ranges(arrangement.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo);
+            var input = new PrebillUnitInput(batch, unit, arrangement, feeType, ranges, transaction.GetDbTransaction());
+            var result = await generator.GenerateAsync(input, ct);
+            var now = clock.Now;
+            switch (result)
+            {
+                case PrebillGenerated generated when Reconciliation.Check(generated.Draft) is { } broken:
+                    // Never a Pre-bill whose amounts don't add up: a Billing Issue on its first Matter, nothing written.
+                    var matter = generated.Draft.Sections.OrderBy(x => x.Position).Select(x => x.MatterId).FirstOrDefault(ranges.FirstOrDefault()?.MatterId ?? Guid.Empty);
+                    await RaiseIssuesAsync(arrangement, batch, [new EmissionIssue(BillingIssue.NotReconciled, matter, batch.FeesTo, generated.Draft.Lines.Count, broken)], now, ct);
+                    unit.End(PrebillUnitOutcome.BillingIssues, now, issues: 1, note: BillingIssue.NotReconciled);
+                    break;
+                case PrebillGenerated generated:
+                    var prebill = await WriteAsync(batch, unit, arrangement, generated.Draft, transaction, now, ct);
+                    await ResolveIssuesAsync(arrangement.Id, batch, now, ct);
+                    unit.End(PrebillUnitOutcome.Generated, now, prebill.Id);
+                    break;
+                case PrebillIssuesFound { Issues.Count: 0 }:
+                    throw new JobFailedException("generator-empty-issues", "The generator answered Billing Issues without any.");
+                case PrebillIssuesFound found:
+                    var raised = await RaiseIssuesAsync(arrangement, batch, found.Issues, now, ct);
+                    unit.End(PrebillUnitOutcome.BillingIssues, now, issues: raised, note: string.Join(", ", found.Issues.Select(i => i.Code).Distinct()));
+                    break;
+                case PrebillNothingToBill nothing:
+                    await ResolveIssuesAsync(arrangement.Id, batch, now, ct);
+                    unit.End(PrebillUnitOutcome.NothingToBill, now, note: nothing.Note);
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unknown unit result {result.GetType().Name}.");
+            }
+
+            await ReleaseClaimAsync(unit, ct);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        await progress.FinishIfDoneAsync(batch.Id, ct);
+    }
+
+    public async Task EndedAsync(JobEnd end, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        var unit = await db.PrebillBatchUnits.FirstOrDefaultAsync(u => u.Id == end.SubjectId, ct);
+        if (unit is null || unit.Ended)
+        {
+            return;
+        }
+
+        var (outcome, code) = end.Outcome switch
+        {
+            JobOutcome.Canceled => (PrebillUnitOutcome.Canceled, (string?)null),
+            JobOutcome.TimedOut => (PrebillUnitOutcome.Failed, "timeout"),
+            _ => (PrebillUnitOutcome.Failed, end.ErrorCode),
+        };
+        unit.End(outcome, clock.Now, errorCode: code);
+        await ReleaseClaimAsync(unit, ct);
+        await db.SaveChangesAsync(ct);
+        await progress.FinishIfDoneAsync(unit.BatchId, ct);
+    }
+
+    /// <summary>
+    /// The Pre-bill and its rows (spec §3.4 step 9). The items are linked first (each one locked and version-checked); the number is
+    /// taken last, so the counter's row lock is held only while the rows are written.
+    /// </summary>
+    private async Task<Prebill> WriteAsync(
+        PrebillBatch batch, PrebillBatchUnit unit, BillingArrangement arrangement, PrebillDraft draft, IDbContextTransaction transaction, DateTimeOffset now, CancellationToken ct)
+    {
+        await items.LinkAsync(draft.TimeEntries, transaction.GetDbTransaction(), ct);
+
+        // Its Fixed-fee Instalments: each must still be pending (another Pre-bill or a User may have taken it), else the unit retries.
+        var instalmentIds = draft.Lines.Where(l => l.Kind == PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
+        foreach (var chunk in instalmentIds.Chunk(500))
+        {
+            var ids = chunk.ToList();
+            var instalments = await db.Instalments.Where(i => ids.Contains(i.Id)).ToListAsync(ct);
+            if (instalments.Count != ids.Count || instalments.Any(i => i.Status != InstalmentStatus.Pending))
+            {
+                throw new PrebillItemsChangedException(ids.Count, instalments.Count(i => i.Status == InstalmentStatus.Pending));
+            }
+
+            foreach (var instalment in instalments)
+            {
+                instalment.MarkOnPrebill(batch.RequestedBy, now);
+            }
+        }
+        var number = await db.NextAsync(PrebillService.NumberKey, ct);
+        var prebill = Prebill.Generate(
+            number, arrangement.Id, arrangement.ClientId, batch.FeesFrom, batch.FeesTo, batch.ItemKinds, draft.Currency, draft.BillingAttorneyId,
+            draft.BillingOfficeId, draft.Snapshot, draft.EngineVersion, batch.Id, unit.Id, batch.RequestedBy, now);
+        var positions = draft.Sections.ToDictionary(s => s.MatterId, s => s.Position);
+        var perMatter = draft.Lines.GroupBy(l => l.MatterId).ToDictionary(g => g.Key, g => (Lines: g.Count(), Minutes: g.Sum(l => l.Minutes ?? 0)));
+        var sections = draft.Sections.Select(s =>
+        {
+            var own = perMatter.GetValueOrDefault(s.MatterId);
+            return PrebillMatter.Create(prebill.Id, s.MatterId, s.Position, s.FeesGross, s.Discounts, s.Expenses, own.Lines, own.Minutes, now);
+        }).ToList();
+        prebill.Totals(sections, draft.Lines.Count, draft.Lines.Sum(l => l.Minutes ?? 0));
+        db.Prebills.Add(prebill);
+        db.PrebillMatters.AddRange(sections);
+        db.PrebillDiscounts.AddRange(draft.Discounts.Select(d => PrebillDiscount.Create(prebill.Id, d, now)));
+        db.PrebillPayorAmounts.AddRange(draft.PayorAmounts.Select(p => PrebillPayorAmount.Create(prebill.Id, p, now)));
+        await db.SaveChangesAsync(ct);
+
+        // Lines 500 at a time, each batch detached once written: the change tracker never holds more than 500 lines (spec §4: a unit
+        // stays within its memory budget however large the Pre-bill).
+        foreach (var chunk in draft.Lines.Chunk(LineBatch))
+        {
+            var rows = chunk.Select(l => PrebillLine.Create(prebill.Id, positions[l.MatterId], l, now)).ToList();
+            db.PrebillLines.AddRange(rows);
+            await db.SaveChangesAsync(ct);
+            foreach (var row in rows)
+            {
+                db.Entry(row).State = EntityState.Detached;
+            }
+        }
+
+        var detail = JsonSerializer.Serialize(new { batch = batch.Number, matters = sections.Count, lines = draft.Lines.Count, minutes = prebill.Minutes });
+        db.PrebillEvents.Add(PrebillEvent.Record(prebill.Id, PrebillEventKind.Generated, batch.RequestedBy, now, prebill.Version, detail: detail));
+        return prebill;
+    }
+
+    /// <summary>
+    /// One Billing Issue per cause (billing-arrangements §13): a new one, or the existing one met again (an attempt more; reopened when
+    /// it had been resolved or dismissed). Identified as every issue by code, Matter, Item Kind and month.
+    /// </summary>
+    private async Task<int> RaiseIssuesAsync(BillingArrangement arrangement, PrebillBatch batch, IReadOnlyList<EmissionIssue> found, DateTimeOffset now, CancellationToken ct)
+    {
+        var today = clock.Today;
+        var matterIds = found.Select(i => i.MatterId).Distinct().ToList();
+        var codes = found.Select(i => i.Code).Distinct().ToList();
+        var existing = await db.Issues.Where(i => matterIds.Contains(i.MatterId) && codes.Contains(i.Code) && i.ItemKind == ItemKind.Fees).ToListAsync(ct);
+        foreach (var cause in found.GroupBy(i => (i.Code, i.MatterId, Month: Months.Start(i.Month))))
+        {
+            var items = cause.Sum(i => i.Items);
+            var detail = cause.Select(i => i.Detail).LastOrDefault(d => d is not null);
+            var issue = existing.FirstOrDefault(i => i.Code == cause.Key.Code && i.MatterId == cause.Key.MatterId && i.Month == cause.Key.Month);
+            if (issue is null)
+            {
+                issue = BillingIssue.RaiseForEmission(cause.Key.Code, arrangement.Id, arrangement.ClientId, cause.Key.MatterId, ItemKind.Fees, cause.Key.Month, batch.Id, items, detail, batch.RequestedBy, now, today);
+                db.Issues.Add(issue);
+                db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Raised, batch.RequestedBy, now, items: items));
+            }
+            else if (issue.MetAgain(arrangement.Id, batch.Id, items, detail, now))
+            {
+                db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Recurred, batch.RequestedBy, now, items: items));
+            }
+        }
+
+        return found.Select(i => (i.Code, i.MatterId, Months.Start(i.Month))).Distinct().Count();
+    }
+
+    /// <summary>
+    /// The arrangement's open emission Issues of the batch's period are resolved when a unit generates its Pre-bill or finds nothing
+    /// left (billing-arrangements §13 lifecycle).
+    /// </summary>
+    private async Task ResolveIssuesAsync(Guid arrangementId, PrebillBatch batch, DateTimeOffset now, CancellationToken ct)
+    {
+        // Only the months this unit billed: an Issue of another month is another period's cause.
+        var from = batch.FeesFrom is { } f ? Months.Start(f) : DateOnly.MinValue;
+        var to = Months.Start(batch.FeesTo);
+        var open = await db.Issues
+            .Where(i => i.ArrangementId == arrangementId && i.State == BillingIssueState.Open && i.Code != BillingIssue.NotCovered && i.Code != BillingIssue.ArrangementRepaired
+                && i.ItemKind == ItemKind.Fees && i.Month >= from && i.Month <= to) // milestone 2 bills fees only
+            .ToListAsync(ct);
+        foreach (var issue in open)
+        {
+            issue.Resolve(batch.RequestedBy, now);
+            db.IssueEvents.Add(BillingIssueEvent.Record(issue.Id, BillingIssueEventKind.Resolved, batch.RequestedBy, now, reason: string.Create(CultureInfo.InvariantCulture, $"batch {batch.Number}")));
+        }
+    }
+
+    private Task ReleaseClaimAsync(PrebillBatchUnit unit, CancellationToken ct) =>
+        db.PrebillArrangementClaims.Where(c => c.ArrangementId == unit.ArrangementId && c.UnitId == unit.Id).ExecuteDeleteAsync(ct);
+}
