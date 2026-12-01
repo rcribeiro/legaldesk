@@ -264,7 +264,8 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
 
         // ADR-0053 §7: a new entry is billable and billed as its worker, sent or not; another value is refused.
         var sent = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Pesquisa"), ct), ct, HttpStatusCode.Created);
-        Assert.Equal((true, s.Bruno), ((bool)sent["billable"]!, (string)sent["billedAs"]!["id"]!));
+        var seen = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{(string)sent["id"]!}", ct), ct); // billed-as needs view-billing
+        Assert.Equal((true, s.Bruno), ((bool)seen["billable"]!, (string)seen["billedAs"]!["id"]!));
         await AssertProblemAsync(s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 30, "Não cobrável", billable: false), ct), "billable-on-review", ct);
         var id = (string)sent["id"]!;
         await AssertProblemAsync(s.Admin.PutAsJsonAsync($"/api/time-entries/{id}", Entry(s, Today, 30, "Pesquisa") with { version = (int)sent["version"]!, billedAsProfessionalId = s.Carla }, ct),
