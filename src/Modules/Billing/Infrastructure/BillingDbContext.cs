@@ -28,6 +28,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
     public DbSet<RateChange> RateChanges => Set<RateChange>();
     public DbSet<RateRule> RateRules => Set<RateRule>();
+    public DbSet<LegalDesk.Modules.Billing.Preload.ValuationParityRow> ValuationParity => Set<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -258,6 +259,26 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         rule.HasIndex(r => new { r.TargetKind, r.TargetId }); // a Professional's or Category's rules
         rule.HasIndex(r => new { r.StartMonth, r.Id }); // the list's default order
         rule.HasIndex(r => new { r.LegacySource, r.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+
+        // The valuation Parity Run (spec, "Valuation Parity Run"): one row per migrated Time Entry per run, the last two runs kept.
+        // time_entry_id is Time & Expense's entry; no foreign key, so a run outlives an entry deleted after it.
+        var parity = modelBuilder.Entity<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
+        parity.ToTable(this.PortableTable("valuation_parity"));
+        parity.Property(p => p.Id).ValueGeneratedNever();
+        parity.Property(p => p.LegacyId).HasMaxLength(100);
+        parity.Property(p => p.BillingStatus).HasMaxLength(20);
+        parity.Property(p => p.Outcome).HasMaxLength(60);
+        parity.Property(p => p.LegacyRate).HasPrecision(24, 10);
+        parity.Property(p => p.LegacyValue).HasPrecision(24, 10);
+        parity.Property(p => p.LegacyCurrency).HasMaxLength(10);
+        parity.Property(p => p.Rate).HasPrecision(24, 10).HasPortableName(this, "rate_value");
+        parity.Property(p => p.Value).HasPrecision(24, 10).HasPortableName(this, "entry_value");
+        parity.Property(p => p.Currency).HasMaxLength(10);
+        parity.Property(p => p.Problem).HasMaxLength(60);
+        parity.Property(p => p.Month).HasPortableName(this, "entry_month");
+        parity.HasIndex(p => new { p.RunId, p.Outcome });
+        parity.HasIndex(p => p.TimeEntryId);
+        parity.HasIndex(p => p.RunAt);
 
         var rateChange = modelBuilder.Entity<RateChange>();
         rateChange.ToTable(this.PortableTable("rate_change"), t =>

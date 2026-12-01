@@ -33,6 +33,9 @@ public static class BillingModule
         services.AddScoped<RateRuleService>();
         services.AddScoped<RateContextLoader>();
         services.AddScoped<ValuationService>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.RatesPreload>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.ValuationParityPreload>();
+        services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();

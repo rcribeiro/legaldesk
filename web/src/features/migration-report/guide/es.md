@@ -12,6 +12,15 @@ Cuando el estudio migra del sistema anterior a LegalDesk, el equipo de migració
 - **Divergencias intencionales:** las diferencias aprobadas entre el sistema anterior y LegalDesk que afectaron tus datos, con la explicación y dónde se decidió.
 - **Ejecuciones:** el historial de todas las ejecuciones. Haz clic en **Ver** para abrir una anterior.
 
+## Control del valor de las horas
+
+En la precarga, LegalDesk calcula el valor de cada registro de horas traído del sistema anterior, con los tarifarios, las tarifas de los asuntos y las excepciones que vinieron con él, y lo compara con el valor que SISJURI guardaba. La fila **Control del valor de las horas** muestra cuántos registros dieron el mismo valor y cada diferencia:
+
+- **explicadas** (avisos): solo redondeo; valor cero en el sistema anterior, que dejaba la hora sin valor cuando no encontraba la tarifa; tarifa propia del profesional en otra categoría que la de su registro; registro ya facturado, que mantiene el valor del sistema anterior;
+- **a revisar** (en [Pendientes de registro](/data-issues)): hora sin tarifa en el tarifario, otra moneda o cualquier otro valor distinto, por ejemplo un registro que el sistema anterior no revalorizó después de un cambio en el tarifario.
+
+Los totales en centavos, por moneda, de los registros aún no facturados muestran cuánto facturaría cada sistema después del cambio. Resuelve los registros a revisar antes de aceptar.
+
 ## Aceptar el informe
 
 En el paso a producción, el estudio revisa y acepta el informe de la última precarga (o del delta):

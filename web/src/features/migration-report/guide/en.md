@@ -12,6 +12,15 @@ When the firm moves from the legacy system to LegalDesk, the migration team firs
 - **Intentional divergences:** the approved differences between the legacy system and LegalDesk that affected your data, with an explanation and where it was decided.
 - **Runs:** the history of every run. Click **View** to open an earlier one.
 
+## Time value check
+
+During the pre-load, LegalDesk computes the value of every time entry brought from the previous system, from the rate tables, matter rates and exceptions that came with it, and compares it with the value SISJURI stored. The **Time value check** row shows how many entries got the same value and each difference:
+
+- **explained** (warnings): rounding only; a zero value in the previous system, which left time without a value when it found no rate; a timekeeper's own rate under another classification than their record; an entry already billed, which keeps the previous system's value;
+- **to check** (in [Data issues](/data-issues)): time without a rate on the table, another currency or any other different value, for example an entry the previous system didn't revalue after a table change.
+
+The totals in cents, per currency, of entries not yet billed show how much each system would bill after cutover. Resolve the entries to check before accepting.
+
 ## Accepting the report
 
 At the cutover, the firm reviews and accepts the report of the latest pre-load (or the delta):

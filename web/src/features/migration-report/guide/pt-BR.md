@@ -12,6 +12,15 @@ Quando o escritório migra do sistema anterior para o LegalDesk, a equipe de mig
 - **Divergências intencionais:** as diferenças aprovadas entre o sistema anterior e o LegalDesk que afetaram os seus dados, com a explicação e onde foi decidida.
 - **Execuções:** o histórico de todas as execuções. Clique em **Ver** para abrir uma anterior.
 
+## Conferência de valores das horas
+
+Na pré-carga, o LegalDesk calcula o valor de cada lançamento de horas trazido do sistema anterior, com as tabelas de honorários, os honorários dos casos e as exceções que vieram com ele, e compara com o valor que o SISJURI guardava. O cadastro **Conferência de valores das horas** mostra quantos lançamentos deram o mesmo valor e cada diferença:
+
+- **explicadas** (avisos): só arredondamento; valor zero no sistema anterior, que deixava a hora sem valor quando não achava o valor-hora; valor-hora próprio do profissional numa categoria diferente da do seu cadastro; lançamento já faturado, que mantém o valor do sistema anterior;
+- **a conferir** (pendências de cadastro em [Pendências de cadastro](/data-issues)): hora sem valor na tabela, moeda diferente ou qualquer outro valor diferente, por exemplo um lançamento que o sistema anterior não revalorizou depois de uma mudança na tabela.
+
+Os totais em centavos, por moeda, dos lançamentos ainda não faturados mostram quanto será faturado depois da virada pelo sistema anterior e por este. Resolva as pendências a conferir antes de aceitar.
+
 ## Aceitar o relatório
 
 Na virada, o escritório confere e aceita o relatório da última pré-carga (ou do delta):

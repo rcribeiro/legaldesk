@@ -573,3 +573,86 @@ INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profis
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-15', 'gts-5', 'prof-2', 'R');
 INSERT INTO ldesk.cad_grupotsprofissional (id_grupotsprof, id_grupots, id_profissional, tipo) VALUES ('gtsp-16', 'gts-5', 'prof-2', 'I');
 COMMIT;
+
+-- SISJURI v11 rate tables, Matter tariffs and hourly-rate exceptions (docs/specs/rates-and-valuation.md, "Pre-load" and
+-- "Valuation Parity Run"). Column names as SISJURI's code reads them (docs/legacy/rate-exceptions-research.md §1-2, the DDL is
+-- not in the sources, so types are synthetic). Keys are SISJURI codes: client 103 / matter 0001 is m-12, 100 / 0002 is m-2,
+-- 101 / 0001 is m-6; Professionals CFO (prof-6, ADV from 2023) and AFA (prof-1, SOC); Categories SOC, ADV, EST.
+CREATE USER rcr IDENTIFIED BY "local-dev-only" QUOTA UNLIMITED ON users;
+GRANT CREATE SESSION, CREATE TABLE TO rcr;
+CREATE TABLE rcr.tabhonor (tabela VARCHAR2(4) NOT NULL PRIMARY KEY, moeda VARCHAR2(3) NOT NULL, observacao VARCHAR2(200), status VARCHAR2(1));
+CREATE TABLE rcr.honorario_anomes (ano_mes VARCHAR2(7) NOT NULL, tabela VARCHAR2(4) NOT NULL, categ_advg VARCHAR2(10) NOT NULL,
+  valor_hora NUMBER, moeda VARCHAR2(3), PRIMARY KEY (ano_mes, tabela, categ_advg));
+CREATE TABLE rcr.dethonor_anomes (ano_mes VARCHAR2(7) NOT NULL, dthctabela VARCHAR2(4) NOT NULL, dthccodadvg VARCHAR2(10) NOT NULL,
+  dthccategoria VARCHAR2(10), dthnvalor NUMBER, dthcmoeda VARCHAR2(3), PRIMARY KEY (ano_mes, dthctabela, dthccodadvg));
+CREATE TABLE rcr.pasta_anomes (ano_mes VARCHAR2(7) NOT NULL, cod_cliente VARCHAR2(10) NOT NULL, pasta VARCHAR2(10) NOT NULL,
+  tabela VARCHAR2(4), tpvalorhora VARCHAR2(1), valor_hora NUMBER, PRIMARY KEY (ano_mes, cod_cliente, pasta));
+CREATE TABLE rcr.time_sheet (numero NUMBER NOT NULL PRIMARY KEY, cod_cliente VARCHAR2(10), pasta VARCHAR2(10), cod_advg VARCHAR2(10),
+  ano_mes VARCHAR2(7), tempo_fatu NUMBER, valor NUMBER, moeda_tabh VARCHAR2(3), situacao VARCHAR2(1));
+CREATE TABLE ssjr.cad_exchoncateg_hist (cod_cliente VARCHAR2(10) NOT NULL, pasta VARCHAR2(10) NOT NULL, categoria VARCHAR2(10) NOT NULL,
+  regra VARCHAR2(1), valor NUMBER, ano_mes VARCHAR2(7) NOT NULL, anomes_fim VARCHAR2(7));
+CREATE TABLE ssjr.cad_exchonprof_hist (cod_cliente VARCHAR2(10) NOT NULL, pasta VARCHAR2(10) NOT NULL, cod_advg VARCHAR2(10) NOT NULL,
+  categoria VARCHAR2(10), cumulativo VARCHAR2(1), regra VARCHAR2(1), valor NUMBER, ano_mes VARCHAR2(7) NOT NULL, anomes_fim VARCHAR2(7));
+
+-- Tables: PAD (BRL) and USD1 (USD, with a month missing: rate-table-gap).
+INSERT INTO rcr.tabhonor VALUES ('PAD', 'BRL', 'Tabela padrão fictícia', 'A');
+INSERT INTO rcr.tabhonor VALUES ('USD1', 'USD', 'Tabela em dólar fictícia', 'A');
+-- PAD's monthly snapshots in 2024: SOC 600, ADV 400, EST 150 until June; SOC 650, ADV 450, EST 160 from July.
+INSERT INTO rcr.honorario_anomes (ano_mes, tabela, categ_advg, valor_hora, moeda)
+  SELECT TO_CHAR(ADD_MONTHS(DATE '2024-01-01', m.n - 1), 'YYYY-MM'), 'PAD', c.cat,
+         CASE WHEN m.n <= 6 THEN c.v1 ELSE c.v2 END, 'BRL'
+  FROM (SELECT level AS n FROM dual CONNECT BY level <= 12) m,
+       (SELECT 'SOC' cat, 600 v1, 650 v2 FROM dual UNION ALL SELECT 'ADV', 400, 450 FROM dual UNION ALL SELECT 'EST', 150, 160 FROM dual) c;
+INSERT INTO rcr.honorario_anomes VALUES ('2024-01', 'USD1', 'ADV', 100, 'USD');
+INSERT INTO rcr.honorario_anomes VALUES ('2024-03', 'USD1', 'ADV', 100, 'USD');
+-- Professional rows in PAD: copies of the Category rate, except CFO's personal 420 from January to June 2024.
+INSERT INTO rcr.dethonor_anomes (ano_mes, dthctabela, dthccodadvg, dthccategoria, dthnvalor, dthcmoeda)
+  SELECT h.ano_mes, 'PAD', p.advg, p.cat, CASE WHEN p.advg = 'CFO' AND h.ano_mes <= '2024-06' THEN 420 ELSE h.valor_hora END, 'BRL'
+  FROM rcr.honorario_anomes h
+  JOIN (SELECT 'CFO' advg, 'ADV' cat FROM dual UNION ALL SELECT 'AFA', 'SOC' FROM dual) p ON p.cat = h.categ_advg
+  WHERE h.tabela = 'PAD';
+-- Matter terms: m-12 on PAD all year; m-2 on PAD with a maximum hourly rate of 380; m-6 with a flat tariff and no amount.
+INSERT INTO rcr.pasta_anomes (ano_mes, cod_cliente, pasta, tabela, tpvalorhora, valor_hora)
+  SELECT TO_CHAR(ADD_MONTHS(DATE '2024-01-01', level - 1), 'YYYY-MM'), '103', '0001', 'PAD', NULL, NULL FROM dual CONNECT BY level <= 12;
+INSERT INTO rcr.pasta_anomes (ano_mes, cod_cliente, pasta, tabela, tpvalorhora, valor_hora)
+  SELECT TO_CHAR(ADD_MONTHS(DATE '2024-01-01', level - 1), 'YYYY-MM'), '100', '0002', 'PAD', 'L', 380 FROM dual CONNECT BY level <= 12;
+INSERT INTO rcr.pasta_anomes VALUES ('2024-01', '101', '0001', 'PAD', 'F', NULL);
+-- Exceptions on m-12: ADV −10% from October; CFO +20 stacked in November, overlapping a CFO +5% replace in November and
+-- December (overlapping-legacy-rules: SISJURI takes MAX of each column, so November is V 20 S and December P 5 N).
+-- On m-2: AFA rule C printing EST (Categoria Nova), open-ended.
+INSERT INTO ssjr.cad_exchoncateg_hist VALUES ('103', '0001', 'ADV', 'P', -10, '2024-10', NULL);
+INSERT INTO ssjr.cad_exchonprof_hist VALUES ('103', '0001', 'CFO', 'ADV', 'S', 'V', 20, '2024-11', '2024-11');
+INSERT INTO ssjr.cad_exchonprof_hist VALUES ('103', '0001', 'CFO', 'ADV', 'N', 'P', 5, '2024-11', '2024-12');
+INSERT INTO ssjr.cad_exchonprof_hist VALUES ('100', '0002', 'AFA', 'EST', NULL, 'C', NULL, '2024-01', NULL);
+
+-- The bulk entries (m-12, CFO, 30 minutes) as SISJURI valued them: CFO 420 (personal) to June, ADV 450 July to September,
+-- 405 in October (−10%), 425 in November (405 + 20), 472.5 in December (450 × 1.05, replace). LegalDesk 12 keeps the rate
+-- (VALOR_HORA) and the SISJURI number (CODIGO); SISJURI keeps the value (TEMPO_FATU in 10-minute units, VALOR unrounded).
+UPDATE ldesk.fat_timesheet SET codigo = TO_CHAR(100000 + TO_NUMBER(SUBSTR(id_timesheet, 9))),
+  id_moedatabh = 'BRL',
+  valor_hora = CASE
+    WHEN TO_CHAR(data, 'YYYY-MM') <= '2024-06' THEN 420
+    WHEN TO_CHAR(data, 'YYYY-MM') <= '2024-09' THEN 450
+    WHEN TO_CHAR(data, 'YYYY-MM') = '2024-10' THEN 405
+    WHEN TO_CHAR(data, 'YYYY-MM') = '2024-11' THEN 425
+    ELSE 472.5 END
+  WHERE id_timesheet LIKE 'ts-bulk-%';
+INSERT INTO rcr.time_sheet (numero, cod_cliente, pasta, cod_advg, ano_mes, tempo_fatu, valor, moeda_tabh, situacao)
+  SELECT TO_NUMBER(codigo), '103', '0001', 'CFO', TO_CHAR(data, 'YYYY-MM'), 3, valor_hora * 3 / 6, 'BRL', 'N'
+  FROM ldesk.fat_timesheet WHERE id_timesheet LIKE 'ts-bulk-%';
+-- Three deliberate differences for the Parity Run: ts-bulk-0001 valued 0 by SISJURI (legacy-zero), ts-bulk-0002 never revalued
+-- after a table change (differs, flagged), ts-bulk-0003 billed at an old rate (billed-kept).
+UPDATE ldesk.fat_timesheet SET valor_hora = 0 WHERE id_timesheet = 'ts-bulk-0001';
+UPDATE rcr.time_sheet SET valor = 0 WHERE numero = 100001;
+UPDATE ldesk.fat_timesheet SET valor_hora = 399 WHERE id_timesheet = 'ts-bulk-0002';
+UPDATE rcr.time_sheet SET valor = 199.5 WHERE numero = 100002;
+UPDATE ldesk.fat_timesheet SET valor_hora = 380, situacao = 'F' WHERE id_timesheet = 'ts-bulk-0003';
+UPDATE rcr.time_sheet SET valor = 190, situacao = 'F' WHERE numero = 100003;
+GRANT SELECT ON rcr.tabhonor TO ldesk;
+GRANT SELECT ON rcr.honorario_anomes TO ldesk;
+GRANT SELECT ON rcr.dethonor_anomes TO ldesk;
+GRANT SELECT ON rcr.pasta_anomes TO ldesk;
+GRANT SELECT ON rcr.time_sheet TO ldesk;
+GRANT SELECT ON ssjr.cad_exchoncateg_hist TO ldesk;
+GRANT SELECT ON ssjr.cad_exchonprof_hist TO ldesk;
+COMMIT;

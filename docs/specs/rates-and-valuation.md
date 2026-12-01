@@ -277,6 +277,14 @@ The Parity Run (glossary) of valuations proves, before Cutover, that the engine 
 2. *(Answered from the printed SISJURI code, 2026-11-30; `docs/legacy/rate-exceptions-research.md` §6.)* Which Category values an entry when the rate table's Professional row says another one: SISJURI moves the row's Category with the Professional's monthly Category (`CAD_PK_HISTORICO.PD_ADVOGADOAM_*`), so the Professional Period's Category (as built) is SISJURI's rule; they differ only where a monthly Category change was edited while a personal rate existed, which the Parity Run lists. Personal rates migrate month by month (research §6.4). Nothing left for the Domain Expert.
 3. **Rounding mode default.** *Checked:* LegalDesk 12 `MODO_ARREDONDAMENTO_VALOR_TIMESHEET` (`professionals-time-mapping.md` §4 item 4), SISJURI `ARREDONDARESUMO` (`ATU:30-45`). *Built:* the Tenant's migrated setting; 2 decimals for new Tenants. *Question:* is 2 decimals per entry the right default for new Tenants?
 
+## As built (milestone 1)
+
+- **History** of tables, versions, Matter terms, Client defaults and Rate Rules is one append-only table, `rate_change` (subject kind and id, kind, month, `field: before → after` lines), not one table per entity; the queries are the same.
+- **Deleting a Rate Rule** is allowed only before its start month; a started rule is ended instead. Until valuations are stored per entry, "never applied to a billed entry" can't be proven, so a started rule is treated as one that may have.
+- **Matters list column** "Tabela de honorários" is not added: terms are by month, so it comes with the valuation list fields (a later step).
+- **Pre-load** reads SISJURI only; a LegalDesk 12 Tenant without SISJURI gets the warning `rates-source-missing` and no rates yet (its `CAD_TABHONOR*` mapping is a later step). SISJURI currency codes (`TABHONOR.MOEDA`) are kept as they are; mapping them to ISO 4217 when they differ is an open point for the pilot's Readiness Scan. Re-runs rebuild the versions of migrated tables and the migrated terms and rules (a rule or terms row a User created is never touched).
+- **Parity Run outcomes** are stored as `valuation-*` codes; explained ones are warnings (Intentional Divergences), flagged ones Data Issues on the entity `time-entry-valuation` (the Time Entry), with the legacy and new rate as the legacy value. Unbilled totals per currency are report totals in cents (`legacy:<currency>:cents`, `ours:<currency>:cents`).
+
 ## Delivery plan (PR-sized, in order)
 
 Milestone 1 (by 4–5 Dec 2026) is steps 1–7; the rest follows.
