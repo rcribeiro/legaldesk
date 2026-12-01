@@ -73,5 +73,7 @@ INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor,
 
 GRANT SELECT ON rcr.pasta TO ldesk;
 GRANT SELECT ON ssjr.cad_multipayer_pasta TO ldesk;
+-- SisjuriArrangementsPreloadTests moves a Caso's Payors to addresses that were never brought over, and back
+GRANT UPDATE ON ssjr.cad_multipayer_pasta TO ldesk;
 GRANT SELECT ON rcr.copiafatura TO ldesk;
 COMMIT;

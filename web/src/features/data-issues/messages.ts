@@ -250,7 +250,7 @@ export const dataIssueMessages = defineMessages({
       "Na regra de faturamento do sistema anterior, os percentuais dos pagadores somavam o valor ao lado. A regra só fica pronta para faturar quando eles somarem 100%: ajuste os pagadores e salve a regra.",
     "payor-not-migrated": "Pagador da regra não foi trazido",
     "payor-not-migrated.help":
-      "Um pagador da regra de faturamento do sistema anterior (código ao lado) não foi trazido e ficou de fora. Confira os pagadores da regra e salve.",
+      "Um pagador da regra de faturamento do sistema anterior (código ao lado) não foi trazido e ficou de fora. Se nenhum pagador do SISJURI pôde ser trazido, a regra própria do caso volta a ter o pagador do caso a partir da próxima carga. Confira os pagadores da regra e salve.",
     "payor-suggested-discount-not-applied": "Desconto sugerido do pagador não aplicado",
     "payor-suggested-discount-not-applied.help":
       "O LegalDesk 12 tinha um desconto sugerido para este pagador (ao lado) que nunca foi aplicado às faturas, por isso ele não foi trazido. Se quiser aplicá-lo, informe-o no desconto do pagador na regra e salve; se não, apenas salve a regra.",
@@ -581,7 +581,7 @@ export const dataIssueMessages = defineMessages({
       "In the previous system's billing rule, the payors' shares added up to the value shown. The arrangement is ready to bill only when they add up to 100%: adjust the payors and save it.",
     "payor-not-migrated": "A payor of the rule wasn't brought over",
     "payor-not-migrated.help":
-      "A payor of the previous system's billing rule (code shown) wasn't brought over and was left out. Check the arrangement's payors and save it.",
+      "A payor of the previous system's billing rule (code shown) wasn't brought over and was left out. If none of the SISJURI payors could be brought over, the matter's own arrangement goes back to the matter's payor from the next load. Check the arrangement's payors and save it.",
     "payor-suggested-discount-not-applied": "Payor's suggested discount not applied",
     "payor-suggested-discount-not-applied.help":
       "LegalDesk 12 had a suggested discount for this payor (shown alongside) that was never applied to invoices, so it wasn't brought over. To apply it, set it as the payor's discount on the arrangement and save; otherwise just save the arrangement.",
@@ -915,7 +915,7 @@ export const dataIssueMessages = defineMessages({
       "En la regla de facturación del sistema anterior, los porcentajes de los pagadores sumaban el valor al lado. El acuerdo queda listo para facturar solo cuando sumen 100%: ajusta los pagadores y guárdalo.",
     "payor-not-migrated": "Un pagador de la regla no se trajo",
     "payor-not-migrated.help":
-      "Un pagador de la regla de facturación del sistema anterior (código al lado) no se trajo y quedó fuera. Revisa los pagadores del acuerdo y guárdalo.",
+      "Un pagador de la regla de facturación del sistema anterior (código al lado) no se trajo y quedó fuera. Si no se pudo traer ningún pagador de SISJURI, el acuerdo propio del asunto vuelve al pagador del asunto desde la próxima carga. Revisa los pagadores del acuerdo y guárdalo.",
     "payor-suggested-discount-not-applied": "Descuento sugerido del pagador no aplicado",
     "payor-suggested-discount-not-applied.help":
       "LegalDesk 12 tenía un descuento sugerido para este pagador (al lado) que nunca se aplicó a las facturas, por eso no se trajo. Para aplicarlo, ingrésalo como descuento del pagador en el acuerdo y guárdalo; si no, solo guarda el acuerdo.",
