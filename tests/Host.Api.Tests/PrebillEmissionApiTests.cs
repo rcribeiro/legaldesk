@@ -26,7 +26,7 @@ namespace LegalDesk.Host.Api.Tests;
 [Collection(nameof(PrebillCoreApiTests))]
 public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 {
-    [Fact]
+    [Fact(Timeout = 180_000)]
     public async Task Hourly_time_is_valued_discounted_split_between_Payors_and_kept_against_later_changes()
     {
         var s = await SetupAsync("pe_hourly");
@@ -73,7 +73,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Contains((await s.Api.GetFromJsonAsync<JsonArray>($"/api/prebills/{row["id"]}/history", ct))!, e => (string)e!["kind"]! == "ValuesChanged");
     }
 
-    [Fact]
+    [Fact(Timeout = 180_000)]
     public async Task Billing_Issues_are_collected_per_arrangement_and_never_stop_the_others()
     {
         var s = await SetupAsync("pe_issues");
@@ -110,7 +110,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(("time-not-reviewed", s.M1, 1), ((string)hold["code"]!, (string)hold["matter"]!["id"]!, (int)hold["items"]!));
     }
 
-    [Fact]
+    [Fact(Timeout = 180_000)]
     public async Task A_fixed_fee_instalment_due_in_the_period_is_billed_with_the_time_it_consumes_once_approved()
     {
         var s = await SetupAsync("pe_fixed");
@@ -152,7 +152,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(InstalmentStatus.OnPrebill, (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking().SingleAsync(i => i.Id == Guid.Parse((string)first["id"]!), ct)).Status);
     }
 
-    [Fact]
+    [Fact(Timeout = 900_000)]
     public async Task Emission_of_fifty_thousand_valued_lines_stays_within_the_memory_cap()
     {
         var s = await SetupAsync("pe_volume");
@@ -274,11 +274,19 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         {
             var batch = (string)(await Api.PostAsJsonAsync("/api/prebill-batches", body, Ct).OkAsync(Ct, HttpStatusCode.Accepted))["id"]!;
             var runner = Factory.Services.GetRequiredService<JobRunner>();
-            for (var i = 0; i < 20 && await runner.StartDueAsync([Tenant], Ct) > 0; i++)
+            for (var pass = 0; pass < 50; pass++) // bounded: a unit job may become due a moment after its batch's pass
             {
+                await runner.StartDueAsync([Tenant], Ct);
                 await runner.DrainAsync();
+                if ((string)(await Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", Ct))!["state"]! == "Finished")
+                {
+                    return batch;
+                }
+
+                await Task.Delay(100, Ct);
             }
 
+            Assert.Fail($"Batch {batch} did not finish.");
             return batch;
         }
 

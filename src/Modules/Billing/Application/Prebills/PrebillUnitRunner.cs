@@ -52,7 +52,17 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
 
         // Work that may wait runs before the transaction, holding no lock (the valuation drain, ADR-0041 §6).
         var planned = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).AsSplitQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
-        if (await generator.PrepareAsync(batch, planned, PrebillRouting.Ranges(planned.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo), ct) is PrebillIssuesRaisedElsewhere elsewhere)
+        var prepared = await generator.PrepareAsync(batch, planned, PrebillRouting.Ranges(planned.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo), ct);
+
+        // The drain shares this scope's context and clears it after each batch it values: read the unit again, as it is now.
+        db.ChangeTracker.Clear();
+        unit = await db.PrebillBatchUnits.FirstAsync(u => u.Id == run.SubjectId, ct);
+        if (unit.Ended)
+        {
+            return;
+        }
+
+        if (prepared is PrebillIssuesRaisedElsewhere elsewhere)
         {
             unit.End(PrebillUnitOutcome.BillingIssues, clock.Now, issues: elsewhere.Count, note: elsewhere.Code);
             await ReleaseClaimAsync(unit, ct);

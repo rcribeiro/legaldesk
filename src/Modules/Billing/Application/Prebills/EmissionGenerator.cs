@@ -123,7 +123,14 @@ internal sealed class EmissionGenerator(
         // 4. Time: every selectable entry of the ranges, page by page (keyset), with its stored valuation (read by id, 500 at a time).
         var consumes = fixedFee && values.Boolean(FixedFeeSettings.FixedFeeConsumesTime);
         var periods = instalments.Select(i => (i.MatterId, i.ReferenceStart, i.ReferenceEnd)).ToList();
-        var timeLines = new List<(PrebillTimeItem Item, TimeEntryValuation? Valuation, bool InFixedFee)>();
+        // Each page is turned at once into what the Pre-bill keeps (its draft line, the money function's line, the item's version)
+        // and per-Matter counters for the Billing Issues; the page, its items and valuations are dropped before the next one, so
+        // memory grows only by the lines themselves (spec §4: 50,000 lines under the 64 MB cap).
+        var draftLines = new List<PrebillDraftLine>();
+        var mathLines = new Dictionary<Guid, List<MathTimeLine>>();
+        var versions = new List<PrebillItemVersion>();
+        var causes = new Dictionary<(Guid MatterId, string Code), (int Entries, SortedSet<string> Problems, HashSet<Guid> Professionals)>();
+        var currencies = new Dictionary<Guid, (SortedSet<string> Codes, int Entries)>();
         PrebillTimeCursor? after = null;
         while (true)
         {
@@ -133,20 +140,72 @@ internal sealed class EmissionGenerator(
                 break;
             }
 
-            var billed = fixedFee
-                ? page.Where(i => consumes && periods.Any(p => p.MatterId == i.MatterId && i.WorkedOn >= p.ReferenceStart && i.WorkedOn <= p.ReferenceEnd)).ToList()
-                : page.ToList();
-            var valuations = new Dictionary<Guid, TimeEntryValuation>();
-            foreach (var chunk in billed.Where(_ => !fixedFee).Select(i => i.Id).Chunk(ValuationChunk))
+            var valuations = new Dictionary<Guid, Valued>();
+            if (!fixedFee)
             {
-                var ids = chunk.ToList();
-                foreach (var v in await db.Valuations.AsNoTracking().Where(v => ids.Contains(v.TimeEntryId)).ToListAsync(ct))
+                foreach (var chunk in page.Select(i => i.Id).Chunk(ValuationChunk))
                 {
-                    valuations[v.TimeEntryId] = v;
+                    var ids = chunk.ToList();
+                    foreach (var v in await db.Valuations.AsNoTracking().Where(v => ids.Contains(v.TimeEntryId))
+                        .Select(v => new Valued(v.TimeEntryId, v.Rate, v.Currency, v.Value, v.CategoryId, v.InvoiceCategoryId, v.Fingerprint, v.Problem)).ToListAsync(ct))
+                    {
+                        valuations[v.TimeEntryId] = v;
+                    }
                 }
             }
 
-            timeLines.AddRange(billed.Select(i => (i, valuations.GetValueOrDefault(i.Id), fixedFee)));
+            foreach (var item in page)
+            {
+                if (fixedFee)
+                {
+                    if (!consumes || !periods.Any(p => p.MatterId == item.MatterId && item.WorkedOn >= p.ReferenceStart && item.WorkedOn <= p.ReferenceEnd))
+                    {
+                        continue;
+                    }
+
+                    draftLines.Add(new PrebillDraftLine(PrebillLineKind.TimeInFixedFee, item.Id, item.MatterId, item.WorkedOn, 0m, Minutes: item.BillableMinutes,
+                        BilledAsId: item.BilledAsProfessionalId, ReviewState: ReviewState(item)));
+                    versions.Add(new PrebillItemVersion(item.Id, item.Version));
+                    continue;
+                }
+
+                var valued = valuations.GetValueOrDefault(item.Id);
+                if (Cause(valued) is { } code)
+                {
+                    if (!causes.TryGetValue((item.MatterId, code), out var cause))
+                    {
+                        cause = (0, new SortedSet<string>(StringComparer.Ordinal), []);
+                    }
+
+                    cause.Problems.Add(valued?.Problem ?? "no-valuation");
+                    cause.Professionals.Add(item.BilledAsProfessionalId);
+                    causes[(item.MatterId, code)] = (cause.Entries + 1, cause.Problems, cause.Professionals);
+                    continue;
+                }
+
+                if (valued!.Currency is { } currency)
+                {
+                    var seen = currencies.TryGetValue(item.MatterId, out var c) ? c : (new SortedSet<string>(StringComparer.Ordinal), 0);
+                    seen.Item1.Add(currency);
+                    currencies[item.MatterId] = (seen.Item1, seen.Item2 + 1);
+                }
+
+                if (causes.Count > 0)
+                {
+                    continue; // the unit ends with Billing Issues: only the counts matter from here on
+                }
+
+                draftLines.Add(new PrebillDraftLine(PrebillLineKind.Time, item.Id, item.MatterId, item.WorkedOn, valued.Value, 1m, item.BillableMinutes,
+                    valued.Rate, valued.Currency, item.BilledAsProfessionalId, valued.CategoryId, valued.InvoiceCategoryId, null, valued.Fingerprint, ReviewState(item)));
+                if (!mathLines.TryGetValue(item.MatterId, out var list))
+                {
+                    mathLines[item.MatterId] = list = [];
+                }
+
+                list.Add(new MathTimeLine(item.BilledAsProfessionalId, valued.Rate, valued.InvoiceCategoryId?.ToString(), valued.Currency ?? arrangement.Currency, 1m, valued.Value));
+                versions.Add(new PrebillItemVersion(item.Id, item.Version));
+            }
+
             if (page.Count < PageSize)
             {
                 break;
@@ -156,23 +215,21 @@ internal sealed class EmissionGenerator(
         }
 
         // 5. Valuation causes (spec §3.4 step 4): one Billing Issue per cause and Matter, listing what is missing.
-        foreach (var group in timeLines.Where(t => !t.InFixedFee).GroupBy(t => (t.Item.MatterId, Code: Cause(t.Valuation))).Where(g => g.Key.Code is not null))
+        foreach (var ((matterId, code), cause) in causes)
         {
-            var problems = group.Select(t => t.Valuation?.Problem ?? "no-valuation").Distinct().Order(StringComparer.Ordinal).ToList();
-            issues.Add(new(group.Key.Code!, group.Key.MatterId, month, group.Count(),
-                Json(new { problems, entries = group.Count(), professionals = group.Select(t => t.Item.BilledAsProfessionalId).Distinct().Count() })));
+            issues.Add(new(code, matterId, month, cause.Entries,
+                Json(new { problems = cause.Problems, entries = cause.Entries, professionals = cause.Professionals.Count })));
         }
 
-        foreach (var matter in timeLines.Where(t => !t.InFixedFee && t.Valuation?.Currency is not null).GroupBy(t => t.Item.MatterId))
+        foreach (var (matterId, (codes, entries)) in currencies)
         {
-            var currencies = matter.Select(t => t.Valuation!.Currency!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            if (currencies.Count > 1)
+            if (codes.Count > 1)
             {
-                issues.Add(new(RateTableCurrency, matter.Key, month, matter.Count(), Json(new { currencies })));
+                issues.Add(new(RateTableCurrency, matterId, month, entries, Json(new { currencies = codes })));
             }
-            else if (!string.Equals(currencies[0], arrangement.Currency, StringComparison.Ordinal))
+            else if (!string.Equals(codes.Min, arrangement.Currency, StringComparison.Ordinal))
             {
-                issues.Add(new(MissingExchangeRate, matter.Key, month, matter.Count(), Json(new { from = currencies[0], to = arrangement.Currency })));
+                issues.Add(new(MissingExchangeRate, matterId, month, entries, Json(new { from = codes.Min, to = arrangement.Currency })));
             }
         }
 
@@ -187,21 +244,19 @@ internal sealed class EmissionGenerator(
             return new PrebillIssuesFound(issues);
         }
 
-        if (timeLines.Count == 0 && instalments.Count == 0)
+        if (draftLines.Count == 0 && instalments.Count == 0)
         {
             return new PrebillNothingToBill();
         }
 
         // 6. The money function (spec §3.6), Matters in Matter code order.
-        var lineMatters = timeLines.Select(t => t.Item.MatterId).Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
+        var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind == PrebillLineKind.TimeInFixedFee).Select(l => l.MatterId)).Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
         var codes = await matters.GetAsync(lineMatters, ct);
         var ordered = lineMatters.OrderBy(m => codes.GetValueOrDefault(m)?.Code ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
         var feeRows = arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).ToList();
         var mathMatters = ordered.Select(m => new MathMatter(
             m, codes.GetValueOrDefault(m)?.Code ?? "",
-            timeLines.Where(t => t.Item.MatterId == m && !t.InFixedFee)
-                .Select(t => new MathTimeLine(t.Item.BilledAsProfessionalId, t.Valuation!.Rate, t.Valuation.InvoiceCategoryId?.ToString(), t.Valuation.Currency ?? arrangement.Currency, 1m, t.Valuation.Value))
-                .ToList(),
+            mathLines.TryGetValue(m, out var time) ? time : [],
             instalments.Where(i => i.MatterId == m).Select(Amount).ToList(),
             feeRows.Where(c => c.MatterId == m && c.Covers(batch.FeesTo)).Select(c => c.MatterDiscountPercent).FirstOrDefault())).ToList();
         var discounts = arrangement.Discounts
@@ -222,15 +277,8 @@ internal sealed class EmissionGenerator(
         // 7. The draft: sections, lines, discount lines and Payor amounts as computed; the snapshot of the terms used.
         var position = ordered.Select((m, n) => (m, n + 1)).ToDictionary(x => x.m, x => x.Item2);
         var sections = result.Matters.Select(m => new PrebillDraftSection(m.MatterId, position[m.MatterId], m.Gross, m.Discounts)).ToList();
-        var lines = timeLines.Select(t => t.InFixedFee
-                ? new PrebillDraftLine(PrebillLineKind.TimeInFixedFee, t.Item.Id, t.Item.MatterId, t.Item.WorkedOn, 0m, Minutes: t.Item.BillableMinutes,
-                    BilledAsId: t.Item.BilledAsProfessionalId, ReviewState: ReviewState(t.Item))
-                : new PrebillDraftLine(PrebillLineKind.Time, t.Item.Id, t.Item.MatterId, t.Item.WorkedOn, t.Valuation!.Value, 1m, t.Item.BillableMinutes,
-                    t.Valuation.Rate, t.Valuation.Currency, t.Item.BilledAsProfessionalId, t.Valuation.CategoryId, t.Valuation.InvoiceCategoryId, null,
-                    t.Valuation.Fingerprint, ReviewState(t.Item)))
-            .Concat(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, Amount(i),
-                Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, i.CorrectedValue, i.Description }))))
-            .ToList();
+        draftLines.AddRange(instalments.Select(i => new PrebillDraftLine(PrebillLineKind.Instalment, i.Id, i.MatterId, i.DueDate, Amount(i),
+            Instalment: Json(new { number = i.Number, reference = $"{i.ReferenceStart:yyyy-MM-dd}/{i.ReferenceEnd:yyyy-MM-dd}", baseValue = i.BaseValue, i.CorrectedValue, i.Description }))));
         var labels = discounts.ToDictionary(d => d.Id.ToString(), d => Label(d, arrangement.InvoiceLanguage));
         var draftDiscounts = result.Discounts.Select(d => new PrebillDraftDiscount(
             d.MatterId, d.PayorId, d.Source.ToString().ToLowerInvariant(), d.DiscountId is { } id && Guid.TryParse(id, out var g) ? g : null,
@@ -239,12 +287,11 @@ internal sealed class EmissionGenerator(
         var payorPosition = payors.Select((p, n) => (p.Id, n + 1)).ToDictionary(x => x.Id, x => x.Item2);
         var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
         return new PrebillGenerated(new PrebillDraft(
-            arrangement.Currency, Snapshot(arrangement, input.FeeType, discounts, feeRows, batch), PrebillMath.Version, sections, lines, draftDiscounts, payorAmounts,
-            timeLines.Select(t => new PrebillItemVersion(t.Item.Id, t.Item.Version)).ToList()));
+            arrangement.Currency, Snapshot(arrangement, input.FeeType, discounts, feeRows, batch), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>
-    private static string? Cause(TimeEntryValuation? valuation) => valuation switch
+    private static string? Cause(Valued? valuation) => valuation switch
     {
         null => ValuationPending,
         { Problem: null } => null,
@@ -255,7 +302,22 @@ internal sealed class EmissionGenerator(
 
     private static decimal Amount(FixedFeeInstalment instalment) => Money.Round(instalment.CorrectedValue is > 0m ? instalment.CorrectedValue.Value : instalment.BaseValue);
 
-    private static string ReviewState(PrebillTimeItem item) => $"{item.ApprovalStatus}/{item.BillingReviewStatus}";
+    // A handful of distinct values: one string each, not one per line (50,000 lines).
+    private readonly Dictionary<(string, string), string> reviewStates = [];
+
+    private string ReviewState(PrebillTimeItem item)
+    {
+        var key = (item.ApprovalStatus, item.BillingReviewStatus);
+        if (!reviewStates.TryGetValue(key, out var state))
+        {
+            reviewStates[key] = state = string.Concat(item.ApprovalStatus, "/", item.BillingReviewStatus);
+        }
+
+        return state;
+    }
+
+    /// <summary>The valuation fields a line needs (not its trace, which is the bulk of the row).</summary>
+    private sealed record Valued(Guid TimeEntryId, decimal Rate, string? Currency, decimal Value, Guid? CategoryId, Guid? InvoiceCategoryId, string Fingerprint, string? Problem);
 
     private static string Label(ArrangementDiscount discount, string language) => language switch
     {
