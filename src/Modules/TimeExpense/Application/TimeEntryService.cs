@@ -903,19 +903,8 @@ internal sealed partial class TimeEntryService(
     internal Task<Outcome<TimeEntryView>> DeleteForVacationAsync(Guid id, int version, Guid vacationId, Actor actor, CancellationToken ct) =>
         DeleteAsync(id, version, actor, ct, vacationId);
 
-    /// <summary>
-    /// Whether the actor may record time for <paramref name="professionalId"/> on <paramref name="day"/> (own Professional,
-    /// <c>record-for-others</c> or a Work Group's record right).
-    /// </summary>
-    internal async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
-        (actor.Can(Permissions.TimeEntriesRecord) || actor.Can(Permissions.TimeEntriesRecordForOthers))
-        && await RefusalAsync(actor, WorkGroupRight.Record, professionalId, day, ct) is null;
-
     /// <summary>Whether the actor sees <paramref name="professionalId"/>'s time on <paramref name="day"/> (for views built elsewhere).</summary>
     internal Task<bool> SeesAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) => MaySeeAsync(actor, professionalId, day, ct);
-
-    /// <summary>The actor's own Professional (null when they are no Professional).</summary>
-    internal Task<Guid?> OwnProfessionalOfAsync(Actor actor, CancellationToken ct) => OwnProfessionalIdAsync(actor, ct);
 
     /// <summary>
     /// A new entry with <paramref name="source"/>'s Professional, Matter, Activity Type, time, narrative, note, billable flag and

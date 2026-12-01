@@ -25,7 +25,7 @@ internal sealed class ScheduledVacationService(
 {
     public async Task<Outcome<IReadOnlyList<ScheduledVacationView>>> ListAsync(Guid? professionalId, Actor actor, CancellationToken ct)
     {
-        if ((professionalId ?? await entries.OwnProfessionalOfAsync(actor, ct)) is not { } pid || !await MaySeeAsync(actor, pid, ct))
+        if ((professionalId ?? await entries.OwnProfessionalAsync(actor, ct)) is not { } pid || !await MaySeeAsync(actor, pid, ct))
         {
             return Outcome<IReadOnlyList<ScheduledVacationView>>.Missing();
         }
@@ -37,7 +37,7 @@ internal sealed class ScheduledVacationService(
 
     public async Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, CancellationToken ct)
     {
-        if ((input.ProfessionalId ?? await entries.OwnProfessionalOfAsync(actor, ct)) is not { } pid)
+        if ((input.ProfessionalId ?? await entries.OwnProfessionalAsync(actor, ct)) is not { } pid)
         {
             return new(default, [new("professionalId", "not-your-professional", "Only Users linked to a Professional schedule their vacations.")], Forbidden: true);
         }
