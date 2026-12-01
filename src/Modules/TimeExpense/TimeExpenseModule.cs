@@ -35,6 +35,7 @@ public static class TimeExpenseModule
         services.AddScoped<LegalDesk.Modules.TimeExpense.Contracts.IProfessionalDirectory, ProfessionalDirectory>();
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
+        services.AddScoped<ScheduledVacationService>();
         services.AddScoped<TimeEntryCopies>();
         services.AddScoped<TimerService>();
         services.AddScoped<CutoffExceptionService>();
@@ -104,6 +105,7 @@ public static class TimeExpenseModule
         WorkGroupEndpoints.Map(endpoints);
         EbillingEndpoints.Map(endpoints);
         TimerEndpoints.Map(endpoints);
+        ScheduledVacationEndpoints.Map(endpoints);
         return endpoints;
     }
 }

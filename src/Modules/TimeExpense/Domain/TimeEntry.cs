@@ -192,6 +192,11 @@ public sealed class TimeEntry : IVersioned
 
     internal void MarkCopiedFrom(Guid sourceId) => CopiedFromId = sourceId;
 
+    /// <summary>The Scheduled Vacation that created this entry (docs/specs/timesheet-productivity.md §3.9); null otherwise.</summary>
+    public Guid? ScheduledVacationId { get; private set; }
+
+    internal void MarkVacation(Guid vacationId) => ScheduledVacationId = vacationId;
+
     /// <summary>Optimistic concurrency (ADR-0026): checked on update, incremented on every save.</summary>
     public int Version { get; private set; }
 

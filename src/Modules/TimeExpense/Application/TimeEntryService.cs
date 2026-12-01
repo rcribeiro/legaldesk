@@ -323,6 +323,8 @@ internal sealed partial class TimeEntryService(
     /// <param name="copyKey">A batch copy's <see cref="CopyRequestKey"/>, saved with the entry so a retry finds it.</param>
     private async Task<Outcome<TimeEntryView>> CreateAsync(
         TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false, string? copyKey = null)
+    private async Task<Outcome<TimeEntryView>> CreateAsync(
+        TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false, Guid? vacationId = null)
     {
         // Recording on Revisão por caso (docs/specs/time-review-by-matter.md §3.6): for any active Professional on a Matter of
         // the User's route, with time-entries.record-on-review; the route replaces the right to record for that Professional.
@@ -359,6 +361,11 @@ internal sealed partial class TimeEntryService(
         if (copiedFrom is { } source)
         {
             entry.MarkCopiedFrom(source);
+        }
+
+        if (vacationId is { } vacation)
+        {
+            entry.MarkVacation(vacation);
         }
 
         db.TimeEntries.Add(entry);
@@ -865,6 +872,25 @@ internal sealed partial class TimeEntryService(
     /// <param name="quiet">In a batch: answers the new id only (<see cref="IdOnly"/>).</param>
     /// <param name="copyKey">In a batch sent with an Idempotency-Key: this copy's <see cref="CopyRequestKey"/>.</param>
     internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false, string? copyKey = null) =>
+    /// <summary>One entry of a Scheduled Vacation (docs/specs/timesheet-productivity.md §3.9), under every rule of a new entry; ids only.</summary>
+    internal Task<Outcome<TimeEntryView>> CreateForVacationAsync(TimeEntryInput input, Guid vacationId, Actor actor, CancellationToken ct) =>
+        CreateAsync(input, actor, billableCopied: false, ct, quiet: true, vacationId: vacationId);
+
+    /// <summary>
+    /// Whether the actor may record time for <paramref name="professionalId"/> on <paramref name="day"/> (own Professional,
+    /// <c>record-for-others</c> or a Work Group's record right).
+    /// </summary>
+    internal async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
+        (actor.Can(Permissions.TimeEntriesRecord) || actor.Can(Permissions.TimeEntriesRecordForOthers))
+        && await RefusalAsync(actor, WorkGroupRight.Record, professionalId, day, ct) is null;
+
+    /// <summary>Whether the actor sees <paramref name="professionalId"/>'s time on <paramref name="day"/> (for views built elsewhere).</summary>
+    internal Task<bool> SeesAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) => MaySeeAsync(actor, professionalId, day, ct);
+
+    /// <summary>The actor's own Professional (null when they are no Professional).</summary>
+    internal Task<Guid?> OwnProfessionalOfAsync(Actor actor, CancellationToken ct) => OwnProfessionalIdAsync(actor, ct);
+
+    internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false) =>
         CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn,
             source.WorkedMinutes, source.Narrative, source.Note, source.Billable, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct,
             copiedFrom: source.Id, quiet: quiet, copyKey: copyKey);

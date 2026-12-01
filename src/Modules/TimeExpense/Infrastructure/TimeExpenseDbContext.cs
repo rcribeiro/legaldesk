@@ -27,6 +27,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
     public DbSet<Domain.Timer> Timers => Set<Domain.Timer>();
     public DbSet<CopyRequestKey> CopyRequestKeys => Set<CopyRequestKey>();
+    public DbSet<ScheduledVacation> ScheduledVacations => Set<ScheduledVacation>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -290,6 +291,24 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         copyKey.HasKey(k => k.Key);
         copyKey.Property(k => k.Key).HasMaxLength(64);
         copyKey.HasIndex(k => k.CreatedAt);
+
+        // Scheduled Vacations (docs/specs/timesheet-productivity.md §3.9); their entries point back (no foreign key: a deleted
+        // entry or a canceled vacation leaves the other as it is).
+        var vacation = modelBuilder.Entity<ScheduledVacation>();
+        vacation.ToTable(this.PortableTable("scheduled_vacation"), t => t.HasRange(this, "daily_minutes", 1m, TimeEntryRules.MinutesPerDay));
+        vacation.Property(v => v.Id).ValueGeneratedNever();
+        vacation.HasOne<Professional>().WithMany().HasForeignKey(v => v.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        vacation.HasOne<ActivityType>().WithMany().HasForeignKey(v => v.ActivityTypeId).OnDelete(DeleteBehavior.Restrict);
+        // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
+        vacation.Property(v => v.From).HasPortableName(this, "from_day");
+        vacation.Property(v => v.To).HasPortableName(this, "to_day");
+        vacation.Property(v => v.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
+        vacation.Property(v => v.Note).HasMaxLength(ScheduledVacation.NoteMaxLength);
+        vacation.Property(v => v.CreatedBy).HasMaxLength(200);
+        vacation.Property(v => v.UpdatedBy).HasMaxLength(200);
+        vacation.HasIndex(v => new { v.ProfessionalId, v.From });
+        vacation.Property(v => v.Version).IsConcurrencyToken();
+        entry.HasIndex(e => e.ScheduledVacationId); // a vacation's entries (only vacation entries are not null)
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();
