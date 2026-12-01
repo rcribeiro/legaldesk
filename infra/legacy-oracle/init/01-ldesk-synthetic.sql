@@ -433,6 +433,8 @@ CREATE TABLE ldesk.sis_preferencia (
   excecao_individual VARCHAR2(1) DEFAULT 'N' NOT NULL, excecao_tela VARCHAR2(1) DEFAULT 'N' NOT NULL, opcao_usuario VARCHAR2(1) DEFAULT 'N' NOT NULL,
   backoffice VARCHAR2(50) DEFAULT 'P,S,L' NOT NULL);
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
+-- Revised time shown to every timekeeper: a Permission per Profile here (time-entries.view-own-billable-time), reported as a warning.
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-revisado', 'TIMESHEET_EXIBIR_TEMPO_REVISADO', 'Exibir tempo revisado no timesheet.', 'S', 'S', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
 -- Matter numbering per Client (ADR-0049), as LegalDesk 12 installs it (Dados Oficiais.sql:6269).

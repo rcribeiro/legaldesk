@@ -118,6 +118,7 @@ internal sealed partial class TimeEntryService(
         var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
         var seesBillable = await SeesBillableTimeAsync(actor, ct);
+        var visibility = await BillingVisibilityAsync(actor, ct);
         if (await FilteredAsync(q, criteria, actor, ct) is not { } query)
         {
             return new TimeEntryPage([], 0, page, pageSize, new TimeEntryTotals(0, seesBillable ? 0 : null), []);
@@ -138,7 +139,7 @@ internal sealed partial class TimeEntryService(
         var entries = await criteria.Order(query, db.Database)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new TimeEntryPage(
-            Shown(await ViewsAsync(entries, ct), seesBillable), total, page, pageSize,
+            Shown(await ViewsAsync(entries, ct), visibility), total, page, pageSize,
             new TimeEntryTotals(sums?.Minutes ?? 0, seesBillable ? sums?.Billable ?? 0 : null), days);
     }
 
@@ -148,12 +149,17 @@ internal sealed partial class TimeEntryService(
         var query = await FilteredAsync(q, criteria, actor, ct);
         var seesBillable = await SeesBillableTimeAsync(actor, ct);
         var billableColumn = seesBillable ? new (string, Func<TimeEntryView, object?>)[] { ("billable_minutes", r => r.BillableMinutes) } : [];
+        // How time is billed goes in the file only for those who see it (time-entries.view-billing): the file never shows more than the screen.
+        var billingColumns = seesBillable
+            ? new (string, Func<TimeEntryView, object?>)[] { ("billing_status", r => r.BillingStatus?.ToString()), ("reviewed", r => r.Reviewed) }
+            : [];
         return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(q, criteria, actor, ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_code", r => r.Matter.Code), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
             .. billableColumn,
-            ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed),
+            ("narrative", r => r.Narrative), ("billable", r => r.Billable),
+            .. billingColumns,
             ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
             ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt),
             ("ebilling_code_set", r => r.Ebilling?.CodeSet), ("ebilling_phase", r => r.Ebilling?.Phase), ("ebilling_task", r => r.Ebilling?.Task),
@@ -176,10 +182,10 @@ internal sealed partial class TimeEntryService(
         }
 
         var rows = ListSnapshot.ReadAsync(reader.Database, criteria.Order(query, reader.Database).AsAsyncEnumerable, ct);
-        var seesBillable = await SeesBillableTimeAsync(actor, ct);
+        var visibility = await BillingVisibilityAsync(actor, ct);
         await foreach (var view in ListPages.DescribeAsync<TimeEntry, TimeEntryView>(rows, ViewsAsync, cancellationToken: ct))
         {
-            yield return Shown(view, seesBillable);
+            yield return Shown(view, visibility);
         }
     }
 
@@ -244,7 +250,7 @@ internal sealed partial class TimeEntryService(
     {
         var entry = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
         return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy)
-            ? Shown((await ViewsAsync([entry], ct))[0], await SeesBillableTimeAsync(actor, ct))
+            ? Shown((await ViewsAsync([entry], ct))[0], await BillingVisibilityAsync(actor, ct))
             : null;
     }
 
@@ -284,7 +290,7 @@ internal sealed partial class TimeEntryService(
         AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await SeesBillableTimeAsync(actor, ct)));
+        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await BillingVisibilityAsync(actor, ct)));
     }
 
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
@@ -372,7 +378,7 @@ internal sealed partial class TimeEntryService(
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryRecordCodes, actor.Login, ct);
-        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await SeesBillableTimeAsync(actor, ct)));
+        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await BillingVisibilityAsync(actor, ct)));
     }
 
     /// <summary>True when the request sends the entry's own values and a different billed-as Professional or billable flag.</summary>
@@ -444,7 +450,7 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Conflict();
         }
 
-        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await SeesBillableTimeAsync(actor, ct)));
+        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await BillingVisibilityAsync(actor, ct)));
     }
 
     private static bool IsPermissionProblem(FieldProblem p) => p.Code is BilledAsNotPermitted or BilledAsOwnTime or BillableNotPermitted or BillableOwnTime;
@@ -532,7 +538,7 @@ internal sealed partial class TimeEntryService(
             await WorkRemovedAsync(entry.MatterId, entry.WorkedOn, actor.Login, ct);
         }
 
-        return Outcome<TimeEntryView>.Ok(Shown(view, await SeesBillableTimeAsync(actor, ct)));
+        return Outcome<TimeEntryView>.Ok(Shown(view, await BillingVisibilityAsync(actor, ct)));
     }
 
     /// <summary>
@@ -1004,34 +1010,47 @@ internal sealed partial class TimeEntryService(
 
     /// <summary>The entries as the screens show them (a page at most), with their Matters, Professionals and approval.</summary>
     public async Task<IReadOnlyList<TimeEntryView>> ViewsOfAsync(IReadOnlyList<TimeEntry> entries, Actor actor, CancellationToken ct) =>
-        Shown(await ViewsAsync(entries, ct), await SeesBillableTimeAsync(actor, ct));
+        Shown(await ViewsAsync(entries, ct), await BillingVisibilityAsync(actor, ct));
 
     /// <summary>
-    /// Whether the actor sees Billable Time (docs/specs/time-review-by-matter.md §3.2 rule 7): Profiles that see everyone's time
-    /// (<c>time-entries.view-all</c>), or everyone when the Tenant turns on <c>timeExpense.showBillableTimeOnTimesheet</c>. The
-    /// one rule for views, totals, list filters and sort, exports and the Dataset measure (<see cref="BillableTimeVisibility"/>).
+    /// Whether the actor sees every billing detail (<c>time-entries.view-billing</c>, <see cref="BillingVisibility"/>): the one rule
+    /// for totals, list filters and sorts, exports and the Dataset fields.
     /// </summary>
-    public async Task<bool> SeesBillableTimeAsync(Actor actor, CancellationToken ct) =>
-        BillableTimeVisibility.Sees(actor.Permissions, await settings.GetAsync(ct));
+    public Task<bool> SeesBillableTimeAsync(Actor actor, CancellationToken ct) => Task.FromResult(BillingVisibility.SeesAll(actor.Permissions));
+
+    /// <summary>What of each entry's billing the actor sees (views): everything, their own Billable Time, or only the billable flag.</summary>
+    public async Task<BillingVisibility> BillingVisibilityAsync(Actor actor, CancellationToken ct) =>
+        BillingVisibility.Of(actor.Permissions,
+            actor.Can(Permissions.TimeEntriesViewOwnBillableTime) && !BillingVisibility.SeesAll(actor.Permissions) ? await OwnProfessionalIdAsync(actor, ct) : null);
 
     /// <summary>
-    /// A list request that filters or sorts by Billable Time from a User who doesn't see it: refused, never silently ignored.
+    /// A list request that filters or sorts by a billing detail from a User who doesn't see them: refused, never silently ignored
+    /// (LegalDesk 12's sensitive fields do the same).
     /// </summary>
     public async Task<IReadOnlyList<ListProblem>> BillableFieldProblemsAsync(ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
     {
-        var used = criteria.Sort.Any(k => k.Field.Name == BillableMinutesField) || criteria.Conditions.Any(c => c.Field.Name == BillableMinutesField);
-        return !used || await SeesBillableTimeAsync(actor, ct)
+        var used = criteria.Sort.Select(k => k.Field.Name).Concat(criteria.Conditions.Select(c => c.Field.Name)).Where(BillingFields.Contains).Distinct().ToList();
+        return used.Count == 0 || await SeesBillableTimeAsync(actor, ct)
             ? []
-            : [new(BillableMinutesField, "field-not-permitted", "Your profile doesn't show billable time, so the list can't be filtered or sorted by it.")];
+            : [.. used.Select(f => new ListProblem(f, "field-not-permitted", "Your profile doesn't show how time is billed, so the list can't be filtered or sorted by it."))];
     }
 
-    private const string BillableMinutesField = "billableMinutes";
+    /// <summary>The list fields that are billing details (<c>time-entries.view-billing</c>); the plain billable flag isn't one.</summary>
+    private static readonly HashSet<string> BillingFields = ["billableMinutes", "billingStatus", "reviewed", "onPreBill"];
 
-    private static TimeEntryView Shown(TimeEntryView view, bool seesBillable) =>
-        seesBillable ? view : view with { BillableMinutes = null, BillableMinutesSet = null };
+    private static TimeEntryView Shown(TimeEntryView view, BillingVisibility visibility) =>
+        visibility.All ? view : view with
+        {
+            BillableMinutes = visibility.SeesBillableTimeOf(view.Professional.Id) ? view.BillableMinutes : null,
+            BillableMinutesSet = visibility.SeesBillableTimeOf(view.Professional.Id) ? view.BillableMinutesSet : null,
+            BilledAs = null,
+            BillingStatus = null,
+            Reviewed = null,
+            OnPreBill = null,
+        };
 
-    private static IReadOnlyList<TimeEntryView> Shown(IReadOnlyList<TimeEntryView> views, bool seesBillable) =>
-        seesBillable ? views : [.. views.Select(v => Shown(v, false))];
+    private static IReadOnlyList<TimeEntryView> Shown(IReadOnlyList<TimeEntryView> views, BillingVisibility visibility) =>
+        visibility.All ? views : [.. views.Select(v => Shown(v, visibility))];
 
     private async Task<IReadOnlyList<TimeEntryView>> ViewsAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct)
     {
@@ -1118,8 +1137,8 @@ public sealed record ActivityTypeRef(Guid Id, string Name);
 /// null for a User who doesn't see Billable Time.
 /// </summary>
 public sealed record TimeEntryView(
-    Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
-    int Minutes, int? BillableMinutes, bool? BillableMinutesSet, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
+    Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef? BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
+    int Minutes, int? BillableMinutes, bool? BillableMinutesSet, string? Narrative, string? Note, bool Billable, BillingStatus? BillingStatus, bool? Reviewed, bool? OnPreBill, bool Locked, int OpenIssues,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null, EbillingCodes? Ebilling = null);
 
 public sealed record RejectionReasonRef(Guid Id, string Name);

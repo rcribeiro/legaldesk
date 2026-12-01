@@ -234,6 +234,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-leader-default-profile": "Responsáveis só com o perfil padrão",
     "divergence:work-group-leader-default-profile.help":
       "Um responsável deste grupo ainda não recebeu nenhum perfil e atua com o perfil padrão (Advogado, nos perfis que já vêm prontos), que não aprova nem corrige horas da equipe. Em Administração › Perfis › Usuários, dê a ele o perfil que corresponde ao que ele faz no escritório.",
+    "divergence:billable-time-shown-to-timekeepers": "Tempo revisado visível para quem lança horas",
+    "divergence:billable-time-shown-to-timekeepers.help":
+      "No sistema anterior, todos que lançam horas viam o tempo revisado dos próprios lançamentos. Aqui isso é uma permissão de cada perfil: em Administração › Perfis, marque Ver o tempo revisado das próprias horas nos perfis que devem vê-lo.",
     "divergence:work-group-deleted-in-source": "Grupo excluído no sistema anterior",
     "divergence:work-group-deleted-in-source.help":
       "Este grupo veio numa carga anterior, mas não existe mais no sistema anterior. Ele foi inativado (não excluído) e deixa de dar direitos; o histórico dele continua guardado.",
@@ -544,6 +547,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-leader-default-profile": "Leaders with only the default role",
     "divergence:work-group-leader-default-profile.help":
       "A leader of this group hasn't been given any role yet and acts with the default role (Advogado among the built-in roles), which neither approves nor corrects the team's time. In Administration › Roles › Users, give them the role that matches what they do at the firm.",
+    "divergence:billable-time-shown-to-timekeepers": "Billable time shown to timekeepers",
+    "divergence:billable-time-shown-to-timekeepers.help":
+      "In the previous system, everyone who recorded time saw the billable time of their own entries. Here it is a permission of each role: in Administration › Roles, check See the billable time of their own time on the roles that should see it.",
     "divergence:work-group-deleted-in-source": "Group deleted in the previous system",
     "divergence:work-group-deleted-in-source.help":
       "This group came over in an earlier load, but the previous system no longer has it. It was deactivated (not deleted) and gives no rights; its history is kept.",
@@ -855,6 +861,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:work-group-leader-default-profile": "Responsables solo con el perfil predeterminado",
     "divergence:work-group-leader-default-profile.help":
       "Un responsable de este grupo aún no recibió ningún perfil y actúa con el perfil predeterminado (Advogado, entre los perfiles que vienen listos), que no aprueba ni corrige horas del equipo. En Administración › Perfiles › Usuarios, dale el perfil que corresponde a lo que hace en el estudio.",
+    "divergence:billable-time-shown-to-timekeepers": "Tiempo facturable visible para quien registra horas",
+    "divergence:billable-time-shown-to-timekeepers.help":
+      "En el sistema anterior, todos los que registraban horas veían el tiempo facturable de sus propios registros. Aquí es un permiso de cada perfil: en Administración › Perfiles, marca Ver el tiempo facturable de tus propias horas en los perfiles que deban verlo.",
     "divergence:work-group-deleted-in-source": "Grupo eliminado en el sistema anterior",
     "divergence:work-group-deleted-in-source.help":
       "Este grupo vino en una carga anterior, pero el sistema anterior ya no lo tiene. Se inactivó (no se eliminó) y deja de dar derechos; su historial se conserva.",

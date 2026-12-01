@@ -620,7 +620,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var above = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 60, "Mínimo cobrado"), ct), ct, HttpStatusCode.Created);
         await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 110, "Acompanha"), ct), ct, HttpStatusCode.Created);
         await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 200, "Não cobrável", billable: false), ct), ct, HttpStatusCode.Created);
-        Assert.Null(cut["billableMinutes"]); // Bruno doesn't see Billable Time (setting off)
+        Assert.Null(cut["billableMinutes"]); // Bruno doesn't see Billable Time (no view-billing)
         var seen = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{(string)cut["id"]!}", ct), ct);
         Assert.Equal((120, false), ((int)seen["billableMinutes"]!, (bool)seen["billableMinutesSet"]!)); // follows the worked time
 
@@ -657,16 +657,10 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var cutRow = lines.Single(l => l.Contains("Cortado", StringComparison.Ordinal)).Split(';');
         Assert.Equal(("130", "90"), (cutRow[Column("minutes")].Trim('"'), cutRow[Column("billable_minutes")].Trim('"')));
 
-        // The Timesheet shows Billable Time to everyone only when the Tenant turns it on (default off).
-        Assert.False((bool)(await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/settings", ct), ct))["showBillableTime"]!);
-        var version = (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["version"]!;
-        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings",
-            new { basedOn = version, values = new Dictionary<string, object?> { ["timeExpense.showBillableTimeOnTimesheet"] = true } }, ct), ct);
-        Assert.True((bool)(await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/settings", ct), ct))["showBillableTime"]!);
     }
 
     [Fact]
-    public async Task Billable_time_is_hidden_on_the_server_from_a_lawyer_until_the_Tenant_shows_it()
+    public async Task Billing_details_are_hidden_on_the_server_from_a_lawyer_until_a_Profile_shows_them()
     {
         var s = await StartAsync("te_billable_hidden");
         await using var _ = s.Factory;
@@ -679,14 +673,17 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
                 .ExecuteUpdateAsync(u => u.SetProperty(e => e.BillableMinutesSet, 90), ct);
         }
 
-        // Setting off (the default): Bruno (Advogado, no view-all) gets no Billable Time anywhere.
+        // Bruno (Advogado: no view-billing) gets no billing detail anywhere, only the plain billable flag
+        // (docs/specs/access-by-permission.md §3.3, example 8).
         Assert.Null(entry["billableMinutes"]);
         var mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
         Assert.Equal((120, null, null), ((int)mine["minutes"]!, (int?)mine["billableMinutes"], (bool?)mine["billableMinutesSet"]));
+        Assert.True((bool)mine["billable"]!);
+        Assert.Equal((null, null, null, null), ((string?)mine["billingStatus"], (bool?)mine["onPreBill"], (bool?)mine["reviewed"], mine["billedAs"]?.ToJsonString()));
         var list = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}", ct), ct);
         Assert.Equal((120, null), ((int)list["totals"]!["minutes"]!, (int?)list["totals"]!["billableMinutes"]));
         Assert.Null(list["items"]![0]!["billableMinutes"]);
-        foreach (var query in new[] { "f=billableMinutes:gt:60", "sort=-billableMinutes" })
+        foreach (var query in new[] { "f=billableMinutes:gt:60", "sort=-billableMinutes", "f=billingStatus:in:Billed", "sort=billingStatus", "f=onPreBill:eq:true" })
         {
             var refused = await s.Lawyer.GetAsync($"/api/time-entries?{day}&{query}", ct);
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
@@ -698,27 +695,44 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.Contains("\"field-not-permitted\"", await export.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         var csv = await s.Lawyer.ExportStringAsync("time-entries", day, ct);
         Assert.DoesNotContain("billable_minutes", csv.Split("\r\n")[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("billing_status", csv.Split("\r\n")[0], StringComparison.Ordinal);
 
-        async Task<DatasetResult> MeasureAsync()
+        async Task<DatasetResult> MeasureAsync(params string[] permissions)
         {
             await using var scope = s.Factory.Services.CreateTenantScope("te_billable_hidden");
             var dataset = scope.ServiceProvider.GetServices<IDataset>().Single(d => d.Key == "time-entries");
-            var access = new AccessSnapshot("bruno.lawyer", null, [], new HashSet<string> { Permissions.TimeEntriesRecord }, false);
+            var access = new AccessSnapshot("bruno.lawyer", null, [], new HashSet<string>([Permissions.TimeEntriesRecord, .. permissions]), false);
             return await dataset.QueryAsync(new DatasetQuery([], [DatasetMeasure.Sum("billableMinutes")]), access, ct);
         }
 
-        await Assert.ThrowsAsync<DatasetQueryException>(MeasureAsync);
+        await Assert.ThrowsAsync<DatasetQueryException>(() => MeasureAsync());
 
-        // The Tenant shows Billable Time on the Timesheet: Bruno sees it, filters, sorts and exports it, and the Dataset answers.
-        var version = (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["version"]!;
-        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings",
-            new { basedOn = version, values = new Dictionary<string, object?> { ["timeExpense.showBillableTimeOnTimesheet"] = true } }, ct), ct);
+        // A Profile with view-own-billable-time: Bruno sees the Billable Time of his own entries, nothing else of billing
+        // (no filter, sort, total, export column or chart by it). The Administrator's entry stays without it.
+        async Task GiveAsync(params string[] permissions)
+        {
+            var created = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/access/profiles",
+                new { name = $"Teste {string.Join('+', permissions)}", permissions = permissions.Prepend(Permissions.TimeEntriesRecord).ToArray() }, ct), ct, HttpStatusCode.Created);
+            await JsonAsync(await s.Admin.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles",
+                new { version = await WorkGroupTeam.VersionAsync(s.Admin, "bruno.lawyer", ct), profileIds = new[] { (string)created["id"]! } }, ct), ct);
+        }
+
+        await GiveAsync(Permissions.TimeEntriesViewOwnBillableTime);
         mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
+        Assert.Equal((90, true, null), ((int)mine["billableMinutes"]!, (bool)mine["billableMinutesSet"]!, (string?)mine["billingStatus"]));
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Lawyer.GetAsync($"/api/time-entries?{day}&sort=-billableMinutes", ct)).StatusCode);
+        Assert.Null((await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}", ct), ct))["totals"]!["billableMinutes"]);
+        await Assert.ThrowsAsync<DatasetQueryException>(() => MeasureAsync(Permissions.TimeEntriesViewOwnBillableTime));
+
+        // A Profile with view-billing: he sees, filters, sorts and exports every billing detail, and the Dataset answers.
+        await GiveAsync(Permissions.TimeEntriesViewBilling);
+        mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
+        Assert.Equal("Unbilled", (string?)mine["billingStatus"]);
         Assert.Equal((90, true), ((int)mine["billableMinutes"]!, (bool)mine["billableMinutesSet"]!));
         list = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}&f=billableMinutes:gt:60&sort=-billableMinutes", ct), ct);
         Assert.Equal((1, 90), ((int)list["total"]!, (int)list["totals"]!["billableMinutes"]!));
         Assert.Contains("billable_minutes", (await s.Lawyer.ExportStringAsync("time-entries", day, ct)).Split("\r\n")[0], StringComparison.Ordinal);
-        Assert.Equal(90m, (await MeasureAsync()).Rows.Sum(r => r.Measures[0]));
+        Assert.Equal(90m, (await MeasureAsync(Permissions.TimeEntriesViewBilling)).Rows.Sum(r => r.Measures[0]));
     }
 
     private static object Settings(int basedOn, int? increment = null, string? clientId = null, string? matterId = null)

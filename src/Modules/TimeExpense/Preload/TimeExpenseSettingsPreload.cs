@@ -20,6 +20,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
     private const string Increment = "UT_QUANT_MINUTOS";
     private const string ComplementaryClient = "CLIENTE_TEMPOCOMP";
     private const string VacationMatter = "CASO_FERIAS";
+    private const string ShowRevisedTime = "TIMESHEET_EXIBIR_TEMPO_REVISADO";
 
     /// <summary>
     /// Every problem code this step reports, each explained on the Migration Report (<c>problem:&lt;code&gt;</c>, checked by
@@ -43,6 +44,9 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
         new("billing-increment-not-mapped", "adr-0044"), // not a whole number of 1 to 60 minutes: the default (10) applies
         new("complementary-time-client-not-migrated", "adr-0044"), // the Client wasn't migrated: no Complementary Time Client
         new("vacation-matter-not-mapped", "adr-0044"), // not migrated, or not a Matter of that Client: no Vacation Matter
+        // LegalDesk 12 showed revised time to every timekeeper: here a Permission per Profile (time-entries.view-own-billable-time,
+        // owner 2026-12-01), which the Tenant Admin grants to the Profiles that should see it (no Profiles Pre-load yet).
+        new("billable-time-shown-to-timekeepers", "adr-0036"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -51,7 +55,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
         var preferences = new Dictionary<string, string?>(StringComparer.Ordinal);
         // One licence per installation in practice; the lowest licence wins if a copy has more (as every other step reads all).
         await foreach (var row in context.Source.QueryAsync(
-            $"SELECT p.nome, p.valor FROM {context.Source.Schema}.sis_preferencia p WHERE p.nome IN ('{Increment}', '{ComplementaryClient}', '{VacationMatter}') ORDER BY p.id_licenca, p.nome", ct))
+            $"SELECT p.nome, p.valor FROM {context.Source.Schema}.sis_preferencia p WHERE p.nome IN ('{Increment}', '{ComplementaryClient}', '{VacationMatter}', '{ShowRevisedTime}') ORDER BY p.id_licenca, p.nome", ct))
         {
             var name = Convert.ToString(row["NOME"], CultureInfo.InvariantCulture)!;
             if (!preferences.ContainsKey(name))
@@ -79,6 +83,11 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
             {
                 report.Warning("billing-increment-not-mapped", Increment);
             }
+        }
+
+        if (string.Equals(preferences.GetValueOrDefault(ShowRevisedTime), "S", StringComparison.OrdinalIgnoreCase))
+        {
+            report.Warning("billable-time-shown-to-timekeepers", ShowRevisedTime);
         }
 
         // In a dry run Legal's step wrote nothing yet, so the Client and Matter can't be looked up: nothing to check or write.

@@ -4,12 +4,11 @@ Em **Administração › Configurações**, os **administradores do escritório*
 
 ## Lançamento de horas
 
-| Campo                                     | O que faz                                                                                                                                                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Unidade de tempo (minutos)**            | O tempo lançado é arredondado para cima em múltiplos deste valor: 10 (padrão), 6, 5, 1 ou outro de 1 a 60. Com 6, `0:07` vira `0:12`. Vale para lançamentos novos e para tempos alterados; os já salvos não mudam. |
-| **Cliente de tempo complementar**         | O cliente interno do escritório. Somente os casos dele aceitam lançamentos em **datas futuras**, por exemplo férias programadas. Em branco, nenhum caso aceita datas futuras.                                      |
-| **Caso de férias**                        | O caso do cliente de tempo complementar em que as férias são lançadas. Escolha antes o cliente.                                                                                                                    |
-| **Mostrar o tempo revisado no timesheet** | Ligado, cada profissional vê, só para consulta, o tempo revisado (o que será cobrado) dos seus lançamentos e o tempo cobrável da semana. Desligado (padrão), só quem vê as horas de todos vê esses valores.        |
+| Campo                             | O que faz                                                                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Unidade de tempo (minutos)**    | O tempo lançado é arredondado para cima em múltiplos deste valor: 10 (padrão), 6, 5, 1 ou outro de 1 a 60. Com 6, `0:07` vira `0:12`. Vale para lançamentos novos e para tempos alterados; os já salvos não mudam. |
+| **Cliente de tempo complementar** | O cliente interno do escritório. Somente os casos dele aceitam lançamentos em **datas futuras**, por exemplo férias programadas. Em branco, nenhum caso aceita datas futuras.                                      |
+| **Caso de férias**                | O caso do cliente de tempo complementar em que as férias são lançadas. Escolha antes o cliente.                                                                                                                    |
 
 Para buscar o cliente, digite parte do nome, do código ou do CNPJ/CPF e escolha-o na lista; **Remover** deixa o campo em branco. Clique em **Salvar**: a tela confirma com o número da nova versão.
 

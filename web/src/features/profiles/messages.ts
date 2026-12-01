@@ -104,6 +104,9 @@ export const profileMessages = defineMessages({
       "Lançar e alterar as horas da equipe (conforme os direitos do grupo de trabalho)",
     "permission.time-entries.unlock-team-periods": "Desbloquear períodos fechados dos integrantes da equipe",
     "permission.time-entries.unlock-own-periods": "Desbloquear os próprios períodos fechados",
+    "permission.time-entries.view-billing":
+      "Ver como as horas são faturadas (tempo revisado, profissional revisado, situação de faturamento)",
+    "permission.time-entries.view-own-billable-time": "Ver o tempo revisado das próprias horas",
     "permission.time-entries.closed-matter": "Pode lançar em caso encerrado",
     "permission.time-entries.closed-period": "Pode lançar em período fechado",
     "permission.time-entries.over-daily-cap": "Pode exceder o limite diário da categoria",
@@ -258,6 +261,9 @@ export const profileMessages = defineMessages({
     "permission.time-entries.edit-team": "Record and edit the team's time (as the work group's rights allow)",
     "permission.time-entries.unlock-team-periods": "Unlock closed periods of team members",
     "permission.time-entries.unlock-own-periods": "Unlock their own closed periods",
+    "permission.time-entries.view-billing":
+      "See how time is billed (billable time, billed-as timekeeper, billing status)",
+    "permission.time-entries.view-own-billable-time": "See the billable time of their own time",
     "permission.time-entries.closed-matter": "May record time in a closed matter",
     "permission.time-entries.closed-period": "May record time in a closed period",
     "permission.time-entries.over-daily-cap": "May exceed the classification's daily limit",
@@ -411,6 +417,9 @@ export const profileMessages = defineMessages({
       "Registrar y modificar las horas del equipo (según los derechos del grupo de trabajo)",
     "permission.time-entries.unlock-team-periods": "Desbloquear períodos cerrados de los integrantes del equipo",
     "permission.time-entries.unlock-own-periods": "Desbloquear tus propios períodos cerrados",
+    "permission.time-entries.view-billing":
+      "Ver cómo se facturan las horas (tiempo facturable, profesional facturado, situación de facturación)",
+    "permission.time-entries.view-own-billable-time": "Ver el tiempo facturable de tus propias horas",
     "permission.time-entries.closed-matter": "Puede registrar en un asunto cerrado",
     "permission.time-entries.closed-period": "Puede registrar en un período cerrado",
     "permission.time-entries.over-daily-cap": "Puede superar el límite diario de la categoría",
