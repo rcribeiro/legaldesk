@@ -266,6 +266,9 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Cópia da fatura para endereço não trazido",
     "invoice-copy-not-migrated.help":
       "O caso mandava uma cópia da fatura para um endereço (código ao lado) que não foi trazido. Inclua o destinatário nos contatos de faturamento da regra e salve.",
+    "coverage-left-on-rule": "Caso ficou numa regra que não o fatura mais",
+    "coverage-left-on-rule.help":
+      "A regra de faturamento do sistema anterior (ao lado) deixou de faturar este caso, mas ele não tem uma regra própria para onde voltar: os lançamentos continuam nessa regra, que não fatura mais. Troque a regra no cartão Faturamento do caso.",
     "legacy-rule-not-applied": "Regra de faturamento do LegalDesk 12 não trazida",
     "legacy-rule-not-applied.help":
       "O caso estava numa regra de faturamento do LegalDesk 12 (ao lado), mas o escritório faturava pelo SISJURI, e o LegalDesk 12 nunca faturou por essa regra. A regra não foi trazida (fica no arquivo do sistema anterior); o caso ficou com a regra de faturamento do SISJURI. Aceite a pendência depois de conferir.",
@@ -576,6 +579,9 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Invoice copy to an address that wasn't brought over",
     "invoice-copy-not-migrated.help":
       "The matter sent a copy of its invoices to an address (code shown) that wasn't brought over. Add the recipient to the arrangement's invoice contacts and save it.",
+    "coverage-left-on-rule": "Matter left on an arrangement that no longer bills it",
+    "coverage-left-on-rule.help":
+      "The previous system's billing rule (shown) no longer bills this matter, but the matter has no arrangement of its own to go back to: its items stay on that rule's arrangement, which no longer bills. Change the arrangement on the matter's Billing card.",
     "legacy-rule-not-applied": "LegalDesk 12 billing rule not brought over",
     "legacy-rule-not-applied.help":
       "The matter was in a LegalDesk 12 billing rule (shown), but the firm billed through SISJURI and LegalDesk 12 never billed by that rule. The rule wasn't brought over (it stays in the previous system's archive); the matter has its SISJURI billing arrangement. Accept the issue once checked.",
@@ -889,6 +895,9 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Copia de la factura a una dirección que no se trajo",
     "invoice-copy-not-migrated.help":
       "El asunto enviaba una copia de sus facturas a una dirección (código al lado) que no se trajo. Agrega el destinatario a los contactos de facturación del acuerdo y guárdalo.",
+    "coverage-left-on-rule": "Asunto quedó en un acuerdo que ya no lo factura",
+    "coverage-left-on-rule.help":
+      "La regla de facturación del sistema anterior (al lado) dejó de facturar este asunto, pero el asunto no tiene un acuerdo propio al cual volver: sus registros siguen en ese acuerdo, que ya no factura. Cambia el acuerdo en la tarjeta Facturación del asunto.",
     "legacy-rule-not-applied": "Regla de facturación de LegalDesk 12 no traída",
     "legacy-rule-not-applied.help":
       "El asunto estaba en una regla de facturación de LegalDesk 12 (al lado), pero el despacho facturaba con SISJURI y LegalDesk 12 nunca facturó con esa regla. La regla no se trajo (queda en el archivo del sistema anterior); el asunto tiene su acuerdo de facturación de SISJURI. Acepta la pendiente después de revisarla.",

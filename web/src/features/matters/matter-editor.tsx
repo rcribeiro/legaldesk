@@ -7,6 +7,7 @@ import { useCurrentUser } from "@/auth/current-user";
 import { useAccess } from "@/auth/access";
 import { accessMessages } from "@/auth/access-messages";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
@@ -16,6 +17,8 @@ import type { PublishedConfiguration } from "@/configuration/types";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import type { MatterCoverage } from "@/features/billing-arrangements/api";
+import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { MatterBillingCard } from "@/features/billing-arrangements/matter-billing-card";
 import { MatterRatesCard } from "@/features/rates/matter-rates-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
@@ -135,6 +138,7 @@ function actionsFor(x: MatterResponse, m: MatterMessages): { action: Action; lab
 /** Create or edit a Matter and its status (docs/specs/clients-and-matters.md); its Billing card shows the arrangements that bill it (ADR-0045). */
 export function MatterEditor() {
   const { can } = useAccess();
+  const { confirm, dialog } = useConfirm();
   const { m: am } = useI18n(accessMessages);
   const { id } = useParams();
   const [params] = useSearchParams();
@@ -269,11 +273,59 @@ export function MatterEditor() {
       }
       return;
     }
+    // A child Matter rides its parent's arrangements (billing-arrangements §2 rule 16): offer to move the coverage there, through
+    // Billing's move, then save again (Legal never writes Billing).
+    if (
+      !isNew &&
+      parentId &&
+      can("billing-arrangements.edit") &&
+      result.problems.length > 0 &&
+      result.problems.every((p) => p.code === "child-matter-rides-parent") &&
+      (await confirm({
+        title: m.moveToParentTitle,
+        description: m.moveToParentText,
+        confirmLabel: m.moveToParentConfirm,
+      }))
+    ) {
+      if (await moveToParent(id!, parentId)) {
+        await save();
+        return;
+      }
+      setBanner({ kind: "error", text: m.moveToParentFailed });
+      return;
+    }
     setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));
     setBanner({
       kind: "error",
       text: result.status === 409 ? pm.conflict : result.problems.length ? pm.attention : result.message,
     });
+  }
+
+  /** Moves each kind whose arrangement differs from the parent's this month (Billing's "Change arrangement…" API). */
+  async function moveToParent(matterId: string, parentMatterId: string): Promise<boolean> {
+    setBusy(true);
+    try {
+      const [mine, theirs] = await Promise.all([
+        api.get<MatterCoverage>(`/api/matters/${matterId}/billing-coverage`),
+        api.get<MatterCoverage>(`/api/matters/${parentMatterId}/billing-coverage`),
+      ]);
+      if (!mine.ok || !theirs.ok) return false;
+      for (const kind of theirs.data.kinds) {
+        const target = kind.arrangement;
+        const current = mine.data.kinds.find((k) => k.itemKind === kind.itemKind)?.arrangement;
+        if (!target || current?.id === target.id) continue;
+        const moved = await api.post<MatterCoverage>(`/api/matters/${matterId}/billing-coverage/move`, {
+          itemKind: kind.itemKind,
+          arrangementId: target.id,
+          fromMonth: `${firmMonth()}-01`,
+          reason: m.moveToParentReason,
+        });
+        if (!moved.ok) return false;
+      }
+      return true;
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function act() {
@@ -299,6 +351,7 @@ export function MatterEditor() {
 
   return (
     <section className="flex flex-col gap-6" aria-labelledby="matter-heading">
+      {dialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
@@ -494,7 +547,21 @@ export function MatterEditor() {
           can("billing-arrangements.edit") ||
           can("billing-arrangements.fee-types")) && (
           <div data-tour="matter-billing">
-            <MatterBillingCard matterId={loaded.id} clientId={loaded.client.id} />
+            <MatterBillingCard
+              matterId={loaded.id}
+              clientId={loaded.client.id}
+              parent={
+                loaded.parentMatterId
+                  ? {
+                      id: loaded.parentMatterId,
+                      label: (() => {
+                        const p = siblings.find((x) => x.id === loaded.parentMatterId);
+                        return p ? `${p.number} · ${p.title}` : "";
+                      })(),
+                    }
+                  : null
+              }
+            />
           </div>
         )}
       {!isNew && loaded && <MatterRatesCard matterId={loaded.id} code={loaded.code} title={loaded.title} />}

@@ -32,6 +32,12 @@ public interface IMatterDirectory
     /// </summary>
     Task<IReadOnlyList<MatterReviewers>> ReviewersAfterAsync(Guid? after, int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Every descendant of these Matters (children, their children, …), one query per level of 500 parents (index on
+    /// <c>parent_matter_id</c>); a Matter's children are few. A child is billed by its parent's arrangements (ADR-0045, rule 16).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> DescendantsAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Matters migrated from these legacy rows (source <c>ldesk.cad_caso</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }

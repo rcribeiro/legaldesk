@@ -175,6 +175,7 @@ export const problemMessages = defineMessages({
       "Esta alteração deixaria lançamentos ainda não faturados sem regra de faturamento. Passe-os antes para outra regra com Trocar regra… no caso.",
     "last-coverage": "Um caso precisa manter ao menos uma linha de abrangência: encerre-a em vez de apagá-la.",
     conflict: "Este registro foi alterado por outra pessoa. Recarregue a página e tente de novo.",
+    "child-matter-rides-parent": "Caso filho: é faturado pelas regras de faturamento do caso principal.",
     attention: "Alguns campos precisam de atenção.",
   },
   en: {
@@ -348,6 +349,7 @@ export const problemMessages = defineMessages({
       "This change would leave unbilled items without a billing arrangement. First move them to another arrangement with Change arrangement… on the matter.",
     "last-coverage": "A matter must keep at least one coverage row: end it instead of deleting it.",
     conflict: "Someone else changed this record. Reload the page and try again.",
+    "child-matter-rides-parent": "Child matter: it is billed by its parent matter's billing arrangements.",
     attention: "Some fields need your attention.",
   },
   es: {
@@ -524,6 +526,7 @@ export const problemMessages = defineMessages({
       "Este cambio dejaría registros aún no facturados sin acuerdo de facturación. Primero pásalos a otro acuerdo con Cambiar acuerdo… en el asunto.",
     "last-coverage": "Un asunto debe mantener al menos una fila de cobertura: termínala en lugar de borrarla.",
     conflict: "Otra persona modificó este registro. Recarga la página e intenta de nuevo.",
+    "child-matter-rides-parent": "Asunto hijo: se factura con los acuerdos de facturación del asunto principal.",
     attention: "Algunos campos requieren tu atención.",
   },
 });

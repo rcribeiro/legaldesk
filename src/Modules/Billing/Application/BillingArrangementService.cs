@@ -377,8 +377,11 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid(problems);
         }
 
+        // Children follow their parent's rows (rule 16): their Matters are locked with the others.
+        var followers = await matters.DescendantsAsync(rows.Select(r => r.MatterId).Distinct().ToList(), ct);
+
         // Lock each Matter's coverage (in a fixed order, so two saves never wait on each other), then check the other arrangements.
-        foreach (var matterId in matterIds.Order())
+        foreach (var matterId in matterIds.Union(followers).Order())
         {
             await db.NextAsync(LockKey(matterId), ct);
         }
@@ -398,6 +401,11 @@ internal sealed partial class BillingArrangementService(
             return Outcome<ArrangementView>.Invalid(problems);
         }
 
+        if (await ChildRowsProblemsAsync(arrangement, rows, found, ct) is { Count: > 0 } childProblems)
+        {
+            return Outcome<ArrangementView>.Invalid(childProblems);
+        }
+
         // Never leave unbilled work without an arrangement (owner decision 2026-11-30): what this arrangement stops covering
         // must be covered by another one, or have no unbilled items.
         var otherRows = others.Select(o => o.Row).ToList();
@@ -414,6 +422,7 @@ internal sealed partial class BillingArrangementService(
         }
 
         var before = CoverageText(arrangement.Coverage, found);
+        var beforeRows = arrangement.Coverage.Select(c => (c.MatterId, c.ItemKind, c.FromMonth, c.ToMonth)).ToHashSet();
         var now = clock.Now;
         var kept = new HashSet<BillingCoverage>();
         foreach (var row in rows)
@@ -440,6 +449,16 @@ internal sealed partial class BillingArrangementService(
         {
             arrangement.RemoveCoverage(gone);
             db.Coverage.Remove(gone);
+        }
+
+        // Rule 16: each new or changed row of a Matter with children is followed by its children (unless this save set their rows).
+        if (followers.Count > 0)
+        {
+            var sent = rows.Select(r => (r.MatterId, r.ItemKind)).ToHashSet();
+            foreach (var row in rows.Where(r => !beforeRows.Contains((r.MatterId, r.ItemKind, Months.Start(r.FromMonth), r.ToMonth is { } t ? Months.Start(t) : (DateOnly?)null))))
+            {
+                await FollowParentAsync(row.MatterId, row.ItemKind, row.FromMonth, row.ToMonth, arrangement, sent, actor.Login, now, ct);
+            }
         }
 
         var after = CoverageText(arrangement.Coverage, found);
@@ -504,7 +523,21 @@ internal sealed partial class BillingArrangementService(
             return Outcome<MatterCoverageView>.Invalid("arrangementId", "arrangement-inactive", "The Billing Arrangement is inactive.");
         }
 
-        await db.NextAsync(LockKey(matterId), ct);
+        if (matter.ParentMatterId is { } parentId
+            && (await ChildCoverage.ParentArrangementsAsync(db, parentId, move.FromMonth, ct)).TryGetValue(move.ItemKind, out var parentArrangement)
+            && parentArrangement.Id != target.Id)
+        {
+            var parent = (await matters.GetAsync([parentId], ct)).GetValueOrDefault(parentId);
+            return Outcome<MatterCoverageView>.Invalid("arrangementId", ChildCoverage.Code,
+                ChildCoverage.Message(parent?.Code ?? "", parentArrangement.Code, parentArrangement.Name));
+        }
+
+        var followers = await matters.DescendantsAsync([matterId], ct);
+        foreach (var id in followers.Append(matterId).Order())
+        {
+            await db.NextAsync(LockKey(id), ct);
+        }
+
         var from = Months.Start(move.FromMonth);
         var now = clock.Now;
         var rows = await db.Coverage.Where(c => c.MatterId == matterId && c.ItemKind == move.ItemKind).ToListAsync(ct);
@@ -540,6 +573,11 @@ internal sealed partial class BillingArrangementService(
             {
                 source.Touch(actor.Login, now);
             }
+        }
+
+        if (followers.Count > 0)
+        {
+            await FollowParentAsync(matterId, move.ItemKind, from, null, target, [], actor.Login, now, ct); // rule 16: its children move with it
         }
 
         var inLines = touched.GetValueOrDefault(target.Id) ?? [];
@@ -755,6 +793,113 @@ internal sealed partial class BillingArrangementService(
             + string.Join(',', p.Contacts.OrderBy(c => c.SortOrder).Select(c => $"{c.PersonId}:{c.EmailId}:{c.AddressId}:{c.PhoneId}:{c.IsPrimary}"))));
 
     internal static string LockKey(Guid matterId) => $"coverage:{matterId}";
+
+    /// <summary>
+    /// Rule 16: the descendants of <paramref name="parentId"/> follow its <paramref name="kind"/> onto <paramref name="target"/> over
+    /// [from, to]: their rows of that kind overlapping the range are cut around it (ended before, resumed after, or removed) and one
+    /// row on the target covers the range. In the caller's transaction, under locks the caller took (every descendant). A Matter's
+    /// children are few; one query per 500 of them. Descendants whose kind is in <paramref name="sent"/> were set by the save itself.
+    /// </summary>
+    private async Task FollowParentAsync(
+        Guid parentId, ItemKind kind, DateOnly from, DateOnly? to, BillingArrangement target, IReadOnlySet<(Guid, ItemKind)> sent, string user, DateTimeOffset now, CancellationToken ct)
+    {
+        var start = Months.Start(from);
+        var end = to is { } t ? Months.Start(t) : (DateOnly?)null;
+        var children = (await matters.DescendantsAsync([parentId], ct)).Where(c => !sent.Contains((c, kind))).ToList();
+        var lines = new List<string>();
+        foreach (var chunk in children.Chunk(500))
+        {
+            var ids = chunk.ToList();
+            var rows = await db.Coverage.Where(c => ids.Contains(c.MatterId) && c.ItemKind == kind).ToListAsync(ct);
+            var codes = await matters.GetAsync(ids, ct);
+            foreach (var child in ids)
+            {
+                var mine = rows.Where(r => r.MatterId == child && db.Entry(r).State != EntityState.Deleted).ToList();
+                if (mine.Any(r => r.ArrangementId == target.Id && r.FromMonth == start && r.ToMonth == end))
+                {
+                    continue;
+                }
+
+                foreach (var r in mine.Where(r => r.Overlaps(start, end)))
+                {
+                    var (rFrom, rTo) = (r.FromMonth, r.ToMonth);
+                    if (rFrom < start)
+                    {
+                        r.EndAt(Months.Previous(start));
+                        if (end is { } e && (rTo is null || rTo > e))
+                        {
+                            db.Coverage.Add(BillingCoverage.Create(r.ArrangementId, child, kind, e.AddMonths(1), rTo, user, now)); // what was after the range
+                        }
+                    }
+                    else if (end is { } e && (rTo is null || rTo > e))
+                    {
+                        r.Set(e.AddMonths(1), rTo);
+                    }
+                    else
+                    {
+                        db.Coverage.Remove(r);
+                    }
+                }
+
+                var row = BillingCoverage.Create(target.Id, child, kind, start, end, user, now);
+                target.AddCoverage(row);
+                db.Coverage.Add(row);
+                lines.Add($"{kind} {codes.GetValueOrDefault(child)?.Code ?? child.ToString()}: → {Months.Text(start)}..{(end is { } x ? Months.Text(x) : "")}");
+            }
+        }
+
+        if (lines.Count > 0)
+        {
+            db.ArrangementChanges.Add(ArrangementChange.Record(target.Id, ArrangementChangeKind.CoverageMovedIn, "Caso filho acompanha o caso principal", string.Join('\n', lines), user, now));
+        }
+    }
+
+    /// <summary>
+    /// Rule 16: a child Matter's new or changed row must be on the arrangement that covers its parent's same kind in the row's first
+    /// month (this save's rows first, then the parent's saved coverage). Rows the save leaves as they were are never refused, so an
+    /// arrangement a migration left a child on can still be edited. One query per distinct parent and month.
+    /// </summary>
+    private async Task<List<FieldProblem>> ChildRowsProblemsAsync(
+        BillingArrangement arrangement, IReadOnlyList<CoverageInput> rows, IReadOnlyDictionary<Guid, MatterSummary> found, CancellationToken ct)
+    {
+        var problems = new List<FieldProblem>();
+        var parents = new Dictionary<(Guid, DateOnly), Dictionary<ItemKind, (Guid Id, string Code, string Name)>>();
+        IReadOnlyDictionary<Guid, MatterSummary>? parentSummaries = null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (!found.TryGetValue(row.MatterId, out var matter) || matter.ParentMatterId is not { } parentId)
+            {
+                continue;
+            }
+
+            var from = Months.Start(row.FromMonth);
+            var to = row.ToMonth is { } t ? Months.Start(t) : (DateOnly?)null;
+            if (arrangement.Coverage.Any(c => c.MatterId == row.MatterId && c.ItemKind == row.ItemKind && c.FromMonth == from && c.ToMonth == to))
+            {
+                continue; // unchanged
+            }
+
+            if (rows.Any(r => r.MatterId == parentId && r.ItemKind == row.ItemKind && Months.Overlap(r.FromMonth, r.ToMonth, from, from)))
+            {
+                continue; // the parent's same kind is billed here that month
+            }
+
+            if (!parents.TryGetValue((parentId, from), out var billing))
+            {
+                parents[(parentId, from)] = billing = await ChildCoverage.ParentArrangementsAsync(db, parentId, from, ct);
+            }
+
+            if (billing.TryGetValue(row.ItemKind, out var parentArrangement) && parentArrangement.Id != arrangement.Id)
+            {
+                parentSummaries ??= await matters.GetAsync(found.Values.Select(m => m.ParentMatterId).OfType<Guid>().Distinct().ToList(), ct);
+                problems.Add(new($"coverage[{i}].matterId", ChildCoverage.Code,
+                    ChildCoverage.Message(parentSummaries.GetValueOrDefault(parentId)?.Code ?? "", parentArrangement.Code, parentArrangement.Name)));
+            }
+        }
+
+        return problems;
+    }
 
     private async Task<List<(BillingArrangement Arrangement, BillingCoverage Row)>> OtherCoverageAsync(IReadOnlyList<Guid> matterIds, Guid exceptArrangementId, CancellationToken ct)
     {

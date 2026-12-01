@@ -21,10 +21,67 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.NextAsync(BillingArrangementService.LockKey(matter.MatterId), ct);
-        await CreateOwnAsync(matter, user, ct);
+        if (matter.ParentMatterId is not { } parentId || !await JoinParentAsync(matter, parentId, user, ct))
+        {
+            await CreateOwnAsync(matter, user, ct);
+        }
+
         await rateTerms.AddDefaultTermsAsync(matter.MatterId, matter.ClientId, matter.OpenedOn, user, ct); // the Client's default Rate Table (ADR-0039)
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// A new child Matter rides its parent (billing-arrangements §2 rule 16): each kind the parent's arrangements cover in the child's
+    /// opening month is covered by the same arrangement from that month; a kind the parent has none for stays uncovered (the Coverage
+    /// Check raises <c>not-covered</c> if work arrives). False when the parent has no coverage at all that month (the child then gets its
+    /// own arrangement, as any Matter, so it is never left with nothing).
+    /// </summary>
+    private async Task<bool> JoinParentAsync(NewMatter matter, Guid parentId, string user, CancellationToken ct)
+    {
+        if (await db.Coverage.AnyAsync(c => c.MatterId == matter.MatterId, ct))
+        {
+            return true; // already done
+        }
+
+        var billing = await ChildCoverage.ParentArrangementsAsync(db, parentId, matter.OpenedOn, ct);
+        var ids = billing.Values.Select(v => v.Id).Distinct().ToList();
+        var active = await db.Arrangements.Where(a => ids.Contains(a.Id) && a.Active).ToDictionaryAsync(a => a.Id, ct);
+        var now = clock.Now;
+        var joined = false;
+        foreach (var (kind, parent) in billing)
+        {
+            if (!active.TryGetValue(parent.Id, out var arrangement))
+            {
+                continue;
+            }
+
+            // Only the row is added: the arrangement's coverage isn't loaded (a parent's arrangement can bill thousands of Matters).
+            var row = BillingCoverage.Create(arrangement.Id, matter.MatterId, kind, matter.OpenedOn, null, user, now);
+            arrangement.Touch(user, now);
+            db.Coverage.Add(row);
+            db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.CoverageMovedIn, null,
+                $"{kind} {matter.Number}: → {Months.Text(Months.Start(matter.OpenedOn))}..", user, now));
+            joined = true;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return joined;
+    }
+
+    public async Task<string?> ChildCoverageProblemAsync(Guid matterId, Guid parentMatterId, CancellationToken ct)
+    {
+        var month = Months.Start(clock.Today);
+        var parent = await ChildCoverage.ParentArrangementsAsync(db, parentMatterId, month, ct);
+        var mine = await ChildCoverage.ParentArrangementsAsync(db, matterId, month, ct);
+        var wrong = parent.Where(p => !mine.TryGetValue(p.Key, out var m) || m.Id != p.Value.Id).ToList();
+        if (wrong.Count == 0)
+        {
+            return null;
+        }
+
+        var parentCode = (await matters.GetAsync([parentMatterId], ct)).GetValueOrDefault(parentMatterId)?.Code ?? "";
+        return string.Join(" ", wrong.Select(w => $"{w.Key}: {ChildCoverage.Message(parentCode, w.Value.Code, w.Value.Name)}"));
     }
 
     /// <summary>The Matter's own arrangement, created now; null when the Matter already had coverage.</summary>

@@ -84,6 +84,10 @@ On the matter's page, in the **Billing** card, use **Change arrangement…** on 
 
 For example, to bill the expenses of matters 0001 and 0002 on a "Quarterly expenses" arrangement from January 2027: an expense of 0001 dated 12/20/2026 stays with the matter's own arrangement; one dated 01/05/2027 goes to "Quarterly expenses"; 0001's time stays on its own arrangement.
 
+## Child matters
+
+A child matter (one with a **parent matter**) is always billed by the parent matter's arrangements: each kind of item of the child stays on the arrangement that bills the same kind on the parent. So LegalDesk refuses to add a child matter to an arrangement that doesn't bill its parent, or to move a kind of item of the child to an arrangement other than the parent's; the message names the right arrangement. On the child matter's **Billing** card, **Change arrangement…** is disabled.
+
 ## Ready to bill
 
 An arrangement is **ready to bill** when it covers at least one matter this month, its payors' shares add up to 100% and it has everything its fee type needs. An **incomplete** arrangement can be saved; the page lists what's missing, and it doesn't bill until then. Fee types with a flat fee, a cap or a minimum stay incomplete until flat fee terms and caps arrive in the system.

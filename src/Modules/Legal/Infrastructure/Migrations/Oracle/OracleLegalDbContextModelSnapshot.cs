@@ -1372,7 +1372,7 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_MATTER_OFFICES_OFFICE_ID");
 
-                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", null)
+                    b.HasOne("LegalDesk.Modules.Legal.Domain.Matter", "ParentMatter")
                         .WithMany()
                         .HasForeignKey("ParentMatterId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1393,6 +1393,8 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                     b.Navigation("Client");
 
                     b.Navigation("Office");
+
+                    b.Navigation("ParentMatter");
 
                     b.Navigation("PracticeArea");
 

@@ -364,6 +364,26 @@ internal sealed class MatterDirectory(LegalDbContext db) : IMatterDirectory
         return result;
     }
 
+    public async Task<IReadOnlyList<Guid>> DescendantsAsync(IReadOnlyCollection<Guid> parentIds, CancellationToken ct)
+    {
+        var all = new List<Guid>();
+        var seen = parentIds.ToHashSet();
+        var level = parentIds.Distinct().ToList();
+        while (level.Count > 0)
+        {
+            var next = new List<Guid>();
+            foreach (var chunk in level.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+            {
+                next.AddRange(await db.Matters.AsNoTracking().Where(m => m.ParentMatterId != null && chunk.Contains(m.ParentMatterId.Value)).Select(m => m.Id).ToListAsync(ct));
+            }
+
+            level = next.Where(seen.Add).ToList(); // never twice (a cycle is refused on save, but never loop on one)
+            all.AddRange(level);
+        }
+
+        return all;
+    }
+
     public async Task<IReadOnlyList<Guid>> IdsOfClientAsync(Guid clientId, CancellationToken ct) =>
         await db.Matters.AsNoTracking().Where(m => m.ClientId == clientId).Select(m => m.Id).ToListAsync(ct);
 

@@ -110,6 +110,16 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal("7001/R", instalmentIssues.Single(i => i.Code == "instalment-on-open-legacy-prebill").LegacyValue);
         Assert.Equal("1234.5678", instalmentIssues.Single(i => i.Code == "instalment-value-rounded").LegacyValue);
 
+        // m-3 is a child of m-2 (ID_CASO_MAE): it rides m-2's arrangement (rule 16), its own is deactivated, and its own Payor (pg-acme)
+        // differs from m-2's arrangement's, an informational Data Issue.
+        var m2Own = await billing.Arrangements.AsNoTracking().SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-2", ct);
+        Assert.Equal(4, await billing.Coverage.CountAsync(c => c.MatterId == matters["m-3"] && c.ArrangementId == m2Own.Id, ct));
+        var m3Own = await billing.Arrangements.AsNoTracking().Include(a => a.Coverage).SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-3", ct);
+        Assert.Equal((false, 0), (m3Own.Active, m3Own.Coverage.Count));
+        var childIssue = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
+            .SingleAsync(i => i.Entity == "matter" && i.Code == "group-member-own-payors" && i.LegacyId == "m-3", ct);
+        Assert.Equal("pg-acme:100", childIssue.LegacyValue);
+
         // m-1's own arrangement keeps its expenses (no rule bills them) and stays active.
         var own = await billing.Arrangements.AsNoTracking().Include(a => a.Coverage).SingleAsync(a => a.LegacySource == "ldesk.cad_caso" && a.LegacyId == "m-1", ct);
         Assert.True(own.Active);
