@@ -113,7 +113,7 @@ public sealed class AccessCacheTests(DatabaseFixture database)
             Assert.Equal(4, results.Count(r => r is not null));
         }
 
-        // An aborted caller cancels its own wait and disposes its scope at once; the others must still get the access.
+        // An aborted caller stops waiting and disposes its scope; the others, sharing the load it started, must still get the access.
         async Task<AccessSnapshot?> CallAsync(bool abort)
         {
             var scope = api.Services.CreateTenantScope(tenant);
@@ -126,17 +126,19 @@ public sealed class AccessCacheTests(DatabaseFixture database)
                 return snapshot;
             }
 
+            // As ASP.NET Core does with an aborted request: the token is cancelled, the request's own wait ends, then its scope
+            // (and DbContext) is disposed, possibly while the shared load it started still runs.
             await leave.CancelAsync();
-            await scope.DisposeAsync();
             try
             {
                 await call;
             }
-            catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+            catch (OperationCanceledException)
             {
-                // the aborted request's own failure is expected
+                // the aborted request's own wait
             }
 
+            await scope.DisposeAsync();
             return null;
         }
     }
