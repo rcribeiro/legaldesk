@@ -229,6 +229,17 @@ public sealed class FixedFeeInstalment : IVersioned
         }
     }
 
+    /// <summary>
+    /// The Pre-load: a pending legacy instalment whose row moved to another rule now belongs to that rule's arrangement, under the
+    /// next free number there (never a second row with the same legacy key).
+    /// </summary>
+    internal void MoveTo(Guid arrangementId, int number, string user, DateTimeOffset now)
+    {
+        ArrangementId = arrangementId;
+        Number = number;
+        Touch(user, now);
+    }
+
     /// <summary>The Pre-load: a legacy instalment as SISJURI or LegalDesk 12 has it (ADR-0017).</summary>
     public void ApplyLegacy(string source, string id, InstalmentStatus status, bool approved, decimal? correctedValue, string? invoiceKey)
     {

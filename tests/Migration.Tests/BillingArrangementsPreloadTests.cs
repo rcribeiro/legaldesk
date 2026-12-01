@@ -34,7 +34,7 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         // Readiness Scan: rules, conflicts and open pre-bills counted; the Draft Invoice sent and not invoiced blocks the Cutover.
         var scan = await PreloadRunner.RunAsync(services, "ba_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
         AssertScan(scan);
-        Assert.Equal(5L, scan.For("fixed-fee-instalment").Created); // the Readiness Scan counts the instalments it would bring
+        Assert.Equal(6L, scan.For("fixed-fee-instalment").Created); // the Readiness Scan counts the instalments it would bring
 
         var first = await PreloadRunner.RunAsync(services, "ba_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         Assert.Equal((4L, 4L, 0L), (first.For("billing-arrangement").Read, first.For("billing-arrangement").Created, first.For("billing-arrangement").Updated));
@@ -82,16 +82,18 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
                 (1, "rpar-1", InstalmentStatus.Billed, (string?)"pf-2", 5000m, new DateOnly(2026, 10, 5)),
                 (2, "rpar-2", InstalmentStatus.Pending, null, 5000m, new DateOnly(2026, 11, 5)),
                 (3, "rpar-3", InstalmentStatus.Billed, "pf-2", 5000m, new DateOnly(2026, 12, 5)), // P on an invoiced pre-bill: billed
-                (4, "rpar-4", InstalmentStatus.Pending, "pf-1", 5000m, new DateOnly(2027, 1, 5)), // C on an open pre-bill: pending
+                (4, "rpar-4", InstalmentStatus.Pending, null, 5000m, new DateOnly(2027, 1, 5)), // C on an open pre-bill: pending, no invoice
                 (5, "rpar-5", InstalmentStatus.Pending, null, 1234.57m, new DateOnly(2027, 1, 31)), // due date from the reference end, cents
+                (6, "rpar-6", InstalmentStatus.Pending, null, 0m, new DateOnly(2027, 2, 5)), // on a canceled pre-bill: pending, no issue for it
             ],
             instalments.Select(i => (i.Number, i.LegacyId!, i.Status, i.LegacyInvoiceKey, i.BaseValue, i.DueDate)));
         Assert.All(instalments, i => Assert.Equal(matters["m-4"], i.MatterId));
-        Assert.Equal((5L, 0L, 5L), (second.For("fixed-fee-instalment").Read, second.For("fixed-fee-instalment").Created, second.For("fixed-fee-instalment").Updated));
+        Assert.Equal((6L, 0L, 6L), (second.For("fixed-fee-instalment").Read, second.For("fixed-fee-instalment").Created, second.For("fixed-fee-instalment").Updated));
         var instalmentIssues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
             .Where(i => i.Entity == "fixed-fee-instalment").ToListAsync(ct);
         Assert.Equal(
-            ["instalment-due-date-repaired:rpar-5", "instalment-on-closed-legacy-prebill:rpar-3", "instalment-on-open-legacy-prebill:rpar-4", "instalment-value-rounded:rpar-5"],
+            ["instalment-corrected-not-positive:rpar-6", "instalment-due-date-repaired:rpar-5", "instalment-on-closed-legacy-prebill:rpar-3",
+             "instalment-on-open-legacy-prebill:rpar-4", "instalment-value-not-positive:rpar-6", "instalment-value-rounded:rpar-5"],
             instalmentIssues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("7001/R", instalmentIssues.Single(i => i.Code == "instalment-on-open-legacy-prebill").LegacyValue);
         Assert.Equal("1234.5678", instalmentIssues.Single(i => i.Code == "instalment-value-rounded").LegacyValue);
@@ -114,7 +116,8 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         // The delta after r-maria became inactive in the legacy: its Matters' coverage goes back to their own arrangements, active
         // again, so no Matter is left with an inactive arrangement; reactivated, the rule takes them again.
         await SetActiveAsync("r-maria", false, ct);
-        await LegacyAsync("DELETE FROM ldesk.cad_regra_faturamento_parcela WHERE id_regra_faturamento_parc = 'rpar-2'", ct);
+        await LegacyAsync("UPDATE ldesk.cad_regra_faturamento_parcela SET id_regra_faturamento = 'r-consult' WHERE id_regra_faturamento_parc = 'rpar-2'", ct);
+        await LegacyAsync("DELETE FROM ldesk.cad_regra_faturamento_parcela WHERE id_regra_faturamento_parc = 'rpar-4'", ct);
         try
         {
             await PreloadRunner.RunAsync(services, "ba_preload", "Delta", legacy.ConnectionString, "LDESK", dryRun: false, ct);
@@ -127,19 +130,25 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
                 var maria = await after.Arrangements.AsNoTracking().Include(a => a.Coverage).SingleAsync(a => a.LegacyId == "r-maria", ct);
                 Assert.Equal((false, 0), (maria.Active, maria.Coverage.Count));
 
-                // rpar-2 was deleted in the legacy: the pending instalment stays, flagged for the firm.
-                var removed = await after.Instalments.AsNoTracking().SingleAsync(i => i.LegacyId == "rpar-2", ct);
+                // rpar-4 was deleted in the legacy: the pending instalment stays, flagged for the firm.
+                var removed = await after.Instalments.AsNoTracking().SingleAsync(i => i.LegacyId == "rpar-4", ct);
                 Assert.Equal(InstalmentStatus.Pending, removed.Status);
                 Assert.Contains(await delta.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.RecordId == removed.Id).Select(i => i.Code).ToListAsync(ct),
                     c => c == "instalment-removed-in-legacy");
+
+                // rpar-2 moved to r-consult in the legacy: the same row now belongs to r-consult's arrangement, number 1, on m-1.
+                var moved = await after.Instalments.AsNoTracking().SingleAsync(i => i.LegacyId == "rpar-2", ct);
+                var consult = await after.Arrangements.AsNoTracking().SingleAsync(a => a.LegacyId == "r-consult", ct);
+                Assert.Equal((consult.Id, 1, matters["m-1"]), (moved.ArrangementId, moved.Number, moved.MatterId));
             }
         }
         finally
         {
             await SetActiveAsync("r-maria", true, ct);
+            await LegacyAsync("UPDATE ldesk.cad_regra_faturamento_parcela SET id_regra_faturamento = 'r-recente' WHERE id_regra_faturamento_parc = 'rpar-2'", ct);
             await LegacyAsync(
-                "INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, numero_parcela, quantidade, data_vencimento, data_ref_inicial, data_ref_final, valor_base, descricao, situacao, revisado) " +
-                "VALUES ('rpar-2', 'r-recente', 2, 12, TIMESTAMP '2026-11-05 00:00:00 -03:00', TIMESTAMP '2026-10-01 00:00:00 -03:00', TIMESTAMP '2026-10-31 00:00:00 -03:00', 5000, 'Parcela 2/12', 'P', 'S')", ct);
+                "INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, id_prefatura, numero_parcela, data_vencimento, valor_base, situacao) " +
+                "VALUES ('rpar-4', 'r-recente', 'pf-1', 4, TIMESTAMP '2027-01-05 00:00:00 -03:00', 5000, 'C')", ct);
         }
     }
 

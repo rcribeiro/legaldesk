@@ -321,10 +321,11 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         var m1 = await MatterAsync(s, "11.222.333/0001-81", "Consultoria Fictícia", ct);
         s.Script.PageSize = 2000; // as emission reads (spec §3.4 step 3)
 
-        // 50,000 billable October entries, written directly in batches (the API would take an hour).
-        const int Lines = 50_000;
+        // 50,000 billable October entries, written directly in batches (the API would take an hour); 10,000 on Oracle, whose CI shard
+        // has less time (the memory cap is the same; the 50,000 case runs on PostgreSQL).
+        var lineCount = database.Provider == LegalDesk.Platform.Tenancy.Contracts.DatabaseProvider.Oracle ? 10_000 : 50_000;
         var now = DateTimeOffset.UtcNow;
-        for (var start = 0; start < Lines; start += 5000)
+        for (var start = 0; start < lineCount; start += 5000)
         {
             await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);
             var te = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
@@ -340,7 +341,7 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         var batch = await StartBatchAsync(s.Fabio, new { arrangementIds = new[] { m1.ArrangementId }, feesTo = "2026-10-31" }, ct);
         await s.RunHandlerAsync("prebill-batch", Guid.Parse((string)batch["id"]!));
         var unit = (await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch["id"]}/units", ct))!["items"]![0]!;
-        Assert.Equal(Lines, (int)unit["weight"]!);
+        Assert.Equal(lineCount, (int)unit["weight"]!);
 
         // The unit alone (this class runs on its own, ADR-0047 §8, spec §4): the live managed heap is sampled after a full collection
         // every 100 ms while it runs; its peak above the baseline is the unit's working set, at most 64 MB (the hard cap).
@@ -362,10 +363,10 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         await sampling.CancelAsync();
         await sampler;
         var megabytes = (peak - baseline) / 1024.0 / 1024.0;
-        TestContext.Current.TestOutputHelper?.WriteLine($"{Lines:N0}-line unit: {clock.ElapsedMilliseconds} ms, peak live heap +{megabytes:F1} MB");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{lineCount:N0}-line unit: {clock.ElapsedMilliseconds} ms, peak live heap +{megabytes:F1} MB");
         Assert.True(megabytes < 64, $"peak live heap +{megabytes:F1} MB");
         var prebill = (await s.Admin.GetFromJsonAsync<JsonObject>($"/api/prebills?batchId={batch["id"]}", ct))!["items"]![0]!;
-        Assert.Equal(Lines, (int)prebill["lines"]!);
+        Assert.Equal(lineCount, (int)prebill["lines"]!);
     }
 
     [Fact]

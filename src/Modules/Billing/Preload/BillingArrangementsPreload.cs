@@ -427,6 +427,26 @@ internal sealed class BillingArrangementsPreload(
             ? []
             : await db.Instalments.Where(i => arrangementIds.Contains(i.ArrangementId)).ToListAsync(ct);
         var byArrangement = existing.ToLookup(i => i.ArrangementId);
+
+        // The batch's legacy keys already migrated under another rule's arrangement: re-homed, never duplicated (unique legacy key).
+        var elsewhere = new Dictionary<string, FixedFeeInstalment>(StringComparer.Ordinal);
+        if (!context.DryRun)
+        {
+            var known = existing.Select(i => i.Id).ToHashSet();
+            foreach (var chunk in rules.SelectMany(r => r).Select(r => r.Id).Chunk(500))
+            {
+                var keys = chunk.ToList();
+                foreach (var other in await db.Instalments.Where(i => i.LegacySource == InstalmentSource && keys.Contains(i.LegacyId!)).ToListAsync(ct))
+                {
+                    if (!known.Contains(other.Id))
+                    {
+                        elsewhere[other.LegacyId!] = other;
+                    }
+                }
+            }
+        }
+
+        var rehomed = new HashSet<Guid>();
         var issues = new List<DataIssueInput>();
         var records = new List<Guid>();
         var now = clock.Now;
@@ -471,12 +491,19 @@ internal sealed class BillingArrangementsPreload(
                 var data = new InstalmentData(matterIds[matter], row.From ?? row.Due!.Value, row.To ?? row.Due!.Value, row.Due!.Value, Money.Round(row.Base),
                     Clip(row.Description, FixedFeeTerms.DescriptionMaxLength), Clip(row.Note, FixedFeeInstalment.TextMaxLength));
                 var corrected = row.Corrected is { } c ? Money.Round(c) : (decimal?)null;
-                if (byKey.Remove(row.Id, out var instalment))
+                var invoiceKey = status == InstalmentStatus.Billed ? row.Prebill : null; // a pending one keeps no invoice
+                if (byKey.Remove(row.Id, out var instalment) || elsewhere.Remove(row.Id, out instalment))
                 {
                     if (instalment.Status == InstalmentStatus.Pending)
                     {
+                        if (instalment.ArrangementId != arrangement.Id)
+                        {
+                            instalment.MoveTo(arrangement.Id, next++, Actor, now);
+                            rehomed.Add(instalment.Id);
+                        }
+
                         instalment.Set(data, Actor, now);
-                        instalment.ApplyLegacy(InstalmentSource, row.Id, status, row.Approved, corrected, row.Prebill);
+                        instalment.ApplyLegacy(InstalmentSource, row.Id, status, row.Approved, corrected, invoiceKey);
                     }
 
                     report.CountUpdated();
@@ -484,7 +511,7 @@ internal sealed class BillingArrangementsPreload(
                 else
                 {
                     instalment = FixedFeeInstalment.Create(arrangement.Id, next++, data, arrangement.Currency, Actor, now);
-                    instalment.ApplyLegacy(InstalmentSource, row.Id, status, row.Approved, corrected, row.Prebill);
+                    instalment.ApplyLegacy(InstalmentSource, row.Id, status, row.Approved, corrected, invoiceKey);
                     db.Instalments.Add(instalment);
                     report.CountCreated();
                 }
@@ -507,6 +534,8 @@ internal sealed class BillingArrangementsPreload(
             return;
         }
 
+        // One re-homed in this batch after its old rule flagged it as gone: it isn't gone.
+        issues.RemoveAll(i => i.Code == BillingDataIssues.InstalmentRemovedInLegacy && rehomed.Contains(i.RecordId));
         await db.SaveChangesAsync(ct);
         await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Instalment, records, issues, ct, BillingDataIssues.InstalmentCodes.Contains);
         db.ChangeTracker.Clear();
@@ -524,7 +553,7 @@ internal sealed class BillingArrangementsPreload(
             var from = Day(Text(values, "REF_INICIAL"));
             var to = Day(Text(values, "REF_FINAL"));
             return new(Text(values, "ID_REGRA_FATURAMENTO_PARC")!, Text(values, "ID_REGRA_FATURAMENTO")!, Day(Text(values, "VENCIMENTO")), from, to,
-                Number("VALOR_BASE") ?? 0m, Number("VALOR_ATUALIZADO") is { } c && c != 0m ? c : null, Text(values, "DESCRICAO"), Text(values, "INSTRUCAO_REVISAO"),
+                Number("VALOR_BASE") ?? 0m, Number("VALOR_ATUALIZADO"), Text(values, "DESCRICAO"), Text(values, "INSTRUCAO_REVISAO"),
                 Text(values, "SITUACAO"), Text(values, "REVISADO") == "S", Text(values, "ID_PREFATURA"), Text(values, "PREFATURA_CODIGO"), Text(values, "PREFATURA_SITUACAO"));
         }
 
@@ -544,6 +573,18 @@ internal sealed class BillingArrangementsPreload(
             }
 
             string Inv(decimal v) => v.ToString("0.#######", CultureInfo.InvariantCulture);
+
+            // LegalDesk 12 uses the corrected value only when it is above zero (BackOffice LegalDesk 02 - Objetos.sql:150); zero is "not
+            // corrected", a negative one is kept out with a Data Issue.
+            if (Corrected is < 0m)
+            {
+                found.Add((BillingDataIssues.InstalmentCorrectedNotPositive, Inv(Corrected.Value)));
+            }
+
+            if (Corrected is <= 0m)
+            {
+                Corrected = null;
+            }
             if (Money.Round(Base) != Base || (Corrected is { } c && Money.Round(c) != c))
             {
                 found.Add((BillingDataIssues.InstalmentValueRounded, Corrected is { } cv ? $"{Inv(Base)}; {Inv(cv)}" : Inv(Base)));
@@ -578,6 +619,8 @@ internal sealed class BillingArrangementsPreload(
         }
 
         public DateOnly? Due { get; private set; } = Due;
+
+        public decimal? Corrected { get; private set; } = Corrected;
     }
 
     private static string? Clip(string? text, int max) => text is { } t && t.Length > max ? t[..max] : text;
