@@ -75,6 +75,39 @@ export type ArrangementPage = {
 
 export type PersonAddress = { id: string; personId: string; label: string; main: boolean };
 
+/** A Person's e-mail, phone or address as one line (archived ones are never offered). */
+export type ContactPoint = { id: string; label: string; main: boolean; archived: boolean };
+
+/** A Payor's own values (spec §1.2); null means the arrangement's. */
+export type PayorOverrides = {
+  currency: string | null;
+  invoiceLanguage: string | null;
+  coverLetterLanguage: string | null;
+};
+
+export type EffectiveOrigin = "Arrangement" | "Payor";
+
+export type Effective = { value: string | null; origin: EffectiveOrigin };
+
+/** Who receives a Payor's invoice (ADR-0035 §7). Blank e-mail/phone: the main one; blank address: the Payor's billing address. */
+export type InvoiceContact = {
+  id: string;
+  personId: string;
+  personName: string | null;
+  emailId: string | null;
+  email: string | null;
+  addressId: string | null;
+  addressLabel: string | null;
+  phoneId: string | null;
+  phone: string | null;
+  primary: boolean;
+  /** Choices that pointed at a removed contact point and now show the main one. */
+  fallback: ("email" | "phone" | "address")[];
+  emails: ContactPoint[];
+  phones: ContactPoint[];
+  addresses: ContactPoint[];
+};
+
 export type Payor = {
   id: string;
   personId: string;
@@ -84,6 +117,9 @@ export type Payor = {
   share: number;
   poNumber: string | null;
   addresses: PersonAddress[];
+  overrides: PayorOverrides;
+  effective: { currency: Effective; invoiceLanguage: Effective; coverLetterLanguage: Effective };
+  contacts: InvoiceContact[];
 };
 
 export type Coverage = {
@@ -119,6 +155,8 @@ export type Arrangement = {
   legacyId: string | null;
   updatedAt: string;
   updatedBy: string;
+  /** Things the save fixed by itself, e.g. a removed contact point replaced by the main one. */
+  warnings: { path: string; code: string; message: string }[];
 };
 
 export type ArrangementChange = {
@@ -155,6 +193,8 @@ export type PayorCandidate = {
   kind: string;
   taxId: string | null;
   addresses: PersonAddress[];
+  emails: ContactPoint[];
+  phones: ContactPoint[];
 };
 
 /** "2027-01-01" → "2027-01", for <input type="month">. */

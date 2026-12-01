@@ -102,3 +102,51 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   await expect(page.getByText("Regra trocada.")).toBeVisible();
   await expect(card.getByRole("link", { name: new RegExp(`Despesas ${stamp}`) })).toBeVisible();
 });
+
+// Invoice Contacts and per-Payor overrides (docs/specs/billing-arrangements.md §1.2, examples 7 and 8).
+test("a Tenant Admin sends a payor's invoice to another person and bills that payor in its own currency", async ({
+  page,
+}) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const holding = `Holding E2E ${stamp}`;
+  const contact = `Contabilidade E2E ${stamp}`;
+  const client = `Cliente Contatos E2E ${stamp}`;
+  for (const name of [holding, contact, client]) {
+    await page.goto("/clients/new");
+    await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+    await page.getByRole("textbox", { name: "Razão social" }).fill(name);
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  }
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com holding");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
+
+  await page.getByRole("searchbox", { name: /Adicionar pagador/ }).fill(holding);
+  await page.getByRole("option", { name: new RegExp(holding) }).click();
+  const shares = page.getByRole("spinbutton", { name: /^Percentual/ });
+  await shares.nth(0).fill("60");
+  await shares.nth(1).fill("40");
+
+  // The holding's own values and its billing contact.
+  await page.getByRole("button", { name: `Contatos e valores próprios: ${holding}` }).click();
+  const details = page.getByRole("region", { name: `Valores próprios deste pagador: ${holding}` });
+  await expect(details).toContainText("Efetivo: BRL (da regra)");
+  await details.getByRole("textbox", { name: "Moeda" }).fill("USD");
+  await expect(details).toContainText("Efetivo: USD (deste pagador)");
+  await expect(details).toContainText("Efetivo: Português (da regra)");
+  const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${holding}` });
+  await contacts.getByRole("searchbox", { name: /Adicionar contato/ }).fill(contact);
+  await page.getByRole("option", { name: new RegExp(contact) }).click();
+  await contacts.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+  await expect(page.getByTestId("payors-own-values")).toContainText("1 pagador(es) têm valores próprios");
+
+  await page.reload();
+  await expect(page.getByText(`A/C: ${contact} (2 contato(s))`)).toBeVisible();
+});
