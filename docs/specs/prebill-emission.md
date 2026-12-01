@@ -413,6 +413,7 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
 | `group-differs` | Lines equal but a group sum differs (a grouping key we don't share, e.g. SISJURI's `percentual` or index) | flagged |
 
   - `payor-cent`, `discount-remainder`, `legacy-value-typed` and `terms-changed` are as in §7.
+  - `discount-remainder` needs the typed invoice discount. The run replays `Σ DESCONTO2`, so it can't see that suspect yet. **v1.1:** for invoiced units, read `RCR.FILA_IMPRESSAO.DESCONTOH` and replay it instead (the classifier case is already tested).
   - For open units `terms-changed` compares the implied % of `PRE_FATURA.DESCONTO` over `VALOR_FAT_H` with the arrangement's.
 - **Totals** per Matter and per Payor are kept for every unit, legacy and ours side by side.
 - **Payor cent (owner decision, 2026-12-01).** The platform keeps the leftover cent on the largest share. Every unit where SISJURI's per-Payor rounding gives a different split is reported as `payor-cent`, with both splits.

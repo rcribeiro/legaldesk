@@ -331,24 +331,28 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
                 // The Matters' amounts stay the pre-bill's (PRE_FATPASTA): each Payor invoice's FATPASTA holds its own rounded share, so
                 // their sum already carries SISJURI's Payor cent. Flat-fee services billed on the invoices still take the unit out of scope.
                 foreach (var numbersOfInvoices in invoiceChunks)
-                await foreach (var r in context.Source.QueryAsync(
-                    $"SELECT {Num("orgncodig")}, {Num("fatura")}, {Num("valorhtabelado")} FROM rcr.fatpasta WHERE fatura IN ({numbersOfInvoices}) AND NVL(valorhtabelado, 0) <> 0", ct))
                 {
-                    if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice) && result.Pastas.TryGetValue(invoice.Prebill, out var own) && own.Count > 0)
+                    await foreach (var r in context.Source.QueryAsync(
+                        $"SELECT {Num("orgncodig")}, {Num("fatura")}, {Num("valorhtabelado")} FROM rcr.fatpasta WHERE fatura IN ({numbersOfInvoices}) AND NVL(valorhtabelado, 0) <> 0", ct))
                     {
-                        own[0] = own[0] with { FlatFee = own[0].FlatFee + (Decimal(r, "VALORHTABELADO") ?? 0m) };
+                        if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice) && result.Pastas.TryGetValue(invoice.Prebill, out var own) && own.Count > 0)
+                        {
+                            own[0] = own[0] with { FlatFee = own[0].FlatFee + (Decimal(r, "VALORHTABELADO") ?? 0m) };
+                        }
                     }
                 }
 
                 // The items billed: each entry once per unit (it is on every Payor invoice of the emission).
                 var billed = new Dictionary<long, HashSet<long>>();
                 foreach (var numbersOfInvoices in invoiceChunks)
-                await foreach (var r in context.Source.QueryAsync(
-                    $"SELECT {Num("cod_timesheet")}, {Num("orgncodig")}, {Num("fatura")} FROM ssjr.time_sheet_fatura WHERE fatura IN ({numbersOfInvoices}) AND situacao = 'F' AND valida = 'S'", ct))
                 {
-                    if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice))
+                    await foreach (var r in context.Source.QueryAsync(
+                        $"SELECT {Num("cod_timesheet")}, {Num("orgncodig")}, {Num("fatura")} FROM ssjr.time_sheet_fatura WHERE fatura IN ({numbersOfInvoices}) AND situacao = 'F' AND valida = 'S'", ct))
                     {
-                        (billed.TryGetValue(invoice.Prebill, out var set) ? set : billed[invoice.Prebill] = []).Add(Long(r, "COD_TIMESHEET"));
+                        if (invoices.TryGetValue((Long(r, "ORGNCODIG"), Long(r, "FATURA")), out var invoice))
+                        {
+                            (billed.TryGetValue(invoice.Prebill, out var set) ? set : billed[invoice.Prebill] = []).Add(Long(r, "COD_TIMESHEET"));
+                        }
                     }
                 }
 
@@ -376,32 +380,38 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             if (optional.Pasta)
             {
                 foreach (var chunk in clients.Chunk(PageSize))
-                await foreach (var r in context.Source.QueryAsync($"SELECT cod_cliente, pasta, {Num("descpadrao")} FROM rcr.pasta WHERE cod_cliente IN ({Quoted(chunk)})", ct))
                 {
-                    result.StandardPercent[(Key(r, "COD_CLIENTE"), Key(r, "PASTA"))] = Decimal(r, "DESCPADRAO") ?? 0m;
+                    await foreach (var r in context.Source.QueryAsync($"SELECT cod_cliente, pasta, {Num("descpadrao")} FROM rcr.pasta WHERE cod_cliente IN ({Quoted(chunk)})", ct))
+                    {
+                        result.StandardPercent[(Key(r, "COD_CLIENTE"), Key(r, "PASTA"))] = Decimal(r, "DESCPADRAO") ?? 0m;
+                    }
                 }
             }
 
             if (optional.Multipayer)
             {
                 foreach (var chunk in clients.Chunk(PageSize))
-                await foreach (var r in context.Source.QueryAsync(
-                    $"SELECT cod_cliente, pasta, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.cad_multipayer_pasta WHERE cod_cliente IN ({Quoted(chunk)}) ORDER BY cod_cliente, pasta, cod_endereco", ct))
                 {
-                    Add(result.CasoPayors, (Key(r, "COD_CLIENTE"), Key(r, "PASTA")), (Key(r, "COD_ENDERECO"), Decimal(r, "PERCENTUAL") ?? 0m));
+                    await foreach (var r in context.Source.QueryAsync(
+                        $"SELECT cod_cliente, pasta, {Num("cod_endereco")}, {Num("percentual")} FROM ssjr.cad_multipayer_pasta WHERE cod_cliente IN ({Quoted(chunk)}) ORDER BY cod_cliente, pasta, cod_endereco", ct))
+                    {
+                        Add(result.CasoPayors, (Key(r, "COD_CLIENTE"), Key(r, "PASTA")), (Key(r, "COD_ENDERECO"), Decimal(r, "PERCENTUAL") ?? 0m));
+                    }
                 }
             }
 
             // LegalDesk 12's Casos by SISJURI code; a code two LegalDesk 12 Casos share can't be placed (left unmapped).
             var seen = new Dictionary<(string, string), int>();
             foreach (var chunk in clients.Chunk(PageSize))
-            await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM ldesk.cad_caso WHERE cod_cliente IN ({Quoted(chunk)})", ct))
             {
-                var key = (Key(r, "COD_CLIENTE"), Key(r, "CODIGO"));
-                seen[key] = seen.GetValueOrDefault(key) + 1;
-                if (Text(r, "ID_CASO") is { } caso)
+                await foreach (var r in context.Source.QueryAsync($"SELECT id_caso, cod_cliente, codigo FROM ldesk.cad_caso WHERE cod_cliente IN ({Quoted(chunk)})", ct))
                 {
-                    result.CasoIds[key] = caso;
+                    var key = (Key(r, "COD_CLIENTE"), Key(r, "CODIGO"));
+                    seen[key] = seen.GetValueOrDefault(key) + 1;
+                    if (Text(r, "ID_CASO") is { } caso)
+                    {
+                        result.CasoIds[key] = caso;
+                    }
                 }
             }
 
