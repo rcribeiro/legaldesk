@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAccess } from "@/auth/access";
 import { EmptyState, ListError, RowActionsTrigger, SkeletonRows, StatusTabs } from "@/components/list/list-controls";
 import { listMessages } from "@/components/list/messages";
+import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -81,6 +82,16 @@ export function PrebillsPage() {
     }).filter(([, v]) => v),
   ).toString();
   const result = useGet<PrebillPage>(canView ? `/api/prebills?${query}` : null, reload);
+  // The Export takes the list's filters (ADR-0048): the same rows, every page, in the worker when large.
+  const exportQuery = new URLSearchParams(
+    Object.entries({
+      state: tab === "All" ? "" : tab,
+      clientId: values.clientId,
+      arrangementId: values.arrangementId,
+      batchId: values.batchId,
+      feesTo: values.feesTo,
+    }).filter(([, v]) => v),
+  ).toString();
   const clientName = useApi<{ code: string; person: { name: string } }>(
     values.clientId ? `/api/clients/${values.clientId}` : null,
   );
@@ -148,6 +159,21 @@ export function PrebillsPage() {
           </h1>
           <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
         </div>
+        <span data-tour="prebills-export">
+          <ExportButton
+            list="prebills"
+            query={exportQuery}
+            count={
+              shownCounts
+                ? tab === "InReview"
+                  ? shownCounts.inReview
+                  : tab === "Canceled"
+                    ? shownCounts.canceled
+                    : shownCounts.all
+                : null
+            }
+          />
+        </span>
         <span data-tour="prebills-generate" title={canRun ? undefined : m.noRunPermission}>
           <Button
             disabled={!canRun}

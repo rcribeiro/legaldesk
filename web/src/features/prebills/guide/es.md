@@ -61,7 +61,11 @@ Cuando el acuerdo tiene más de un **pagador**, cada asunto muestra la parte de 
 
 ## Ver los registros
 
-Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+
+## Exportar
+
+**Exportar** en la lista genera una planilla de las prefacturas del filtro y la pestaña actuales; **Exportar registros** en una prefactura, una planilla con todos sus registros, con asunto, profesional, tipo de actividad, descripción y horas. Las exportaciones grandes se preparan en segundo plano y quedan en **Mis exportaciones**. Sin el permiso para ver importes, las columnas de importes salen en blanco.
 
 ## Los valores cambiaron desde la generación
 

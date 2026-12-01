@@ -86,6 +86,22 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
         }
     }
 
+    public async Task<IReadOnlyDictionary<Guid, PrebillTimeText>> TextsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var texts = new Dictionary<Guid, PrebillTimeText>(ids.Count);
+        foreach (var chunk in ids.Distinct().Chunk(500))
+        {
+            foreach (var r in await db.TimeEntries.AsNoTracking().Where(e => chunk.Contains(e.Id))
+                .Join(db.ActivityTypes, e => e.ActivityTypeId, a => a.Id, (e, a) => new { e.Id, e.Narrative, Activity = a.Name })
+                .ToListAsync(ct))
+            {
+                texts[r.Id] = new PrebillTimeText(r.Narrative, r.Activity);
+            }
+        }
+
+        return texts;
+    }
+
     public async Task UnlinkAsync(IReadOnlyCollection<Guid> ids, DbTransaction transaction, CancellationToken ct)
     {
         await using var context = await EnlistAsync(transaction, ct);
