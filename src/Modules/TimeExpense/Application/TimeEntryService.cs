@@ -889,7 +889,7 @@ internal sealed partial class TimeEntryService(
     /// Narrative Suggestions (glossary): the distinct narratives <paramref name="professionalId"/> wrote on the Matter in the last
     /// 180 days, newest first (at most 10), and the Activity Type's Default Narrative. Only the Professional's own narratives,
     /// never colleagues' (LegalDesk 12 offered anyone's on the Matter, TimesheetViewsController.cs:107-137). Empty for a
-    /// Professional the actor may not see. Reads at most 200 rows on <c>(professional_id, worked_on)</c>.
+    /// Professional the actor may not record for, and only the days they may see. Reads at most 200 rows on <c>(professional_id, worked_on)</c>.
     /// </summary>
     public async Task<NarrativeSuggestions> SuggestionsAsync(Guid? professionalId, Guid? matterId, Guid? activityTypeId, Actor actor, CancellationToken ct)
     {
@@ -898,7 +898,10 @@ internal sealed partial class TimeEntryService(
             ? await db.ActivityTypes.AsNoTracking().Where(t => t.Id == typeId && t.Active).Select(t => t.DefaultNarrative).FirstOrDefaultAsync(ct)
             : null;
         var who = professionalId ?? await OwnProfessionalIdAsync(actor, ct);
-        if (who is not { } pid || matterId is not { } mid || !await MaySeeAsync(actor, pid, today, ct))
+        // Suggestions are for recording: only for a Professional the actor may record for today.
+        if (who is not { } pid || matterId is not { } mid
+            || !(actor.Can(Permissions.TimeEntriesRecord) || actor.Can(Permissions.TimeEntriesRecordForOthers))
+            || await RefusalAsync(actor, WorkGroupRight.Record, pid, today, ct) is not null)
         {
             return new NarrativeSuggestions([], defaultNarrative);
         }
@@ -907,8 +910,29 @@ internal sealed partial class TimeEntryService(
         var recent = await db.TimeEntries.AsNoTracking()
             .Where(e => e.ProfessionalId == pid && e.WorkedOn >= from && e.MatterId == mid && e.Narrative != null)
             .OrderByDescending(e => e.WorkedOn).ThenByDescending(e => e.CreatedAt)
-            .Select(e => e.Narrative!).Take(200).ToListAsync(ct);
-        var items = recent.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).Take(MaxSuggestions).ToList();
+            .Select(e => new { e.WorkedOn, e.Narrative }).Take(200).ToListAsync(ct);
+        // Only the days the actor may see (a Leader's membership covers some days only); one check per distinct day, from the
+        // directory's per-request cache.
+        var visible = new Dictionary<DateOnly, bool>();
+        var items = new List<string>();
+        foreach (var row in recent)
+        {
+            if (!visible.TryGetValue(row.WorkedOn, out var sees))
+            {
+                visible[row.WorkedOn] = sees = await MaySeeAsync(actor, pid, row.WorkedOn, ct);
+            }
+
+            var text = row.Narrative!.Trim();
+            if (sees && text.Length > 0 && !items.Contains(text, StringComparer.Ordinal))
+            {
+                items.Add(text);
+                if (items.Count == MaxSuggestions)
+                {
+                    break;
+                }
+            }
+        }
+
         return new NarrativeSuggestions(items, defaultNarrative);
     }
 
