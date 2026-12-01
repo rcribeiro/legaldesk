@@ -232,9 +232,9 @@ internal sealed partial class BillingArrangementsPreload
                 (byCaso.TryGetValue(key, out var list) ? list : byCaso[key] = []).Add((flags, run.CasoColumns.Contains("MOEDACOND") ? Text(values, "MOEDACOND")?.Trim() : null));
             }
 
-            foreach (var (key, rows) in byCaso)
+            foreach (var (key, viewRows) in byCaso)
             {
-                var best = rows.OrderBy(r => r.Flags.Count).First();
+                var best = viewRows.OrderBy(r => r.Flags.Count).First();
                 if (best.Currency is { Length: > 0 } currency)
                 {
                     currencies[key] = currency;
