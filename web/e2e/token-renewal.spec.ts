@@ -19,8 +19,9 @@ test("a silent token renewal refetches nothing on the open screen", async ({ pag
     const url = new URL(request.url());
     if (!url.pathname.startsWith("/api/")) return;
     authorizations.add(request.headers()["authorization"] ?? "");
-    // The bell's 60-second poll is a timer, not a refetch; everything else this screen loaded must not run again.
-    if (request.method() === "GET" && !url.pathname.startsWith("/api/notifications"))
+    // The bell's and the header Timer's 60-second polls are timers, not refetches (the clock runs 4.5 minutes ahead here); everything
+    // else this screen loaded must not run again.
+    if (request.method() === "GET" && !url.pathname.startsWith("/api/notifications") && url.pathname !== "/api/timers")
       refetched.push(url.pathname + url.search);
   });
 

@@ -522,7 +522,7 @@ test("a timer is started from the header and saved as a time entry", async ({ pa
 
   // The form is filled in from the Timer: the matter is there, the narrative is typed, and the Timer goes away.
   await expect(page).toHaveURL(/timer=/);
-  await expect(page.getByText(title).first()).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Caso" })).toHaveValue(new RegExp(title));
   await page.getByRole("textbox", { name: "Descrição" }).fill(`Ligação fictícia ${stamp}`);
   await page.getByRole("button", { name: "Salvar lançamento" }).click();
   await expect(page.getByRole("row", { name: new RegExp(`Ligação fictícia ${stamp}`) })).toBeVisible();
