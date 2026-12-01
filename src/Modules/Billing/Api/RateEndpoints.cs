@@ -51,6 +51,20 @@ internal static class RateEndpoints
                 ? ToHttp(await service.RemoveVersionAsync(id, version ?? 0, m, FeeTypeEndpoints.ActorOf(http), ct))
                 : Results.NotFound());
 
+        // "Explain this rate" (ADR-0039 §10): rates are shown, so it needs rates.view and billing.view-amounts.
+        endpoints.MapGet("/api/rates/explain", async (Guid matterId, Guid professionalId, string month, int? minutes, ValuationService service, HttpContext http, CancellationToken ct) =>
+            {
+                if (!await http.HasPermissionAsync(Permissions.BillingViewAmounts))
+                {
+                    return Results.Forbid();
+                }
+
+                return ParseMonth(month) is { } m && await service.ExplainAsync(matterId, professionalId, m, Math.Clamp(minutes ?? 60, 0, 1440), ct) is { } explanation
+                    ? Results.Ok(explanation)
+                    : Results.NotFound();
+            })
+            .RequirePermission(Permissions.RatesView, Permissions.RatesEdit).WithTags("Rates");
+
         // A Matter's "Honorários" card.
         endpoints.MapGet("/api/matters/{matterId:guid}/rate-terms", async (Guid matterId, MatterRateTermsService service, CancellationToken ct) =>
                 await service.GetAsync(matterId, ct) is { } view ? Results.Ok(MatterRateTermsResponse.From(view)) : Results.NotFound())

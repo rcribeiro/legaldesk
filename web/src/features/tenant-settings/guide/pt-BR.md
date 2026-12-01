@@ -65,3 +65,7 @@ Onde o LegalDesk mostra horas decimais (por exemplo, no total da semana do Times
 ## Feriados
 
 **Incluir sozinho os feriados nacionais do próximo ano** (desligado por padrão): todo ano, a partir de 1º de novembro, se os feriados nacionais do ano seguinte ainda não estiverem cadastrados, o LegalDesk os inclui conforme a lei (Lei 662/1949, Lei 6.802/1980 e Lei 14.759/2023) e avisa os administradores. Desligado, ele só avisa, com o link para importá-los em Feriados do escritório. Carnaval, Quarta-feira de Cinzas, Sexta-feira da Paixão e Corpus Christi nunca entram sozinhos, porque dependem de lei estadual ou municipal.
+
+## Valor das horas
+
+O valor de um lançamento é o **valor-hora vezes o tempo revisado**. Em **Arredondamento do valor de cada lançamento**, escolha entre arredondar **ao centavo em cada lançamento** (o padrão; por exemplo, 70 minutos a R$ 415,00 valem R$ 484,17) ou **não arredondar** e deixar o arredondamento para o total da pré-fatura (os mesmos 70 minutos valem R$ 484,1666…). Escritórios que vieram do SISJURI começam sem arredondar, como ele guardava o valor. O arredondamento é sempre o comercial: meio centavo arredonda para cima.

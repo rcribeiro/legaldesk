@@ -840,7 +840,139 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_RATE_CHANGE_KIND", "kind IN ('Created', 'Updated', 'VersionSaved', 'VersionRemoved', 'Removed')");
 
-                            t.HasCheckConstraint("CK_RATE_CHANGE_SUBJECT", "subject IN ('RateTable', 'MatterRateTerms', 'ClientRateDefault')");
+                            t.HasCheckConstraint("CK_RATE_CHANGE_SUBJECT", "subject IN ('RateTable', 'MatterRateTerms', 'ClientRateDefault', 'RateRule')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.RateRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Adjustment")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("adjustment");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Combine")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("combine");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly?>("EndMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("end_month");
+
+                    b.Property<Guid?>("InvoiceCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_category_id");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("legacy_id");
+
+                    b.Property<string>("LegacySource")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("legacy_source");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal?>("Percent")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("percent");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_id");
+
+                    b.Property<string>("ScopeKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("scope_kind");
+
+                    b.Property<DateOnly>("StartMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("start_month");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("target_kind");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rate_rule");
+
+                    b.HasIndex("LegacySource", "LegacyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rate_rule_legacy_source_legacy_id");
+
+                    b.HasIndex("StartMonth", "Id")
+                        .HasDatabaseName("ix_rate_rule_start_month_id");
+
+                    b.HasIndex("TargetKind", "TargetId")
+                        .HasDatabaseName("ix_rate_rule_target_kind_target_id");
+
+                    b.HasIndex("ScopeKind", "ScopeId", "TargetKind", "TargetId", "StartMonth")
+                        .HasDatabaseName("ix_rate_rule_scope_kind_scope_id_target_kind_target_id_start_m");
+
+                    b.ToTable("rate_rule", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RATE_RULE_ADJUSTMENT", "adjustment IN ('Fixed', 'AddAmount', 'AddPercent', 'UseCategoryRate')");
+
+                            t.HasCheckConstraint("CK_RATE_RULE_COMBINE", "combine IN ('Stack', 'Replace')");
+
+                            t.HasCheckConstraint("CK_RATE_RULE_SCOPE_KIND", "scope_kind IN ('RateTable', 'Client', 'Matter')");
+
+                            t.HasCheckConstraint("CK_RATE_RULE_TARGET_KIND", "target_kind IN ('Category', 'Professional')");
                         });
                 });
 
