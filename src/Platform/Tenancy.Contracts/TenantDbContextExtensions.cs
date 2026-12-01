@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Platform.Tenancy.Contracts;
 
@@ -38,14 +38,14 @@ public static class TenantDbContextExtensions
     /// Tenant. Oracle runs in 19c compatibility so the same SQL works on 19c and 23ai (ADR-0026).
     /// </summary>
     public static DbContextOptionsBuilder UseTenantSchema(
-        this DbContextOptionsBuilder options, DatabaseProvider provider, string connectionString, string schemaName, string module)
+        this DbContextOptionsBuilder options, TenantDatabase database, string schemaName, string module)
     {
         var history = $"__ef_migrations_{module}";
-        if (provider == DatabaseProvider.Oracle)
+        if (database.Provider == DatabaseProvider.Oracle)
         {
-            var schema = SchemaName(provider, schemaName);
+            var schema = SchemaName(database.Provider, schemaName);
             options
-                .UseOracle(connectionString, oracle => oracle
+                .UseOracle(database.ConnectionString, oracle => oracle
                     .MigrationsHistoryTable(history.ToUpperInvariant(), schema)
                     .UseOracleSQLCompatibility(OracleSQLCompatibility.DatabaseVersion19))
                 .UseUpperSnakeCaseNamingConvention()
@@ -54,10 +54,11 @@ public static class TenantDbContextExtensions
         }
         else
         {
-            var builder = new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = schemaName };
+            // The shared pool (TenantDatabase); the schema is set per open, never in the connection string.
             options
-                .UseNpgsql(builder.ConnectionString, npgsql => npgsql.MigrationsHistoryTable(history, schemaName))
-                .UseSnakeCaseNamingConvention();
+                .UseNpgsql(database.Postgres, npgsql => npgsql.MigrationsHistoryTable(history, schemaName))
+                .UseSnakeCaseNamingConvention()
+                .AddInterceptors(new PostgresSearchPath(schemaName));
         }
         options.AddInterceptors(VersionIncrement.Instance);
         return options;
@@ -73,12 +74,13 @@ public static class TenantDbContextExtensions
     {
         // A factory rather than AddDbContext: the concrete type depends on the provider (the Oracle subclass carries
         // the Oracle migrations).
+        services.AddTenantDatabase();
         services.AddScoped<TContext>(sp =>
         {
-            var configuration = sp.GetRequiredService<IConfiguration>();
-            var provider = GetDatabaseProvider(configuration);
+            var database = sp.GetRequiredService<TenantDatabase>();
+            var provider = database.Provider;
             var options = new DbContextOptionsBuilder(provider == DatabaseProvider.Oracle ? new DbContextOptions<TOracle>() : new DbContextOptions<TContext>());
-            options.UseTenantSchema(provider, GetConnectionString(configuration), sp.GetRequiredService<ITenantContext>().SchemaName, module);
+            options.UseTenantSchema(database, sp.GetRequiredService<ITenantContext>().SchemaName, module);
             return provider == DatabaseProvider.Oracle
                 ? (TContext)Activator.CreateInstance(typeof(TOracle), options.Options)!
                 : (TContext)Activator.CreateInstance(typeof(TContext), options.Options)!;
@@ -87,8 +89,15 @@ public static class TenantDbContextExtensions
         {
             var configuration = sp.GetRequiredService<IConfiguration>();
             return new TenantSchemaMigrator<TContext, TOracle>(
-                module, GetDatabaseProvider(configuration), GetConnectionString(configuration), MigrationCommandTimeout(configuration));
+                module, sp.GetRequiredService<TenantDatabase>(), MigrationCommandTimeout(configuration));
         });
+        return services;
+    }
+
+    /// <summary>Registers the process's one <see cref="TenantDatabase"/> (one connection pool for every Tenant), once.</summary>
+    public static IServiceCollection AddTenantDatabase(this IServiceCollection services)
+    {
+        services.TryAddSingleton(sp => TenantDatabase.From(sp.GetRequiredService<IConfiguration>()));
         return services;
     }
 
@@ -113,7 +122,7 @@ public static class TenantDbContextExtensions
     public static bool IsOracle(this DbContext context) => context.Database.ProviderName?.Contains("Oracle", StringComparison.Ordinal) == true;
 }
 
-internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, DatabaseProvider provider, string connectionString, TimeSpan commandTimeout)
+internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, TenantDatabase database, TimeSpan commandTimeout)
     : ITenantSchemaMigrator
     where TContext : DbContext
     where TOracle : TContext
@@ -124,9 +133,10 @@ internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, Dat
 
     public async Task MigrateAsync(string schemaName, CancellationToken cancellationToken)
     {
-        var type = provider == DatabaseProvider.Oracle ? typeof(TOracle) : typeof(TContext);
-        var options = new DbContextOptionsBuilder(provider == DatabaseProvider.Oracle ? new DbContextOptions<TOracle>() : new DbContextOptions<TContext>());
-        options.UseTenantSchema(provider, connectionString, schemaName, module);
+        var oracle = database.Provider == DatabaseProvider.Oracle;
+        var type = oracle ? typeof(TOracle) : typeof(TContext);
+        var options = new DbContextOptionsBuilder(oracle ? new DbContextOptions<TOracle>() : new DbContextOptions<TContext>());
+        options.UseTenantSchema(database, schemaName, module);
         await using var context = (DbContext)Activator.CreateInstance(type, options.Options)!;
         context.Database.SetCommandTimeout(commandTimeout); // this context only migrates; request contexts are untouched
         await context.Database.MigrateAsync(cancellationToken);
@@ -148,12 +158,19 @@ public abstract class TenantDbContextDesignTimeFactory<TContext>(string module, 
         var connectionString = provider == DatabaseProvider.Oracle
             ? "User Id=design_time;Password=design_time;Data Source=localhost/FREEPDB1"
             : "Host=localhost;Database=legaldesk_design_time";
-        options.UseTenantSchema(provider, connectionString, "tenant_design_time", module);
+        // Never opened: `dotnet ef` only builds the model and compares snapshots.
+        options.UseTenantSchema(new TenantDatabase(provider, connectionString), "tenant_design_time", module);
         return (TContext)Activator.CreateInstance(typeof(TContext), options.Options)!;
     }
 }
 
-/// <summary>Points every Oracle connection at the Tenant's schema as it opens.</summary>
+/// <summary>
+/// Points every Oracle connection at the Tenant's schema as it opens, once per context. ODP.NET keeps session state across
+/// pool uses, so the schema must be set on every open; EF opens and closes the connection around each query outside a
+/// transaction, which made that two round trips per query. The context keeps its connection open instead (the close is
+/// suppressed; disposing the context returns the session to the pool), so the ALTER runs once per context, and never relies
+/// on what a pooled session was used for before.
+/// </summary>
 internal sealed class OracleCurrentSchema(string schema) : DbConnectionInterceptor
 {
     // The schema comes from TenantSchema.ForSlug (only [a-z0-9_]) or a constant, upper-cased.
@@ -172,6 +189,13 @@ internal sealed class OracleCurrentSchema(string schema) : DbConnectionIntercept
         command.CommandText = _sql;
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    // Keep the session (already on the schema) until the context is disposed: EF then sees it open and does not reopen it.
+    public override InterceptionResult ConnectionClosing(DbConnection connection, ConnectionEventData eventData, InterceptionResult result) =>
+        InterceptionResult.Suppress();
+
+    public override ValueTask<InterceptionResult> ConnectionClosingAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result) =>
+        ValueTask.FromResult(InterceptionResult.Suppress());
 }
 
 /// <summary>

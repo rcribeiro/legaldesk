@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LegalDesk.Platform.Tenancy;
 
@@ -13,9 +14,8 @@ public static class TenancyModule
 {
     public static IServiceCollection AddTenancy(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = TenantDbContextExtensions.GetConnectionString(configuration);
-        var provider = TenantDbContextExtensions.GetDatabaseProvider(configuration);
-        services.AddScoped(_ => TenancyDbContext.Create(provider, connectionString));
+        services.TryAddSingleton(_ => TenantDatabase.From(configuration)); // one connection pool for the catalog and every Tenant
+        services.AddScoped(sp => TenancyDbContext.Create(sp.GetRequiredService<TenantDatabase>()));
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<TenantProvisioner>();
