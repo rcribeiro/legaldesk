@@ -921,6 +921,8 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Bruno, fromWeek = source.AddDays(-28), toWeek = target }, ct), "nothing-to-copy", ct);
         // Carla's week is not Bruno's to see: nothing he can copy.
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Carla, fromWeek = source, toWeek = target }, ct), "nothing-to-copy", ct);
+    }
+
     [Fact]
     public async Task The_month_calendar_shows_each_days_time_target_approvals_and_holidays()
     {
