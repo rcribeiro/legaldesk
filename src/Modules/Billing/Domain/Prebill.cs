@@ -310,6 +310,9 @@ public sealed class PrebillDiscount
     public bool Itemised { get; private set; }
     public int Position { get; private set; }
 
+    /// <summary>The month whose fees it discounts (first day), when the Pre-bill is split by month (spec §3.6 step 3); null otherwise.</summary>
+    public DateOnly? Month { get; private set; }
+
     internal static PrebillDiscount Create(Guid prebillId, PrebillDraftDiscount d, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(now),
@@ -325,6 +328,7 @@ public sealed class PrebillDiscount
         Amount = d.Amount,
         Itemised = d.Itemised,
         Position = d.Position,
+        Month = d.Month,
     };
 }
 

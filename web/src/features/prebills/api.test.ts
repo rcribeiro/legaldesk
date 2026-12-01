@@ -8,6 +8,7 @@ import {
   cursorStack,
   instalmentOf,
   isBatchActive,
+  monthText,
   payorAmountsOf,
   previousMonth,
   professionalIds,
@@ -94,4 +95,8 @@ test("a new batch defaults to last month", () => {
   assert.deepEqual(previousMonth("2026-12-01"), { from: "2026-11-01", to: "2026-11-30" });
   assert.deepEqual(previousMonth("2027-01-15"), { from: "2026-12-01", to: "2026-12-31" });
   assert.deepEqual(previousMonth("2028-03-10"), { from: "2028-02-01", to: "2028-02-29" });
+});
+
+test("a per-month discount line names its month as MM/yyyy", () => {
+  assert.equal(monthText("2026-09-01"), "09/2026");
 });

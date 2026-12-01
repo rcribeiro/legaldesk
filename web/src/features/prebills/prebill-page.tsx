@@ -18,6 +18,7 @@ import { useGet } from "./use-get";
 import {
   cursorStack,
   instalmentOf,
+  monthText,
   payorAmountsOf,
   professionalIds,
   reviewStates,
@@ -531,7 +532,10 @@ function SectionCard({
           <h3 className="text-xs font-semibold text-muted-foreground uppercase">{m.discountLines}</h3>
           <ul className="flex flex-col gap-1 text-sm" data-testid="prebill-discounts">
             {section.discountLines.map((d) => (
-              <li key={`${d.position}-${d.payorId ?? ""}`} className="flex flex-wrap items-baseline gap-2">
+              <li
+                key={`${d.position}-${d.month ?? ""}-${d.payorId ?? ""}`}
+                className="flex flex-wrap items-baseline gap-2"
+              >
                 <span className="mr-auto">
                   {d.label}
                   {d.percent !== null &&
@@ -540,6 +544,11 @@ function SectionCard({
                   {d.payorId && (
                     <span className="ml-1 text-xs text-muted-foreground">
                       {format(m.discountForPayor, { payor: payorLabel(d.payorId) })}
+                    </span>
+                  )}
+                  {d.month && (
+                    <span className="ml-1 text-xs text-muted-foreground" data-testid="prebill-discount-month">
+                      {format(m.discountMonth, { month: monthText(d.month) })}
                     </span>
                   )}
                 </span>

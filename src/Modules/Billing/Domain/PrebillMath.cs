@@ -131,11 +131,16 @@ public enum DiscountSource
 /// <summary>A valued Time Entry line, as the money function needs it (prebill-emission.md §3.1).</summary>
 /// <param name="Value">The valuation's value in the Rate Table currency (raw or two decimals, per the Tenant's rounding mode).</param>
 /// <param name="Factor">Conversion to the Pre-bill currency; 1 when the currencies are the same.</param>
-public sealed record MathTimeLine(Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, decimal Value);
+/// <param name="Month">The first day of the entry's month: when the Pre-bill is split by month, that month's discounts apply to it (§3.6).</param>
+public sealed record MathTimeLine(Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, decimal Value, DateOnly? Month = null);
 
 /// <summary>A Matter of the Pre-bill with its fees: valued time and fixed-fee instalments (already in cents).</summary>
-/// <param name="MatterDiscountPercent">The coverage row's Matter discount, replacing the standard discount for this Matter.</param>
-public sealed record MathMatter(Guid MatterId, string Code, IReadOnlyList<MathTimeLine> Time, IReadOnlyList<decimal> Instalments, decimal? MatterDiscountPercent = null);
+/// <param name="MatterDiscountPercent">The coverage row's Matter discount, replacing the standard discount for this Matter (when not split by month).</param>
+/// <param name="InstalmentMonths">Each instalment's reference month, in the order of <paramref name="Instalments"/>; null when undated.</param>
+/// <param name="MatterDiscountByMonth">When split by month: the Matter discount in force in each month (a missing month or null: none).</param>
+public sealed record MathMatter(
+    Guid MatterId, string Code, IReadOnlyList<MathTimeLine> Time, IReadOnlyList<decimal> Instalments, decimal? MatterDiscountPercent = null,
+    IReadOnlyList<DateOnly>? InstalmentMonths = null, IReadOnlyDictionary<DateOnly, decimal?>? MatterDiscountByMonth = null);
 
 /// <summary>A discount in force for the period, in the arrangement's order (spec billing-arrangements.md §3).</summary>
 /// <param name="Value">A percentage (two decimals; negative is a surcharge) or an amount in the Pre-bill currency.</param>
@@ -149,8 +154,13 @@ public sealed record MathPayor(Guid PayorId, decimal Share, decimal? DiscountPer
 /// <summary>A discount typed by a reviewer: an amount, or a percentage of the fees; replacing the percentage discounts or added to them.</summary>
 public sealed record MathInvoiceDiscount(DiscountKind Kind, decimal Value, bool Replace = true);
 
+/// <param name="Discounts">The discounts in force, in print order. When <paramref name="DiscountsByMonth"/> is given, every discount of any
+/// month, in print order (it numbers the lines); every item then has a month.</param>
+/// <param name="DiscountsByMonth">Null: one set of discounts for the whole Pre-bill. Given: the Pre-bill is split by month (owner decision
+/// 7C): each Matter's fees are split by the month of their items and each month takes the discounts in force in it (spec §3.6 step 3).</param>
 public sealed record PrebillMathInput(
-    IReadOnlyList<MathMatter> Matters, IReadOnlyList<MathDiscount> Discounts, IReadOnlyList<MathPayor> Payors, MathInvoiceDiscount? InvoiceDiscount = null);
+    IReadOnlyList<MathMatter> Matters, IReadOnlyList<MathDiscount> Discounts, IReadOnlyList<MathPayor> Payors, MathInvoiceDiscount? InvoiceDiscount = null,
+    IReadOnlyDictionary<DateOnly, IReadOnlyList<MathDiscount>>? DiscountsByMonth = null);
 
 /// <summary>Time of one Matter billed as one Professional at one rate, Category, currency and factor: rounded once (SISJURI's rounding group).</summary>
 public sealed record RoundingGroup(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor, int Lines, decimal Amount);
@@ -161,7 +171,8 @@ public sealed record MatterAmounts(Guid MatterId, decimal Time, decimal Instalme
 /// <param name="PayorId">Null when the line applies to every Payor of the Matter.</param>
 /// <param name="Percent">The percentage when the line is one; null for amounts.</param>
 /// <param name="Base">What the percentage was taken on, or the base the amount was spread by.</param>
-public sealed record DiscountLine(Guid MatterId, Guid? PayorId, DiscountSource Source, string? DiscountId, DiscountKind Kind, decimal? Percent, decimal Base, decimal Amount, int Order);
+/// <param name="Month">The month whose fees the line discounts, when the Pre-bill is split by month; null otherwise.</param>
+public sealed record DiscountLine(Guid MatterId, Guid? PayorId, DiscountSource Source, string? DiscountId, DiscountKind Kind, decimal? Percent, decimal Base, decimal Amount, int Order, DateOnly? Month = null);
 
 public sealed record PayorAmount(Guid PayorId, Guid MatterId, decimal Gross, decimal Discounts, decimal Net);
 
@@ -178,15 +189,18 @@ public sealed record PrebillMathResult(
 /// <summary>
 /// The one money function of a Pre-bill (ADR-0055 §4; spec prebill-emission.md §3.6): pure, decimal only, no I/O, no clock.
 /// Emission, the Pre-bill review's recomputation, Check only and the Pre-bill Parity Run all call it. Amounts are rounded
-/// with <see cref="Money.Round"/> only per rounding group, per discount per Matter and per spread part; every total is a sum
-/// of rounded amounts. Tested by <c>tests/conformance/prebill-math.json</c>.
+/// with <see cref="Money.Round"/> only per rounding group, per discount per Matter (and month) and per spread part; every total is a
+/// sum of rounded amounts. Tested by <c>tests/conformance/prebill-math.json</c>.
 /// </summary>
 public static class PrebillMath
 {
-    /// <summary>Stored on each Pre-bill (<c>engineVersion</c>): a change to the arithmetic is a new version.</summary>
-    public const string Version = "prebill-math/1";
+    /// <summary>Stored on each Pre-bill (<c>engineVersion</c>): a change to the arithmetic is a new version. 2: dated discounts per month.</summary>
+    public const string Version = "prebill-math/2";
 
     public const string DiscountsExceedAmount = "discounts-exceed-amount";
+
+    /// <summary>The one "month" of a Pre-bill not split by month (an undated item of a split one is an error); sorts before every month.</summary>
+    private static readonly DateOnly Undated = DateOnly.MinValue;
 
     private readonly record struct GroupKey(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor);
 
@@ -194,17 +208,29 @@ public static class PrebillMath
     {
         ArgumentNullException.ThrowIfNull(input);
         var matters = input.Matters;
+        var byMonth = input.DiscountsByMonth;
+        var split = byMonth is not null;
         var groups = new List<RoundingGroup>();
         var gross = new decimal[matters.Count];
         var amounts = new MatterAmounts[matters.Count];
 
+        // Per Matter, its months (one undated "month" when not split) and each month's share of the Matter's gross.
+        var months = new DateOnly[matters.Count][];
+        var monthBase = new decimal[matters.Count][];
+        var monthTaken = new decimal[matters.Count][];
+        var firstMonth = split && byMonth!.Count > 0 ? byMonth.Keys.Min() : Undated;
+
         // 1. Rounding groups: Round(Σ values × factor) per Matter, billed-as, rate, invoice Category, currency and factor
         // (SISJURI SSJR.FAT_VW_FATURAMENTO_TS_RESADVG, 00 - Atualizacao.sql:2243-2254). Instalments are already in cents.
+        // Split by month, the groups are the same (so are the time amounts); each group's rounded amount is then spread over its
+        // months by their exact sums, so the months of a Matter add up to its gross to the cent.
         for (var m = 0; m < matters.Count; m++)
         {
             var matter = matters[m];
             var sums = new Dictionary<GroupKey, (decimal Sum, int Lines)>();
             var keys = new List<GroupKey>();
+            var monthSums = split ? new Dictionary<(GroupKey, DateOnly), decimal>() : null;
+            var seen = split ? new SortedSet<DateOnly>() : null;
             foreach (var line in matter.Time)
             {
                 var key = new GroupKey(matter.MatterId, line.BilledAs, line.Rate, line.InvoiceCategory, line.RateCurrency, line.Factor);
@@ -214,39 +240,97 @@ public static class PrebillMath
                 }
 
                 sums[key] = (acc.Sum + line.Value, acc.Lines + 1);
+                if (split)
+                {
+                    var month = line.Month ?? Undated;
+                    seen!.Add(month);
+                    monthSums![(key, month)] = monthSums.GetValueOrDefault((key, month)) + line.Value;
+                }
             }
 
             var time = 0m;
-            foreach (var key in keys)
+            var groupAmounts = new decimal[keys.Count];
+            for (var k = 0; k < keys.Count; k++)
             {
+                var key = keys[k];
                 var (sum, count) = sums[key];
                 var amount = Money.Round(sum * key.Factor);
                 groups.Add(new RoundingGroup(key.MatterId, key.BilledAs, key.Rate, key.InvoiceCategory, key.RateCurrency, key.Factor, count, amount));
+                groupAmounts[k] = amount;
                 time += amount;
             }
 
             var instalments = 0m;
-            foreach (var i in matter.Instalments)
+            for (var i = 0; i < matter.Instalments.Count; i++)
             {
-                instalments += i;
+                instalments += matter.Instalments[i];
+                if (split)
+                {
+                    seen!.Add(InstalmentMonth(matter, i));
+                }
             }
 
             gross[m] = time + instalments;
             amounts[m] = new MatterAmounts(matter.MatterId, time, instalments, gross[m], 0m, 0m);
+            if (!split)
+            {
+                months[m] = [Undated];
+                monthBase[m] = [gross[m]];
+            }
+            else
+            {
+                months[m] = seen!.Count > 0 ? seen.ToArray() : new[] { firstMonth };
+                var bases = new decimal[months[m].Length];
+                for (var k = 0; k < keys.Count; k++)
+                {
+                    var weights = new decimal[bases.Length];
+                    for (var b = 0; b < bases.Length; b++)
+                    {
+                        weights[b] = monthSums!.GetValueOrDefault((keys[k], months[m][b]));
+                    }
+
+                    var parts = Allocation.Spread(groupAmounts[k], weights);
+                    for (var b = 0; b < bases.Length; b++)
+                    {
+                        bases[b] += parts[b];
+                    }
+                }
+
+                for (var i = 0; i < matter.Instalments.Count; i++)
+                {
+                    bases[Array.IndexOf(months[m], InstalmentMonth(matter, i))] += matter.Instalments[i];
+                }
+
+                monthBase[m] = bases;
+            }
+
+            monthTaken[m] = new decimal[months[m].Length];
         }
+
+        // Split by month, every item has a month with its discounts: never one month's discounts for undated work.
+        IReadOnlyList<MathDiscount> ListFor(DateOnly month) =>
+            !split ? input.Discounts
+            : month == Undated ? throw new ArgumentException("An item without a month in a Pre-bill split by month.", nameof(input))
+            : byMonth!.TryGetValue(month, out var list) ? list
+            : throw new ArgumentException($"No discounts given for {month:yyyy-MM}.", nameof(input));
+
+        decimal? OwnFor(MathMatter matter, DateOnly month) =>
+            split && month != Undated && matter.MatterDiscountByMonth is { } own ? own.GetValueOrDefault(month) : matter.MatterDiscountPercent;
+
+        DateOnly? MonthOf(DateOnly month) => split && month != Undated ? month : null;
 
         // 2. Cap excess and the minimum (milestone 3): nothing yet.
         var lines = new List<DiscountLine>();
-        var taken = new decimal[matters.Count]; // discounts so far per Matter, for "after the discounts above it"
+        var taken = new decimal[matters.Count]; // discounts so far per Matter
         var order = 0;
         var invoice = input.InvoiceDiscount;
         var replacePercentages = invoice is { Replace: true };
 
-        // 3 and 4. The arrangement's discounts, in its order: percentages per Matter, fixed amounts spread over the Matters.
+        // 3 and 4. The arrangement's discounts, in its order: percentages per Matter (and month), fixed amounts spread over the
+        // Matters by the base of the months they are in force in, then over those months.
         foreach (var discount in input.Discounts)
         {
             order++;
-            var applies = Enumerable.Range(0, matters.Count).Where(m => discount.Matters is null || discount.Matters.Contains(matters[m].MatterId)).ToList();
             if (discount.Kind == DiscountKind.Percentage)
             {
                 if (replacePercentages)
@@ -254,51 +338,126 @@ public static class PrebillMath
                     continue;
                 }
 
-                foreach (var m in applies)
+                for (var m = 0; m < matters.Count; m++)
                 {
-                    var source = DiscountSource.Arrangement;
-                    var percent = discount.Value;
-                    if (discount.Standard && matters[m].MatterDiscountPercent is { } own)
+                    if (discount.Matters is not null && !discount.Matters.Contains(matters[m].MatterId))
                     {
-                        source = DiscountSource.Matter;
-                        percent = own;
+                        continue;
                     }
 
-                    var @base = discount.Base == DiscountBase.Gross ? gross[m] : gross[m] - taken[m];
-                    var amount = Money.Round(@base * percent / 100m);
-                    if (amount != 0m)
+                    for (var b = 0; b < months[m].Length; b++)
                     {
-                        lines.Add(new DiscountLine(matters[m].MatterId, null, source, source == DiscountSource.Arrangement ? discount.Id : null, DiscountKind.Percentage, percent, @base, amount, order));
-                        taken[m] += amount;
+                        if (Find(ListFor(months[m][b]), discount.Id) is not { } inForce)
+                        {
+                            continue;
+                        }
+
+                        var source = DiscountSource.Arrangement;
+                        var percent = inForce.Value;
+                        if (inForce.Standard && OwnFor(matters[m], months[m][b]) is { } own)
+                        {
+                            source = DiscountSource.Matter;
+                            percent = own;
+                        }
+
+                        var @base = inForce.Base == DiscountBase.Gross ? monthBase[m][b] : monthBase[m][b] - monthTaken[m][b];
+                        var amount = Money.Round(@base * percent / 100m);
+                        if (amount != 0m)
+                        {
+                            lines.Add(new DiscountLine(matters[m].MatterId, null, source, source == DiscountSource.Arrangement ? discount.Id : null, DiscountKind.Percentage, percent, @base, amount, order, MonthOf(months[m][b])));
+                            monthTaken[m][b] += amount;
+                            taken[m] += amount;
+                        }
                     }
                 }
             }
             else
             {
-                var bases = applies.Select(m => discount.Base == DiscountBase.Gross ? gross[m] : gross[m] - taken[m]).ToList();
+                var applies = new List<int>();
+                var bases = new List<decimal>();
+                for (var m = 0; m < matters.Count; m++)
+                {
+                    if (discount.Matters is not null && !discount.Matters.Contains(matters[m].MatterId))
+                    {
+                        continue;
+                    }
+
+                    var matterBase = 0m;
+                    var inForce = false;
+                    for (var b = 0; b < months[m].Length; b++)
+                    {
+                        if (Find(ListFor(months[m][b]), discount.Id) is not null)
+                        {
+                            inForce = true;
+                            matterBase += discount.Base == DiscountBase.Gross ? monthBase[m][b] : monthBase[m][b] - monthTaken[m][b];
+                        }
+                    }
+
+                    if (inForce)
+                    {
+                        applies.Add(m);
+                        bases.Add(matterBase);
+                    }
+                }
+
                 var parts = Allocation.Spread(discount.Value, bases);
                 for (var k = 0; k < applies.Count; k++)
                 {
                     var m = applies[k];
-                    if (parts[k] != 0m)
+                    var inMonths = new List<int>();
+                    var monthBases = new List<decimal>();
+                    for (var b = 0; b < months[m].Length; b++)
                     {
-                        lines.Add(new DiscountLine(matters[m].MatterId, null, DiscountSource.Arrangement, discount.Id, DiscountKind.FixedAmount, null, bases[k], parts[k], order));
-                        taken[m] += parts[k];
+                        if (Find(ListFor(months[m][b]), discount.Id) is not null)
+                        {
+                            inMonths.Add(b);
+                            monthBases.Add(discount.Base == DiscountBase.Gross ? monthBase[m][b] : monthBase[m][b] - monthTaken[m][b]);
+                        }
+                    }
+
+                    var monthParts = Allocation.Spread(parts[k], monthBases); // one month: the Matter's part itself
+                    for (var j = 0; j < inMonths.Count; j++)
+                    {
+                        if (monthParts[j] != 0m)
+                        {
+                            var b = inMonths[j];
+                            lines.Add(new DiscountLine(matters[m].MatterId, null, DiscountSource.Arrangement, discount.Id, DiscountKind.FixedAmount, null, monthBases[j], monthParts[j], order, MonthOf(months[m][b])));
+                            monthTaken[m][b] += monthParts[j];
+                            taken[m] += monthParts[j];
+                        }
                     }
                 }
             }
         }
 
-        // A Matter discount with no standard discount in the list still applies, as its own line on the Matter's fees.
-        if (!replacePercentages && !input.Discounts.Any(d => d.Standard))
+        // A Matter discount in a month with no standard discount still applies, as its own line on that month's fees.
+        var withoutStandard = false;
+        for (var m = 0; m < matters.Count && !withoutStandard; m++)
+        {
+            foreach (var month in months[m])
+            {
+                if (!ListFor(month).Any(d => d.Standard))
+                {
+                    withoutStandard = true;
+                    break;
+                }
+            }
+        }
+
+        if (!replacePercentages && withoutStandard)
         {
             order++;
             for (var m = 0; m < matters.Count; m++)
             {
-                if (matters[m].MatterDiscountPercent is { } own && Money.Round(gross[m] * own / 100m) is var amount && amount != 0m)
+                for (var b = 0; b < months[m].Length; b++)
                 {
-                    lines.Add(new DiscountLine(matters[m].MatterId, null, DiscountSource.Matter, null, DiscountKind.Percentage, own, gross[m], amount, order));
-                    taken[m] += amount;
+                    if (!ListFor(months[m][b]).Any(d => d.Standard) && OwnFor(matters[m], months[m][b]) is { } own
+                        && Money.Round(monthBase[m][b] * own / 100m) is var amount && amount != 0m)
+                    {
+                        lines.Add(new DiscountLine(matters[m].MatterId, null, DiscountSource.Matter, null, DiscountKind.Percentage, own, monthBase[m][b], amount, order, MonthOf(months[m][b])));
+                        monthTaken[m][b] += amount;
+                        taken[m] += amount;
+                    }
                 }
             }
         }
@@ -321,19 +480,21 @@ public static class PrebillMath
         }
 
         // Payor split: gross and every Matter-wide line by share (Σ Payors = Matter, to the cent). A Payor with its own discount
-        // gets Round(its gross × its %) instead of its part of the percentage lines (ADR-0045 §4, billing-arrangements.md §3 step 5).
+        // gets Round(its gross × its %) instead of its part of the percentage lines (ADR-0045 §4, billing-arrangements.md §3 step 5);
+        // split by month, its gross is spread over the Matter's months and each month gets its own line.
         var payors = input.Payors;
         var shares = payors.Select(p => p.Share).ToList();
         var payorRows = new List<PayorAmount>();
         var finalLines = new List<DiscountLine>();
         var ownDiscount = !replacePercentages && payors.Any(p => p.DiscountPercent is not null);
         var payorOrder = order + 1;
+        var linesByMatter = lines.ToLookup(l => l.MatterId);
         for (var m = 0; m < matters.Count; m++)
         {
             var matterId = matters[m].MatterId;
             var grossParts = Allocation.Spread(gross[m], shares);
             var payorDiscounts = new decimal[payors.Count];
-            foreach (var line in lines.Where(l => l.MatterId == matterId))
+            foreach (var line in linesByMatter[matterId])
             {
                 var parts = Allocation.Spread(line.Amount, shares);
                 var kept = line.Amount;
@@ -359,10 +520,19 @@ public static class PrebillMath
             {
                 for (var p = 0; p < payors.Count; p++)
                 {
-                    if (payors[p].DiscountPercent is { } percent && Money.Round(grossParts[p] * percent / 100m) is var amount && amount != 0m)
+                    if (payors[p].DiscountPercent is not { } percent)
                     {
-                        finalLines.Add(new DiscountLine(matterId, payors[p].PayorId, DiscountSource.Payor, null, DiscountKind.Percentage, percent, grossParts[p], amount, payorOrder));
-                        payorDiscounts[p] += amount;
+                        continue;
+                    }
+
+                    var monthParts = Allocation.Spread(grossParts[p], monthBase[m]); // one month: the Payor's gross itself
+                    for (var b = 0; b < monthParts.Length; b++)
+                    {
+                        if (Money.Round(monthParts[b] * percent / 100m) is var amount && amount != 0m)
+                        {
+                            finalLines.Add(new DiscountLine(matterId, payors[p].PayorId, DiscountSource.Payor, null, DiscountKind.Percentage, percent, monthParts[b], amount, payorOrder, MonthOf(months[m][b])));
+                            payorDiscounts[p] += amount;
+                        }
                     }
                 }
             }
@@ -376,7 +546,7 @@ public static class PrebillMath
 
             if (payors.Count == 0)
             {
-                matterDiscounts = lines.Where(l => l.MatterId == matterId).Sum(l => l.Amount);
+                matterDiscounts = linesByMatter[matterId].Sum(l => l.Amount);
             }
 
             amounts[m] = amounts[m] with { Discounts = matterDiscounts, Net = gross[m] - matterDiscounts };
@@ -406,34 +576,38 @@ public static class PrebillMath
             issues.Add(new MathIssue(DiscountsExceedAmount, null, null, totalDiscounts, totalGrossAll));
         }
 
-        // 7. Totals: sums of the rounded amounts, never rounded again.
-        return new PrebillMathResult(groups, amounts, finalLines.OrderBy(l => l.Order).ThenBy(l => IndexOf(matters, l.MatterId)).ThenBy(l => l.PayorId is null ? -1 : IndexOf(payors, l.PayorId.Value)).ToList(),
+        // 7. Totals: sums of the rounded amounts, never rounded again. Lines in print order, then Matter, month and Payor.
+        var matterIndex = new Dictionary<Guid, int>();
+        for (var m = 0; m < matters.Count; m++)
+        {
+            matterIndex.TryAdd(matters[m].MatterId, m);
+        }
+
+        var payorIndex = new Dictionary<Guid, int>();
+        for (var p = 0; p < payors.Count; p++)
+        {
+            payorIndex.TryAdd(payors[p].PayorId, p);
+        }
+
+        return new PrebillMathResult(groups, amounts,
+            finalLines.OrderBy(l => l.Order).ThenBy(l => matterIndex.GetValueOrDefault(l.MatterId, int.MaxValue)).ThenBy(l => l.Month ?? Undated)
+                .ThenBy(l => l.PayorId is { } p ? payorIndex.GetValueOrDefault(p, int.MaxValue) : -1).ToList(),
             payorRows, new PrebillTotals(totalGrossAll, totalDiscounts, totalGrossAll - totalDiscounts), issues);
     }
 
-    private static int IndexOf(IReadOnlyList<MathMatter> matters, Guid id)
+    private static DateOnly InstalmentMonth(MathMatter matter, int index) =>
+        matter.InstalmentMonths is { } months && index < months.Count ? months[index] : Undated;
+
+    private static MathDiscount? Find(IReadOnlyList<MathDiscount> discounts, string id)
     {
-        for (var i = 0; i < matters.Count; i++)
+        foreach (var d in discounts)
         {
-            if (matters[i].MatterId == id)
+            if (d.Id == id)
             {
-                return i;
+                return d;
             }
         }
 
-        return int.MaxValue;
-    }
-
-    private static int IndexOf(IReadOnlyList<MathPayor> payors, Guid id)
-    {
-        for (var i = 0; i < payors.Count; i++)
-        {
-            if (payors[i].PayorId == id)
-            {
-                return i;
-            }
-        }
-
-        return int.MaxValue;
+        return null;
     }
 }

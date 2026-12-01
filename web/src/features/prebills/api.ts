@@ -67,6 +67,8 @@ export type PrebillDiscount = {
   amount: number | null;
   itemised: boolean;
   position: number;
+  /** The month whose fees the line discounts (yyyy-MM-01) when the discounts changed between the months billed; null otherwise. */
+  month: string | null;
 };
 
 export type PrebillSection = {
@@ -324,4 +326,10 @@ export function previousMonth(today: string): { from: string; to: string } {
   const lastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
   const mm = String(prevMonth).padStart(2, "0");
   return { from: `${prevYear}-${mm}-01`, to: `${prevYear}-${mm}-${String(lastDay).padStart(2, "0")}` };
+}
+
+/** "2026-09-01" → "09/2026": the month a per-month discount line is about (the same in the three languages). */
+export function monthText(isoMonth: string): string {
+  const [year, month] = isoMonth.split("-");
+  return `${month}/${year}`;
 }
