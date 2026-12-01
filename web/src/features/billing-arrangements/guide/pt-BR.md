@@ -90,6 +90,10 @@ Uma regra está **pronta para faturar** quando cobre pelo menos um caso no mês 
 
 Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostram quantas regras há em cada situação.
 
+## Gerar a pré-fatura de uma regra
+
+Na tela da regra, **Gerar pré-fatura** gera a [pré-fatura](/prebills) só desta regra, para o período que você escolher. Se a regra já está num lote em andamento, a tela avisa. Uma regra incompleta não gera pré-fatura: ela fica com uma pendência que diz o que falta.
+
 ## Nenhum lançamento fica sem regra
 
 O escritório nunca deve perder faturamento porque um caso ficou sem regra. Por isso:

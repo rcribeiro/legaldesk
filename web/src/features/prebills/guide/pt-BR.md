@@ -1,0 +1,74 @@
+# Pré-faturas
+
+Uma **pré-fatura** reúne o que uma [regra de faturamento](/billing-arrangements) tem a faturar num período: as horas dos casos que ela cobre e as parcelas de honorário fixo que vencem. Ela fica em **Faturamento › Pré-faturas** e começa **Em revisão**.
+
+A pré-fatura guarda as **condições da regra no momento em que foi gerada**: pagadores e participações, contatos de cobrança, descontos, moeda e idioma. Se alguém alterar a regra depois, a pré-fatura já gerada não muda; a mudança vale para a próxima geração. Assim o valor que o cliente vai receber é sempre o que foi conferido.
+
+## Gerar pré-faturas
+
+Use **Gerar pré-faturas** e escolha:
+
+- **Quais regras**: regras escolhidas, as regras dos clientes escolhidos, ou todas as regras do escritório (até 500 regras ou clientes por vez).
+- **Período de honorários**: **Até** é obrigatório; **De** é opcional. Em branco, entra tudo o que estiver pendente até a data final.
+- **Tipos de lançamento**: esta versão gera pré-faturas de **honorários** (horas e parcelas de honorário fixo).
+
+O LegalDesk cria um **lote de pré-faturas** e gera uma pré-fatura por regra que tenha algo a faturar. A tela do lote abre na hora e mostra o andamento. Na tela de uma regra de faturamento, **Gerar pré-fatura** faz o mesmo só para aquela regra.
+
+Uma regra que já está num lote em andamento não entra em outro ao mesmo tempo: o segundo lote mostra a regra como **Em outro lote**, com o link para ele.
+
+## Acompanhar o lote
+
+A tela do lote se atualiza sozinha a cada 5 segundos enquanto ele está em andamento. Ela mostra quantas regras terminaram com cada resultado; clique num resultado para ver só aquelas regras:
+
+- **Gerada**: a pré-fatura está pronta, com o link para ela.
+- **Nada a faturar**: a regra não tinha nada pendente no período.
+- **Com pendências**: algo impede a pré-fatura dessa regra, como um profissional sem valor na tabela ou uma parcela sem aprovação. A regra inteira fica sem pré-fatura e as demais seguem normalmente. O link leva às [pendências de faturamento](/billing-issues) da regra, cada uma com a causa e onde corrigir.
+- **Falhou**: um erro técnico, depois de três tentativas.
+- **Em outro lote**: a regra já estava sendo gerada por outro lote.
+
+Quando o lote termina, **Reprocessar falhas** cria um novo lote, com o mesmo período, para as regras que falharam ou ficaram com pendências. Corrija as pendências antes. **Cancelar lote** (só quem iniciou) deixa de gerar as regras que ainda estão na fila; as que já estão sendo geradas terminam, para nunca ficar meia pré-fatura.
+
+Se algum cliente do lote tem lançamentos que nenhuma regra cobre, o lote avisa quantas pendências desse tipo há: esses lançamentos não entram em pré-fatura nenhuma até uma regra cobri-los.
+
+## Por que um lançamento não está na pré-fatura
+
+Um lançamento de horas entra na pré-fatura quando é faturável, ainda não foi faturado, é de um caso e de um mês que a regra cobre e está dentro do período. Ele fica de fora quando:
+
+- **nenhuma regra cobre** o caso naquele mês: veja as pendências de faturamento;
+- foi marcado como **não faturável**;
+- **já está em outra pré-fatura em revisão**: um lançamento nunca está em duas pré-faturas ao mesmo tempo, e um lote novo não substitui uma pré-fatura em revisão;
+- o escritório ligou **Segurar pré-faturas até a revisão por caso** e o lançamento ainda **aguarda a revisão por caso**: nesse caso a regra fica com uma pendência e sem pré-fatura até a revisão;
+- a regra é de **honorário fixo**: as horas dos casos dela entram só quando estão no período de referência de uma parcela faturada, como **Incluído no honorário fixo**, com valor zero (se o escritório usa essa opção em Configurações).
+
+Uma parcela de honorário fixo entra quando está pendente, vence até a data final do período (mais os dias de antecedência configurados) e, se a regra exige, foi aprovada.
+
+## Descontos e pagadores
+
+Cada caso da pré-fatura mostra seus honorários brutos, os **descontos** em linhas separadas, com a origem de cada um (**Da regra**, **Do caso** ou **Do pagador**), e os honorários líquidos.
+
+- Um desconto percentual é calculado uma vez sobre os honorários do caso e arredondado em centavos. O desconto do caso, quando existe, substitui o desconto padrão da regra para aquele caso.
+- Um desconto em valor fixo é dividido entre os casos na proporção dos honorários de cada um.
+- Os descontos nunca passam do valor a que se aplicam: se passariam, a regra fica com a pendência **Descontos maiores que o valor**.
+
+Quando a regra tem mais de um **pagador**, cada caso mostra a parte de cada um, pela participação. Um pagador com desconto próprio tem o desconto calculado sobre a parte dele, no lugar dos descontos percentuais da regra. O quadro **Pagadores** mostra a participação, o desconto, a moeda, o idioma da fatura (com a indicação **da regra** ou **deste pagador**) e o contato principal.
+
+**O centavo que sobra.** Ao dividir um valor, cada parte é arredondada em centavos e as partes sempre somam exatamente o total. O centavo que sobra (ou falta) vai para a parte maior; em caso de empate, para o primeiro pagador da regra, ou para o caso de menor número. Por exemplo, R$ 100,01 dividido meio a meio fica R$ 50,00 para o primeiro pagador e R$ 50,01 para o segundo, pela ordem da regra.
+
+## Ver os lançamentos
+
+Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
+
+## Valores mudaram desde a geração
+
+Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (por exemplo, uma tabela de honorários corrigida), a pré-fatura mostra o aviso **Valores mudaram desde a geração** com a diferença. A pré-fatura não muda sozinha: o que foi conferido continua igual. Para usar os valores novos, use **Cancelar e gerar de novo**: a pré-fatura é cancelada com o motivo e um novo lote gera a pré-fatura da regra para o mesmo período.
+
+## Cancelar uma pré-fatura
+
+**Cancelar pré-fatura** pede o motivo (até 2.000 caracteres). Os lançamentos voltam a ficar disponíveis para a próxima geração e as parcelas voltam a pendentes. A pré-fatura cancelada fica em **Canceladas**, com o histórico, e não volta: a próxima geração cria uma nova. As pendências de faturamento não mudam.
+
+## Quem pode
+
+- **Ver pré-faturas**: abrir a lista, as pré-faturas e os lotes.
+- **Gerar pré-faturas**: iniciar lotes e reprocessá-los; cada usuário vê os lotes que iniciou, e quem pode ver todos os lotes vê os demais.
+- **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.
+- **Ver valores de faturamento**: sem essa permissão, a tela mostra horas, casos e situações, mas nenhum valor.

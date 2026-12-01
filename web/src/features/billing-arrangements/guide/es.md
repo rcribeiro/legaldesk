@@ -90,6 +90,10 @@ Un acuerdo está **listo para facturar** cuando cubre al menos un asunto en el m
 
 En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo** muestran cuántos acuerdos hay en cada situación.
 
+## Generar la prefactura de un acuerdo
+
+En la pantalla del acuerdo, **Generar prefactura** genera la [prefactura](/prebills) solo de este acuerdo, para el período que elijas. Si el acuerdo ya está en un lote en curso, la pantalla lo avisa. Un acuerdo incompleto no genera prefactura: queda con un pendiente que indica lo que falta.
+
 ## Ningún registro queda sin acuerdo
 
 El estudio nunca debe perder facturación porque un asunto quedó sin acuerdo. Por eso:

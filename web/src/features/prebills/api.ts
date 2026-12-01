@@ -1,0 +1,327 @@
+/**
+ * Pre-bills and Pre-bill Batches as the API sends them (docs/specs/prebill-emission.md §3.11; src/Modules/Billing/Api/PrebillEndpoints.cs).
+ * Money fields are null when the User may not see amounts (`billing.view-amounts`); the browser only displays the server's
+ * amounts and never adds them up (spec §4, Browser). Pure: `node --test` runs the helpers.
+ */
+
+export type PrebillState = "InReview" | "Canceled";
+
+export type PrebillBatchState = "Expanding" | "Running" | "Finished" | "Canceled";
+
+export const UNIT_OUTCOMES = [
+  "Queued",
+  "Running",
+  "Generated",
+  "NothingToBill",
+  "BillingIssues",
+  "Failed",
+  "SkippedInOtherBatch",
+  "Canceled",
+] as const;
+
+export type PrebillUnitOutcome = (typeof UNIT_OUTCOMES)[number];
+
+export type PrebillLineKind = "Time" | "Instalment" | "TimeInFixedFee";
+
+export type Ref = { id: string; code: string; name: string };
+
+export type ArrangementRef = Ref & { active: boolean };
+
+export type PrebillRow = {
+  id: string;
+  number: number;
+  state: PrebillState;
+  client: Ref | null;
+  arrangement: ArrangementRef | null;
+  feesFrom: string | null;
+  feesTo: string;
+  currency: string;
+  matters: number;
+  lines: number;
+  minutes: number;
+  feesNet: number | null;
+  total: number | null;
+  batchId: string | null;
+  generatedAt: string;
+  generatedBy: string;
+  version: number;
+};
+
+export type PrebillPage = {
+  items: PrebillRow[];
+  next: string | null;
+  pageSize: number;
+  /** With the first page only (no `after`). */
+  counts: { inReview: number; canceled: number; all: number } | null;
+};
+
+export type PrebillTotals = { feesGross: number; discounts: number; feesNet: number; expenses: number; total: number };
+
+export type PrebillDiscount = {
+  payorId: string | null;
+  /** arrangement, matter, payor or invoice (lower case). */
+  source: string;
+  label: string;
+  percent: number | null;
+  base: number | null;
+  amount: number | null;
+  itemised: boolean;
+  position: number;
+};
+
+export type PrebillSection = {
+  matterId: string;
+  matterCode: string;
+  matterTitle: string;
+  position: number;
+  lines: number;
+  minutes: number;
+  feesGross: number | null;
+  discounts: number | null;
+  feesNet: number | null;
+  discountLines: PrebillDiscount[];
+};
+
+export type PrebillPayorAmount = {
+  payorId: string;
+  payorPosition: number;
+  matterId: string;
+  itemKind: string;
+  gross: number | null;
+  discounts: number | null;
+  net: number | null;
+};
+
+export type SnapshotOrigin = { origin: string };
+
+/** One Payor as the snapshot keeps it (spec §3.3): terms resolved to effective values, each with its origin. */
+export type SnapshotPayor = {
+  payorId: string;
+  personId: string;
+  position: number;
+  share: number;
+  poNumber?: string | null;
+  overrides?: {
+    currency?: SnapshotOrigin & { currencyCode?: string | null };
+    invoiceLanguage?: SnapshotOrigin & { language?: string | null };
+    coverLetterLanguage?: SnapshotOrigin & { language?: string | null };
+    discount?: SnapshotOrigin & { percent?: number | null };
+  };
+  invoiceContacts?: { contactId: string; primary: boolean; personId: string }[];
+};
+
+export type PrebillSnapshot = {
+  code?: string;
+  name?: string;
+  method?: string | null;
+  currency?: string;
+  payors?: SnapshotPayor[];
+};
+
+export type Prebill = {
+  id: string;
+  number: number;
+  state: PrebillState;
+  client: Ref | null;
+  arrangement: ArrangementRef | null;
+  feesFrom: string | null;
+  feesTo: string;
+  itemKinds: string[];
+  currency: string;
+  billingAttorneyId: string | null;
+  billingOfficeId: string | null;
+  totals: PrebillTotals | null;
+  matters: number;
+  lines: number;
+  minutes: number;
+  valuesChanged: boolean;
+  valuesChangedBy: number | null;
+  snapshot: PrebillSnapshot | null;
+  engineVersion: string;
+  sections: PrebillSection[];
+  sectionsTruncated: boolean;
+  payorAmounts: PrebillPayorAmount[];
+  billingIssueIds: string[];
+  batchId: string | null;
+  generatedBy: string;
+  generatedAt: string;
+  canceledBy: string | null;
+  canceledAt: string | null;
+  cancelReason: string | null;
+  version: number;
+};
+
+export type PrebillLine = {
+  id: string;
+  kind: PrebillLineKind;
+  sourceId: string;
+  matterId: string;
+  day: string;
+  billedAsId: string | null;
+  categoryId: string | null;
+  invoiceCategoryId: string | null;
+  minutes: number | null;
+  rate: number | null;
+  rateCurrency: string | null;
+  value: number | null;
+  factor: number;
+  /** "Approval/BillingReview", e.g. "Approved/Reviewed". */
+  reviewState: string | null;
+  /** JSON: number, reference ("yyyy-MM-dd/yyyy-MM-dd"), baseValue, correctedValue, description. */
+  instalment: string | null;
+};
+
+export type PrebillLinePage = { items: PrebillLine[]; next: string | null; pageSize: number };
+
+export type PrebillEvent = {
+  kind: "Generated" | "ValuesChanged" | "Canceled";
+  at: string;
+  by: string;
+  version: number;
+  reason: string | null;
+  detail: string | null;
+};
+
+export type PrebillBatch = {
+  id: string;
+  number: number;
+  state: PrebillBatchState;
+  criterion: "Arrangements" | "Clients" | "All";
+  selection: string[];
+  feesFrom: string | null;
+  feesTo: string;
+  itemKinds: string[];
+  parentId: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  finishedAt: string | null;
+  canceledBy: string | null;
+  outcomes: Partial<Record<PrebillUnitOutcome, number>>;
+  units: number;
+  weight: number;
+  weightDone: number;
+  notCoveredIssues: number;
+};
+
+export type PrebillUnit = {
+  id: string;
+  arrangement: ArrangementRef | null;
+  clientId: string;
+  outcome: PrebillUnitOutcome;
+  weight: number;
+  attempts: number;
+  prebillId: string | null;
+  prebillNumber: number | null;
+  otherBatchId: string | null;
+  errorCode: string | null;
+  note: string | null;
+  issues: number;
+  finishedAt: string | null;
+};
+
+export type PrebillUnitPage = { items: PrebillUnit[]; next: string | null; pageSize: number };
+
+/** What `POST /api/prebill-batches` takes in milestone 2: one criterion, the fees period ("up to" required), fees only. */
+export type StartBatch = {
+  arrangementIds?: string[];
+  clientIds?: string[];
+  all?: boolean;
+  feesFrom?: string | null;
+  feesTo: string;
+  itemKinds: ["Fees"];
+};
+
+/** A batch still working: the page polls it (spec §3.10, every 5 s). */
+export function isBatchActive(state: PrebillBatchState): boolean {
+  return state === "Expanding" || state === "Running";
+}
+
+/**
+ * How a batch ended, in the words of docs/specs/prebill-batches.md §5: done, done with Billing Issues, done with failures, or
+ * canceled; still working while active.
+ */
+export function batchSummary(
+  batch: Pick<PrebillBatch, "state" | "outcomes">,
+): "preparing" | "running" | "done" | "done-with-issues" | "done-with-failures" | "canceled" {
+  if (batch.state === "Expanding") return "preparing";
+  if (batch.state === "Running") return "running";
+  if (batch.state === "Canceled") return "canceled";
+  if ((batch.outcomes.Failed ?? 0) > 0) return "done-with-failures";
+  if ((batch.outcomes.BillingIssues ?? 0) > 0) return "done-with-issues";
+  return "done";
+}
+
+/** Percent done by weight (items counted at expansion), 0–100, whole; a batch without weight is done when it ended. */
+export function batchProgress(batch: Pick<PrebillBatch, "state" | "weight" | "weightDone">): number {
+  if (batch.weight <= 0) return isBatchActive(batch.state) ? 0 : 100;
+  return Math.min(100, Math.floor((batch.weightDone * 100) / batch.weight));
+}
+
+/** "Reprocessar falhas" has something to take: units that failed or ended with Billing Issues (ADR-0047 §12). */
+export function canRerun(batch: Pick<PrebillBatch, "state" | "outcomes">): boolean {
+  return !isBatchActive(batch.state) && (batch.outcomes.Failed ?? 0) + (batch.outcomes.BillingIssues ?? 0) > 0;
+}
+
+/**
+ * Keyset pages kept as a stack of cursors (spec §4, Browser): the current page's cursor is the last; "Próximas" pushes the
+ * page's `next`, "Anteriores" pops. Only one page is ever held.
+ */
+export type CursorStack = readonly string[];
+
+export const cursorStack = {
+  current: (stack: CursorStack): string | undefined => stack.at(-1),
+  next: (stack: CursorStack, next: string | null): CursorStack => (next ? [...stack, next] : stack),
+  previous: (stack: CursorStack): CursorStack => stack.slice(0, -1),
+  hasPrevious: (stack: CursorStack): boolean => stack.length > 0,
+};
+
+/** The two review badges of a time line: "Approved/Reviewed" → approval and Billing Review states. */
+export function reviewStates(value: string | null): { approval: string | null; billingReview: string | null } {
+  if (!value) return { approval: null, billingReview: null };
+  const [approval = "", billingReview = ""] = value.split("/");
+  return { approval: approval || null, billingReview: billingReview || null };
+}
+
+/** An instalment line's description from its JSON, or null when absent or unreadable. */
+export function instalmentOf(
+  value: string | null,
+): { number: number | null; reference: string | null; description: string | null } | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as {
+      number?: unknown;
+      reference?: unknown;
+      description?: unknown;
+      Description?: unknown;
+    };
+    const description = parsed.description ?? parsed.Description;
+    return {
+      number: typeof parsed.number === "number" ? parsed.number : null,
+      reference: typeof parsed.reference === "string" ? parsed.reference : null,
+      description: typeof description === "string" && description ? description : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The Payor amounts of one Matter section, in the Payors' order (as stored; never summed in the browser). */
+export function payorAmountsOf(amounts: readonly PrebillPayorAmount[], matterId: string): PrebillPayorAmount[] {
+  return amounts.filter((a) => a.matterId === matterId).sort((a, b) => a.payorPosition - b.payorPosition);
+}
+
+/** The distinct billed-as Professionals of a page of lines, for one name lookup per page (at most the page size). */
+export function professionalIds(lines: readonly PrebillLine[]): string[] {
+  return [...new Set(lines.map((l) => l.billedAsId).filter((id): id is string => !!id))].sort();
+}
+
+/** The first day of the month before `today` and its last day (yyyy-MM-dd): the default fees period of a new batch. */
+export function previousMonth(today: string): { from: string; to: string } {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7)); // 1–12, this month
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const lastDay = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+  const mm = String(prevMonth).padStart(2, "0");
+  return { from: `${prevYear}-${mm}-01`, to: `${prevYear}-${mm}-${String(lastDay).padStart(2, "0")}` };
+}

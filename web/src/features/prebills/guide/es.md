@@ -1,0 +1,74 @@
+# Prefacturas
+
+Una **prefactura** reúne lo que un [acuerdo de facturación](/billing-arrangements) tiene para facturar en un período: las horas de los asuntos que cubre y las cuotas de honorario fijo que vencen. Está en **Facturación › Prefacturas** y empieza **En revisión**.
+
+La prefactura guarda las **condiciones del acuerdo al momento de generarla**: pagadores y participaciones, contactos de cobro, descuentos, moneda e idioma. Si alguien cambia el acuerdo después, la prefactura ya generada no cambia; el cambio vale para la próxima generación. Así, el importe que recibe el cliente es siempre el que se revisó.
+
+## Generar prefacturas
+
+Usa **Generar prefacturas** y elige:
+
+- **Qué acuerdos**: los acuerdos elegidos, los acuerdos de los clientes elegidos o todos los acuerdos de la firma (hasta 500 acuerdos o clientes por vez).
+- **Período de honorarios**: **Hasta** es obligatorio; **Desde** es opcional. En blanco, entra todo lo pendiente hasta la fecha final.
+- **Tipos de registro**: esta versión genera prefacturas de **honorarios** (horas y cuotas de honorario fijo).
+
+LegalDesk crea un **lote de prefacturas** y genera una prefactura por cada acuerdo con algo para facturar. La pantalla del lote se abre enseguida y muestra el avance. En la pantalla de un acuerdo de facturación, **Generar prefactura** hace lo mismo solo para ese acuerdo.
+
+Un acuerdo que ya está en un lote en curso no entra en otro al mismo tiempo: el segundo lote lo muestra como **En otro lote**, con el enlace a él.
+
+## Seguir el lote
+
+La pantalla del lote se actualiza sola cada 5 segundos mientras el lote está en curso. Muestra cuántos acuerdos terminaron con cada resultado; haz clic en un resultado para ver solo esos acuerdos:
+
+- **Generada**: la prefactura está lista, con el enlace a ella.
+- **Nada que facturar**: el acuerdo no tenía nada pendiente en el período.
+- **Con pendientes**: algo impide la prefactura de ese acuerdo, como un profesional sin tarifa o una cuota sin aprobar. El acuerdo entero queda sin prefactura y los demás siguen normalmente. El enlace lleva a los [pendientes de facturación](/billing-issues) del acuerdo, cada uno con su causa y dónde corregirlo.
+- **Falló**: un error técnico, después de tres intentos.
+- **En otro lote**: otro lote ya estaba generando ese acuerdo.
+
+Cuando el lote termina, **Reprocesar fallidos** crea un nuevo lote, con el mismo período, para los acuerdos que fallaron o quedaron con pendientes. Corrige los pendientes antes. **Cancelar lote** (solo quien lo inició) deja de generar los acuerdos que siguen en cola; los que ya se están generando terminan, para que nunca quede media prefactura.
+
+Si algún cliente del lote tiene registros que ningún acuerdo cubre, el lote avisa cuántos pendientes de ese tipo hay: esos registros no entran en ninguna prefactura hasta que un acuerdo los cubra.
+
+## Por qué un registro no está en la prefactura
+
+Un registro de horas entra en la prefactura cuando es facturable, todavía no se facturó, es de un asunto y un mes que el acuerdo cubre y está dentro del período. Queda fuera cuando:
+
+- **ningún acuerdo cubre** el asunto ese mes: revisa los pendientes de facturación;
+- se marcó como **no facturable**;
+- **ya está en otra prefactura en revisión**: un registro nunca está en dos prefacturas a la vez, y un lote nuevo no reemplaza una prefactura en revisión;
+- la firma activó **Retener prefacturas hasta la revisión por asunto** y el registro todavía **espera la revisión por asunto**: el acuerdo queda con un pendiente y sin prefactura hasta la revisión;
+- el acuerdo es de **honorario fijo**: las horas de sus asuntos entran solo cuando están en el período de referencia de una cuota facturada, como **Incluido en el honorario fijo**, con importe cero (si la firma usa esa opción en Configuración).
+
+Una cuota de honorario fijo entra cuando está pendiente, vence hasta la fecha final del período (más los días de anticipación configurados) y, si el acuerdo lo exige, está aprobada.
+
+## Descuentos y pagadores
+
+Cada asunto de la prefactura muestra sus honorarios brutos, los **descuentos** en líneas separadas, con el origen de cada uno (**Del acuerdo**, **Del asunto** o **Del pagador**), y los honorarios netos.
+
+- Un descuento porcentual se calcula una vez sobre los honorarios del asunto y se redondea al centavo. El descuento del asunto, cuando existe, reemplaza el descuento estándar del acuerdo para ese asunto.
+- Un descuento de importe fijo se reparte entre los asuntos en proporción a los honorarios de cada uno.
+- Los descuentos nunca superan el importe al que se aplican: si lo superaran, el acuerdo queda con el pendiente **Descuentos mayores que el importe**.
+
+Cuando el acuerdo tiene más de un **pagador**, cada asunto muestra la parte de cada uno, según su participación. Un pagador con descuento propio lo tiene calculado sobre su parte, en lugar de los descuentos porcentuales del acuerdo. El cuadro **Pagadores** muestra la participación, el descuento, la moneda, el idioma de la factura (con la indicación **del acuerdo** o **propio de este pagador**) y el contacto principal.
+
+**El centavo que sobra.** Al dividir un importe, cada parte se redondea al centavo y las partes siempre suman exactamente el total. El centavo que sobra (o falta) va a la parte mayor; en caso de empate, al primer pagador del acuerdo, o al asunto de menor número. Por ejemplo, R$ 100,01 dividido en partes iguales queda R$ 50,00 para el primer pagador y R$ 50,01 para el segundo, según el orden del acuerdo.
+
+## Ver los registros
+
+Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
+
+## Los valores cambiaron desde la generación
+
+Si la tarifa de algún registro cambia después de generar la prefactura (por ejemplo, un tarifario corregido), la prefactura muestra el aviso **Los valores cambiaron desde la generación** con la diferencia. La prefactura no cambia sola: lo que se revisó sigue igual. Para usar los valores nuevos, usa **Cancelar y generar de nuevo**: la prefactura se cancela con el motivo y un nuevo lote genera la prefactura del acuerdo para el mismo período.
+
+## Cancelar una prefactura
+
+**Cancelar prefactura** pide el motivo (hasta 2.000 caracteres). Sus registros quedan disponibles para la próxima generación y sus cuotas vuelven a pendientes. La prefactura cancelada queda en **Canceladas**, con su historial, y no vuelve: la próxima generación crea una nueva. Los pendientes de facturación no cambian.
+
+## Quién puede
+
+- **Ver prefacturas**: abrir la lista, las prefacturas y los lotes.
+- **Generar prefacturas**: iniciar lotes y reprocesarlos; cada usuario ve los lotes que inició, y quien puede ver todos los lotes ve los demás.
+- **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.
+- **Ver importes de facturación**: sin ese permiso, la pantalla muestra horas, asuntos y estados, pero ningún importe.

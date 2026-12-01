@@ -43,6 +43,9 @@ const CodeSetsPage = lazy(() =>
 const BillingIssuesPage = lazy(() =>
   import("@/features/billing-issues/billing-issues-page").then((m) => ({ default: m.BillingIssuesPage })),
 );
+const PrebillsPage = lazy(() => import("@/features/prebills/prebills-page").then((m) => ({ default: m.PrebillsPage })));
+const PrebillPage = lazy(() => import("@/features/prebills/prebill-page").then((m) => ({ default: m.PrebillPage })));
+const BatchPage = lazy(() => import("@/features/prebills/batch-page").then((m) => ({ default: m.BatchPage })));
 const ClientEditor = lazy(() => import("@/features/clients/client-editor").then((m) => ({ default: m.ClientEditor })));
 const ClientsPage = lazy(() => import("@/features/clients/clients-page").then((m) => ({ default: m.ClientsPage })));
 const FirmHolidaysPage = lazy(() =>
@@ -142,6 +145,9 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/ebilling/code-sets": <CodeSetsPage />,
   "/billing-arrangements/:id": <ArrangementEditor />,
   "/billing-issues": <BillingIssuesPage />,
+  "/prebills": <PrebillsPage />,
+  "/prebills/:id": <PrebillPage />,
+  "/prebill-batches/:id": <BatchPage />,
   "/rates/tables": <RateTablesPage />,
   "/rates/tables/:id": <RateTablePage />,
   "/rates/rules": <RateRulesPage />,

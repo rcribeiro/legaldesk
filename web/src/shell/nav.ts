@@ -83,6 +83,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: ["billing-arrangements.view", "billing-arrangements.edit", "billing-arrangements.fee-types"],
       },
       {
+        to: "/prebills",
+        label: "prebills",
+        icon: "receipt_long",
+        tour: "nav-prebills",
+        permission: "prebills.view",
+      },
+      {
         to: "/billing-issues",
         label: "billingIssues",
         icon: "assignment_late",
