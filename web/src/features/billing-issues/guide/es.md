@@ -15,7 +15,8 @@ La generación de prefacturas también registra aquí lo que impide la prefactur
 - **Acuerdo incompleto**, **honorario fijo incompleto** o **cuota sin aprobar**: falta algo en el acuerdo, o exige aprobar las cuotas y una que vence en el período aún no se aprobó.
 - **Horas esperando revisión por asunto**: el despacho activó **Retener prefacturas hasta la revisión por asunto** (en Configuración) y algún registro del período aún no se revisó.
 - **Valores de los registros en actualización**: un cambio de tarifa horaria todavía se estaba aplicando; genera de nuevo en unos minutos.
-- **Forma de cobro aún no disponible**: esta versión genera prefacturas por hora y de honorario fijo en cuotas sin ajuste; las demás formas llegan en la próxima versión.
+- **Forma de cobro aún no disponible**: la generación de prefacturas atiende el cobro por hora y el honorario fijo en cuotas sin ajuste; los acuerdos con otra forma tienen esta pendiente.
+- **Descuentos distintos entre los meses**: el período tiene registros de meses en que el acuerdo tenía descuentos distintos; la prefactura nunca aplica el descuento de un mes al trabajo de otro. Genera un mes a la vez o ajusta la vigencia de los descuentos.
 
 Corregida la causa, la próxima generación de prefacturas de ese acuerdo la genera y la pendiente se resuelve sola.
 

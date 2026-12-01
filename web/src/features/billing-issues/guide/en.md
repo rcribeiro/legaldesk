@@ -15,7 +15,8 @@ Prebill generation also records here whatever stops an arrangement's prebill. Th
 - **Arrangement not ready**, **flat fee incomplete** or **installment not approved**: something is missing on the arrangement, or it requires installments to be approved and one due in the period isn't yet.
 - **Time waiting for matter review**: the firm turned on **Hold prebills until matter review** (in Settings) and some entry of the period isn't reviewed yet.
 - **Time entry values still updating**: a rate change was still being applied; generate again in a few minutes.
-- **Billing method not available yet**: this version generates hourly prebills and flat fees in installments without adjustment; the other methods come in the next version.
+- **Billing method not available yet**: prebill generation handles hourly billing and flat fees in installments without adjustment; arrangements with another method get this issue.
+- **Discounts differ between months**: the period has time from months in which the arrangement had different discounts; a prebill never applies one month's discount to another month's work. Generate one month at a time or adjust the discounts' validity.
 
 Once the cause is fixed, the next prebill generation for that arrangement generates it and the issue resolves by itself.
 

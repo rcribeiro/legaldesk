@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Jobs.Application;
+using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Messaging.Contracts;
+using LegalDesk.Platform.Messaging.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
@@ -97,10 +99,22 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             payors = m3["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
         }, ct).OkAsync(ct);
 
+        // Example 11: M3's time valued on a USD table under the BRL arrangement. Every cause is collected: M3 gets both Issues.
+        var usd = await Id(s.Api.PostAsJsonAsync("/api/rate-tables", new { code = "USD", name = "Dólar", currency = "USD", effectiveFrom = "2026-01-01" }, ct), ct);
+        var usdTable = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{usd}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/rate-tables/{usd}/versions/2026-01", new { version = (int)usdTable["version"]!, rates = new[] { new { categoryId = s.Sr, rate = 100m } } }, ct).OkAsync(ct);
+        var m3Terms = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/matters/{s.M3}/rate-terms", ct))!["terms"]!.AsArray().Single()!;
+        await s.Api.PutAsJsonAsync($"/api/matters/{s.M3}/rate-terms", new
+        {
+            terms = new[] { new { id = (string)m3Terms["id"]!, version = (int)m3Terms["version"]!, effectiveFrom = (string)m3Terms["effectiveFrom"]!, rateTableId = usd, inheritParentRules = true } },
+        }, ct).OkAsync(ct);
+        await s.DrainValuationsAsync();
+
         var batch = await s.BatchAsync(new { clientIds = new[] { s.Client }, feesTo = "2026-10-31" });
         var issues = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?batchId={batch}", ct))!["items"]!.AsArray();
         Assert.Contains(issues, i => (string)i!["code"]! == "missing-rate" && (string)i["matter"]!["id"]! == s.M2 && (int)i["items"]! == 2);
         Assert.Contains(issues, i => (string)i!["code"]! == "billing-method-not-available" && (string)i["matter"]!["id"]! == s.M3);
+        Assert.Contains(issues, i => (string)i!["code"]! == "missing-exchange-rate" && (string)i["matter"]!["id"]! == s.M3);
         var outcomes = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}", ct))!["outcomes"]!;
         Assert.Equal((1, 2), ((int)outcomes["Generated"]!, (int)outcomes["BillingIssues"]!));
 
@@ -134,6 +148,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
             fixedFee = new { currency = "BRL", baseValue = 5000m, periodicityMonths = 1, referenceStart = "2026-09-01", referenceEnd = "2027-08-31", firstDueDate = "2026-10-05", correction = "None", description = "Parcela mensal" },
             instalmentsNeedApproval = true,
+            discounts = new[] { new { label = "Desconto contratual", kind = "Percentage", value = 10m } },
         }, ct).OkAsync(ct);
         var generated = await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/generate", new { version = (int)arrangement["version"]! }, ct).OkAsync(ct);
         var first = generated["items"]!.AsArray().First()!;
@@ -149,7 +164,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await s.Api.PostAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/instalments/{first["id"]}/approve", new { version = (int)first["version"]! }, ct).OkAsync(ct);
         await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
         var row = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement["id"]}", ct))!["items"]![0]!;
-        Assert.Equal(5000.00m, (decimal)row["total"]!);
+        Assert.Equal(4500.00m, (decimal)row["total"]!); // example 6: 5.000,00 with the standard discount 10% (500,00)
         var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]!.AsArray();
         Assert.Equal(["Instalment:5000", "TimeInFixedFee:0", "TimeInFixedFee:0"],
             lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0}").Order(StringComparer.Ordinal));
@@ -160,7 +175,45 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(InstalmentStatus.OnPrebill, (await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking().SingleAsync(i => i.Id == Guid.Parse((string)first["id"]!), ct)).Status);
     }
 
+    [Fact(Timeout = 180_000)]
+    public async Task Entries_on_an_open_Pre_bill_stay_there_and_a_canceled_one_releases_its_entries_to_the_next()
+    {
+        var s = await SetupAsync("pe_open");
+        await using var _ = s;
+        var ct = TestContext.Current.CancellationToken;
+        var arrangement = (string)(await s.Api.OwnArrangementAsync(s.M1, ct))["id"]!;
+        async Task<JsonArray> PrebillsAsync() => (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?arrangementId={arrangement}", ct))!["items"]!.AsArray();
+
+        // Example 13: P1 holds three October entries; two more are recorded; the next batch makes P2 with the two only, P1 unchanged.
+        foreach (var day in new[] { "2026-10-05", "2026-10-06", "2026-10-07" })
+        {
+            await s.EntryAsync(s.M1, s.Cf, day, 60);
+        }
+
+        await s.BatchAsync(new { arrangementIds = new[] { arrangement }, feesTo = "2026-10-31" });
+        var p1 = (string)(await PrebillsAsync()).Single()!["id"]!;
+        var later = new[] { await s.EntryAsync(s.M1, s.Cf, "2026-10-08", 30), await s.EntryAsync(s.M1, s.Cf, "2026-10-09", 30) };
+        await s.BatchAsync(new { arrangementIds = new[] { arrangement }, feesTo = "2026-10-31" });
+        var p2 = (await PrebillsAsync()).Single(p => (string)p!["id"]! != p1)!;
+        Assert.Equal((2, 400.00m), ((int)p2["lines"]!, (decimal)p2["total"]!));
+        var first = (await PrebillsAsync()).Single(p => (string)p!["id"]! == p1)!;
+        Assert.Equal((3, 1200.00m), ((int)first["lines"]!, (decimal)first["total"]!));
+
+        // Example 14: canceling P2 releases its two entries (editable again); the next batch puts them on P3.
+        await s.Api.PostAsJsonAsync($"/api/prebills/{p2["id"]}/cancel", new { version = (int)p2["version"]!, reason = "Gerada com período errado" }, ct).OkAsync(ct);
+        foreach (var id in later)
+        {
+            Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{id}", ct))!["locked"]!);
+        }
+
+        await s.BatchAsync(new { arrangementIds = new[] { arrangement }, feesTo = "2026-10-31" });
+        var p3 = (await PrebillsAsync()).Single(p => (string)p!["state"]! == "InReview" && (string)p["id"]! != p1)!;
+        var lines = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{p3["id"]}/lines", ct))!["items"]!.AsArray();
+        Assert.Equal(later.Order(), lines.Select(l => (string)l!["sourceId"]!).Order());
+    }
+
     [Fact(Timeout = 900_000)]
+    [QueryBudget("Pre-bill emission, per 2,000 lines")]
     public async Task Emission_of_fifty_thousand_valued_lines_stays_within_the_memory_cap()
     {
         var s = await SetupAsync("pe_volume");
@@ -183,11 +236,17 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             await te.SaveChangesAsync(ct);
         }
 
+        // Valued as the worker does it: one pending change on M1, handled.
         await using (var scope = s.Factory.Services.CreateTenantScope(s.Tenant))
         {
-            var ready = await scope.ServiceProvider.GetRequiredService<IValuationReadiness>().EnsureCurrentAsync([Guid.Parse(s.M1)], TimeSpan.FromMinutes(5), "test", ct);
-            Assert.True(ready.Ready);
+            var messaging = scope.ServiceProvider.GetRequiredService<MessagingDbContext>();
+            messaging.Messages.Add(OutboxMessage.Create(ValuationScope.Kind, new ValuationScope(Matters: [Guid.Parse(s.M1)]).ToJson(), DateTimeOffset.UtcNow));
+            await messaging.SaveChangesAsync(ct);
+            // The engine's first sight on this Tenant queues "every entry" once; handled here like the rest, not inside the measured unit.
+            await scope.ServiceProvider.GetRequiredService<LegalDesk.Modules.Billing.Application.ValuationChecks>().SettingsAsync(ct);
         }
+
+        await s.DrainValuationsAsync();
 
         // The batch alone (this collection runs on its own): the live managed heap after a full collection, every 100 ms; its peak above
         // the baseline is the run's working set, at most 64 MB (spec §4).
@@ -205,7 +264,13 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             }
         }, CancellationToken.None);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var batch = await s.BatchAsync(new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" });
+        // The unit's own work, measured: its handler run directly (the job runner's lease renewals and cancel checks depend on time,
+        // not on lines, and are not the unit's statements).
+        var batch = (string)(await s.Api.PostAsJsonAsync("/api/prebill-batches", new { arrangementIds = new[] { (string)arrangement["id"]! }, feesTo = "2026-10-31" }, ct)
+            .OkAsync(ct, HttpStatusCode.Accepted))["id"]!;
+        await s.RunHandlerAsync("prebill-batch", Guid.Parse(batch));
+        var unit = (string)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebill-batches/{batch}/units", ct))!["items"]![0]!["id"]!;
+        await QueryBudgets.MeasuredWorkAsync("Pre-bill emission, per 2,000 lines", () => s.RunHandlerAsync("prebill-unit", Guid.Parse(unit)), Lines / 2000);
         clock.Stop();
         await sampling.CancelAsync();
         await sampler;
@@ -296,6 +361,14 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
 
             Assert.Fail($"Batch {batch} did not finish.");
             return batch;
+        }
+
+        /// <summary>Runs a job's handler directly, outside the queue (the queue's job, if any, finds the work done).</summary>
+        public async Task RunHandlerAsync(string kind, Guid subjectId)
+        {
+            await using var scope = Factory.Services.CreateTenantScope(Tenant);
+            var handler = scope.ServiceProvider.GetServices<IJobHandler>().Single(h => h.Kind == kind);
+            await handler.RunAsync(new JobRun(Guid.NewGuid(), subjectId, 1, "ana.admin"), Ct);
         }
 
         public async Task DrainValuationsAsync()

@@ -18,7 +18,8 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// the queue retries the unit (3 runs, then <see cref="PrebillUnitOutcome.Failed"/>). A unit that committed is never run again: its
 /// outcome is final and the Pre-bill's <c>batch_unit_id</c> is unique.
 /// </summary>
-internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress) : IJobHandler
+internal sealed class PrebillUnitRunner(
+    BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged) : IJobHandler
 {
     public const string Kind = "prebill-unit";
 
@@ -62,9 +63,11 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
             return;
         }
 
-        if (prepared is PrebillIssuesRaisedElsewhere elsewhere)
+        if (prepared is PrebillIssuesFound { Issues.Count: > 0 } early)
         {
-            unit.End(PrebillUnitOutcome.BillingIssues, clock.Now, issues: elsewhere.Count, note: elsewhere.Code);
+            // valuation-pending: linked to this batch, arrangement and period like every emission Issue.
+            var raised = await RaiseIssuesAsync(planned, batch, early.Issues, clock.Now, ct);
+            unit.End(PrebillUnitOutcome.BillingIssues, clock.Now, issues: raised, note: string.Join(", ", early.Issues.Select(i => i.Code).Distinct()));
             await ReleaseClaimAsync(unit, ct);
             await db.SaveChangesAsync(ct);
             await progress.FinishIfDoneAsync(batch.Id, ct);
@@ -100,6 +103,7 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
                     break;
                 case PrebillGenerated generated:
                     var prebill = await WriteAsync(batch, unit, arrangement, generated.Draft, transaction, now, ct);
+                    await valuesChanged.AtCommitAsync(prebill, ct);
                     await ResolveIssuesAsync(arrangement.Id, batch, now, ct);
                     unit.End(PrebillUnitOutcome.Generated, now, prebill.Id);
                     break;
@@ -155,15 +159,19 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
     {
         await items.LinkAsync(draft.TimeEntries, transaction.GetDbTransaction(), ct);
 
-        // Its Fixed-fee Instalments: each must still be pending (another Pre-bill or a User may have taken it), else the unit retries.
+        // Its Fixed-fee Instalments: each must still be pending and as the generator read it (same version: not taken by another
+        // Pre-bill, its value and approval unchanged), and approved when the arrangement requires it; else the unit retries.
+        var read = (draft.Instalments ?? []).ToDictionary(i => i.Id, i => i.Version);
         var instalmentIds = draft.Lines.Where(l => l.Kind == PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
         foreach (var chunk in instalmentIds.Chunk(500))
         {
             var ids = chunk.ToList();
             var instalments = await db.Instalments.Where(i => ids.Contains(i.Id)).ToListAsync(ct);
-            if (instalments.Count != ids.Count || instalments.Any(i => i.Status != InstalmentStatus.Pending))
+            bool Current(FixedFeeInstalment i) => i.Status == InstalmentStatus.Pending && (draft.Instalments is null || (read.TryGetValue(i.Id, out var v) && v == i.Version))
+                && (i.Approved || !arrangement.InstalmentsNeedApproval);
+            if (instalments.Count != ids.Count || !instalments.All(Current))
             {
-                throw new PrebillItemsChangedException(ids.Count, instalments.Count(i => i.Status == InstalmentStatus.Pending));
+                throw new PrebillItemsChangedException(ids.Count, instalments.Count(Current));
             }
 
             foreach (var instalment in instalments)
@@ -216,7 +224,13 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
         var today = clock.Today;
         var matterIds = found.Select(i => i.MatterId).Distinct().ToList();
         var codes = found.Select(i => i.Code).Distinct().ToList();
-        var existing = await db.Issues.Where(i => matterIds.Contains(i.MatterId) && codes.Contains(i.Code) && i.ItemKind == ItemKind.Fees).ToListAsync(ct);
+        var existing = new List<BillingIssue>();
+        foreach (var chunk in matterIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            var ids = chunk.ToList();
+            existing.AddRange(await db.Issues.Where(i => ids.Contains(i.MatterId) && codes.Contains(i.Code) && i.ItemKind == ItemKind.Fees).ToListAsync(ct));
+        }
+
         foreach (var cause in found.GroupBy(i => (i.Code, i.MatterId, Month: Months.Start(i.Month))))
         {
             var items = cause.Sum(i => i.Items);

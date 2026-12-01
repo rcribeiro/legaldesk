@@ -37,6 +37,7 @@ internal sealed class EmissionGenerator(
     public const string MissingExchangeRate = "missing-exchange-rate";
     public const string RateTableCurrency = "rate-table-currency";
     public const string ValuationPending = "valuation-pending";
+    public const string DiscountsDifferByMonth = "discounts-differ-by-month";
 
     public async Task<PrebillUnitResult?> PrepareAsync(PrebillBatch batch, BillingArrangement arrangement, IReadOnlyList<MatterDays> feesRanges, CancellationToken ct)
     {
@@ -46,9 +47,15 @@ internal sealed class EmissionGenerator(
             return null;
         }
 
-        // The drain raises valuation-pending on each Matter itself (and resolves it when ready): the unit only ends with it.
-        var ready = await readiness.EnsureCurrentAsync(matterIds, ReadinessTimeout, batch.RequestedBy, ct);
-        return ready.Ready ? null : new PrebillIssuesRaisedElsewhere(ValuationPending, matterIds.Count);
+        // The unit records valuation-pending itself, linked to its batch, arrangement and period (the drain neither raises nor resolves it).
+        var ready = await readiness.EnsureCurrentAsync(matterIds, ReadinessTimeout, batch.RequestedBy, ct, raiseIssues: false);
+        if (ready.Ready)
+        {
+            return null;
+        }
+
+        var month = Months.Start(batch.FeesTo);
+        return new PrebillIssuesFound([.. matterIds.Order().Select(m => new EmissionIssue(ValuationPending, m, month, 0, Json(new { heldChanges = ready.StillHeld })))]);
     }
 
     public async Task<PrebillUnitResult> GenerateAsync(PrebillUnitInput input, CancellationToken ct)
@@ -65,7 +72,8 @@ internal sealed class EmissionGenerator(
         {
             issues.Add(new(BillingMethodNotAvailable, firstMatter, month, 0, Json(new { method = method?.ToString() })));
         }
-        else if (arrangement.Status != ArrangementStatus.Ready)
+
+        if (arrangement.Status != ArrangementStatus.Ready)
         {
             issues.Add(new(ArrangementNotReady, firstMatter, month, 0, Json(new { status = arrangement.Status.ToString() })));
         }
@@ -75,21 +83,28 @@ internal sealed class EmissionGenerator(
             return issues.Count > 0 ? new PrebillIssuesFound(issues) : new PrebillNothingToBill("no-charge");
         }
 
-        if (issues.Count > 0)
-        {
-            return new PrebillIssuesFound(issues);
-        }
-
         var matterIds = ranges.Select(r => r.MatterId).Distinct().ToList();
         var values = await settings.GetAsync(ct);
-        var fixedFee = method == BillingMethod.FixedInstalments;
+        var fixedFee = method == BillingMethod.FixedInstalments && arrangement.FixedCorrection == FixedFeeCorrection.None;
+        var blocked = issues.Count > 0; // a gate failed: the causes below are still collected, nothing is built
 
         // 2. The hold setting (spec §3.4 step 6, ADR-0053 §8): the whole arrangement waits for its time's Billing Review.
-        var from = batch.FeesFrom ?? ranges.Select(r => r.From ?? DateOnly.MinValue).DefaultIfEmpty(DateOnly.MinValue).Min();
-        if (matterIds.Count > 0 && await hold.CheckAsync(matterIds, from, batch.FeesTo, ct) is { } held)
+        //    Each coverage range on its own: a Matter's time before this arrangement covered it is another arrangement's.
+        var waiting = new Dictionary<Guid, int>();
+        string? holdCode = null;
+        foreach (var group in ranges.GroupBy(r => (r.From, r.To)))
         {
-            issues.AddRange(held.Matters.Select(m => new EmissionIssue(held.Code, m.MatterId, month, m.Entries, Json(new { entries = m.Entries }))));
+            if (await hold.CheckAsync([.. group.Select(r => r.MatterId).Distinct()], group.Key.From ?? DateOnly.MinValue, group.Key.To, ct) is { } held)
+            {
+                holdCode = held.Code;
+                foreach (var m in held.Matters)
+                {
+                    waiting[m.MatterId] = waiting.GetValueOrDefault(m.MatterId) + m.Entries;
+                }
+            }
         }
+
+        issues.AddRange(waiting.OrderBy(w => w.Key).Select(w => new EmissionIssue(holdCode!, w.Key, month, w.Value, Json(new { entries = w.Value }))));
 
         // 3. Fixed-fee instalments due by the batch date plus the lead days (spec §3.4 step 5).
         var instalments = new List<FixedFeeInstalment>();
@@ -120,7 +135,7 @@ internal sealed class EmissionGenerator(
 
         // 4. Time: every selectable entry of the ranges, page by page (keyset), with its stored valuation (read by id, 500 at a time).
         var consumes = fixedFee && values.Boolean(FixedFeeSettings.FixedFeeConsumesTime);
-        var periods = instalments.Select(i => (i.MatterId, i.ReferenceStart, i.ReferenceEnd)).ToList();
+        var periods = instalments.Select(i => (i.ReferenceStart, i.ReferenceEnd)).Distinct().ToList(); // the fee covers every Matter of the arrangement
         // Each page is turned at once into what the Pre-bill keeps (its draft line, the money function's line, the item's version)
         // and per-Matter counters for the Billing Issues; the page, its items and valuations are dropped before the next one, so
         // memory grows only by the lines themselves (spec §4: 50,000 lines under the 64 MB cap).
@@ -129,6 +144,7 @@ internal sealed class EmissionGenerator(
         var versions = new List<PrebillItemVersion>();
         var causes = new Dictionary<(Guid MatterId, string Code), (int Entries, SortedSet<string> Problems, HashSet<Guid> Professionals)>();
         var currencies = new Dictionary<Guid, (SortedSet<string> Codes, int Entries)>();
+        var timeMonths = new HashSet<DateOnly>();
         PrebillTimeCursor? after = null;
         while (true)
         {
@@ -138,23 +154,27 @@ internal sealed class EmissionGenerator(
                 break;
             }
 
-            var valuations = fixedFee ? null : await valuationReader.ReadAsync([.. page.Select(i => i.Id)], ct);
+            var consumed = fixedFee ? [.. page.Where(i => consumes && periods.Any(p => i.WorkedOn >= p.ReferenceStart && i.WorkedOn <= p.ReferenceEnd))] : page;
+            var valuations = await valuationReader.ReadAsync([.. consumed.Select(i => i.Id)], ct);
             foreach (var item in page)
             {
                 if (fixedFee)
                 {
-                    if (!consumes || !periods.Any(p => p.MatterId == item.MatterId && item.WorkedOn >= p.ReferenceStart && item.WorkedOn <= p.ReferenceEnd))
+                    if (!consumes || !periods.Any(p => item.WorkedOn >= p.ReferenceStart && item.WorkedOn <= p.ReferenceEnd))
                     {
                         continue;
                     }
 
-                    draftLines.Add(new PrebillDraftLine(PrebillLineKind.TimeInFixedFee, item.Id, item.MatterId, item.WorkedOn, 0m, Minutes: item.BillableMinutes,
-                        BilledAsId: item.BilledAsProfessionalId, ReviewState: ReviewState(item)));
+                    // At 0,00 on the Pre-bill, but with the valuation it had (rate, Category, fingerprint), as the spec's line keeps it.
+                    var kept = valuations.GetValueOrDefault(item.Id);
+                    draftLines.Add(new PrebillDraftLine(PrebillLineKind.TimeInFixedFee, item.Id, item.MatterId, item.WorkedOn, 0m, 1m, item.BillableMinutes,
+                        kept?.Rate, kept?.Currency, item.BilledAsProfessionalId, kept?.CategoryId, kept?.InvoiceCategoryId, null, kept?.Fingerprint, ReviewState(item)));
+                    timeMonths.Add(Months.Start(item.WorkedOn));
                     versions.Add(new PrebillItemVersion(item.Id, item.Version));
                     continue;
                 }
 
-                var valued = valuations!.GetValueOrDefault(item.Id);
+                var valued = valuations.GetValueOrDefault(item.Id);
                 if (Cause(valued) is { } code)
                 {
                     if (!causes.TryGetValue((item.MatterId, code), out var cause))
@@ -175,10 +195,12 @@ internal sealed class EmissionGenerator(
                     currencies[item.MatterId] = (seen.Item1, seen.Item2 + 1);
                 }
 
-                if (causes.Count > 0)
+                if (causes.Count > 0 || blocked)
                 {
                     continue; // the unit ends with Billing Issues: only the counts matter from here on
                 }
+
+                timeMonths.Add(Months.Start(item.WorkedOn));
 
                 draftLines.Add(new PrebillDraftLine(PrebillLineKind.Time, item.Id, item.MatterId, item.WorkedOn, valued.Value, 1m, item.BillableMinutes,
                     valued.Rate, valued.Currency, item.BilledAsProfessionalId, valued.CategoryId, valued.InvoiceCategoryId, null, valued.Fingerprint, ReviewState(item)));
@@ -237,8 +259,22 @@ internal sealed class EmissionGenerator(
         // 6. The money function (spec §3.6), Matters in Matter code order.
         var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind == PrebillLineKind.TimeInFixedFee).Select(l => l.MatterId)).Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
         var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
-        var discounts = PrebillInputBuilder.Discounts(arrangement, from == DateOnly.MinValue ? null : from, batch.FeesTo);
-        var mathInput = PrebillInputBuilder.Build(arrangement, discounts, batch.FeesTo, matterCodes, mathLines,
+        // Discounts in force in every month billed (the time's months, an instalment's reference month); when they differ between
+        // those months the Pre-bill is not built (Billing Issue), rather than apply one month's discounts to another month's work.
+        timeMonths.UnionWith(instalments.Select(i => Months.Start(i.ReferenceStart)));
+        if (timeMonths.Count == 0)
+        {
+            timeMonths.Add(month);
+        }
+
+        if (PrebillInputBuilder.Discounts(arrangement, timeMonths) is not { } inForce)
+        {
+            return new PrebillIssuesFound([new EmissionIssue(DiscountsDifferByMonth, firstMatter, month, 0,
+                Json(new { months = timeMonths.Order().Select(m => m.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)) }))]);
+        }
+
+        var discounts = inForce.Terms;
+        var mathInput = PrebillInputBuilder.Build(arrangement, inForce, batch.FeesTo, matterCodes, mathLines,
             instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i))).ToList(), lineMatters);
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.Payors.ToList();
@@ -262,7 +298,8 @@ internal sealed class EmissionGenerator(
         var payorPosition = payors.Select((p, n) => (p.Id, n + 1)).ToDictionary(x => x.Id, x => x.Item2);
         var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
         return new PrebillGenerated(new PrebillDraft(
-            arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions));
+            arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions,
+            Instalments: [.. instalments.Select(i => new PrebillItemVersion(i.Id, i.Version))]));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>

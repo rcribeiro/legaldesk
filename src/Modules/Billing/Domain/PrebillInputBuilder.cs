@@ -16,22 +16,38 @@ public sealed record InstalmentAmount(Guid MatterId, decimal Amount);
 /// <summary>
 /// The money function's input from an arrangement's terms (spec §3.4 step 7, §3.6): one builder for emission and the Parity Run. Pure.
 /// Matters in Matter code order (ties by id); each Matter's discount percent from its fees coverage row covering the batch date; the
-/// arrangement's fee discounts in effect in the period, the first one standard when it is a percentage over every Matter.
+/// arrangement's fee discounts in force in the months billed.
 /// </summary>
 public static class PrebillInputBuilder
 {
-    /// <summary>The arrangement's fee discounts in effect between <paramref name="feesFrom"/> (null: the batch month) and <paramref name="feesTo"/>, in order.</summary>
-    public static IReadOnlyList<ArrangementDiscount> Discounts(BillingArrangement arrangement, DateOnly? feesFrom, DateOnly feesTo)
+    /// <summary>
+    /// The arrangement's fee discounts in force in every one of <paramref name="months"/> (<see cref="ArrangementMath.FeesDiscounts"/>:
+    /// print order, the standard one marked) and their terms; null when they differ between those months (the Pre-bill is not built:
+    /// one month's discounts never apply to another month's work).
+    /// </summary>
+    public static PrebillDiscounts? Discounts(BillingArrangement arrangement, IReadOnlyCollection<DateOnly> months)
     {
-        var last = Months.Start(feesTo);
-        var first = Months.Start(feesFrom ?? feesTo);
-        return [.. arrangement.Discounts
-            .Where(d => d.AppliesToFees && (d.FromMonth is not { } f || f <= last) && (d.ToMonth is not { } t || t >= first))
-            .OrderBy(d => d.SortOrder)];
+        IReadOnlyList<MathDiscount>? first = null;
+        foreach (var month in months.Order())
+        {
+            var inForce = ArrangementMath.FeesDiscounts(arrangement, month);
+            if (first is null)
+            {
+                first = inForce;
+            }
+            else if (!inForce.Select(d => (d.Id, d.Standard)).SequenceEqual(first.Select(d => (d.Id, d.Standard))))
+            {
+                return null;
+            }
+        }
+
+        first ??= [];
+        var terms = arrangement.Discounts.ToDictionary(d => d.Id.ToString());
+        return new PrebillDiscounts(first, [.. first.Select(d => terms[d.Id])]);
     }
 
     public static PrebillMathInput Build(
-        BillingArrangement arrangement, IReadOnlyList<ArrangementDiscount> discounts, DateOnly feesTo, IReadOnlyDictionary<Guid, string> matterCodes,
+        BillingArrangement arrangement, PrebillDiscounts discounts, DateOnly feesTo, IReadOnlyDictionary<Guid, string> matterCodes,
         IReadOnlyDictionary<Guid, List<MathTimeLine>> time, IReadOnlyList<InstalmentAmount> instalments, IEnumerable<Guid>? otherMatters = null)
     {
         var feeRows = arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).ToList();
@@ -42,11 +58,9 @@ public static class PrebillInputBuilder
             time.TryGetValue(m, out var lines) ? lines : [],
             instalments.Where(i => i.MatterId == m).Select(i => i.Amount).ToList(),
             feeRows.Where(c => c.MatterId == m && c.Covers(feesTo)).Select(c => c.MatterDiscountPercent).FirstOrDefault())).ToList();
-        var standard = discounts.FirstOrDefault() is { Kind: DiscountKind.Percentage, MatterIds: null } head
-            && head == arrangement.Discounts.OrderBy(d => d.SortOrder).FirstOrDefault() ? head.Id : (Guid?)null;
-        return new PrebillMathInput(
-            matters,
-            discounts.Select(d => new MathDiscount(d.Id.ToString(), d.Kind, d.Value, d.Base, d.MatterIds, d.Id == standard)).ToList(),
-            arrangement.Payors.Select(p => new MathPayor(p.Id, p.Share)).ToList());
+        return new PrebillMathInput(matters, discounts.Math, arrangement.Payors.Select(p => new MathPayor(p.Id, p.Share)).ToList());
     }
 }
+
+/// <summary>The discounts a Pre-bill applies: as the money function takes them, and the arrangement's rows they come from (labels, snapshot).</summary>
+public sealed record PrebillDiscounts(IReadOnlyList<MathDiscount> Math, IReadOnlyList<ArrangementDiscount> Terms);
