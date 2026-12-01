@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 {
     [DbContext(typeof(TimeExpenseDbContext))]
-    [Migration("20261201191354_Timers")]
+    [Migration("20261201211333_Timers")]
     partial class Timers
     {
         /// <inheritdoc />
@@ -837,6 +837,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("billing_status");
+
+                    b.Property<Guid?>("CopiedFromId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

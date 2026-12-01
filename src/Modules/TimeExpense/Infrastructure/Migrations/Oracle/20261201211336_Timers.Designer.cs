@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleTimeExpenseDbContext))]
-    [Migration("20261201191357_Timers")]
+    [Migration("20261201211336_Timers")]
     partial class Timers
     {
         /// <inheritdoc />
@@ -852,6 +852,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasMaxLength(20)
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("BILLING_STATUS");
+
+                    b.Property<Guid?>("CopiedFromId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("COPIED_FROM_ID");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
