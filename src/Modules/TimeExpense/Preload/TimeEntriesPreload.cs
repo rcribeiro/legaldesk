@@ -69,6 +69,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         "FAT_TIMESHEETVINCULADO", "FAT_TIMESHEET_FLUXO_APROV", "CAD_MOTIVO_REPROVACAO", "FAT_TIMESHEET_PENDENCIA", "FAT_TIMESHEET_PAGADOR",
         "FAT_EXCECAO_CORTE_TIMESHEET", "SIS_TSMONITOR_DESBLOQUEIO", "SIS_CRONOMETRO", "FAT_CASO_FAVORITO",
         "CAD_IDIOMA_ATIVIDADE", "CAD_AREA_ATIVIDADE",
+        "CAD_AGENDAMENTO_FERIAS", // vacation requests: archived; approved ones still to fill become Scheduled Vacations in a later step
         "RCR.TIME_SHEET", "RCR.ATIVIDADE",
     ];
 
