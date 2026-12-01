@@ -88,6 +88,13 @@ export const profileMessages = defineMessages({
     "permission.time-entries.approve-any":
       "Aprovar e recusar as horas de qualquer profissional, inclusive as próprias (e ver as horas de todos)",
     "permission.time-entries.set-billable": "Definir se as horas são cobráveis",
+    "permission.time-entries.billing-review": "Revisar horas por caso",
+    "permission.time-entries.billing-review-any": "Revisar horas de todos os casos",
+    "permission.time-entries.edit-billable-time": "Editar tempo revisado",
+    "permission.time-entries.edit-narrative": "Editar descrição na revisão",
+    "permission.time-entries.transfer": "Transferir horas para outro caso",
+    "permission.time-entries.edit-day": "Editar data na revisão",
+    "permission.time-entries.record-on-review": "Lançar horas na revisão por caso",
     "permission.time-entries.approve": "Aprovar horas da equipe (e desfazer a revisão)",
     "permission.time-entries.reject": "Recusar horas da equipe",
     "permission.time-entries.edit-team":
@@ -233,6 +240,13 @@ export const profileMessages = defineMessages({
     "permission.time-entries.approve-any":
       "Approve and reject anyone's time, including your own (and see everyone's time)",
     "permission.time-entries.set-billable": "Mark time as billable or non-billable",
+    "permission.time-entries.billing-review": "Review time by matter",
+    "permission.time-entries.billing-review-any": "Review time on every matter",
+    "permission.time-entries.edit-billable-time": "Edit billable time",
+    "permission.time-entries.edit-narrative": "Edit narratives in review",
+    "permission.time-entries.transfer": "Transfer time to another matter",
+    "permission.time-entries.edit-day": "Edit the date in review",
+    "permission.time-entries.record-on-review": "Record time from matter review",
     "permission.time-entries.approve": "Approve the team's time (and undo the review)",
     "permission.time-entries.reject": "Reject the team's time",
     "permission.time-entries.edit-team": "Record and edit the team's time (as the work group's rights allow)",
@@ -375,6 +389,13 @@ export const profileMessages = defineMessages({
     "permission.time-entries.approve-any":
       "Aprobar y rechazar las horas de cualquier profesional, incluidas las tuyas (y ver las horas de todos)",
     "permission.time-entries.set-billable": "Definir si las horas son facturables",
+    "permission.time-entries.billing-review": "Revisar horas por asunto",
+    "permission.time-entries.billing-review-any": "Revisar horas de todos los asuntos",
+    "permission.time-entries.edit-billable-time": "Editar tiempo facturable",
+    "permission.time-entries.edit-narrative": "Editar la descripción en la revisión",
+    "permission.time-entries.transfer": "Transferir horas a otro asunto",
+    "permission.time-entries.edit-day": "Editar la fecha en la revisión",
+    "permission.time-entries.record-on-review": "Registrar horas en la revisión por asunto",
     "permission.time-entries.approve": "Aprobar las horas del equipo (y deshacer la revisión)",
     "permission.time-entries.reject": "Rechazar las horas del equipo",
     "permission.time-entries.edit-team":
