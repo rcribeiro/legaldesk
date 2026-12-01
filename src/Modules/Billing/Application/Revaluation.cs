@@ -144,7 +144,6 @@ internal sealed class ValuationWriter(
             await db.Arrangements.Where(a => a.Id == arrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
         }
     }
-    }
 }
 
 /// <summary>
