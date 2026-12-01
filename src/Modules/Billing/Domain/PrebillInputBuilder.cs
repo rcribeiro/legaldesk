@@ -79,7 +79,7 @@ public static class PrebillInputBuilder
             time.TryGetValue(m, out var lines) ? lines : [],
             instalments.Where(i => i.MatterId == m).Select(i => i.Amount).ToList(),
             matterDiscounts.GetValueOrDefault(m))).ToList();
-        return new PrebillMathInput(matters, discounts.Math, arrangement.Payors.Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList()); // a Payor's own discount replaces the arrangement's for its part (§3.6)
+        return new PrebillMathInput(matters, discounts.Math, arrangement.PayorsInOrder().Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList()); // a Payor's own discount replaces the arrangement's for its part (§3.6)
     }
 }
 

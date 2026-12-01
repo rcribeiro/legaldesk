@@ -284,7 +284,7 @@ internal sealed class EmissionGenerator(
         var mathInput = PrebillInputBuilder.Build(arrangement, inForce, matterDiscounts, matterCodes, mathLines,
             instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i))).ToList(), lineMatters);
         var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
-        var payors = arrangement.Payors.ToList();
+        var payors = arrangement.PayorsInOrder();
         var result = PrebillMath.Compute(mathInput);
         if (result.Issues.Count > 0)
         {

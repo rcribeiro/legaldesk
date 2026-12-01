@@ -22,7 +22,7 @@ public static class PrebillSnapshot
             currency = a.Currency,
             invoiceLanguage = a.InvoiceLanguage,
             coverLetterLanguage = a.CoverLetterLanguage,
-            payors = a.Payors.Select((p, n) =>
+            payors = a.PayorsInOrder().Select((p, n) =>
             {
                 var terms = PayorTerms.Resolve(a, p, Months.Start(feesTo));
                 return new
