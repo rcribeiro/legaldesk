@@ -14,7 +14,8 @@ namespace LegalDesk.Modules.Billing.Application;
 /// valuation is written only when the inputs' fingerprint changed (the old one goes to history with the cause); Billed and
 /// Written-off entries are frozen, never revalued.
 /// </summary>
-internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings)
+internal sealed class ValuationWriter(
+    BillingDbContext db, BillingClock clock, RateContextLoader loader, IProfessionalPeriods periods, ITenantSettings settings, Prebills.PrebillValuesChanged prebills)
 {
     /// <summary>Tests only: runs just before the batch is saved (to write a conflicting valuation from "another worker").</summary>
     internal Func<Task>? BeforeSaveForTests { get; set; }
@@ -54,6 +55,7 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
         var stored = await db.Valuations.Where(v => ids.Contains(v.TimeEntryId)).ToDictionaryAsync(v => v.TimeEntryId, ct);
         var now = clock.Now;
         var written = 0;
+        var changed = new List<Prebills.ValuationDelta>();
         foreach (var e in entries)
         {
             stored.TryGetValue(e.Id, out var current);
@@ -75,7 +77,9 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
             else if (current.Fingerprint != result.Fingerprint)
             {
                 db.ValuationChanges.Add(TimeEntryValuationChange.Of(current, cause, now));
+                var before = current.Value;
                 current.Apply(result, state, cause, now);
+                changed.Add(new(e.Id, before, current.Value, current.Fingerprint));
                 written++;
             }
             else if (current.State != state)
@@ -90,9 +94,55 @@ internal sealed class ValuationWriter(BillingDbContext db, BillingClock clock, R
             await hook();
         }
 
-        await db.SaveChangesAsync(ct);
+        // The valuations and the "values changed" of the Pre-bills in review they reach are saved together (ADR-0041 §5).
+        await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null)
+        {
+            // Lock order, always: arrangement rows first, then valuations. Up to here this transaction has only read (no valuation row or
+            // version is locked: the reads above take no locks and nothing is saved yet), so while it waits on an arrangement a unit holds,
+            // the unit never waits on it: a unit locks its arrangement, reads valuations (no locks), links Time Entries and writes its own
+            // rows, none of which this writer locks. A caller that passes in its own transaction must not have written valuations in it.
+            if (changed.Count > 0)
+            {
+                await LockUnitsAsync(entries, changed, ct);
+            }
+
+            await db.SaveChangesAsync(ct);
+            if (changed.Count > 0)
+            {
+                await prebills.FlagAsync(changed, cause, ct);
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(ct);
+            }
+        }
+
         db.ChangeTracker.Clear();
         return written;
+    }
+
+    /// <summary>
+    /// Waits for any Pre-bill unit building an arrangement of these Matters: a unit holds its arrangement's row locked until its commit,
+    /// and so does this writer, locking every arrangement covering the Matters one by one in id order (two writers never deadlock).
+    /// Then the "values changed" step below sees a committed unit's lines, and a unit starting later reads these valuations. Arrangement
+    /// rows always exist, so no unit can slip in between this lookup and the lock (a claim row could be inserted after it). Only when
+    /// a valuation changed: one lookup of the arrangements (IN lists of 500) and one locking statement per arrangement.
+    /// </summary>
+    private async Task LockUnitsAsync(IReadOnlyList<TimeEntryFact> entries, IReadOnlyList<Prebills.ValuationDelta> changed, CancellationToken ct)
+    {
+        var ids = changed.Select(c => c.EntryId).ToHashSet();
+        var arrangements = new SortedSet<Guid>();
+        foreach (var chunk in entries.Where(e => ids.Contains(e.Id)).Select(e => e.MatterId).Distinct().Chunk(500))
+        {
+            var matterIds = chunk.ToList();
+            arrangements.UnionWith(await db.Coverage.AsNoTracking().Where(c => matterIds.Contains(c.MatterId)).Select(c => c.ArrangementId).Distinct().ToListAsync(ct));
+        }
+
+        foreach (var arrangementId in arrangements)
+        {
+            await db.Arrangements.Where(a => a.Id == arrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
+        }
     }
 }
 
@@ -478,7 +528,8 @@ internal sealed class ValuationReadiness(
 {
     internal const string IssueCode = "valuation-pending";
 
-    public async Task<ValuationReadinessResult> EnsureCurrentAsync(IReadOnlyCollection<Guid> matterIds, TimeSpan timeout, string user, CancellationToken ct)
+    public async Task<ValuationReadinessResult> EnsureCurrentAsync(
+        IReadOnlyCollection<Guid> matterIds, TimeSpan timeout, string user, CancellationToken ct, bool raiseIssues = true)
     {
         if (matterIds.Count == 0)
         {
@@ -487,69 +538,103 @@ internal sealed class ValuationReadiness(
 
         await checks.SettingsAsync(ct); // a new engine or rounding mode is published before the snapshot, and so covered below
 
-        // 1. Snapshot: the pending changes that may touch these Matters, read by keyset (never all at once). Later ones are not
+        // 1. Snapshot: the pending changes that touch these Matters, read by keyset (never all at once). Later ones are not
         //    awaited: what they change was committed after this Pre-bill started.
         var touching = await TouchingAsync(matterIds, ct);
+        if (touching.Count == 0)
+        {
+            if (raiseIssues)
+            {
+                await ResolveAsync(matterIds, user, ct);
+            }
 
-        // 2. Claim the due ones (no worker handles them meanwhile); wait only for those another worker holds, up to the timeout.
+            return new(true, 0, 0);
+        }
+
+        // 2. Claim them all or none: when another worker holds one, give back what was claimed and try again every 200-300 ms, up to
+        //    the timeout. Keeping some claims while waiting for others deadlocks two Pre-bill units of one batch that touch the same
+        //    changes (each holding what the other waits for).
         var claimed = new List<OutboxClaim>();
         try
         {
-            var held = new List<Guid>();
-            foreach (var id in touching)
-            {
-                if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) is { } claim)
-                {
-                    claimed.Add(claim);
-                }
-                else
-                {
-                    held.Add(id);
-                }
-            }
-
             var until = time.GetUtcNow() + timeout;
-            while (held.Count > 0)
+            while (true)
             {
-                var still = (await outbox.HeldAsync(held, ct)).ToHashSet();
-                foreach (var id in held.Where(id => !still.Contains(id)))
+                var held = new List<Guid>();
+                foreach (var (id, _, _) in touching)
                 {
                     if (await outbox.TryClaimAsync(id, TimeSpan.FromMinutes(10), ct) is { } claim)
                     {
-                        claimed.Add(claim); // released, or its worker's claim ended: ours now; processed ones simply drop out
+                        claimed.Add(claim);
+                    }
+                    else
+                    {
+                        held.Add(id);
                     }
                 }
 
-                held = [.. held.Where(still.Contains)];
-                if (held.Count == 0 || time.GetUtcNow() >= until)
+                if (held.Count > 0)
+                {
+                    held = [.. await outbox.HeldAsync(held, ct)]; // processed meanwhile: nothing to wait for
+                }
+
+                if (held.Count == 0)
                 {
                     break;
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(250), time, ct);
+                await outbox.ReleaseAsync(claimed, ct);
+                claimed.Clear();
+                if (time.GetUtcNow() >= until)
+                {
+                    if (raiseIssues)
+                    {
+                        await RaiseAsync(matterIds, user, ct);
+                    }
+
+                    return new(false, 0, held.Count);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(200 + Random.Shared.Next(100)), time, ct); // jitter: two units don't retry in step
             }
 
-            if (held.Count > 0)
+            // 3. Revalue what the claimed changes touch, from what is committed now: every Unbilled entry of these Matters when a
+            //    change reaches them as a whole (every entry, a Matter or an ancestor, a Client, a rate table); otherwise only the
+            //    entries of the Professionals and the entries the changes name.
+            var mine = matterIds.Distinct().Order().ToList();
+            var matterSet = mine.ToHashSet();
+            var whole = touching.Any(t => t.Whole);
+            var filters = new List<TimeEntryFilter>();
+            if (whole)
             {
-                await RaiseAsync(matterIds, user, ct);
-                return new(false, 0, held.Count);
+                filters.AddRange(mine.Chunk(500).Select(chunk => new TimeEntryFilter(MatterIds: chunk)));
+            }
+            else
+            {
+                var professionals = touching.SelectMany(t => t.Scope.Professionals ?? []).Distinct().Order().ToList();
+                foreach (var chunk in professionals.Chunk(500))
+                {
+                    filters.AddRange(mine.Chunk(500).Select(m => new TimeEntryFilter(MatterIds: m, ProfessionalIds: chunk)));
+                }
+
+                var entries = touching.SelectMany(t => t.Scope.Entries ?? []).Distinct().Order().ToList();
+                filters.AddRange(entries.Chunk(500).Select(chunk => new TimeEntryFilter(EntryIds: chunk, UnbilledOnly: false)));
             }
 
-            // 3. Revalue these Matters' Unbilled entries from what is committed now: covers every claimed change for them, whatever
-            //    its scope (a Matter, a Client, a table, a Professional, every entry).
             var revalued = 0;
-            foreach (var chunk in matterIds.Distinct().Order().Chunk(500))
+            foreach (var filter in filters)
             {
                 Guid? after = null;
                 while (true)
                 {
-                    var page = await facts.FilteredPageAsync(new(MatterIds: chunk), after, 1000, ct);
+                    var page = await facts.FilteredPageAsync(filter, after, 1000, ct);
                     if (page.Count == 0)
                     {
                         break;
                     }
 
-                    revalued += await writer.ValueAsync(page, "pre-bill", ct);
+                    var own = filter.EntryIds is null ? page : [.. page.Where(e => matterSet.Contains(e.MatterId))];
+                    revalued += await writer.ValueAsync(own, "pre-bill", ct);
                     claimed = [.. await outbox.RenewAsync(claimed, TimeSpan.FromMinutes(10), ct)]; // still working: keep the claims
                     after = page[^1].Id;
                     if (page.Count < 1000)
@@ -559,7 +644,11 @@ internal sealed class ValuationReadiness(
                 }
             }
 
-            await ResolveAsync(matterIds, user, ct);
+            if (raiseIssues)
+            {
+                await ResolveAsync(matterIds, user, ct);
+            }
+
             return new(true, revalued, 0);
         }
         finally
@@ -568,14 +657,24 @@ internal sealed class ValuationReadiness(
         }
     }
 
-    private async Task<List<Guid>> TouchingAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
+    /// <summary>
+    /// The pending changes that touch these Matters, with whether they reach them whole. A change naming Professionals touches them
+    /// only when one of those Professionals has Unbilled time on these Matters (one lookup per Professional, not per message).
+    /// </summary>
+    private async Task<List<(Guid Id, ValuationScope Scope, bool Whole)>> TouchingAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
     {
         var lineage = await WithAncestorsAsync(matters, matterIds, ct); // a change on a parent reaches its children
         var mine = matterIds.ToHashSet();
         var clients = (await matters.GetAsync(matterIds, ct)).Values.Select(m => m.ClientId).ToHashSet();
-        var ids = lineage.ToList(); // the tables of the Matters and of the ancestors whose tariff terms they inherit
-        var tables = (await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.MatterId)).Select(t => t.RateTableId).Distinct().ToListAsync(ct)).ToHashSet();
-        var result = new List<Guid>();
+        var tables = new HashSet<Guid>(); // the tables of the Matters and of the ancestors whose tariff terms they inherit
+        foreach (var chunk in lineage.Chunk(500))
+        {
+            var ids = chunk.ToList();
+            tables.UnionWith(await db.MatterRateTerms.AsNoTracking().Where(t => ids.Contains(t.MatterId)).Select(t => t.RateTableId).Distinct().ToListAsync(ct));
+        }
+
+        var result = new List<(Guid Id, ValuationScope Scope, bool Whole)>();
+        var byProfessionals = new List<(Guid Id, ValuationScope Scope)>();
         (DateTimeOffset, Guid)? after = null;
         while (true)
         {
@@ -583,21 +682,49 @@ internal sealed class ValuationReadiness(
             foreach (var m in page)
             {
                 var s = ValuationScope.FromJson(m.Scope);
-                if (s.All || s.Professionals is { Count: > 0 }
-                    || s.Entries is { Count: > 0 } && (s.EntryMatters is null || s.EntryMatters.Any(mine.Contains))
-                    || s.Matters?.Any(lineage.Contains) == true || s.Clients?.Any(clients.Contains) == true || s.Tables?.Any(tables.Contains) == true)
+                if (s.All || s.Matters?.Any(lineage.Contains) == true || s.Clients?.Any(clients.Contains) == true || s.Tables?.Any(tables.Contains) == true)
                 {
-                    result.Add(m.Id);
+                    result.Add((m.Id, s, true));
+                }
+                else if (s.Entries is { Count: > 0 } && (s.EntryMatters is null || s.EntryMatters.Any(mine.Contains)))
+                {
+                    result.Add((m.Id, s, false));
+                }
+                else if (s.Professionals is { Count: > 0 })
+                {
+                    byProfessionals.Add((m.Id, s));
                 }
             }
 
             if (page.Count < 500)
             {
-                return result;
+                break;
             }
 
             after = (page[^1].CreatedAt, page[^1].Id);
         }
+
+        if (byProfessionals.Count > 0)
+        {
+            var working = new HashSet<Guid>();
+            var mineList = mine.Order().ToList();
+            foreach (var professional in byProfessionals.SelectMany(m => m.Scope.Professionals!).Distinct())
+            {
+                foreach (var chunk in mineList.Chunk(500))
+                {
+                    if ((await facts.FilteredPageAsync(new(MatterIds: chunk, ProfessionalIds: [professional]), null, 1, ct)).Count > 0)
+                    {
+                        working.Add(professional);
+                        break;
+                    }
+                }
+            }
+
+            result.AddRange(byProfessionals.Where(m => m.Scope.Professionals!.Any(working.Contains))
+                .Select(m => (m.Id, m.Scope with { Professionals = [.. m.Scope.Professionals!.Where(working.Contains)] }, false)));
+        }
+
+        return result;
     }
 
     private async Task RaiseAsync(IReadOnlyCollection<Guid> matterIds, string user, CancellationToken ct)
@@ -605,9 +732,16 @@ internal sealed class ValuationReadiness(
         var now = clock.Now;
         var month = Months.Start(clock.Today);
         var found = await matters.GetAsync(matterIds, ct);
-        var ids = matterIds.ToList();
-        var open = await db.Issues.Where(i => i.Code == IssueCode && ids.Contains(i.MatterId) && i.ItemKind == ItemKind.Fees && i.Month == month)
-            .ToDictionaryAsync(i => i.MatterId, ct);
+        var open = new Dictionary<Guid, BillingIssue>();
+        foreach (var chunk in matterIds.Distinct().Chunk(500))
+        {
+            var ids = chunk.ToList();
+            foreach (var issue in await db.Issues.Where(i => i.Code == IssueCode && ids.Contains(i.MatterId) && i.ItemKind == ItemKind.Fees && i.Month == month).ToListAsync(ct))
+            {
+                open[issue.MatterId] = issue;
+            }
+        }
+
         foreach (var id in matterIds.Distinct())
         {
             var client = found.GetValueOrDefault(id)?.ClientId;
@@ -626,8 +760,13 @@ internal sealed class ValuationReadiness(
 
     private async Task ResolveAsync(IReadOnlyCollection<Guid> matterIds, string user, CancellationToken ct)
     {
-        var ids = matterIds.ToList();
-        var open = await db.Issues.Where(i => i.Code == IssueCode && ids.Contains(i.MatterId) && i.State == BillingIssueState.Open).ToListAsync(ct);
+        var open = new List<BillingIssue>();
+        foreach (var chunk in matterIds.Distinct().Chunk(500))
+        {
+            var ids = chunk.ToList();
+            open.AddRange(await db.Issues.Where(i => i.Code == IssueCode && ids.Contains(i.MatterId) && i.State == BillingIssueState.Open).ToListAsync(ct));
+        }
+
         foreach (var issue in open)
         {
             issue.Resolve(user, clock.Now);

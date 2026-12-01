@@ -7,7 +7,18 @@ Un **pendiente de facturación** es algo que impide al estudio facturar correcta
 - **Registros sin acuerdo de facturación**: un asunto tiene registros sin facturar de un tipo (honorarios, servicios tarifados, gastos u honorarios de éxito) en un mes que ningún [acuerdo de facturación](/billing-arrangements) cubre. No van a ninguna prefactura hasta que un acuerdo los cubra. El pendiente se abre apenas se guarda el registro, y también en la revisión de cada noche.
 - **Acuerdo creado automáticamente**: un asunto quedó sin ningún acuerdo (por ejemplo, por una falla al crearlo) y LegalDesk creó su acuerdo propio. Abre el acuerdo, revisa pagadores y condiciones y guárdalo: el pendiente se resuelve.
 
-Cuando llegue la emisión de prefacturas, también registrará aquí lo que impida la prefactura de un acuerdo (por ejemplo, una categoría sin tarifa en la tabla de honorarios o descuentos mayores que el monto). Ese acuerdo queda sin prefactura, y los demás siguen normalmente.
+La generación de prefacturas también registra aquí lo que impide la prefactura de un acuerdo. Ese **acuerdo queda sin prefactura**, y los demás del lote siguen normalmente. Reúne todas las causas que encuentra de una vez, para que las corrijas en una sola pasada:
+
+- **Sin tarifa en la tabla**, **sin período del profesional** o **asunto sin tabla de honorarios**: algún registro no tiene tarifa horaria. La pendiente dice cuántos registros y profesionales.
+- **Monedas distintas** o **sin tipo de cambio**: las horas de un asunto están en tablas de monedas distintas, o en una moneda distinta de la del acuerdo. Por ahora la prefactura sale solo en la moneda del acuerdo.
+- **Descuentos mayores que el monto**: los descuentos del acuerdo superarían los honorarios.
+- **Acuerdo incompleto**, **honorario fijo incompleto** o **cuota sin aprobar**: falta algo en el acuerdo, o exige aprobar las cuotas y una que vence en el período aún no se aprobó.
+- **Horas esperando revisión por asunto**: el despacho activó **Retener prefacturas hasta la revisión por asunto** (en Configuración) y algún registro del período aún no se revisó.
+- **Valores de los registros en actualización**: un cambio de tarifa horaria todavía se estaba aplicando; genera de nuevo en unos minutos.
+- **Forma de cobro aún no disponible**: la generación de prefacturas atiende el cobro por hora y el honorario fijo en cuotas sin ajuste; los acuerdos con otra forma tienen esta pendiente.
+- **Descuentos distintos entre los meses**: el período tiene registros de meses en que el acuerdo tenía descuentos distintos; la prefactura nunca aplica el descuento de un mes al trabajo de otro. Genera un mes a la vez o ajusta la vigencia de los descuentos.
+
+Corregida la causa, la próxima generación de prefacturas de ese acuerdo la genera y la pendiente se resuelve sola.
 
 ## Dónde corregir
 

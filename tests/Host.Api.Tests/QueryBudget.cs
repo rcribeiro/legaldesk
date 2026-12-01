@@ -56,6 +56,25 @@ public static class QueryBudgets
         return response;
     }
 
+    /// <summary>
+    /// Runs background work (a job, a Pre-bill unit) and records its database commands under <paramref name="key"/>, per
+    /// <paramref name="units"/> (rounded up): a budget per 2,000 lines, say, for a run of 50,000.
+    /// </summary>
+    public static async Task MeasuredWorkAsync(string key, Func<Task> work, int units = 1)
+    {
+        _ = Of(key);
+        QueryCounter.Start();
+        var id = Guid.NewGuid().ToString("N");
+        using (new Activity("query-budget").SetTag(RequestTag, id).Start())
+        {
+            await work();
+        }
+
+        var count = QueryCounter.OfRequest(id);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{key}: {count} commands for {units} unit(s)");
+        Measured.GetOrAdd($"{TestContext.Current.Test!.UniqueID}|{key}", _ => new ConcurrentQueue<int>()).Enqueue((count + units - 1) / units);
+    }
+
     public static Task<HttpResponseMessage> MeasuredGetAsync(this HttpClient client, string key, string path, CancellationToken ct) =>
         client.MeasuredAsync(key, new HttpRequestMessage(HttpMethod.Get, path), ct);
 

@@ -21,6 +21,10 @@ export const BILLING_ISSUE_CODES = [
   "missing-correction-index",
   "valuation-pending",
   "prebill-not-reconciled",
+  "time-not-reviewed",
+  "instalment-not-approved",
+  "billing-method-not-available",
+  "discounts-differ-by-month",
 ] as const;
 
 export type BillingIssueCode = (typeof BILLING_ISSUE_CODES)[number];
@@ -72,7 +76,11 @@ export function fixLink(issue: Pick<BillingIssue, "code" | "matter" | "arrangeme
     case "discounts-exceed-amount":
     case "arrangement-not-ready":
     case "fixed-fee-incomplete":
+    case "instalment-not-approved":
+    case "discounts-differ-by-month":
       return issue.arrangement ? `/billing-arrangements/${issue.arrangement.id}` : null;
+    case "time-not-reviewed":
+      return issue.matter ? `/time-entries/matter-review/${issue.matter.id}` : null;
     default:
       return null;
   }
@@ -190,6 +198,22 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "Uma alteração de valor-hora ainda estava sendo aplicada aos lançamentos deste caso quando a pré-fatura foi gerada; ela não foi gerada com valores antigos.",
     "fix.valuation-pending": "Gerar a pré-fatura de novo em alguns minutos",
+    "code.time-not-reviewed": "Horas aguardando revisão por caso",
+    "help.time-not-reviewed":
+      "O escritório pediu para segurar a pré-fatura até as horas serem revisadas por caso, e este caso ainda tem lançamentos pendentes de revisão.",
+    "fix.time-not-reviewed": "Revisão por caso, filtrada pelo caso",
+    "code.instalment-not-approved": "Parcela sem aprovação",
+    "help.instalment-not-approved":
+      "A regra exige aprovar as parcelas antes de faturar, e uma parcela que vence no período ainda não foi aprovada.",
+    "fix.instalment-not-approved": "Regra de faturamento, aba Honorário fixo",
+    "code.billing-method-not-available": "Forma de cobrança ainda não disponível",
+    "help.billing-method-not-available":
+      "A geração de pré-faturas atende cobrança por hora e honorário fixo parcelado sem correção; esta regra usa outra forma.",
+    "fix.billing-method-not-available": "Gere a pré-fatura desta regra fora do lote ou descarte a pendência",
+    "code.discounts-differ-by-month": "Descontos diferentes entre os meses",
+    "help.discounts-differ-by-month":
+      "O período tem lançamentos de meses em que a regra tinha descontos diferentes. A pré-fatura não aplica o desconto de um mês ao trabalho de outro.",
+    "fix.discounts-differ-by-month": "Regra de faturamento, descontos; ou gere um mês por vez",
     "code.prebill-not-reconciled": "Pré-fatura não conferiu",
     "help.prebill-not-reconciled":
       "Antes de gravar a pré-fatura, a conferência dos totais (lançamentos, casos, descontos e pagadores) não fechou, e nada foi gravado.",
@@ -307,6 +331,22 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "A rate change was still being applied to this matter's time entries when the pre-bill was generated, so it wasn't generated with outdated values.",
     "fix.valuation-pending": "Generate the pre-bill again in a few minutes",
+    "code.time-not-reviewed": "Time waiting for matter review",
+    "help.time-not-reviewed":
+      "The firm holds prebills until time is reviewed by matter, and this matter still has entries waiting for review.",
+    "fix.time-not-reviewed": "Matter review, filtered by the matter",
+    "code.instalment-not-approved": "Installment not approved",
+    "help.instalment-not-approved":
+      "The arrangement requires installments to be approved before billing, and one due in the period isn't approved yet.",
+    "fix.instalment-not-approved": "Billing arrangement, Flat fee tab",
+    "code.billing-method-not-available": "Billing method not available yet",
+    "help.billing-method-not-available":
+      "Prebill generation handles hourly billing and flat fees in installments without adjustment; this arrangement uses another method.",
+    "fix.billing-method-not-available": "Bill this arrangement outside the batch, or dismiss the issue",
+    "code.discounts-differ-by-month": "Discounts differ between months",
+    "help.discounts-differ-by-month":
+      "The period has time from months in which the arrangement had different discounts. A prebill never applies one month's discount to another month's work.",
+    "fix.discounts-differ-by-month": "Billing arrangement, discounts; or generate one month at a time",
     "code.prebill-not-reconciled": "Prebill didn't reconcile",
     "help.prebill-not-reconciled":
       "Before saving the prebill, the check of its totals (entries, matters, discounts and payors) didn't add up, so nothing was saved.",
@@ -424,6 +464,22 @@ export const billingIssueMessages = defineMessages({
     "help.valuation-pending":
       "Un cambio de tarifa horaria todavía se estaba aplicando a los registros de este asunto cuando se generó la prefactura; no se generó con valores desactualizados.",
     "fix.valuation-pending": "Generar la prefactura de nuevo en unos minutos",
+    "code.time-not-reviewed": "Horas esperando revisión por asunto",
+    "help.time-not-reviewed":
+      "El despacho retiene las prefacturas hasta que las horas se revisen por asunto, y este asunto aún tiene registros pendientes de revisión.",
+    "fix.time-not-reviewed": "Revisión por asunto, filtrada por el asunto",
+    "code.instalment-not-approved": "Cuota sin aprobar",
+    "help.instalment-not-approved":
+      "El acuerdo exige aprobar las cuotas antes de facturar, y una cuota que vence en el período aún no se aprobó.",
+    "fix.instalment-not-approved": "Acuerdo de facturación, pestaña Honorario fijo",
+    "code.billing-method-not-available": "Forma de cobro aún no disponible",
+    "help.billing-method-not-available":
+      "La generación de prefacturas atiende el cobro por hora y el honorario fijo en cuotas sin ajuste; este acuerdo usa otra forma.",
+    "fix.billing-method-not-available": "Factura este acuerdo fuera del lote o descarta la pendiente",
+    "code.discounts-differ-by-month": "Descuentos distintos entre los meses",
+    "help.discounts-differ-by-month":
+      "El período tiene registros de meses en que el acuerdo tenía descuentos distintos. La prefactura nunca aplica el descuento de un mes al trabajo de otro.",
+    "fix.discounts-differ-by-month": "Acuerdo de facturación, descuentos; o genera un mes a la vez",
     "code.prebill-not-reconciled": "La prefactura no cuadró",
     "help.prebill-not-reconciled":
       "Antes de guardar la prefactura, la revisión de sus totales (registros, asuntos, descuentos y pagadores) no cuadró, y no se guardó nada.",

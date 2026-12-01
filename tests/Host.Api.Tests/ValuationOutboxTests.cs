@@ -91,6 +91,38 @@ public sealed partial class RateRuleApiTests
         }
     }
 
+    [Fact(Timeout = 120_000)]
+    public async Task Parallel_readiness_checks_sharing_pending_changes_never_wait_for_each_other_into_valuation_pending()
+    {
+        // Two Pre-bill units of one batch touch the same pending changes (every entry, a Professional): each must end ready. Claiming
+        // some and waiting for the rest deadlocked them until the timeout (both valuation-pending); claims are now all or none.
+        var s = await SetupAsync("val_parallel");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        await EntriesAsync(s);
+        await DrainAsync(s.Factory, "val_parallel", ct);
+        await using (var scope = s.Factory.Services.CreateTenantScope("val_parallel"))
+        {
+            var messaging = scope.ServiceProvider.GetRequiredService<MessagingDbContext>();
+            for (var i = 0; i < 40; i++)
+            {
+                messaging.Messages.Add(OutboxMessage.Create(ValuationScope.Kind,
+                    (i % 2 == 0 ? new ValuationScope(All: true) : new ValuationScope(Professionals: [Guid.Parse(s.Cf)])).ToJson(), DateTimeOffset.UtcNow));
+            }
+
+            await messaging.SaveChangesAsync(ct);
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var results = await Task.WhenAll(
+            ReadinessAsync(s, [s.M1], TimeSpan.FromSeconds(20)), ReadinessAsync(s, [s.M2], TimeSpan.FromSeconds(20)),
+            ReadinessAsync(s, [s.M3], TimeSpan.FromSeconds(20)), ReadinessAsync(s, [s.M1, s.M2], TimeSpan.FromSeconds(20)));
+        Assert.All(results, r => Assert.Equal((true, 0), (r.Ready, r.StillHeld)));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
+        Assert.Null(await IssueStateAsync(s, s.M1));
+        Assert.Null(await IssueStateAsync(s, s.M2));
+    }
+
     [Fact]
     public async Task A_valuation_written_by_another_worker_at_the_same_moment_never_fails_the_batch_nor_doubles_the_history()
     {

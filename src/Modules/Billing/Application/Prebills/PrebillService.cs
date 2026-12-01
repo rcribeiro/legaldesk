@@ -284,7 +284,7 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
         "billingOfficeId", "billingAttorneyId", "paymentMethod", "bankAccountId", "invoiceTemplate", "presentation", "draftRequired",
         "payors", "payorId", "personId", "position", "share", "addressId", "poNumber", "invoiceContacts", "contactId", "primary", "origin", "overrides",
         "discounts", "discountId", "kind", "label", "percent", "order", "itemised", "base", "source",
-        "coverage", "matterId", "itemKind", "fromMonth", "toMonth",
+        "coverage", "matterId", "itemKind", "fromMonth", "toMonth", "currencyCode", "language", "discount", "matterIds",
     };
 
     private static JsonNode? Allowed(JsonNode node) => node switch

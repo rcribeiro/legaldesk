@@ -16,7 +16,12 @@ namespace LegalDesk.Migration.Tests;
 /// <summary>
 /// The Pre-load of Billing Arrangements from LegalDesk 12's billing rules and of the legacy pre-bills (docs/specs/billing-arrangements.md
 /// §8, docs/specs/prebill-emission.md §6), on the synthetic legacy database. Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
+/// <para>
+/// It changes rows of the shared synthetic legacy database (and puts them back), so it runs alone, never while another Pre-load test
+/// reads that database (<see cref="LegacyMutations"/>).
+/// </para>
 /// </summary>
+[Collection(nameof(LegacyMutations))]
 public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
@@ -207,3 +212,10 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Contains(arrangements.Issues, i => i.Code == "arrangement-created" && i.LegacyId == "m-2");
     }
 }
+
+/// <summary>
+/// Tests that change the shared synthetic legacy database: run on their own, after the parallel ones, so a Pre-load running in another
+/// test never reads a row halfway through a change (a rule's currency or active flag, an instalment moved or removed).
+/// </summary>
+[CollectionDefinition(nameof(LegacyMutations), DisableParallelization = true)]
+public sealed class LegacyMutations;

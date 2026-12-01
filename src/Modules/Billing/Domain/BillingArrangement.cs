@@ -84,6 +84,12 @@ public sealed class BillingArrangement : IVersioned
     public string? LegacyId { get; private set; }
 
     public IReadOnlyList<ArrangementPayor> Payors => _payors;
+
+    /// <summary>
+    /// The Payors in the one order a Pre-bill uses (positions, the leftover cent to the first, the snapshot): largest share first,
+    /// then by id. The stored rows have no order of their own, and each database may return them differently.
+    /// </summary>
+    public IReadOnlyList<ArrangementPayor> PayorsInOrder() => [.. _payors.OrderByDescending(p => p.Share).ThenBy(p => p.Id)];
     public IReadOnlyList<BillingCoverage> Coverage => _coverage;
 
     /// <summary>The fixed-fee terms (spec §4.1), for the methods that use them; all null otherwise. Stored as the fixed_* columns.</summary>

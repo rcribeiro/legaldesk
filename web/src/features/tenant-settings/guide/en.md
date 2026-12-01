@@ -69,3 +69,5 @@ Wherever LegalDesk shows decimal hours (for example, the Timesheet's week total)
 ## Value of time
 
 A time entry's value is the **hourly rate times its billable time**. Under **Rounding of each time entry's value**, choose to round **to the cent per time entry** (the default; for example, 70 minutes at R$ 415.00 are worth R$ 484.17) or **not to round** and leave rounding to the pre-bill total (the same 70 minutes are worth R$ 484.1666…). Firms that came from SISJURI start unrounded, as it stored values. Rounding is always half up: half a cent rounds up.
+
+**Hold prebills until matter review** (off by default): when on, a billing arrangement gets a prebill only once every billable entry of the period has been reviewed by matter. Until then it gets the billing issue **Time waiting for matter review**, which says how many entries of each matter are left. When off, the prebill is generated at once, and each line shows whether its entry has been reviewed.

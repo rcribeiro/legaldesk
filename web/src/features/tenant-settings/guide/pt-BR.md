@@ -69,3 +69,5 @@ Onde o LegalDesk mostra horas decimais (por exemplo, no total da semana do Times
 ## Valor das horas
 
 O valor de um lançamento é o **valor-hora vezes o tempo revisado**. Em **Arredondamento do valor de cada lançamento**, escolha entre arredondar **ao centavo em cada lançamento** (o padrão; por exemplo, 70 minutos a R$ 415,00 valem R$ 484,17) ou **não arredondar** e deixar o arredondamento para o total da pré-fatura (os mesmos 70 minutos valem R$ 484,1666…). Escritórios que vieram do SISJURI começam sem arredondar, como ele guardava o valor. O arredondamento é sempre o comercial: meio centavo arredonda para cima.
+
+**Segurar pré-faturas até a revisão por caso** (desligado por padrão): ligado, uma regra de faturamento só gera pré-fatura quando todos os lançamentos cobráveis do período estiverem revisados por caso. Até lá, ela fica com a pendência de faturamento **Horas aguardando revisão por caso**, que diz quantos lançamentos de cada caso faltam. Desligado, a pré-fatura sai na hora, e cada linha mostra se o lançamento já foi revisado.
