@@ -165,9 +165,10 @@ internal sealed partial class ProfessionalService(
     }
 
     /// <summary>Persons to choose from when adding a Professional, with the Professional each already is, if any.</summary>
-    public async Task<IReadOnlyList<PersonCandidate>> PersonCandidatesAsync(string search, CancellationToken ct)
+    /// <remarks>CPFs matched and shown only with <paramref name="fullTaxIds"/> (<c>persons.view-tax-ids</c>, ADR-0036 §11).</remarks>
+    public async Task<IReadOnlyList<PersonCandidate>> PersonCandidatesAsync(string search, bool fullTaxIds, CancellationToken ct)
     {
-        var found = await persons.SearchAsync(search, 20, ct);
+        var found = await persons.SearchAsync(search, 20, fullTaxIds, ct);
         var ids = found.Select(p => p.Id).ToList();
         var existing = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.PersonId))
             .Select(p => new { p.PersonId, p.Id, p.Initials }).ToListAsync(ct);

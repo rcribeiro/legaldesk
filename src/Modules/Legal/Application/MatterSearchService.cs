@@ -64,7 +64,7 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         }
 
         // A CPF finds a Client only for those who may see CPFs (persons.view-tax-ids, LGPD); a CNPJ is public company data.
-        if (TaxIdPrefix(text) is { } taxId && (taxId.Length != 11 || search.FullTaxIds) && await ByTaxIdAsync(taxId, search.ClientId, limit, boosts, ct) is { Items.Count: > 0 } byTaxId)
+        if (TaxIdPrefix(text) is { } taxId && await ByTaxIdAsync(taxId, search.ClientId, limit, boosts, search.FullTaxIds, ct) is { Items.Count: > 0 } byTaxId)
         {
             return byTaxId;
         }
@@ -140,11 +140,13 @@ internal sealed partial class MatterSearchService(LegalDbContext db) : IMatterSe
         return normalized.Length is 8 or 11 or 14 && normalized.Count(char.IsAsciiDigit) >= 2 && char.IsAsciiDigit(normalized[0]) ? normalized : null;
     }
 
-    private async Task<MatterSearchResult> ByTaxIdAsync(string taxId, Guid? clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, CancellationToken ct)
+    private async Task<MatterSearchResult> ByTaxIdAsync(
+        string taxId, Guid? clientId, int limit, IReadOnlyList<IReadOnlyCollection<Guid>> boosts, bool fullTaxIds, CancellationToken ct)
     {
         var upper = SearchTerms.UpperBound(taxId);
         var persons = await db.Persons.AsNoTracking()
-            .Where(p => string.Compare(p.TaxId, taxId) >= 0 && string.Compare(p.TaxId, upper) < 0 && p.TaxId!.StartsWith(taxId) && p.MergedIntoId == null)
+            .Where(p => string.Compare(p.TaxId, taxId) >= 0 && string.Compare(p.TaxId, upper) < 0 && p.TaxId!.StartsWith(taxId) && p.MergedIntoId == null
+                && (fullTaxIds || p.Kind != PersonKind.Individual)) // no CPF match without persons.view-tax-ids (LGPD)
             .Select(p => p.Id).Take(TaxIdPersonCap).ToListAsync(ct);
         if (persons.Count == 0)
         {

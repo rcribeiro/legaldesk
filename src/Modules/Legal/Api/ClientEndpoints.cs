@@ -46,11 +46,11 @@ internal static class ClientEndpoints
                 : Results.NotFound());
 
         clients.MapPost("/", async (CreateClientRequest request, ClientService service, LegalClock clock, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today), request.Code), ActorOf(http), ct), service, localities, await FullTaxIdsAsync(http), ct, created: true))
+            await ToHttpAsync(await service.CreateAsync(new CreateClient(request.Person, request.PersonId, request.ToData(clock.Today), request.Code), await TaxIdActorAsync(http), ct), service, localities, await FullTaxIdsAsync(http), ct, created: true))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPut("/{id:guid}", async (Guid id, UpdateClientRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData(), request.Keep()), ActorOf(http), ct), service, localities, await FullTaxIdsAsync(http), ct))
+            await ToHttpAsync(await service.UpdateAsync(id, new UpdateClient(request.Version, request.PersonVersion, request.Person, request.ToData(), request.Keep()), await TaxIdActorAsync(http), ct), service, localities, await FullTaxIdsAsync(http), ct))
             .RequirePermission(Permissions.ClientsEdit);
 
         clients.MapPost("/{id:guid}/close", async (Guid id, StatusRequest request, ClientService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
@@ -91,8 +91,7 @@ internal static class ClientEndpoints
             var full = await FullTaxIdsAsync(http);
             if (!full && TaxId.Normalize(taxId).Length == 11)
             {
-                return Results.Json(new { message = "Your profile doesn't show full CPFs.", problems = new[] { new FieldProblem("taxId", "tax-id-not-permitted", "Your profile doesn't show full CPFs.") } },
-                    statusCode: StatusCodes.Status403Forbidden);
+                return TaxIdNotPermitted();
             }
 
             var persons = await service.FindPersonsAsync(taxId, ct);
@@ -107,11 +106,16 @@ internal static class ClientEndpoints
         merge.MapGet("/merge-candidates", async (Guid? personId, string? taxId, PersonMergeService service, HttpContext http, CancellationToken ct) =>
         {
             var full = await FullTaxIdsAsync(http);
+            if (!full && taxId is not null && TaxId.Normalize(taxId).Length == 11)
+            {
+                return TaxIdNotPermitted(); // who holds a CPF would be an oracle (ADR-0036 §11)
+            }
+
             var found = await service.CandidatesAsync(personId, taxId, ct);
             return Results.Ok(full ? found : found.Select(c => c with { TaxId = TaxId.MaskCpf(c.TaxId) }).ToList());
         });
         merge.MapPost("/merge", async (MergeRequest request, PersonMergeService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await service.MergeAsync(new MergePersons(request.KeepId, request.MergeIds, request.Person), ActorOf(http), ct) switch
+            await service.MergeAsync(new MergePersons(request.KeepId, request.MergeIds, request.Person), await TaxIdActorAsync(http), ct) switch
             {
                 { Value: { } kept } => Results.Ok(PersonResponse.From(kept, await AddressRules.MunicipalitiesOfAsync(localities, kept.Addresses, ct), await FullTaxIdsAsync(http))),
                 var outcome => Results.UnprocessableEntity(new { message = "The merge needs attention.", problems = outcome.Problems }),
@@ -120,6 +124,13 @@ internal static class ClientEndpoints
 
     internal static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
+
+    private static IResult TaxIdNotPermitted() =>
+        Results.Json(new { message = "Your profile doesn't show full CPFs.", problems = new[] { new FieldProblem("taxId", "tax-id-not-permitted", "Your profile doesn't show full CPFs.") } },
+            statusCode: StatusCodes.Status403Forbidden);
+
+    /// <summary>The acting User, with whether they see full CPFs (for saves that check a CPF is not taken).</summary>
+    internal static async Task<Actor> TaxIdActorAsync(HttpContext http) => ActorOf(http) with { FullTaxIds = await FullTaxIdsAsync(http) };
 
     /// <summary>Whether the User sees full CPFs (<c>persons.view-tax-ids</c>); every Client and Person response masks them otherwise.</summary>
     internal static Task<bool> FullTaxIdsAsync(HttpContext http) => http.HasPermissionAsync(Permissions.PersonsViewTaxIds);

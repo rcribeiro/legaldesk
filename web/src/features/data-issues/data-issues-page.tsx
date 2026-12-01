@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useApiClient } from "@/api/http";
+import { useAccess } from "@/auth/access";
 import {
   EmptyState,
   FilterBar,
@@ -51,6 +52,8 @@ const FILTER_KEYS = ["entity", "code", "status"] as const;
  */
 export function DataIssuesPage() {
   const { m, format, date } = useI18n(dataIssueMessages);
+  // A legacy CPF is masked without persons.view-tax-ids, and the server refuses filtering or sorting by legacy value (ADR-0036 §11).
+  const seesCpfs = useAccess().can("persons.view-tax-ids");
   const { m: lm } = useI18n(listMessages);
   const api = useApiClient();
   const navigate = useNavigate();
@@ -81,7 +84,7 @@ export function DataIssuesPage() {
   });
   const result = useApi<Page>(`/api/data-issues?${query}&r=${reload}${listParams}`);
   const advanced: FilterField[] = [
-    { key: "legacyValue", label: m.legacyValue, type: "text" },
+    ...(seesCpfs ? [{ key: "legacyValue", label: m.legacyValue, type: "text" as const }] : []),
     { key: "legacyId", label: m.legacyId, type: "text" },
     { key: "code", label: m.code, type: "text" },
   ];
@@ -251,7 +254,7 @@ export function DataIssuesPage() {
               <tr>
                 <Th>{m.record}</Th>
                 {th("code", m.code)}
-                {th("legacyValue", m.legacyValue)}
+                {seesCpfs ? th("legacyValue", m.legacyValue) : <Th>{m.legacyValue}</Th>}
                 {th("raisedAt", m.since)}
                 {th("status", m.status)}
                 <Th>

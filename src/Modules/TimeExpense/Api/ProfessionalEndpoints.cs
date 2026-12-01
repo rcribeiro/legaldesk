@@ -37,8 +37,8 @@ internal static class ProfessionalEndpoints
         read.MapGet("/{id:guid}/history", async (Guid id, ProfessionalService service, CancellationToken ct) =>
             Results.Ok(await service.HistoryAsync(id, ct)));
 
-        admin.MapGet("/person-candidates", async (string? search, ProfessionalService service, CancellationToken ct) =>
-            Results.Ok(await service.PersonCandidatesAsync(search ?? "", ct)));
+        admin.MapGet("/person-candidates", async (string? search, ProfessionalService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.PersonCandidatesAsync(search ?? "", await SeesTaxIdsAsync(http), ct)));
 
         admin.MapPost("/", async (CreateProfessionalRequest request, ProfessionalService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.CreateAsync(new CreateProfessional(request.PersonId, request.ToData(clock.Today), request.Period), ActorOf(http), ct), created: true));
@@ -75,7 +75,8 @@ internal static class ProfessionalEndpoints
     }
 
     /// <summary>Users who manage Professionals see and search by the Person's CPF; other Users don't (LGPD).</summary>
-    private static Task<bool> SeesTaxIdsAsync(HttpContext http) => http.HasPermissionAsync(Permissions.ProfessionalsManage);
+    /// <summary>Full CPFs, and searching by them, with <c>persons.view-tax-ids</c> (ADR-0036 §11; every Profile with <c>professionals.manage</c> got it).</summary>
+    private static Task<bool> SeesTaxIdsAsync(HttpContext http) => http.HasPermissionAsync(Permissions.PersonsViewTaxIds);
 
     private static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());

@@ -28,6 +28,11 @@ internal sealed class DataIssueExportSource(DataIssueService service) : IListExp
             return ListExportPlan.Invalid(problems);
         }
 
+        if (service.LegacyValueProblems(criteria, actor.Can) is { Count: > 0 } refused)
+        {
+            return ListExportPlan.Invalid(refused);
+        }
+
         DataIssueStatus? status = null;
         if (q.Text("status") is { Length: > 0 } s && !s.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
@@ -37,6 +42,6 @@ internal sealed class DataIssueExportSource(DataIssueService service) : IListExp
                 return ListExportPlan.Invalid(q.Problems); // as the list would: an unknown status is a bad request, not "Open"
             }
         }
-        return new(await service.ExportAsync(new DataIssueQuery(q.Text("entity"), q.Text("code"), status, Criteria: criteria, Hidden: service.HiddenFor(actor.Can)), cancellationToken), []);
+        return new(await service.ExportAsync(new DataIssueQuery(q.Text("entity"), q.Text("code"), status, Criteria: criteria, Hidden: service.HiddenFor(actor.Can), Has: actor.Can), cancellationToken), []);
     }
 }

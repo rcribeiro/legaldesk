@@ -593,7 +593,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         foreach (var query in new[] { "f=billableMinutes:gt:60", "sort=-billableMinutes", "f=billingStatus:in:Billed", "sort=billingStatus", "f=onPreBill:eq:true" })
         {
             var refused = await s.Lawyer.GetAsync($"/api/time-entries?{day}&{query}", ct);
-            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
             Assert.Contains("\"field-not-permitted\"", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         }
 

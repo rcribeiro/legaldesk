@@ -62,7 +62,7 @@ internal sealed class ProfessionalExportSource(ProfessionalService service) : IL
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);
         }
 
-        var seesTaxIds = actor.Can(Platform.Identity.Contracts.Permissions.ProfessionalsManage);
+        var seesTaxIds = actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds);
         return new(await service.ExportAsync(professionals, criteria, seesTaxIds, cancellationToken), []);
     }
 }

@@ -200,7 +200,7 @@ internal sealed class ClientService(
         {
             problems.AddRange(PersonValidator.Validate(data));
             problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, data, [], "person", ct));
-            if (problems.Count == 0 && await TaxIdTakenAsync(data, exceptPersonId: null, ct) is { } taken)
+            if (problems.Count == 0 && await TaxIdTakenAsync(data, exceptPersonId: null, actor.FullTaxIds, ct) is { } taken)
             {
                 problems.Add(taken);
             }
@@ -298,7 +298,7 @@ internal sealed class ClientService(
         var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses), saved: client.Person);
         problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, command.Person, client.Person.Addresses, "person", ct));
         if (problems.Count == 0 && NormalizedOrNull(command.Person.TaxId) != previousTaxId
-            && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
+            && await TaxIdTakenAsync(command.Person, client.PersonId, actor.FullTaxIds, ct) is { } taken)
         {
             problems.Add(taken);
         }
@@ -420,7 +420,7 @@ internal sealed class ClientService(
 
     private static string? NormalizedOrNull(string? taxId) => string.IsNullOrWhiteSpace(taxId) ? null : TaxId.Normalize(taxId);
 
-    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, CancellationToken ct)
+    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, bool fullTaxIds, CancellationToken ct)
     {
         if (data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId))
         {
@@ -429,9 +429,11 @@ internal sealed class ClientService(
 
         var normalized = TaxId.Normalize(data.TaxId);
         var other = await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.Id != exceptPersonId && p.MergedIntoId == null).Select(p => new { p.Id, p.Name }).FirstOrDefaultAsync(ct);
-        return other is null
-            ? null
-            : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.");
+        // Without persons.view-tax-ids the answer doesn't say whose CPF it is (a CPF oracle otherwise; a CNPJ is public).
+        return other is null ? null
+            : fullTaxIds || TaxId.MaskCpf(normalized) == normalized
+                ? new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.")
+                : new FieldProblem("person.taxId", "duplicate-tax-id", "This CPF is already registered for another Person.");
     }
 
     /// <summary>The Responsible Partner and Client Group, when new or changed (docs/specs/pilot-fields.md §2).</summary>
@@ -520,7 +522,7 @@ public sealed record ClientExportRow(ClientListItem Item, string? Email, string?
 public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
 
 /// <param name="FullTaxIds">The User sees full CPFs (<c>persons.view-tax-ids</c>): otherwise the list masks them and a search by CPF finds nothing.</param>
-public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize, bool? WithIssues = null, bool FullTaxIds = true);
+public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize, bool? WithIssues = null, bool FullTaxIds = false);
 
 /// <summary>How many rows each status tab holds, given the other filters.</summary>
 public sealed record StatusCounts(int Open, int Closed, int All)
@@ -536,6 +538,9 @@ public sealed record StatusCounts(int Open, int Closed, int All)
 /// <summary>Who is acting: the signed-in User.</summary>
 public sealed record Actor(string Login, IReadOnlyList<string> Roles)
 {
+    /// <summary>Whether the User sees full CPFs (<c>persons.view-tax-ids</c>, ADR-0036 §11): a duplicate CPF names its holder only then.</summary>
+    public bool FullTaxIds { get; init; }
+
     public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
 }
 

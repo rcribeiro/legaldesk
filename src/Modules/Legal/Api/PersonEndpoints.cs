@@ -20,13 +20,13 @@ internal static class PersonEndpoints
         var persons = endpoints.MapGroup("/api/persons").RequirePermission(Permissions.ProfessionalsManage).WithTags("Persons");
 
         persons.MapPost("/", async (PersonData request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.CreateAsync(request, ClientEndpoints.ActorOf(http), ct), localities, await ClientEndpoints.FullTaxIdsAsync(http), ct, created: true));
+            await ToHttpAsync(await service.CreateAsync(request, await ClientEndpoints.TaxIdActorAsync(http), ct), localities, await ClientEndpoints.FullTaxIdsAsync(http), ct, created: true));
 
         // An Invoice Contact created from a Billing Arrangement's Payor (ADR-0035 §7): by whoever edits arrangements, no CPF needed.
         endpoints.MapGroup("/api/persons").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Persons")
             .MapPost("/invoice-contacts", async (InvoiceContactPerson request, PersonService service, HttpContext http, CancellationToken ct) =>
             {
-                var actor = ClientEndpoints.ActorOf(http);
+                var actor = await ClientEndpoints.TaxIdActorAsync(http);
                 var outcome = await service.CreateInvoiceContactAsync(request, actor, ct);
                 if (outcome.Value is not { } contact)
                 {
@@ -45,7 +45,7 @@ internal static class PersonEndpoints
                 : Results.NotFound());
 
         persons.MapPut("/{id:guid}/identity", async (Guid id, IdentityEdit request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
-            await ToHttpAsync(await service.UpdateIdentityAsync(id, request, ClientEndpoints.ActorOf(http), ct), localities, await ClientEndpoints.FullTaxIdsAsync(http), ct));
+            await ToHttpAsync(await service.UpdateIdentityAsync(id, request, await ClientEndpoints.TaxIdActorAsync(http), ct), localities, await ClientEndpoints.FullTaxIdsAsync(http), ct));
     }
 
     /// <summary>***.456.789-** for a CPF; anything else as it is (the rule of the Clients export).</summary>
