@@ -743,10 +743,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
                   document.getElementById("main")?.scrollTo({ top: 0 });
                 }}
                 onDuplicate={(entry) => void duplicate(entry)}
-            onCopyToMatters={(entry) => {
-              setBanner(null);
-              setCopyingToMatters(entry);
-            }}
+                onCopyToMatters={(entry) => {
+                  setBanner(null);
+                  setCopyingToMatters(entry);
+                }}
                 onCopy={(entry) => {
                   setBanner(null);
                   setCopying(entry);
