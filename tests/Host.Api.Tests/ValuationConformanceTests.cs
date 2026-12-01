@@ -148,7 +148,7 @@ public sealed class ValuationConformanceTests
         Assert.Null(w.Value(w.Bf, w.Adv, w.M2).InvoiceCategoryId);
 
         // A personal rate on a table without the Category's rate is a rate: no problem named.
-        var personalOnly = w.Value(w.Cf, Guid.CreateVersion7(), w.M1);
+        var personalOnly = w.Value(w.Cf, Guid.CreateVersion7(), w.M2);
         Assert.Equal((650m, (string?)null), (personalOnly.Rate, personalOnly.Problem));
 
         // No rate for the Category: value 0, with the problem named.
