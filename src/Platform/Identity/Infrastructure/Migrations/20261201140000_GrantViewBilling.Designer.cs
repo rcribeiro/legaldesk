@@ -5,14 +5,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Oracle.EntityFrameworkCore.Metadata;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
+namespace LegalDesk.Platform.Identity.Infrastructure.Migrations
 {
-    [DbContext(typeof(OracleIdentityDbContext))]
-    [Migration("20261201110003_GrantViewBilling")]
+    [DbContext(typeof(IdentityDbContext))]
+    [Migration("20261201140000_GrantViewBilling")]
     partial class GrantViewBilling
     {
         /// <inheritdoc />
@@ -21,236 +21,234 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
 #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("ProductVersion", "10.0.15")
-                .HasAnnotation("Relational:MaxIdentifierLength", 128);
+                .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
-            OracleModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.AccessChange", b =>
                 {
                     b.Property<Guid>("Id")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("ID");
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
 
                     b.Property<string>("ChangedBy")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("CHANGED_BY");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("changed_by");
 
                     b.Property<string>("Detail")
                         .HasMaxLength(4000)
-                        .HasColumnType("NCLOB")
-                        .HasColumnName("DETAIL");
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("detail");
 
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(40)
-                        .HasColumnType("NVARCHAR2(40)")
-                        .HasColumnName("KIND");
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
 
                     b.Property<string>("Login")
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("LOGIN");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("login");
 
                     b.Property<DateTimeOffset>("OccurredAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("OCCURRED_AT");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
 
                     b.Property<Guid?>("ProfileId")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("PROFILE_ID");
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
 
                     b.Property<string>("ProfileName")
                         .HasMaxLength(100)
-                        .HasColumnType("NVARCHAR2(100)")
-                        .HasColumnName("PROFILE_NAME");
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("profile_name");
 
                     b.HasKey("Id")
-                        .HasName("PK_ACCESS_CHANGE");
+                        .HasName("pk_access_change");
 
                     b.HasIndex("OccurredAt")
-                        .HasDatabaseName("IX_ACCESS_CHANGE_OCCURRED_AT");
+                        .HasDatabaseName("ix_access_change_occurred_at");
 
-                    b.ToTable("ACCESS_CHANGE", null, t =>
+                    b.ToTable("access_change", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ACCESS_CHANGE_KIND", "KIND IN ('ProfileCreated', 'ProfileChanged', 'ProfileDeleted', 'UserProfilesChanged', 'ActiveProfileSwitched')");
+                            t.HasCheckConstraint("CK_ACCESS_CHANGE_KIND", "kind IN ('ProfileCreated', 'ProfileChanged', 'ProfileDeleted', 'UserProfilesChanged', 'ActiveProfileSwitched')");
                         });
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.Profile", b =>
                 {
                     b.Property<Guid>("Id")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("ID");
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
 
                     b.Property<bool>("AllPermissions")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("ALL_PERMISSIONS");
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_permissions");
 
                     b.Property<string>("BuiltInKey")
                         .HasMaxLength(40)
-                        .HasColumnType("NVARCHAR2(40)")
-                        .HasColumnName("BUILT_IN_KEY");
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("built_in_key");
 
                     b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("CREATED_AT");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<string>("CreatedBy")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("CREATED_BY");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by");
 
                     b.Property<string>("DefaultSlot")
                         .HasMaxLength(10)
-                        .HasColumnType("NVARCHAR2(10)")
-                        .HasColumnName("DEFAULT_SLOT");
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("default_slot");
 
                     b.Property<string>("Description")
                         .HasMaxLength(500)
-                        .HasColumnType("NVARCHAR2(500)")
-                        .HasColumnName("DESCRIPTION");
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("NVARCHAR2(100)")
-                        .HasColumnName("NAME");
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
 
                     b.Property<string>("NameKey")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("NVARCHAR2(100)")
-                        .HasColumnName("NAME_KEY");
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_key");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("UPDATED_AT");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
 
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("UPDATED_BY");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
-                        .HasColumnType("NUMBER(10)")
-                        .HasColumnName("VERSION");
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
 
                     b.HasKey("Id")
-                        .HasName("PK_PROFILE");
+                        .HasName("pk_profile");
 
                     b.HasIndex("BuiltInKey")
                         .IsUnique()
-                        .HasDatabaseName("IX_PROFILE_BUILT_IN_KEY")
-                        .HasFilter("\"BUILT_IN_KEY\" IS NOT NULL");
+                        .HasDatabaseName("ix_profile_built_in_key");
 
                     b.HasIndex("DefaultSlot")
                         .IsUnique()
-                        .HasDatabaseName("IX_PROFILE_DEFAULT_SLOT")
-                        .HasFilter("\"DEFAULT_SLOT\" IS NOT NULL");
+                        .HasDatabaseName("ix_profile_default_slot");
 
                     b.HasIndex("NameKey")
                         .IsUnique()
-                        .HasDatabaseName("IX_PROFILE_NAME_KEY");
+                        .HasDatabaseName("ix_profile_name_key");
 
-                    b.ToTable("PROFILE", (string)null);
+                    b.ToTable("profile", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.ProfilePermission", b =>
                 {
                     b.Property<Guid>("ProfileId")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("PROFILE_ID");
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
 
                     b.Property<string>("Permission")
                         .HasMaxLength(80)
-                        .HasColumnType("NVARCHAR2(80)")
-                        .HasColumnName("PERMISSION");
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("permission");
 
                     b.HasKey("ProfileId", "Permission")
-                        .HasName("PK_PROFILE_PERMISSION");
+                        .HasName("pk_profile_permission");
 
-                    b.ToTable("PROFILE_PERMISSION", (string)null);
+                    b.ToTable("profile_permission", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.TenantUser", b =>
                 {
                     b.Property<string>("Login")
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("LOGIN");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("login");
 
                     b.Property<Guid?>("ActiveProfileId")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("ACTIVE_PROFILE_ID");
+                        .HasColumnType("uuid")
+                        .HasColumnName("active_profile_id");
 
                     b.Property<int>("AssignmentVersion")
                         .IsConcurrencyToken()
-                        .HasColumnType("NUMBER(10)")
-                        .HasColumnName("ASSIGNMENT_VERSION");
+                        .HasColumnType("integer")
+                        .HasColumnName("assignment_version");
 
                     b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("CREATED_AT");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<string>("Email")
                         .HasMaxLength(320)
-                        .HasColumnType("NVARCHAR2(320)")
-                        .HasColumnName("EMAIL");
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
 
                     b.Property<DateTimeOffset?>("LastSeenAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("LAST_SEEN_AT");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
 
                     b.Property<string>("Name")
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("NAME");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
 
                     b.Property<bool>("SignInAdministrator")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("SIGN_IN_ADMINISTRATOR");
+                        .HasColumnType("boolean")
+                        .HasColumnName("sign_in_administrator");
 
                     b.HasKey("Login")
-                        .HasName("PK_TENANT_USER");
+                        .HasName("pk_tenant_user");
 
                     b.HasIndex("ActiveProfileId")
-                        .HasDatabaseName("IX_TENANT_USER_ACTIVE_PROFILE_ID");
+                        .HasDatabaseName("ix_tenant_user_active_profile_id");
 
-                    b.ToTable("TENANT_USER", (string)null);
+                    b.ToTable("tenant_user", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.UserProfile", b =>
                 {
                     b.Property<string>("Login")
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("LOGIN");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("login");
 
                     b.Property<Guid>("ProfileId")
-                        .HasColumnType("RAW(16)")
-                        .HasColumnName("PROFILE_ID");
+                        .HasColumnType("uuid")
+                        .HasColumnName("profile_id");
 
                     b.Property<DateTimeOffset>("AssignedAt")
-                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
-                        .HasColumnName("ASSIGNED_AT");
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
 
                     b.Property<string>("AssignedBy")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("NVARCHAR2(200)")
-                        .HasColumnName("ASSIGNED_BY");
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("assigned_by");
 
                     b.HasKey("Login", "ProfileId")
-                        .HasName("PK_USER_PROFILE");
+                        .HasName("pk_user_profile");
 
                     b.HasIndex("ProfileId")
-                        .HasDatabaseName("IX_USER_PROFILE_PROFILE_ID");
+                        .HasDatabaseName("ix_user_profile_profile_id");
 
-                    b.ToTable("USER_PROFILE", (string)null);
+                    b.ToTable("user_profile", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.ProfilePermission", b =>
@@ -260,7 +258,7 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .HasForeignKey("ProfileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("FK_PROFILE_PERMISSION_PROFILES_PROFILE_ID");
+                        .HasConstraintName("fk_profile_permission_profiles_profile_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.TenantUser", b =>
@@ -269,7 +267,7 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .WithMany()
                         .HasForeignKey("ActiveProfileId")
                         .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("FK_TENANT_USER_PROFILE_ACTIVE_PROFILE_ID");
+                        .HasConstraintName("fk_tenant_user_profile_active_profile_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.UserProfile", b =>
@@ -279,14 +277,14 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         .HasForeignKey("Login")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("FK_USER_PROFILE_TENANT_USER_LOGIN");
+                        .HasConstraintName("fk_user_profile_tenant_user_login");
 
                     b.HasOne("LegalDesk.Platform.Identity.Domain.Profile", null)
                         .WithMany()
                         .HasForeignKey("ProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("FK_USER_PROFILE_PROFILE_PROFILE_ID");
+                        .HasConstraintName("fk_user_profile_profile_profile_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.Profile", b =>

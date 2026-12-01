@@ -8,7 +8,8 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations;
 /// <para>
 /// Who gets <c>time-entries.view-billing</c>: the built-in Sócio revisor, Faturista and Administrador de faturamento, if the Tenant
 /// still has them, and every Profile, built-in or the Tenant's, that already changes how time is billed
-/// (<c>time-entries.set-billable</c> or <c>time-entries.change-billed-as</c>), so it keeps seeing what it changes. The Administrator
+/// (<c>time-entries.set-billable</c>, <c>time-entries.change-billed-as</c>, or the Billing Review set: <c>billing-review</c>,
+/// <c>billing-review-any</c>, <c>edit-billable-time</c>; this runs after <c>TimeReviewPermissions</c>), so it keeps seeing what it changes. The Administrator
 /// has every Permission already. <c>time-entries.view-own-billable-time</c> is granted to no Profile: the Tenant decides per role
 /// (owner, 2026-12-01). As <see cref="BillingArrangementsViewSeed"/>: one <c>access_change</c> row by "system" per Profile, tagged
 /// <see cref="UpTag"/>, then the grant from those rows; <c>Down</c> appends a compensating row and revokes exactly that.
@@ -28,7 +29,8 @@ internal static class ViewBillingSeed
             $"SELECT {NewId(oracle)}, CURRENT_TIMESTAMP, 'system', 'ProfileChanged', p.id, p.name, NULL, '+{View} {UpTag}' " +
             $"FROM profile p WHERE p.all_permissions = {no} " +
             "AND (p.built_in_key IN ('partner', 'billing-clerk', 'billing-admin') " +
-            "OR p.id IN (SELECT e.profile_id FROM profile_permission e WHERE e.permission IN ('time-entries.set-billable', 'time-entries.change-billed-as'))) " +
+            "OR p.id IN (SELECT e.profile_id FROM profile_permission e WHERE e.permission IN ('time-entries.set-billable', 'time-entries.change-billed-as', " +
+            "'time-entries.billing-review', 'time-entries.billing-review-any', 'time-entries.edit-billable-time'))) " +
             $"AND NOT {Has("p.id")}");
         migrationBuilder.Sql(
             $"INSERT INTO profile_permission (profile_id, permission) SELECT p.id, '{View}' FROM profile p " +
