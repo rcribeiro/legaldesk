@@ -10,12 +10,16 @@
     "/time-entries/matter-review/:matterId",
     "/time-entries/rejection-reasons",
     "/time-entries/vacations",
-    "/time-entries/shared"
+    "/time-entries/shared",
+    "/time-entries/narrative-shortcuts"
   ],
   "tours": [
     {
       "id": "list",
-      "routes": ["/time-entries", "/time-entries/new"],
+      "routes": [
+        "/time-entries",
+        "/time-entries/new"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-time-entries']",
@@ -226,7 +230,9 @@
     },
     {
       "id": "activity-types",
-      "routes": ["/time-entries/activity-types"],
+      "routes": [
+        "/time-entries/activity-types"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-activity-types']",
@@ -272,7 +278,9 @@
     },
     {
       "id": "cutoff-exceptions",
-      "routes": ["/time-entries/cutoff-exceptions"],
+      "routes": [
+        "/time-entries/cutoff-exceptions"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-cutoff-exceptions']",
@@ -319,7 +327,9 @@
     },
     {
       "id": "review",
-      "routes": ["/time-entries/review"],
+      "routes": [
+        "/time-entries/review"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-time-review']",
@@ -404,7 +414,9 @@
     },
     {
       "id": "rejection-reasons",
-      "routes": ["/time-entries/rejection-reasons"],
+      "routes": [
+        "/time-entries/rejection-reasons"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-rejection-reasons']",
@@ -450,7 +462,9 @@
     },
     {
       "id": "matter-review",
-      "routes": ["/time-entries/matter-review"],
+      "routes": [
+        "/time-entries/matter-review"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-matter-review']",
@@ -496,7 +510,9 @@
     },
     {
       "id": "matter-review-entries",
-      "routes": ["/time-entries/matter-review/:matterId"],
+      "routes": [
+        "/time-entries/matter-review/:matterId"
+      ],
       "steps": [
         {
           "target": "[data-tour='matter-review-bulk']",
@@ -529,7 +545,9 @@
     },
     {
       "id": "vacations",
-      "routes": ["/time-entries/vacations"],
+      "routes": [
+        "/time-entries/vacations"
+      ],
       "steps": [
         {
           "target": "[data-tour='nav-vacations']",
@@ -575,7 +593,9 @@
     },
     {
       "id": "shared-entries",
-      "routes": ["/time-entries/shared"],
+      "routes": [
+        "/time-entries/shared"
+      ],
       "steps": [
         {
           "target": "[data-tour='status-tabs']",
@@ -617,6 +637,54 @@
             "en": "Accept as is, change the time or narrative before accepting, or reject with a reason.",
             "es": "Acepta tal como está, cambia el tiempo o la descripción antes de aceptar, o rechaza indicando el motivo."
           }
+        }
+      ]
+    },
+    {
+      "id": "narrative-shortcuts",
+      "routes": [
+        "/time-entries/narrative-shortcuts"
+      ],
+      "steps": [
+        {
+          "target": "[data-tour='nav-narrative-shortcuts']",
+          "title": {
+            "pt-BR": "Termos de substituição",
+            "en": "Text shortcuts",
+            "es": "Atajos de texto"
+          },
+          "body": {
+            "pt-BR": "Abreviações que a descrição dos lançamentos expande com Tab ou F9.",
+            "en": "Abbreviations the time entry narrative expands with Tab or F9.",
+            "es": "Abreviaturas que la descripción de los registros expande con Tab o F9."
+          }
+        },
+        {
+          "target": "[data-tour='new-narrative-shortcut']",
+          "title": {
+            "pt-BR": "Novo termo",
+            "en": "New shortcut",
+            "es": "Nuevo atajo"
+          },
+          "body": {
+            "pt-BR": "Cadastre a abreviação e o texto completo. Termos inativos não se expandem mais.",
+            "en": "Add the abbreviation and its full text. Inactive shortcuts no longer expand.",
+            "es": "Registra la abreviatura y el texto completo. Los atajos inactivos ya no se expanden."
+          }
+        },
+        {
+          "target": "[data-tour='narrative-shortcut-form']",
+          "title": {
+            "pt-BR": "Dados do termo",
+            "en": "Shortcut details",
+            "es": "Datos del atajo"
+          },
+          "body": {
+            "pt-BR": "Salve para incluir o termo.",
+            "en": "Save to add the shortcut.",
+            "es": "Guarda para agregar el atajo."
+          },
+          "optional": true
         }
       ]
     }

@@ -267,3 +267,11 @@ Each colleague is notified in the bell and answers in [Time › Shared entries](
 - **Reject** keeps their answer, with a reason if they give one; you see each colleague's status on your entry.
 
 While the colleague's entry is pending review and they haven't changed it, changes to your entry's time or narrative reach theirs (each one if you left it checked when sharing). Once they change their entry, or it is approved or rejected in review, each goes its own way. Deleting your entry unshares the pending ones; accepted entries stay. Accepted entries are billable, like any new entry.
+
+## Text shortcuts
+
+In a new entry's narrative, type a firm abbreviation (such as "mtd") and press **Tab** or **F9**: it becomes its full text. Type a timekeeper's initials and press **F8**: they become the timekeeper's name. Under the field, LegalDesk says what Tab will write; case and accents don't matter. An abbreviation with no shortcut says so and changes nothing.
+
+## Text shortcuts (administrators)
+
+In [Administration › Text shortcuts](/time-entries/narrative-shortcuts), add the abbreviation (one word) and its full text. Only one **active** shortcut may use an abbreviation; an **inactive** one no longer expands. Nothing is deleted.

@@ -196,6 +196,13 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: "configuration.manage",
       },
       {
+        to: "/time-entries/narrative-shortcuts",
+        label: "narrativeShortcuts",
+        icon: "short_text",
+        tour: "nav-narrative-shortcuts",
+        permission: "configuration.manage",
+      },
+      {
         to: "/billing-arrangements/fee-types",
         label: "feeTypes",
         icon: "request_quote",

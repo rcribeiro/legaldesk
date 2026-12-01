@@ -35,6 +35,9 @@ import type { Timer, TimerList } from "@/features/time-entries/timer-api";
 
 import { timeEntryMessages } from "./messages";
 import { useNarrativeSuggestion } from "./narrative-suggestions";
+import { foldWord, replaceWordBefore, wordBefore } from "./narrative-shortcut-text";
+import type { NarrativeShortcut } from "./narrative-shortcuts-page";
+import { shortcutMessages } from "./shortcut-messages";
 
 const FIELDS = [
   "professionalId",
@@ -156,6 +159,24 @@ export function TimeEntryForm({
     next: nextSuggestion,
     dismiss: dismissSuggestion,
   } = useNarrativeSuggestion(entry ? "" : professionalId, matter?.id, narrative);
+  // Narrative Shortcuts (§3.8): the firm's active terms, read once per form; the word before the caret expands with Tab or F9,
+  // a Professional's initials with F8 (looked up when asked).
+  const { m: sm, format: sformat } = useI18n(shortcutMessages);
+  const shortcuts = useApi<NarrativeShortcut[]>("/api/narrative-shortcuts?active=true");
+  const [caret, setCaret] = useState(0);
+  const [shortcutNote, setShortcutNote] = useState<string | null>(null);
+  const typedWord = wordBefore(narrative, caret);
+  const termFor = (word: string) =>
+    shortcuts.status === "ok" ? shortcuts.data.find((t) => foldWord(t.abbreviation) === foldWord(word)) : undefined;
+  const term = typedWord ? termFor(typedWord.word) : undefined;
+  const expand = (target: HTMLTextAreaElement, replacement: string) => {
+    const next = replaceWordBefore(narrative, target.selectionStart, replacement);
+    if (!next) return;
+    setNarrative(next.text);
+    setCaret(next.caret);
+    clear("narrative");
+    requestAnimationFrame(() => target.setSelectionRange(next.caret, next.caret));
+  };
   // A Rejected entry: saving it resubmits it, with the worker's optional response (ADR-0042 §5).
   const rejected = entry?.approval?.status === "Rejected";
   const [response, setResponse] = useState("");
@@ -550,7 +571,14 @@ export function TimeEntryForm({
           id="te-narrative"
           label={m.narrative}
           required
-          help={suggestion ? `${m.suggestionHint}: “${suggestion}”` : m.narrativeHelp}
+          help={
+            shortcutNote ??
+            (term && typedWord
+              ? sformat(sm.expandHint, { word: typedWord.word, text: term.expansion })
+              : suggestion
+                ? `${m.suggestionHint}: “${suggestion}”`
+                : m.narrativeHelp)
+          }
           error={errors.narrative}
           className="sm:col-span-2 lg:col-span-6"
         >
@@ -560,6 +588,32 @@ export function TimeEntryForm({
             value={narrative}
             data-tour="narrative"
             onKeyDown={(e) => {
+              const target = e.currentTarget;
+              const found = wordBefore(narrative, target.selectionStart);
+              // F9 or Tab: the firm's term before the caret; F8: a Professional's initials (LegalDesk 12's keys).
+              if (found && (e.key === "F9" || (e.key === "Tab" && !e.shiftKey && termFor(found.word)))) {
+                const t = termFor(found.word);
+                e.preventDefault();
+                if (t) expand(target, t.expansion);
+                else setShortcutNote(sformat(sm.notFound, { word: found.word }));
+                return;
+              }
+              if (e.key === "F8" && found) {
+                e.preventDefault();
+                void api
+                  .get<{
+                    items: ProfessionalOption[];
+                  }>(`/api/professionals?status=Active&pageSize=8&search=${encodeURIComponent(found.word)}`)
+                  .then((r) => {
+                    const p = r.ok
+                      ? r.data.items.find((x) => foldWord(x.initials) === foldWord(found.word))
+                      : undefined;
+                    const name = p?.displayName ?? p?.name;
+                    if (name) expand(target, name);
+                    else setShortcutNote(sformat(sm.notFound, { word: found.word }));
+                  });
+                return;
+              }
               if (!suggestion) return;
               if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
                 e.preventDefault();
@@ -575,8 +629,11 @@ export function TimeEntryForm({
             }}
             onChange={(e) => {
               setNarrative(e.target.value);
+              setCaret(e.target.selectionStart);
+              setShortcutNote(null);
               clear("narrative");
             }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           />
         </Field>
         {showNote ? (

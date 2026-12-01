@@ -267,3 +267,11 @@ Cada colega recibe un aviso en la campana y responde en [Tiempo › Registros co
 - **Rechazar** guarda su respuesta, con un motivo si lo da; ves el estado de cada colega en tu registro.
 
 Mientras el registro del colega esté pendiente de revisión y no lo haya cambiado, los cambios en el tiempo o la descripción del tuyo llegan al suyo (cada uno si lo dejaste marcado al compartir). Cuando cambie su registro, o se apruebe o rechace en la revisión, cada uno sigue por su lado. Eliminar tu registro retira los compartidos aún pendientes; los aceptados quedan. Los registros aceptados son facturables, como cualquier registro nuevo.
+
+## Atajos de texto
+
+En la descripción de un registro nuevo, escribe una abreviatura del estudio (como "ci") y pulsa **Tab** o **F9**: se convierte en el texto completo. Escribe las siglas de un profesional y pulsa **F8**: se convierten en su nombre. Debajo del campo, LegalDesk dice qué escribirá Tab; mayúsculas y acentos no importan. Una abreviatura sin atajo se avisa y no cambia nada.
+
+## Atajos de texto (administradores)
+
+En [Administración › Atajos de texto](/time-entries/narrative-shortcuts), registra la abreviatura (una palabra) y su texto completo. Solo un atajo **activo** puede usar una abreviatura; uno **inactivo** ya no se expande. No se elimina nada.
