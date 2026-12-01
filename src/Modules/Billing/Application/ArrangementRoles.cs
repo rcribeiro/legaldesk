@@ -247,7 +247,8 @@ internal sealed class MatterBillingSetup(
                 }
 
                 // Re-run: the legacy Payor again, unless a User changed the Payors in the platform since (ADR-0017).
-                if (!arrangement.PayorsChangedByUser)
+                // Payors a User changed, or that Billing's Pre-load set from the legacy billing data, are not Legal's to restore.
+                if (!arrangement.PayorsChangedByUser && !arrangement.PayorsSetByBillingPreload)
                 {
                     var current = arrangement.Payors.Select(p => (p.PersonId, p.AddressId, p.Share)).ToList();
                     if (current.Count != 1 || current[0] != (payor.PersonId, payor.AddressId, 100m))

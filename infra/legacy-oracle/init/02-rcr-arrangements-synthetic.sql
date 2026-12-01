@@ -58,7 +58,12 @@ INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) 
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) VALUES (100, 1, 'Caso Ambíguo Fictício', 1, 'BRL', 'P');
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) VALUES (100, 99, 'Caso Sem Correspondente', 1, 'BRL', 'P');
 
--- Client 102: Caso 1 (m-7) alone, hourly with an overall cap, in dollars.
+-- Client 102: Caso 1 (m-7) alone, hourly with an overall cap, in dollars, split between two Payors (its LegalDesk 12 Matter has one):
+-- its own arrangement takes the SISJURI Payors, and a re-run must not put the single legacy Payor back.
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente)
+  VALUES ('pg-globex-acme', 'c-globex', '102/2', 'a-acme', 'p-acme', 'N');
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (102, 1, 1, 50);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (102, 1, 2, 50);
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, valorlimitehora)
   VALUES (102, 1, 'Assessoria Fictícia', 1, 'USD', 'I', 50000);
 

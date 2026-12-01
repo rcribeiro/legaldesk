@@ -51,7 +51,21 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
             BillingArrangementsPreload.CasosPerBatch = 500;
         }
 
+        async Task<Dictionary<Guid, int>> VersionsAsync()
+        {
+            await using var scope = services.CreateTenantScope("sg_preload");
+            return await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+                .Where(a => a.LegacySource == "ssjr.pasta" || a.LegacySource == "ldesk.cad_caso").ToDictionaryAsync(a => a.Id, a => a.Version, ct);
+        }
+
+        var afterFirst = await VersionsAsync();
         var second = await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        // Two consecutive re-runs write nothing to the Matters' own and the groups' arrangements: the SISJURI Payors are Billing's once set,
+        // so Legal's step no longer puts back the Matter's single legacy Payor (m-7's own arrangement has two SISJURI Payors, its LegalDesk 12 Matter one).
+        var afterSecond = await VersionsAsync();
+        Assert.Equal(afterFirst, afterSecond);
+        await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        Assert.Equal(afterSecond, await VersionsAsync());
         var again = second.For("billing-group");
         Assert.Equal((0L, 0L, 0L, 0L), (again.Created, again.Updated, again.Totals.GetValueOrDefault("coverageMoved"), again.Totals.GetValueOrDefault("coverageRemoved")));
 
@@ -94,6 +108,7 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
 
         // A Caso alone keeps its own arrangement, which takes its settings: m-7 hourly with a cap, in dollars.
         Assert.Equal(("HORA-LG", "USD"), (feeTypes[own["m-7"].FeeTypeId!.Value], own["m-7"].Currency));
+        Assert.Equal([(persons["p-acme"], 50m), (persons["p-globex"], 50m)], own["m-7"].Payors.Select(p => (p.PersonId, p.Share)).OrderBy(p => p.PersonId == persons["p-acme"] ? 0 : 1));
         // m-4 is billed by a LegalDesk 12 rule, and Caso 1 of client 100 matches two Matters: SISJURI leaves them as they are.
         Assert.False(await billing.Coverage.AnyAsync(c => (c.MatterId == matters["m-4"] || c.MatterId == matters["m-1"]) && c.ArrangementId == group.Id, ct));
 

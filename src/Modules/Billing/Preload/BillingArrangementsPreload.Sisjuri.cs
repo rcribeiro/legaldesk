@@ -417,6 +417,11 @@ internal sealed partial class BillingArrangementsPreload
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
                             Presentation: presentation), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
+                    if (shares is not null)
+                    {
+                        arrangement.MarkPayorsSetByBillingPreload(); // the Payors came from the legacy billing data: Billing's from now on
+                    }
+
                     db.Arrangements.Add(arrangement);
                     touched.Add(arrangement.Id);
                     report.CountCreated();
@@ -523,9 +528,16 @@ internal sealed partial class BillingArrangementsPreload
             && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
         var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
             && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId));
+        // From now on the Payors are Billing's to keep (Legal's step stops restoring the Matter's legacy Payor): set once, first run only.
+        var owned = payors is not null && !arrangement.PayorsSetByBillingPreload;
+        if (owned)
+        {
+            arrangement.MarkPayorsSetByBillingPreload();
+        }
+
         if (same && samePayors)
         {
-            return false;
+            return owned;
         }
 
         arrangement.Update(data, samePayors ? null : payors, Actor, now);
