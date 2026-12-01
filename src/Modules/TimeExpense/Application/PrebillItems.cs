@@ -52,10 +52,10 @@ internal sealed class PrebillItems(TimeExpenseDbContext db) : IPrebillItems
 
             var rows = await query.OrderBy(e => e.MatterId).ThenBy(e => e.WorkedOn).ThenBy(e => e.Id)
                 .Take(pageSize - page.Count)
-                .Select(e => new { e.Id, e.MatterId, e.WorkedOn, e.WorkedMinutes, e.BillableMinutesSet, e.ProfessionalId, e.BilledAsProfessionalId, e.ApprovalStatus, e.Version })
+                .Select(e => new { e.Id, e.MatterId, e.WorkedOn, e.WorkedMinutes, e.BillableMinutesSet, e.ProfessionalId, e.BilledAsProfessionalId, e.ApprovalStatus, e.Version, e.BillingReviewStatus })
                 .ToListAsync(ct);
             page.AddRange(rows.Select(r => new PrebillTimeItem(
-                r.Id, r.MatterId, r.WorkedOn, r.BillableMinutesSet ?? r.WorkedMinutes, r.ProfessionalId, r.BilledAsProfessionalId, r.ApprovalStatus.ToString(), r.Version)));
+                r.Id, r.MatterId, r.WorkedOn, r.BillableMinutesSet ?? r.WorkedMinutes, r.ProfessionalId, r.BilledAsProfessionalId, r.ApprovalStatus.ToString(), r.Version, r.BillingReviewStatus.ToString())));
         }
 
         return page;

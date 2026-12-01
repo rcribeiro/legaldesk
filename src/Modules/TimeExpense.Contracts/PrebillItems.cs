@@ -33,11 +33,12 @@ public interface IPrebillItems
 public sealed record MatterDays(Guid MatterId, DateOnly? From, DateOnly To);
 
 /// <summary>
-/// A Time Entry as a Pre-bill unit reads it: its Billable Time (ADR-0053 §1), who it is billed as, its Time Approval status and its
-/// version (compared when it is linked).
+/// A Time Entry as a Pre-bill unit reads it: its Billable Time (ADR-0053 §1), who it is billed as, its Time Approval and Billing Review
+/// statuses (the hold setting reads the latter, ADR-0053 §8) and its version (compared when it is linked).
 /// </summary>
 public sealed record PrebillTimeItem(
-    Guid Id, Guid MatterId, DateOnly WorkedOn, int BillableMinutes, Guid ProfessionalId, Guid BilledAsProfessionalId, string ApprovalStatus, int Version)
+    Guid Id, Guid MatterId, DateOnly WorkedOn, int BillableMinutes, Guid ProfessionalId, Guid BilledAsProfessionalId, string ApprovalStatus, int Version,
+    string BillingReviewStatus = "")
 {
     public PrebillTimeCursor Cursor => new(MatterId, WorkedOn, Id);
 }
