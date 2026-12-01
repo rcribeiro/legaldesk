@@ -1,7 +1,6 @@
 using System.Globalization;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
-using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Notifications.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -253,8 +252,17 @@ internal sealed class SharedEntryService(
         var answers = new List<BulkAnswer>();
         foreach (var item in items)
         {
-            var outcome = await AcceptAsync(item.Id, item.Version, null, actor, ct);
-            answers.Add(new BulkAnswer(item.Id, outcome.Value is not null, outcome.Stale ? "conflict" : outcome.NotFound ? "not-found" : outcome.Problems.FirstOrDefault()?.Code));
+            try
+            {
+                var outcome = await AcceptAsync(item.Id, item.Version, null, actor, ct);
+                answers.Add(new BulkAnswer(item.Id, outcome.Value is not null, outcome.Stale ? "conflict" : outcome.NotFound ? "not-found" : outcome.Problems.FirstOrDefault()?.Code));
+            }
+            catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
+            {
+                // A constraint, a lock timeout or a deadlock: this offer only (its transaction rolled back); the others go on.
+                db.ChangeTracker.Clear();
+                answers.Add(new BulkAnswer(item.Id, false, "conflict"));
+            }
         }
 
         return Outcome<IReadOnlyList<BulkAnswer>>.Ok(answers);
@@ -342,12 +350,6 @@ internal sealed class SharedEntryService(
 /// </summary>
 internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider services, INotifications notifications, TimeExpenseClock clock) : IEntryChangeHandler
 {
-    /// <summary>
-    /// The sync writes the colleague's entry as whoever records for them would (and sees it, to find it); it never passes a closed
-    /// period, a blocked Matter or the daily limits.
-    /// </summary>
-    private static readonly Actor Sync = new("shared-entry-sync", [],
-        new HashSet<string>(StringComparer.Ordinal) { Permissions.TimeEntriesRecordForOthers, Permissions.TimeEntriesViewAll });
 
     private bool _syncing;
 
@@ -382,7 +384,7 @@ internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider 
             _syncing = true;
             try
             {
-                var saved = await service.UpdateAsync(colleague.Id, colleague.Version, input, Sync, ct);
+                var saved = await service.UpdateForSharedSyncAsync(offer.Id, colleague.Version, input, ct);
                 if (saved.Value is { } view)
                 {
                     offer.Synced(view.Version);
@@ -391,6 +393,17 @@ internal sealed class SharedEntrySync(TimeExpenseDbContext db, IServiceProvider 
                 {
                     refused.Add((offer, colleague)); // left as it was (a closed period, a blocked Matter, a daily limit): the offerer is told
                 }
+            }
+            catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
+            {
+                // A lock timeout or a concurrent change of the colleague's entry: this offer only. Its half-made changes are dropped
+                // (the offers' own changes stay tracked), and the offerer is told as for a refusal.
+                foreach (var stale in db.ChangeTracker.Entries().Where(x => x.Entity is not SharedEntry && x.State != EntityState.Unchanged).ToList())
+                {
+                    stale.State = EntityState.Detached;
+                }
+
+                refused.Add((offer, colleague));
             }
             finally
             {

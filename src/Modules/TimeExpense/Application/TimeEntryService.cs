@@ -138,6 +138,29 @@ internal sealed partial class TimeEntryService(
         }
     }
 
+    /// <summary>
+    /// Tells the change handlers (Shared Entries) after the save committed: a failure there never turns the saved change into an
+    /// error; it is logged, and the handler tells whoever it concerns.
+    /// </summary>
+    private async Task ChangedAsync(Func<IEntryChangeHandler, Task> tell, Guid entryId)
+    {
+        foreach (var handler in changeHandlers)
+        {
+            try
+            {
+                await tell(handler);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                LogChangeHandlerFailed(logger, entryId, e);
+            }
+        }
+    }
+
+    [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "A change handler failed after time entry {Id} was saved; the entry stays saved")]
+    private static partial void LogChangeHandlerFailed(Microsoft.Extensions.Logging.ILogger logger, Guid id, Exception exception);
+
     [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "Billing's handler failed after time entry {Id} was saved; the entry stays saved")]
     private static partial void LogHandlerFailed(Microsoft.Extensions.Logging.ILogger logger, Guid id, Exception exception);
 
@@ -641,12 +664,35 @@ internal sealed partial class TimeEntryService(
         }
     }
 
-    public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
+    public Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct) =>
+        UpdateAsync(id, version, input, actor, ct, offer: null);
+
+    /// <summary>
+    /// A Shared Entry's sync (docs/specs/timesheet-productivity.md §3.10): the source's new time and narrative written into the
+    /// colleague's entry that the accepted offer <paramref name="offerId"/> created. The accepted offer is the authority, not a User's Permissions: only
+    /// that entry, never another Professional or day, and every other rule of a change (approval, Cut-off, blocked Matter, daily
+    /// limits) still applies.
+    /// </summary>
+    internal async Task<Outcome<TimeEntryView>> UpdateForSharedSyncAsync(Guid offerId, int version, TimeEntryInput input, CancellationToken ct) =>
+        await db.SharedEntries.FirstOrDefaultAsync(o => o.Id == offerId, ct) is { Status: SharedEntryStatus.Accepted, ColleagueEntryId: { } target } offer
+            ? await UpdateAsync(target, version, input, SharedEntrySyncActor, ct, offer)
+            : Outcome<TimeEntryView>.Missing();
+
+    /// <summary>Who a sync is recorded as (updated by); it holds no Permission.</summary>
+    private static readonly Actor SharedEntrySyncActor = new("shared-entry-sync", [], new HashSet<string>(StringComparer.Ordinal));
+
+    private async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct, SharedEntry? offer)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy))
+        if (entry is null || (offer is null && !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy)))
         {
             return Outcome<TimeEntryView>.Missing();
+        }
+
+        // The sync's narrow path: the offer's own entry, same Professional and day.
+        if (offer is not null && (input.ProfessionalId != entry.ProfessionalId || input.WorkedOn != entry.WorkedOn))
+        {
+            return Forbidden();
         }
 
         if (entry.Version != version)
@@ -665,8 +711,8 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid("response", "too-long", $"At most {TimeEntryApprovalChange.TextMaxLength} characters.");
         }
 
-        // Changing needs the right on the stored day and, when the day moves, on the new one too.
-        if (await RefusalAsync(actor, WorkGroupRight.Change, entry.ProfessionalId, entry.WorkedOn, ct) is { } refused)
+        // Changing needs the right on the stored day and, when the day moves, on the new one too (a sync has the offer instead).
+        if (offer is null && await RefusalAsync(actor, WorkGroupRight.Change, entry.ProfessionalId, entry.WorkedOn, ct) is { } refused)
         {
             return refused;
         }
@@ -720,10 +766,7 @@ internal sealed partial class TimeEntryService(
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryRecordCodes, actor.Login, ct);
-        foreach (var handler in changeHandlers)
-        {
-            await handler.UpdatedAsync(entry, before.WorkedOn, ct); // Shared Entries follow their source (docs/specs/timesheet-productivity.md §3.10)
-        }
+        await ChangedAsync(h => h.UpdatedAsync(entry, before.WorkedOn, ct), entry.Id); // Shared Entries follow their source (spec §3.10)
 
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await BillingVisibilityAsync(actor, ct)));
     }
@@ -824,10 +867,7 @@ internal sealed partial class TimeEntryService(
         }
 
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
-        foreach (var handler in changeHandlers)
-        {
-            await handler.DeletedAsync(entry.Id, ct);
-        }
+        await ChangedAsync(h => h.DeletedAsync(entry.Id, ct), entry.Id);
 
         if (entry.Billable && entry.BillingStatus == BillingStatus.Unbilled)
         {

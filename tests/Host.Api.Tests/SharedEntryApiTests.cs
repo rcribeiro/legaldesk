@@ -121,6 +121,34 @@ public sealed class SharedEntryApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.NotFound, (await carla.PostAsJsonAsync($"/api/time-entries/{(string)second["id"]!}/shares", new { colleagues = new[] { new { professionalId = team.Eva } } }, ct)).StatusCode);
     }
 
+    [Fact]
+    [QueryBudget("GET /api/shared-entries (20 offers)")]
+    [QueryBudget("POST /api/shared-entries/accept (20 offers)")]
+    public async Task The_inbox_and_bulk_accept_run_a_bounded_number_of_queries()
+    {
+        // docs/specs/timesheet-productivity.md §4: a page of the inbox reads its offers, their sources and the Professionals at once;
+        // bulk accept saves each offer on its own (its entry, under every rule) without reading the batch again.
+        var ct = TestContext.Current.CancellationToken;
+        var (factory, team) = await StartAsync("shared_budget", ct);
+        await using var _ = factory;
+        var carla = factory.CreateClient().As("carla.lider", "shared_budget", "user");
+        for (var i = 0; i < 20; i++)
+        {
+            var e = await EntryAsync(team, team.Lawyer, 10, $"Reunião fictícia {i}", ct);
+            await JsonAsync<JsonArray>(await team.Lawyer.PostAsJsonAsync($"/api/time-entries/{(string)e["id"]!}/shares", new { colleagues = new[] { new { professionalId = team.Carla } } }, ct), ct);
+        }
+
+        var inbox = await JsonAsync<JsonObject>(await carla.MeasuredAsync("GET /api/shared-entries (20 offers)", new HttpRequestMessage(HttpMethod.Get, "/api/shared-entries"), ct), ct);
+        var items = inbox["items"]!.AsArray();
+        Assert.Equal(20, items.Count);
+        var accept = new HttpRequestMessage(HttpMethod.Post, "/api/shared-entries/accept")
+        {
+            Content = JsonContent.Create(new { items = items.Select(i => new { id = (string)i!["id"]!, version = (int)i!["version"]! }).ToArray() }),
+        };
+        var answers = await JsonAsync<JsonArray>(await carla.MeasuredAsync("POST /api/shared-entries/accept (20 offers)", accept, ct), ct);
+        Assert.All(answers, a => Assert.True((bool)a!["ok"]!));
+    }
+
     private async Task<(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory, WorkGroupTeam Team)> StartAsync(string tenant, CancellationToken ct)
     {
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.FromHours(-3)));

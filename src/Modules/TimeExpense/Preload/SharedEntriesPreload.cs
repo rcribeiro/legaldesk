@@ -23,6 +23,9 @@ internal sealed class SharedEntriesPreload(TimeExpenseDbContext db, IDataIssues 
     private const string ProfessionalSource = "ldesk.cad_profissional";
     private const string Entity = "shared-entry";
 
+    /// <summary>Rows read, mapped and saved at a time (two IN lists of up to 1,000 legacy keys each per batch).</summary>
+    internal const int BatchSize = 500;
+
     public string Name => "time-expense.shared-entries";
 
     /// <summary>After the time entries (300) and favourites (310).</summary>
@@ -42,41 +45,65 @@ internal sealed class SharedEntriesPreload(TimeExpenseDbContext db, IDataIssues 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
         var report = context.Report.For(Entity);
-        var rows = new List<Row>();
+        // Streamed like TimeEntriesPreload: read a batch, map it, save it, forget it (memory per batch, not per table).
+        var professionals = context.DryRun
+            ? new Dictionary<string, Guid>(StringComparer.Ordinal)
+            : await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
+                .Select(p => new { p.LegacyId, p.Id }).ToDictionaryAsync(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal, ct);
+        var batch = new List<Row>(BatchSize);
         await foreach (var values in context.Source.QueryAsync(
             "SELECT v.id_timesheetvinculado, v.id_timesheet, v.id_profissional, v.id_timesheet_novo, v.sincroniza_tempo, v.sincroniza_descricao, " +
             "v.situacao, SYS_EXTRACT_UTC(v.data_inclusao) AS data_inclusao, v.usuario_inclusao, SYS_EXTRACT_UTC(v.data_alteracao) AS data_alteracao, v.usuario_alteracao " +
             $"FROM {context.Source.Schema}.fat_timesheetvinculado v ORDER BY v.id_timesheetvinculado", ct))
         {
             report.CountRead();
-            rows.Add(new Row(Text(values, "ID_TIMESHEETVINCULADO")!, Text(values, "ID_TIMESHEET") ?? "", Text(values, "ID_PROFISSIONAL") ?? "",
+            if (context.DryRun)
+            {
+                continue;
+            }
+
+            batch.Add(new Row(Text(values, "ID_TIMESHEETVINCULADO")!, Text(values, "ID_TIMESHEET") ?? "", Text(values, "ID_PROFISSIONAL") ?? "",
                 Text(values, "ID_TIMESHEET_NOVO"), Text(values, "SINCRONIZA_TEMPO") != "N", Text(values, "SINCRONIZA_DESCRICAO") != "N",
                 Text(values, "SITUACAO") ?? "", Instant(values, "DATA_INCLUSAO"), Text(values, "USUARIO_INCLUSAO"),
                 Instant(values, "DATA_ALTERACAO"), Text(values, "USUARIO_ALTERACAO")));
+            if (batch.Count == BatchSize)
+            {
+                await SaveBatchAsync(batch, professionals, report, ct);
+                batch.Clear();
+            }
         }
 
-        if (context.DryRun || rows.Count == 0)
+        if (batch.Count > 0)
         {
-            return;
+            await SaveBatchAsync(batch, professionals, report, ct);
         }
+    }
 
-        var professionals = await db.Professionals.AsNoTracking().Where(p => p.LegacySource == ProfessionalSource)
-            .Select(p => new { p.LegacyId, p.Id }).ToDictionaryAsync(p => p.LegacyId!, p => p.Id, StringComparer.Ordinal, ct);
+    /// <summary>Maps and saves one batch of legacy rows (500: Oracle's IN limit is 1,000), with its Data Issues.</summary>
+    private async Task SaveBatchAsync(IReadOnlyList<Row> chunk, IReadOnlyDictionary<string, Guid> professionals, EntityReport report, CancellationToken ct)
+    {
         var raised = new List<DataIssueInput>();
         var records = new List<Guid>();
-
-        // Shared entries are few (a handful per thousand entries): chunks of 500 legacy keys (Oracle's IN limit is 1,000).
-        foreach (var chunk in rows.Chunk(500))
         {
             var entryKeys = chunk.Select(r => r.Entry).Concat(chunk.Select(r => r.NewEntry).OfType<string>()).Distinct(StringComparer.Ordinal).ToList();
             var entries = await db.TimeEntries.AsNoTracking().Where(e => e.LegacySource == TimeEntrySource && entryKeys.Contains(e.LegacyId!))
                 .Select(e => new { e.LegacyId, e.Id, e.Version }).ToDictionaryAsync(e => e.LegacyId!, e => (e.Id, e.Version), StringComparer.Ordinal, ct);
             var ids = chunk.Select(r => r.Id).ToList();
             var existing = await db.SharedEntries.Where(s => s.LegacySource == Source && ids.Contains(s.LegacyId!)).ToDictionaryAsync(s => s.LegacyId!, ct);
-            var pairs = new HashSet<(Guid, Guid)>();
-            var origins = entries.Values.Select(e => e.Id).ToList();
-            var offered = (await db.SharedEntries.AsNoTracking().Where(s => s.LegacySource == Source && origins.Contains(s.SourceEntryId) && !ids.Contains(s.LegacyId!))
-                .Select(s => new { s.SourceEntryId, s.ColleagueProfessionalId }).ToListAsync(ct)).Select(s => (s.SourceEntryId, s.ColleagueProfessionalId)).ToHashSet();
+            // LegalDesk 12 had no unique key: of the rows offering one origin to one colleague, the first (by legacy key, the read
+            // order) is the offer and each later one migrates too, with a Data Issue; the same on every run, whatever the batches.
+            var origins = entries.Values.Select(e => e.Id).Distinct().ToList();
+            var first = new Dictionary<(Guid, Guid), string>();
+            foreach (var o in await db.SharedEntries.AsNoTracking().Where(s => s.LegacySource == Source && origins.Contains(s.SourceEntryId))
+                .Select(s => new { s.SourceEntryId, s.ColleagueProfessionalId, s.LegacyId }).ToListAsync(ct))
+            {
+                var key = (o.SourceEntryId, o.ColleagueProfessionalId);
+                if (!first.TryGetValue(key, out var known) || string.CompareOrdinal(o.LegacyId, known) < 0)
+                {
+                    first[key] = o.LegacyId!;
+                }
+            }
+
             foreach (var row in chunk)
             {
                 if (!entries.TryGetValue(row.Entry, out var origin) || !professionals.TryGetValue(row.Colleague, out var colleague))
@@ -95,8 +122,12 @@ internal sealed class SharedEntriesPreload(TimeExpenseDbContext db, IDataIssues 
                 (Guid Id, int Version)? colleagueEntry = status == SharedEntryStatus.Accepted && row.NewEntry is { } n && entries.TryGetValue(n, out var made) ? made : null;
                 var syncs = colleagueEntry is not null;
 
-                // LegalDesk 12 had no unique key: the same origin offered twice to one colleague migrates twice, with a Data Issue.
-                var duplicate = !pairs.Add((origin.Id, colleague)) || offered.Contains((origin.Id, colleague));
+                if (!first.TryGetValue((origin.Id, colleague), out var firstId) || string.CompareOrdinal(row.Id, firstId) < 0)
+                {
+                    first[(origin.Id, colleague)] = firstId = row.Id;
+                }
+
+                var duplicate = firstId != row.Id;
                 if (existing.TryGetValue(row.Id, out var offer))
                 {
                     report.CountUpdated();
