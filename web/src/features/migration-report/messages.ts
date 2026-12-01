@@ -805,7 +805,8 @@ export const migrationReportMessages = defineMessages({
     status: "Estado",
     "decision:spec:clients-matters": "especificación de migración de Clientes y Asuntos",
     "decision:spec:professionals": "especificación de migración de Profesionales",
-    "decision:spec:timesheet-productivity": "especificación de productividad en la hoja de tiempo (cronómetros y otros)",
+    "decision:spec:timesheet-productivity":
+      "especificación de productividad en la hoja de tiempo (cronómetros y otros)",
     "decision:adr-0030": "decisión de arquitectura ADR-0030 (alcance del archivo del sistema anterior)",
     "blocked:run-in-progress":
       "Una ejecución más reciente comenzó y no terminó. Espera a que termine o pide al equipo de migración que ejecute la precarga de nuevo.",
