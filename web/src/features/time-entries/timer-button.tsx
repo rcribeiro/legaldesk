@@ -16,8 +16,6 @@ import { timerStore, useTimerState, type TimerState } from "./timer-store";
 const TimerPanel = lazy(() => import("./timer-panel").then((m) => ({ default: m.TimerPanel })));
 const IdleDialog = lazy(() => import("./timer-idle-dialog").then((m) => ({ default: m.IdleDialog })));
 
-/** How often the list is read again while the page is visible (the server counts; this catches other tabs and devices). */
-const RESYNC_MS = 60_000;
 /** Activity is shared with the app's other tabs at most this often. */
 const SHARE_MS = 15_000;
 /** User Preferences (docs/specs/timesheet-productivity.md §3.1): ask about Idle Time, and after how many minutes. */
@@ -71,8 +69,8 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
   const running = state?.timers.find((t) => t.runningSince) ?? null;
   const shown = (t: Timer) => (state ? elapsedAt(t, state.readAt, Math.max(nowMs, state.readAt)) : t.elapsedSeconds);
 
-  // Read on load, when the page comes back and once a minute while it is visible (a Timer started in another tab or device);
-  // tick every second only while a Timer runs.
+  // Read on load, when the tab comes back or the window gets the focus (a Timer started in another tab or device), and after
+  // each action; no polling: the server counts the time, the tick below only displays it.
   useEffect(() => {
     if (!enabled) return;
     const back = () => {
@@ -80,10 +78,10 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
     };
     back();
     document.addEventListener("visibilitychange", back);
-    const resync = window.setInterval(back, RESYNC_MS);
+    window.addEventListener("focus", back);
     return () => {
       document.removeEventListener("visibilitychange", back);
-      window.clearInterval(resync);
+      window.removeEventListener("focus", back);
     };
   }, [enabled, load]);
   useEffect(() => {
