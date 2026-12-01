@@ -386,7 +386,7 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
   - *terms:* does the migrated arrangement's Matter or standard discount in force at the reference month equal `DESCPADRAO`?
   - *grouping:* do the unit's Matters route to one migrated arrangement?
   - Both are shown and counted in the report. They measure the SISJURI arrangement mapping (`BA` §8, built in parallel), and once it lands they should be about zero. §7's `grouping-differs` becomes this check.
-- **One function for building and computing.** The input goes through the **same pure builder emission uses** (step 7: snapshot plus valued items to `PrebillMathInput`) and `PrebillMath.Compute`, so parity and emission cannot drift (ADR-0055).
+- **One function for building and computing.** The input goes through the **same pure builder emission uses**: `PrebillInputBuilder.Build`, in its overload that takes the Payors, discounts and an invoice discount directly (the arrangement overload delegates to it), with each line from the stored valuation read by `IValuationReader` (`ValuedEntry.ToMathLine`). The result goes through `PrebillMath.Compute`, so parity and emission cannot drift (ADR-0055). No snapshot is stored for a legacy unit.
 
 **Compared, per level** (to the cent):
 
@@ -415,6 +415,7 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
   - `payor-cent`, `discount-remainder`, `legacy-value-typed` and `terms-changed` are as in §7.
   - For open units `terms-changed` compares the implied % of `PRE_FATURA.DESCONTO` over `VALOR_FAT_H` with the arrangement's.
 - **Totals** per Matter and per Payor are kept for every unit, legacy and ours side by side.
+- **Payor cent (owner decision, 2026-12-01).** The platform keeps the leftover cent on the largest share. Every unit where SISJURI's per-Payor rounding gives a different split is reported as `payor-cent`, with both splits.
 
 **Kept** (both migrations; the last two runs, older runs deleted by run id). No Data Issues are raised: a legacy pre-bill is no platform record. The flagged count shows on the Pre-load acceptance, as for rates.
 

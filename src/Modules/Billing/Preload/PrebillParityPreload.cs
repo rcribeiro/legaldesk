@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
@@ -16,7 +17,7 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// Matter, Payor and unit. Lines take their values from this Pre-load's valuation Parity Run (order 410), whose outcome explains
 /// each line that differs. Streams the units 500 at a time; stores codes, legacy keys and amounts only (ADR-0025).
 /// </summary>
-internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clock, IMatterDirectory matters) : IPreloadStep
+internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IValuationReader valuations) : IPreloadStep
 {
     private const int PageSize = 500;
     private const string CasoSource = "ldesk.cad_caso";
@@ -426,9 +427,11 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         return result;
     }
 
+    /// <param name="Entries">This Pre-load's valuation Parity Run rows (billed-as Professional, legacy rate, outcome) by LegalDesk 12 id.</param>
+    /// <param name="Valuations">The stored valuations, as emission reads them (<see cref="IValuationReader"/>).</param>
     private sealed record OurPage(
-        IReadOnlyDictionary<string, ValuationParityRow> Entries, IReadOnlyDictionary<string, Guid> Matters, IReadOnlyList<BillingCoverage> Coverage,
-        IReadOnlyDictionary<Guid, BillingArrangement> Arrangements);
+        IReadOnlyDictionary<string, ValuationParityRow> Entries, IReadOnlyDictionary<Guid, ValuedEntry> Valuations, IReadOnlyDictionary<string, Guid> Matters,
+        IReadOnlyList<BillingCoverage> Coverage, IReadOnlyDictionary<Guid, BillingArrangement> Arrangements);
 
     private async Task<OurPage> OurPageAsync(PreloadContext context, LegacyPage legacy, CancellationToken ct)
     {
@@ -462,7 +465,8 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             }
         }
 
-        return new(entries, matterIds, coverage, arrangements);
+        var valued = await valuations.ReadAsync([.. entries.Values.Select(e => e.TimeEntryId)], ct);
+        return new(entries, valued, matterIds, coverage, arrangements);
     }
 
     private sealed record UnitParts(ParityUnit Unit, IReadOnlyList<(Guid MatterId, string Code, string Client, string Caso)> Matters, bool? TermsDiffer, bool? GroupingDiffers);
@@ -516,7 +520,7 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
             var legacyId = item.Number.ToString(CultureInfo.InvariantCulture);
             if (legacy.EntryIds.TryGetValue(item.Number, out var ld) && ours.Entries.TryGetValue(ld, out var entry))
             {
-                var ourValue = entry.BillingStatus != "Unbilled" && entry.LegacyValue is { } frozen ? frozen : entry.Value;
+                var ourValue = ours.Valuations.TryGetValue(entry.TimeEntryId, out var valued) ? valued.Value : entry.Value;
                 lines.Add(new(legacyId, entry.TimeEntryId, entry.MatterId, item.Value, ourValue, ourValue == item.Value ? null : entry.Outcome));
                 MatterFor(item.Client, item.Caso);
                 reviewEdit |= legacy.MirrorMinutes.TryGetValue((number, ld), out var minutes) && minutes != item.Minutes;
@@ -579,23 +583,31 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
     }
 
     /// <summary>
-    /// The money function's input for a unit on the legacy terms (§7.1): its Matters with their replayed lines (the legacy values, or
-    /// ours), each Caso's standard discount as its Matter discount, the legacy Payor shares, and the spread invoice discount replayed.
+    /// The money function's input for a unit on the legacy terms (§7.1), through the builder emission uses: its Matters with their
+    /// replayed lines (the stored valuations, or the same lines at the legacy values), each Caso's standard discount as its Matter
+    /// discount, the legacy Payor shares, and the spread invoice discount replayed in replace mode.
     /// </summary>
     private static PrebillMathInput Input(UnitParts parts, LegacyPage legacy, OurPage ours, Header header, bool useLegacyValues)
     {
-        var mathMatters = parts.Matters.Select(m => new MathMatter(m.MatterId, m.Code,
-            [.. parts.Unit.Lines.Where(l => l.EntryId is not null && l.MatterId == m.MatterId).Select(l =>
-            {
-                var entry = ours.Entries.Values.First(e => e.TimeEntryId == l.EntryId);
-                return useLegacyValues
-                    ? new MathTimeLine(entry.ProfessionalId, entry.LegacyRate ?? entry.Rate, null, header.Currency, 1m, l.LegacyValue)
-                    : new MathTimeLine(entry.ProfessionalId, entry.Rate, null, header.Currency, 1m, l.OurValue ?? 0m);
-            })],
-            [], legacy.StandardPercent.GetValueOrDefault((m.Client, m.Caso)) is var p && p != 0m ? p : null)).ToList();
-        var payors = parts.Unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share)).ToList();
+        var entries = ours.Entries.Values.ToDictionary(e => e.TimeEntryId);
+        var time = new Dictionary<Guid, List<MathTimeLine>>();
+        foreach (var line in parts.Unit.Lines.Where(l => l.EntryId is not null))
+        {
+            var entry = entries[line.EntryId!.Value];
+            var ourLine = ours.Valuations.TryGetValue(entry.TimeEntryId, out var valued)
+                ? valued.ToMathLine(entry.ProfessionalId, header.Currency)
+                : new MathTimeLine(entry.ProfessionalId, entry.Rate, null, header.Currency, 1m, line.OurValue ?? 0m);
+            var mathLine = useLegacyValues ? ourLine with { Rate = entry.LegacyRate ?? ourLine.Rate, Value = line.LegacyValue } : ourLine;
+            (time.TryGetValue(line.MatterId, out var list) ? list : time[line.MatterId] = []).Add(mathLine);
+        }
+
+        var matterDiscounts = parts.Matters.ToDictionary(m => m.MatterId,
+            m => legacy.StandardPercent.GetValueOrDefault((m.Client, m.Caso)) is var p && p != 0m ? p : (decimal?)null);
         var spread = parts.Unit.Matters.Sum(m => m.SpreadDiscount);
-        return new(mathMatters, [], payors, spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null);
+        return PrebillInputBuilder.Build(
+            [.. parts.Unit.Payors.Select((p, i) => new MathPayor(PrebillParity.PayorId(i), p.Share))], [], matterDiscounts,
+            parts.Matters.ToDictionary(m => m.MatterId, m => m.Code), time, [], parts.Matters.Select(m => m.MatterId),
+            spread != 0m ? new MathInvoiceDiscount(DiscountKind.FixedAmount, spread) : null);
     }
 
     private static void Add<TKey, TValue>(Dictionary<TKey, List<TValue>> map, TKey key, TValue value)
