@@ -142,6 +142,7 @@ internal sealed class RatesPreload(
             }
         }
 
+        context.Report.For("rate-rule").RowForRow = false; // rules are runs of months rebuilt from monthly rows and exception history
         context.Report.For("rate-rule").Warning("valuation-rounding-raw", "SSJR.TIME_SHEET.VALOR");
         context.Report.For("rate-rule").AddCreated(rules.Count);
         foreach (var issue in issues)
@@ -279,6 +280,7 @@ internal sealed class RatesPreload(
         var rates = new Dictionary<(string, string, Guid), decimal>();
         var byTable = new Dictionary<string, SortedDictionary<string, Dictionary<Guid, decimal>>>(StringComparer.Ordinal);
         var unknown = context.Report.For("rate-table-version");
+        unknown.RowForRow = false; // versions are rebuilt from the monthly snapshots, not one per legacy row
         await foreach (var r in context.Source.QueryAsync($"SELECT ano_mes, tabela, categ_advg, {Num("valor_hora")} FROM rcr.honorario_anomes ORDER BY tabela, ano_mes", ct))
         {
             unknown.CountRead();
@@ -440,6 +442,7 @@ internal sealed class RatesPreload(
     private async Task LoadTermsAsync(PreloadContext context, Dictionary<string, RateTable> tables, LegacyCodes codes, List<DataIssueInput> issues, CancellationToken ct)
     {
         var report = context.Report.For("matter-rate-terms");
+        report.RowForRow = false; // terms are rebuilt from the monthly rows of PASTA_ANOMES
         var batch = new List<MatterRateTerms>();
         var batchMatters = new List<Guid>();
         string? current = null;

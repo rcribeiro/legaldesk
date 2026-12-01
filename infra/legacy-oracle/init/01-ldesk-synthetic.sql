@@ -663,7 +663,7 @@ UPDATE ldesk.fat_timesheet SET valor_hora = 380, situacao = 'F' WHERE id_timeshe
 UPDATE rcr.time_sheet SET valor = 190, situacao = 'F' WHERE numero = 100003;
 -- ts-bulk-0004 stored with a fraction of a cent more (valuation-rounding); ts-bulk-0005 stored in another currency (valuation-currency);
 -- ts-3 (written off) valued 100 an hour by SISJURI (valuation-no-rate).
-UPDATE rcr.time_sheet SET valor = valor + 0.004 WHERE numero = 100004;
+UPDATE rcr.time_sheet SET valor = valor + 0.006 WHERE numero = 100004; -- 210.006: a different cent, less than one cent apart
 UPDATE rcr.time_sheet SET moeda_tabh = 'USD' WHERE numero = 100005;
 UPDATE ldesk.fat_timesheet SET codigo = '100900', valor_hora = 100, id_moedatabh = 'USD' WHERE id_timesheet = 'ts-3';
 INSERT INTO rcr.time_sheet (numero, cod_cliente, pasta, cod_advg, ano_mes, tempo_fatu, valor, moeda_tabh, situacao)
