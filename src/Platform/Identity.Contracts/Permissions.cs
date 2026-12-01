@@ -97,6 +97,30 @@ public static class Permissions
     /// <summary>Create a Cut-off Unlock for one's own Professional; replaces "the Active Profile is the Administrator" (ADR-0042 amendment 2026-12-01).</summary>
     public const string TimeEntriesUnlockOwnPeriods = "time-entries.unlock-own-periods";
 
+    // Time: review by Matter (ADR-0053; docs/specs/time-review-by-matter.md §3.10). Billing actions take the Matter route
+    // (Responsible Partner, Matter Reviewer, Other Reviewers) or billing-review-any; review edits take the Matter route.
+
+    /// <summary>Mark entries reviewed (Billing Review) and undo it, on the Matter route (ADR-0053 §3). Sócio revisor.</summary>
+    public const string TimeEntriesBillingReview = "time-entries.billing-review";
+
+    /// <summary>The billing actions on any Matter's entries, never one's own (ADR-0053 §3, §6). Administrator only among built-ins.</summary>
+    public const string TimeEntriesBillingReviewAny = "time-entries.billing-review-any";
+
+    /// <summary>Set an entry's Billable Time on the Matter route (LegalDesk 12 <c>EditarTempoRevisado</c>). Sócio revisor.</summary>
+    public const string TimeEntriesEditBillableTime = "time-entries.edit-billable-time";
+
+    /// <summary>Edit the Narrative in review, also on approved entries, until a Pre-bill (LegalDesk 12 <c>EditarDescricao</c>). Sócio revisor.</summary>
+    public const string TimeEntriesEditNarrative = "time-entries.edit-narrative";
+
+    /// <summary>Transfer entries to another Matter on the Matter route (LegalDesk 12 <c>TransferirCaso</c>). Sócio revisor.</summary>
+    public const string TimeEntriesTransfer = "time-entries.transfer";
+
+    /// <summary>Change an entry's day on the Matter route (LegalDesk 12 <c>EditarData</c>). Sócio revisor.</summary>
+    public const string TimeEntriesEditDay = "time-entries.edit-day";
+
+    /// <summary>Record an entry for anyone on a Matter of the User's route, from Revisão por caso (LegalDesk 12 <c>NovoLancamento</c>). Sócio revisor.</summary>
+    public const string TimeEntriesRecordOnReview = "time-entries.record-on-review";
+
     /// <summary>Every Permission, grouped by area, in the order the Profiles screen shows them.</summary>
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
@@ -132,6 +156,13 @@ public static class Permissions
         new(TimeEntriesUnlockTeamPeriods, PermissionArea.Time),
         new(TimeEntriesUnlockOwnPeriods, PermissionArea.Time),
         new(TimeEntriesSetBillable, PermissionArea.Time),
+        new(TimeEntriesBillingReview, PermissionArea.Time),
+        new(TimeEntriesBillingReviewAny, PermissionArea.Time),
+        new(TimeEntriesEditBillableTime, PermissionArea.Time),
+        new(TimeEntriesEditNarrative, PermissionArea.Time),
+        new(TimeEntriesTransfer, PermissionArea.Time),
+        new(TimeEntriesEditDay, PermissionArea.Time),
+        new(TimeEntriesRecordOnReview, PermissionArea.Time),
         new(TimeEntriesClosedMatter, PermissionArea.TimeExemptions),
         new(TimeEntriesClosedPeriod, PermissionArea.TimeExemptions),
         new(TimeEntriesOverDailyCap, PermissionArea.TimeExemptions),
