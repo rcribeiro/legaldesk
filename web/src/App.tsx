@@ -37,6 +37,7 @@ import { CutoffExceptionsPage } from "@/features/time-entries/cutoff-exceptions-
 import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
 import { RejectionReasonsPage } from "@/features/time-entries/rejection-reasons-page";
 import { ReviewPage } from "@/features/time-entries/review-page";
+import { MatterReviewEntriesPage, MatterReviewPage } from "@/features/time-entries/matter-review-page";
 import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
 import { WorkGroupEditor } from "@/features/work-groups/work-group-editor";
 import { WorkGroupsPage } from "@/features/work-groups/work-groups-page";
@@ -58,6 +59,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/time-entries/activity-types": <ActivityTypesPage />,
   "/time-entries/cutoff-exceptions": <CutoffExceptionsPage />,
   "/time-entries/review": <ReviewPage />,
+  "/time-entries/matter-review": <MatterReviewPage />,
+  "/time-entries/matter-review/:matterId": <MatterReviewEntriesPage />,
   "/time-entries/rejection-reasons": <RejectionReasonsPage />,
   "/professionals": <ProfessionalsPage />,
   "/professionals/new": <ProfessionalEditor />,

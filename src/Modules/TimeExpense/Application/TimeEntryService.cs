@@ -865,6 +865,9 @@ internal sealed partial class TimeEntryService(
         new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in, or for your team as your Work Groups allow.")], Forbidden: true);
 
     /// <summary>The entries as the screens show them (a page at most), with their Matters, Professionals and approval.</summary>
+    /// <summary>Views for a billing reviewer of these entries' Matter: Billable Time always shown (their route is their right to see it).</summary>
+    internal Task<IReadOnlyList<TimeEntryView>> ReviewerViewsAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct) => ViewsAsync(entries, ct);
+
     public async Task<IReadOnlyList<TimeEntryView>> ViewsOfAsync(IReadOnlyList<TimeEntry> entries, Actor actor, CancellationToken ct) =>
         Shown(await ViewsAsync(entries, ct), await SeesBillableTimeAsync(actor, ct));
 

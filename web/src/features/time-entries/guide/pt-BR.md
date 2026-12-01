@@ -186,3 +186,19 @@ Em [Administração › Motivos de recusa](/time-entries/rejection-reasons), que
 Por exemplo, os lançamentos cobráveis da semana com mais de duas horas: _Cobrável é igual a Sim_ e _Tempo trabalhado (minutos) é maior que 120_. Os totais da semana acompanham os filtros. A lista de tipos de atividade também ordena e filtra assim.
 
 No filtro **Caso**, digite o código, o CNPJ do cliente ou palavras do título ou do cliente, como no campo Caso do formulário, e marque os casos que quer ver.
+
+## Revisão por caso
+
+Em **Tempo › Revisão por caso**, o sócio responsável, o revisor do caso e os outros revisores de um caso decidem **o que será cobrado** das horas lançadas nele. A tela lista os casos em que você tem um desses papéis e que têm lançamentos no período, com o tempo trabalhado, o tempo revisado e quantos lançamentos faltam revisar.
+
+**Dois tempos.** Todo lançamento tem o **tempo trabalhado**, que só o profissional (ou quem lança por ele) altera, e o **tempo revisado**, o que será cobrado do cliente. O tempo revisado acompanha o trabalhado até um revisor mudá-lo: ele pode cortá-lo ou aumentá-lo (por exemplo, para cobrar um mínimo), arredondado para cima pela fração de tempo do escritório. **Voltar a seguir o tempo trabalhado** desfaz o ajuste. O tempo trabalhado nunca muda por causa da revisão.
+
+**Duas revisões.** A **aprovação** (Revisão de horas) diz se o lançamento está certo: caso, atividade, data, tempo e descrição. A **revisão por caso** diz o que cobrar: tempo revisado, se é cobrável e a descrição que o cliente lê. Uma não espera a outra: um lançamento aprovado ainda pode ter o tempo revisado ajustado e ser marcado como revisado, e o revisor do caso também pode aprovar ou recusar.
+
+**O que trava o quê.** Um lançamento **revisado** fica com o tempo revisado, o cobrável e a descrição travados; use **Desfazer revisão** para mudá-los. Se o profissional alterar o lançamento (qualquer coisa além da observação interna), ele volta para **A revisar**, porque o revisor viu outros fatos. Lançamentos faturados, baixados ou em pré-fatura não mudam. A revisão por caso não depende do corte de timesheet: ela não muda o que o profissional lançou.
+
+**Suas próprias horas.** Você revisa as próprias horas só nos casos que revisa (como sócio responsável, revisor do caso ou outro revisor), mesmo sem ser sócio. Ninguém muda em nome de quem as próprias horas são cobradas.
+
+**Marcar todos como revisados** revisa de uma vez, depois de confirmar a quantidade, todos os lançamentos a revisar do caso no período (até 2.000; escolha um período menor se houver mais). Se o escritório exigir, cortar o tempo revisado abaixo do trabalhado pede uma **justificativa**, que fica no histórico do lançamento.
+
+As ações dependem das permissões do seu perfil (**Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Definir se as horas são cobráveis**); as que ele não permite aparecem desabilitadas com o motivo.

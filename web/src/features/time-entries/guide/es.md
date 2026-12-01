@@ -186,3 +186,19 @@ En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), qu
 Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo trabajado (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
 
 En el filtro **Asunto**, escribe el código, el CNPJ del cliente o palabras del título o del cliente, como en el campo Asunto del formulario, y marca los asuntos que quieres ver.
+
+## Revisión por asunto
+
+En **Tiempo › Revisión por asunto**, el socio responsable, el revisor del asunto y los otros revisores de un asunto deciden **qué se factura** de las horas registradas en él. La pantalla lista los asuntos en los que tienes uno de esos roles y que tienen registros en el período, con el tiempo trabajado, el tiempo facturable y cuántos registros faltan por revisar.
+
+**Dos tiempos.** Todo registro tiene su **tiempo trabajado**, que solo el profesional (o quien registra por él) cambia, y su **tiempo facturable**, lo que se cobra al cliente. El tiempo facturable sigue al trabajado hasta que un revisor lo cambia: puede recortarlo o aumentarlo (por ejemplo, para cobrar un mínimo), redondeado hacia arriba a la fracción de tiempo del estudio. **Volver a seguir el tiempo trabajado** deshace el ajuste. El tiempo trabajado nunca cambia por la revisión.
+
+**Dos revisiones.** La **aprobación** (Aprobación de horas) dice si el registro está bien: asunto, actividad, fecha, tiempo y descripción. La **revisión por asunto** dice qué facturar: tiempo facturable, si es facturable y la descripción que lee el cliente. Ninguna espera a la otra: un registro aprobado todavía puede ajustar su tiempo facturable y marcarse como revisado, y un revisor del asunto también puede aprobar o rechazar.
+
+**Qué bloquea qué.** Un registro **revisado** tiene bloqueados el tiempo facturable, si es facturable y la descripción; usa **Deshacer revisión** para cambiarlos. Si el profesional modifica el registro (cualquier cosa salvo la nota interna), vuelve a **Por revisar**, porque el revisor vio otros hechos. Los registros facturados, dados de baja o en prefactura no cambian. La revisión por asunto no depende del cierre de la hoja de tiempo: no cambia lo que registró el profesional.
+
+**Tus propias horas.** Revisas tus propias horas solo en los asuntos que revisas (como socio responsable, revisor del asunto u otro revisor), aunque no seas socio. Nadie cambia a nombre de quién se facturan sus propias horas.
+
+**Marcar todos como revisados** revisa de una vez, después de confirmar la cantidad, todos los registros por revisar del asunto en el período (hasta 2.000; elige un período más corto si hay más). Si el estudio lo exige, recortar el tiempo facturable por debajo del trabajado pide una **justificación**, que queda en el historial del registro.
+
+Las acciones dependen de los permisos de tu perfil (**Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Definir si las horas son facturables**); las que no permite aparecen deshabilitadas, con el motivo.
