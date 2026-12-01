@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LegalDesk.Modules.Billing.Contracts;
 
 namespace LegalDesk.Modules.Billing.Domain;
@@ -64,7 +65,43 @@ public static class PrebillSnapshot
                 percent = c.MatterDiscountPercent,
             }),
             fixedFee = feeType?.Method == BillingMethod.FixedInstalments
-                ? new { a.FixedCurrency, baseValue = a.FixedBaseValue, a.FixedPeriodicityMonths, a.FixedFirstDueDate, a.InstalmentsNeedApproval }
+                ? new
+                {
+                    currency = a.FixedCurrency,
+                    baseValue = a.FixedBaseValue,
+                    periodicityMonths = a.FixedPeriodicityMonths,
+                    firstDueDate = a.FixedFirstDueDate,
+                    instalmentsNeedApproval = a.InstalmentsNeedApproval,
+                }
                 : null,
         });
+
+    /// <summary>
+    /// The fixed-fee keys of snapshots written before 2026-12-01 (PascalCase, the property names) and what they are called now;
+    /// <see cref="CamelCase"/> renames them on read, so old and new snapshots read alike.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> Renamed = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["FixedCurrency"] = "currency",
+        ["FixedPeriodicityMonths"] = "periodicityMonths",
+        ["FixedFirstDueDate"] = "firstDueDate",
+    };
+
+    /// <summary>
+    /// A stored snapshot or line JSON with every key in camelCase (spec §3.3): emission writes camelCase only, but snapshots and
+    /// instalment lines written before 2026-12-01 mixed in PascalCase keys (<c>FixedCurrency</c>, <c>CorrectedValue</c>, ...). A
+    /// fresh tree; the stored text is never changed (snapshots are immutable).
+    /// </summary>
+    public static JsonNode? CamelCase(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.Select(p => KeyValuePair.Create(Camel(p.Key), CamelCase(p.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(CamelCase)]),
+        null => null,
+        _ => node.DeepClone(),
+    };
+
+    private static string Camel(string key) =>
+        Renamed.TryGetValue(key, out var renamed) ? renamed
+        : key.Length > 0 && char.IsUpper(key[0]) ? string.Concat(char.ToLowerInvariant(key[0]).ToString(), key.AsSpan(1))
+        : key;
 }

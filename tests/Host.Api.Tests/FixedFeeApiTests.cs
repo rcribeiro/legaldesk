@@ -78,6 +78,11 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
             correction = "None",
             description = "Parcela mensal",
         };
+        // The first due date must fall in a month after the reference period's first (code the web translates).
+        var sameMonth = await PutAsync(api, arrangement, fixo, terms with { firstDueDate = "2026-09-20" }, true, ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, sameMonth.StatusCode);
+        Assert.Contains("due-before-reference", await sameMonth.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
         arrangement = await PutAsync(api, arrangement, fixo, terms, true, ct).OkAsync(ct);
         Assert.Equal(("Ready", "BRL", true), ((string)arrangement["status"]!, (string)arrangement["fixedFee"]!["currency"]!, (bool)arrangement["instalmentsNeedApproval"]!));
 

@@ -17,6 +17,8 @@ A new arrangement's values are **copied** from the client when it's created. Cha
 
 **Payors** belong to each arrangement: who pays its invoices and what share. Each payor is a person with a CPF or CNPJ (or foreign), appears once and has a **billing address**, which must be one of its own: **the invoice and the NFS-e go to that address**. With no address chosen, the main address applies.
 
+If the payor's person has no address at all, the payor has no **billing address**. The arrangement stays **Ready to bill** and hourly prebills are still generated, but the screen shows "Check before invoicing": add an address to the person and choose it on the payor before the invoice is issued, since the invoice goes to that address.
+
 Shares have up to two decimals and must add up to **exactly 100%**; the system checks when you save. For example, 60% and 40% are accepted; 60% and 30% aren't. Each payor can have the client's **PO number**, printed on its invoices.
 
 When two people are merged, the payors move to the record kept; if both paid the same arrangement, their shares are added up.

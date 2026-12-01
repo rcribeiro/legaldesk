@@ -40,6 +40,8 @@ public sealed class DemoSeedTests(DatabaseFixture database)
         var groups = await time.WorkGroups.AsNoTracking().Include(g => g.Memberships).ToListAsync(ct);
         Assert.Equal(4, groups.Single(g => g.Name.StartsWith("Equipe da Carla", StringComparison.Ordinal)).Members.Count);
         Assert.Equal(3, groups.Single(g => g.Name.StartsWith("Equipe do Lucas", StringComparison.Ordinal)).Members.Count);
+        // From the Professionals' start, so Leaders see their team's earlier time.
+        Assert.All(groups.SelectMany(g => g.Memberships), m => Assert.Equal(new DateOnly(2024, 2, 1), m.JoinedOn));
         Assert.Equal(11, first.TimeEntries);
         Assert.Equal(2, await time.TimeEntries.AsNoTracking().CountAsync(e => e.CreatedBy == "iris.secretary", ct));
 
@@ -48,6 +50,38 @@ public sealed class DemoSeedTests(DatabaseFixture database)
         Assert.Contains(arrangements, a => a.Payors.Count == 2 && a.Payors.Sum(p => p.Share) == 100m);
         Assert.Contains(arrangements, a => a.Name == "Despesas – Construtora Horizonte");
         Assert.Contains(arrangements, a => a.Name == "Consultoria mensal – Distribuidora Aurora");
+    }
+
+    [Fact]
+    public async Task The_seed_moves_back_memberships_an_earlier_run_started_on_the_day_it_ran()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new ApiFactory(database);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<TenantProvisioner>().ProvisionAsync("demo_seed_late", "Synthetic Firm demo_seed_late", ct);
+        }
+
+        await DemoTenant.SeedAsync(factory.Services, ct, "demo_seed_late");
+        var late = new DateOnly(2026, 11, 30);
+        await using (var scope = factory.Services.CreateTenantScope("demo_seed_late"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            foreach (var m in (await db.WorkGroups.ToListAsync(ct)).SelectMany(g => g.Memberships))
+            {
+                m.SetJoinedOn(late);
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        await DemoTenant.SeedAsync(factory.Services, ct, "demo_seed_late");
+
+        await using var check = factory.Services.CreateTenantScope("demo_seed_late");
+        var memberships = (await check.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().WorkGroups.AsNoTracking().ToListAsync(ct))
+            .SelectMany(g => g.Memberships).ToList();
+        Assert.Equal(7, memberships.Count);
+        Assert.All(memberships, m => Assert.Equal((new DateOnly(2024, 2, 1), (DateOnly?)null), (m.JoinedOn, m.LeftOn)));
     }
 
     private static async Task<SeedCounts> CountsAsync(ApiFactory factory, CancellationToken ct)

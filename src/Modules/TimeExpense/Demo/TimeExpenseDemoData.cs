@@ -70,18 +70,38 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         return Check(await services.GetRequiredService<ActivityTypeService>().CreateAsync(new ActivityTypeData(name, Active: true), As("seed"), ct), $"activity type {name}").Id;
     }
 
-    /// <summary>A Work Group for Time Entries named <paramref name="name"/>, made if missing, with its Leaders and Members.</summary>
-    public async Task<Guid> EnsureWorkGroupAsync(string name, IReadOnlyList<Guid> leaders, IReadOnlyList<Guid> members, CancellationToken ct)
+    /// <summary>
+    /// A Work Group for Time Entries named <paramref name="name"/>, made if missing, with its Leaders and Members, every membership
+    /// from <paramref name="since"/> (the Professionals' start) so Leaders see their team's earlier time. A group an earlier run made
+    /// with later first days (the seed used to start them on the day it ran) gets them moved back; anything else is left as it is.
+    /// </summary>
+    public async Task<Guid> EnsureWorkGroupAsync(string name, IReadOnlyList<Guid> leaders, IReadOnlyList<Guid> members, DateOnly since, CancellationToken ct)
     {
-        if (await Db.WorkGroups.AsNoTracking().Where(g => g.Name == name).Select(g => (Guid?)g.Id).FirstOrDefaultAsync(ct) is { } id)
+        var people = leaders.Select(l => new WorkGroupMemberInput(l, WorkGroupRole.Leader, since))
+            .Concat(members.Select(m => new WorkGroupMemberInput(m, WorkGroupRole.Member, since))).ToList();
+        var existing = await Db.WorkGroups.AsNoTracking().Where(g => g.Name == name)
+            .Select(g => new { g.Id, g.Version, Late = g.Memberships.Any(m => m.LeftOn == null && m.JoinedOn > since) })
+            .FirstOrDefaultAsync(ct);
+        var service = services.GetRequiredService<WorkGroupService>();
+        if (existing is null)
         {
-            return id;
+            var input = new WorkGroupInput(name, true, [WorkGroupPurpose.TimeEntries], [WorkGroupRight.Record, WorkGroupRight.Change], false, []);
+            return Check(await service.CreateAsync(input, people, As("seed"), ct), $"work group {name}").Id;
         }
 
-        var input = new WorkGroupInput(name, true, [WorkGroupPurpose.TimeEntries], [WorkGroupRight.Record, WorkGroupRight.Change], false, []);
-        var people = leaders.Select(l => new WorkGroupMemberInput(l, WorkGroupRole.Leader))
-            .Concat(members.Select(m => new WorkGroupMemberInput(m, WorkGroupRole.Member))).ToList();
-        return Check(await services.GetRequiredService<WorkGroupService>().CreateAsync(input, people, As("seed"), ct), $"work group {name}").Id;
+        if (existing.Late)
+        {
+            // Only the seeded people, only moved back: a membership someone added or ended on the screen stays as it is.
+            var current = await Db.WorkGroups.AsNoTracking().Where(g => g.Id == existing.Id)
+                .SelectMany(g => g.Memberships.Where(m => m.LeftOn == null).Select(m => new { m.ProfessionalId, m.Role, m.JoinedOn }))
+                .ToListAsync(ct);
+            var wanted = current.Select(m => new WorkGroupMemberInput(m.ProfessionalId, m.Role,
+                    m.JoinedOn > since && people.Any(p => p.ProfessionalId == m.ProfessionalId && p.Role == m.Role) ? since : m.JoinedOn))
+                .ToList();
+            Check(await service.UpdateAsync(existing.Id, existing.Version, null, wanted, As("seed"), ct), $"work group {name} first days");
+        }
+
+        return existing.Id;
     }
 
     /// <summary>

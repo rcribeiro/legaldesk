@@ -42,6 +42,9 @@ internal static class DemoTenant
     /// <summary>Clients and Matters open from this day, so coverage and history read the same on every run.</summary>
     private static readonly DateOnly OpenedOn = new(2026, 9, 1);
 
+    /// <summary>When the demo Professionals started, and so when their Work Group memberships begin.</summary>
+    private static readonly DateOnly ProfessionalsStart = new(2024, 2, 1);
+
     /// <param name="slug">The demo Tenant's; tests seed a Tenant of their own.</param>
     public static async Task SeedAsync(IServiceProvider services, CancellationToken ct, string slug = Slug)
     {
@@ -79,7 +82,7 @@ internal static class DemoTenant
 
             var person = await legal.EnsureIndividualAsync(user.Name, CpfBase(user.Login), $"{user.Login}@demo.example", ct);
             professionals[user.Login] = await time.EnsureProfessionalAsync(
-                user.Login, person, p.Initials, categories[p.Category], p.Partner, p.Reviewer, office, group, new DateOnly(2024, 2, 1), ct);
+                user.Login, person, p.Initials, categories[p.Category], p.Partner, p.Reviewer, office, group, ProfessionalsStart, ct);
         }
 
         var carla = professionals["carla.partner"];
@@ -101,11 +104,11 @@ internal static class DemoTenant
 
         // Carla leads Bruno, Gabriela and Heitor's time (ADR-0043).
         await time.EnsureWorkGroupAsync("Equipe da Carla (demonstração)", [carla],
-            [professionals["bruno.lawyer"], professionals["gabi.paralegal"], professionals["heitor.trainee"]], ct);
+            [professionals["bruno.lawyer"], professionals["gabi.paralegal"], professionals["heitor.trainee"]], ProfessionalsStart, ct);
 
         // Lucas (Coordenador) leads Gabriela and Heitor too: he approves and corrects their time; Carla's group still sees it.
         await time.EnsureWorkGroupAsync("Equipe do Lucas (demonstração)", [professionals["lucas.coordinator"]],
-            [professionals["gabi.paralegal"], professionals["heitor.trainee"]], ct);
+            [professionals["gabi.paralegal"], professionals["heitor.trainee"]], ProfessionalsStart, ct);
 
         // Time Entries on the last business days; Íris (Secretariado) records Carla's on the contract review.
         var meeting = await time.EnsureActivityTypeAsync("Reunião", ct);

@@ -222,7 +222,32 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
         "batch", "matters", "lines", "minutes", "released", "instalments", "before", "after",
     };
 
-    internal static string? InstalmentFor(string? json, bool amounts) => amounts ? json : Gate(json, InstalmentWithoutAmounts);
+    /// <summary>
+    /// An instalment line's JSON in camelCase (lines written before 2026-12-01 carried <c>CorrectedValue</c> and <c>Description</c>;
+    /// <see cref="PrebillSnapshot.CamelCase"/>), gated without amounts.
+    /// </summary>
+    internal static string? InstalmentFor(string? json, bool amounts)
+    {
+        var camel = CamelCaseText(json);
+        return amounts ? camel : Gate(camel, InstalmentWithoutAmounts);
+    }
+
+    private static string? CamelCaseText(string? json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return json;
+        }
+
+        try
+        {
+            return PrebillSnapshot.CamelCase(JsonNode.Parse(json))?.ToJsonString() ?? json;
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
 
     /// <summary>A flat JSON object keeping only the allowed keys, and among them no number under before/after. Unreadable → null.</summary>
     internal static string? Gate(string? json, IReadOnlySet<string> allowed)
@@ -327,7 +352,7 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
     /// </summary>
     private static JsonNode? SnapshotFor(string snapshot, bool amounts)
     {
-        var node = JsonNode.Parse(string.IsNullOrEmpty(snapshot) ? "{}" : snapshot);
+        var node = PrebillSnapshot.CamelCase(JsonNode.Parse(string.IsNullOrEmpty(snapshot) ? "{}" : snapshot));
         return amounts || node is null ? node : Allowed(node);
     }
 

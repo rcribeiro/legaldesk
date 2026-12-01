@@ -15,8 +15,9 @@ public sealed class PrebillAmountGateTests
     {
         const string stored = """{"number":3,"reference":"2026-11-01/2026-11-30","baseValue":5000.00,"CorrectedValue":5100.00,"Description":"Parcela mensal","future":1}""";
         var shown = JsonNode.Parse(PrebillService.InstalmentFor(stored, amounts: false)!)!.AsObject();
-        Assert.Equal(["number", "reference", "Description"], shown.Select(p => p.Key));
-        Assert.Equal(stored, PrebillService.InstalmentFor(stored, amounts: true));
+        Assert.Equal(["number", "reference", "description"], shown.Select(p => p.Key)); // old PascalCase keys read in camelCase
+        Assert.Equal(["number", "reference", "baseValue", "correctedValue", "description", "future"],
+            JsonNode.Parse(PrebillService.InstalmentFor(stored, amounts: true)!)!.AsObject().Select(p => p.Key));
         Assert.Null(PrebillService.InstalmentFor(null, amounts: false));
         Assert.Null(PrebillService.InstalmentFor("not json", amounts: false));
     }

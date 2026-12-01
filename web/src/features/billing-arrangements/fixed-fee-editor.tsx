@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 
-import { useApiClient } from "@/api/http";
+import { useApiClient, type ApiProblem } from "@/api/http";
+import { problemMessages } from "@/api/problem-messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -175,6 +176,7 @@ export function InstalmentsPanel({
 }) {
   const api = useApiClient();
   const { m, money, date, format, locale } = useI18n(billingMessages);
+  const { m: pm } = useI18n(problemMessages);
   const { confirm, dialog } = useConfirm();
   const [page, setPage] = useState<InstalmentPage | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -192,7 +194,10 @@ export function InstalmentsPanel({
     setRefresh((r) => r + 1);
     onChanged(text);
   };
-  const fail = (problems: { message: string }[], message: string) => setFailure(problems[0]?.message ?? message);
+  const fail = (problems: ApiProblem[], message: string) => {
+    const p = problems[0];
+    setFailure(p ? (p.code in pm ? pm[p.code as keyof typeof pm] : p.message) : message);
+  };
 
   async function generate() {
     const r = await api.post<InstalmentPage>(`${base}/generate`, { version: arrangement.version });
