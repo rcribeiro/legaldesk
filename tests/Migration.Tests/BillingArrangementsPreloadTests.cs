@@ -67,6 +67,13 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal(100m, rules["r-maria"].Payors.Sum(p => p.Share));
         Assert.Equal([50m, 40m], rules["r-recente"].Payors.Select(p => p.Share).OrderByDescending(s => s)); // kept: not ready until fixed
         Assert.Equal(100m, Assert.Single(rules["r-consult"].Payors).Share);
+
+        // The Payors' suggested values (DESCONTO_PADRAO, ID_MOEDA, ID_IDIOMA*) were never applied by LegalDesk 12: no Payor migrates
+        // with an override (billing stays as it was); the ones that would have mattered are informational Data Issues below.
+        var holdingPerson = (await tenant.ServiceProvider.GetRequiredService<LegalDbContext>().Clients.AsNoTracking().SingleAsync(c => c.LegacyId == "c-holding", ct)).PersonId;
+        var withOwn = rules["r-maria"].Payors.Single(p => p.PersonId == holdingPerson);
+        Assert.False(withOwn.HasOverrides);
+        Assert.All(rules["r-maria"].Payors, p => Assert.False(p.HasOverrides));
         var fixedType = await billing.FeeTypes.AsNoTracking().SingleAsync(t => t.Code == "FIXO", ct);
         Assert.Equal(fixedType.Id, rules["r-recente"].FeeTypeId);
 
@@ -112,6 +119,11 @@ public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.DoesNotContain(issues, i => i.Code == "arrangement-created" && i.LegacyId == "m-6");
         Assert.Equal("c-temp", issues.Single(i => i.Code == "payor-not-migrated" && i.LegacyId == "m-1").LegacyValue);
         Assert.Equal("90", issues.Single(i => i.Code == "payor-shares-not-100" && i.LegacyId == "m-4").LegacyValue);
+        // Suggested values: the holding's 20% (Maria's 0 is "none"); its dollars and English invoice, and Exemplo's German cover letter
+        // (Portuguese and the rule's BRL say nothing), joined per Matter, on every Matter of the rule.
+        Assert.Equal("c-holding: 20%", issues.Single(i => i.Code == "payor-suggested-discount-not-applied" && i.LegacyId == "m-6").LegacyValue);
+        Assert.Equal("c-holding: currency USD, invoiceLanguage en-US; c-acme-01: coverLetterLanguage de-DE",
+            issues.Single(i => i.Code == "payor-suggested-terms-not-applied" && i.LegacyId == "m-9").LegacyValue);
 
         // The delta after r-maria became inactive in the legacy: its Matters' coverage goes back to their own arrangements, active
         // again, so no Matter is left with an inactive arrangement; reactivated, the rule takes them again.

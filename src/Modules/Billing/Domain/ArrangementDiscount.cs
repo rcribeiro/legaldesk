@@ -126,4 +126,8 @@ public static class ArrangementMath
         return arrangement.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Where(d => d.AppliesToFees && d.InForce(month))
             .Select(d => new MathDiscount(d.Id.ToString(), d.Kind, d.Value, d.Base, d.MatterIds, d == standard)).ToList();
     }
+
+    /// <summary>The Payors in the arrangement's order, with their shares and own discounts (prebill-emission.md §3.6 step 6).</summary>
+    public static IReadOnlyList<MathPayor> Payors(BillingArrangement arrangement) =>
+        arrangement.Payors.Select(p => new MathPayor(p.Id, p.Share, p.DiscountOverride)).ToList();
 }

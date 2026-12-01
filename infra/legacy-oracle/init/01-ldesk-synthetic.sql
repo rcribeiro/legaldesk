@@ -719,7 +719,16 @@ CREATE TABLE ldesk.cad_regra_faturamento_caso (
   id_cliente VARCHAR2(50) NOT NULL, id_caso VARCHAR2(50) NOT NULL, perc_desc_padrao NUMBER(17,7) DEFAULT 0, codigo VARCHAR2(50));
 CREATE TABLE ldesk.cad_regra_faturamento_pagador (
   id_regra_faturamento_pag VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_regra_faturamento VARCHAR2(50) NOT NULL,
-  id_pagador VARCHAR2(50) NOT NULL, perc_divisao NUMBER(17,7) NOT NULL, envia_fatura_email VARCHAR2(1) DEFAULT 'N', codigo VARCHAR2(50));
+  id_pagador VARCHAR2(50) NOT NULL, perc_divisao NUMBER(17,7) NOT NULL, envia_fatura_email VARCHAR2(1) DEFAULT 'N', codigo VARCHAR2(50),
+  desconto_padrao NUMBER(5,2), id_moeda VARCHAR2(50), id_idiomarelatorio VARCHAR2(50), id_idiomacarta VARCHAR2(50));
+-- Currencies and languages as BackOffice keeps them (ids, with their ISO code: "BackOffice LegalDesk 04 - Dados Oficiais.sql").
+CREATE TABLE ldesk.cad_moeda (id_moeda VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, sigla VARCHAR2(10) NOT NULL, iso VARCHAR2(3));
+CREATE TABLE ldesk.cad_idioma (id_idioma VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, sigla VARCHAR2(10) NOT NULL, iso VARCHAR2(5));
+INSERT INTO ldesk.cad_moeda (id_moeda, sigla, iso) VALUES ('mo-brl', 'R$', 'BRL');
+INSERT INTO ldesk.cad_moeda (id_moeda, sigla, iso) VALUES ('mo-usd', 'US$', 'USD');
+INSERT INTO ldesk.cad_idioma (id_idioma, sigla, iso) VALUES ('id-pt', 'P', 'pt-BR');
+INSERT INTO ldesk.cad_idioma (id_idioma, sigla, iso) VALUES ('id-en', 'I', 'en-US');
+INSERT INTO ldesk.cad_idioma (id_idioma, sigla, iso) VALUES ('id-de', 'A', 'de-DE');
 CREATE TABLE ldesk.fat_prefatura (
   id_prefatura VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, codigo NUMBER, situacao VARCHAR2(2) NOT NULL,
   id_cliente VARCHAR2(50), data_inclusao TIMESTAMP WITH TIME ZONE);
@@ -740,9 +749,15 @@ INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_reg
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-3', 'r-recente', 'c-acme-01', 'm-4');
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-4', 'r-maria', 'c-maria', 'm-6');
 INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-5', 'r-maria', 'c-maria', 'm-9');
-INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-1', 'r-maria', 'c-maria', 33.3333333);
-INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-2', 'r-maria', 'c-holding', 33.3333333);
-INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-3', 'r-maria', 'c-acme-01', 33.3333334);
+-- Payors' suggested values (billing-arrangements §8), never applied by LegalDesk 12 and so not migrated: the holding's 20%
+-- (payor-suggested-discount-not-applied), its dollars and English invoice and Exemplo's German cover letter
+-- (payor-suggested-terms-not-applied); Maria's 0 and BRL, and Portuguese, say nothing.
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, desconto_padrao, id_moeda)
+  VALUES ('rp-1', 'r-maria', 'c-maria', 33.3333333, 0, 'mo-brl');
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, desconto_padrao, id_moeda, id_idiomarelatorio, id_idiomacarta)
+  VALUES ('rp-2', 'r-maria', 'c-holding', 33.3333333, 20, 'mo-usd', 'id-en', 'id-pt');
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao, id_idiomacarta)
+  VALUES ('rp-3', 'r-maria', 'c-acme-01', 33.3333334, 'id-de');
 -- r-consult's only Payor is a Client that can't be migrated (still on a temporary code): left out, the Client pays 100%
 -- (payor-not-migrated).
 -- r-recente's shares add up to 90% (payor-shares-not-100).

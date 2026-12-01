@@ -2594,6 +2594,11 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                                 .HasColumnType("character varying(3)")
                                 .HasColumnName("currency_override");
 
+                            b1.Property<decimal?>("DiscountOverride")
+                                .HasPrecision(5, 2)
+                                .HasColumnType("numeric(5,2)")
+                                .HasColumnName("discount_override_percent");
+
                             b1.Property<string>("InvoiceLanguageOverride")
                                 .HasMaxLength(5)
                                 .HasColumnType("character varying(5)")
@@ -2627,6 +2632,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                             b1.ToTable("billing_arrangement_payor", null, t =>
                                 {
+                                    t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYOR_DISCOUNT_OVERRIDE_PERCENT", "discount_override_percent BETWEEN -99.99 AND 100");
+
                                     t.HasCheckConstraint("CK_BILLING_ARRANGEMENT_PAYOR_SHARE_PERCENT", "share_percent BETWEEN 0.01 AND 100");
                                 });
 
