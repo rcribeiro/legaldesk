@@ -23,4 +23,4 @@ Every user can see the holidays. Adding, changing and deleting them takes a role
 
 When migrating from LegalDesk 12, holidays come from its holiday list: those without a year repeat every year; an office's holidays stay that office's, and those without an office apply to the whole firm; the number of hours becomes a partial day's hours off, and "counts for legal deadlines" and the code are kept.
 
-For now, the timesheet cut-off and the hours target count whole-firm and national holidays; an office's holidays are kept with that office.
+Each timekeeper's timesheet cut-off and hours target count the holidays of the office they belonged to that month: whole-firm, national, those of the office's state and municipality (see its location in Reference lists), and the office's own.

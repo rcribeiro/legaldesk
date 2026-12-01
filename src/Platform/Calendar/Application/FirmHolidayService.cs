@@ -2,6 +2,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Calendar.Domain;
 using LegalDesk.Platform.Calendar.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Localities.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ namespace LegalDesk.Platform.Calendar.Application;
 /// </summary>
 internal sealed class FirmHolidayService(
     CalendarDbContext db, TimeProvider time, IEnumerable<IFirmHolidayGuard> guards, IMemoryCache cache, ITenantContext tenant,
-    IOfficeLocations officeLocations, ILocalities localities) : IBusinessDays, IOfficeCalendarGuard
+    IOfficeLocations officeLocations, ILocalities localities, IDataIssues dataIssues) : IBusinessDays, IOfficeCalendarGuard
 {
     private Snapshot? _snapshot;
 
@@ -118,7 +119,14 @@ internal sealed class FirmHolidayService(
             return Outcome<FirmHoliday>.Invalid([refusal]);
         }
 
-        return await SaveAsync(holiday, ct);
+        var saved = await SaveAsync(holiday, ct);
+        if (saved.Value is not null)
+        {
+            // A valid save settles what the Pre-load flagged: the User has seen the hours and the code.
+            await dataIssues.ResolveAsync(CalendarDataIssues.Holiday, holiday.Id, [CalendarDataIssues.HoursInvalid, CalendarDataIssues.CodeTooLong], user, ct);
+        }
+
+        return saved;
     }
 
     /// <summary>Removes a holiday: the day becomes a business day again (if it is a weekday) where it applied.</summary>

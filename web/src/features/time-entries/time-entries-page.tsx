@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useApiClient, type ApiResult } from "@/api/http";
@@ -105,7 +105,23 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
   // The days the User can no longer record or change; none for exempt Profiles (time-entries.closed-period).
   const closedThrough = cutoff && !cutoff.exempt ? cutoff.closedThrough : null;
-  const isClosed = (professionalId: string | null | undefined, day: string) => isDayClosed(cutoff, professionalId, day);
+  // Each Professional's days close on their Office's calendar (ADR-0054 §4): another Professional's status is fetched once
+  // when the User records or sees their time; until it arrives, the User's own.
+  const [others, setOthers] = useState<Record<string, CutoffStatus>>({});
+  const asked = useRef(new Set<string>());
+  const statusFor = (professionalId: string | null | undefined): CutoffStatus | null => {
+    if (!cutoff || !professionalId || professionalId === me?.id) return cutoff;
+    if (!asked.current.has(professionalId)) {
+      asked.current.add(professionalId);
+      void api
+        .get<CutoffStatus>(`/api/time-entries/cutoff/status?professionalId=${professionalId}`)
+        .then((r) => r.ok && setOthers((all) => ({ ...all, [professionalId]: r.data })));
+    }
+    return others[professionalId] ?? cutoff;
+  };
+  const isClosed = (professionalId: string | null | undefined, day: string) =>
+    isDayClosed(statusFor(professionalId), professionalId, day);
+  const minDay = (professionalId: string | null | undefined) => minOpenDay(statusFor(professionalId), professionalId);
   const {
     params,
     sort,
@@ -392,7 +408,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
               today={today}
               closedThrough={closedThrough}
               isClosed={isClosed}
-              minDay={(p) => minOpenDay(cutoff, p)}
+              minDay={minDay}
               autoFocus
               onSaved={(saved) => {
                 setBanner({
@@ -422,7 +438,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             today={today}
             closedThrough={closedThrough}
             isClosed={isClosed}
-            minDay={(p) => minOpenDay(cutoff, p)}
+            minDay={minDay}
             autoFocus
             onSaved={() => setRefresh((x) => x + 1)}
             onCancel={closeQuickAdd}
@@ -586,6 +602,10 @@ function CutoffBanner({ status }: { status: CutoffStatus }) {
     );
   }
   if (status.exempt) parts.push(m.cutoffExempt);
+  if (status.closedThrough || status.next)
+    parts.push(
+      status.officeName ? format(m.cutoffOfficeCalendar, { office: status.officeName }) : m.cutoffFirmCalendar,
+    );
   return (
     <p role="note" data-tour="cutoff-banner" className="flex items-start gap-2 rounded-lg border bg-muted p-3 text-sm">
       <Icon name="lock_clock" className="mt-0.5 shrink-0" />

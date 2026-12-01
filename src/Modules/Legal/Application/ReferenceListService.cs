@@ -181,6 +181,11 @@ internal sealed class ReferenceListService(
             return Duplicate(); // another User saved the same code or name in between (the unique indexes, ADR-0003: integrity)
         }
 
+        if (entry is Office)
+        {
+            services.GetService<IBusinessDays>()?.Forget(); // a new Office has its own calendar at once on this instance
+        }
+
         return Outcome<ReferenceEntryView>.Ok((await ViewsAsync([entry], ct))[0]);
     }
 

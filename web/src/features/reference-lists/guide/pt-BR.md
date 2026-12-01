@@ -18,7 +18,7 @@ A sigla e o nome não se repetem na mesma tabela (maiúsculas e acentos não con
 
 ## Localização da unidade
 
-Cada **unidade do escritório** tem uma **localização**: o país e, no Brasil, o **município** (da lista do IBGE; a UF vem do município).
+Cada **unidade do escritório** tem uma **localização**: o país e, no Brasil, o **município** (da lista do IBGE; a UF vem do município). A localização decide quais feriados valem para a unidade: os nacionais do país, os do estado, os do município, os de todo o escritório e os da própria unidade; sem município, só os nacionais e os de todo o escritório. Mudar a localização é recusado quando mudaria dias de um período já fechado pelo corte de timesheet.
 
 Para informar, edite a unidade e escolha o país, a UF e o município em **Localização**. A coluna **Município** mostra onde cada unidade fica; o **Filtro avançado** filtra pelo país e pelo código IBGE do município. Ativar ou desativar a unidade não muda a localização.
 

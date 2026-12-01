@@ -152,6 +152,8 @@ export type CutoffStatus = {
   unlocks: { professionalId: string; from: string; to: string; until: string }[];
   /** A Reclassification Window lets this User reclassify some closed entries (the server checks which). */
   reclassification: boolean;
+  /** The Office whose calendar these dates are counted on (the User's own this month); null: whole-firm and national holidays. */
+  officeName?: string | null;
 };
 
 /**

@@ -23,4 +23,4 @@ Todos os usuários consultam os feriados. Cadastrar, alterar e excluir exige um 
 
 Na migração do LegalDesk 12, os feriados vêm do cadastro de feriados: os sem ano repetem todo ano; os de uma unidade continuam sendo só daquela unidade, e os sem unidade valem para o escritório inteiro; a quantidade de horas vira as horas sem expediente de um feriado de meio período, e "conta prazo jurídico" e o código são mantidos.
 
-Por enquanto, o corte de timesheet e a meta de horas contam os feriados do escritório inteiro e os nacionais; os feriados de uma unidade ficam guardados com ela.
+O corte de timesheet e a meta de horas de cada profissional contam os feriados da unidade em que ele estava no mês: os de todo o escritório, os nacionais, os do estado e do município da unidade (veja a localização em Tabelas de apoio) e os da própria unidade.

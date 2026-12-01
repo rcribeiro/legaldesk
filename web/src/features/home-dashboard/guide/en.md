@@ -37,7 +37,7 @@ Each widget loads on its own: a slow or failing one never holds up the others. I
 Shows the hours you recorded this week (Monday to Sunday) or this month against your **target hours**.
 
 - Each working day's target is the **hours per day** on your professional record for that month. If your hours per day changed from one month to the next, each month uses its own.
-- Working days are the firm's business days: Monday to Friday, without the **firm holidays** (Administration › Firm holidays).
+- Working days are the business days of the timekeeper's office that month: Monday to Friday, without the **firm holidays** that apply to it (Administration › Firm holidays): whole-firm, national, those of the office's state and municipality, and the office's own. With no office that month, whole-firm and national holidays apply. On a partial-day holiday, the day's target is the daily hours minus the hours off (for example, 8 h − 4 h = 4 h).
 - All recorded time counts, billable or not, weekends included.
 - The mark on the bar is the **target to date**: the working days up to and including today. You are **On target** when your recorded time reaches it; otherwise you see **Behind** and by how much.
 - Choose **This week** or **This month** in **Customize**.

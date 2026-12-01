@@ -81,6 +81,8 @@ Los tipos de cierre, que pueden estar activos a la vez (un día queda cerrado cu
 
 La **tolerancia** se cuenta en **días hábiles** (de lunes a viernes, menos los feriados del estudio) después del último día del período, hasta la hora indicada; sin hora, hasta el final del día. Con tolerancia 0, el período cierra al final de su último día (el aviso muestra, por ejemplo, _30/11, fin del día_). Por eso, un feriado dentro de la tolerancia atrasa el cierre: si el 1 de enero es feriado un viernes, la segunda quincena de diciembre con 1 día hábil de tolerancia cierra recién el lunes 04/01.
 
+**Cada oficina tiene sus días hábiles.** Los días de un profesional se cuentan en el calendario de la **oficina** en la que estaba ese mes (la oficina de su período en el registro de profesionales): los feriados de todo el estudio, los nacionales, los del estado y del municipio de la oficina y los de la propia oficina. Así, el mismo período puede cerrar un día en São Paulo y otro en Río de Janeiro, y un feriado estatal de São Paulo solo atrasa el cierre de quienes están allí. Quien no tiene oficina ese mes usa los feriados de todo el estudio y los nacionales. El aviso del Timesheet dice qué calendario vale para ti. El plazo para corregir registros rechazados, los desbloqueos y las ventanas de reclasificación siguen la misma regla.
+
 Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. Corregir solo el profesional revisado de un registro tampoco depende del cierre. Para registrar o reclasificar en un período cerrado sin esa excepción, pide un **desbloqueo** o una **ventana de reclasificación** (abajo).
 
 ## Desbloqueos y reclasificaciones

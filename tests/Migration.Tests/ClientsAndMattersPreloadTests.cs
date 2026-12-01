@@ -115,7 +115,7 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
-        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group").ToListAsync(ct);
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday").ToListAsync(ct);
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
              "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",

@@ -326,9 +326,9 @@ internal sealed partial class TimeApprovalService(
         try
         {
             var workers = rejected.Select(e => e.ProfessionalId).Distinct().ToList();
-            var logins = await db.Professionals.AsNoTracking().WhereIn(p => p.Id, workers).Where(p => p.Login != null)
-                .Select(p => new { p.Id, p.Login }).ToDictionaryAsync(p => p.Id, p => p.Login!, ct);
-            var calendar = await businessDays.GetAsync(ct);
+            var people = await db.Professionals.AsNoTracking().WhereIn(p => p.Id, workers).Where(p => p.Login != null).ToListAsync(ct);
+            var logins = people.ToDictionary(p => p.Id, p => p.Login!);
+            var calendars = await businessDays.GetAllAsync(ct);
             var days = await GraceWindow.DaysAsync(settings, ct);
             foreach (var group in rejected.GroupBy(e => e.ProfessionalId))
             {
@@ -337,7 +337,13 @@ internal sealed partial class TimeApprovalService(
                     continue;
                 }
 
-                var lastDay = calendar.AddBusinessDays(calendar.DayOf(group.First().RejectedAt!.Value), days);
+                // Each entry's Grace Window ends on its month's Office calendar (ADR-0054 §5): the notice gives the earliest.
+                var worker = people.First(p => p.Id == group.Key);
+                var lastDay = group.Select(e =>
+                {
+                    var calendar = calendars.For(worker.PeriodFor(e.WorkedOn).OfficeId);
+                    return calendar.AddBusinessDays(calendar.DayOf(e.RejectedAt!.Value), days);
+                }).Min();
                 await notifications.NotifyAsync(new Notice(login, RejectedKind, new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["count"] = group.Count().ToString(CultureInfo.InvariantCulture),

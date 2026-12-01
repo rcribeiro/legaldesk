@@ -92,12 +92,12 @@ internal sealed class ProfessionalDaysDataset(TimeExpenseDbContext db, IWorkingD
                 .Select(g => new { g.Key.ProfessionalId, g.Key.WorkedOn, Minutes = g.Sum(e => (long)e.WorkedMinutes) })
                 .ToListAsync(ct))
             .ToDictionary(r => (r.ProfessionalId, r.WorkedOn), r => (decimal)r.Minutes);
-        var isWorkingDay = await workingDays.GetAsync(ct);
+        var calendars = await workingDays.GetAsync(ct);
 
         var days = new List<Day>();
         foreach (var professional in people)
         {
-            var expected = HoursTarget.ExpectedDays(professional, period.From, period.To, isWorkingDay).ToDictionary(d => d.Day, d => d.ExpectedMinutes);
+            var expected = HoursTarget.ExpectedDays(professional, period.From, period.To, calendars).ToDictionary(d => d.Day, d => d.ExpectedMinutes);
             var recordedDays = recorded.Keys.Where(k => k.ProfessionalId == professional.Id).Select(k => k.WorkedOn);
             foreach (var day in expected.Keys.Union(recordedDays).Order())
             {
