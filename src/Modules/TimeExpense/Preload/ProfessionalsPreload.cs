@@ -258,7 +258,8 @@ internal sealed class ProfessionalsPreload(
             var partner = row.Text("SOCIO") == "S";
             var current = new PeriodValues(category.Id, partner, Hours(row.Decimal("HORAS_DIA"), found),
                 entries.Office(row.Text("ID_ESCRITORIO"), null, found), entries.Group(row.Text("ID_GRUPOJURIDICO"), null, found));
-            var periods = Periods(history.GetValueOrDefault(legacyId) ?? [], categories, current, startedOn, today, found);
+            var periods = Periods(history.GetValueOrDefault(legacyId) ?? [], categories, current, startedOn, today, found,
+                existing.GetValueOrDefault(legacyId)?.Periods ?? []);
             var data = new ProfessionalData(initials, row.Text("APELIDO"), row.Text("OAB"), row.Text("REVISOR") == "S", startedOn, null, null, null);
             var status = leftOn is null ? ProfessionalStatus.Active : ProfessionalStatus.Inactive;
             context.Report.For("professional-period").AddCreated(periods.Count);
@@ -327,7 +328,8 @@ internal sealed class ProfessionalsPreload(
     /// new period. The partner flag is not in the install's history: the current one applies to every period.
     /// </summary>
     private List<(DateOnly StartsOn, PeriodValues Values)> Periods(
-        List<Row> history, Dictionary<string, Category> categories, PeriodValues current, DateOnly startedOn, DateOnly today, List<(string Code, string? Value)> found)
+        List<Row> history, Dictionary<string, Category> categories, PeriodValues current, DateOnly startedOn, DateOnly today, List<(string Code, string? Value)> found,
+        IReadOnlyList<ProfessionalPeriod> migrated)
     {
         var open = new DateOnly(9999, 12, 1);
         var rows = new List<(DateOnly Start, DateOnly End, PeriodValues Values)>();
@@ -403,6 +405,12 @@ internal sealed class ProfessionalsPreload(
             found.Add((TimeExpenseDataIssues.HistoryCurrentMismatch, $"{latest.StartsOn:yyyy-MM}"));
             var thisMonth = Professional.Month(today);
             var from = lastEnd < thisMonth ? lastEnd.AddMonths(1) : thisMonth;
+            // A rerun in a later month keeps the start an earlier run gave the current values (the month it first ran), so the
+            // period keeps its id and the months in between keep the current values: the Pre-load is the same in any month.
+            if (migrated.Where(p => p.StartsOn > latest.StartsOn && p.StartsOn < from && p.Values == current).Select(p => (DateOnly?)p.StartsOn).Min() is { } earlier)
+            {
+                from = earlier;
+            }
             if (from <= latest.StartsOn)
             {
                 list[^1] = (latest.StartsOn, current);
