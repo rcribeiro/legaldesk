@@ -23,7 +23,7 @@
     { "name": "maximum after rules", "personal": 400, "category": 400, "tariff": "L", "tariffAmount": 380, "categoryRule": "V", "categoryValue": 100, "expected": 380 },
     { "name": "floor at zero", "personal": 400, "category": 400, "categoryRule": "V", "categoryValue": -500, "expected": 0 },
     { "name": "percent with decimals is exact", "personal": 415.5, "category": 415.5, "categoryRule": "P", "categoryValue": 7.25, "expected": 445.62375 },
-    { "name": "a repeating rate keeps 10 decimal places", "personal": 100, "category": 100, "categoryRule": "P", "categoryValue": 33.33333, "expected": 133.333333 }
+    { "name": "a rate beyond 10 decimal places is rounded to 10, as stored", "personal": 415.5, "category": 415.5, "categoryRule": "P", "categoryValue": 7.123456789, "expected": 445.0979629583 }
   ],
   "values": [
     { "name": "one hour", "rate": 400, "minutes": 60, "rounding": "TwoDecimals", "expected": "400.00" },
