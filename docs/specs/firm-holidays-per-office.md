@@ -93,7 +93,7 @@ The rule "one holiday per day" (and today's dated-vs-yearly clash checks) applie
 | 20 Nov Dia Nacional de Zumbi e da Consciência Negra | Lei 14.759/2023, art. 1 | 2024 |
 | 25 Dec Natal | Lei 662/1949, art. 1 (Lei 10.607/2002) | 2003 |
 
-Suggestions (unticked), from Easter Sunday (Gregorian computus): Carnival Monday (−48 days) and Tuesday (−47), Ash Wednesday (−46), Good Friday (−2; municipal by Lei 9.093/1995 art. 2), Corpus Christi (+60). Unit tests check Easter for 2003–2040 against the published dates and every year's set.
+Suggestions (ticked by default, owner 2026-12-01), from Easter Sunday (Gregorian computus): Carnival Monday (−48 days) and Tuesday (−47), Ash Wednesday (−46), Good Friday (−2; municipal by Lei 9.093/1995 art. 2), Corpus Christi (+60). Unit tests check Easter for 2003–2040 against the published dates and every year's set.
 
 ### 3.6 Curated state and municipal list
 
@@ -150,7 +150,7 @@ Offices: SP (Municipality 3550308, São Paulo/SP) and RJ (3304557, Rio de Janeir
 5. Ana's Hours Target for December 2027 (8 h/day, RJ): 24 Dec is a whole-firm holiday with 4 hours off: that day expects 4 h; 25 Dec is a Saturday.
 6. Bia (no Office) is counted on the Tenant calendar; the Timesheet banner says "feriados gerais".
 7. Moving SP's Municipality to Campinas while SP has a closed period that 9 Jul shaped is refused with the same code.
-8. Import for 2028 lists the nine national days ticked and the five suggestions unticked; Carnival is never added unless ticked.
+8. Import for 2028 lists the nine national days and the five suggested days, all ticked; unticking Carnival leaves it out.
 9. Pre-load: two `CAD_FERIADO` rows on 25 Dec 2025, one with `ID_ESCRITORIO` of SP and one null, become two holidays (office SP, whole firm); `QUANTIDADE_HORAS` 4 becomes hours off 4; `CONTA_PRAZO_JURIDICO` 'S' becomes counts for deadlines.
 
 ## 6. Pre-load
@@ -177,9 +177,9 @@ Firm Holidays (`calendar.firm-holidays`, Order 95, after the Reference Lists at 
 
 **Domain Expert** (legacy evidence cited):
 
-1. **Pontos facultativos**: Carnival, Ash Wednesday, Corpus Christi and Good Friday are offered unticked. Should any be ticked by default?
+None left.
 
-**Decided (owner, 2026-12-01):** a partial-day holiday reduces the expected hours, as built (`QUANTIDADE_HORAS` read as hours off, as `sis_fn_horasuteis_advg` does); every Professional Period must have an Office and a Practice Group, so the Tenant calendar for a Professional without an Office remains only for legacy rows still missing one (Pre-load Data Issue; a follow-up PR makes both required on create and edit).
+**Decided (owner, 2026-12-01):** the suggested days (Carnival, Ash Wednesday, Good Friday, Corpus Christi) start ticked in the import; a partial-day holiday reduces the expected hours, as built (`QUANTIDADE_HORAS` read as hours off, as `sis_fn_horasuteis_advg` does); every Professional Period must have an Office and a Practice Group, so the Tenant calendar for a Professional without an Office remains only for legacy rows still missing one (Pre-load Data Issue; a follow-up PR makes both required on create and edit).
 
 ## 8. Delivery plan (PR-sized, in order)
 
