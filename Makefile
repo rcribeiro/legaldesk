@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-.PHONY: test-oracle-shard help up realm-sync down logs build test test-performance lint format seed migrate e2e reset legacy legacy-structure
+.PHONY: test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed migrate e2e reset legacy legacy-structure
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -43,6 +43,11 @@ up: $(ENV_FILE) ## Start every service (PostgreSQL, Keycloak, Mailpit, SeaweedFS
 	@echo "  Keycloak    http://localhost:8180  (admin console: /admin)"
 	@echo "  Mailpit     http://localhost:8025"
 	@echo "  SeaweedFS   http://localhost:8888  (filer)  · S3 API http://localhost:8333"
+
+preview: $(ENV_FILE) web/node_modules ## Serve the web app's production build on :5173 instead of the dev server, as CI's e2e does (`make up` goes back)
+	@# `bundle` is vite build alone: `npm run build` also runs `tsc -b`, which is not a CI gate.
+	$(TOOL) npm --prefix web run bundle
+	WEB_SCRIPT=preview $(COMPOSE) up -d --wait web
 
 realm-sync: ## Apply infra/keycloak/realm-dev.json to the running Keycloak realm (keeps users and sessions)
 	@COMPOSE="$(COMPOSE)" bash scripts/realm-sync.sh
@@ -87,7 +92,7 @@ format: web/node_modules ## Fix formatting (dotnet format, Prettier)
 	$(TOOL) dotnet format LegalDesk.sln
 	$(TOOL) npm --prefix web run format
 
-e2e: web/node_modules ## Run Playwright end-to-end tests against the running stack (make up seed first)
+e2e: web/node_modules ## Run Playwright end-to-end tests against the running stack (make up seed first; CI serves the production build, see make preview)
 	$(TOOL) npm --prefix web run e2e
 
 legacy: $(ENV_FILE) ## Start the legacy Oracle (SYNTHETIC LegalDesk 12 data, for the migration tool) on localhost:1521
