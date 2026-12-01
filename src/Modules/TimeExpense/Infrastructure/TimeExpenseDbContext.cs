@@ -30,6 +30,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ScheduledVacation> ScheduledVacations => Set<ScheduledVacation>();
     public DbSet<ScheduledVacationDay> ScheduledVacationDays => Set<ScheduledVacationDay>();
     public DbSet<SharedEntry> SharedEntries => Set<SharedEntry>();
+    public DbSet<MissingTimeNotice> MissingTimeNotices => Set<MissingTimeNotice>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -340,6 +341,13 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         shared.HasIndex(x => new { x.LegacySource, x.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         shared.Property(x => x.Version).IsConcurrencyToken();
         shared.Ignore(x => x.Syncs);
+
+        // Missing Time Reminders and Leader digests sent (docs/specs/timesheet-productivity.md §3.3): one per User, kind and day.
+        var notice = modelBuilder.Entity<MissingTimeNotice>();
+        notice.ToTable(this.PortableTable("missing_time_notice"));
+        notice.HasKey(n => new { n.Day, n.Kind, n.Login }); // today's sent notices are one range; the clean-up reads by day
+        notice.Property(n => n.Login).HasMaxLength(200);
+        notice.Property(n => n.Kind).HasMaxLength(20);
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();

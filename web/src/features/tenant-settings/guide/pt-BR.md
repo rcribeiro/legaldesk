@@ -37,6 +37,10 @@ Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Ad
 
 Na migração do LegalDesk 12, o corte vem das preferências gerais _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ e das tolerâncias (_dias/hh:mm_). As tolerâncias são trazidas como estão. O corte quinzenal é novo.
 
+## Lembretes de horas faltando
+
+**Enviar lembretes de horas faltando e resumos para os responsáveis** (ligado de início) faz o LegalDesk avisar cada profissional, nos dias úteis, quando faltam horas nos dias que ele ainda pode lançar, e avisar os responsáveis dos grupos de trabalho sobre os integrantes. **Tolerância (minutos)**, de 0 a 120, ignora um dia que falte até isso. Cada usuário escolhe o horário e a frequência do resumo em Preferências › Notificações.
+
 ## Numeração
 
 Define como os **casos** e os **clientes** recebem seu código.

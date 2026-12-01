@@ -46,8 +46,26 @@
           }
         },
         {
+          "target": "[data-tour='settings-reminders']",
+          "title": {
+            "pt-BR": "Lembretes de horas faltando",
+            "en": "Missing time reminders",
+            "es": "Recordatorios de horas faltantes"
+          },
+          "body": {
+            "pt-BR": "Liga ou desliga os lembretes para o escritório e define quantos minutos de falta em um dia são tolerados.",
+            "en": "Turns the reminders on or off for the firm and sets how many missing minutes a day are tolerated.",
+            "es": "Activa o desactiva los recordatorios para el estudio y define cuántos minutos faltantes por día se toleran."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='settings-fixed-fee']",
-          "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
+          "title": {
+            "pt-BR": "Honorário fixo",
+            "en": "Flat fee",
+            "es": "Honorario fijo"
+          },
           "body": {
             "pt-BR": "As configurações das parcelas de honorário fixo.",
             "en": "The settings of flat-fee installments.",

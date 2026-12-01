@@ -15,6 +15,7 @@ import { useApi } from "@/useApi";
 import { ExportSettings } from "./export-settings";
 import { FixedFeeSettings } from "./fixed-fee-settings";
 import { HolidaySettings } from "./holiday-settings";
+import { ReminderSettings } from "./reminder-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
 import { NumberingSettings } from "./numbering-settings";
@@ -254,6 +255,7 @@ export function SettingsPage() {
         </div>
       </form>
       <CutoffSettings settings={loaded} onSaved={apply} />
+      <ReminderSettings settings={loaded} onSaved={apply} />
       <ExportSettings settings={loaded} onSaved={apply} />
       <HolidaySettings settings={loaded} onSaved={apply} />
       <FixedFeeSettings settings={loaded} onSaved={apply} />

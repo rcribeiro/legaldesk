@@ -57,6 +57,14 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     /// </summary>
     public const string RejectedGraceDays = "timeExpense.rejectedGraceDays";
 
+    /// <summary>Missing Time Reminders and the Leader digest on or off for the firm (docs/specs/timesheet-productivity.md §3.3), default on.</summary>
+    public const string MissingTimeReminders = "timeExpense.missingTimeReminders";
+
+    /// <summary>Minutes a day may lack and still not count as Missing Time for the reminders, 0 to 120, default 0.</summary>
+    public const string MissingTimeToleranceMinutes = "timeExpense.missingTimeToleranceMinutes";
+
+    public const int MaxMissingTimeToleranceMinutes = 120;
+
     public const int DefaultRejectedGraceDays = 2;
     public const int MaxRejectedGraceDays = 30;
 
@@ -88,6 +96,8 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
         new(CutoffWeekly, TenantSettingType.Text),
         new(CutoffRollingBusinessDays, TenantSettingType.Integer, Min: 1, Max: MaxRollingBusinessDays),
         new(RejectedGraceDays, TenantSettingType.Integer, (long)DefaultRejectedGraceDays, Min: 0, Max: MaxRejectedGraceDays),
+        new(MissingTimeReminders, TenantSettingType.Boolean, true),
+        new(MissingTimeToleranceMinutes, TenantSettingType.Integer, 0L, Min: 0, Max: MaxMissingTimeToleranceMinutes),
         new(ShowBillableTimeOnTimesheet, TenantSettingType.Boolean, false),
         new(JustifyBillableCuts, TenantSettingType.Boolean, false),
         .. CutoffKindsWithTolerance.SelectMany(k => new TenantSettingDefinition[]

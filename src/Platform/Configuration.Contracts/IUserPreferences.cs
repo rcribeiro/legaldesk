@@ -10,4 +10,11 @@ public interface IUserPreferences
     const string Locale = "locale";
 
     Task<string?> GetAsync(string login, string name, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Several Users' values of a few preferences at once, for a background job (e.g. the Missing Time Reminders' times):
+    /// <c>(login, name) → value</c>, only for preferences set.
+    /// </summary>
+    Task<IReadOnlyDictionary<(string Login, string Name), string>> GetManyAsync(
+        IReadOnlyCollection<string> logins, IReadOnlyCollection<string> names, CancellationToken cancellationToken);
 }

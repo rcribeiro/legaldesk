@@ -49,6 +49,8 @@ public static class TimeExpenseModule
         services.AddNotificationKind(TimeApprovalNotifications.Definition);
         services.AddNotificationKind(SharedEntryNotifications.Definition);
         services.AddNotificationKind(SharedEntryNotifications.SyncRefused);
+        services.AddNotificationKind(MissingTimeNotifications.Reminder);
+        services.AddNotificationKind(MissingTimeNotifications.Digest);
         services.AddScoped<WorkGroupService>();
         services.AddScoped<Demo.TimeExpenseDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<WorkGroupDirectory>();
@@ -74,6 +76,7 @@ public static class TimeExpenseModule
         services.AddScoped<MatterReviewRoutes>(); // the Matter review route read model (ADR-0053 §3)
         services.AddScoped<IMatterReviewRouteHandler, MatterReviewRouteHandler>();
         services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, MatterReviewRouteReconciliation>();
+        services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, MissingTimeReminders>();
         services.AddScoped<IPreloadStep, MatterReviewRoutePreload>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();

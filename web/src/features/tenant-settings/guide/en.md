@@ -37,6 +37,10 @@ Business days are Monday to Friday, except the **firm holidays** (Administration
 
 When migrating from LegalDesk 12, the cut-off comes from the general preferences _PERIODO_CORTE_MENSAL_, _PERIODO_CORTE_DATA_, _PERIODO_CORTE_SEMANAL_, _PERIODO_CORTE_N_DIAS_ and their grace periods (_days/hh:mm_). Grace periods come over as they are. The semi-monthly close is new.
 
+## Missing time reminders
+
+**Send missing time reminders and leader digests** (on by default) lets LegalDesk tell each timekeeper, on business days, when the days they can still record are missing time, and tell work group leaders about their members. **Tolerance (minutes)**, 0 to 120, ignores a day that misses at most that much. Each user chooses the time and the digest's frequency in Preferences › Notifications.
+
 ## Numbering
 
 Sets how **matters** and **clients** get their numbers.

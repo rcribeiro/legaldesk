@@ -17,6 +17,14 @@ En **Preferencias de notificación** (desde la campana o el menú de tu cuenta),
 
 Marca las dos, una o ninguna. La elección se guarda al instante y vale solo para ti. Mientras no cambies nada, cada evento sigue el valor predeterminado que aparece debajo de su nombre.
 
+## Recordatorio de horas
+
+En los días hábiles del calendario de tu oficina, a la hora que elijas (17:30, si no la cambias), LegalDesk te avisa si faltan horas en los días que aún puedes registrar: cuántos días y cuánto falta, comparado con las horas por día de tu ficha de profesional (un feriado de medio día espera solo las horas restantes). Los días ya cerrados por el cierre de horas no cuentan, porque ya no puedes cambiarlos, y no se envía nada en fines de semana ni feriados. Como máximo un recordatorio por día. Puedes desactivarlo, cambiar la hora (06:00 a 23:00) o incluir el día de hoy.
+
+Si eres **responsable** de un **grupo de trabajo** de horas, también recibes un **resumen** de las horas faltantes de los integrantes que sigues, diario (por defecto) o semanal los lunes, o ninguno. Muestra solo siglas, días y tiempo, y solo se envía cuando a alguien le faltan horas.
+
+El estudio puede desactivar los recordatorios, o tolerar algunos minutos faltantes por día, en **Administración › Configuración**.
+
 ## Qué dice el correo
 
 El correo va a la dirección de tu cuenta de acceso, en el idioma que elegiste en LegalDesk. Dice solo lo que pasó (por ejemplo, cuántas filas tiene la exportación) y trae un enlace a la página en LegalDesk. Nunca trae archivos, enlaces de descarga ni datos de los registros: para ver el resultado, entras a LegalDesk, que verifica que todavía tengas permiso. Así, un correo reenviado no expone datos.
