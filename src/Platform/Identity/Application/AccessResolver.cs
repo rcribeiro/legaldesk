@@ -2,6 +2,8 @@ using System.Security.Claims;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Identity.Domain;
 using LegalDesk.Platform.Identity.Infrastructure;
+using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Caching;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Platform.Identity.Application;
@@ -14,8 +16,12 @@ namespace LegalDesk.Platform.Identity.Application;
 /// <item>The Active Profile: the one the User chose, if they still hold it; else the Administrator, if held; else the first by name.</item>
 /// <item>The Permissions: the Active Profile's only. Holding a Profile grants nothing until the User switches to it.</item>
 /// </list>
+/// Across requests, the result is cached (<see cref="AccessCache"/>) under the Tenant, the User, the bootstrap role and the
+/// Tenant's <see cref="AccessGeneration"/>, which every access change increments in its own transaction. A request reads that
+/// one row (a primary-key lookup) instead of resolving again (2-3 queries), and the first request after a change, on any API
+/// instance, misses the cache and resolves afresh: a revoked Permission is refused at once.
 /// </summary>
-internal sealed class AccessResolver(IdentityDbContext db) : IAccess
+internal sealed class AccessResolver(IdentityDbContext db, ITenantContext tenant, BoundedCache<AccessCache> cache) : IAccess
 {
     private readonly Dictionary<string, AccessSnapshot> resolved = new(StringComparer.Ordinal);
 
@@ -32,7 +38,15 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
             return cached;
         }
 
-        var snapshot = await ResolveAsync(login, user.IsInRole(LegalDeskRoles.TenantAdmin), cancellationToken);
+        var tenantAdmin = user.IsInRole(LegalDeskRoles.TenantAdmin);
+        // The stamp first, then the data: a change committed in between leaves fresher data under the older stamp, never the reverse.
+        var generation = await db.Generation.AsNoTracking().Where(g => g.Id == AccessGeneration.RowId).Select(g => g.Value).FirstOrDefaultAsync(cancellationToken);
+        var snapshot = await cache.Cache.GetOrLoadAsync(
+            new AccessCache.Key(tenant.SchemaName, login, tenantAdmin, generation),
+            () => ResolveAsync(login, tenantAdmin, CancellationToken.None),
+            AccessCache.Expiry,
+            AccessCache.SizeOf,
+            cancellationToken);
         resolved[login] = snapshot;
         return snapshot;
     }
@@ -84,4 +98,24 @@ internal sealed class AccessResolver(IdentityDbContext db) : IAccess
     }
 
     private static ProfileRef Ref(Profile p) => new(p.Id, p.Name, p.BuiltInKey);
+}
+
+/// <summary>
+/// Resolved access across requests, for every Tenant of the process (a <see cref="BoundedCache"/>). Bounded at 32 MB: about
+/// 30,000 Users' access at once, a few hundred bytes to a few KB each.
+/// </summary>
+internal sealed class AccessCache
+{
+    public const long SizeLimitBytes = 32L * 1024 * 1024;
+
+    /// <summary>
+    /// Only bounds memory and the rare change the generation misses (a migration that grants Permissions to built-in Profiles
+    /// while the API runs; a deploy normally restarts it): every change made through the platform takes effect at once.
+    /// </summary>
+    public static readonly TimeSpan Expiry = TimeSpan.FromSeconds(60);
+
+    public static long SizeOf(AccessSnapshot snapshot) =>
+        256 + (snapshot.Login.Length * 2) + (snapshot.Profiles.Count * 96) + snapshot.Permissions.Sum(p => 48 + (p.Length * 2));
+
+    public sealed record Key(string Schema, string Login, bool TenantAdmin, long Generation);
 }

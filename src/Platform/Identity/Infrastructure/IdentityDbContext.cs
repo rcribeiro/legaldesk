@@ -18,6 +18,53 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
 
     public DbSet<AccessChange> Changes => Set<AccessChange>();
 
+    public DbSet<AccessGeneration> Generation => Set<AccessGeneration>();
+
+    /// <summary>
+    /// Saves, and when the save touches anyone's access (Profiles, Permissions, Users' Profiles, an Active Profile), increments
+    /// the Tenant's <see cref="AccessGeneration"/> in the same transaction, so no API instance serves the cached access again.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        if (!ChangesAccess())
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        if (Database.CurrentTransaction is not null)
+        {
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            await BumpGenerationAsync(cancellationToken);
+            return saved;
+        }
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await BumpGenerationAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return count;
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        ChangesAccess()
+            ? throw new InvalidOperationException("Save access changes with SaveChangesAsync, which increments the access generation.")
+            : base.SaveChanges(acceptAllChangesOnSuccess);
+
+    private bool ChangesAccess() =>
+        ChangeTracker.Entries().Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && e.Entity switch
+        {
+            Profile or ProfilePermission or UserProfile => true,
+            // Signing in, or being seen again, changes nobody's access; switching the Active Profile does.
+            TenantUser => e.State == EntityState.Deleted
+                || (e.State == EntityState.Modified && e.Property(nameof(TenantUser.ActiveProfileId)).IsModified)
+                || (e.State == EntityState.Added && e.Property(nameof(TenantUser.ActiveProfileId)).CurrentValue is not null),
+            _ => false,
+        });
+
+    // An atomic increment in the database: two concurrent changes always end with two different numbers.
+    private Task<int> BumpGenerationAsync(CancellationToken ct) =>
+        Generation.Where(g => g.Id == AccessGeneration.RowId).ExecuteUpdateAsync(s => s.SetProperty(g => g.Value, g => g.Value + 1), ct);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var profile = modelBuilder.Entity<Profile>();
@@ -75,6 +122,12 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
         change.Property(c => c.Login).HasMaxLength(TenantUser.LoginMaxLength);
         change.Property(c => c.Detail).HasMaxLength(AccessChange.DetailMaxLength);
         change.HasIndex(c => c.OccurredAt);
+
+        var generation = modelBuilder.Entity<AccessGeneration>();
+        generation.ToTable(this.PortableTable("access_generation"));
+        generation.HasKey(g => g.Id);
+        generation.Property(g => g.Id).ValueGeneratedNever();
+        generation.Property(g => g.Value).HasPortableName(this, "generation");
     }
 }
 
