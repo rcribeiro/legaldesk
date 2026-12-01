@@ -103,8 +103,9 @@ internal sealed class PrebillExports(
         await using var scope = scopes.CreateTenantScope(tenant.Slug ?? throw new InvalidOperationException("No Tenant is set."));
         var reader = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
         var ordered = Lines(reader, prebillId, batchId)
-            .Join(reader.Prebills, l => l.PrebillId, p => p.Id, (l, p) => new LineAndNumber(l, p.Number))
-            .OrderBy(x => x.Number).ThenBy(x => x.Line.MatterPosition).ThenBy(x => x.Line.Day).ThenBy(x => x.Line.Id);
+            .Join(reader.Prebills, l => l.PrebillId, p => p.Id, (l, p) => new { Line = l, p.Number })
+            .OrderBy(x => x.Number).ThenBy(x => x.Line.MatterPosition).ThenBy(x => x.Line.Day).ThenBy(x => x.Line.Id)
+            .Select(x => new LineAndNumber(x.Line, x.Number));
         var rows = ListSnapshot.ReadAsync(reader.Database, ordered.AsAsyncEnumerable, ct);
         await foreach (var row in ListPages.DescribeAsync<LineAndNumber, PrebillLineExportRow>(rows, DescribeLinesAsync, cancellationToken: ct))
         {
