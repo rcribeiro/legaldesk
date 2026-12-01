@@ -14,7 +14,8 @@ internal static class BillingActions
         var entry = (await admin.GetFromJsonAsync<JsonObject>($"/api/time-entries/{id}", ct))!;
         var response = await admin.PostAsJsonAsync("/api/time-entries/billing-review", new
         {
-            action = "set-billable", items = new[] { new { id, version = (int)entry["version"]!, billable = false } },
+            action = "set-billable",
+            items = new[] { new { id, version = (int)entry["version"]!, billable = false } },
         }, ct);
         var body = (await response.Content.ReadFromJsonAsync<JsonObject>(ct))!;
         Assert.True((bool?)body["results"]?[0]?["ok"] == true, body.ToJsonString());
