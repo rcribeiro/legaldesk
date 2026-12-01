@@ -5,7 +5,6 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
-using LegalDesk.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
