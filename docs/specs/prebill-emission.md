@@ -2,7 +2,7 @@
 
 **Status:** Proposed 2026-12-01 for milestone 2 of the billing baseline ("Pre-bills for hourly and fixed fee, with discounts, Payor splits, Invoice Contacts, Billing Issues and review by Matter; Pre-load of Billing Arrangements; Parity Report v1", target 10–12 Dec 2026). ADR-0055 records the decisions that bind other Features. Follows ADR-0045 (Billing Arrangements, Billing Issues), ADR-0047 (Pre-bill Batches), ADR-0041 as amended by ADR-0053 §8 (valuations from Billable Time), ADR-0053 (Billing Review, hold setting), ADR-0039 (rates), ADR-0036 and `docs/specs/access-by-permission.md` (Permissions), ADR-0028/0029/0030 (Data Issues, Legacy Archive), ADR-0026 (portable data), ADR-0048 (no OFFSET, exports in the worker). Wording follows `GLOSSARY.md` and `docs/terminology.md`; legacy evidence is cited as `file:line` (ADR-0014).
 
-Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`; `OBJ` = `S11/BCSFaturamento/Scripts/Atualizacao/02 - Objetos BCSFaturamento Versao Atual.sql`; `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`; `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `BO` = `LD/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`; `BKO` = `LD/.ia/BackOffice`; `STR` = the legacy structure print of 2026-11-30 (`make legacy-structure`, dictionary views only, no rows, not committed) of `RCR.PRE_FATURA`, `RCR.PRE_FATPASTA`, `RCR.PRE_TOTADV`, `RCR.FATURA`, `RCR.FATPASTA`, `RCR.TOTADV`, `SSJR.TIME_SHEET_FATURA`, `SSJR.DESPESA_FATURA`, `SSJR.LANCTABELADO_FATURA`, `SSJR.CONDVENCIMENTOS_FATURA`, `SSJR.FAT_PREFATURA_PAGADORES`, `RCR.COBRANCAPREFAT`, `RCR.FATURAMINUTA`, `RCR.FILA_IMPRESSAO`, `RCR.FILA_IMPRESSAOCASOS`, `SSJR.FAT_CONDVENCIMENTOS`, `SSJR.CAD_MULTIPAYER_PASTA`, `RCR.COPIAFATURA`, `SSJR.FAT_LIMITE_MULTIPAYER`, `SSJR.FAT_PERCENTUAL_RATEIO_FATURA`, `SSJR.FAT_SALDOLIMITE`; `BA` = `docs/specs/billing-arrangements.md`; `PB` = `docs/specs/prebill-batches.md`; `RV` = `docs/specs/rates-and-valuation.md`; `TR` = `docs/specs/time-review-by-matter.md`.
+Abbreviations: `S11` = `/mnt/e/Projetos/sisjuriv11`; `OBJ` = `S11/BCSFaturamento/Scripts/Atualizacao/02 - Objetos BCSFaturamento Versao Atual.sql`; `ATU` = `S11/BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql`; `LD` = `/mnt/e/Projetos/_trunk/LegalDesk`; `BO` = `LD/Banco de dados/Oracle/BackOffice LegalDesk 01 - Estrutura Dados.sql`; `S05` = `LD/Banco de dados/Oracle/Instalação LegalDesk 05 - Sync com Sisjuri.sql`; `BKO` = `LD/.ia/BackOffice`; `STR` = the legacy structure print of 2026-11-30 (`make legacy-structure`, dictionary views only, no rows, not committed) of `RCR.PRE_FATURA`, `RCR.PRE_FATPASTA`, `RCR.PRE_TOTADV`, `RCR.FATURA`, `RCR.FATPASTA`, `RCR.TOTADV`, `SSJR.TIME_SHEET_FATURA`, `SSJR.DESPESA_FATURA`, `SSJR.LANCTABELADO_FATURA`, `SSJR.CONDVENCIMENTOS_FATURA`, `SSJR.FAT_PREFATURA_PAGADORES`, `RCR.COBRANCAPREFAT`, `RCR.FATURAMINUTA`, `RCR.FILA_IMPRESSAO`, `RCR.FILA_IMPRESSAOCASOS`, `SSJR.FAT_CONDVENCIMENTOS`, `SSJR.CAD_MULTIPAYER_PASTA`, `RCR.COPIAFATURA`, `SSJR.FAT_LIMITE_MULTIPAYER`, `SSJR.FAT_PERCENTUAL_RATEIO_FATURA`, `SSJR.FAT_SALDOLIMITE`; `BA` = `docs/specs/billing-arrangements.md`; `PB` = `docs/specs/prebill-batches.md`; `RV` = `docs/specs/rates-and-valuation.md`; `TR` = `docs/specs/time-review-by-matter.md`.
 
 ## 1. Status and scope
 
@@ -228,7 +228,9 @@ A Pre-bill is a firm-wide billing record: `prebills.view` sees every Pre-bill, w
 | `prebill_event` | ~3 per Pre-bill in M2 (generated, values changed, canceled) | | 6,000,000 (review adds more) |
 | `fixed_fee_instalment` | 2,000 | 300,000 (50,000 fixed arrangements × 12 a year × 5 years migrated) | 3,000,000 |
 | `prebill_batch_unit` | = Pre-bills + Issues + nothing-to-bill | | 2,000,000 (compacted after 24 months, ADR-0047 §15) |
-| `prebill_parity` (Pre-load only) | 10,000 invoice-Matter rows | 600,000 (12 months of a 50,000-invoices-a-year firm × Matters) | — (last two runs kept) |
+| `prebill_parity_unit` (Pre-load only, §7.1) | 1 per legacy pre-bill in scope: open ones (≈ 1 month of pre-bills, 1,000–20,000) + 12 months invoiced (12,000–250,000) | 270,000 per run | — (last two runs kept: ≤ 540,000) |
+| `prebill_parity_amount` (§7.1) | per unit: its Matters + its Payors (≈ 3.5) | 950,000 per run | — (last two runs) |
+| `prebill_parity_line` (§7.1) | only lines and rounding groups that differ (expected < 2 % of 300,000 lines a month) | 100,000 per run (capped: 200 per unit, the rest counted) | — (last two runs) |
 
 **Queries and indexes** (both migrations):
 
@@ -239,7 +241,7 @@ A Pre-bill is a firm-wide billing record: `prebills.view` sees every Pre-bill, w
 - *List:* `prebill (state, generated_at, id)`, `(client_id, generated_at, id)`, `(arrangement_id, generated_at, id)`, `(batch_id)`, `(billing_attorney_id, generated_at, id)`, unique `(number)`, unique `(batch_unit_id)` (nullable; both databases allow several nulls in a unique index). Counts per state: one grouped count over `(state, …)`.
 - *Lines of a section:* `prebill_line (prebill_id, matter_position, kind, day, id)`; *which Pre-bill holds an item:* `prebill_line (source_kind, source_id)`.
 - *Revaluation flag:* the worker's revaluation batch (≤ 1,000 entries, RV) looks up their lines by `(source_kind, source_id)` IN lists, then updates at most the affected headers.
-- *Parity:* legacy invoices keyset on (`ORGNCODIG`, `NUMERO`) in pages of 500 with their `TIME_SHEET_FATURA` and `CONDVENCIMENTOS_FATURA` rows in one query per page each; the migrated entries by legacy key IN lists of 500.
+- *Parity (§7.1):* legacy units keyset on `RCR.PRE_FATURA.NUMERO` (open, and invoiced through `RCR.FATURA.NUMPREFAT`) in pages of 500; per page, one query each for `PRE_FATPASTA`, `PRE_TOTADV`, `FATURA`/`FATPASTA`, the payor shares, and the items (`RCR.TIME_SHEET` by `NUMEROPREFAT` IN 500 for open units, `SSJR.TIME_SHEET_FATURA` by invoice for invoiced ones). `RCR.TIME_SHEET.NUMEROPREFAT` must be indexed in the legacy: the Readiness Scan checks it in the dictionary views and, if absent, the run reads `TIME_SHEET` once as one stream ordered by `NUMEROPREFAT` and merges it with the unit pages (never a full scan per page). Ours: migrated entries by legacy key, their valuations and valuation-parity outcomes by entry id, IN lists of 500; the arrangements of the page's Matters once per page. Our tables: `prebill_parity_unit (run_id, outcome, unit_key)` (keyset of the flagged list), `(run_id, kind, currency)` (totals); `prebill_parity_amount (unit_id)`; `prebill_parity_line (unit_id)`.
 
 **Pagination:** lists keyset 25–100; lines keyset ≤ 200; batch units keyset 50; parity CSV through Exports (pages of 2,000). Never OFFSET.
 
@@ -247,9 +249,9 @@ A Pre-bill is a firm-wide billing record: `prebills.view` sees every Pre-bill, w
 - *Unit (worker):* one page of 2,000 items (≈ 400 KB with their valuations), the rounding-group accumulators (≤ one per Professional and rate per Matter: < 1 MB for 10,000 lines), the snapshot (≤ 20 KB), lines buffered 500 at a time for insertion. **Budget: ≤ 16 MB at 1,000 lines, ≤ 32 MB at 10,000, hard cap 64 MB** (ADR-0047 §8); a Pre-bill above 10,000 lines is still produced page by page. Four parallel units ≤ 128 MB plus the batch read cache (≤ 256 MB, ADR-0047).
 - *CPU:* `PrebillMath` is O(lines + Matters × (discounts + Payors)); accumulators in a dictionary keyed by a struct (no per-line allocation beyond the row read); **≤ 10 ms for 10,000 lines**. A unit is I/O-bound: p50 ≤ 0.5 s, p95 ≤ 2 s, 1,000 lines ≤ 5 s (`PB` §15).
 - *API:* a Pre-bill page holds the header, ≤ 500 sections (larger ones paged) and one page of ≤ 200 lines: < 1 MB on the server, < 200 KB to the browser. The browser never holds more than one page of lines per open section.
-- *Parity Run:* one page of 500 invoices and their item links (≈ 20,000 rows) at a time: ≤ 32 MB.
+- *Parity Run:* one page of 500 units with their Matters, groups, items and Payors (≈ 20,000 rows) at a time, plus the page's arrangements: **≤ 32 MB**; nothing kept across pages but counters and per-currency totals. API: the flagged list keyset 50, a unit's detail ≤ 200 lines; CSV through Exports (worker, pages of 2,000).
 
-**Time and timeouts:** list and page requests < 300 ms p95; cancel < 1 s for 1,000 lines (one unlink per 500); generation always in the worker (202). Batch budgets: `PB` §15 (5,000 arrangements in ≤ 15 min at parallelism 4) apply to M2 with the minimal batch. Parity Run: ≈ 1 ms of compute per invoice plus reads; 50,000 invoices ≤ 5 min, 250,000 ≤ 25 min, one worker slot per Tenant, in the Pre-load job.
+**Time and timeouts:** list and page requests < 300 ms p95; cancel < 1 s for 1,000 lines (one unlink per 500); generation always in the worker (202). Batch budgets: `PB` §15 (5,000 arrangements in ≤ 15 min at parallelism 4) apply to M2 with the minimal batch. Parity Run: ≈ 1 ms of compute per unit plus reads (≈ 6 legacy queries and 4 of ours per page of 500, ≈ 0,5 s); 50,000 units ≤ 5 min, 250,000 ≤ 25 min, one worker slot per Tenant, in the Pre-load job; writes per page in one transaction (multi-row inserts of 500).
 
 **Load on others:** a unit's transaction holds row locks only on its own items (locked at link time, per 500) and its own new rows, for ≤ 5 s at 1,000 lines; a timekeeper saving one of those entries waits at most that long, then gets `entry-locked`. Revaluation adds one indexed lookup per batch of 1,000 entries.
 
@@ -338,6 +340,103 @@ Why not migrate them: SISJURI rebuilds a pre-bill on every change (`pdGeraPreFat
 
 **Parity example.** Legacy pre-bill 7001 (synthetic) for M1, November 2026: 5 entries valued 3.150,00, `DESCPADRAO` 10%, two Payor invoices at 50%: SISJURI `FATPASTA.VALOR_H` 1.575,00 + 1.575,00, `DESCONTO` 157,50 + 157,50. Ours: gross 3.150,00 split 1.575,00 / 1.575,00, discount 315,00 split 157,50 / 157,50 → `equal`. Pre-bill 7002 with gross 100,01 at 50/50: SISJURI 50,01 + 50,01, ours 50,00 + 50,01 → `payor-cent`.
 
+### 7.1 Parity Run v1 as designed for plan step 9 (2026-12-01)
+
+This refines §7 after reading the legacy computation again; §7 stays the reference for invoiced units.
+
+**Two kinds of unit, one per legacy pre-bill.** A unit is a SISJURI pre-bill (`RCR.PRE_FATURA.NUMERO`, the same number LegalDesk 12 mirrors as `FAT_PREFATURA.CODIGO`, S05:21545-21560), legacy key `rcr.pre_fatura:<numero>`, or a fixed invoice group without one (§7, key `rcr.fatura:<orgncodig>/<numero>`).
+
+- **Invoiced:** emitted in the last 12 closed months, as §7. The truth is the invoices: one `RCR.FATURA` per Payor, so the Payor split is SISJURI's real one.
+- **Open:** every pre-bill open at the run (situations of §6.3), whatever its age. The truth is the pre-bill itself. Its entries migrate Unbilled (§6.3), so this unit tells the firm, before the Cutover, how the first platform Pre-bill for that work will differ from what it is reviewing in the legacy.
+
+**Where SISJURI computes a pre-bill** (`pdGeraPreFatura`, OBJ:9191; inserts OBJ:9372-9440). The pre-bill is rebuilt from per-user working tables on every change, so only its stored results can be compared:
+
+| Stored result | Meaning |
+|---|---|
+| `PRE_FATPASTA.VALOR_H` | Matter time value (`valorts`) |
+| `VALOR_TABELADO` | Flat-fee services |
+| `DESCONTO` | Cap excess (`descontoexcedido`) |
+| `DESCONTO2` | Spread invoice discount (`descontorateado`) |
+| `VALORH_FATURADO` | Fees after the cap |
+| `PRE_FATURA.VALOR_FAT_H` | `Σ valorh_faturado` |
+| `PRE_FATURA.DESCONTO` | `Σ descontoincond`, the standard discount `descpadrao / 100 × valorh_faturado` (OBJ:12982, 13066). It is stored for the pre-bill only, never per Matter. |
+| `PRE_TOTADV` | One row per rounding group, `Round(Σ valor_advg, 2)` grouped by Caso, Professional, rate, index, currency and Category (`FAT_VW_FATURAMENTO_TS_RESADVG`, ATU:2243-2254) |
+| `RCR.TIME_SHEET.VALOR` | The lines, linked by `NUMEROPREFAT` (OBJ:9460-9470) |
+
+- **No Payor amounts on an open pre-bill.** It has no Payor amounts; SISJURI splits only when it issues the invoices.
+  - Shares come from `SSJR.CAD_MULTIPAYER_PASTA` of the mother Caso, or the pre-bill's own `SSJR.FAT_PREFATURA_PAGADORES` (OBJ:14702-14762).
+  - Each Payor gets `round(valorh_faturado × percentual / 100, 2)` (OBJ:14673-14681, 11888-11893).
+  - For open units the run applies that formula to the pre-bill's own amounts and labels the result **predicted**.
+- **The LegalDesk 12 mirror** (`FAT_PREFATURA`, `_CASO`, `_PROFISSIONAL`, `_TIMESHEET`, `_PAGADOR`) copies these values. It gets its lines only when the pre-bill is sent to review (S05:21591-21613). LegalDesk 12's review edits sync back to SISJURI.
+  - The run therefore reads SISJURI, and reads the mirror only to check that no LegalDesk 12 review edit is still unsynced (`FAT_PREFATURA_TIMESHEET.HORA_REVISADA` against `TIME_SHEET.TEMPO_FATU`).
+  - LegalDesk 12 BackOffice pre-bills (`FAT_PREFATURA_BKO`) are not compared: their emission screen only echoed and never emitted (`BKO/07-o-que-nao-esta-pronto.md`, recipe 01). They are counted by the Readiness Scan.
+- **Without SISJURI tables** (a LegalDesk 12-only Tenant) the section says "no legacy pre-bills to compare".
+
+**Recomputed with our engine.**
+- The unit's items are replayed, not reselected: the run tests the arithmetic, not the batch selection.
+  - **Matters:** the unit's Casos, mapped by legacy key.
+  - **Lines:** the migrated Time Entries of its `TIME_SHEET` rows (open) or `TIME_SHEET_FATURA` rows (invoiced), by `NUMERO` = LegalDesk 12 `CODIGO`, as the valuation Parity Run does.
+- **Values:** the stored valuation of each entry. That is the frozen legacy value for an invoiced entry. For an open entry, which migrates Unbilled, it is the engine's current value.
+- **Instalments:** by legacy key (`ssjr.fat_condvencimentos:…`).
+- **Terms:**
+  - The migrated arrangement's snapshot for the unit's reference month (`DATAFIM_H`).
+  - The legacy pre-bill's or invoice's own Payor shares.
+  - `DESCONTO2`, when not zero, replayed as an invoice discount in *replace* mode (§7).
+- **One function for building and computing.** The input goes through the **same pure builder emission uses** (step 7: snapshot plus valued items to `PrebillMathInput`) and `PrebillMath.Compute`, so parity and emission cannot drift (ADR-0055).
+
+**Compared, per level** (to the cent):
+
+| Level | What is compared | Notes |
+|---|---|---|
+| Line | Each item's value | — |
+| Rounding group | Σ of our groups per (Matter, Professional, rate) against Σ `PRE_TOTADV` (or `TOTADV`) on the same key | Both are sums of rounded groups; Category splits sit inside the key |
+| Matter | Time, instalments, spread discount and gross | — |
+| Payor | Gross, discounts and net, summed over Matters | Predicted for open units |
+| Unit | Standard discount total and total | — |
+
+**Classification.**
+- **Per line:** `equal`, or else the entry's **valuation Parity Run outcome** (step 410).
+  - That outcome is *explained* when the valuation run declares it an Intentional Divergence (`valuation-rounding`, `valuation-legacy-zero`, `valuation-personal-rate-category`, `valuation-billed-kept`), and *unexplained* otherwise.
+  - So a rate difference is explained once, where it arises, and referenced here.
+- **Per unit:** the first outcome of §7's table that applies, with these additions:
+
+| Outcome | When | Kind |
+|---|---|---|
+| `out-of-scope`, reason `instalments-not-migrated` | The unit bills SISJURI instalments and this Tenant's instalments are not migrated yet (`FAT_CONDVENCIMENTOS`, §6.1, after step 6) | counted |
+| `review-edit-not-synced` | A LegalDesk 12 review edit of an open pre-bill differs from SISJURI's entry: the first platform Pre-bill would lose it | flagged |
+| `valuation-explained` | Every difference is accounted for, to the cent, by lines whose outcomes are explained (Σ line differences, regrouped and rounded as the groups are, equals the Matter differences) | explained: Intentional Divergence `prebill-valuation-explained` |
+| `valuation-flagged` | As above, but some line outcome is unexplained | flagged, pointing to those entries in "Valorização" |
+| `group-differs` | Lines equal but a group sum differs (a grouping key we don't share, e.g. SISJURI's `percentual` or index) | flagged |
+
+  - `payor-cent`, `discount-remainder`, `legacy-value-typed` and `terms-changed` are as in §7.
+  - For open units `terms-changed` compares the implied % of `PRE_FATURA.DESCONTO` over `VALOR_FAT_H` with the arrangement's.
+- **Totals** per Matter and per Payor are kept for every unit, legacy and ours side by side.
+
+**Kept** (both migrations; the last two runs, older runs deleted by run id). No Data Issues are raised: a legacy pre-bill is no platform record. The flagged count shows on the Pre-load acceptance, as for rates.
+
+| Table | Contents |
+|---|---|
+| `prebill_parity_unit` | Run, unit key, kind (open / invoiced), legacy situation, reference month, Client code, currency, outcome, reason, legacy and our total, line counts |
+| `prebill_parity_amount` | Unit, level (Matter or Payor), legacy key and our id, the compared fields as legacy and ours |
+| `prebill_parity_line` | Only lines and groups that differ: entry or group key, both values, the line outcome; at most 200 per unit, the rest counted |
+
+**Report.** Section "Pré-faturas" of the Migration Report, beside "Valorização":
+- Outcome and reason counts, split open / invoiced.
+- Per currency, the legacy and our totals of in-scope units.
+- The flagged units (keyset, 50 a page), each opening its Matters, Payors and differing lines.
+- CSV through Exports.
+- Amounts need `billing.view-amounts`; the section's API is `GET /api/migration/prebill-parity` (`migration-report.manage`).
+- The `PreloadReport` carries codes and legacy keys only (ADR-0025): pre-bill and invoice numbers, Client and Caso codes, never names. Explained outcomes are declared in `IPreloadStep.Divergences` and explained in `features/migration-report/messages.ts`.
+
+**Synthetic legacy** (§6.2, added by step 9):
+- **Tables:** `RCR.PRE_FATURA`, `PRE_FATPASTA`, `PRE_TOTADV`, `FATURA`, `FATPASTA`, `TOTADV`, `SSJR.TIME_SHEET_FATURA`, `SSJR.FAT_PREFATURA_PAGADORES`, `SSJR.CAD_MULTIPAYER_PASTA`, `RCR.PASTA` (billing columns), and `RCR.TIME_SHEET.NUMEROPREFAT`.
+- **Units:** one for each outcome above and in §7. That includes:
+  - open 7101 `equal`;
+  - open 7102 with a 50/50 split of 100,01 (`payor-cent`, predicted);
+  - open 7103 whose entry the new rate values differently (`valuation-explained`);
+  - open 7104 with a LegalDesk 12 edit not synced (`review-edit-not-synced`);
+  - the invoiced 7001 and 7002 of §7.
+
 ## 8. Open questions
 
 **Domain Expert** (researched first):
@@ -370,7 +469,7 @@ Dependencies: rates (#136 tables and terms, #139 rules, #140 engine and `Money.R
 | 6 | Pre-load of arrangements and instalments (`feature`, `BA` step 7) | §6.1 and `BA` §8, synthetic legacy tables (§6.2), open legacy pre-bills (§6.3) including the `TimeEntriesPreload` change, Readiness Scan counts; `BA` examples 16, 17, 22 | — | 2 → 7 Dec |
 | 7 | Emission for hourly and fixed fee (`feature`) | the real generator (§3.4), valuation drain and read, Billing Issues incl. the three new codes, hold setting (`TR` step 8), snapshot, revaluation flag; §5 examples 1–12, 15, 17 | 3, 4, 5, rates step 5, `TR` step 5 | 5 → 9 Dec |
 | 8 | Pre-bill screens (`feature`) | list, page, batch page (minimal), generate dialogs, cancel, Feature Guide and Tours, e2e; §5 example 18 | 5 (API); UI from 4 Dec on the API contract | 4 → 10 Dec |
-| 9 | Pre-bill Parity Run (`feature`) | §7, Migration Report section and CSV, divergence texts, CI on the synthetic legacy | 3, 4, 6, #141 | 7 → 11 Dec |
+| 9 | Pre-bill Parity Run (`feature`) | §7 and §7.1: synthetic SISJURI pre-bill and invoice tables, step `billing.prebill-parity` (order 420) with a pure classifier (`PrebillParity.Classify`, unit-tested per outcome), the three `prebill_parity_*` tables (both migrations), Migration Report section, API and CSV, divergence texts in three languages and the guide section, CI on the synthetic legacy (PostgreSQL and Oracle) | 3, 4, 6, #141, and step 7's pure input builder | 7 → 11 Dec |
 | 10 | Performance suite case and tuning (`internal`) | §4 budgets, statements per unit | 7 | 10 → 12 Dec |
 
 **Step 5 as built (2026-12-01).** Tables `prebill`, `prebill_matter`, `prebill_line`, `prebill_discount`, `prebill_payor_amount`, `prebill_event`, `prebill_batch`, `prebill_batch_unit`, `prebill_arrangement_claim` (both migrations; `billing_issue` gains `detail` and `attempts`); `IPrebillItems` (page by keyset, link with lock-and-version check per 500, unlink) on the unit's own connection and transaction; job kinds `prebill-batch` (expansion: claims, weights from `IUnbilledWork`, one `prebill-unit` job per unit, largest first) and `prebill-unit` (one transaction per unit; retries by the job runner; `failed` after 3 runs); `IPrebillGenerator`, the seam step 7 fills (until then units fail with `emission-not-available`); Billing Issues raised, met again (attempts) or resolved by units; the API of §3.11 without exports (step 8), plus `POST /api/prebill-batches/{id}/cancel`, `…/rerun` and `POST /api/billing-issues/reprocess`; Permissions `prebills.view`, `prebills.cancel`, `prebill-batches.run`, `prebill-batches.view-all` granted by the Billing migration. A line's index is `(prebill_id, matter_position, day, id)` (kind is a filter). Before writing, the unit reconciles the draft (lines against each section's gross within half a cent per line, discounts ≤ gross, Payor amounts = section gross and discounts exactly); a mismatch writes nothing and raises Billing Issue `prebill-not-reconciled`. Lines are written 500 per batch and detached (50,000-line unit measured under the 64 MB cap). A unit resolves only its batch period's open Issues. Without `billing.view-amounts` the snapshot shows only an allow-list of non-money fields (step 7 extends it). Units carry a version, so a batch cancel (one transaction) and a worker never both win. A unit marks the draft's Fixed-fee Instalments *on a Pre-bill* (a pending one only, else the unit retries) and cancel puts them back to *pending*.
