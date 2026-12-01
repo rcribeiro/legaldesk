@@ -177,9 +177,9 @@ Firm Holidays (`calendar.firm-holidays`, Order 95, after the Reference Lists at 
 
 **Domain Expert** (legacy evidence cited):
 
-1. **Partial days** (ADR-0054 §7): `CAD_FERIADO.QUANTIDADE_HORAS` is commented "Quantidade de horas úteis no dia" (`Instalação LegalDesk 01 - Estrutura Dados.sql:7202-7267`) but `sis_fn_horasuteis_advg` (`Instalação LegalDesk 02 - Objetos.sql:1708-1714`) subtracts it as hours off; the cut-off (`Rule/Helpers/DiaUtilHelper.cs` `IsDiaUtil`) ignores it. Built as the SQL reads it: confirm.
-2. **Pontos facultativos**: Carnival, Ash Wednesday, Corpus Christi and Good Friday are offered unticked. Should any be ticked by default?
-3. **Professional without an Office**: LegalDesk 12 refuses the entry (`Rule/Faturamento/TimesheetPeriodoCorteMensal.cs`, `EscritorioProfCadastro`); built: Tenant calendar. Confirm.
+1. **Pontos facultativos**: Carnival, Ash Wednesday, Corpus Christi and Good Friday are offered unticked. Should any be ticked by default?
+
+**Decided (owner, 2026-12-01):** a partial-day holiday reduces the expected hours, as built (`QUANTIDADE_HORAS` read as hours off, as `sis_fn_horasuteis_advg` does); every Professional Period must have an Office and a Practice Group, so the Tenant calendar for a Professional without an Office remains only for legacy rows still missing one (Pre-load Data Issue; a follow-up PR makes both required on create and edit).
 
 ## 8. Delivery plan (PR-sized, in order)
 
