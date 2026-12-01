@@ -259,7 +259,7 @@ public sealed class EbillingApiTests(DatabaseFixture database)
         var category = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var bruno = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = person, initials = "BF", startedOn = "2024-01-02", login = "bruno.lawyer", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
 
         async Task<(string Client, string Matter)> ClientAsync(string name, string cnpj, string title)
         {

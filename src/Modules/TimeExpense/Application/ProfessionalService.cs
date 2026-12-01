@@ -409,13 +409,21 @@ internal sealed partial class ProfessionalService(
             problems.Add(new("period.categoryId", "category-inactive", "This Category is inactive and can't be chosen."));
         }
 
-        // Office and Practice Group: active entries when new or changed (docs/specs/pilot-fields.md §3).
+        // Office and Practice Group: required on every Professional Period (owner, 2026-12-01; ADR-0054 §4: the Office gives the
+        // Professional's calendar), active entries when new or changed (docs/specs/pilot-fields.md §3). A migrated period still
+        // missing one keeps its Data Issue until someone saves the Professional with both.
         foreach (var (path, list, value, saved) in new[]
         {
             ("period.officeId", ReferenceList.Office, period.OfficeId, current?.OfficeId),
             ("period.practiceGroupId", ReferenceList.PracticeGroup, period.PracticeGroupId, current?.PracticeGroupId),
         })
         {
+            if (value is null)
+            {
+                problems.Add(new(path, "required", list == ReferenceList.Office ? "Choose the Office." : "Choose the Practice Group."));
+                continue;
+            }
+
             if (value is not { } id || id == saved)
             {
                 continue;

@@ -46,6 +46,7 @@ export function professionalFields(
     editable({
       name: "officeId",
       kind: "reference",
+      required: true,
       label: m.office,
       help: m.officeHelp,
       reference: pickers?.officeId,
@@ -53,6 +54,7 @@ export function professionalFields(
     editable({
       name: "practiceGroupId",
       kind: "reference",
+      required: true,
       label: m.practiceGroup,
       help: m.practiceGroupHelp,
       reference: pickers?.practiceGroupId,

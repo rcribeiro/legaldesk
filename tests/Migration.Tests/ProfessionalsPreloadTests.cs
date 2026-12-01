@@ -124,7 +124,7 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
             issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("2022-07..2022-08", issues.Single(i => i.Code == "history-gap").LegacyValue);
         Assert.Equal("AFA2", issues.Single(i => i.Code == "shared-person" && i.LegacyId == "prof-1").LegacyValue);
-        Assert.Equal(2, professionals["prof-4"].OpenDataIssues);
+        Assert.Equal(4, professionals["prof-4"].OpenDataIssues);
 
         // Reactivated here but still inactive in the legacy system: the next run sets it back, and the history says so.
         await db.Professionals.Where(p => p.LegacyId == "prof-3").ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, ProfessionalStatus.Active).SetProperty(p => p.LeftOn, (DateOnly?)null), ct);
@@ -137,8 +137,11 @@ public sealed class ProfessionalsPreloadTests(DatabaseFixture database, LegacyOr
 
     private static readonly string[] Expected =
     [
-        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6", "office-not-found:prof-6", "shared-person:prof-1",
-        "shared-person:prof-5", "virtual-professional:prof-4",
+        "end-date-in-future:prof-4", "history-current-mismatch:prof-2", "history-gap:prof-2", "history-overlap:prof-6",
+        // Every Professional needs an Office and a Practice Group (owner, 2026-12-01): only prof-2 has both today.
+        "office-missing:prof-1", "office-missing:prof-3", "office-missing:prof-4", "office-missing:prof-5", "office-missing:prof-6",
+        "office-not-found:prof-6", "practice-group-missing:prof-1", "practice-group-missing:prof-3", "practice-group-missing:prof-4",
+        "practice-group-missing:prof-5", "practice-group-missing:prof-6", "shared-person:prof-1", "shared-person:prof-5", "virtual-professional:prof-4",
     ];
 
     private static void AssertReport(PreloadReport report, bool created)

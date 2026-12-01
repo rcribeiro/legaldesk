@@ -47,7 +47,7 @@ API: `/api/reference-lists/{list}` with `list` = `offices`, `practice-areas`, `p
 
 ## 3. Office and Practice Group of a Professional
 
-Both are values of the **Professional Period** (ADR-0033: they classify a month's work), optional, active entries only when new or changed. The Professionals list filters by them and sorts by their names (the list is read in memory, ADR-0033); the export carries code and name.
+Both are values of the **Professional Period** (ADR-0033: they classify a month's work), **required** (*decided, owner, 2026-12-01*: every Professional has an Office and a Practice Group, as SISJURI v11's escritório and grupo jurídico; the Office also gives the Professional's holiday calendar, ADR-0054 §4): creating or editing a Professional without both is refused (`required` on `period.officeId` / `period.practiceGroupId`), active entries only when new or changed. A migrated Professional whose current value is empty keeps it empty with the Data Issue `office-missing` / `practice-group-missing` (counted in the Readiness Scan), and is asked for it on its next save; meanwhile its days count the whole-firm and national holidays. The Professionals list filters by them and sorts by their names (the list is read in memory, ADR-0033); the export carries code and name.
 
 ## 4. Volumes and performance
 

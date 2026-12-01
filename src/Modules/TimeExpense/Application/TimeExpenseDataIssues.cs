@@ -100,6 +100,15 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy legal group (<c>ID_GRUPOJURIDICO</c>) with no migrated Practice Group: the period has none.</summary>
     public const string PracticeGroupNotFound = "practice-group-not-found";
 
+    /// <summary>
+    /// The legacy Professional has no Office (<c>CAD_PROFISSIONAL.ID_ESCRITORIO</c> empty): every Professional Period needs one
+    /// (owner, 2026-12-01; ADR-0054 §4); until it is set, those days count the whole-firm and national holidays.
+    /// </summary>
+    public const string OfficeMissing = "office-missing";
+
+    /// <summary>The legacy Professional has no legal group (<c>CAD_PROFISSIONAL.ID_GRUPOJURIDICO</c> empty): every period needs one.</summary>
+    public const string PracticeGroupMissing = "practice-group-missing";
+
     /// <summary>A legacy placeholder Professional (<c>VIRTUAL = 'S'</c>) used by managerial allocation.</summary>
     public const string VirtualProfessional = "virtual-professional";
 
@@ -113,7 +122,7 @@ internal static class TimeExpenseDataIssues
     {
         await issues.ResolveAsync(Professional, professional.Id,
             [HistoryGap, HistoryOverlap, HistoryCurrentMismatch, HistoryInvalidMonth, HistoryCategoryMissing, InvalidDailyHours, VirtualProfessional,
-             OfficeNotFound, PracticeGroupNotFound], user, ct);
+             OfficeNotFound, PracticeGroupNotFound, OfficeMissing, PracticeGroupMissing], user, ct);
         if (person?.Kind == PersonKinds.Individual)
         {
             await issues.ResolveAsync(Professional, professional.Id, [PersonNotIndividual], user, ct);

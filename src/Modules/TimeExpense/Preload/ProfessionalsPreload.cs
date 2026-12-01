@@ -26,7 +26,8 @@ internal sealed class ProfessionalsPreload(
     /// </summary>
     private static IEnumerable<(string Code, string? Value)> JoinMissingEntries(List<(string Code, string? Value)> found)
     {
-        string[] joined = [TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.PracticeGroupNotFound];
+        string[] joined = [TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.PracticeGroupNotFound, TimeExpenseDataIssues.OfficeMissing,
+            TimeExpenseDataIssues.PracticeGroupMissing];
         foreach (var f in found.Where(f => !joined.Contains(f.Code)))
         {
             yield return f;
@@ -34,7 +35,7 @@ internal sealed class ProfessionalsPreload(
 
         foreach (var group in found.Where(f => joined.Contains(f.Code)).GroupBy(f => f.Code))
         {
-            yield return (group.Key, string.Join("; ", group.Select(f => f.Value).Distinct()));
+            yield return (group.Key, string.Join("; ", group.Select(f => f.Value).OfType<string>().Distinct()) is { Length: > 0 } value ? value : null);
         }
     }
 
@@ -42,15 +43,23 @@ internal sealed class ProfessionalsPreload(
     private sealed record Entries(IReadOnlyDictionary<string, Guid> Offices, IReadOnlyDictionary<string, Guid> Groups, bool DryRun)
     {
         public Guid? Office(string? legacy, string? month, List<(string Code, string? Value)> found) =>
-            Find(Offices, legacy, month, TimeExpenseDataIssues.OfficeNotFound, found);
+            Find(Offices, legacy, month, TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.OfficeMissing, found);
 
         public Guid? Group(string? legacy, string? month, List<(string Code, string? Value)> found) =>
-            Find(Groups, legacy, month, TimeExpenseDataIssues.PracticeGroupNotFound, found);
+            Find(Groups, legacy, month, TimeExpenseDataIssues.PracticeGroupNotFound, TimeExpenseDataIssues.PracticeGroupMissing, found);
 
-        private Guid? Find(IReadOnlyDictionary<string, Guid> map, string? legacy, string? month, string code, List<(string Code, string? Value)> found)
+        private Guid? Find(
+            IReadOnlyDictionary<string, Guid> map, string? legacy, string? month, string code, string missingCode, List<(string Code, string? Value)> found)
         {
             if (legacy is null)
             {
+                // Every Professional needs one now (owner, 2026-12-01): an empty current value is migrated empty with a Data Issue,
+                // never skipped (saving the Professional then asks for it). Earlier months without one stay history.
+                if (month is null)
+                {
+                    found.Add((missingCode, null));
+                }
+
                 return null;
             }
 

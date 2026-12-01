@@ -75,7 +75,7 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
             barNumber = "SP123456",
             startedOn = "2024-03-10",
             login = (string?)"Maria.Ficticia",
-            period = new { categoryId = associate, partner = false, dailyHours = 8m },
+            period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = associate, partner = false, dailyHours = 8m },
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/professionals", request, ct)).StatusCode);
         var professional = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals", request, ct), ct, HttpStatusCode.Created);
@@ -97,8 +97,8 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "mfs", login = null }, ct), "duplicate-initials", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = "MARIA.FICTICIA" }, ct), "duplicate-login", ct);
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = "joão fictício" }, ct), "invalid-login", ct);
-        await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = null, period = new { categoryId = retired, partner = false, dailyHours = 8m } }, ct), "category-inactive", ct);
-        await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = null, period = new { categoryId = associate, partner = false, dailyHours = 25m } }, ct), "invalid-daily-hours", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = null, period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = retired, partner = false, dailyHours = 8m } }, ct), "category-inactive", ct);
+        await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = other, initials = "JF", login = null, period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = associate, partner = false, dailyHours = 25m } }, ct), "invalid-daily-hours", ct);
         var company = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181" }, ct), ct, HttpStatusCode.Created))["id"]!;
         await AssertProblemAsync(admin.PostAsJsonAsync("/api/professionals", request with { personId = company, initials = "EF", login = null }, ct), "person-not-individual", ct);
 
@@ -114,7 +114,7 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
             reviewer = true,
             startedOn = "2024-03-10",
             login = (string?)"maria.ficticia",
-            period = new { categoryId = senior, partner = false, dailyHours = 7.5m, effectiveFrom = (string?)nextMonthStart.ToString("yyyy-MM-dd") },
+            period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = senior, partner = false, dailyHours = 7.5m, effectiveFrom = (string?)nextMonthStart.ToString("yyyy-MM-dd") },
         };
         professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", update, ct), ct);
         Assert.Equal(2, professional["periods"]!.AsArray().Count);
@@ -137,8 +137,9 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
 
         // The scheduled month's own values, sent for that month, change nothing (the scheduled change isn't cancelled), and
         // this month's values sent for this month change nothing either.
-        foreach (var (values, month) in new[] { (new { categoryId = senior, partner = false, dailyHours = 7.5m, effectiveFrom = (string?)nextMonthStart.ToString("yyyy-MM-dd") }, "next"),
-                                                (new { categoryId = associate, partner = false, dailyHours = 8m, effectiveFrom = (string?)null }, "this") })
+        var (testOffice, testGroup) = (await StaffReferences.OfficeAsync(admin), await StaffReferences.PracticeGroupAsync(admin));
+        foreach (var (values, month) in new[] { (new { officeId = testOffice, practiceGroupId = testGroup, categoryId = senior, partner = false, dailyHours = 7.5m, effectiveFrom = (string?)nextMonthStart.ToString("yyyy-MM-dd") }, "next"),
+                                                (new { officeId = testOffice, practiceGroupId = testGroup, categoryId = associate, partner = false, dailyHours = 8m, effectiveFrom = (string?)null }, "this") })
         {
             professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", update with { version = (int)professional["version"]!, period = values }, ct), ct);
             Assert.True(professional["periods"]!.AsArray().Count == 2, month);
@@ -148,14 +149,14 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         professional = await JsonAsync(await admin.PutAsJsonAsync($"/api/professionals/{id}", update with
         {
             version = (int)professional["version"]!,
-            period = new { categoryId = senior, partner = true, dailyHours = 8m, effectiveFrom = (string?)"2024-03-01" },
+            period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = senior, partner = true, dailyHours = 8m, effectiveFrom = (string?)"2024-03-01" },
         }, ct), ct);
         var period = Assert.Single(professional["periods"]!.AsArray())!;
         Assert.Equal(("SEN", true), ((string)period["category"]!["code"]!, (bool)period["partner"]!));
         await AssertProblemAsync(admin.PutAsJsonAsync($"/api/professionals/{id}", update with
         {
             version = (int)professional["version"]!,
-            period = new { categoryId = senior, partner = false, dailyHours = 8m, effectiveFrom = (string?)"2024-01-01" },
+            period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = senior, partner = false, dailyHours = 8m, effectiveFrom = (string?)"2024-01-01" },
         }, ct), "before-start-date", ct);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/professionals/{id}", update, ct)).StatusCode); // stale version
 
@@ -231,8 +232,8 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
             duplicate = person.Id;
         }
 
-        var first = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals", new { personId = kept, initials = "AF", startedOn = "2025-01-02", period = new { categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
-        var second = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals", new { personId = duplicate, initials = "AF2", startedOn = "2025-06-01", period = new { categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
+        var first = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals", new { personId = kept, initials = "AF", startedOn = "2025-01-02", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
+        var second = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals", new { personId = duplicate, initials = "AF2", startedOn = "2025-06-01", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
 
         var merged = await admin.PostAsJsonAsync("/api/persons/merge", new { keepId = kept, mergeIds = new[] { duplicate }, person = new { kind = "Individual", name = "Ana Fictícia", taxId = cpf } }, ct);
         Assert.Equal(HttpStatusCode.OK, merged.StatusCode);
@@ -297,7 +298,7 @@ public sealed class ProfessionalApiTests(DatabaseFixture database)
         }
 
         var professional = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId, initials, startedOn = "2025-01-02", period = new { categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
+            new { personId, initials, startedOn = "2025-01-02", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 6m } }, ct), ct, HttpStatusCode.Created);
         return (personId, (string)professional["id"]!);
     }
 

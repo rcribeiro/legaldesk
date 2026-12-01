@@ -80,6 +80,12 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Grupo econômico não encontrado",
     "client-group-not-found.help":
       "O grupo do sistema anterior não foi migrado; o campo ficou vazio. Escolha o grupo econômico e salve.",
+    "office-missing": "Profissional sem unidade",
+    "office-missing.help":
+      "No sistema anterior este profissional não tinha unidade do escritório. Todo profissional precisa de uma: até lá, os dias dele contam só os feriados de todo o escritório e os nacionais. Edite o profissional, escolha a unidade e salve.",
+    "practice-group-missing": "Profissional sem grupo jurídico",
+    "practice-group-missing.help":
+      "No sistema anterior este profissional não tinha grupo jurídico. Todo profissional precisa de um. Edite o profissional, escolha o grupo jurídico e salve.",
     "practice-group-not-found": "Grupo jurídico não encontrado",
     "practice-group-not-found.help":
       "O grupo jurídico do sistema anterior não foi migrado; o período ficou sem ele. Escolha o grupo jurídico e salve.",
@@ -275,6 +281,12 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Client group not found",
     "client-group-not-found.help":
       "The legacy group wasn't migrated; the field was left empty. Choose the client group and save.",
+    "office-missing": "Timekeeper without an office",
+    "office-missing.help":
+      "In the legacy system this timekeeper had no office. Every timekeeper needs one: until then, their days count only whole-firm and national holidays. Edit the timekeeper, pick the office and save.",
+    "practice-group-missing": "Timekeeper without a practice group",
+    "practice-group-missing.help":
+      "In the legacy system this timekeeper had no practice group. Every timekeeper needs one. Edit the timekeeper, pick the practice group and save.",
     "practice-group-not-found": "Practice group not found",
     "practice-group-not-found.help":
       "The legacy legal group wasn't migrated; the period has none. Choose the practice group and save.",
@@ -468,6 +480,12 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Grupo económico no encontrado",
     "client-group-not-found.help":
       "El grupo del sistema anterior no se migró; el campo quedó vacío. Elige el grupo económico y guarda.",
+    "office-missing": "Profesional sin oficina",
+    "office-missing.help":
+      "En el sistema anterior este profesional no tenía oficina. Todo profesional necesita una: hasta entonces, sus días cuentan solo los feriados de todo el estudio y los nacionales. Edita el profesional, elige la oficina y guarda.",
+    "practice-group-missing": "Profesional sin grupo de práctica",
+    "practice-group-missing.help":
+      "En el sistema anterior este profesional no tenía grupo de práctica. Todo profesional necesita uno. Edita el profesional, elige el grupo de práctica y guarda.",
     "practice-group-not-found": "Grupo de práctica no encontrado",
     "practice-group-not-found.help":
       "El grupo jurídico del sistema anterior no se migró; el período quedó sin él. Elige el grupo de práctica y guarda.",
