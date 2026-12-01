@@ -14,6 +14,8 @@ import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { useGet } from "./use-get";
+
 import { cursorStack, type CursorStack, type PrebillPage, type PrebillRow } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
 import { GenerateDialog } from "./generate-dialog";
@@ -33,7 +35,7 @@ const PAGE_SIZE = 25;
  */
 export function PrebillsPage() {
   const navigate = useNavigate();
-  const { can } = useAccess();
+  const { can, access } = useAccess();
   const { m, format, date, dateTime, money, locale } = useI18n(prebillMessages);
   const { m: lm } = useI18n(listMessages);
   const [params, setParams] = useSearchParams();
@@ -46,6 +48,8 @@ export function PrebillsPage() {
   const canCancel = can("prebills.cancel");
   const canRun = can("prebill-batches.run");
   const amounts = can("billing.view-amounts");
+  // A batch is seen by whoever started it (who generated its Pre-bills) or with prebill-batches.view-all (ADR-0047 §14).
+  const seesBatch = (generatedBy: string) => generatedBy === access?.login || can("prebill-batches.view-all");
 
   function go(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
@@ -76,7 +80,7 @@ export function PrebillsPage() {
       after: after ?? "",
     }).filter(([, v]) => v),
   ).toString();
-  const result = useApi<PrebillPage>(canView ? `/api/prebills?${query}&r=${reload}` : null);
+  const result = useGet<PrebillPage>(canView ? `/api/prebills?${query}` : null, reload);
   const clientName = useApi<{ code: string; person: { name: string } }>(
     values.clientId ? `/api/clients/${values.clientId}` : null,
   );
@@ -210,12 +214,14 @@ export function PrebillsPage() {
           {values.batchId && (
             <span className="inline-flex items-center gap-2">
               {chip("batchId", m.batchFilter, values.batchId.slice(0, 8))}
-              <Link
-                to={`/prebill-batches/${values.batchId}`}
-                className="text-xs text-[var(--ds-foreground-brand)] hover:underline"
-              >
-                {m.actionBatch}
-              </Link>
+              {result.status === "ok" && result.data.items[0] && seesBatch(result.data.items[0].generatedBy) && (
+                <Link
+                  to={`/prebill-batches/${values.batchId}`}
+                  className="text-xs text-[var(--ds-foreground-brand)] hover:underline"
+                >
+                  {m.actionBatch}
+                </Link>
+              )}
             </span>
           )}
           {values.feesTo && chip("feesTo", m.feesToFilter, date(values.feesTo))}
@@ -317,8 +323,8 @@ export function PrebillsPage() {
                             <Icon name="cancel" size="sm" /> {m.actionCancel}
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            disabled={!row.batchId}
-                            reason={m.noBatch}
+                            disabled={!row.batchId || !seesBatch(row.generatedBy)}
+                            reason={row.batchId ? m.batchHidden : m.noBatch}
                             onSelect={() => row.batchId && navigate(`/prebill-batches/${row.batchId}`)}
                           >
                             <Icon name="dynamic_feed" size="sm" /> {m.actionBatch}

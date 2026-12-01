@@ -60,7 +60,7 @@ Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por v
 
 ## Los valores cambiaron desde la generación
 
-Si la tarifa de algún registro cambia después de generar la prefactura (por ejemplo, un tarifario corregido), la prefactura muestra el aviso **Los valores cambiaron desde la generación** con la diferencia. La prefactura no cambia sola: lo que se revisó sigue igual. Para usar los valores nuevos, usa **Cancelar y generar de nuevo**: la prefactura se cancela con el motivo y un nuevo lote genera la prefactura del acuerdo para el mismo período.
+Si la tarifa de algún registro cambia después de generar la prefactura (por ejemplo, un tarifario corregido), la prefactura muestra el aviso **Los valores cambiaron desde la generación** con la diferencia. La prefactura no cambia sola: lo que se revisó sigue igual. Para usar los valores nuevos, usa **Cancelar y generar de nuevo**: la prefactura se cancela con el motivo y un nuevo lote genera la prefactura del acuerdo para el mismo período. Solo está disponible con el acuerdo activo. Si el nuevo lote no puede empezar, la pantalla avisa que la prefactura ya se canceló y ofrece **Generar de nuevo**, con el mismo acuerdo y el mismo período.
 
 ## Cancelar una prefactura
 
@@ -68,7 +68,8 @@ Si la tarifa de algún registro cambia después de generar la prefactura (por ej
 
 ## Quién puede
 
-- **Ver prefacturas**: abrir la lista, las prefacturas y los lotes.
-- **Generar prefacturas**: iniciar lotes y reprocesarlos; cada usuario ve los lotes que inició, y quien puede ver todos los lotes ve los demás.
+- **Ver prefacturas**: abrir la lista y las prefacturas.
+- **Generar prefacturas**: iniciar lotes, seguirlos, reprocesarlos y cancelarlos. Cada lote lo ve quien lo inició.
+- **Ver los lotes de prefacturas de todos**: ver también los lotes que iniciaron otras personas. Sin ese permiso, **Ver lote** no está disponible en los lotes de otros y dice por qué.
 - **Cancelar prefacturas**: separado de la revisión, como en LegalDesk 12.
 - **Ver importes de facturación**: sin ese permiso, la pantalla muestra horas, asuntos y estados, pero ningún importe.

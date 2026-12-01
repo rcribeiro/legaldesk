@@ -60,7 +60,7 @@ Click **Show entries** on a matter to see its time and installments, 50 at a tim
 
 ## Values changed since generated
 
-If an entry's rate changes after the pre-bill was generated (for example, a corrected rate table), the pre-bill shows **Values changed since generated** with the difference. The pre-bill doesn't change on its own: what was reviewed stays the same. To use the new values, use **Cancel and generate again**: the pre-bill is canceled with the reason and a new batch generates the arrangement's pre-bill for the same period.
+If an entry's rate changes after the pre-bill was generated (for example, a corrected rate table), the pre-bill shows **Values changed since generated** with the difference. The pre-bill doesn't change on its own: what was reviewed stays the same. To use the new values, use **Cancel and generate again**: the pre-bill is canceled with the reason and a new batch generates the arrangement's pre-bill for the same period. It's available only while the arrangement is active. If the new batch can't start, the page says the pre-bill was already canceled and offers **Generate again**, with the same arrangement and period.
 
 ## Cancel a pre-bill
 
@@ -68,7 +68,8 @@ If an entry's rate changes after the pre-bill was generated (for example, a corr
 
 ## Who can
 
-- **View pre-bills**: open the list, the pre-bills and the batches.
-- **Generate pre-bills**: start batches and re-run them; each user sees the batches they started, and whoever can view all batches sees the others.
+- **View pre-bills**: open the list and the pre-bills.
+- **Generate pre-bills**: start batches, follow them, re-run and cancel them. Each batch is seen by whoever started it.
+- **View everyone's pre-bill batches**: also see batches started by other people. Without it, **View batch** is unavailable on other people's batches and says why.
 - **Cancel pre-bills**: kept apart from review, as in LegalDesk 12.
 - **View billing amounts**: without it, the page shows hours, matters and statuses, but no amounts.

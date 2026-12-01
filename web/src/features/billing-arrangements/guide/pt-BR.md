@@ -92,7 +92,7 @@ Na lista, as abas **Prontas para faturar**, **Incompletas** e **Inativas** mostr
 
 ## Gerar a pré-fatura de uma regra
 
-Na tela da regra, **Gerar pré-fatura** gera a [pré-fatura](/prebills) só desta regra, para o período que você escolher. Se a regra já está num lote em andamento, a tela avisa. Uma regra incompleta não gera pré-fatura: ela fica com uma pendência que diz o que falta.
+Na tela da regra, **Gerar pré-fatura** gera a [pré-fatura](/prebills) só desta regra, para o período que você escolher. Se a regra já está num lote em andamento, a tela avisa. Uma regra incompleta não gera pré-fatura: ela fica com uma pendência que diz o que falta. Uma regra inativa não gera pré-fatura: ative-a antes.
 
 ## Nenhum lançamento fica sem regra
 

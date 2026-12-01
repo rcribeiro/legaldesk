@@ -338,9 +338,17 @@ export function ArrangementEditor() {
         {loaded && (canEdit || canGenerate) && (
           <div className="flex gap-2" data-tour="arrangement-actions">
             {canGenerate && (
-              <Button variant="outline" size="sm" onClick={() => setGenerating(true)} data-tour="arrangement-generate">
-                <Icon name="post_add" size="sm" /> {prm.generateOne}
-              </Button>
+              <span title={loaded.active ? undefined : prm.arrangementInactive}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!loaded.active}
+                  onClick={() => setGenerating(true)}
+                  data-tour="arrangement-generate"
+                >
+                  <Icon name="post_add" size="sm" /> {prm.generateOne}
+                </Button>
+              </span>
             )}
             {canEdit &&
               (loaded.active ? (

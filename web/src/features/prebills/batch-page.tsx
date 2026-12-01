@@ -10,7 +10,6 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { useI18n } from "@/i18n/i18n";
-import { useApi } from "@/useApi";
 
 import {
   batchProgress,
@@ -26,6 +25,7 @@ import {
   type PrebillUnitPage,
 } from "./api";
 import { prebillMessages } from "./messages";
+import { useGet } from "./use-get";
 
 const POLL_MS = 5000;
 const UNITS_PAGE = 50;
@@ -63,20 +63,9 @@ function BatchView({ id }: { id: string }) {
         : null,
   );
 
-  const [batch, setBatch] = useState<
-    { status: "loading" } | { status: "error" } | { status: "ok"; data: PrebillBatch }
-  >({
-    status: "loading",
-  });
+  // A poll that fails after the first load keeps the last answer and tries again on the next tick (never "not found").
   const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.get<PrebillBatch>(`/api/prebill-batches/${id}`, controller.signal).then((r) => {
-      if (controller.signal.aborted) return;
-      setBatch(r.ok ? { status: "ok", data: r.data } : { status: "error" });
-    });
-    return () => controller.abort();
-  }, [api, id, tick]);
+  const batch = useGet<PrebillBatch>(`/api/prebill-batches/${id}`, tick, true);
 
   const active = batch.status === "ok" && isBatchActive(batch.data.state);
   useEffect(() => {
@@ -92,10 +81,11 @@ function BatchView({ id }: { id: string }) {
   const after = cursorStack.current(cursors);
   // The units are read again only when the counts changed (one request per tick at most, not two).
   const countsKey = batch.status === "ok" ? JSON.stringify(batch.data.outcomes) : "";
-  const units = useApi<PrebillUnitPage>(
+  const units = useGet<PrebillUnitPage>(
     batch.status === "ok"
-      ? `/api/prebill-batches/${id}/units?pageSize=${UNITS_PAGE}${outcome ? `&outcome=${outcome}` : ""}${after ? `&after=${encodeURIComponent(after)}` : ""}&k=${encodeURIComponent(countsKey)}`
+      ? `/api/prebill-batches/${id}/units?pageSize=${UNITS_PAGE}${outcome ? `&outcome=${outcome}` : ""}${after ? `&after=${encodeURIComponent(after)}` : ""}`
       : null,
+    countsKey,
   );
 
   if (batch.status === "loading") {
@@ -252,6 +242,11 @@ function BatchView({ id }: { id: string }) {
           {format(m.progress, { percent: String(progress) })}
           {active && ` · ${m.polling}`}
         </p>
+        {batch.stale && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {m.refreshFailed}
+          </p>
+        )}
       </div>
 
       {b.notCoveredIssues > 0 && (

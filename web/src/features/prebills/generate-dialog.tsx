@@ -33,10 +33,13 @@ export function GenerateDialog({
   open,
   onOpenChange,
   arrangement,
+  period: fixedPeriod,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   arrangement?: Picked;
+  /** Fixes the fees period (retrying "Cancelar e gerar de novo": the canceled Pre-bill's period). */
+  period?: { from: string | null; to: string };
 }) {
   const api = useApiClient();
   const navigate = useNavigate();
@@ -48,8 +51,10 @@ export function GenerateDialog({
     arrangement || canSearchArrangements ? "arrangements" : "clients",
   );
   const [chosen, setChosen] = useState<Picked[]>(arrangement ? [arrangement] : []);
-  const [from, setFrom] = useState(period.from);
-  const [to, setTo] = useState(period.to);
+  const [from, setFrom] = useState(fixedPeriod ? (fixedPeriod.from ?? "") : period.from);
+  const [to, setTo] = useState(fixedPeriod?.to ?? period.to);
+  // One key per dialog: a double submit or a retried request returns the same batch (spec §3.11, Idempotency-Key).
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<string | null>(null);
@@ -106,7 +111,9 @@ export function GenerateDialog({
       itemKinds: ["Fees"],
     };
     setBusy(true);
-    const r = await api.post<PrebillBatch>("/api/prebill-batches", body).finally(() => setBusy(false));
+    const r = await api
+      .post<PrebillBatch>("/api/prebill-batches", body, { "Idempotency-Key": idempotencyKey })
+      .finally(() => setBusy(false));
     if (!r.ok) {
       if (r.status === 409) setFailure(m.inBatch);
       else if (r.status === 422) setErrors(problemsToErrors(r.problems));
@@ -227,10 +234,10 @@ export function GenerateDialog({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="prebills-fees-from" label={m.feesFrom} help={m.feesFromHelp} error={errors.feesFrom}>
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <Input type="date" value={from} readOnly={!!fixedPeriod} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field id="prebills-fees-to" label={m.feesTo} required error={errors.feesTo}>
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <Input type="date" value={to} readOnly={!!fixedPeriod} onChange={(e) => setTo(e.target.value)} />
           </Field>
         </div>
         <div className="flex flex-col gap-1">

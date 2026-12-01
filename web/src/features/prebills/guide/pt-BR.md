@@ -60,7 +60,7 @@ Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 po
 
 ## Valores mudaram desde a geração
 
-Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (por exemplo, uma tabela de honorários corrigida), a pré-fatura mostra o aviso **Valores mudaram desde a geração** com a diferença. A pré-fatura não muda sozinha: o que foi conferido continua igual. Para usar os valores novos, use **Cancelar e gerar de novo**: a pré-fatura é cancelada com o motivo e um novo lote gera a pré-fatura da regra para o mesmo período.
+Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (por exemplo, uma tabela de honorários corrigida), a pré-fatura mostra o aviso **Valores mudaram desde a geração** com a diferença. A pré-fatura não muda sozinha: o que foi conferido continua igual. Para usar os valores novos, use **Cancelar e gerar de novo**: a pré-fatura é cancelada com o motivo e um novo lote gera a pré-fatura da regra para o mesmo período. Essa ação só fica disponível com a regra ativa. Se o novo lote não puder começar, a tela avisa que a pré-fatura já foi cancelada e oferece **Gerar de novo**, com a mesma regra e o mesmo período.
 
 ## Cancelar uma pré-fatura
 
@@ -68,7 +68,8 @@ Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (p
 
 ## Quem pode
 
-- **Ver pré-faturas**: abrir a lista, as pré-faturas e os lotes.
-- **Gerar pré-faturas**: iniciar lotes e reprocessá-los; cada usuário vê os lotes que iniciou, e quem pode ver todos os lotes vê os demais.
+- **Ver pré-faturas**: abrir a lista e as pré-faturas.
+- **Gerar pré-faturas**: iniciar lotes, acompanhá-los, reprocessá-los e cancelá-los. Cada lote é visto por quem o iniciou.
+- **Ver os lotes de pré-faturas de todos**: ver também os lotes iniciados por outras pessoas. Sem ela, **Ver lote** fica indisponível nos lotes dos outros e diz por quê.
 - **Cancelar pré-faturas**: separado da revisão, como no LegalDesk 12.
 - **Ver valores de faturamento**: sem essa permissão, a tela mostra horas, casos e situações, mas nenhum valor.

@@ -45,7 +45,7 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
 
   // The Pre-bill: header, the fixed fee's total, its Matter with instalment 1 on the first page of lines.
   await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
-  await expect(page.getByText("Em revisão").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 }).getByText("Em revisão")).toBeVisible();
   await expect(page.getByTestId("prebill-section")).toHaveCount(1);
   await expect(page.locator("[data-tour='prebill-totals']")).toContainText("1.000,00");
   await page.getByRole("button", { name: /Ver lançamentos/ }).click();

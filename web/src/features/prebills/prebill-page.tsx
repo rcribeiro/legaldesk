@@ -13,6 +13,8 @@ import { formatDecimalHours } from "@/features/time-entries/duration";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { useGet } from "./use-get";
+
 import {
   cursorStack,
   instalmentOf,
@@ -29,6 +31,7 @@ import {
   type SnapshotPayor,
 } from "./api";
 import { CancelPrebillDialog } from "./cancel-dialog";
+import { GenerateDialog } from "./generate-dialog";
 import { prebillMessages, type PrebillMessages } from "./messages";
 
 const LINES_PAGE = 50;
@@ -45,11 +48,11 @@ export function PrebillPage() {
   const { id = "" } = useParams();
   const api = useApiClient();
   const navigate = useNavigate();
-  const { can } = useAccess();
+  const { can, access } = useAccess();
   const { m, format, date, dateTime, money, number, locale } = useI18n(prebillMessages);
   const [reload, setReload] = useState(0);
-  const result = useApi<Prebill>(can("prebills.view") ? `/api/prebills/${id}?r=${reload}` : null);
-  const history = useApi<PrebillEvent[]>(can("prebills.view") ? `/api/prebills/${id}/history?r=${reload}` : null);
+  const result = useGet<Prebill>(can("prebills.view") ? `/api/prebills/${id}` : null, reload, true);
+  const history = useGet<PrebillEvent[]>(can("prebills.view") ? `/api/prebills/${id}/history` : null, reload);
   const prebill = result.status === "ok" ? result.data : null;
   const seesArrangements = can("billing-arrangements.view") || can("billing-arrangements.edit");
   const arrangement = useApi<Arrangement>(
@@ -57,7 +60,10 @@ export function PrebillPage() {
   );
   const [open, setOpen] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [dialog, setDialog] = useState<"cancel" | "regenerate" | null>(null);
+  const [dialog, setDialog] = useState<"cancel" | "regenerate" | "retry" | null>(null);
+  // One key per page visit: retrying "Cancelar e gerar de novo" never starts two batches.
+  const [regenerateKey] = useState(() => crypto.randomUUID());
+  const [retry, setRetry] = useState<string | null>(null);
   // Names of the Professionals on the pages seen so far (a handful per page), kept for the visit.
   const [professionals] = useState<Names>(() => new Map());
 
@@ -94,7 +100,16 @@ export function PrebillPage() {
     format(m.payorN, { n: String(position ?? payors.find((p) => p.payorId === payorId)?.position ?? "?") });
   const originLabel = (origin: string | undefined) => (origin === "Payor" ? m.originPayor : m.originArrangement);
   const cancelDisabledReason = !canCancel ? m.noCancelPermission : !inReview ? m.alreadyCanceled : undefined;
-  const regenerateReason = !canCancel || !canRun ? m.regenerateNeeds : !inReview ? m.alreadyCanceled : undefined;
+  const regenerateReason =
+    !canCancel || !canRun
+      ? m.regenerateNeeds
+      : !inReview
+        ? m.alreadyCanceled
+        : !prebill.arrangement?.active
+          ? m.regenerateNoArrangement
+          : undefined;
+  // A batch is seen by whoever started it (the Pre-bill's generator) or with prebill-batches.view-all (ADR-0047 §14).
+  const seesBatch = prebill.generatedBy === access?.login || can("prebill-batches.view-all");
 
   async function regenerate(outcome: "ok" | "changed" | "error") {
     setDialog(null);
@@ -103,16 +118,26 @@ export function PrebillPage() {
       setReload((n) => n + 1);
       return;
     }
-    if (!prebill.arrangement) return setReload((n) => n + 1);
-    const r = await api.post<PrebillBatch>("/api/prebill-batches", {
-      arrangementIds: [prebill.arrangement.id],
-      feesFrom: prebill.feesFrom,
-      feesTo: prebill.feesTo,
-      itemKinds: ["Fees"],
-    });
+    setReload((n) => n + 1);
+    if (!prebill.arrangement) return; // never reached: the action is disabled without an active arrangement
+    const r = await api.post<PrebillBatch>(
+      "/api/prebill-batches",
+      {
+        arrangementIds: [prebill.arrangement.id],
+        feesFrom: prebill.feesFrom,
+        feesTo: prebill.feesTo,
+        itemKinds: ["Fees"],
+      },
+      { "Idempotency-Key": regenerateKey },
+    );
     if (!r.ok) {
-      setBanner({ kind: "error", text: r.status === 409 ? m.inBatch : m.actionError });
-      setReload((n) => n + 1);
+      // The Pre-bill is canceled already: say so, and offer to generate again with the same arrangement and period.
+      const text = format(m.regenerateFailed, {
+        number: String(prebill.number),
+        reason: r.status === 409 ? m.inBatch : m.actionError,
+      });
+      setBanner({ kind: "error", text });
+      setRetry(text);
       return;
     }
     navigate(`/prebill-batches/${r.data.id}`, {
@@ -168,12 +193,18 @@ export function PrebillPage() {
             {prebill.batchId && (
               <>
                 {" · "}
-                <Link
-                  to={`/prebill-batches/${prebill.batchId}`}
-                  className="text-[var(--ds-foreground-brand)] hover:underline"
-                >
-                  {m.actionBatch}
-                </Link>
+                {seesBatch ? (
+                  <Link
+                    to={`/prebill-batches/${prebill.batchId}`}
+                    className="text-[var(--ds-foreground-brand)] hover:underline"
+                  >
+                    {m.actionBatch}
+                  </Link>
+                ) : (
+                  <span title={m.batchHidden}>
+                    {m.actionBatch} ({m.batchHidden})
+                  </span>
+                )}
               </>
             )}
           </p>
@@ -209,6 +240,11 @@ export function PrebillPage() {
           className={banner.kind === "error" ? "text-destructive" : "text-success"}
         >
           {banner.text}
+          {retry === banner.text && prebill.arrangement && canRun && (
+            <Button variant="outline" size="sm" className="ml-3" onClick={() => setDialog("retry")}>
+              <Icon name="replay" size="sm" /> {m.retryGenerate}
+            </Button>
+          )}
         </p>
       )}
 
@@ -355,6 +391,17 @@ export function PrebillPage() {
             );
             setReload((n) => n + 1);
           }}
+        />
+      )}
+      {dialog === "retry" && prebill.arrangement && (
+        <GenerateDialog
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          arrangement={{
+            id: prebill.arrangement.id,
+            label: `${prebill.arrangement.code} · ${prebill.arrangement.name}`,
+          }}
+          period={{ from: prebill.feesFrom, to: prebill.feesTo }}
         />
       )}
       {dialog === "regenerate" && (
@@ -583,8 +630,9 @@ function SectionLines({
         `/api/professionals?pageSize=100&${missing.map((id) => `ids=${encodeURIComponent(id)}`).join("&")}`,
       )
       .then((r) => {
-        if (!r.ok) return;
-        for (const p of r.data.items) professionals.set(p.id, `${p.initials} · ${p.name}`);
+        if (r.ok) for (const p of r.data.items) professionals.set(p.id, `${p.initials} · ${p.name}`);
+        // Not found, not visible or the lookup failed: show "—" instead of waiting forever.
+        for (const id of missing) if (!professionals.has(id)) professionals.set(id, "");
         if (current) setNamed((n) => n + 1);
       });
     return () => {
@@ -630,7 +678,7 @@ function SectionLines({
               <tr key={line.id} data-testid="prebill-line">
                 <Td className="tabular-nums">{date(line.day)}</Td>
                 <Td>{kindLabel(line)}</Td>
-                <Td>{line.billedAsId ? (professionals.get(line.billedAsId) ?? "…") : "—"}</Td>
+                <Td>{line.billedAsId ? (professionals.get(line.billedAsId) ?? "…") || "—" : "—"}</Td>
                 <Td className="text-right tabular-nums">{line.minutes === null ? "—" : hours(line.minutes)}</Td>
                 {amounts && (
                   <Td className="text-right tabular-nums">{line.rate === null ? "—" : money(line.rate, currency)}</Td>

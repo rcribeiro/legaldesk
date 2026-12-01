@@ -92,7 +92,7 @@ En la lista, las pestañas **Listo para facturar**, **Incompleto** e **Inactivo*
 
 ## Generar la prefactura de un acuerdo
 
-En la pantalla del acuerdo, **Generar prefactura** genera la [prefactura](/prebills) solo de este acuerdo, para el período que elijas. Si el acuerdo ya está en un lote en curso, la pantalla lo avisa. Un acuerdo incompleto no genera prefactura: queda con un pendiente que indica lo que falta.
+En la pantalla del acuerdo, **Generar prefactura** genera la [prefactura](/prebills) solo de este acuerdo, para el período que elijas. Si el acuerdo ya está en un lote en curso, la pantalla lo avisa. Un acuerdo incompleto no genera prefactura: queda con un pendiente que indica lo que falta. Un acuerdo inactivo no genera prefactura: actívalo antes.
 
 ## Ningún registro queda sin acuerdo
 
