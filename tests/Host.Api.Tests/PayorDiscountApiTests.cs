@@ -51,6 +51,60 @@ public sealed class PayorDiscountApiTests(DatabaseFixture database)
         Assert.Equal(140m, result.Totals.Discounts);
     }
 
+    [Fact]
+    public async Task An_ended_standard_discount_leaves_no_inherited_discount_and_a_merge_keeps_the_survivor_s_own()
+    {
+        var (factory, api, ct) = await ApiAsync("pd_expired");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "Empresa Fictícia Ltda", "11.222.333/0001-81", ct);
+        var holdingPerson = (string)(await api.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Fictícia Holding S.A.", taxId = "12.ABC.345/01DE-35" }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var matter = await api.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Consultoria Fictícia" }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
+        var saved = await api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = (string?)arrangement["feeType"]?["id"],
+            currency = (string)arrangement["currency"]!,
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            payors = new object[]
+            {
+                new { personId = (string)client["person"]!["id"]!, share = 60m, overrides = new { discount = 5m } },
+                new { personId = holdingPerson, share = 40m, overrides = new { discount = 20m } },
+            },
+            discounts = new object[] { new { label = "Desconto antigo", kind = "Percentage", value = 10m, toMonth = "2020-01-01" } },
+        }, ct).OkAsync(ct);
+        Assert.Equal((5m, "Payor"), ((decimal)saved["payors"]![0]!["effective"]!["discount"]!["percent"]!, (string)saved["payors"]![0]!["effective"]!["discount"]!["origin"]!));
+
+        // The holding's Person is merged into the Client's: the survivor keeps its own 5%, the 20% is recorded as discarded.
+        await api.PostAsJsonAsync("/api/persons/merge", new
+        {
+            keepId = (string)client["person"]!["id"]!,
+            mergeIds = new[] { holdingPerson },
+            person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81" },
+        }, ct).OkAsync(ct);
+        var after = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        var payor = Assert.Single(after["payors"]!.AsArray())!;
+        Assert.Equal((100m, 5m), ((decimal)payor["share"]!, (decimal)payor["overrides"]!["discount"]!));
+        var history = (await api.GetFromJsonAsync<JsonArray>($"/api/billing-arrangements/{arrangement["id"]}/history", ct))!;
+        Assert.Contains("discount 20.00% of the merged Payor discarded", (string)history.First(h => (string)h!["kind"]! == "PayorsMerged")!["detail"]!);
+
+        // Without its own discount, a Payor inherits nothing: the only standard discount has ended.
+        var current = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        var cleared = await api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
+        {
+            version = (int)current["version"]!,
+            name = (string)current["name"]!,
+            feeTypeId = (string?)current["feeType"]?["id"],
+            currency = (string)current["currency"]!,
+            invoiceLanguage = (string)current["invoiceLanguage"]!,
+            payors = current["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]!, overrides = new { discount = (decimal?)null } }),
+        }, ct).OkAsync(ct);
+        var inherited = cleared["payors"]![0]!["effective"]!["discount"]!;
+        Assert.Equal(((decimal?)null, "Arrangement"), ((decimal?)inherited["percent"], (string)inherited["origin"]!));
+    }
+
     private static Task<HttpResponseMessage> Put(HttpClient api, JsonObject arrangement, string holding, decimal discount, CancellationToken ct) =>
         api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
         {

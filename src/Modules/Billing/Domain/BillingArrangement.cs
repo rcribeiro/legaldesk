@@ -317,7 +317,8 @@ public sealed class BillingArrangement : IVersioned
     /// Merged Persons' shares move to the kept Person (ADR-0028 §5, spec rule 13). If both paid, they become one Payor with the
     /// shares added, at the kept Person's own row's address, so each Person still appears once and the shares still add up.
     /// </summary>
-    internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept)
+    /// <param name="notes">Receives what the merge discarded (a merged Payor's own discount), for the history.</param>
+    internal bool MovePayors(IReadOnlySet<Guid> merged, Guid kept, List<string>? notes = null)
     {
         // Invoice Contacts are a role of their Person too (ADR-0035 §6): they move to the kept Person with their contact points,
         // whose ids the merge keeps.
@@ -345,7 +346,11 @@ public sealed class BillingArrangement : IVersioned
             var first = ordered[0];
             foreach (var other in ordered.Skip(1))
             {
-                first.Absorb(other);
+                if (first.Absorb(other) is { } note)
+                {
+                    notes?.Add(note);
+                }
+
                 _payors.Remove(other);
             }
         }
@@ -467,7 +472,11 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         return true;
     }
 
-    internal void Absorb(ArrangementPayor other)
+    /// <summary>
+    /// Takes in a merged Payor's share and contacts. Its own discount is never carried over: applied to the whole merged share,
+    /// it would change what the surviving Payor is billed; a discarded one is returned for the history.
+    /// </summary>
+    internal string? Absorb(ArrangementPayor other)
     {
         Share += other.Share;
         AddressId ??= other.AddressId;
@@ -475,7 +484,9 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         CurrencyOverride ??= other.CurrencyOverride;
         InvoiceLanguageOverride ??= other.InvoiceLanguageOverride;
         CoverLetterLanguageOverride ??= other.CoverLetterLanguageOverride;
-        DiscountOverride ??= other.DiscountOverride;
+        var discarded = other.DiscountOverride is { } d && d != DiscountOverride
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"discount {d:0.00}% of the merged Payor discarded; kept {(DiscountOverride is { } k ? $"{k:0.00}%" : "the arrangement's")}")
+            : null;
         var next = _contacts.Count == 0 ? 0 : _contacts.Max(c => c.SortOrder) + 1;
         foreach (var c in other._contacts.Where(c => _contacts.All(mine => mine.PersonId != c.PersonId)).OrderBy(c => c.SortOrder))
         {
@@ -487,6 +498,8 @@ public sealed class ArrangementPayor(Guid id, Guid personId, Guid? addressId, de
         {
             _contacts.OrderBy(c => c.SortOrder).First().Promote();
         }
+
+        return discarded;
     }
 }
 

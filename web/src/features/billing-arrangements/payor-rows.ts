@@ -22,8 +22,10 @@ export type ArrangementTerms = {
   currency: string;
   invoiceLanguage: string;
   coverLetterLanguage: string;
-  /** The standard discount (%) in force this month, null when there is none. */
+  /** The standard discount (%) in force this month, as the form has it; null when there is none. */
   standardDiscount: number | null;
+  /** Whether other percentage discounts (a Matter subset, a Matter discount) also apply on fees this month. */
+  otherPercentageDiscounts: boolean;
 };
 
 export const hasOverrides = (o: OverrideRow) =>

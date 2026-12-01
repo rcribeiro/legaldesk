@@ -154,6 +154,7 @@ internal sealed partial class BillingArrangementService(
             return false;
         }
 
+        var notes = new List<string>();
         foreach (var person in merged)
         {
             var survivor = person.MergedIntoId!.Value;
@@ -162,11 +163,12 @@ internal sealed partial class BillingArrangementService(
                 survivor = next;
             }
 
-            arrangement.MovePayors(new HashSet<Guid> { person.Id }, survivor);
+            arrangement.MovePayors(new HashSet<Guid> { person.Id }, survivor, notes);
         }
 
         arrangement.Touch(PersonsMergedHandler.Actor, clock.Now);
-        db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.PayorsMerged, null, null, PersonsMergedHandler.Actor, clock.Now));
+        db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.PayorsMerged, null,
+            notes.Count == 0 ? null : string.Join('\n', notes), PersonsMergedHandler.Actor, clock.Now));
         try
         {
             await db.SaveChangesAsync(ct);

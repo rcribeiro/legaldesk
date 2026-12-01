@@ -93,6 +93,29 @@ const payorsOf = (a: Arrangement, locale: Locale): PayorRow[] =>
     },
   }));
 
+/**
+ * The percentage discounts on fees in force this month, as the form has them (not as last saved): the standard one (the
+ * first in force, a percentage on fees for every Matter) and whether others apply (a Matter subset, a Matter discount).
+ */
+function percentageDiscountsOf(rows: DiscountRow[], arrangement: Arrangement | null, locale: Locale) {
+  const month = firmMonth();
+  const inForce = rows.filter(
+    (r) =>
+      r.kind === "Percentage" &&
+      r.appliesTo.includes("Fees") &&
+      (!r.fromMonth || r.fromMonth <= month) &&
+      (!r.toMonth || month <= r.toMonth),
+  );
+  const first = rows.find((r) => (!r.fromMonth || r.fromMonth <= month) && (!r.toMonth || month <= r.toMonth));
+  const standardRow = first && inForce.includes(first) && first.allMatters ? first : undefined;
+  const value = standardRow ? parseDecimalInput(standardRow.value, locale) : null;
+  const matterDiscounts = (arrangement?.coverage ?? []).some((c) => c.inForce && c.matterDiscountPercent !== null);
+  return {
+    standardDiscount: value === null || Number.isNaN(value) ? null : value,
+    otherPercentageDiscounts: inForce.some((r) => r !== standardRow) || matterDiscounts,
+  };
+}
+
 /** Create or edit a Billing Arrangement: settings, Payors, coverage, status and history (docs/specs/billing-arrangements.md §7). */
 export function ArrangementEditor() {
   const { id } = useParams();
@@ -456,7 +479,7 @@ export function ArrangementEditor() {
                 currency: settings.currency.trim().toUpperCase(),
                 invoiceLanguage: settings.invoiceLanguage,
                 coverLetterLanguage: settings.coverLetterLanguage,
-                standardDiscount: loaded?.discounts.find((d) => d.standard)?.value ?? null,
+                ...percentageDiscountsOf(discounts, loaded, locale),
               }}
             />
           )}

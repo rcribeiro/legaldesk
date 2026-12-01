@@ -4,21 +4,67 @@
     {
       "name": "Example 1: hourly, rounding groups per Professional and the standard discount",
       "input": {
-        "matters": [{ "id": "M1", "time": [
-          { "billedAs": "BF", "rate": "400.00", "value": "400.00" },
-          { "billedAs": "BF", "rate": "400.00", "value": "400.00" },
-          { "billedAs": "BF", "rate": "400.00", "value": "400.00" },
-          { "billedAs": "CF", "rate": "650.00", "value": "975.00" },
-          { "billedAs": "CF", "rate": "650.00", "value": "975.00" }
-        ] }],
-        "discounts": [{ "id": "standard", "kind": "Percentage", "value": "10.00", "standard": true }],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "400.00"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "400.00"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "400.00",
+                "value": "400.00"
+              },
+              {
+                "billedAs": "CF",
+                "rate": "650.00",
+                "value": "975.00"
+              },
+              {
+                "billedAs": "CF",
+                "rate": "650.00",
+                "value": "975.00"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
-        "groups": ["M1/BF 1200.00", "M1/CF 1950.00"],
-        "matters": ["M1 3150.00 315.00 2835.00"],
-        "discounts": ["M1 - Arrangement standard 315.00"],
-        "payors": ["EF M1 3150.00 315.00 2835.00"],
+        "groups": [
+          "M1/BF 1200.00",
+          "M1/CF 1950.00"
+        ],
+        "matters": [
+          "M1 3150.00 315.00 2835.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 315.00"
+        ],
+        "payors": [
+          "EF M1 3150.00 315.00 2835.00"
+        ],
         "totals": "3150.00 315.00 2835.00",
         "issues": []
       }
@@ -26,18 +72,43 @@
     {
       "name": "Example 2: raw values are rounded once per rounding group (two Professionals)",
       "input": {
-        "matters": [{ "id": "M1", "time": [
-          { "billedAs": "BF", "rate": "283.33", "value": "141.665" },
-          { "billedAs": "CF", "rate": "283.33", "value": "141.665" }
-        ] }],
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "283.33",
+                "value": "141.665"
+              },
+              {
+                "billedAs": "CF",
+                "rate": "283.33",
+                "value": "141.665"
+              }
+            ]
+          }
+        ],
         "discounts": [],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
-        "groups": ["M1/BF 141.67", "M1/CF 141.67"],
-        "matters": ["M1 283.34 0.00 283.34"],
+        "groups": [
+          "M1/BF 141.67",
+          "M1/CF 141.67"
+        ],
+        "matters": [
+          "M1 283.34 0.00 283.34"
+        ],
         "discounts": [],
-        "payors": ["EF M1 283.34 0.00 283.34"],
+        "payors": [
+          "EF M1 283.34 0.00 283.34"
+        ],
         "totals": "283.34 0.00 283.34",
         "issues": []
       }
@@ -45,18 +116,42 @@
     {
       "name": "Example 2: the same time by one Professional is one group",
       "input": {
-        "matters": [{ "id": "M1", "time": [
-          { "billedAs": "BF", "rate": "283.33", "value": "141.665" },
-          { "billedAs": "BF", "rate": "283.33", "value": "141.665" }
-        ] }],
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "283.33",
+                "value": "141.665"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "283.33",
+                "value": "141.665"
+              }
+            ]
+          }
+        ],
         "discounts": [],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
-        "groups": ["M1/BF 283.33"],
-        "matters": ["M1 283.33 0.00 283.33"],
+        "groups": [
+          "M1/BF 283.33"
+        ],
+        "matters": [
+          "M1 283.33 0.00 283.33"
+        ],
         "discounts": [],
-        "payors": ["EF M1 283.33 0.00 283.33"],
+        "payors": [
+          "EF M1 283.33 0.00 283.33"
+        ],
         "totals": "283.33 0.00 283.33",
         "issues": []
       }
@@ -64,15 +159,42 @@
     {
       "name": "Example 3: the leftover cent of a Payor split goes to the first Payor of equal shares",
       "input": {
-        "matters": [{ "id": "M1", "time": [{ "billedAs": "BF", "rate": "100.01", "value": "100.01" }] }],
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "100.01",
+                "value": "100.01"
+              }
+            ]
+          }
+        ],
         "discounts": [],
-        "payors": [{ "id": "EF", "share": "50.00" }, { "id": "Holding", "share": "50.00" }]
+        "payors": [
+          {
+            "id": "EF",
+            "share": "50.00"
+          },
+          {
+            "id": "Holding",
+            "share": "50.00"
+          }
+        ]
       },
       "expected": {
-        "groups": ["M1/BF 100.01"],
-        "matters": ["M1 100.01 0.00 100.01"],
+        "groups": [
+          "M1/BF 100.01"
+        ],
+        "matters": [
+          "M1 100.01 0.00 100.01"
+        ],
         "discounts": [],
-        "payors": ["EF M1 50.00 0.00 50.00", "Holding M1 50.01 0.00 50.01"],
+        "payors": [
+          "EF M1 50.00 0.00 50.00",
+          "Holding M1 50.01 0.00 50.01"
+        ],
         "totals": "100.01 0.00 100.01",
         "issues": []
       }
@@ -81,18 +203,56 @@
       "name": "Example 4: a fixed discount spread over three equal Matters, remainder to the lowest Matter code",
       "input": {
         "matters": [
-          { "id": "M1", "instalments": ["1000.00"] },
-          { "id": "M2", "instalments": ["1000.00"] },
-          { "id": "M3", "instalments": ["1000.00"] }
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          },
+          {
+            "id": "M2",
+            "instalments": [
+              "1000.00"
+            ]
+          },
+          {
+            "id": "M3",
+            "instalments": [
+              "1000.00"
+            ]
+          }
         ],
-        "discounts": [{ "id": "loyalty", "kind": "FixedAmount", "value": "100.00" }],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "discounts": [
+          {
+            "id": "loyalty",
+            "kind": "FixedAmount",
+            "value": "100.00"
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["M1 1000.00 33.34 966.66", "M2 1000.00 33.33 966.67", "M3 1000.00 33.33 966.67"],
-        "discounts": ["M1 - Arrangement loyalty 33.34", "M2 - Arrangement loyalty 33.33", "M3 - Arrangement loyalty 33.33"],
-        "payors": ["EF M1 1000.00 33.34 966.66", "EF M2 1000.00 33.33 966.67", "EF M3 1000.00 33.33 966.67"],
+        "matters": [
+          "M1 1000.00 33.34 966.66",
+          "M2 1000.00 33.33 966.67",
+          "M3 1000.00 33.33 966.67"
+        ],
+        "discounts": [
+          "M1 - Arrangement loyalty 33.34",
+          "M2 - Arrangement loyalty 33.33",
+          "M3 - Arrangement loyalty 33.33"
+        ],
+        "payors": [
+          "EF M1 1000.00 33.34 966.66",
+          "EF M2 1000.00 33.33 966.67",
+          "EF M3 1000.00 33.33 966.67"
+        ],
         "totals": "3000.00 100.00 2900.00",
         "issues": []
       }
@@ -100,15 +260,47 @@
     {
       "name": "Example 5: a Payor's own discount replaces the arrangement's percentage discount on its share",
       "input": {
-        "matters": [{ "id": "M1", "instalments": ["1000.00"] }],
-        "discounts": [{ "id": "standard", "kind": "Percentage", "value": "10.00", "standard": true }],
-        "payors": [{ "id": "EF", "share": "60.00" }, { "id": "Holding", "share": "40.00", "discount": "20.00" }]
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "60.00"
+          },
+          {
+            "id": "Holding",
+            "share": "40.00",
+            "discount": "20.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["M1 1000.00 140.00 860.00"],
-        "discounts": ["M1 - Arrangement standard 60.00", "M1 Holding Payor - 80.00"],
-        "payors": ["EF M1 600.00 60.00 540.00", "Holding M1 400.00 80.00 320.00"],
+        "matters": [
+          "M1 1000.00 140.00 860.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 60.00",
+          "M1 Holding Payor - 80.00"
+        ],
+        "payors": [
+          "EF M1 600.00 60.00 540.00",
+          "Holding M1 400.00 80.00 320.00"
+        ],
         "totals": "1000.00 140.00 860.00",
         "issues": []
       }
@@ -116,15 +308,40 @@
     {
       "name": "Example 6: a fixed-fee instalment is fees and takes the standard discount",
       "input": {
-        "matters": [{ "id": "M1", "instalments": ["5000.00"] }],
-        "discounts": [{ "id": "standard", "kind": "Percentage", "value": "10.00", "standard": true }],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "5000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["M1 5000.00 500.00 4500.00"],
-        "discounts": ["M1 - Arrangement standard 500.00"],
-        "payors": ["EF M1 5000.00 500.00 4500.00"],
+        "matters": [
+          "M1 5000.00 500.00 4500.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 500.00"
+        ],
+        "payors": [
+          "EF M1 5000.00 500.00 4500.00"
+        ],
         "totals": "5000.00 500.00 4500.00",
         "issues": []
       }
@@ -132,15 +349,50 @@
     {
       "name": "BA example 11: a Matter discount replaces the standard one for its Matter",
       "input": {
-        "matters": [{ "id": "A", "instalments": ["10000.00"], "matterDiscount": "10.00" }, { "id": "B", "instalments": ["5000.00"] }],
-        "discounts": [{ "id": "standard", "kind": "Percentage", "value": "5.00", "standard": true }],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "matters": [
+          {
+            "id": "A",
+            "instalments": [
+              "10000.00"
+            ],
+            "matterDiscount": "10.00"
+          },
+          {
+            "id": "B",
+            "instalments": [
+              "5000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "5.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["A 10000.00 1000.00 9000.00", "B 5000.00 250.00 4750.00"],
-        "discounts": ["A - Matter - 1000.00", "B - Arrangement standard 250.00"],
-        "payors": ["EF A 10000.00 1000.00 9000.00", "EF B 5000.00 250.00 4750.00"],
+        "matters": [
+          "A 10000.00 1000.00 9000.00",
+          "B 5000.00 250.00 4750.00"
+        ],
+        "discounts": [
+          "A - Matter - 1000.00",
+          "B - Arrangement standard 250.00"
+        ],
+        "payors": [
+          "EF A 10000.00 1000.00 9000.00",
+          "EF B 5000.00 250.00 4750.00"
+        ],
         "totals": "15000.00 1250.00 13750.00",
         "issues": []
       }
@@ -148,16 +400,55 @@
     {
       "name": "BA example 11: the reviewer's invoice discount replaces the percentages and is spread, remainder to the larger base",
       "input": {
-        "matters": [{ "id": "A", "instalments": ["10000.00"], "matterDiscount": "10.00" }, { "id": "B", "instalments": ["5000.00"] }],
-        "discounts": [{ "id": "standard", "kind": "Percentage", "value": "5.00", "standard": true }],
-        "payors": [{ "id": "EF", "share": "100.00" }],
-        "invoiceDiscount": { "kind": "FixedAmount", "value": "1000.00", "replace": true }
+        "matters": [
+          {
+            "id": "A",
+            "instalments": [
+              "10000.00"
+            ],
+            "matterDiscount": "10.00"
+          },
+          {
+            "id": "B",
+            "instalments": [
+              "5000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "5.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ],
+        "invoiceDiscount": {
+          "kind": "FixedAmount",
+          "value": "1000.00",
+          "replace": true
+        }
       },
       "expected": {
         "groups": [],
-        "matters": ["A 10000.00 666.67 9333.33", "B 5000.00 333.33 4666.67"],
-        "discounts": ["A - Invoice - 666.67", "B - Invoice - 333.33"],
-        "payors": ["EF A 10000.00 666.67 9333.33", "EF B 5000.00 333.33 4666.67"],
+        "matters": [
+          "A 10000.00 666.67 9333.33",
+          "B 5000.00 333.33 4666.67"
+        ],
+        "discounts": [
+          "A - Invoice - 666.67",
+          "B - Invoice - 333.33"
+        ],
+        "payors": [
+          "EF A 10000.00 666.67 9333.33",
+          "EF B 5000.00 333.33 4666.67"
+        ],
         "totals": "15000.00 1000.00 14000.00",
         "issues": []
       }
@@ -165,15 +456,42 @@
     {
       "name": "A Matter discount with no standard discount still applies",
       "input": {
-        "matters": [{ "id": "A", "instalments": ["1000.00"], "matterDiscount": "7.50" }, { "id": "B", "instalments": ["1000.00"] }],
+        "matters": [
+          {
+            "id": "A",
+            "instalments": [
+              "1000.00"
+            ],
+            "matterDiscount": "7.50"
+          },
+          {
+            "id": "B",
+            "instalments": [
+              "1000.00"
+            ]
+          }
+        ],
         "discounts": [],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["A 1000.00 75.00 925.00", "B 1000.00 0.00 1000.00"],
-        "discounts": ["A - Matter - 75.00"],
-        "payors": ["EF A 1000.00 75.00 925.00", "EF B 1000.00 0.00 1000.00"],
+        "matters": [
+          "A 1000.00 75.00 925.00",
+          "B 1000.00 0.00 1000.00"
+        ],
+        "discounts": [
+          "A - Matter - 75.00"
+        ],
+        "payors": [
+          "EF A 1000.00 75.00 925.00",
+          "EF B 1000.00 0.00 1000.00"
+        ],
         "totals": "2000.00 75.00 1925.00",
         "issues": []
       }
@@ -181,19 +499,53 @@
     {
       "name": "A percentage after the discounts above it, and a surcharge",
       "input": {
-        "matters": [{ "id": "M1", "instalments": ["1000.00"] }],
-        "discounts": [
-          { "id": "standard", "kind": "Percentage", "value": "10.00", "standard": true },
-          { "id": "volume", "kind": "Percentage", "value": "5.00", "base": "AfterAbove" },
-          { "id": "urgency", "kind": "Percentage", "value": "-2.50" }
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          }
         ],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          },
+          {
+            "id": "volume",
+            "kind": "Percentage",
+            "value": "5.00",
+            "base": "AfterAbove"
+          },
+          {
+            "id": "urgency",
+            "kind": "Percentage",
+            "value": "-2.50"
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["M1 1000.00 120.00 880.00"],
-        "discounts": ["M1 - Arrangement standard 100.00", "M1 - Arrangement volume 45.00", "M1 - Arrangement urgency -25.00"],
-        "payors": ["EF M1 1000.00 120.00 880.00"],
+        "matters": [
+          "M1 1000.00 120.00 880.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 100.00",
+          "M1 - Arrangement volume 45.00",
+          "M1 - Arrangement urgency -25.00"
+        ],
+        "payors": [
+          "EF M1 1000.00 120.00 880.00"
+        ],
         "totals": "1000.00 120.00 880.00",
         "issues": []
       }
@@ -201,35 +553,355 @@
     {
       "name": "Discounts above the fees are a Billing Issue",
       "input": {
-        "matters": [{ "id": "M1", "instalments": ["1000.00"] }],
-        "discounts": [{ "id": "standard", "kind": "Percentage", "value": "10.00", "standard": true }, { "id": "credit", "kind": "FixedAmount", "value": "1500.00" }],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          },
+          {
+            "id": "credit",
+            "kind": "FixedAmount",
+            "value": "1500.00"
+          }
+        ],
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
         "groups": [],
-        "matters": ["M1 1000.00 1600.00 -600.00"],
-        "discounts": ["M1 - Arrangement standard 100.00", "M1 - Arrangement credit 1500.00"],
-        "payors": ["EF M1 1000.00 1600.00 -600.00"],
+        "matters": [
+          "M1 1000.00 1600.00 -600.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 100.00",
+          "M1 - Arrangement credit 1500.00"
+        ],
+        "payors": [
+          "EF M1 1000.00 1600.00 -600.00"
+        ],
         "totals": "1000.00 1600.00 -600.00",
-        "issues": ["discounts-exceed-amount M1"]
+        "issues": [
+          "discounts-exceed-amount M1"
+        ]
       }
     },
     {
       "name": "A converted group is rounded after conversion",
       "input": {
-        "matters": [{ "id": "M1", "time": [
-          { "billedAs": "BF", "rate": "100.00", "rateCurrency": "USD", "factor": "5.4321", "value": "33.33" },
-          { "billedAs": "BF", "rate": "100.00", "rateCurrency": "USD", "factor": "5.4321", "value": "33.33" }
-        ] }],
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "100.00",
+                "rateCurrency": "USD",
+                "factor": "5.4321",
+                "value": "33.33"
+              },
+              {
+                "billedAs": "BF",
+                "rate": "100.00",
+                "rateCurrency": "USD",
+                "factor": "5.4321",
+                "value": "33.33"
+              }
+            ]
+          }
+        ],
         "discounts": [],
-        "payors": [{ "id": "EF", "share": "100.00" }]
+        "payors": [
+          {
+            "id": "EF",
+            "share": "100.00"
+          }
+        ]
       },
       "expected": {
-        "groups": ["M1/BF 362.10"],
-        "matters": ["M1 362.10 0.00 362.10"],
+        "groups": [
+          "M1/BF 362.10"
+        ],
+        "matters": [
+          "M1 362.10 0.00 362.10"
+        ],
         "discounts": [],
-        "payors": ["EF M1 362.10 0.00 362.10"],
+        "payors": [
+          "EF M1 362.10 0.00 362.10"
+        ],
         "totals": "362.10 0.00 362.10",
+        "issues": []
+      }
+    },
+    {
+      "name": "A Payor's own surcharge (negative discount) replaces the standard discount on its share",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "A",
+            "share": "50.00"
+          },
+          {
+            "id": "B",
+            "share": "50.00",
+            "discount": "-5.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [],
+        "matters": [
+          "M1 1000.00 25.00 975.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 50.00",
+          "M1 B Payor - -25.00"
+        ],
+        "payors": [
+          "A M1 500.00 50.00 450.00",
+          "B M1 500.00 -25.00 525.00"
+        ],
+        "totals": "1000.00 25.00 975.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "A Payor's own 100% discount takes its whole share",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "A",
+            "share": "60.00"
+          },
+          {
+            "id": "B",
+            "share": "40.00",
+            "discount": "100.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [],
+        "matters": [
+          "M1 1000.00 460.00 540.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 60.00",
+          "M1 B Payor - 400.00"
+        ],
+        "payors": [
+          "A M1 600.00 60.00 540.00",
+          "B M1 400.00 400.00 0.00"
+        ],
+        "totals": "1000.00 460.00 540.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Two Payors with their own discounts and one on the standard discount",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "instalments": [
+              "1000.00"
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "A",
+            "share": "50.00",
+            "discount": "20.00"
+          },
+          {
+            "id": "B",
+            "share": "30.00",
+            "discount": "5.00"
+          },
+          {
+            "id": "C",
+            "share": "20.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [],
+        "matters": [
+          "M1 1000.00 135.00 865.00"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 20.00",
+          "M1 A Payor - 100.00",
+          "M1 B Payor - 15.00"
+        ],
+        "payors": [
+          "A M1 500.00 100.00 400.00",
+          "B M1 300.00 15.00 285.00",
+          "C M1 200.00 20.00 180.00"
+        ],
+        "totals": "1000.00 135.00 865.00",
+        "issues": []
+      }
+    },
+    {
+      "name": "Shares of 33.33/33.33/33.34: the leftover cent of the gross goes to the largest share, and a Payor's own discount is on its share",
+      "input": {
+        "matters": [
+          {
+            "id": "M1",
+            "time": [
+              {
+                "billedAs": "BF",
+                "rate": "100.01",
+                "value": "100.01"
+              }
+            ]
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "A",
+            "share": "33.33"
+          },
+          {
+            "id": "B",
+            "share": "33.33"
+          },
+          {
+            "id": "C",
+            "share": "33.34",
+            "discount": "20.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [
+          "M1/BF 100.01"
+        ],
+        "matters": [
+          "M1 100.01 13.33 86.68"
+        ],
+        "discounts": [
+          "M1 - Arrangement standard 6.66",
+          "M1 C Payor - 6.67"
+        ],
+        "payors": [
+          "A M1 33.33 3.33 30.00",
+          "B M1 33.33 3.33 30.00",
+          "C M1 33.35 6.67 26.68"
+        ],
+        "totals": "100.01 13.33 86.68",
+        "issues": []
+      }
+    },
+    {
+      "name": "A Payor's own discount also replaces the Matter discount on its share",
+      "input": {
+        "matters": [
+          {
+            "id": "A",
+            "instalments": [
+              "1000.00"
+            ],
+            "matterDiscount": "15.00"
+          }
+        ],
+        "discounts": [
+          {
+            "id": "standard",
+            "kind": "Percentage",
+            "value": "10.00",
+            "standard": true
+          }
+        ],
+        "payors": [
+          {
+            "id": "X",
+            "share": "50.00"
+          },
+          {
+            "id": "Y",
+            "share": "50.00",
+            "discount": "5.00"
+          }
+        ]
+      },
+      "expected": {
+        "groups": [],
+        "matters": [
+          "A 1000.00 100.00 900.00"
+        ],
+        "discounts": [
+          "A - Matter - 75.00",
+          "A Y Payor - 25.00"
+        ],
+        "payors": [
+          "X A 500.00 75.00 425.00",
+          "Y A 500.00 25.00 475.00"
+        ],
+        "totals": "1000.00 100.00 900.00",
         "issues": []
       }
     }

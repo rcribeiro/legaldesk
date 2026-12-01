@@ -45,10 +45,12 @@ export function PayorDetails({
   const discountEffective = () => {
     const own = parseDecimalInput(overrides.discount, locale);
     if (own !== null && Number.isNaN(own)) return m.invalidNumber;
-    if (own !== null) return format(m.effectiveFromPayor, { value: `${number(own)}%` });
-    return terms.standardDiscount === null
-      ? m.noStandardDiscount
-      : format(m.effectiveFromArrangement, { value: `${number(terms.standardDiscount)}%` });
+    if (own !== null) return `${format(m.effectiveFromPayor, { value: `${number(own)}%` })} ${m.payorDiscountReplaces}`;
+    const standard = terms.standardDiscount;
+    if (standard !== null && terms.otherPercentageDiscounts)
+      return format(m.effectiveStandardAndOthers, { value: `${number(standard)}%` });
+    if (standard !== null) return format(m.effectiveStandardOnly, { value: `${number(standard)}%` });
+    return terms.otherPercentageDiscounts ? m.effectiveOthersOnly : m.noStandardDiscount;
   };
   const contactError = (j: number) =>
     ["personId", "emailId", "addressId", "phoneId"]
@@ -207,11 +209,13 @@ export function PayorDetails({
             </span>
           </label>
         </div>
-        {(errors[`payors[${index}].overrides.currency`] || errors[`payors[${index}].overrides.discount`]) && (
-          <p role="alert" className="text-xs text-destructive">
-            {errors[`payors[${index}].overrides.currency`] ?? errors[`payors[${index}].overrides.discount`]}
-          </p>
-        )}
+        {[errors[`payors[${index}].overrides.currency`], errors[`payors[${index}].overrides.discount`]]
+          .filter(Boolean)
+          .map((error) => (
+            <p key={error} role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          ))}
       </section>
     </div>
   );

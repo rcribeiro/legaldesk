@@ -254,10 +254,12 @@ internal sealed class PersonsMergedHandler(BillingDbContext db, BillingClock clo
         var ids = merged.ToList();
         foreach (var arrangement in await db.Arrangements.Where(a => a.Payors.Any(p => ids.Contains(p.PersonId) || p.Contacts.Any(c => ids.Contains(c.PersonId)))).ToListAsync(ct))
         {
-            if (arrangement.MovePayors(merged, keptPersonId))
+            var notes = new List<string>();
+            if (arrangement.MovePayors(merged, keptPersonId, notes))
             {
                 arrangement.Touch(Actor, now);
-                db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.PayorsMerged, null, null, Actor, now));
+                db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.PayorsMerged, null,
+                    notes.Count == 0 ? null : string.Join('\n', notes), Actor, now));
             }
         }
 
