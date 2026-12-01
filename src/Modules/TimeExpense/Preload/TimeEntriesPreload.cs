@@ -104,9 +104,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                    TO_CHAR(t.data_reprovacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reprovado_em,
                    TO_CHAR(t.data_reenvio_revisao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS reenviado_em, t.justificativa_profissional,
                    t.situacao_justificativa, TO_CHAR(t.data_alteracao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS alterado_em, t.usuario_inclusao,
-                   c.id_caso AS caso_legado, pt.id_profissional AS trab_legado, pr.id_profissional AS rev_legado
+                   c.id_caso AS caso_legado, pt.id_profissional AS trab_legado, pr.id_profissional AS rev_legado,
+                   pf.codigo AS prefatura_codigo, pf.situacao AS prefatura_situacao
             FROM {s}.fat_timesheet t
             LEFT JOIN {s}.cad_caso c ON c.id_caso = t.id_caso
+            LEFT JOIN {s}.fat_prefatura pf ON pf.id_prefatura = t.id_prefatura
             LEFT JOIN {s}.cad_profissional pt ON pt.id_profissional = t.id_profissional_trab
             LEFT JOIN {s}.cad_profissional pr ON pr.id_profissional = t.id_profissional_rev
             ORDER BY t.id_timesheet
@@ -351,9 +353,15 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             if (context.DryRun)
             {
                 report.CountCreated();
-                foreach (var code in Findings(row, out _, out _, out _, out _))
+                var dryFindings = Findings(row, out _, out _, out _, out var dryStatus);
+                foreach (var code in dryFindings)
                 {
                     report.Issue(code.Code, legacyId);
+                }
+
+                if (LegacyPrebill(row, dryStatus) is { } dryPrebill)
+                {
+                    report.Issue(dryPrebill.Code, legacyId);
                 }
 
                 Approval(row, legacyId, report, reviewers, out _);
@@ -372,7 +380,15 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                 row.Text("OBSERVACAO"), row.Text("COBRAVEL") != "N");
             var billedAs = professionals[row.Text("ID_PROFISSIONAL_REV")!];
             var reviewed = row.Text("REVISAO_FATURAMENTO") == "S";
-            var onPreBill = row.Text("ID_PREFATURA") is not null || row.Text("ID_REVISAO_FIXO") is not null;
+            // An open legacy pre-bill is not migrated (ADR-0055 §6): its entries are Unbilled and not on a Pre-bill, with a Data
+            // Issue naming it, so the first batch bills them again. The fixed-fee review lock stays (docs/specs/prebill-emission.md §6.3).
+            var onPreBill = row.Text("ID_REVISAO_FIXO") is not null;
+            if (LegacyPrebill(row, status) is { } prebill)
+            {
+                found.Add((prebill.Code, prebill.Value));
+                onPreBill |= prebill.Locked;
+            }
+
             if (existing.TryGetValue(legacyId, out var entry))
             {
                 if (!Same(entry, data, billedAs, status, reviewed, onPreBill, billableMinutes, approval.Status == ApprovalStatus.Approved))
@@ -619,6 +635,26 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         e.ApprovalStatus == a.Status && e.ApprovedBy is null && e.RejectedBy == a.RejectedBy && e.RejectedAt == a.RejectedAt
         && e.RejectionNote == (string.IsNullOrWhiteSpace(a.Note) ? null : a.Note.Trim()) && e.ResubmittedAt == a.ResubmittedAt
         && e.ApprovalResponse == (string.IsNullOrWhiteSpace(a.Response) ? null : a.Response.Trim());
+
+    /// <summary>
+    /// The legacy pre-bill an Unbilled entry is on (LegalDesk 12 <c>FAT_PREFATURA</c>), as a Data Issue with "number/situation"
+    /// (its id when the pre-bill row is missing). An open one (<see cref="LegacyPrebills.IsOpen"/>) is not migrated, so the entry is
+    /// free: <c>on-open-legacy-prebill</c>. A canceled one doesn't hold it: nothing. Any other (invoiced, unknown, missing) keeps it
+    /// locked as on a Pre-bill, so it can never be billed twice: <c>on-closed-legacy-prebill</c>. Null when it is on none or billed.
+    /// </summary>
+    private static (string Code, string Value, bool Locked)? LegacyPrebill(Row row, BillingStatus status)
+    {
+        if (status != BillingStatus.Unbilled || row.Text("ID_PREFATURA") is not { } id)
+        {
+            return null;
+        }
+
+        var situation = row.Text("PREFATURA_SITUACAO");
+        var value = $"{row.Text("PREFATURA_CODIGO") ?? id}/{situation ?? "?"}";
+        return situation == LegacyPrebills.Canceled ? null
+            : LegacyPrebills.IsOpen(situation) ? (TimeExpenseDataIssues.OnOpenLegacyPrebill, value, false)
+            : (TimeExpenseDataIssues.OnClosedLegacyPrebill, value, true);
+    }
 
     private static bool Same(TimeEntry e, TimeEntryData d, Guid billedAs, BillingStatus status, bool reviewed, bool onPreBill, int? billableMinutes, bool approved) =>
         e.BillingReviewed == (approved || reviewed) &&

@@ -131,6 +131,33 @@ export type Coverage = {
   fromMonth: string;
   toMonth: string | null;
   inForce: boolean;
+  /** Fees rows: replaces the standard discount for this matter. */
+  matterDiscountPercent: number | null;
+};
+
+export type DiscountKind = "Percentage" | "FixedAmount";
+
+export type Discount = {
+  id: string;
+  label: string;
+  labelEn: string | null;
+  labelEs: string | null;
+  kind: DiscountKind;
+  value: number;
+  appliesTo: ItemKind[];
+  matterIds: string[] | null;
+  base: "Gross" | "AfterAbove";
+  fromMonth: string | null;
+  toMonth: string | null;
+  itemise: boolean;
+  standard: boolean;
+};
+
+export type Presentation = {
+  mode: "EachMatter" | "AsOneMatter";
+  presentedAsMatterId: string | null;
+  presentedAsTitle: string | null;
+  showLineMatter: boolean;
 };
 
 /** Fixed-fee terms (spec §4.1); dates are yyyy-MM-dd. */
@@ -208,6 +235,8 @@ export type Arrangement = {
   warnings: { path: string; code: string; message: string }[];
   fixedFee: FixedFeeTerms;
   instalmentsNeedApproval: boolean;
+  discounts: Discount[];
+  presentation: Presentation;
 };
 
 export type ArrangementChange = {

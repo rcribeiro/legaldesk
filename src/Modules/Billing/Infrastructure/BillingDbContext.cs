@@ -87,6 +87,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         {
             t.HasAllowedValues<ArrangementStatus>(this, "status");
             t.HasAllowedValues<FixedFeeCorrection>(this, "fixed_correction");
+            t.HasAllowedValues<InvoicePresentation>(this, "presentation");
         });
         arrangement.Property(a => a.Id).ValueGeneratedNever();
         arrangement.Property(a => a.Code).HasMaxLength(20);
@@ -187,11 +188,42 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         instalment.Property(i => i.Version).IsConcurrencyToken();
         instalment.Ignore(i => i.Locked);
 
+        arrangement.Property(a => a.Presentation).HasConversion<string>().HasMaxLength(20);
+        arrangement.Property(a => a.PresentedAsTitle).HasMaxLength(BillingArrangement.NameMaxLength);
+        arrangement.HasMany(a => a.Discounts).WithOne().HasForeignKey(d => d.ArrangementId).OnDelete(DeleteBehavior.Cascade)
+            .HasConstraintName(this.IsOracle() ? "FK_BILLING_ARRANGEMENT_DISCOUNT_ARRANGEMENT" : "fk_billing_arrangement_discount_arrangement"); // within 63 characters
+        arrangement.Navigation(a => a.Discounts).HasField("_discounts").AutoInclude();
+
+        // An arrangement's discounts (spec §3): read with it, a handful each. matter_ids is a JSON array of covered Matters,
+        // read in the application only (ADR-0026).
+        var discount = modelBuilder.Entity<ArrangementDiscount>();
+        discount.ToTable(this.PortableTable("billing_arrangement_discount"), t =>
+        {
+            t.HasAllowedValues<DiscountKind>(this, "kind");
+            t.HasAllowedValues<DiscountBase>(this, "discount_base");
+        });
+        discount.Property(d => d.Id).ValueGeneratedNever();
+        discount.HasIndex(d => new { d.ArrangementId, d.SortOrder });
+        discount.Property(d => d.Label).HasMaxLength(ArrangementDiscount.LabelMaxLength);
+        discount.Property(d => d.LabelEn).HasMaxLength(ArrangementDiscount.LabelMaxLength);
+        discount.Property(d => d.LabelEs).HasMaxLength(ArrangementDiscount.LabelMaxLength);
+        discount.Property(d => d.Kind).HasConversion<string>().HasMaxLength(20);
+        discount.Property(d => d.Value).HasPrecision(18, 2).HasPortableName(this, "discount_value");
+        discount.Property(d => d.Base).HasConversion<string>().HasMaxLength(20).HasPortableName(this, "discount_base");
+        discount.JsonColumn(d => d.MatterIdsJson, this, "matter_ids");
+        discount.Ignore(d => d.MatterIds);
+        discount.Ignore(d => d.AppliesTo);
+
         var coverage = modelBuilder.Entity<BillingCoverage>();
-        coverage.ToTable(this.PortableTable("billing_coverage"), t => t.HasAllowedValues<ItemKind>(this, "item_kind"));
+        coverage.ToTable(this.PortableTable("billing_coverage"), t =>
+        {
+            t.HasAllowedValues<ItemKind>(this, "item_kind");
+            t.HasRange(this, "matter_discount_percent", -99.99m, 100m);
+        });
         coverage.Property(c => c.Id).ValueGeneratedNever();
         coverage.Property(c => c.ItemKind).HasConversion<string>().HasMaxLength(20);
         coverage.Property(c => c.CreatedBy).HasMaxLength(200);
+        coverage.Property(c => c.MatterDiscountPercent).HasPrecision(5, 2);
         // Identical rows are refused by the database; overlapping months by the application (ADR-0045 §2, ADR-0026).
         coverage.HasIndex(c => new { c.MatterId, c.ItemKind, c.FromMonth }).IsUnique();
 

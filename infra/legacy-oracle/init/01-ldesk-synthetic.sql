@@ -696,3 +696,92 @@ INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional,
 INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional, ordem_revisao) VALUES ('rev-4', 'm-1', 'prof-sumido', '10');
 INSERT INTO ldesk.cad_caso_revisores (id_caso_revisor, id_caso, id_profissional) VALUES ('rev-5', 'm-2', 'prof-6');
 COMMIT;
+
+-- Billing rules and pre-bills (docs/specs/billing-arrangements.md §8, docs/specs/prebill-emission.md §6). Table shapes from
+-- "BackOffice LegalDesk 01 - Estrutura Dados.sql" (CAD_REGRA_FATURAMENTO and children, CAD_TIPOHONORARIOS, FAT_PREFATURA_BKO) and
+-- "Instalação LegalDesk 01 - Estrutura Dados.sql" (FAT_PREFATURA), only the columns the Pre-load reads plus a few, without
+-- tablespaces or foreign keys. Invented names and amounts.
+-- r-consult bills m-1 and m-4 (fees, and services); r-recente, created later, also claims m-4 (coverage-conflict: it wins).
+-- r-maria bills m-6 and m-9 with expenses, paid in thirds by Maria, the holding and Exemplo; m-2, m-3, m-5 ... are in no rule
+-- (arrangement-created). ts-5 sits on pre-bill 7001, still in review (R): it migrates Unbilled (on-open-legacy-prebill).
+-- Draft invoice bko-2 was sent to the Client and not invoiced (ME): it blocks the Cutover (open-legacy-draft-invoice).
+CREATE TABLE ldesk.cad_tipohonorarios (
+  id_tipohonorario VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca NUMBER DEFAULT 1 NOT NULL, codigo VARCHAR2(50), descricao VARCHAR2(100),
+  hora VARCHAR2(1) DEFAULT 'S' NOT NULL, fixo VARCHAR2(1) DEFAULT 'N' NOT NULL, ncobrar VARCHAR2(1) DEFAULT 'N' NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL);
+CREATE TABLE ldesk.cad_regra_faturamento (
+  id_regra_faturamento VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, nome VARCHAR2(200) NOT NULL,
+  id_cliente VARCHAR2(50) NOT NULL, id_profissional_resp VARCHAR2(50), id_escritorio VARCHAR2(50), id_moeda VARCHAR2(50),
+  id_tipohonorario VARCHAR2(50) NOT NULL, data_criacao TIMESTAMP WITH TIME ZONE, cobrar_despesa VARCHAR2(1) DEFAULT 'N' NOT NULL,
+  cobrar_tabelado VARCHAR2(1) DEFAULT 'N' NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL, descritivo VARCHAR2(2000), observacao VARCHAR2(4000),
+  perc_desc_padrao NUMBER(17,7) DEFAULT 0, requer_aprovacao_parcelas VARCHAR2(1), minuta_obrigatoria VARCHAR2(1), codigo VARCHAR2(50));
+CREATE TABLE ldesk.cad_regra_faturamento_caso (
+  id_regra_faturamento_casos VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_regra_faturamento VARCHAR2(50) NOT NULL,
+  id_cliente VARCHAR2(50) NOT NULL, id_caso VARCHAR2(50) NOT NULL, perc_desc_padrao NUMBER(17,7) DEFAULT 0, codigo VARCHAR2(50));
+CREATE TABLE ldesk.cad_regra_faturamento_pagador (
+  id_regra_faturamento_pag VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_regra_faturamento VARCHAR2(50) NOT NULL,
+  id_pagador VARCHAR2(50) NOT NULL, perc_divisao NUMBER(17,7) NOT NULL, envia_fatura_email VARCHAR2(1) DEFAULT 'N', codigo VARCHAR2(50));
+CREATE TABLE ldesk.fat_prefatura (
+  id_prefatura VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, codigo NUMBER, situacao VARCHAR2(2) NOT NULL,
+  id_cliente VARCHAR2(50), data_inclusao TIMESTAMP WITH TIME ZONE);
+CREATE TABLE ldesk.fat_prefatura_bko (
+  id_prefat_bko VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_regra_faturamento VARCHAR2(50) NOT NULL,
+  id_rev_atual VARCHAR2(50), status_prefatura VARCHAR2(2) NOT NULL, versao_lock NUMBER(19,0) DEFAULT 0 NOT NULL,
+  data_inclusao TIMESTAMP WITH TIME ZONE NOT NULL, usuario_inclusao VARCHAR2(50) NOT NULL);
+INSERT INTO ldesk.cad_tipohonorarios (id_tipohonorario, codigo, descricao) VALUES ('th-hora', '001', 'Hora');
+INSERT INTO ldesk.cad_tipohonorarios (id_tipohonorario, codigo, descricao, hora, fixo) VALUES ('th-fixo', '003', 'Fixo parcelado', 'N', 'S');
+INSERT INTO ldesk.cad_regra_faturamento (id_regra_faturamento, nome, id_cliente, id_moeda, id_tipohonorario, data_criacao, cobrar_tabelado, descritivo)
+  VALUES ('r-consult', 'Consultoria Exemplo', 'c-acme-01', 'BRL', 'th-hora', TIMESTAMP '2023-01-10 09:00:00 -03:00', 'S', 'Honorários de consultoria fictícia');
+INSERT INTO ldesk.cad_regra_faturamento (id_regra_faturamento, nome, id_cliente, id_moeda, id_tipohonorario, data_criacao)
+  VALUES ('r-recente', 'Trabalhista Exemplo', 'c-acme-01', 'BRL', 'th-fixo', TIMESTAMP '2025-06-01 09:00:00 -03:00');
+INSERT INTO ldesk.cad_regra_faturamento (id_regra_faturamento, nome, id_cliente, id_moeda, id_tipohonorario, data_criacao, cobrar_despesa)
+  VALUES ('r-maria', 'Família Fictícia', 'c-maria', 'BRL', 'th-hora', TIMESTAMP '2021-04-02 09:00:00 -03:00', 'S');
+INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-1', 'r-consult', 'c-acme-01', 'm-1');
+INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-2', 'r-consult', 'c-acme-01', 'm-4');
+INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-3', 'r-recente', 'c-acme-01', 'm-4');
+INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-4', 'r-maria', 'c-maria', 'm-6');
+INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-5', 'r-maria', 'c-maria', 'm-9');
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-1', 'r-maria', 'c-maria', 33.3333333);
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-2', 'r-maria', 'c-holding', 33.3333333);
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-3', 'r-maria', 'c-acme-01', 33.3333334);
+-- r-consult's only Payor is a Client that can't be migrated (still on a temporary code): left out, the Client pays 100%
+-- (payor-not-migrated).
+-- r-recente's shares add up to 90% (payor-shares-not-100).
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-4', 'r-consult', 'c-temp', 100);
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-5', 'r-recente', 'c-acme-01', 50);
+INSERT INTO ldesk.cad_regra_faturamento_pagador (id_regra_faturamento_pag, id_regra_faturamento, id_pagador, perc_divisao) VALUES ('rp-6', 'r-recente', 'c-holding', 40);
+-- An inactive rule over m-2: inactive rules never take coverage, so m-2 keeps its own arrangement (arrangement-created).
+INSERT INTO ldesk.cad_regra_faturamento (id_regra_faturamento, nome, id_cliente, id_moeda, id_tipohonorario, data_criacao, ativo)
+  VALUES ('r-inativa', 'Regra Antiga Exemplo', 'c-acme-01', 'BRL', 'th-hora', TIMESTAMP '2026-01-01 09:00:00 -03:00', 'N');
+INSERT INTO ldesk.cad_regra_faturamento_caso (id_regra_faturamento_casos, id_regra_faturamento, id_cliente, id_caso) VALUES ('rc-6', 'r-inativa', 'c-acme-01', 'm-2');
+INSERT INTO ldesk.fat_prefatura (id_prefatura, codigo, situacao, id_cliente) VALUES ('pf-1', 7001, 'R', 'c-acme-01');
+INSERT INTO ldesk.fat_prefatura (id_prefatura, codigo, situacao, id_cliente) VALUES ('pf-2', 6990, 'FT', 'c-acme-01');
+INSERT INTO ldesk.fat_prefatura (id_prefatura, codigo, situacao, id_cliente) VALUES ('pf-3', 6995, 'C', 'c-maria');
+-- ts-9: Unbilled in LegalDesk 12 but on pre-bill 6990, already invoiced (FT): it stays locked (on-closed-legacy-prebill).
+INSERT INTO ldesk.fat_timesheet (id_timesheet, id_caso, data, id_profissional_trab, id_profissional_rev, id_tipoatividade, hora_trabalhada, hora_revisada, descricao, situacao, id_prefatura, id_grupojuridico)
+  VALUES ('ts-9', 'm-1', TIMESTAMP '2026-09-15 12:00:00 -03:00', 'prof-1', 'prof-1', 'act-1', 45, 45, 'Parecer fictício já faturado', 'P', 'pf-2', 'g-1');
+-- r-recente's fixed fee (prebill-emission §6.1). Billed when it has a pre-bill (LegalDesk 12's rule): 1 on pf-2 invoiced (C, billed);
+-- 2 pending and approved; 3 marked P but on pf-2 invoiced (billed, a Data Issue); 4 marked C but on pf-1 still open (pending, a Data
+-- Issue); 5 with no due date (taken from its reference end) and an amount in tenths of a cent (rounded).
+-- rpar-1 and rpar-2 in the order LegalDesk 12 numbers them.
+CREATE TABLE ldesk.cad_regra_faturamento_parcela (
+  id_regra_faturamento_parc VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_regra_faturamento VARCHAR2(50) NOT NULL,
+  id_tipo_fatura VARCHAR2(50), id_tipohonorario VARCHAR2(50), id_prefatura VARCHAR2(50), id_moeda_fatura VARCHAR2(50), id_moeda_fixo VARCHAR2(50),
+  numero_parcela NUMBER(10,0), quantidade NUMBER(10,0), data_atualizacao TIMESTAMP WITH TIME ZONE, data_vencimento TIMESTAMP WITH TIME ZONE,
+  data_ref_inicial TIMESTAMP WITH TIME ZONE, data_ref_final TIMESTAMP WITH TIME ZONE, valor_base NUMBER(17,7) DEFAULT 0,
+  valor_atualizado NUMBER(17,7) DEFAULT 0, valor_cotacao NUMBER(17,7) DEFAULT 1, descricao VARCHAR2(200), instrucao_revisao VARCHAR2(200),
+  situacao VARCHAR2(1) DEFAULT 'P' NOT NULL, revisado VARCHAR2(1) DEFAULT 'N' NOT NULL, codigo VARCHAR2(50));
+INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, id_prefatura, numero_parcela, quantidade, data_vencimento, data_ref_inicial, data_ref_final, valor_base, descricao, situacao, revisado)
+  VALUES ('rpar-1', 'r-recente', 'pf-2', 1, 12, TIMESTAMP '2026-10-05 00:00:00 -03:00', TIMESTAMP '2026-09-01 00:00:00 -03:00', TIMESTAMP '2026-09-30 00:00:00 -03:00', 5000, 'Parcela 1/12', 'C', 'S');
+INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, numero_parcela, quantidade, data_vencimento, data_ref_inicial, data_ref_final, valor_base, descricao, situacao, revisado)
+  VALUES ('rpar-2', 'r-recente', 2, 12, TIMESTAMP '2026-11-05 00:00:00 -03:00', TIMESTAMP '2026-10-01 00:00:00 -03:00', TIMESTAMP '2026-10-31 00:00:00 -03:00', 5000, 'Parcela 2/12', 'P', 'S');
+INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, id_prefatura, numero_parcela, data_vencimento, valor_base, situacao)
+  VALUES ('rpar-3', 'r-recente', 'pf-2', 3, TIMESTAMP '2026-12-05 00:00:00 -03:00', 5000, 'P');
+INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, id_prefatura, numero_parcela, data_vencimento, valor_base, situacao)
+  VALUES ('rpar-4', 'r-recente', 'pf-1', 4, TIMESTAMP '2027-01-05 00:00:00 -03:00', 5000, 'C');
+INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, numero_parcela, data_ref_inicial, data_ref_final, valor_base, situacao)
+  VALUES ('rpar-5', 'r-recente', 5, TIMESTAMP '2027-01-01 00:00:00 -03:00', TIMESTAMP '2027-01-31 00:00:00 -03:00', 1234.5678, 'P');
+INSERT INTO ldesk.fat_prefatura_bko (id_prefat_bko, id_regra_faturamento, status_prefatura, data_inclusao, usuario_inclusao)
+  VALUES ('bko-1', 'r-consult', 'FT', TIMESTAMP '2026-09-30 10:00:00 -03:00', 'faturista.ficticio');
+INSERT INTO ldesk.fat_prefatura_bko (id_prefat_bko, id_regra_faturamento, status_prefatura, data_inclusao, usuario_inclusao)
+  VALUES ('bko-2', 'r-maria', 'ME', TIMESTAMP '2026-10-31 10:00:00 -03:00', 'faturista.ficticio');
+COMMIT;

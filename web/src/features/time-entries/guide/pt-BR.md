@@ -205,4 +205,6 @@ Na lista de casos, escolha o período (a tela abre no último mês) e, se quiser
 
 Nos lançamentos de um caso você também **aprova**, **recusa** (com os motivos) e **desfaz a aprovação**, como na Revisão de horas, e, em **Ações**, **altera o profissional revisado** (em nome de quem as horas serão cobradas), se o seu perfil permite. Ninguém aprova as próprias horas sem a permissão de aprovar as horas de todos.
 
+Também nos lançamentos do caso, se o seu perfil permite: **Transferir para outro caso** leva os selecionados para outro caso (que aceite lançamentos; o tempo revisado volta a acompanhar o tempo trabalhado e os revisados voltam para a revisar); **Editar data** muda o dia de um lançamento; e **Lançar horas neste caso** registra horas de qualquer profissional ativo neste caso. Lançamentos aprovados não mudam de caso nem de data (desfaça a aprovação antes), e as duas mudanças seguem o corte de timesheet: num período fechado, a transferência passa com um desbloqueio ou uma janela de reclassificação que cubra o lançamento, e a mudança de data só com um desbloqueio (a janela não move lançamentos de dia).
+
 As ações dependem das permissões do seu perfil (**Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Definir se as horas são cobráveis**); as que ele não permite aparecem desabilitadas com o motivo.

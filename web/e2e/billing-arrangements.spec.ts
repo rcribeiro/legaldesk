@@ -222,6 +222,48 @@ test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and ge
   await expect(instalments.getByRole("row").nth(1)).toContainText("Aprovada");
 });
 
+// Discounts, the Matter discount and presentation (docs/specs/billing-arrangements.md §3 and §5, examples 11-13).
+test("a Tenant Admin gives an arrangement a standard discount, a matter discount and presents it as one matter", async ({
+  page,
+}) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const client = `Cliente Descontos E2E ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com desconto");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com desconto");
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com desconto");
+
+  await page.getByRole("button", { name: "Adicionar desconto" }).click();
+  const first = page.getByRole("group", { name: "Desconto 1" });
+  await first.getByRole("textbox", { name: "Descrição na fatura" }).fill("Desconto contratual");
+  await first.getByRole("textbox", { name: /^Percentual \(%\)/ }).fill("10,5");
+  await expect(first.getByText("= 10,50%")).toBeVisible(); // read in pt-BR, shown back
+  await expect(first).toContainText("Desconto padrão");
+  await page.getByRole("radio", { name: "Como um só caso" }).check();
+  await page.getByRole("textbox", { name: "Título", exact: true }).fill("Consultoria Geral");
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+
+  // The matter's fees row gets its own discount, replacing the standard one for it.
+  await page.getByRole("textbox", { name: "Desconto do caso (%) 1" }).fill("15");
+  await page.getByRole("button", { name: "Salvar abrangência" }).click();
+  await expect(page.getByText("Abrangência salva.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Desconto do caso (%) 1" })).toHaveValue("15");
+  await expect(
+    page.getByRole("group", { name: "Desconto 1" }).getByRole("textbox", { name: "Descrição na fatura" }),
+  ).toHaveValue("Desconto contratual");
+  await expect(page.getByRole("radio", { name: "Como um só caso" })).toBeChecked();
+});
+
 // A contact created without CPF can be a payor, with a warning to complete the record (ADR-0035 §7).
 test("a payor without CPF is saved with a warning naming it", async ({ page }) => {
   await signIn(page, "ana.admin");

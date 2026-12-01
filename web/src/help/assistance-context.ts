@@ -4,7 +4,8 @@ import type { FeatureGuide, guideFor } from "./registry";
 import type { Tour } from "./types";
 
 export type Assistance = {
-  current: ReturnType<typeof guideFor>;
+  /** The page's guide and its tours (empty until they load). */
+  current: (NonNullable<ReturnType<typeof guideFor>> & { tours: Tour[] }) | undefined;
   helpOpen: boolean;
   setHelpOpen: (open: boolean) => void;
   playTour: (guide: FeatureGuide, tour: Tour) => void;

@@ -181,6 +181,7 @@ export const dataIssueMessages = defineMessages({
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
     professional: "Profissional",
     timeEntry: "Lançamento de horas",
+    fixedFeeInstalment: "Parcela de honorário fixo",
     workGroup: "Grupo de trabalho",
     "work-group-unknown-professional": "Integrante não encontrado",
     "work-group-unknown-professional.help":
@@ -238,6 +239,42 @@ export const dataIssueMessages = defineMessages({
     "narrative-missing.help": "O lançamento não tinha descrição. Escreva o que foi feito e salve.",
     "narrative-too-long": "Descrição longa demais",
     "narrative-too-long.help": "A descrição passava de 4.000 caracteres e foi cortada. Confira e salve.",
+    "on-open-legacy-prebill": "Estava em pré-fatura aberta no sistema anterior",
+    "on-open-legacy-prebill.help":
+      "O lançamento estava numa pré-fatura ainda aberta (número e situação ao lado). Pré-faturas abertas não são trazidas: o lançamento veio como pendente de faturamento, liberado para ser faturado no LegalDesk. As observações da pré-fatura antiga continuam no arquivo do sistema anterior. Aceite a pendência depois de conferir.",
+    "on-closed-legacy-prebill": "Em pré-fatura já faturada no sistema anterior",
+    "on-closed-legacy-prebill.help":
+      "O lançamento estava pendente, mas numa pré-fatura já faturada (ou de situação desconhecida; número e situação ao lado). Para nunca ser cobrado duas vezes, ele veio bloqueado. Confira no sistema anterior se foi faturado e aceite a pendência.",
+    "payor-shares-not-100": "Percentuais dos pagadores não somam 100%",
+    "payor-shares-not-100.help":
+      "Na regra de faturamento do sistema anterior, os percentuais dos pagadores somavam o valor ao lado. A regra só fica pronta para faturar quando eles somarem 100%: ajuste os pagadores e salve a regra.",
+    "payor-not-migrated": "Pagador da regra não foi trazido",
+    "payor-not-migrated.help":
+      "Um pagador da regra de faturamento do sistema anterior (código ao lado) não foi trazido e ficou de fora. Confira os pagadores da regra e salve.",
+    "instalment-on-open-legacy-prebill": "Parcela em pré-fatura aberta no sistema anterior",
+    "instalment-on-open-legacy-prebill.help":
+      "A parcela estava numa pré-fatura ainda aberta (número e situação ao lado). Pré-faturas abertas não são trazidas: a parcela veio pendente, liberada para ser faturada no LegalDesk. Aceite a pendência depois de conferir.",
+    "instalment-on-closed-legacy-prebill": "Parcela em pré-fatura já faturada ou desconhecida",
+    "instalment-on-closed-legacy-prebill.help":
+      "A parcela estava numa pré-fatura faturada (ou de situação desconhecida) sem estar marcada como cobrada, ou a pré-fatura não foi encontrada. Para nunca ser cobrada duas vezes, veio como faturada. Confira no sistema anterior e aceite a pendência.",
+    "instalment-value-rounded": "Valor da parcela arredondado",
+    "instalment-value-rounded.help":
+      "O sistema anterior guardava o valor com mais de duas casas decimais (valor original ao lado); ele foi arredondado para centavos. Confira o valor da parcela.",
+    "instalment-value-not-positive": "Parcela sem valor",
+    "instalment-value-not-positive.help":
+      "O valor base da parcela era zero ou negativo. Informe o valor certo na regra de faturamento.",
+    "instalment-due-date-repaired": "Vencimento da parcela preenchido",
+    "instalment-due-date-repaired.help":
+      "A parcela não tinha data de vencimento; foi usado o fim (ou o início) do período de referência. Confira o vencimento na regra de faturamento.",
+    "instalment-removed-in-legacy": "Parcela excluída no sistema anterior",
+    "instalment-removed-in-legacy.help":
+      "A parcela foi trazida antes, mas não existe mais no sistema anterior. Ela continua pendente aqui: exclua-a na regra de faturamento se não deve ser cobrada.",
+    "coverage-conflict": "Caso em duas regras de faturamento",
+    "coverage-conflict.help":
+      'O caso estava em duas regras do sistema anterior (ao lado). Ficou na criada por último. Se for outra, mude em Faturamento do caso, "Trocar regra…".',
+    "arrangement-created": "Caso sem regra de faturamento",
+    "arrangement-created.help":
+      "O caso não estava em nenhuma regra do sistema anterior: ficou com uma regra própria, com o cliente como pagador. Confira a regra e salve, ou mova o caso para a regra certa.",
     "unknown-approval-status": "Revisão desconhecida",
     "unknown-approval-status.help":
       "A situação de revisão do sistema anterior não é conhecida; o lançamento ficou pendente de revisão. Aceite a pendência depois de revisá-lo.",
@@ -425,6 +462,7 @@ export const dataIssueMessages = defineMessages({
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
     professional: "Timekeeper",
     timeEntry: "Time entry",
+    fixedFeeInstalment: "Flat fee installment",
     workGroup: "Work group",
     "work-group-unknown-professional": "Member not found",
     "work-group-unknown-professional.help":
@@ -481,6 +519,42 @@ export const dataIssueMessages = defineMessages({
     "narrative-missing.help": "The entry had no narrative. Describe the work done and save.",
     "narrative-too-long": "Narrative too long",
     "narrative-too-long.help": "The narrative was longer than 4,000 characters and was cut. Check it and save.",
+    "on-open-legacy-prebill": "Was on an open prebill in the previous system",
+    "on-open-legacy-prebill.help":
+      "The entry was on a prebill that was still open (number and status shown). Open prebills aren't brought over: the entry came in unbilled, free to be billed in LegalDesk. The old prebill's notes stay in the previous system's archive. Accept the issue once checked.",
+    "on-closed-legacy-prebill": "On a prebill already billed in the previous system",
+    "on-closed-legacy-prebill.help":
+      "The entry was unbilled but on a prebill already billed (or of an unknown status; number and status shown). So it's never billed twice, it came in locked. Check in the previous system whether it was billed, then accept the issue.",
+    "payor-shares-not-100": "Payor shares don't add up to 100%",
+    "payor-shares-not-100.help":
+      "In the previous system's billing rule, the payors' shares added up to the value shown. The arrangement is ready to bill only when they add up to 100%: adjust the payors and save it.",
+    "payor-not-migrated": "A payor of the rule wasn't brought over",
+    "payor-not-migrated.help":
+      "A payor of the previous system's billing rule (code shown) wasn't brought over and was left out. Check the arrangement's payors and save it.",
+    "instalment-on-open-legacy-prebill": "Installment on an open prebill in the previous system",
+    "instalment-on-open-legacy-prebill.help":
+      "The installment was on a prebill that was still open (number and status shown). Open prebills aren't brought over: the installment came in pending, free to be billed in LegalDesk. Accept the issue once checked.",
+    "instalment-on-closed-legacy-prebill": "Installment on a billed or unknown prebill",
+    "instalment-on-closed-legacy-prebill.help":
+      "The installment was on a billed prebill (or one of an unknown status) without being marked as billed, or the prebill wasn't found. So it's never billed twice, it came in as billed. Check in the previous system, then accept the issue.",
+    "instalment-value-rounded": "Installment amount rounded",
+    "instalment-value-rounded.help":
+      "The previous system kept the amount with more than two decimals (original amount shown); it was rounded to cents. Check the installment's amount.",
+    "instalment-value-not-positive": "Installment with no amount",
+    "instalment-value-not-positive.help":
+      "The installment's base amount was zero or less. Enter the right amount on the billing arrangement.",
+    "instalment-due-date-repaired": "Installment due date filled in",
+    "instalment-due-date-repaired.help":
+      "The installment had no due date; the end (or start) of its reference period was used. Check the due date on the billing arrangement.",
+    "instalment-removed-in-legacy": "Installment deleted in the previous system",
+    "instalment-removed-in-legacy.help":
+      "The installment was brought over before but no longer exists in the previous system. It stays pending here: delete it on the billing arrangement if it shouldn't be billed.",
+    "coverage-conflict": "Matter in two billing rules",
+    "coverage-conflict.help":
+      'The matter was in two billing rules of the previous system (shown). It went to the newer one. If it belongs to the other, change it on the matter\'s Billing card, "Change arrangement…".',
+    "arrangement-created": "Matter in no billing rule",
+    "arrangement-created.help":
+      "The matter wasn't in any billing rule of the previous system: it got its own arrangement, with the client as payor. Check and save it, or move the matter to the right arrangement.",
     "unknown-approval-status": "Unknown approval status",
     "unknown-approval-status.help":
       "The legacy approval status isn't known; the entry was left pending approval. Accept the issue once it has been reviewed.",
@@ -669,6 +743,7 @@ export const dataIssueMessages = defineMessages({
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",
     professional: "Profesional",
     timeEntry: "Registro de horas",
+    fixedFeeInstalment: "Cuota de honorario fijo",
     workGroup: "Grupo de trabajo",
     "work-group-unknown-professional": "Integrante no encontrado",
     "work-group-unknown-professional.help":
@@ -727,6 +802,42 @@ export const dataIssueMessages = defineMessages({
     "narrative-missing.help": "El registro no tenía descripción. Describe el trabajo y guarda.",
     "narrative-too-long": "Descripción demasiado larga",
     "narrative-too-long.help": "La descripción superaba los 4.000 caracteres y se cortó. Revisa y guarda.",
+    "on-open-legacy-prebill": "Estaba en una prefactura abierta del sistema anterior",
+    "on-open-legacy-prebill.help":
+      "El registro estaba en una prefactura aún abierta (número y estado al lado). Las prefacturas abiertas no se traen: el registro llegó pendiente de facturación, libre para facturarse en LegalDesk. Las observaciones de la prefactura antigua siguen en el archivo del sistema anterior. Acepta la pendiente después de revisarla.",
+    "on-closed-legacy-prebill": "En una prefactura ya facturada del sistema anterior",
+    "on-closed-legacy-prebill.help":
+      "El registro estaba pendiente, pero en una prefactura ya facturada (o de estado desconocido; número y estado al lado). Para que nunca se cobre dos veces, llegó bloqueado. Revisa en el sistema anterior si se facturó y acepta la pendiente.",
+    "payor-shares-not-100": "Los porcentajes de los pagadores no suman 100%",
+    "payor-shares-not-100.help":
+      "En la regla de facturación del sistema anterior, los porcentajes de los pagadores sumaban el valor al lado. El acuerdo queda listo para facturar solo cuando sumen 100%: ajusta los pagadores y guárdalo.",
+    "payor-not-migrated": "Un pagador de la regla no se trajo",
+    "payor-not-migrated.help":
+      "Un pagador de la regla de facturación del sistema anterior (código al lado) no se trajo y quedó fuera. Revisa los pagadores del acuerdo y guárdalo.",
+    "instalment-on-open-legacy-prebill": "Cuota en una prefactura abierta del sistema anterior",
+    "instalment-on-open-legacy-prebill.help":
+      "La cuota estaba en una prefactura aún abierta (número y estado al lado). Las prefacturas abiertas no se traen: la cuota llegó pendiente, libre para facturarse en LegalDesk. Acepta la pendiente después de revisarla.",
+    "instalment-on-closed-legacy-prebill": "Cuota en una prefactura facturada o desconocida",
+    "instalment-on-closed-legacy-prebill.help":
+      "La cuota estaba en una prefactura facturada (o de estado desconocido) sin estar marcada como cobrada, o no se encontró la prefactura. Para que nunca se cobre dos veces, llegó como facturada. Revisa en el sistema anterior y acepta la pendiente.",
+    "instalment-value-rounded": "Importe de la cuota redondeado",
+    "instalment-value-rounded.help":
+      "El sistema anterior guardaba el importe con más de dos decimales (importe original al lado); se redondeó a centavos. Revisa el importe de la cuota.",
+    "instalment-value-not-positive": "Cuota sin importe",
+    "instalment-value-not-positive.help":
+      "El importe base de la cuota era cero o negativo. Indica el importe correcto en el acuerdo de facturación.",
+    "instalment-due-date-repaired": "Vencimiento de la cuota completado",
+    "instalment-due-date-repaired.help":
+      "La cuota no tenía fecha de vencimiento; se usó el fin (o el inicio) de su período de referencia. Revisa el vencimiento en el acuerdo de facturación.",
+    "instalment-removed-in-legacy": "Cuota eliminada en el sistema anterior",
+    "instalment-removed-in-legacy.help":
+      "La cuota se trajo antes, pero ya no existe en el sistema anterior. Sigue pendiente aquí: elimínala en el acuerdo de facturación si no debe cobrarse.",
+    "coverage-conflict": "Asunto en dos reglas de facturación",
+    "coverage-conflict.help":
+      'El asunto estaba en dos reglas del sistema anterior (al lado). Quedó en la creada más recientemente. Si corresponde a la otra, cámbialo en la tarjeta de Facturación del asunto, "Cambiar acuerdo…".',
+    "arrangement-created": "Asunto sin regla de facturación",
+    "arrangement-created.help":
+      "El asunto no estaba en ninguna regla del sistema anterior: quedó con un acuerdo propio, con el cliente como pagador. Revísalo y guárdalo, o mueve el asunto al acuerdo correcto.",
     "unknown-approval-status": "Aprobación desconocida",
     "unknown-approval-status.help":
       "La situación de aprobación del sistema anterior no se conoce; el registro quedó pendiente de aprobación. Acepta la pendencia después de revisarlo.",
@@ -764,6 +875,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         professional: m.professional,
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,
+        "fixed-fee-instalment": m.fixedFeeInstalment,
       } as Record<string, string>
     )[entity] ??
     (m as Record<string, string>)[entity] ??

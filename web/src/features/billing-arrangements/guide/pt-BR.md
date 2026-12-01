@@ -54,6 +54,21 @@ Numa regra cujo tipo de honorário é **fixo – parcelado**, preencha as **cond
 - Enquanto houver parcelas pendentes, o tipo de honorário da regra não pode ser trocado.
 - Correção por índice e as parcelas fixas que se renovam sozinhas ficam registradas na regra; o cálculo da correção ainda não é feito.
 
+## Descontos
+
+Cada regra tem a sua lista de **descontos**, na ordem em que você os quer. Para cada um:
+
+- **Tipo:** um **percentual** (com duas casas; negativo é um acréscimo) ou um **valor fixo** na moeda da regra.
+- **Casos:** todos os casos cobertos (padrão) ou alguns deles.
+- **Base:** os honorários antes dos descontos (padrão) ou o valor depois dos descontos acima dele na lista.
+- **Vigência:** de que mês até que mês vale; em branco, sempre.
+
+O **desconto padrão** é o primeiro desconto em vigor no mês quando é um percentual sobre os honorários de todos os casos; um desconto cuja vigência terminou não conta. O **desconto do caso**, informado na linha de honorários do caso em _Casos e lançamentos cobertos_, substitui o desconto padrão para aquele caso.
+
+## Apresentação na fatura
+
+Em **Apresentação na fatura**, registre se a regra deve ter **uma seção por caso** (padrão) ou mostrar os casos **como um só caso**, sob o número e o título de um caso da regra ou sob um título digitado, e se o caso de cada lançamento deve aparecer. Isso não muda o caso principal (pai) de nenhum caso.
+
 ## Casos e lançamentos cobertos
 
 Cada linha da **abrangência** diz que tipo de lançamento de um caso a regra fatura, **a partir de que mês** e, se quiser, **até que mês**. Os tipos de lançamento são **honorários** (as horas e o que o tipo de honorário calcula a partir delas, como fixo, limite ou mínimo), **tabelado**, **despesas** e **êxito**.

@@ -54,6 +54,21 @@ On an arrangement whose fee type is **flat fee in installments**, fill in the **
 - While there are pending installments, the arrangement's fee type can't be changed.
 - Adjustment by an index and recurring installments are recorded on the arrangement; the adjustment is not computed yet.
 
+## Discounts
+
+Each arrangement has its own list of **discounts**, in the order you want them. For each one:
+
+- **Type:** a **percentage** (two decimals; negative is a surcharge) or a **fixed amount** in the arrangement's currency.
+- **Matters:** every covered matter (default) or some of them.
+- **Base:** fees before discounts (default) or the amount after the discounts above it in the list.
+- **Valid:** from which month until which month; blank means always.
+
+The **standard discount** is the first discount in force in the month when it is a percentage on fees for every matter; a discount whose validity has ended doesn't count. The **matter discount**, typed on the matter's fees row under _Matters and items covered_, replaces the standard discount for that matter.
+
+## Invoice presentation
+
+Under **Invoice presentation**, record whether the arrangement should have **one section per matter** (default) or show the matters **as one matter**, under the number and title of one of its matters or under a typed title, and whether each entry's matter should show. This doesn't change any matter's parent matter.
+
 ## Matters and items covered
 
 Each **coverage** row says which kind of item of a matter the arrangement bills, **from which month** and, optionally, **until which month**. The kinds of items are **fees** (time, and what the fee type computes from it, such as a flat fee, a cap or a minimum), **flat-fee services**, **expenses** and **success fees**.

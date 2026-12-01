@@ -3,7 +3,8 @@
 //
 // Pages come from the route table (src/routes.ts), which App.tsx renders. The check fails when:
 //  - a Feature has no guide in pt-BR, en and es, or no tour.json;
-//  - a page belongs to no Feature (or two), or a Feature lists a route that is not in the table;
+//  - a page belongs to no Feature (or two), or a Feature lists a route that is not in the table, or a route its module
+//    doesn't live in (the help panel maps pages to guides through the route table);
 //  - a page has no Guided Tour;
 //  - a tour step's data-tour anchor is not in the code of every page it is expected on (the page's module and what it
 //    imports, plus the app shell); comments don't count;
@@ -109,6 +110,9 @@ for (const feature of readdirSync(featuresDir).filter((f) => statSync(join(featu
   for (const page of tours.pages ?? []) {
     if (!routes.includes(page)) fail(tourPath, `page ${page} is not in the route table (src/routes.ts)`);
     if (owner.has(page)) fail(tourPath, `page ${page} is also claimed by ${owner.get(page)}`);
+    // The help panel finds a page's guide from the route table (src/help/registry.ts), so a page is its own Feature's.
+    if (PAGES[page] && !PAGES[page].startsWith(`features/${feature}/`))
+      fail(tourPath, `page ${page} is rendered by ${PAGES[page]}: list it in that Feature's guide`);
     owner.set(page, feature);
     if (!(tours.tours ?? []).some((t) => t.routes?.includes(page))) fail(tourPath, `page ${page} has no Guided Tour`);
   }

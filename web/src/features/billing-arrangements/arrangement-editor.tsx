@@ -17,8 +17,26 @@ import { ClientPicker } from "@/features/matters/client-picker";
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { CoverageEditor } from "./coverage-editor";
 import { FixedFeeTermsEditor, InstalmentsPanel } from "./fixed-fee-editor";
-import { FIXED_METHODS, fixedFeeBody, fixedFeeNumberErrors, fixedFeeOf, type FixedFeeRow } from "./fixed-fee-rows";
+import {
+  FIXED_METHODS,
+  fixedFeeBody,
+  fixedFeeNumberErrors,
+  fixedFeeOf,
+  type FixedFeeRow,
+  WHOLE_NUMBER_FIELDS,
+} from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
+import {
+  discountNumberErrors,
+  type DiscountRow,
+  discountRowsOf,
+  discountsBody,
+  matterOptionsOf,
+  presentationBody,
+  presentationOf,
+  type PresentationRow,
+} from "./discount-rows";
+import { DiscountsEditor, PresentationEditor } from "./discounts-editor";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
 import { firmMonth } from "./firm-month";
 
@@ -100,6 +118,13 @@ export function ArrangementEditor() {
   const [payors, setPayors] = useState<PayorRow[]>([]);
   const [fixedFee, setFixedFee] = useState<FixedFeeRow>(() => fixedFeeOf(null, "pt-BR"));
   const [needApproval, setNeedApproval] = useState(false);
+  const [discounts, setDiscounts] = useState<DiscountRow[]>([]);
+  const [presentation, setPresentation] = useState<PresentationRow>({
+    mode: "EachMatter",
+    matterId: "",
+    title: "",
+    showLineMatter: false,
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -116,6 +141,8 @@ export function ArrangementEditor() {
     setPayors(payorsOf(a));
     setFixedFee(fixedFeeOf(a.fixedFee, locale));
     setNeedApproval(a.instalmentsNeedApproval);
+    setDiscounts(discountRowsOf(a, locale));
+    setPresentation(presentationOf(a));
     setClient(a.client);
     setRefresh((r) => r + 1);
   };
@@ -161,9 +188,16 @@ export function ArrangementEditor() {
 
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
-    const notNumbers = usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : [];
+    const notNumbers = [
+      ...(usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : []),
+      ...discountNumberErrors(discounts, locale),
+    ];
     if (notNumbers.length > 0) {
-      setErrors(Object.fromEntries(notNumbers.map((k) => [k, m.invalidNumber])));
+      setErrors(
+        Object.fromEntries(
+          notNumbers.map((k) => [k, WHOLE_NUMBER_FIELDS.includes(k) ? m.invalidWholeNumber : m.invalidNumber]),
+        ),
+      );
       return setBanner({ kind: "error", text: pm.attention });
     }
     setBusy(true);
@@ -196,6 +230,8 @@ export function ArrangementEditor() {
       })),
       fixedFee: usesFixedFee ? fixedFeeBody(fixedFee, locale) : null,
       instalmentsNeedApproval: needApproval,
+      discounts: discountsBody(discounts, locale),
+      presentation: presentationBody(presentation),
     };
     const result = await (
       isNew
@@ -437,6 +473,23 @@ export function ArrangementEditor() {
             disabled={!canEdit}
           />
         )}
+
+        <DiscountsEditor
+          rows={discounts}
+          onChange={setDiscounts}
+          matters={matterOptionsOf(loaded)}
+          errors={errors}
+          disabled={!canEdit}
+          currency={settings.currency.trim().toUpperCase()}
+        />
+
+        <PresentationEditor
+          value={presentation}
+          onChange={setPresentation}
+          matters={matterOptionsOf(loaded)}
+          errors={errors}
+          disabled={!canEdit}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <Button

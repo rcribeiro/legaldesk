@@ -47,10 +47,21 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
             Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.CountAsync(ct));
         }
 
-        var first = await PreloadRunner.RunAsync(services, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
-        AssertReport(first, created: true);
-        // A Tenant pre-loaded before Billing Arrangements: its Matter Payors were moved by the migration (Down and Up here), and the
-        // Pre-load run again finds each Matter's arrangement by the Matter's legacy key, never making a second one.
+        // A Tenant pre-loaded before Billing Arrangements (so before Billing's own Pre-load step, which maps the billing rules): its
+        // Matter Payors were moved by the migration (Down and Up here), and the Pre-load run again finds each Matter's arrangement by
+        // the Matter's legacy key, never making a second one.
+        await using (var beforeBilling = PreloadRunner.BuildServices(configuration, s =>
+        {
+            foreach (var step in s.Where(d => d.ImplementationType?.Name == "BillingArrangementsPreload").ToList())
+            {
+                s.Remove(step);
+            }
+        }))
+        {
+            var first = await PreloadRunner.RunAsync(beforeBilling, "preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+            AssertReport(first, created: true);
+        }
+
         await using (var scope = services.CreateTenantScope("preload"))
         {
             var migrator = scope.ServiceProvider.GetRequiredService<BillingDbContext>().GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
@@ -62,7 +73,9 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         AssertReport(second, created: false);
         await using (var scope = services.CreateTenantScope("preload"))
         {
-            var arrangements = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking().ToListAsync(ct);
+            // The Matters' own arrangements (the billing rules' are Billing's step, BillingArrangementsPreloadTests).
+            var arrangements = await scope.ServiceProvider.GetRequiredService<BillingDbContext>().Arrangements.AsNoTracking()
+                .Where(a => a.LegacySource != "ldesk.cad_regra_faturamento").ToListAsync(ct);
             Assert.DoesNotContain(arrangements, a => a.Name.EndsWith("(2)", StringComparison.Ordinal));
             Assert.Equal(arrangements.Count, arrangements.Select(a => a.LegacyId).Distinct().Count());
             Assert.All(arrangements, a => Assert.Equal("ldesk.cad_caso", a.LegacySource));
@@ -115,8 +128,10 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
-        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday"
-                && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation").ToListAsync(ct); // other steps' own tests check theirs
+        // Billing's Pre-load raises its own Matter issues (BillingArrangementsPreloadTests): not this step's.
+        var issues = (await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday"
+                && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation" && i.Entity != "fixed-fee-instalment").ToListAsync(ct)) // other steps' own tests check theirs
+            .Where(i => !LegalDesk.Modules.Legal.Contracts.MatterPayorIssues.RaisedByBillingPreload.Contains(i.Code)).ToList();
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
              "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "matter:reviewer-not-migrated", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",

@@ -1,0 +1,742 @@
+using System.Globalization;
+using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Contracts;
+using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Modules.Billing.Infrastructure;
+using LegalDesk.Modules.Legal.Contracts;
+using LegalDesk.Platform.DataIssues.Contracts;
+using LegalDesk.Platform.Migration.Contracts;
+using Microsoft.EntityFrameworkCore;
+
+namespace LegalDesk.Modules.Billing.Preload;
+
+/// <summary>
+/// Pre-load of Billing Arrangements from LegalDesk 12 BackOffice's billing rules and of what happens to the legacy pre-bills at the
+/// Cutover (docs/specs/billing-arrangements.md §8; docs/specs/prebill-emission.md §6; ADR-0045 §10, ADR-0055 §6). Runs after Legal's
+/// step, which gave every migrated Matter its own arrangement with its legacy Payor.
+/// <list type="bullet">
+/// <item>Each rule (<c>CAD_REGRA_FATURAMENTO</c>) becomes one arrangement, matched by legacy key, with its Payors
+/// (<c>_PAGADOR</c>; the Client at 100% when it has none, until a User changes them) and the coverage of its Matters
+/// (<c>_CASO</c>): fees from each Matter's coverage as it stands, services when <c>COBRAR_TABELADO = 'S'</c>, expenses when
+/// <c>COBRAR_DESPESA = 'S'</c>. A Matter's own arrangement left with no coverage is deactivated.</item>
+/// <item>A Matter in two rules goes to the most recently created one, with Data Issue <c>coverage-conflict</c> naming both (never a
+/// Problem); a Matter in no rule keeps its own arrangement, with Data Issue <c>arrangement-created</c> (only when the firm used rules).</item>
+/// <item>Open legacy pre-bills are not migrated (their entries are Unbilled, Time &amp; Expense's step); the Readiness Scan counts them
+/// per situation. A Draft Invoice issued and not yet invoiced or canceled (<c>FAT_PREFATURA_BKO</c> in <c>ME</c>) is the Problem
+/// <c>open-legacy-draft-invoice</c>: the firm issues or cancels it before the final delta (ADR-0001).</item>
+/// </list>
+/// Rules and their Matters are hundreds to tens of thousands of rows: read whole, written in batches of 500 arrangements. Reports carry
+/// codes and legacy IDs only (ADR-0025).
+/// </summary>
+internal sealed class BillingArrangementsPreload(
+    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients) : IPreloadStep
+{
+    public const string RuleSource = "ldesk.cad_regra_faturamento";
+    public const string CoverageConflict = MatterPayorIssues.CoverageConflict;
+    public const string ArrangementCreated = MatterPayorIssues.ArrangementCreated;
+    public const string OpenLegacyDraftInvoice = "open-legacy-draft-invoice";
+    private const string Actor = "migration";
+    public const string InstalmentSource = "ldesk.cad_regra_faturamento_parcela";
+    private const string InactiveInLegacy = "Regra inativa no sistema anterior";
+    private const string MatterEntity = MatterPayorIssues.Entity;
+
+    /// <summary>LegalDesk 12's Fee Type codes and the Fee Types the platform seeds for their methods (billing-arrangements §4).</summary>
+    private static readonly Dictionary<string, string> FeeTypeCodes = new(StringComparer.Ordinal)
+    {
+        ["001"] = "HORA",
+        ["002"] = "HORA-LG",
+        ["003"] = "FIXO",
+        ["004"] = "HORA-LF",
+        ["005"] = "FIXO",
+        ["006"] = "FIXO",
+        ["007"] = "MISTO",
+        ["009"] = "NCOBRAR",
+    };
+
+    public string Name => "billing.arrangements";
+
+    /// <summary>After Legal's Clients and Matters (100) and Professional references (205); before Time Entries (300).</summary>
+    public int Order => 250;
+
+    public IReadOnlyCollection<string> MappedColumns { get; } =
+    [
+        .. Columns("CAD_REGRA_FATURAMENTO", "ID_REGRA_FATURAMENTO", "NOME", "ID_CLIENTE", "ID_MOEDA", "ID_TIPOHONORARIO", "COBRAR_DESPESA", "COBRAR_TABELADO",
+            "ATIVO", "DESCRITIVO", "OBSERVACAO", "DATA_CRIACAO"),
+        .. Columns("CAD_REGRA_FATURAMENTO_CASO", "ID_REGRA_FATURAMENTO", "ID_CASO"),
+        .. Columns("CAD_REGRA_FATURAMENTO_PAGADOR", "ID_REGRA_FATURAMENTO", "ID_PAGADOR", "PERC_DIVISAO"),
+        .. Columns("CAD_TIPOHONORARIOS", "ID_TIPOHONORARIO", "CODIGO"),
+        .. Columns("CAD_REGRA_FATURAMENTO_PARCELA", "ID_REGRA_FATURAMENTO_PARC", "ID_REGRA_FATURAMENTO", "ID_PREFATURA", "NUMERO_PARCELA", "DATA_VENCIMENTO",
+            "DATA_REF_INICIAL", "DATA_REF_FINAL", "VALOR_BASE", "VALOR_ATUALIZADO", "DESCRICAO", "INSTRUCAO_REVISAO", "SITUACAO", "REVISADO"),
+        .. Columns("FAT_PREFATURA_BKO", "ID_PREFAT_BKO", "STATUS_PREFATURA"),
+        .. Columns("FAT_PREFATURA", "ID_PREFATURA", "CODIGO", "SITUACAO"),
+    ];
+
+    /// <summary>
+    /// Billing's legacy tables, archived with every column (ADR-0029/0030; docs/specs/prebill-emission.md §6.3): the rules and their
+    /// children, LegalDesk 12's pre-bills and BackOffice revisions, and SISJURI's pre-bills, invoices and their items (read again from
+    /// the archive by the Pre-bill Parity Run).
+    /// </summary>
+    public IReadOnlyCollection<string> ArchivedTables { get; } =
+    [
+        "CAD_REGRA_FATURAMENTO", "CAD_REGRA_FATURAMENTO_CASO", "CAD_REGRA_FATURAMENTO_PAGADOR", "CAD_REGRA_FATURAMENTO_PARCELA", "CAD_REGRA_FATURAMENTO_FIXO",
+        "CAD_REGRA_FATURAMENTO_TIPOATIVIDADE", "CAD_REGRA_FATURAMENTO_TIPODESPESA", "CAD_TIPOHONORARIOS",
+        "FAT_PREFATURA", "FAT_PREFATURA_BKO", "FAT_PREFAT_REV_BKO", "FAT_PREFAT_REG_BKO", "FAT_PREFAT_CASO_BKO", "FAT_PREFAT_PAG_BKO", "FAT_PREFAT_ITEM_BKO",
+        "FAT_PREFAT_TS_BKO",
+        "RCR.PRE_FATURA", "RCR.PRE_FATPASTA", "RCR.PRE_TOTADV", "RCR.COBRANCAPREFAT", "SSJR.FAT_PREFATURA_PAGADORES", "RCR.FATURAMINUTA",
+        "RCR.FATURA", "RCR.FATPASTA", "RCR.TOTADV", "SSJR.TIME_SHEET_FATURA", "SSJR.CONDVENCIMENTOS_FATURA", "SSJR.FAT_CONDVENCIMENTOS",
+        "SSJR.CAD_MULTIPAYER_PASTA", "RCR.COPIAFATURA",
+    ];
+
+    private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
+
+    public async Task RunAsync(PreloadContext context, CancellationToken ct)
+    {
+        var s = context.Source.Schema;
+        var tables = await TablesAsync(context, s, ct);
+        await PrebillsAsync(context, s, tables, ct);
+        if (!tables.Contains("CAD_REGRA_FATURAMENTO"))
+        {
+            context.Progress("billing.arrangements: no billing rules (LegalDesk 12 without BackOffice)");
+            return;
+        }
+
+        var report = context.Report.For("billing-arrangement");
+        var rules = new List<Rule>();
+        await foreach (var values in context.Source.QueryAsync($"""
+            SELECT r.id_regra_faturamento, r.nome, r.id_cliente, r.id_moeda, r.cobrar_despesa, r.cobrar_tabelado, r.ativo, r.descritivo, r.observacao,
+                   TO_CHAR(r.data_criacao, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS criada_em, t.codigo AS tipo_codigo
+            FROM {s}.cad_regra_faturamento r
+            LEFT JOIN {s}.cad_tipohonorarios t ON t.id_tipohonorario = r.id_tipohonorario
+            ORDER BY r.id_regra_faturamento
+            """, ct))
+        {
+            report.CountRead();
+            rules.Add(new Rule(Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "NOME") ?? "", Text(values, "ID_CLIENTE")!, Text(values, "ID_MOEDA"),
+                Text(values, "COBRAR_DESPESA") == "S", Text(values, "COBRAR_TABELADO") == "S", Text(values, "ATIVO") != "N",
+                Text(values, "DESCRITIVO"), Text(values, "OBSERVACAO"), Text(values, "CRIADA_EM"), Text(values, "TIPO_CODIGO")));
+        }
+
+        var members = new List<(string Rule, string Matter)>();
+        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_regra_faturamento, c.id_caso FROM {s}.cad_regra_faturamento_caso c ORDER BY c.id_regra_faturamento, c.id_caso", ct))
+        {
+            members.Add((Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_CASO")!));
+        }
+
+        var payors = new List<(string Rule, string Client, decimal Share)>();
+        await foreach (var values in context.Source.QueryAsync(
+            $"SELECT p.id_regra_faturamento, p.id_pagador, p.perc_divisao FROM {s}.cad_regra_faturamento_pagador p ORDER BY p.id_regra_faturamento, p.id_regra_faturamento_pag", ct))
+        {
+            payors.Add((Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_PAGADOR")!, Convert.ToDecimal(values["PERC_DIVISAO"], CultureInfo.InvariantCulture)));
+        }
+
+        // Per Matter and Item Kind (billing-arrangements §8): the active rules that bill that kind of the Matter; the most recently
+        // created one wins. Two or more is a conflict, a Data Issue naming them (never a Problem). Only active rules take coverage, so a
+        // Matter never moves to an inactive arrangement: one whose rules are all inactive keeps its own arrangement.
+        var byRule = rules.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        var wins = new Dictionary<(string Matter, ItemKind Kind), string>();
+        var conflicts = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in members.Where(m => byRule.ContainsKey(m.Rule)).GroupBy(m => m.Matter, StringComparer.Ordinal))
+        {
+            var candidates = group.Select(m => byRule[m.Rule]).DistinctBy(r => r.Id).Where(r => r.Active)
+                .OrderByDescending(r => r.CreatedAt, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).ToList();
+            var conflicting = new List<Rule>();
+            foreach (var kind in Enum.GetValues<ItemKind>())
+            {
+                var billing = candidates.Where(r => r.Kinds.Contains(kind)).ToList();
+                if (billing.Count == 0)
+                {
+                    continue;
+                }
+
+                wins[(group.Key, kind)] = billing[0].Id;
+                if (billing.Count > 1)
+                {
+                    conflicting.AddRange(billing);
+                }
+            }
+
+            if (conflicting.Count > 0)
+            {
+                conflicts[group.Key] = string.Join("; ", candidates.Where(conflicting.Contains).Select(r => r.Id));
+                report.Issue(CoverageConflict, group.Key);
+            }
+        }
+
+        var allMatters = new List<string>();
+        var matterCodes = new Dictionary<string, string>(StringComparer.Ordinal);
+        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso, c.codigo FROM {s}.cad_caso c ORDER BY c.id_caso", ct))
+        {
+            allMatters.Add(Text(values, "ID_CASO")!);
+            matterCodes[Text(values, "ID_CASO")!] = Text(values, "CODIGO") ?? "";
+        }
+
+        var inRule = wins.Keys.Select(k => k.Matter).ToHashSet(StringComparer.Ordinal);
+        var outside = allMatters.Where(m => !inRule.Contains(m)).ToList();
+        foreach (var matter in outside)
+        {
+            report.Issue(ArrangementCreated, matter);
+        }
+
+        // Payor shares as LegalDesk 12 kept them (7 decimals) become cents; the cents lost go to the largest share, so a rule that
+        // added up to 100 still does. A rule whose shares don't, or one with a Payor that wasn't migrated, is a Data Issue on its Matters.
+        var payorFindings = new Dictionary<string, List<(string Code, string Value)>>(StringComparer.Ordinal);
+        report.Totals["rules"] = rules.Count;
+        report.Totals["coverageConflicts"] = conflicts.Count;
+        report.Totals["mattersWithoutRule"] = outside.Count;
+        // The Matters whose fees each rule won: an instalment is billed on one of them.
+        var feesWon = wins.Where(w => w.Key.Kind == ItemKind.Fees).ToLookup(w => w.Value, w => w.Key.Matter, StringComparer.Ordinal);
+        if (context.DryRun)
+        {
+            if (tables.Contains("CAD_REGRA_FATURAMENTO_PARCELA"))
+            {
+                await InstalmentsAsync(context, s, feesWon, matterCodes, new Dictionary<string, Guid>(), ct);
+            }
+
+            report.Totals["rulesToCreate"] = rules.Count;
+            foreach (var _ in rules)
+            {
+                report.CountCreated();
+            }
+
+            return;
+        }
+
+        var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, allMatters, ct);
+        var clientIds = await clients.FindByLegacyIdsAsync(LegalLegacySources.Client, rules.Select(r => r.Client).Concat(payors.Select(p => p.Client)).Distinct().ToList(), ct);
+        var clientPersons = await clients.GetAsync(clientIds.Values.Distinct().ToList(), ct);
+        var feeTypes = await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, StringComparer.OrdinalIgnoreCase, ct);
+        // Indexed by rule once: the loop below never scans every Matter or Payor per rule.
+        var winsByRule = wins.GroupBy(w => w.Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.GroupBy(w => w.Key.Matter, StringComparer.Ordinal).Select(m => (Matter: m.Key, Kinds: m.Select(w => w.Key.Kind).ToArray())).ToList(), StringComparer.Ordinal);
+        var membersByRule = members.ToLookup(m => m.Rule, m => m.Matter, StringComparer.Ordinal);
+        var payorsByRule = payors.ToLookup(p => p.Rule, p => (p.Client, p.Share), StringComparer.Ordinal);
+        foreach (var chunk in rules.Chunk(500))
+        {
+            await LoadRulesAsync(context, report, chunk, winsByRule, payorsByRule, matterIds, clientIds, clientPersons, feeTypes, payorFindings, ct);
+        }
+
+        await ReturnCoverageToOwnArrangementsAsync(wins, matterIds, ct);
+        if (tables.Contains("CAD_REGRA_FATURAMENTO_PARCELA"))
+        {
+            await InstalmentsAsync(context, s, feesWon, matterCodes, matterIds, ct);
+        }
+        await DeactivateEmptyOwnArrangementsAsync(inRule, ct);
+
+        // Data Issues on the Matters (ADR-0028): this step owns its codes only, never Legal's Payor issues.
+        var issues = conflicts.Where(c => matterIds.ContainsKey(c.Key))
+            .Select(c => new DataIssueInput(MatterEntity, matterIds[c.Key], CoverageConflict, c.Key, c.Value))
+            .Concat(outside.Where(matterIds.ContainsKey).Select(m => new DataIssueInput(MatterEntity, matterIds[m], ArrangementCreated, m, null)))
+            .Concat(payorFindings.SelectMany(f => membersByRule[f.Key].Distinct(StringComparer.Ordinal).Where(matterIds.ContainsKey)
+                .SelectMany(m => f.Value.Select(x => new DataIssueInput(MatterEntity, matterIds[m], x.Code, m, x.Value)))))
+            .GroupBy(i => (i.RecordId, i.Code)).Select(g => g.First())
+            .ToList();
+        foreach (var finding in payorFindings.SelectMany(f => f.Value.Select(x => (x.Code, f.Key))))
+        {
+            report.Issue(finding.Code, finding.Key);
+        }
+
+        foreach (var chunk in matterIds.Values.Chunk(1000))
+        {
+            var ids = chunk.ToHashSet();
+            await dataIssues.SyncMigrationIssuesAsync(MatterEntity, chunk, issues.Where(i => ids.Contains(i.RecordId)).ToList(), ct, MatterPayorIssues.RaisedByBillingPreload.Contains);
+        }
+    }
+
+    private async Task LoadRulesAsync(
+        PreloadContext context, EntityReport report, Rule[] chunk, Dictionary<string, List<(string Matter, ItemKind[] Kinds)>> wins,
+        ILookup<string, (string Client, decimal Share)> payors, IReadOnlyDictionary<string, Guid> matterIds, IReadOnlyDictionary<string, Guid> clientIds,
+        IReadOnlyDictionary<Guid, ClientSummary> clientPersons, Dictionary<string, Guid> feeTypes, Dictionary<string, List<(string Code, string Value)>> findings,
+        CancellationToken ct)
+    {
+        var keys = chunk.Select(r => r.Id).ToList();
+        var existing = await db.Arrangements.Where(a => a.LegacySource == RuleSource && keys.Contains(a.LegacyId!)).ToDictionaryAsync(a => a.LegacyId!, StringComparer.Ordinal, ct);
+        var missing = chunk.Count(r => !existing.ContainsKey(r.Id) && clientIds.ContainsKey(r.Client));
+        var nextCode = missing > 0 ? await db.NextRangeAsync(BillingArrangementService.CodeCounter, missing, ct) : 0;
+        var now = clock.Now;
+        var moves = new List<(Guid Arrangement, Guid Matter, ItemKind[] Kinds)>();
+        foreach (var rule in chunk)
+        {
+            if (!clientIds.TryGetValue(rule.Client, out var clientId) || !clientPersons.TryGetValue(clientId, out var client))
+            {
+                report.Problem("client-not-migrated", rule.Id); // the Client's own step refused it (already a Problem there)
+                continue;
+            }
+
+            var shares = Shares(rule, payors[rule.Id].ToList(), clientIds, clientPersons, client, findings);
+
+            var data = new ArrangementData(
+                ArrangementName(rule), rule.FeeTypeCode is { } code && FeeTypeCodes.TryGetValue(code, out var seeded) && feeTypes.TryGetValue(seeded, out var type) ? type : null,
+                rule.Currency is { Length: 3 } iso && iso.All(char.IsAsciiLetterUpper) ? iso : BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null,
+                Clip(rule.Narrative), Clip(rule.Notes));
+            if (existing.TryGetValue(rule.Id, out var arrangement))
+            {
+                arrangement.Update(data, arrangement.PayorsChangedByUser ? arrangement.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList() : shares, Actor, now);
+                report.CountUpdated();
+            }
+            else
+            {
+                arrangement = BillingArrangement.Create(clientId, (nextCode++).ToString("D4", CultureInfo.InvariantCulture), data, shares, Actor, now);
+                arrangement.SetLegacyKey(RuleSource, rule.Id);
+                db.Arrangements.Add(arrangement);
+                report.CountCreated();
+            }
+
+            if (!rule.Active && arrangement.Active)
+            {
+                arrangement.Deactivate(InactiveInLegacy, Actor, now);
+            }
+            else if (rule.Active && !arrangement.Active && arrangement.InactiveReason == InactiveInLegacy)
+            {
+                arrangement.Activate(Actor, now); // reactivated in the legacy; one a User deactivated here stays so
+            }
+
+            foreach (var (matter, kinds) in wins.GetValueOrDefault(rule.Id) ?? [])
+            {
+                if (matterIds.TryGetValue(matter, out var matterId))
+                {
+                    moves.Add((arrangement.Id, matterId, kinds));
+                }
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        // The Matters' coverage rows of the kinds each rule won move to its arrangement as they are (months kept), one statement per
+        // Matter: a rerun finds them already there. Rows move, never overlap (the Matter keeps one row per kind and month); the
+        // Pre-load runs before the Cutover, when no User edits coverage.
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            foreach (var (arrangementId, matterId, kinds) in moves)
+            {
+                await db.Coverage.Where(c => c.MatterId == matterId && kinds.Contains(c.ItemKind) && c.ArrangementId != arrangementId)
+                    .ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, arrangementId), ct);
+            }
+
+            await transaction.CommitAsync(ct);
+        }
+
+        // Statuses of the arrangements that gained coverage, for this month (spec §2 rule 7).
+        var touched = moves.Select(m => m.Arrangement).Distinct().ToList();
+        foreach (var ids in touched.Chunk(500))
+        {
+            await db.RefreshStatusAsync(db.Arrangements.Where(a => ids.Contains(a.Id)), Months.Start(clock.Today), force: true, ct);
+        }
+
+        db.ChangeTracker.Clear();
+        context.Progress($"billing-arrangement: {report.Read} read");
+    }
+
+    /// <summary>
+    /// The rules' Fixed-fee Instalments (<c>CAD_REGRA_FATURAMENTO_PARCELA</c>; prebill-emission §6.1), matched by legacy key
+    /// <c>ldesk.cad_regra_faturamento_parcela:&lt;ID&gt;</c>, read as one ordered stream and written 500 rules at a time (a large firm has
+    /// 300,000 rows over 50,000 rules: never a full list, never a query per rule).
+    /// <list type="bullet">
+    /// <item>Status as LegalDesk 12 decides it (<c>BackOffice LegalDesk 02 - Objetos.sql:146-157</c>: billed when it has a pre-bill),
+    /// with that pre-bill read by <see cref="LegacyPrebills"/>: none or canceled → pending; open → pending, Data Issue
+    /// <c>instalment-on-open-legacy-prebill</c> (open pre-bills are not migrated, so the first batch bills it again); invoiced → billed
+    /// (with the pre-bill as its invoice key); unknown or missing → billed, Data Issue <c>instalment-on-closed-legacy-prebill</c>, as
+    /// when <c>SITUACAO</c> disagrees with an invoiced pre-bill: never billed twice.</item>
+    /// <item>Values (<c>NUMBER(17,7)</c>) in cents by <see cref="Money.Round"/>; Data Issue <c>instalment-value-rounded</c> when that
+    /// changed them, <c>instalment-value-not-positive</c> when the base is zero or less.</item>
+    /// <item>A missing due date is repaired from the reference end (or start), Data Issue <c>instalment-due-date-repaired</c>; with
+    /// neither, a Problem.</item>
+    /// <item>On the rule's first Matter by code among those whose fees the rule won (no such Matter: a Problem).</item>
+    /// <item>Numbers per arrangement, stable: an instalment keeps its number on a re-run, a new one takes the next, so the unique
+    /// (arrangement, number) never collides. A pending one is updated by a re-run; one on a Pre-bill, billed or written off here is
+    /// left as it is; a pending migrated one whose legacy row is gone gets Data Issue <c>instalment-removed-in-legacy</c>.</item>
+    /// </list>
+    /// </summary>
+    private async Task InstalmentsAsync(
+        PreloadContext context, string s, ILookup<string, string> feesWon, Dictionary<string, string> matterCodes, IReadOnlyDictionary<string, Guid> matterIds,
+        CancellationToken ct)
+    {
+        var report = context.Report.For("fixed-fee-instalment");
+        var arrangements = context.DryRun
+            ? new Dictionary<string, (Guid Id, string Currency)>(StringComparer.Ordinal)
+            : (await db.Arrangements.AsNoTracking().Where(a => a.LegacySource == RuleSource).Select(a => new { a.Id, a.LegacyId, a.Currency }).ToListAsync(ct))
+                .ToDictionary(a => a.LegacyId!, a => (a.Id, a.Currency), StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new List<List<LegacyInstalment>>();
+        var current = new List<LegacyInstalment>();
+        await foreach (var values in context.Source.QueryAsync($"""
+            SELECT p.id_regra_faturamento_parc, p.id_regra_faturamento, p.numero_parcela, TO_CHAR(p.data_vencimento, 'YYYY-MM-DD') AS vencimento,
+                   TO_CHAR(p.data_ref_inicial, 'YYYY-MM-DD') AS ref_inicial, TO_CHAR(p.data_ref_final, 'YYYY-MM-DD') AS ref_final, p.valor_base, p.valor_atualizado,
+                   p.descricao, p.instrucao_revisao, p.situacao, p.revisado, p.id_prefatura, pf.codigo AS prefatura_codigo, pf.situacao AS prefatura_situacao
+            FROM {s}.cad_regra_faturamento_parcela p
+            LEFT JOIN {s}.fat_prefatura pf ON pf.id_prefatura = p.id_prefatura
+            ORDER BY p.id_regra_faturamento, p.numero_parcela, p.data_vencimento, p.id_regra_faturamento_parc
+            """, ct))
+        {
+            report.CountRead();
+            var row = LegacyInstalment.Read(values);
+            if (current.Count > 0 && current[0].Rule != row.Rule)
+            {
+                pending.Add(current);
+                current = [];
+                if (pending.Count == 500)
+                {
+                    await WriteInstalmentsAsync(context, report, pending, arrangements, feesWon, matterCodes, matterIds, ct);
+                    pending.Clear();
+                }
+            }
+
+            seen.Add(row.Rule);
+            current.Add(row);
+        }
+
+        if (current.Count > 0)
+        {
+            pending.Add(current);
+        }
+
+        await WriteInstalmentsAsync(context, report, pending, arrangements, feesWon, matterCodes, matterIds, ct);
+        if (context.DryRun)
+        {
+            return;
+        }
+
+        // Rules whose every legacy instalment is gone: their pending migrated ones are flagged too.
+        var gone = arrangements.Where(a => !seen.Contains(a.Key)).Select(a => a.Value.Id).ToList();
+        foreach (var chunk in gone.Chunk(500))
+        {
+            var ids = chunk.ToList();
+            var orphans = await db.Instalments.AsNoTracking()
+                .Where(i => ids.Contains(i.ArrangementId) && i.LegacySource == InstalmentSource && i.Status == InstalmentStatus.Pending)
+                .Select(i => new { i.Id, i.LegacyId }).ToListAsync(ct);
+            if (orphans.Count > 0)
+            {
+                await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Instalment, orphans.Select(o => o.Id).ToList(),
+                    orphans.Select(o => new DataIssueInput(BillingDataIssues.Instalment, o.Id, BillingDataIssues.InstalmentRemovedInLegacy, o.LegacyId, null)).ToList(),
+                    ct, BillingDataIssues.InstalmentCodes.Contains);
+            }
+        }
+    }
+
+    /// <summary>One batch of rules' instalments: their existing rows in one query, the changes in one save, their Data Issues in one sync.</summary>
+    private async Task WriteInstalmentsAsync(
+        PreloadContext context, EntityReport report, List<List<LegacyInstalment>> rules, Dictionary<string, (Guid Id, string Currency)> arrangements,
+        ILookup<string, string> feesWon, Dictionary<string, string> matterCodes, IReadOnlyDictionary<string, Guid> matterIds, CancellationToken ct)
+    {
+        if (rules.Count == 0)
+        {
+            return;
+        }
+
+        var arrangementIds = rules.Select(r => r[0].Rule).Where(arrangements.ContainsKey).Select(r => arrangements[r].Id).ToList();
+        var existing = context.DryRun || arrangementIds.Count == 0
+            ? []
+            : await db.Instalments.Where(i => arrangementIds.Contains(i.ArrangementId)).ToListAsync(ct);
+        var byArrangement = existing.ToLookup(i => i.ArrangementId);
+        var issues = new List<DataIssueInput>();
+        var records = new List<Guid>();
+        var now = clock.Now;
+        foreach (var rows in rules)
+        {
+            var ruleId = rows[0].Rule;
+            var matter = feesWon[ruleId].Where(m => context.DryRun || matterIds.ContainsKey(m)).OrderBy(m => matterCodes.GetValueOrDefault(m), StringComparer.Ordinal).FirstOrDefault();
+            var arrangement = arrangements.GetValueOrDefault(ruleId);
+            if (matter is null || (!context.DryRun && arrangement.Id == Guid.Empty))
+            {
+                foreach (var row in rows)
+                {
+                    report.Problem(matter is null ? "instalment-without-matter" : "instalment-rule-not-migrated", row.Id);
+                }
+
+                continue;
+            }
+
+            var mine = byArrangement[arrangement.Id].ToList();
+            var byKey = mine.Where(i => i.LegacySource == InstalmentSource && i.LegacyId is not null).ToDictionary(i => i.LegacyId!, StringComparer.Ordinal);
+            var next = mine.Count == 0 ? 1 : mine.Max(i => i.Number) + 1;
+            foreach (var row in rows)
+            {
+                var (state, found) = row.Interpret();
+                if (state is not { } status)
+                {
+                    report.Problem("instalment-without-due-date", row.Id);
+                    continue;
+                }
+
+                foreach (var (code, _) in found)
+                {
+                    report.Issue(code, row.Id);
+                }
+
+                if (context.DryRun)
+                {
+                    report.CountCreated();
+                    continue;
+                }
+
+                var data = new InstalmentData(matterIds[matter], row.From ?? row.Due!.Value, row.To ?? row.Due!.Value, row.Due!.Value, Money.Round(row.Base),
+                    Clip(row.Description, FixedFeeTerms.DescriptionMaxLength), Clip(row.Note, FixedFeeInstalment.TextMaxLength));
+                var corrected = row.Corrected is { } c ? Money.Round(c) : (decimal?)null;
+                if (byKey.Remove(row.Id, out var instalment))
+                {
+                    if (instalment.Status == InstalmentStatus.Pending)
+                    {
+                        instalment.Set(data, Actor, now);
+                        instalment.ApplyLegacy(InstalmentSource, row.Id, status, row.Approved, corrected, row.Prebill);
+                    }
+
+                    report.CountUpdated();
+                }
+                else
+                {
+                    instalment = FixedFeeInstalment.Create(arrangement.Id, next++, data, arrangement.Currency, Actor, now);
+                    instalment.ApplyLegacy(InstalmentSource, row.Id, status, row.Approved, corrected, row.Prebill);
+                    db.Instalments.Add(instalment);
+                    report.CountCreated();
+                }
+
+                records.Add(instalment.Id);
+                issues.AddRange(found.Select(f => new DataIssueInput(BillingDataIssues.Instalment, instalment.Id, f.Code, row.Id, f.Value)));
+            }
+
+            // Pending migrated instalments of this rule whose legacy row is gone: kept, flagged.
+            foreach (var orphan in byKey.Values.Where(i => i.Status == InstalmentStatus.Pending))
+            {
+                records.Add(orphan.Id);
+                issues.Add(new DataIssueInput(BillingDataIssues.Instalment, orphan.Id, BillingDataIssues.InstalmentRemovedInLegacy, orphan.LegacyId, null));
+                report.Issue(BillingDataIssues.InstalmentRemovedInLegacy, orphan.LegacyId!);
+            }
+        }
+
+        if (context.DryRun)
+        {
+            return;
+        }
+
+        await db.SaveChangesAsync(ct);
+        await dataIssues.SyncMigrationIssuesAsync(BillingDataIssues.Instalment, records, issues, ct, BillingDataIssues.InstalmentCodes.Contains);
+        db.ChangeTracker.Clear();
+    }
+
+    /// <summary>A legacy instalment row as read; <see cref="Interpret"/> turns it into a status and its Data Issues.</summary>
+    private sealed record LegacyInstalment(
+        string Id, string Rule, DateOnly? Due, DateOnly? From, DateOnly? To, decimal Base, decimal? Corrected, string? Description, string? Note, string? Situation,
+        bool Approved, string? Prebill, string? PrebillNumber, string? PrebillSituation)
+    {
+        public static LegacyInstalment Read(IReadOnlyDictionary<string, object?> values)
+        {
+            static DateOnly? Day(string? text) => text is null ? null : DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            decimal? Number(string column) => values.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : null;
+            var from = Day(Text(values, "REF_INICIAL"));
+            var to = Day(Text(values, "REF_FINAL"));
+            return new(Text(values, "ID_REGRA_FATURAMENTO_PARC")!, Text(values, "ID_REGRA_FATURAMENTO")!, Day(Text(values, "VENCIMENTO")), from, to,
+                Number("VALOR_BASE") ?? 0m, Number("VALOR_ATUALIZADO") is { } c && c != 0m ? c : null, Text(values, "DESCRICAO"), Text(values, "INSTRUCAO_REVISAO"),
+                Text(values, "SITUACAO"), Text(values, "REVISADO") == "S", Text(values, "ID_PREFATURA"), Text(values, "PREFATURA_CODIGO"), Text(values, "PREFATURA_SITUACAO"));
+        }
+
+        /// <summary>A repaired due date (or null when it can't be), the status, and the Data Issues with the legacy values.</summary>
+        public (InstalmentStatus? Status, List<(string Code, string? Value)> Issues) Interpret()
+        {
+            var found = new List<(string Code, string? Value)>();
+            if (Due is null)
+            {
+                if ((To ?? From) is not { } repaired)
+                {
+                    return (null, found);
+                }
+
+                Due = repaired;
+                found.Add((BillingDataIssues.InstalmentDueDateRepaired, null));
+            }
+
+            string Inv(decimal v) => v.ToString("0.#######", CultureInfo.InvariantCulture);
+            if (Money.Round(Base) != Base || (Corrected is { } c && Money.Round(c) != c))
+            {
+                found.Add((BillingDataIssues.InstalmentValueRounded, Corrected is { } cv ? $"{Inv(Base)}; {Inv(cv)}" : Inv(Base)));
+            }
+
+            if (Money.Round(Base) <= 0m)
+            {
+                found.Add((BillingDataIssues.InstalmentValueNotPositive, Inv(Base)));
+            }
+
+            var prebill = $"{PrebillNumber ?? Prebill}/{PrebillSituation ?? "?"}";
+            InstalmentStatus status;
+            if (Prebill is null || PrebillSituation == LegacyPrebills.Canceled)
+            {
+                status = InstalmentStatus.Pending;
+            }
+            else if (LegacyPrebills.IsOpen(PrebillSituation))
+            {
+                status = InstalmentStatus.Pending;
+                found.Add((BillingDataIssues.InstalmentOnOpenLegacyPrebill, prebill));
+            }
+            else
+            {
+                status = InstalmentStatus.Billed;
+                if (PrebillSituation != LegacyPrebills.Invoiced || Situation != "C")
+                {
+                    found.Add((BillingDataIssues.InstalmentOnClosedLegacyPrebill, $"{prebill}; {Situation ?? "?"}"));
+                }
+            }
+
+            return (status, found);
+        }
+
+        public DateOnly? Due { get; private set; } = Due;
+    }
+
+    private static string? Clip(string? text, int max) => text is { } t && t.Length > max ? t[..max] : text;
+
+    /// <summary>
+    /// A re-run (or the delta) after a rule stopped winning a Matter's kind (the rule became inactive, or the Matter left it): those
+    /// coverage rows go back to the Matter's own arrangement, reactivated if needed, so no Matter is left with an inactive one.
+    /// </summary>
+    private async Task ReturnCoverageToOwnArrangementsAsync(Dictionary<(string Matter, ItemKind Kind), string> wins, IReadOnlyDictionary<string, Guid> matterIds, CancellationToken ct)
+    {
+        var legacyOf = matterIds.ToDictionary(m => m.Value, m => m.Key);
+        var held = await db.Coverage.AsNoTracking()
+            .Join(db.Arrangements.Where(a => a.LegacySource == RuleSource), c => c.ArrangementId, a => a.Id, (c, a) => new { c.MatterId, c.ItemKind, Rule = a.LegacyId! })
+            .ToListAsync(ct);
+        var back = held.Where(h => !legacyOf.TryGetValue(h.MatterId, out var legacy) || wins.GetValueOrDefault((legacy, h.ItemKind)) != h.Rule).ToList();
+        foreach (var chunk in back.Chunk(500))
+        {
+            var keys = chunk.Where(h => legacyOf.ContainsKey(h.MatterId)).Select(h => legacyOf[h.MatterId]).Distinct().ToList();
+            var own = await db.Arrangements.Where(a => a.LegacySource == LegalLegacySources.Matter && keys.Contains(a.LegacyId!)).ToDictionaryAsync(a => a.LegacyId!, StringComparer.Ordinal, ct);
+            foreach (var h in chunk)
+            {
+                if (!legacyOf.TryGetValue(h.MatterId, out var legacy) || !own.TryGetValue(legacy, out var arrangement))
+                {
+                    continue; // a Matter without its own arrangement keeps the rule's row (Legal's step reports the Matter)
+                }
+
+                if (!arrangement.Active)
+                {
+                    arrangement.Activate(Actor, clock.Now);
+                }
+
+                var (matterId, kind, ownId) = (h.MatterId, h.ItemKind, arrangement.Id);
+                await db.Coverage.Where(c => c.MatterId == matterId && c.ItemKind == kind).ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, ownId), ct);
+            }
+
+            await db.SaveChangesAsync(ct);
+            var ownIds = own.Values.Select(o => o.Id).ToList();
+            await db.RefreshStatusAsync(db.Arrangements.Where(a => ownIds.Contains(a.Id)), Months.Start(clock.Today), force: true, ct);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>A migrated Matter's own arrangement that its rule took every row from is deactivated (it would bill nothing).</summary>
+    private async Task DeactivateEmptyOwnArrangementsAsync(HashSet<string> inRule, CancellationToken ct)
+    {
+        var keys = inRule.ToList();
+        foreach (var chunk in keys.Chunk(500))
+        {
+            var list = chunk.ToList();
+            var empty = await db.Arrangements.Where(a => a.LegacySource == LegalLegacySources.Matter && list.Contains(a.LegacyId!) && a.Active && !a.Coverage.Any()).ToListAsync(ct);
+            foreach (var arrangement in empty)
+            {
+                arrangement.Deactivate("Casos cobrados pela regra de faturamento do sistema anterior", Actor, clock.Now);
+            }
+
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Readiness counts of the legacy pre-bills that are open (their entries migrate Unbilled) and the Problem for each Draft Invoice
+    /// issued and not invoiced or canceled (prebill-emission §6.3).
+    /// </summary>
+    private static async Task PrebillsAsync(PreloadContext context, string s, HashSet<string> tables, CancellationToken ct)
+    {
+        var report = context.Report.For("legacy-prebill");
+        if (tables.Contains("FAT_PREFATURA"))
+        {
+            await foreach (var values in context.Source.QueryAsync($"SELECT p.situacao, COUNT(*) AS n FROM {s}.fat_prefatura p GROUP BY p.situacao", ct))
+            {
+                var situation = Text(values, "SITUACAO") ?? "?";
+                var count = Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
+                report.Totals[LegacyPrebills.IsOpen(situation) ? $"open:{situation}" : $"closed:{situation}"] = count;
+            }
+        }
+
+        if (tables.Contains("FAT_PREFATURA_BKO"))
+        {
+            await foreach (var values in context.Source.QueryAsync($"SELECT b.id_prefat_bko FROM {s}.fat_prefatura_bko b WHERE b.status_prefatura = 'ME' ORDER BY b.id_prefat_bko", ct))
+            {
+                report.CountRead(); // the rows this entity reconciles: open Draft Invoices, each a Problem
+                report.Problem(OpenLegacyDraftInvoice, Text(values, "ID_PREFAT_BKO")!);
+            }
+        }
+    }
+
+    private static async Task<HashSet<string>> TablesAsync(PreloadContext context, string s, CancellationToken ct)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var values in context.Source.QueryAsync(
+            $"SELECT table_name FROM all_tables WHERE owner = '{s.ToUpperInvariant()}' AND table_name IN ('CAD_REGRA_FATURAMENTO', 'CAD_REGRA_FATURAMENTO_PARCELA', 'FAT_PREFATURA', 'FAT_PREFATURA_BKO')", ct))
+        {
+            found.Add(Text(values, "TABLE_NAME")!);
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// The rule's Payors in cents. When the legacy shares add up to 100, the cents lost to rounding go to the largest share (the first
+    /// one on ties), so they still do; otherwise they are kept as rounded, with Data Issue <c>payor-shares-not-100</c> (the arrangement
+    /// is not ready to bill until fixed). A Payor whose Client wasn't migrated is left out, with Data Issue <c>payor-not-migrated</c>.
+    /// </summary>
+    private static List<PayorData> Shares(
+        Rule rule, List<(string Client, decimal Share)> legacy, IReadOnlyDictionary<string, Guid> clientIds, IReadOnlyDictionary<Guid, ClientSummary> persons,
+        ClientSummary client, Dictionary<string, List<(string Code, string Value)>> findings)
+    {
+        void Find(string code, string value) => (findings.TryGetValue(rule.Id, out var list) ? list : findings[rule.Id] = []).Add((code, value));
+        var known = new List<(Guid Person, decimal Share)>();
+        foreach (var (payor, share) in legacy)
+        {
+            if (clientIds.TryGetValue(payor, out var id) && persons.TryGetValue(id, out var summary))
+            {
+                known.Add((summary.PersonId, share));
+            }
+            else
+            {
+                Find(MatterPayorIssues.PayorNotMigrated, payor);
+            }
+        }
+
+        if (known.Count == 0)
+        {
+            return [new PayorData(client.PersonId, null, 100m)];
+        }
+
+        var total = known.Sum(k => k.Share);
+        var rounded = known.Select(k => Math.Round(k.Share, 2, MidpointRounding.AwayFromZero)).ToArray();
+        if (Math.Abs(total - 100m) < 0.00001m)
+        {
+            var largest = Array.IndexOf(rounded, rounded.Max());
+            rounded[largest] += 100m - rounded.Sum();
+        }
+        else
+        {
+            Find(MatterPayorIssues.PayorSharesNot100, total.ToString("0.#######", CultureInfo.InvariantCulture));
+        }
+
+        return known.Select((k, i) => new PayorData(k.Person, null, rounded[i])).ToList();
+    }
+
+    private static string ArrangementName(Rule rule)
+    {
+        var name = BillingArrangement.Normalize(rule.Name);
+        return string.IsNullOrEmpty(name) ? $"Regra {rule.Id}"[..Math.Min(BillingArrangement.NameMaxLength, rule.Id.Length + 6)] : name[..Math.Min(name.Length, BillingArrangement.NameMaxLength)];
+    }
+
+    private static string? Clip(string? text) => text is { Length: > BillingArrangement.TextMaxLength } ? text[..BillingArrangement.TextMaxLength] : text;
+
+    private static string? Text(IReadOnlyDictionary<string, object?> values, string column) =>
+        values.GetValueOrDefault(column) is { } v and not DBNull && Convert.ToString(v, CultureInfo.InvariantCulture)?.Trim() is { Length: > 0 } s ? s : null;
+
+    private sealed record Rule(
+        string Id, string Name, string Client, string? Currency, bool BillsExpenses, bool BillsServices, bool Active, string? Narrative, string? Notes,
+        string? CreatedAt, string? FeeTypeCode)
+    {
+        /// <summary>Fees and success fees always; services with <c>COBRAR_TABELADO</c>; expenses with <c>COBRAR_DESPESA</c>.</summary>
+        public IReadOnlyList<ItemKind> Kinds { get; } =
+            [ItemKind.Fees, ItemKind.SuccessFees, .. BillsServices ? new[] { ItemKind.Services } : [], .. BillsExpenses ? new[] { ItemKind.Expenses } : []];
+    }
+}

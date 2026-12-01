@@ -80,3 +80,19 @@ public interface ITimeEntryVisibility
     /// <summary>Null when the entry doesn't exist; otherwise whether the User sees it.</summary>
     Task<bool?> MaySeeAsync(Guid entryId, string login, IReadOnlyList<string> roles, IReadOnlySet<string> permissions, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The Billing Review state of billable, unbilled time (ADR-0053 §8): what a Pre-bill unit asks when the Tenant holds Pre-bills
+/// until time is reviewed (<c>billing.holdPrebillsUntilTimeReviewed</c>).
+/// </summary>
+public interface ITimeBillingReview
+{
+    /// <summary>
+    /// For these Matters, the billable, unbilled entries not on a Pre-bill in the period that are still Pending in Billing Review,
+    /// counted per Matter (Matters with none are left out). One grouped query per 500 Matters.
+    /// </summary>
+    Task<IReadOnlyList<UnreviewedTime>> UnreviewedAsync(IReadOnlyCollection<Guid> matterIds, DateOnly from, DateOnly to, CancellationToken cancellationToken);
+}
+
+/// <summary>A Matter's billable entries still waiting for Billing Review in a period.</summary>
+public sealed record UnreviewedTime(Guid MatterId, int Entries);

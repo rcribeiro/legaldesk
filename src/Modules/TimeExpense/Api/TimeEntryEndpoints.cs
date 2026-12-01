@@ -155,9 +155,11 @@ internal static class TimeEntryEndpoints
 /// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry, which resubmits it (ADR-0042 §5).</remarks>
 internal sealed record TimeEntryRequest(
     int? Version, Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
-    Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null)
+    Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null, bool? OnReview = null)
 {
-    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable, BilledAsProfessionalId, Response, Ebilling);
+    /// <remarks><see cref="OnReview"/>: recorded from Revisão por caso (time-entries.record-on-review + the Matter route, docs/specs/time-review-by-matter.md §3.6).</remarks>
+    public TimeEntryInput ToInput() => new(ProfessionalId, MatterId, ActivityTypeId, WorkedOn, Minutes, Narrative, Note, Billable, BilledAsProfessionalId, Response, Ebilling,
+        OnReview ?? false);
 }
 
 internal sealed record DuplicateRequest(DateOnly? WorkedOn);

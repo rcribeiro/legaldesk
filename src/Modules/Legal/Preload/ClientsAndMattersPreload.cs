@@ -177,7 +177,7 @@ internal sealed class ClientsAndMattersPreload(
             {
                 // The Professional references' issues belong to step 205 (ProfessionalReferencesPreload): never resolved here.
                 await dataIssues.SyncMigrationIssuesAsync(entity, ids, issues.Where(i => i.Entity == entity).ToList(), ct,
-                    owns: code => !ProfessionalReferencesPreload.Codes.Contains(code));
+                    owns: code => !ProfessionalReferencesPreload.Codes.Contains(code) && !MatterPayorIssues.RaisedByBillingPreload.Contains(code));
             }
         }
         await TotalsAsync(context, ct);

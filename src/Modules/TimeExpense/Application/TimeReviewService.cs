@@ -4,6 +4,7 @@ using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.TimeExpense.Application;
@@ -240,6 +241,139 @@ internal sealed class TimeReviewService(
         return Outcome<MatterWideResult>.Ok(new MatterWideResult(ids.Count));
     }
 
+    /// <summary>
+    /// Transfers up to <see cref="MaxBulk"/> entries to another Matter (docs/specs/time-review-by-matter.md §3.6; LegalDesk 12
+    /// <c>TransferirCaso</c>): <c>time-entries.transfer</c> and the Matter route on each entry's current Matter (the route on the
+    /// new one is not required); the rules of an edit of the record, per entry; the passing ones saved in one transaction.
+    /// </summary>
+    public async Task<Outcome<BillingReviewResult>> TransferAsync(TransferInput input, Actor actor, CancellationToken ct)
+    {
+        if (input.MatterId is not { } target)
+        {
+            return Outcome<BillingReviewResult>.Invalid("matterId", "required", "Choose the Matter to transfer the entries to.");
+        }
+
+        return await ReviewEditsAsync(input.Items ?? [], Permissions.TimeEntriesTransfer, "transfer", input.Ebilling, actor, ct,
+            entry => entry.MatterId == target ? (null, null, new FieldProblem("matterId", "same-matter", "The entry is already on this Matter.")) : (target, null, null));
+    }
+
+    /// <summary>Changes an entry's day on the Matter route (<c>time-entries.edit-day</c>; LegalDesk 12 <c>EditarData</c>): both days Cut-off checked.</summary>
+    public async Task<Outcome<BillingReviewResult>> EditDayAsync(Guid id, int? version, DateOnly? workedOn, Actor actor, CancellationToken ct)
+    {
+        if (version is not { } v || workedOn is not { } day)
+        {
+            return Outcome<BillingReviewResult>.Invalid("workedOn", "required", "Send the version read and the new day.");
+        }
+
+        return await ReviewEditsAsync([new ReviewEditItem(id, v)], Permissions.TimeEntriesEditDay, "edit-day", null, actor, ct,
+            entry => entry.WorkedOn == day ? (null, null, new FieldProblem("workedOn", "same-day", "The entry is already on this day.")) : (null, day, null));
+    }
+
+    /// <summary>
+    /// The review edits' common path. The entries' Professionals are locked in id order before the entries are read again under
+    /// the lock, so a version is checked against what is saved and two batches never deadlock each other; a deadlock the
+    /// database still reports answers 409 (retry), never 500. Then who (Matter route and the Permission) and the version per
+    /// entry, and the edits in one batch (<see cref="TimeEntryService.ApplyReviewEditsAsync"/>); one transaction; Billing's
+    /// coverage once per (Matter, month).
+    /// </summary>
+    private async Task<Outcome<BillingReviewResult>> ReviewEditsAsync(
+        IReadOnlyList<ReviewEditItem> items, string permission, string action, EbillingInput? ebilling, Actor actor, CancellationToken ct,
+        Func<TimeEntry, (Guid? MatterId, DateOnly? WorkedOn, FieldProblem? Refusal)> plan)
+    {
+        if (items.Count == 0)
+        {
+            return Outcome<BillingReviewResult>.Invalid("items", "required", "Choose the entries.");
+        }
+
+        if (items.Count > MaxBulk)
+        {
+            return Outcome<BillingReviewResult>.Invalid("items", "too-many", $"At most {MaxBulk} entries at once.");
+        }
+
+        var wanted = items.GroupBy(i => i.Id).Select(g => g.First()).ToList();
+        var ids = wanted.Select(i => i.Id).ToList();
+        try
+        {
+            var professionalIds = await db.TimeEntries.AsNoTracking().WhereIn(e => e.Id, ids).Select(e => e.ProfessionalId).Distinct().ToListAsync(ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await entries.LockForReviewAsync(professionalIds, ct);
+            var loaded = await db.TimeEntries.WhereIn(e => e.Id, ids).ToDictionaryAsync(e => e.Id, ct);
+            var routes = await matters.ReviewersAsync(loaded.Values.Select(e => e.MatterId).Distinct().ToList(), ct);
+            var own = await TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
+            var seesAll = TimeEntryScope.SeesAll(actor.Permissions);
+            var results = new Dictionary<Guid, BillingReviewItemResult>();
+            var edits = new List<TimeEntryService.ReviewEdit>();
+            var before = new Dictionary<Guid, (Guid MatterId, DateOnly Day, bool Billable)>();
+            foreach (var item in wanted)
+            {
+                var entry = loaded.GetValueOrDefault(item.Id);
+                var onRoute = entry is not null && own is { } me && routes.GetValueOrDefault(entry.MatterId)?.RoleOf(me) is not null;
+                if (entry is null || (!onRoute && !seesAll && entry.ProfessionalId != own))
+                {
+                    results[item.Id] = Refused(item.Id, "not-found", "This time entry no longer exists.");
+                }
+                else if (!onRoute)
+                {
+                    results[item.Id] = Refused(item.Id, "not-your-matter", "You edit entries in review only on the matters you review.", forbidden: true);
+                }
+                else if (!actor.Can(permission))
+                {
+                    results[item.Id] = Refused(item.Id, "review-edit-not-permitted", "Your profile doesn't allow this review edit. Ask a Tenant Admin for a profile that does.", forbidden: true);
+                }
+                else if (entry.Version != item.Version)
+                {
+                    results[item.Id] = Refused(item.Id, "stale", "This time entry changed since you loaded it. Reload and try again.");
+                }
+                else
+                {
+                    var (matterId, workedOn, refusal) = plan(entry);
+                    if (refusal is not null)
+                    {
+                        results[item.Id] = Refused(item.Id, refusal.Code, refusal.Message);
+                    }
+                    else
+                    {
+                        before[entry.Id] = (entry.MatterId, entry.WorkedOn, entry.Billable && entry.BillingStatus == BillingStatus.Unbilled);
+                        edits.Add(new TimeEntryService.ReviewEdit(entry, matterId, workedOn));
+                    }
+                }
+            }
+
+            var answers = edits.Count == 0 ? [] : await entries.ApplyReviewEditsAsync(edits, ebilling, action, actor, ct);
+            var moved = new List<TimeEntry>();
+            for (var k = 0; k < edits.Count; k++)
+            {
+                var entry = edits[k].Entry;
+                if (answers[k] is [var first, ..])
+                {
+                    results[entry.Id] = Refused(entry.Id, first.Code, first.Message);
+                }
+                else
+                {
+                    moved.Add(entry);
+                    results[entry.Id] = new BillingReviewItemResult(entry.Id, true, null, null, null);
+                }
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            db.ChangeTracker.Clear();
+            var versions = moved.Count == 0
+                ? new Dictionary<Guid, int>()
+                : await db.TimeEntries.AsNoTracking().WhereIn(e => e.Id, moved.Select(m => m.Id).ToList()).ToDictionaryAsync(e => e.Id, e => e.Version, CancellationToken.None);
+            await entries.MovedAsync(moved.Select(m => (before[m.Id].MatterId, before[m.Id].Day, before[m.Id].Billable, m.MatterId, m.WorkedOn,
+                m.Billable && m.BillingStatus == BillingStatus.Unbilled)).ToList(), actor.Login, CancellationToken.None);
+            return Outcome<BillingReviewResult>.Ok(new BillingReviewResult(
+                wanted.Select(i => results[i.Id] is { Ok: true } ok ? ok with { Version = versions.GetValueOrDefault(i.Id) } : results[i.Id]).ToList(), moved.Count));
+        }
+        catch (Exception e) when (e is DbUpdateConcurrencyException || DbErrors.IsDeadlock(e))
+        {
+            // A save racing ours on one of these entries, or the database breaking a lock cycle: nothing was saved; retry.
+            db.ChangeTracker.Clear();
+            return Outcome<BillingReviewResult>.Conflict();
+        }
+    }
+
     private BillingReviewItemResult? Apply(
         TimeEntry entry, BillingReviewItem item, string action, string? justification, bool justifyCuts, int increment,
         IReadOnlyDictionary<Guid, ProfessionalStatus> targets, string user, DateTimeOffset now)
@@ -404,6 +538,12 @@ public sealed record BillingReviewInput(string? Action, IReadOnlyList<BillingRev
 public sealed record BillingReviewItemResult(Guid Id, bool Ok, string? Code, string? Message, int? Version, bool Forbidden = false);
 
 public sealed record BillingReviewResult(IReadOnlyList<BillingReviewItemResult> Results, int Done);
+
+/// <summary>An entry of a review edit, with the version read.</summary>
+public sealed record ReviewEditItem(Guid Id, int Version);
+
+/// <summary>Up to 500 entries to transfer to <see cref="MatterId"/>, with e-billing codes when its E-billing Profile requires them.</summary>
+public sealed record TransferInput(IReadOnlyList<ReviewEditItem>? Items, Guid? MatterId, EbillingInput? Ebilling);
 
 /// <summary>Mark every Pending entry of a Matter in a period reviewed; <see cref="ExpectedPending"/> is the count the User confirmed.</summary>
 public sealed record MatterWideInput(Guid? MatterId, DateOnly? From, DateOnly? To, int? ExpectedPending);
