@@ -196,7 +196,7 @@ Following `docs/ux/reference-patterns.md`:
 
 **Load on others.** One worker connection per Tenant while revaluing; batches lock only the valuation rows they write. The Timesheet adds one primary-key join per page (p95 < 300 ms kept). Pre-bill generation drains its Matters' pending messages first (ADR-0041 §6), bounded by those Matters' Unbilled entries.
 
-**How it is tested.** Unit: the engine against the Acceptance Examples and `tests/conformance/valuation.json` (vectors derived from SISJURI's `fat_fn_calculavalorhora_CAD`, ATU:10994-11060; the web never computes a value, so there is no TypeScript runner — if it ever does, it runs the same file). Integration on PostgreSQL and Oracle: CRUD, overlap under concurrency, outbox ordering and idempotency, revaluation, gates. Pre-load and Parity Run: `tests/Migration.Tests` against the synthetic legacy Oracle (CI shard 4). Performance suite (weekly): 1 M synthetic entries, revaluation of a Client rule in < 5 min and the Timesheet page with values in < 300 ms.
+**How it is tested.** Unit: the engine against the Acceptance Examples and `tests/conformance/valuation.json` (vectors derived from SISJURI's `fat_fn_calculavalorhora_CAD`, ATU:10994-11060; the web never computes a value, so there is no TypeScript runner — if it ever does, it runs the same file). Integration on PostgreSQL and Oracle: CRUD, overlap under concurrency, outbox ordering and idempotency, revaluation, gates. Pre-load and Parity Run: `tests/Migration.Tests` against the synthetic legacy Oracle (the last CI Oracle shard). Performance suite (weekly): 1 M synthetic entries, revaluation of a Client rule in < 5 min and the Timesheet page with values in < 300 ms.
 
 ## Acceptance Examples
 

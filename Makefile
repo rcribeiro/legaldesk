@@ -77,7 +77,7 @@ test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL 
 	@# exhaust a CI runner (ORA-03113 at startup).
 	$(TOOL) env LEGALDESK_TEST_DATABASE=oracle dotnet test --solution LegalDesk.sln --max-parallel-test-modules 1
 
-test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1|2|3 (parts of Host.Api.Tests) or 4 (every other test project)
+test-oracle-shard: ## One Oracle shard as CI runs it: SHARD=1..5 (Host.Api.Tests packed by time; 5 adds the other projects; SHARD=plan shows the packing)
 	$(TOOL) bash scripts/test-oracle-shard.sh $(SHARD)
 
 test-performance: ## Matter search on a synthetic Tenant at volume: make test-performance SIZE=pilot|large|limit [DB=oracle] (weekly in CI)
