@@ -29,9 +29,9 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
 
 -- Client 103: Casos 1 (m-12), 2 (m-20) and 3 (m-21) are a mother/child group under 1, a Misto with two Payors (p-acme 60,
 -- p-holding 40) and two invoice copies (to address 1, p-holding's, and to an address that was never brought over). Caso 2 has the
--- mother's Payors and is grouped, in another currency (arrangement-member-differs), without expenses. Caso 3 has Payors of its
--- own, so SISJURI billed it alone (group-member-own-payors): a flat fee whose flat-fee services aren't billed, a Payor that wasn't
--- brought over, its expenses grouped under a Caso that doesn't exist (billed with its fees) and a discount SISJURI never checked.
+-- mother's Payors, in another currency (arrangement-member-differs), without expenses. Caso 3 had Payors of its own in SISJURI
+-- (one never brought over): as a child it still rides the mother's arrangement (group-member-own-payors); its flat-fee services
+-- aren't billed, its expenses are grouped under a Caso that doesn't exist (billed with its fees), its 150% discount is refused.
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, tipocobexce, descpadrao)
   VALUES (103, 1, 'Reestruturação Societária Fictícia', 2, 'BRL', 'P', 1, 'S', 'S', 'V', 10);
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, despesas, descpadrao)
@@ -56,6 +56,10 @@ INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) 
 -- Client 102: Caso 1 (m-7) alone, hourly with an overall cap, in dollars.
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, valorlimitehora)
   VALUES (102, 1, 'Assessoria Fictícia', 1, 'USD', 'I', 50000);
+
+-- LegalDesk 12's back-office preference (LDESK.SIS_PREFERENCIA, read by WebUtil/Context/MenuUtil.cs:911 and 1136): L, LegalDesk 12's
+-- own BackOffice, so its billing rules (01-ldesk-synthetic.sql) bill. SisjuriArrangementsPreloadTests switches it to S, a SISJURI install.
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-backoffice', 'LD_BACKOFFICE', 'Back-office ativo (P/S/L)', 'O', 'L', 'Cadastro');
 
 GRANT SELECT ON rcr.pasta TO ldesk;
 GRANT SELECT ON ssjr.cad_multipayer_pasta TO ldesk;

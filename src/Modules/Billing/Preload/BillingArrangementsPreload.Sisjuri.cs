@@ -17,15 +17,16 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// its mother is the Caso the key names. A group of two or more Matters becomes one arrangement, legacy key
 /// <c>ssjr.pasta:&lt;COD_CLIENTE&gt;/&lt;key&gt;</c>, billing the fees and success fees of every member, presented "as one Matter" under
 /// the mother for a mother/child group. A Caso alone is billed by its Matter's own arrangement, which takes its settings.</item>
-/// <item>SISJURI bills each Caso of a mother/child group with its own Payors and only a contract group with the mother's
-/// (<c>BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql:22264-22270</c>): a mother/child member whose Payors (Persons and
-/// shares) differ from the mother's stays alone, with Data Issue <c>group-member-own-payors</c>.</item>
+/// <item>A child of a mother/child group always rides the mother's arrangement (decided 2026-12-01). SISJURI billed each child with its own
+/// Payors and only a contract group with the mother's (<c>BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql:22264-22270</c>): a child
+/// whose Payors (Persons and shares) differ from the mother's gets the informational Data Issue <c>group-member-own-payors</c>.</item>
 /// <item>Settings from the mother: Fee Type from the <c>TPCOB*</c> flags, currency (<c>MOEDA</c>), Payors (<c>SSJR.CAD_MULTIPAYER_PASTA</c>,
 /// else <c>COD_ENDERECO</c> at 100%; shares in cents as for LegalDesk 12's rules) and invoice copies (<c>RCR.COPIAFATURA</c>) as
 /// non-primary Invoice Contacts of the first Payor.</item>
 /// <item>Services and expenses go to the arrangement of the Caso <c>PASTABELADO</c> / <c>PASTADESPESA</c> point at (−1: the fees
 /// arrangement), and are not covered when <c>COBRARTABELADO = 2</c> / <c>DESPESAS = 3</c>. Each Caso's <c>DESCPADRAO</c> is its Matter discount.</item>
-/// <item>A Matter an active LegalDesk 12 BackOffice rule bills stays with that rule (decided 2026-12-01).</item>
+/// <item>Where LegalDesk 12 was the back-office (<c>LD_BACKOFFICE = L</c>), a Matter an active BackOffice rule bills stays with that rule;
+/// elsewhere the rules never billed and are archived only (decided 2026-12-01, option 1B).</item>
 /// </list>
 /// Read a page of whole Clients at a time (groups never cross Clients); a few queries and one save per page, coverage moved by set
 /// statements, nothing written when nothing changed. Reports carry codes and legacy keys only (ADR-0025).
@@ -54,7 +55,7 @@ internal sealed partial class BillingArrangementsPreload
     ];
 
     /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>
-    private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
+    private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated or LegacyRuleNotApplied) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
 
     /// <summary>Maps SISJURI's groups; returns the legacy ids of the Matters it took (their Billing issues are its own).</summary>
     private async Task<HashSet<string>> GroupsAsync(PreloadContext context, string s, IReadOnlySet<string> ruleMatters, CancellationToken ct)
@@ -227,14 +228,14 @@ internal sealed partial class BillingArrangementsPreload
             var motherChild = raw.Any(c => c.MotherChild);
             if (motherChild && members.Count > 1)
             {
-                // SISJURI bills each Caso of a mother/child group with its own Payors (00 - Atualizacao.sql:22264-22270): one whose Payors
-                // differ from the mother's is billed on its own, as SISJURI bills it.
+                // A child always rides its mother's arrangement (decided by the product owner 2026-12-01). SISJURI billed each Caso of a
+                // mother/child group with its own Payors (00 - Atualizacao.sql:22264-22270): a child whose Payors differ from the
+                // mother's is flagged with its own legacy Payors (address codes and shares, no names) for the firm to review.
                 var motherPayors = PayorKey(mother);
-                foreach (var alone in members.Where(m => m != mother && PayorKey(m) != motherPayors).ToList())
+                foreach (var child in members.Where(m => m != mother && PayorKey(m) != motherPayors))
                 {
-                    members.Remove(alone);
-                    Find(alone.Key, MatterPayorIssues.GroupMemberOwnPayors, $"{mother.ClientText}/{mother.PastaText}, {alone.ClientText}/{alone.PastaText}");
-                    groups.Add(new Group(alone.Client, alone.Key, alone, [alone], false));
+                    Find(child.Key, MatterPayorIssues.GroupMemberOwnPayors,
+                        string.Join(", ", LegacyPayors(child).Select(p => $"{p.Address}:{p.Share.ToString("0.#######", CultureInfo.InvariantCulture)}")));
                 }
             }
 

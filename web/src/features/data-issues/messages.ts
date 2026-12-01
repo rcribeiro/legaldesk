@@ -266,9 +266,12 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Cópia da fatura para endereço não trazido",
     "invoice-copy-not-migrated.help":
       "O caso mandava uma cópia da fatura para um endereço (código ao lado) que não foi trazido. Inclua o destinatário nos contatos de faturamento da regra e salve.",
-    "group-member-own-payors": "Caso agrupado faturado com os próprios pagadores",
+    "legacy-rule-not-applied": "Regra de faturamento do LegalDesk 12 não trazida",
+    "legacy-rule-not-applied.help":
+      "O caso estava numa regra de faturamento do LegalDesk 12 (ao lado), mas o escritório faturava pelo SISJURI, e o LegalDesk 12 nunca faturou por essa regra. A regra não foi trazida (fica no arquivo do sistema anterior); o caso ficou com a regra de faturamento do SISJURI. Aceite a pendência depois de conferir.",
+    "group-member-own-payors": "Caso filho tinha pagadores próprios no SISJURI",
     "group-member-own-payors.help":
-      "No SISJURI, o caso estava agrupado sob um caso mãe (códigos ao lado), mas era faturado com os próprios pagadores, diferentes dos do caso mãe. Por isso ficou com uma regra de faturamento própria, com esses pagadores, como o SISJURI faturava. Aceite a pendência ou mova o caso para a regra do caso mãe.",
+      "O caso é filho de um caso mãe e é faturado pela regra de faturamento do caso mãe. No SISJURI, ele era faturado com os próprios pagadores (endereços e percentuais ao lado), diferentes dos do caso mãe. Confira os pagadores da regra antes da virada e aceite a pendência.",
     "group-mother-not-migrated": "Caso mãe do agrupamento não foi trazido",
     "group-mother-not-migrated.help":
       "O caso mãe do agrupamento do SISJURI (ao lado, com o motivo) não foi trazido para cá. Os casos do grupo ficaram juntos numa regra de faturamento com os dados do caso mãe. Confira a regra e salve.",
@@ -573,9 +576,12 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Invoice copy to an address that wasn't brought over",
     "invoice-copy-not-migrated.help":
       "The matter sent a copy of its invoices to an address (code shown) that wasn't brought over. Add the recipient to the arrangement's invoice contacts and save it.",
-    "group-member-own-payors": "Grouped matter billed to its own payors",
+    "legacy-rule-not-applied": "LegalDesk 12 billing rule not brought over",
+    "legacy-rule-not-applied.help":
+      "The matter was in a LegalDesk 12 billing rule (shown), but the firm billed through SISJURI and LegalDesk 12 never billed by that rule. The rule wasn't brought over (it stays in the previous system's archive); the matter has its SISJURI billing arrangement. Accept the issue once checked.",
+    "group-member-own-payors": "Child matter had its own payors in SISJURI",
     "group-member-own-payors.help":
-      "In SISJURI the matter was grouped under a lead matter (codes shown) but was billed to its own payors, which differ from the lead matter's. So it has its own billing arrangement with those payors, as SISJURI billed it. Accept the issue, or move the matter to the lead matter's arrangement.",
+      "The matter is a child of a lead matter and is billed by the lead matter's billing arrangement. In SISJURI it was billed to its own payors (addresses and shares shown), which differ from the lead matter's. Check the arrangement's payors before the cutover and accept the issue.",
     "group-mother-not-migrated": "The group's lead matter wasn't brought over",
     "group-mother-not-migrated.help":
       "The lead matter of the SISJURI group (shown, with the reason) wasn't brought over here. The group's matters are together on one billing arrangement with the lead matter's details. Check the arrangement and save it.",
@@ -883,9 +889,12 @@ export const dataIssueMessages = defineMessages({
     "invoice-copy-not-migrated": "Copia de la factura a una dirección que no se trajo",
     "invoice-copy-not-migrated.help":
       "El asunto enviaba una copia de sus facturas a una dirección (código al lado) que no se trajo. Agrega el destinatario a los contactos de facturación del acuerdo y guárdalo.",
-    "group-member-own-payors": "Asunto agrupado facturado a sus propios pagadores",
+    "legacy-rule-not-applied": "Regla de facturación de LegalDesk 12 no traída",
+    "legacy-rule-not-applied.help":
+      "El asunto estaba en una regla de facturación de LegalDesk 12 (al lado), pero el despacho facturaba con SISJURI y LegalDesk 12 nunca facturó con esa regla. La regla no se trajo (queda en el archivo del sistema anterior); el asunto tiene su acuerdo de facturación de SISJURI. Acepta la pendiente después de revisarla.",
+    "group-member-own-payors": "El asunto hijo tenía pagadores propios en SISJURI",
     "group-member-own-payors.help":
-      "En SISJURI el asunto estaba agrupado bajo un asunto principal (códigos al lado), pero se facturaba a sus propios pagadores, distintos de los del principal. Por eso tiene su propio acuerdo de facturación con esos pagadores, como lo facturaba SISJURI. Acepta la pendiente o mueve el asunto al acuerdo del principal.",
+      "El asunto es hijo de un asunto principal y se factura con el acuerdo de facturación del principal. En SISJURI se facturaba a sus propios pagadores (direcciones y porcentajes al lado), distintos de los del principal. Revisa los pagadores del acuerdo antes del cambio de sistema y acepta la pendiente.",
     "group-mother-not-migrated": "El asunto principal del grupo no se trajo",
     "group-mother-not-migrated.help":
       "El asunto principal del grupo de SISJURI (al lado, con el motivo) no se trajo aquí. Los asuntos del grupo quedaron juntos en un acuerdo de facturación con los datos del principal. Revisa el acuerdo y guárdalo.",

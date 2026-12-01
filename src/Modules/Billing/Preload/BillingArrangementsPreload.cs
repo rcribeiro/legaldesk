@@ -34,6 +34,8 @@ internal sealed partial class BillingArrangementsPreload(
     public const string RuleSource = "ldesk.cad_regra_faturamento";
     public const string CoverageConflict = MatterPayorIssues.CoverageConflict;
     public const string ArrangementCreated = MatterPayorIssues.ArrangementCreated;
+    public const string LegacyRuleNotApplied = MatterPayorIssues.LegacyRuleNotApplied;
+    private const string BackOfficePreference = "LD_BACKOFFICE";
     public const string OpenLegacyDraftInvoice = "open-legacy-draft-invoice";
     private const string Actor = "migration";
     public const string InstalmentSource = "ldesk.cad_regra_faturamento_parcela";
@@ -70,6 +72,7 @@ internal sealed partial class BillingArrangementsPreload(
         .. Columns("FAT_PREFATURA_BKO", "ID_PREFAT_BKO", "STATUS_PREFATURA"),
         .. Columns("FAT_PREFATURA", "ID_PREFATURA", "CODIGO", "SITUACAO"),
         .. SisjuriColumns,
+        "SIS_PREFERENCIA.NOME", "SIS_PREFERENCIA.VALOR",
     ];
 
     /// <summary>
@@ -161,6 +164,15 @@ internal sealed partial class BillingArrangementsPreload(
             payors.Add(new LegacyPayor(Text(values, "ID_REGRA_FATURAMENTO")!, Text(values, "ID_PAGADOR")!, Convert.ToDecimal(values["PERC_DIVISAO"], CultureInfo.InvariantCulture),
                 values.GetValueOrDefault("DESCONTO_PADRAO") is { } d and not DBNull ? Convert.ToDecimal(d, CultureInfo.InvariantCulture) : null,
                 Text(values, "MOEDA"), Text(values, "ID_IDIOMARELATORIO"), Text(values, "ID_IDIOMACARTA")));
+        }
+
+        // LegalDesk 12's BackOffice billed only where it was the back-office (LD_BACKOFFICE = L; its rules screen exists only then,
+        // MenuUtil.cs:1181-1190). With SISJURI (S) or Protheus (P) the rules were never billed: they stay in the Legacy Archive, the
+        // SISJURI groups bill, and each Matter a rule would have taken gets legacy-rule-not-applied (decided 2026-12-01, option 1B).
+        var backOffice = await BackOfficeAsync(context, s, report, ct);
+        if (backOffice != "L")
+        {
+            return await RulesNotAppliedAsync(context, s, report, rules, members, ct);
         }
 
         // Per Matter and Item Kind (billing-arrangements §8): the active rules that bill that kind of the Matter; the most recently
@@ -276,12 +288,72 @@ internal sealed partial class BillingArrangementsPreload(
     }
 
     /// <summary>
+    /// LegalDesk 12's <c>LD_BACKOFFICE</c> preference (<c>SIS_PREFERENCIA</c>, the first licence's), and for the Readiness Scan the
+    /// number of billing rules per value of their licence's preference (configuration value and count only).
+    /// </summary>
+    private static async Task<string?> BackOfficeAsync(PreloadContext context, string s, EntityReport report, CancellationToken ct)
+    {
+        string? value = null;
+        await foreach (var values in context.Source.QueryAsync(
+            $"SELECT p.valor FROM {s}.sis_preferencia p WHERE p.nome = '{BackOfficePreference}' ORDER BY p.id_licenca", ct))
+        {
+            value ??= Text(values, "VALOR") ?? "";
+        }
+
+        await foreach (var values in context.Source.QueryAsync($"""
+            SELECT NVL(p.valor, '-') AS valor, COUNT(*) AS n
+            FROM {s}.cad_regra_faturamento r
+            LEFT JOIN {s}.sis_preferencia p ON p.id_licenca = r.id_licenca AND p.nome = '{BackOfficePreference}'
+            GROUP BY NVL(p.valor, '-')
+            """, ct))
+        {
+            report.Totals[$"rules:{BackOfficePreference}={Text(values, "VALOR") ?? "-"}"] = Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
+        }
+
+        return value?.Trim().ToUpperInvariant();
+    }
+
+    /// <summary>
+    /// A back-office other than LegalDesk 12's: no rule becomes an arrangement or takes coverage (the archive keeps them), and every Matter an
+    /// active rule includes gets Data Issue <c>legacy-rule-not-applied</c> naming those rules (newest first).
+    /// </summary>
+    private async Task<RulesOutcome> RulesNotAppliedAsync(
+        PreloadContext context, string s, EntityReport report, List<Rule> rules, List<(string Rule, string Matter)> members, CancellationToken ct)
+    {
+        report.RowForRow = false; // archived only: nothing is created from the rows read
+        report.Totals["rulesNotApplied"] = rules.Count;
+        var active = rules.Where(r => r.Active).ToDictionary(r => r.Id, StringComparer.Ordinal);
+        var named = members.Where(m => active.ContainsKey(m.Rule)).GroupBy(m => m.Matter, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => string.Join("; ", g.Select(m => active[m.Rule]).DistinctBy(r => r.Id)
+                .OrderByDescending(r => r.CreatedAt, StringComparer.Ordinal).ThenByDescending(r => r.Id, StringComparer.Ordinal).Select(r => r.Id)), StringComparer.Ordinal);
+        foreach (var matter in named.Keys)
+        {
+            report.Issue(LegacyRuleNotApplied, matter);
+        }
+
+        if (context.DryRun)
+        {
+            return new([], null, []);
+        }
+
+        var allMatters = new List<string>();
+        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso FROM {s}.cad_caso c ORDER BY c.id_caso", ct))
+        {
+            allMatters.Add(Text(values, "ID_CASO")!);
+        }
+
+        var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, allMatters, ct);
+        var issues = named.Where(n => matterIds.ContainsKey(n.Key)).Select(n => new DataIssueInput(MatterEntity, matterIds[n.Key], LegacyRuleNotApplied, n.Key, n.Value)).ToList();
+        return new([], matterIds, issues);
+    }
+
+    /// <summary>
     /// The rules' Data Issues on the Matters (ADR-0028): conflicts and Matters in no rule on every Matter; Payor findings only on the
     /// Matters SISJURI's groups didn't take, which sync their own. This step owns its codes only, never Legal's Payor issues.
     /// </summary>
     private async Task SyncRuleIssuesAsync(IReadOnlyDictionary<string, Guid> matterIds, List<DataIssueInput> issues, HashSet<string> handled, CancellationToken ct)
     {
-        static bool Coverage(string code) => code is CoverageConflict or ArrangementCreated;
+        static bool Coverage(string code) => code is CoverageConflict or ArrangementCreated or LegacyRuleNotApplied;
         static bool Payors(string code) => !Coverage(code) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
         foreach (var chunk in matterIds.Chunk(1000))
         {

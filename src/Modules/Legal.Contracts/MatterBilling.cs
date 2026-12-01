@@ -66,7 +66,7 @@ public static class MatterPayorIssues
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
             PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
-            GroupMemberOwnPayors, GroupMotherNotMigrated];
+            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -118,8 +118,9 @@ public static class MatterPayorIssues
     public const string MatterDiscountInvalid = "matter-discount-invalid";
 
     /// <summary>
-    /// The SISJURI Caso was in a mother/child group but SISJURI billed it with its own Payors, which differ from the mother's
-    /// (<c>00 - Atualizacao.sql:22264-22270</c>): it keeps its own arrangement (raised by Billing's Pre-load). The value names the mother and the Caso.
+    /// The SISJURI Caso is a child of a mother/child group, so it rides the mother's arrangement, but SISJURI billed it with its own Payors,
+    /// which differ from the mother's (<c>00 - Atualizacao.sql:22264-22270</c>); informational (raised by Billing's Pre-load). The value lists
+    /// the child's legacy Payors as address codes and shares.
     /// </summary>
     public const string GroupMemberOwnPayors = "group-member-own-payors";
 
@@ -129,8 +130,14 @@ public static class MatterPayorIssues
     /// </summary>
     public const string GroupMotherNotMigrated = "group-mother-not-migrated";
 
+    /// <summary>
+    /// The Matter was in an active LegalDesk 12 BackOffice billing rule, but LegalDesk 12 wasn't the back-office (<c>LD_BACKOFFICE</c> not
+    /// L), so the rule never billed and wasn't brought over; SISJURI's billing of the Matter was (raised by Billing's Pre-load). The value names the rules.
+    /// </summary>
+    public const string LegacyRuleNotApplied = "legacy-rule-not-applied";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
         [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
-         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated];
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied];
 }
