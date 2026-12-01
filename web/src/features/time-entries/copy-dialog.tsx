@@ -46,8 +46,11 @@ export function CopyEntryDialog({
   const { m: pm } = useI18n(problemMessages);
   const [mode, setMode] = useState<"one" | "range">("one");
   const [day, setDay] = useState(today);
-  const [from, setFrom] = useState(addDays(entry.workedOn, 1));
-  const [to, setTo] = useState(addDays(entry.workedOn, 7) > today ? today : addDays(entry.workedOn, 7));
+  // Never a range that ends before it starts: from the day after the entry (today at the latest) to a week later, not past today.
+  const firstDay = addDays(entry.workedOn, 1) < today ? addDays(entry.workedOn, 1) : today;
+  const lastDay = addDays(entry.workedOn, 7) < today ? addDays(entry.workedOn, 7) : today;
+  const [from, setFrom] = useState(firstDay);
+  const [to, setTo] = useState(lastDay < firstDay ? firstDay : lastDay);
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [nonBusiness, setNonBusiness] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -188,8 +191,11 @@ export function CopyResults({
   const refused = batch.items.filter((i) => !i.ok);
   const [days, setDays] = useState<Record<number, string>>({});
   const [answers, setAnswers] = useState<Record<number, { ok: boolean; text: string }>>({});
+  const [busy, setBusy] = useState<Record<number, boolean>>({});
 
   async function retry(index: number, item: CopyItem) {
+    if (busy[index]) return;
+    setBusy((all) => ({ ...all, [index]: true }));
     const workedOn = days[index] ?? item.workedOn;
     const r = await api.post<TimeEntry>(`/api/time-entries/${item.sourceId}/duplicate`, { workedOn });
     setAnswers((all) => ({
@@ -203,6 +209,7 @@ export function CopyResults({
               : r.message,
           },
     }));
+    setBusy((all) => ({ ...all, [index]: false }));
     if (r.ok) onChanged();
   }
 
@@ -245,7 +252,7 @@ export function CopyResults({
                         }
                       />
                     </Field>
-                    <Button size="sm" variant="outline" onClick={() => void retry(i, item)}>
+                    <Button size="sm" variant="outline" disabled={!!busy[i]} onClick={() => void retry(i, item)}>
                       <Icon name="refresh" size="sm" /> {m.retry}
                     </Button>
                     {answers[i] && <span className="text-destructive">{answers[i].text}</span>}

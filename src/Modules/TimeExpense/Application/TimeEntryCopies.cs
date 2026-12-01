@@ -1,3 +1,4 @@
+using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Calendar.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -73,9 +74,12 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
         }
 
         var items = new List<CopyItem>(days.Count);
-        foreach (var day in days)
+        using (entries.Batch())
         {
-            items.Add(Item(source.Id, day, await entries.CopyAsync(source, day, actor, ct)));
+            foreach (var day in days)
+            {
+                items.Add(await CopyOneAsync(source, day, actor, ct));
+            }
         }
 
         return Outcome<CopyBatch>.Ok(new CopyBatch(items));
@@ -121,12 +125,15 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
         var workingDay = await WorkingDaysAsync(professionalId, ct);
         var shift = toWeek.DayNumber - fromWeek.DayNumber;
         var items = new List<CopyItem>(sources.Count);
-        foreach (var source in sources)
+        using (entries.Batch())
         {
-            var day = source.WorkedOn.AddDays(shift);
-            items.Add(workingDay(day)
-                ? Item(source.Id, day, await entries.CopyAsync(source, day, actor, ct))
-                : new CopyItem(source.Id, day, false, null, [new("workedOn", "not-business-day", "This day is not a business day.")]));
+            foreach (var source in sources)
+            {
+                var day = source.WorkedOn.AddDays(shift);
+                items.Add(workingDay(day)
+                    ? await CopyOneAsync(source, day, actor, ct)
+                    : new CopyItem(source.Id, day, false, null, [new("workedOn", "not-business-day", "This day is not a business day.")]));
+            }
         }
 
         return Outcome<CopyBatch>.Ok(new CopyBatch(items));
@@ -142,6 +149,23 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
             var calendar = calendars.For(professional is null || professional.Periods.Count == 0 ? null : professional.PeriodFor(day).OfficeId);
             return calendar.IsBusinessDay(day) || calendar.PartialHoursOff(day) is not null;
         };
+    }
+
+    /// <summary>
+    /// One copy, saved in its own transaction. A database refusal (a concurrent save, a constraint) fails this copy only: its
+    /// transaction is rolled back, the tracked changes are dropped and the batch goes on.
+    /// </summary>
+    private async Task<CopyItem> CopyOneAsync(TimeEntry source, DateOnly day, Actor actor, CancellationToken ct)
+    {
+        try
+        {
+            return Item(source.Id, day, await entries.CopyAsync(source, day, actor, ct, quiet: true));
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            return new CopyItem(source.Id, day, false, null, [new("workedOn", "conflict", "This copy couldn't be saved now; try again.")]);
+        }
     }
 
     private static int IsoWeekday(DateOnly day) => day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek;

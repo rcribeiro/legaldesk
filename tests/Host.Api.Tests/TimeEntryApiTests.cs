@@ -746,6 +746,50 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("POST /api/time-entries/{id}/repeat (62 days)")]
+    public async Task Repeating_over_62_days_reads_the_reference_data_once_and_answers_only_ids()
+    {
+        // docs/specs/timesheet-productivity.md §4: a batch reads the Professional, Matter, Activity Type and Cut-off once.
+        var s = await StartAsync("te_repeat_budget");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var source = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-70), 10, "Rotina fictícia"), ct), ct, HttpStatusCode.Created))["id"]!;
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/time-entries/{source}/repeat")
+        {
+            Content = JsonContent.Create(new { from = Today.AddDays(-62), to = Today.AddDays(-1), includeNonBusinessDays = true }),
+        };
+        var batch = await JsonAsync(await s.Admin.MeasuredAsync("POST /api/time-entries/{id}/repeat (62 days)", request, ct), ct);
+        Assert.Equal(62, (int)batch["created"]!);
+    }
+
+    [Fact]
+    public async Task A_repeat_reports_days_closed_by_the_cutoff_and_after_a_closed_matters_close_date()
+    {
+        var s = await StartAsync("te_repeat_rules");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var source = (string)(await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(-1), 30, "Rotina fictícia"), ct), ct, HttpStatusCode.Created))["id"]!;
+
+        // A rolling close of 3 business days: the older days of the range are refused, the recent ones saved.
+        var settings = await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct);
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings", new
+        {
+            basedOn = (int)settings["version"]!,
+            values = new Dictionary<string, object?> { ["timeExpense.cutoff.rollingBusinessDays"] = 3 },
+        }, ct), ct);
+        var cut = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = Today.AddDays(-14), to = Today, includeNonBusinessDays = true }, ct), ct);
+        var items = cut["items"]!.AsArray();
+        Assert.Contains(items, i => (bool)i!["ok"]!);
+        Assert.Contains(items, i => !(bool)i!["ok"]! && (string)i!["problems"]![0]!["code"]! == "period-closed");
+
+        // The Matter closes two days ago: later days come back as matter-closed.
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{s.MatterId}/close", new { reason = "Concluído", on = Today.AddDays(-2).ToString("yyyy-MM-dd") }, ct), ct);
+        var closed = await JsonAsync(await s.Lawyer.PostAsJsonAsync($"/api/time-entries/{source}/repeat", new { from = Today.AddDays(-2), to = Today, includeNonBusinessDays = true }, ct), ct);
+        var codes = closed["items"]!.AsArray().Where(i => !(bool)i!["ok"]!).SelectMany(i => i!["problems"]!.AsArray().Select(p => (string)p!["code"]!)).ToList();
+        Assert.Contains("matter-closed", codes);
+    }
+
+    [Fact]
     public async Task A_week_is_copied_to_the_same_weekdays_of_another_and_a_holiday_comes_back_to_retry()
     {
         // docs/specs/timesheet-productivity.md §3.2 and Acceptance Example 5.

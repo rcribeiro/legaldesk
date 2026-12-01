@@ -147,6 +147,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // Copying (docs/specs/timesheet-productivity.md §3.2): the entry being copied, and the last copy's answer with its retry list.
   const [copying, setCopying] = useState<TimeEntry | null>(null);
   const [copyBatch, setCopyBatch] = useState<CopyBatch | null>(null);
+  // A new answer remounts the result box, so its retry state never carries over from the last one.
+  const [copyRun, setCopyRun] = useState(0);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const { m: cm, format: cformat } = useI18n(copyMessages);
   const [filterMatter, setFilterMatter] = useState<PickedMatter | null>(null);
@@ -351,6 +353,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
     });
     if (!r.ok) return setBanner({ kind: "error", text: problemText(r) });
     setCopyBatch(r.data);
+    setCopyRun((n) => n + 1);
     setRefresh((x) => x + 1);
   }
 
@@ -575,7 +578,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       )}
 
       {copyBatch && (
-        <CopyResults batch={copyBatch} onChanged={() => setRefresh((x) => x + 1)} onClose={() => setCopyBatch(null)} />
+        <CopyResults
+          key={copyRun}
+          batch={copyBatch}
+          onChanged={() => setRefresh((x) => x + 1)}
+          onClose={() => setCopyBatch(null)}
+        />
       )}
       {copying && (
         <CopyEntryDialog
@@ -585,6 +593,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
           onDone={(batch) => {
             setCopying(null);
             setCopyBatch(batch);
+            setCopyRun((n) => n + 1);
             setRefresh((x) => x + 1);
           }}
         />
