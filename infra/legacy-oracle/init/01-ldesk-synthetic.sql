@@ -451,6 +451,9 @@ INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_
   TIMESTAMP '2025-02-03 09:00:00 -03:00');
 INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos)
   VALUES ('tm-2', 'prof-1', NULL, TIMESTAMP '2025-02-04 10:00:00 -03:00', 60000, 'S', '{"entity":{"CasoId":"m-unknown","Data":"2025-02-04T00:00:00"}}');
+-- An early-morning timer without a day in its draft: its day is the creation day in the firm's time zone (5 February).
+INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos, data_inclusao)
+  VALUES ('tm-4', 'prof-1', 'Madrugada', TIMESTAMP '2025-02-05 01:30:00 -03:00', 120000, 'N', '{}', TIMESTAMP '2025-02-05 01:30:00 -03:00');
 INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos)
   VALUES ('tm-3', 'prof-x', 'Sem profissional', TIMESTAMP '2025-02-04 10:00:00 -03:00', 0, 'N', '{}');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those

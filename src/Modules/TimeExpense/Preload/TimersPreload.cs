@@ -49,7 +49,9 @@ internal sealed class TimersPreload(TimeExpenseDbContext db, TimeExpenseClock cl
         var report = context.Report.For("timer");
         var rows = new List<Row>();
         await foreach (var values in context.Source.QueryAsync(
-            $"SELECT c.id_cronometro, c.id_profissional, c.titulo, c.tempo_inicial, c.tempo_transcorrido, c.ativo, c.campos, c.data_inclusao " +
+            // TIMESTAMP WITH TIME ZONE columns come as UTC instants: the reader drops the offset, so SYS_EXTRACT_UTC keeps them exact.
+            $"SELECT c.id_cronometro, c.id_profissional, c.titulo, SYS_EXTRACT_UTC(c.tempo_inicial) AS tempo_inicial, c.tempo_transcorrido, c.ativo, c.campos, " +
+            $"SYS_EXTRACT_UTC(c.data_inclusao) AS data_inclusao " +
             $"FROM {context.Source.Schema}.sis_cronometro c ORDER BY c.id_cronometro", ct))
         {
             report.CountRead();
