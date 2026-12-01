@@ -81,6 +81,7 @@ export const migrationReportMessages = defineMessages({
     "entity:client-professionals": "Profissionais dos clientes",
     "entity:matter-professionals": "Profissionais dos casos",
     "entity:matter-reviewers": "Outros revisores dos casos",
+    "entity:matter-review-route": "Revisão por caso: quem revisa cada caso",
     "entity:work-group": "Grupos de trabalho",
     "total:status:Unbilled": "Lançamentos pendentes",
     "total:status:Billed": "Lançamentos faturados",
@@ -170,6 +171,38 @@ export const migrationReportMessages = defineMessages({
     decidedIn: "Decisão: {reference}",
     notCatalogued: "Sem explicação cadastrada: fale com a equipe de migração.",
     "divergence:initials-taken": "Sigla do profissional já usada",
+    "decision:spec:rates-and-valuation": "especificação de tabelas de honorários, exceções e valorização",
+    "decision:adr-0041": "decisão de arquitetura ADR-0041 (valorização a partir dos dados, com memória de cálculo)",
+    "decision:adr-0039": "decisão de arquitetura ADR-0039 (exceções de honorários por mês, herdadas)",
+    "divergence:rates-source-missing": "Sem tabelas de honorários do SISJURI",
+    "divergence:rates-source-missing.help":
+      "O banco não tem as tabelas de honorários do SISJURI; as tabelas, honorários dos casos e exceções não foram trazidos nesta execução.",
+    "divergence:rate-row-unknown-reference": "Linha de honorários sem cadastro correspondente",
+    "divergence:rate-row-unknown-reference.help":
+      "A categoria, o profissional, o caso ou a tabela da linha não existe aqui; a linha fica no arquivo do sistema anterior.",
+    "divergence:rate-row-ambiguous-matter": "Caso de honorários ambíguo",
+    "divergence:rate-row-ambiguous-matter.help":
+      "Mais de um caso tem o mesmo código de cliente e pasta; a linha fica no arquivo do sistema anterior até o caso ser identificado.",
+    "divergence:valuation-rounding-raw": "Valores das horas sem arredondar",
+    "divergence:valuation-rounding-raw.help":
+      "O SISJURI guardava o valor de cada lançamento sem arredondar; o escritório começa assim e pode mudar em Configurações.",
+    "divergence:valuation-rounding": "Diferença só de arredondamento",
+    "divergence:valuation-rounding.help":
+      "O valor-hora é o mesmo; o valor do lançamento difere em menos de um centavo, pela regra única de arredondamento.",
+    "divergence:valuation-legacy-zero": "Valor zero no sistema anterior",
+    "divergence:valuation-legacy-zero.help":
+      "O SISJURI deixava o lançamento com valor zero quando não achava o valor-hora; aqui ele é calculado.",
+    "divergence:valuation-personal-rate-category": "Valor-hora próprio em outra categoria",
+    "divergence:valuation-personal-rate-category.help":
+      "A linha do profissional na tabela tinha outra categoria; aqui vale a categoria do período do profissional no mês.",
+    "divergence:valuation-billed-kept": "Lançamento faturado mantém o valor",
+    "divergence:valuation-billed-kept.help":
+      "O lançamento já foi faturado: mantém o valor do sistema anterior; o valor calculado aqui é só informativo.",
+    "entity:rate-table": "Tabelas de honorários",
+    "entity:rate-table-version": "Vigências das tabelas",
+    "entity:rate-rule": "Exceções de honorários",
+    "entity:matter-rate-terms": "Honorários dos casos",
+    "entity:valuation-parity": "Conferência de valores das horas",
     "divergence:initials-taken.help":
       "A sigla do profissional já estava em uso no LegalDesk (por um profissional cadastrado antes da virada, ou por outra sigla que só difere em maiúsculas e minúsculas). Como a sigla é única, recebeu um sufixo, por exemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Limite de horas por dia zerado",
@@ -257,6 +290,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Recusa justificada aguardando decisão",
     "divergence:justified-rejection-pending.help":
       "No sistema anterior, o profissional respondeu à recusa deste lançamento com uma justificativa, e o revisor ainda não tinha decidido. No LegalDesk, responder a uma recusa é reenviar o lançamento: ele chega pendente, com a justificativa como resposta, e o revisor o aprova ou recusa de novo em Revisão de horas (filtro Com resposta).",
+    "divergence:approval-route-unknown": "Aprovado também como revisado por caso",
+    "divergence:approval-route-unknown.help":
+      "No sistema anterior, a revisão de horas e a revisão por caso gravavam a mesma situação, sem dizer qual tela aprovou. No LegalDesk são duas revisões independentes; os lançamentos aprovados foram trazidos aprovados e revisados por caso, tão travados quanto estavam.",
     "divergence:billable-time-explicit": "Tempo revisado fica definido",
     "divergence:billable-time-explicit.help":
       "No sistema anterior, o tempo revisado voltava a acompanhar o tempo trabalhado quando o revisor digitava o mesmo valor. No LegalDesk, o tempo revisado que o revisor define fica definido até ele escolher voltar a acompanhar o tempo trabalhado; lançamentos com tempos iguais foram trazidos acompanhando o tempo trabalhado.",
@@ -395,6 +431,7 @@ export const migrationReportMessages = defineMessages({
     "entity:client-professionals": "Clients' attorneys",
     "entity:matter-professionals": "Matters' attorneys",
     "entity:matter-reviewers": "Matters' additional reviewers",
+    "entity:matter-review-route": "Matter review: who reviews each matter",
     "entity:work-group": "Work groups",
     "total:status:Unbilled": "Unbilled entries",
     "total:status:Billed": "Billed entries",
@@ -484,6 +521,38 @@ export const migrationReportMessages = defineMessages({
     decidedIn: "Decided in: {reference}",
     notCatalogued: "No explanation on file: talk to the migration team.",
     "divergence:initials-taken": "Timekeeper initials already in use",
+    "decision:spec:rates-and-valuation": "rate tables, exceptions and valuation spec",
+    "decision:adr-0041": "architecture decision ADR-0041 (valuation from inputs, with a trace)",
+    "decision:adr-0039": "architecture decision ADR-0039 (rate exceptions by month, inherited)",
+    "divergence:rates-source-missing": "No SISJURI rate tables",
+    "divergence:rates-source-missing.help":
+      "The database has no SISJURI rate tables; tables, matter rates and exceptions weren't brought in this run.",
+    "divergence:rate-row-unknown-reference": "Rate row without a matching record",
+    "divergence:rate-row-unknown-reference.help":
+      "The row's classification, timekeeper, matter or table doesn't exist here; the row stays in the previous system's archive.",
+    "divergence:rate-row-ambiguous-matter": "Ambiguous matter in a rate row",
+    "divergence:rate-row-ambiguous-matter.help":
+      "More than one matter has the same client and matter number; the row stays in the archive until the matter is identified.",
+    "divergence:valuation-rounding-raw": "Unrounded time values",
+    "divergence:valuation-rounding-raw.help":
+      "SISJURI stored each entry's value unrounded; the firm starts that way and may change it in Settings.",
+    "divergence:valuation-rounding": "Rounding difference only",
+    "divergence:valuation-rounding.help":
+      "The rate is the same; the entry's value differs by less than a cent, by the one rounding rule.",
+    "divergence:valuation-legacy-zero": "Zero value in the previous system",
+    "divergence:valuation-legacy-zero.help":
+      "SISJURI left an entry at zero when it found no rate; here it is computed.",
+    "divergence:valuation-personal-rate-category": "Own rate under another classification",
+    "divergence:valuation-personal-rate-category.help":
+      "The timekeeper's row on the table had another classification; here the classification of the timekeeper's period that month applies.",
+    "divergence:valuation-billed-kept": "Billed entry keeps its value",
+    "divergence:valuation-billed-kept.help":
+      "The entry was already billed: it keeps the previous system's value; the value computed here is for information.",
+    "entity:rate-table": "Rate tables",
+    "entity:rate-table-version": "Rate table effective months",
+    "entity:rate-rule": "Rate exceptions",
+    "entity:matter-rate-terms": "Matter rates",
+    "entity:valuation-parity": "Time value check",
     "divergence:initials-taken.help":
       "The timekeeper's initials were already in use in LegalDesk (by a timekeeper added before the cutover, or by other initials differing only in case). Initials are unique, so a suffix was added, for example ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Zero daily hour limit",
@@ -572,6 +641,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Justified rejection awaiting a decision",
     "divergence:justified-rejection-pending.help":
       "In the legacy system, the timekeeper answered this entry's rejection with a justification and the reviewer hadn't decided yet. In LegalDesk, answering a rejection resubmits the entry: it arrives pending, with the justification as its response, and the reviewer approves or rejects it again in Time approval (With response filter).",
+    "divergence:approval-route-unknown": "Approved also counts as matter-reviewed",
+    "divergence:approval-route-unknown.help":
+      "In the legacy system, time approval and matter review wrote the same status, without saying which screen approved. In LegalDesk they are two independent reviews; approved entries were brought over approved and matter-reviewed, as frozen as they were.",
     "divergence:billable-time-explicit": "Billable time stays as set",
     "divergence:billable-time-explicit.help":
       "In the legacy system, billable time went back to following the worked time when a reviewer typed the same value. In LegalDesk, billable time a reviewer sets stays set until they choose to follow the worked time again; entries whose two times were equal were brought over following the worked time.",
@@ -712,6 +784,7 @@ export const migrationReportMessages = defineMessages({
     "entity:client-professionals": "Profesionales de los clientes",
     "entity:matter-professionals": "Profesionales de los asuntos",
     "entity:matter-reviewers": "Otros revisores de los asuntos",
+    "entity:matter-review-route": "Revisión por asunto: quién revisa cada asunto",
     "entity:work-group": "Grupos de trabajo",
     "total:status:Unbilled": "Registros pendientes",
     "total:status:Billed": "Registros facturados",
@@ -801,6 +874,39 @@ export const migrationReportMessages = defineMessages({
     decidedIn: "Decisión: {reference}",
     notCatalogued: "Sin explicación registrada: habla con el equipo de migración.",
     "divergence:initials-taken": "Sigla del profesional ya usada",
+    "decision:spec:rates-and-valuation": "especificación de tarifarios, excepciones y valorización",
+    "decision:adr-0041":
+      "decisión de arquitectura ADR-0041 (valorización a partir de los datos, con detalle del cálculo)",
+    "decision:adr-0039": "decisión de arquitectura ADR-0039 (excepciones de tarifa por mes, heredadas)",
+    "divergence:rates-source-missing": "Sin tarifarios de SISJURI",
+    "divergence:rates-source-missing.help":
+      "La base no tiene los tarifarios de SISJURI; los tarifarios, tarifas de los asuntos y excepciones no se trajeron en esta ejecución.",
+    "divergence:rate-row-unknown-reference": "Fila de tarifas sin registro correspondiente",
+    "divergence:rate-row-unknown-reference.help":
+      "La categoría, el profesional, el asunto o el tarifario de la fila no existe aquí; la fila queda en el archivo del sistema anterior.",
+    "divergence:rate-row-ambiguous-matter": "Asunto ambiguo en una fila de tarifas",
+    "divergence:rate-row-ambiguous-matter.help":
+      "Más de un asunto tiene el mismo código de cliente y de asunto; la fila queda en el archivo hasta identificar el asunto.",
+    "divergence:valuation-rounding-raw": "Valores de las horas sin redondear",
+    "divergence:valuation-rounding-raw.help":
+      "SISJURI guardaba el valor de cada registro sin redondear; el estudio empieza así y puede cambiarlo en Configuración.",
+    "divergence:valuation-rounding": "Diferencia solo de redondeo",
+    "divergence:valuation-rounding.help":
+      "La tarifa es la misma; el valor del registro difiere en menos de un centavo, por la regla única de redondeo.",
+    "divergence:valuation-legacy-zero": "Valor cero en el sistema anterior",
+    "divergence:valuation-legacy-zero.help":
+      "SISJURI dejaba el registro en cero cuando no encontraba la tarifa; aquí se calcula.",
+    "divergence:valuation-personal-rate-category": "Tarifa propia en otra categoría",
+    "divergence:valuation-personal-rate-category.help":
+      "La fila del profesional en el tarifario tenía otra categoría; aquí vale la categoría del período del profesional en el mes.",
+    "divergence:valuation-billed-kept": "Registro facturado mantiene su valor",
+    "divergence:valuation-billed-kept.help":
+      "El registro ya fue facturado: mantiene el valor del sistema anterior; el valor calculado aquí es informativo.",
+    "entity:rate-table": "Tarifarios",
+    "entity:rate-table-version": "Vigencias de los tarifarios",
+    "entity:rate-rule": "Excepciones de tarifa",
+    "entity:matter-rate-terms": "Tarifas de los asuntos",
+    "entity:valuation-parity": "Control del valor de las horas",
     "divergence:initials-taken.help":
       "La sigla del profesional ya estaba en uso en LegalDesk (por un profesional registrado antes del paso a producción, o por otra sigla que solo difiere en mayúsculas y minúsculas). Como la sigla es única, recibió un sufijo, por ejemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Límite de horas por día en cero",
@@ -888,6 +994,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Rechazo justificado pendiente de decisión",
     "divergence:justified-rejection-pending.help":
       "En el sistema anterior, el profesional respondió al rechazo de este registro con una justificación y el revisor aún no había decidido. En LegalDesk, responder a un rechazo es reenviar el registro: llega pendiente, con la justificación como respuesta, y el revisor lo aprueba o lo rechaza de nuevo en Aprobación de horas (filtro Con respuesta).",
+    "divergence:approval-route-unknown": "Aprobado también como revisado por asunto",
+    "divergence:approval-route-unknown.help":
+      "En el sistema anterior, la aprobación de horas y la revisión por asunto grababan el mismo estado, sin decir qué pantalla aprobó. En LegalDesk son dos revisiones independientes; los registros aprobados se trajeron aprobados y revisados por asunto, tan bloqueados como estaban.",
     "divergence:billable-time-explicit": "El tiempo facturable queda definido",
     "divergence:billable-time-explicit.help":
       "En el sistema anterior, el tiempo facturable volvía a seguir el tiempo trabajado cuando el revisor escribía el mismo valor. En LegalDesk, el tiempo facturable que define un revisor queda definido hasta que elige volver a seguir el tiempo trabajado; los registros con ambos tiempos iguales se trajeron siguiendo el tiempo trabajado.",

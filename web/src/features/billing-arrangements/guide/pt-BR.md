@@ -108,7 +108,7 @@ Toda alteração fica registrada na regra, com quem, quando, o motivo (quando pe
 
 ## Quem altera as regras
 
-Quem tem a permissão **Cadastrar e alterar regras de faturamento** no perfil ativo: o Administrador, o Administrador de faturamento e o Faturista, de início. Todos os usuários veem as regras e o quadro Faturamento dos casos. Quem cadastra casos também cria, sem precisar dessa permissão, a regra própria de cada caso novo. A busca de pagadores mostra o CPF completo só a quem pode exportar CPFs completos; aos demais, mascarado.
+Quem tem a permissão **Cadastrar e alterar regras de faturamento** no perfil ativo: o Administrador, o Administrador de faturamento e o Faturista, de início. Veem as regras, o menu **Regras de faturamento**, o quadro **Faturamento** dos casos e a exportação só quem tem a permissão **Ver regras de faturamento** (nos perfis padrão: Administrador, Sócio revisor, Faturista, Administrador de faturamento e Administrador financeiro) ou pode alterar regras ou tipos de honorário: como o escritório fatura um cliente (pagadores e percentuais, tipo de honorário, observações) não aparece para advogados, estagiários ou secretárias. Quem cadastra casos também cria, sem precisar dessa permissão, a regra própria de cada caso novo. A busca de pagadores mostra o CPF completo só a quem pode exportar CPFs completos; aos demais, mascarado.
 
 ## Casos trazidos do sistema anterior
 
@@ -148,7 +148,7 @@ No **misto**, com R$ 10.000,00 por mês e excedente trimestral, se as horas do t
 
 ## Quem cadastra
 
-Quem tem a permissão **Cadastrar tipos de honorário** no perfil ativo: o Administrador e o Administrador de faturamento, de início. Todos os usuários veem a lista, para escolher o tipo nas regras.
+Quem tem a permissão **Cadastrar tipos de honorário** no perfil ativo: o Administrador e o Administrador de faturamento, de início. Veem a lista os mesmos que veem as regras.
 
 ## Ordenar e filtrar
 

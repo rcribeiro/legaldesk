@@ -33,6 +33,21 @@ internal static class TimeApprovalEndpoints
         entries.MapPost("/approval", async (BulkApprovalRequest request, TimeApprovalService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.ActOnAsync(request.Items ?? [], new ApprovalInput(request.Action, null, request.ReasonIds, request.Note), await ActorOfAsync(http), ct)));
 
+        // Revisão por caso (docs/specs/time-review-by-matter.md §3.8, §3.9): level 1 (Matters of the route) and level 2 (a Matter's entries).
+        entries.MapGet("/matter-review/matters", async (DateOnly? from, DateOnly? to, BillingReviewStatus? status, Guid? clientId, Guid? matterId, Guid? professionalId,
+            ApprovalStatus? approvalStatus, bool? onlyResponsible, string? after, int? pageSize, MatterReviewQueries service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.MattersAsync(new MatterReviewQuery(from, to, status, clientId, matterId, professionalId, approvalStatus, onlyResponsible ?? false, after, pageSize ?? 50),
+                await ActorOfAsync(http), ct)));
+        entries.MapGet("/matter-review/entries", async (Guid matterId, DateOnly? from, DateOnly? to, BillingReviewStatus? status, Guid? professionalId,
+            ApprovalStatus? approvalStatus, string? after, int? pageSize, MatterReviewQueries service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.EntriesAsync(new MatterEntriesQuery(matterId, from, to, status, professionalId, approvalStatus, after, pageSize ?? 50), await ActorOfAsync(http), ct)));
+
+        // Billing Review and the billing actions (ADR-0053; docs/specs/time-review-by-matter.md §3.4, §3.9).
+        entries.MapPost("/billing-review", async (BillingReviewInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.ActAsync(request, await ActorOfAsync(http), ct)));
+        entries.MapPost("/billing-review/matter", async (MatterWideInput request, TimeReviewService service, HttpContext http, CancellationToken ct) =>
+            ToHttp(await service.MarkMatterAsync(request, await ActorOfAsync(http), ct)));
+
         entries.MapGet("/{id:guid}/approval-history", async (Guid id, TimeApprovalService service, HttpContext http, CancellationToken ct) =>
             await service.HistoryAsync(id, await ActorOfAsync(http), ct) is { } history ? Results.Ok(history) : Results.NotFound());
 
@@ -54,7 +69,7 @@ internal static class TimeApprovalEndpoints
     private static IResult ToHttp<T>(Outcome<T> outcome) => outcome switch
     {
         { NotFound: true } => Results.NotFound(),
-        { Stale: true } => Results.Conflict(new { message = "This time entry changed since you loaded it. Reload it and try again." }),
+        { Stale: true } => Results.Conflict(new { message = outcome.Problems.FirstOrDefault()?.Message ?? "This time entry changed since you loaded it. Reload it and try again.", problems = outcome.Problems }),
         { Forbidden: true } => Results.Json(new { message = outcome.Problems.FirstOrDefault()?.Message ?? "Your profile doesn't allow this.", problems = outcome.Problems }, statusCode: StatusCodes.Status403Forbidden),
         { Value: { } value } => Results.Ok(value),
         _ => Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems }),

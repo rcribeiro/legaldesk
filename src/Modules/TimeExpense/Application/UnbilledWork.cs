@@ -35,3 +35,77 @@ internal sealed class UnbilledWork(TimeExpenseDbContext db) : IUnbilledWork
             .OrderBy(m => m.MatterId).ThenBy(m => m.Month).ToList();
     }
 }
+
+/// <summary>Time &amp; Expense's <see cref="ITimeEntryFacts"/>: one keyset page per call, read-only.</summary>
+internal sealed class TimeEntryFacts(LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext db) : ITimeEntryFacts
+{
+    public async Task<IReadOnlyList<TimeEntryFact>> PageAsync(Guid? after, int size, string? legacySource, CancellationToken cancellationToken)
+    {
+        var query = db.TimeEntries.AsNoTracking();
+        if (after is { } a)
+        {
+            query = query.Where(e => e.Id.CompareTo(a) > 0);
+        }
+
+        if (legacySource is not null)
+        {
+            query = query.Where(e => e.LegacySource == legacySource);
+        }
+
+        return await Facts(query, size, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TimeEntryFact>> FilteredPageAsync(TimeEntryFilter filter, Guid? after, int size, CancellationToken cancellationToken)
+    {
+        var query = db.TimeEntries.AsNoTracking();
+        if (after is { } a)
+        {
+            query = query.Where(e => e.Id.CompareTo(a) > 0);
+        }
+
+        if (filter.EntryIds is { } entries)
+        {
+            var ids = entries.Take(1000).ToList();
+            query = query.Where(e => ids.Contains(e.Id));
+        }
+
+        if (filter.MatterIds is { } matters)
+        {
+            var ids = matters.Take(500).ToList();
+            query = query.Where(e => ids.Contains(e.MatterId));
+        }
+
+        if (filter.ProfessionalIds is { } professionals)
+        {
+            var ids = professionals.Take(500).ToList();
+            query = query.Where(e => ids.Contains(e.BilledAsProfessionalId));
+        }
+
+        if (filter.UnbilledOnly)
+        {
+            query = query.Where(e => e.BillingStatus == BillingStatus.Unbilled);
+        }
+
+        return await Facts(query, size, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<TimeEntryFact>> Facts(IQueryable<TimeEntry> query, int size, CancellationToken cancellationToken) =>
+        [.. (await query.OrderBy(e => e.Id).Take(Math.Clamp(size, 1, 1000))
+            .Select(e => new { e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, Minutes = e.BillableMinutesSet ?? e.WorkedMinutes, e.Billable, e.BillingStatus, e.LegacyId })
+            .ToListAsync(cancellationToken))
+            .Select(e => new TimeEntryFact(e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, e.Minutes, e.Billable, e.BillingStatus.ToString(), e.LegacyId))];
+}
+
+/// <summary>Time &amp; Expense's <see cref="ITimeEntryVisibility"/>: the Time Entry detail's own check.</summary>
+internal sealed class TimeEntryVisibility(LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext db, TimeEntryService entries) : ITimeEntryVisibility
+{
+    public async Task<bool?> MaySeeAsync(Guid entryId, string login, IReadOnlyList<string> roles, IReadOnlySet<string> permissions, CancellationToken cancellationToken)
+    {
+        if (!await db.TimeEntries.AsNoTracking().AnyAsync(e => e.Id == entryId, cancellationToken))
+        {
+            return null;
+        }
+
+        return await entries.GetAsync(entryId, new Actor(login, roles, permissions), cancellationToken) is not null;
+    }
+}

@@ -115,7 +115,8 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         Assert.False(await db.Persons.AnyAsync(p => p.LegacyId == "p-holding-c", ct)); // the stand-in contact is not a Person here
 
         // The Tenant's Data Issues, raised once however often the Pre-load runs, with the legacy value for the Tenant to see.
-        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday").ToListAsync(ct);
+        var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking().Where(i => i.Entity != "professional" && i.Entity != "time-entry" && i.Entity != "work-group" && i.Entity != "firm-holiday"
+                && i.Entity != "rate-table" && i.Entity != "rate-rule" && i.Entity != "matter-rate-terms" && i.Entity != "time-entry-valuation").ToListAsync(ct); // other steps' own tests check theirs
         Assert.Equal(
             ["client:client-group-not-found", "client:close-date-inferred", "client:responsible-partner-not-found", "matter:close-date-inferred",
              "matter:duplicate-title", "matter:office-not-found", "matter:reviewer-not-found", "matter:reviewer-not-migrated", "office:office-municipality-not-found", "person:invalid-tax-id", "person:missing-tax-id", "person:possible-duplicate",
@@ -210,8 +211,9 @@ public sealed class ClientsAndMattersPreloadTests(DatabaseFixture database, Lega
         // Rows read = migrated + not migrated, per entity.
         var reconciliation = latest.Reconciliation.ToDictionary(r => r.Entity);
         Assert.Subset(reconciliation.Keys.ToHashSet(), new HashSet<string> { "client", "matter", "person" });
-        // Periods and the Professional references (fields of migrated rows, step 205) are not one record per legacy row.
-        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers"];
+        // Periods, the Professional references (fields of migrated rows, step 205), the Matters' other reviewers and review routes, the
+        // rates rebuilt from SISJURI's monthly rows and the valuation Parity Run (a comparison, no records) are not one record per legacy row.
+        string[] rebuilt = ["professional-period", "client-professionals", "matter-professionals", "matter-reviewers", "matter-review-route", "rate-table-version", "matter-rate-terms", "rate-rule", "valuation-parity"];
         Assert.All(reconciliation.Values.Where(r => !rebuilt.Contains(r.Entity)), r => Assert.True(r.Balanced, r.Entity));
         Assert.All(rebuilt.Where(reconciliation.ContainsKey), e => Assert.Null(reconciliation[e].Balanced));
         if (reconciliation.TryGetValue("professional-period", out var periods))

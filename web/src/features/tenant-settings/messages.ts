@@ -19,6 +19,9 @@ export const tenantSettingsMessages = defineMessages({
     vacationMatter: "Caso de férias",
     vacationMatterHelp: "O caso do cliente de tempo complementar em que as férias são lançadas.",
     vacationMatterNeedsClient: "Escolha antes o cliente de tempo complementar.",
+    justifyCuts: "Exigir justificativa para cortar tempo revisado",
+    justifyCutsHelp:
+      "Ligado, quem revisa as horas por caso precisa explicar por que deixa o tempo revisado abaixo do tempo trabalhado; a justificativa fica no histórico do lançamento.",
     none: "Nenhum",
     save: "Salvar",
     saved: "Configurações salvas (versão {version}).",
@@ -41,6 +44,9 @@ export const tenantSettingsMessages = defineMessages({
     vacationMatter: "Vacation matter",
     vacationMatterHelp: "The complementary time client's matter where vacation time is recorded.",
     vacationMatterNeedsClient: "Choose the complementary time client first.",
+    justifyCuts: "Require a reason to cut billable time",
+    justifyCutsHelp:
+      "On, a matter reviewer must explain why they set billable time below the time worked; the reason stays in the entry's history.",
     none: "None",
     save: "Save",
     saved: "Settings saved (version {version}).",
@@ -63,6 +69,9 @@ export const tenantSettingsMessages = defineMessages({
     vacationMatter: "Asunto de vacaciones",
     vacationMatterHelp: "El asunto del cliente de tiempo complementario donde se registran las vacaciones.",
     vacationMatterNeedsClient: "Elige antes el cliente de tiempo complementario.",
+    justifyCuts: "Exigir una justificación para recortar el tiempo facturable",
+    justifyCutsHelp:
+      "Activado, quien revisa las horas por asunto debe explicar por qué deja el tiempo facturable por debajo del tiempo trabajado; la justificación queda en el historial del registro.",
     none: "Ninguno",
     save: "Guardar",
     saved: "Configuración guardada (versión {version}).",

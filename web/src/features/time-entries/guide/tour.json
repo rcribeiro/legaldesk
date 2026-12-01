@@ -6,6 +6,8 @@
     "/time-entries/activity-types",
     "/time-entries/cutoff-exceptions",
     "/time-entries/review",
+    "/time-entries/matter-review",
+    "/time-entries/matter-review/:matterId",
     "/time-entries/rejection-reasons"
   ],
   "tours": [
@@ -399,6 +401,85 @@
             "es": "Guarda para agregar el motivo a la lista."
           },
           "optional": true
+        }
+      ]
+    },
+    {
+      "id": "matter-review",
+      "routes": ["/time-entries/matter-review"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-matter-review']",
+          "title": {
+            "pt-BR": "Revisão por caso",
+            "en": "Matter review",
+            "es": "Revisión por asunto"
+          },
+          "body": {
+            "pt-BR": "Os casos em que você é sócio responsável, revisor do caso ou outro revisor: aqui você decide o que será cobrado.",
+            "en": "The matters where you are the responsible attorney, the matter reviewer or an additional reviewer: here you decide what is billed.",
+            "es": "Los asuntos en los que eres socio responsable, revisor del asunto u otro revisor: aquí decides qué se factura."
+          }
+        },
+        {
+          "target": "[data-tour='matter-review-filters']",
+          "title": {
+            "pt-BR": "Período",
+            "en": "Period",
+            "es": "Período"
+          },
+          "body": {
+            "pt-BR": "Escolha o período (até um ano). As abas mostram quantos lançamentos faltam revisar.",
+            "en": "Choose the period (up to a year). The tabs show how many entries are left to review.",
+            "es": "Elige el período (hasta un año). Las pestañas muestran cuántos registros faltan por revisar."
+          }
+        },
+        {
+          "target": "[data-tour='matter-review-list']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Seus casos",
+            "en": "Your matters",
+            "es": "Tus asuntos"
+          },
+          "body": {
+            "pt-BR": "Cada caso com o tempo trabalhado e o tempo revisado. Em Ações, abra os lançamentos ou marque todos como revisados.",
+            "en": "Each matter with its worked and billable time. Under Actions, open the entries or mark them all as reviewed.",
+            "es": "Cada asunto con su tiempo trabajado y su tiempo facturable. En Acciones, abre los registros o márcalos todos como revisados."
+          }
+        }
+      ]
+    },
+    {
+      "id": "matter-review-entries",
+      "routes": ["/time-entries/matter-review/:matterId"],
+      "steps": [
+        {
+          "target": "[data-tour='matter-review-bulk']",
+          "title": {
+            "pt-BR": "Ações nos selecionados",
+            "en": "Actions on the selected",
+            "es": "Acciones en los seleccionados"
+          },
+          "body": {
+            "pt-BR": "Marque como revisado, desfaça a revisão ou mude se as horas são cobráveis, em vários lançamentos de uma vez.",
+            "en": "Mark as reviewed, undo the review or change whether time is billable, on several entries at once.",
+            "es": "Marca como revisado, deshaz la revisión o cambia si las horas son facturables, en varios registros a la vez."
+          }
+        },
+        {
+          "target": "[data-tour='matter-review-entries']",
+          "optional": true,
+          "title": {
+            "pt-BR": "Tempo revisado",
+            "en": "Billable time",
+            "es": "Tiempo facturable"
+          },
+          "body": {
+            "pt-BR": "Clique no tempo revisado para cortá-lo ou aumentá-lo; o tempo trabalhado do profissional não muda.",
+            "en": "Click the billable time to cut or raise it; the timekeeper's worked time doesn't change.",
+            "es": "Haz clic en el tiempo facturable para recortarlo o aumentarlo; el tiempo trabajado del profesional no cambia."
+          }
         }
       ]
     }

@@ -418,6 +418,46 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("FAVORITE_MATTER", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.MatterReviewRoute", b =>
+                {
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ROLE");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("MatterCode")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("NVARCHAR2(120)")
+                        .HasColumnName("MATTER_CODE");
+
+                    b.HasKey("ProfessionalId", "MatterId", "Role")
+                        .HasName("PK_MATTER_REVIEW_ROUTE");
+
+                    b.HasIndex("MatterId")
+                        .HasDatabaseName("IX_MATTER_REVIEW_ROUTE_MATTER_ID");
+
+                    b.HasIndex("ProfessionalId", "MatterCode", "MatterId")
+                        .HasDatabaseName("IX_MATTER_REVIEW_ROUTE_PROFESSIONAL_ID_MATTER_CODE_MATTER_ID");
+
+                    b.ToTable("MATTER_REVIEW_ROUTE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_REVIEW_ROUTE_ROLE", "ROLE IN ('Responsible', 'Reviewer', 'Other')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -787,6 +827,23 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("BILLED_AS_PROFESSIONAL_ID");
 
+                    b.Property<string>("BillingReviewStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("BILLING_REVIEW_STATUS");
+
+                    b.Property<DateTimeOffset?>("BillingReviewedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("BILLING_REVIEWED_AT");
+
+                    b.Property<string>("BillingReviewedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("BILLING_REVIEWED_BY");
+
                     b.Property<string>("BillingStatus")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -822,6 +879,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasMaxLength(10)
                         .HasColumnType("NVARCHAR2(10)")
                         .HasColumnName("EBILLING_TASK");
+
+                    b.Property<bool>("FixedFeeReviewed")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("REVIEWED");
 
                     b.Property<bool>("HasApprovalResponse")
                         .HasColumnType("NUMBER(1)")
@@ -886,10 +947,6 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("RESUBMITTED_AT");
 
-                    b.Property<bool>("Reviewed")
-                        .HasColumnType("NUMBER(1)")
-                        .HasColumnName("REVIEWED");
-
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("UPDATED_AT");
@@ -920,8 +977,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("ActivityTypeId")
                         .HasDatabaseName("IX_TIME_ENTRY_ACTIVITY_TYPE_ID");
 
-                    b.HasIndex("BilledAsProfessionalId")
-                        .HasDatabaseName("IX_TIME_ENTRY_BILLED_AS_PROFESSIONAL_ID");
+                    b.HasIndex("BilledAsProfessionalId", "WorkedOn")
+                        .HasDatabaseName("IX_TIME_ENTRY_BILLED_AS_PROFESSIONAL_ID_WORKED_ON");
 
                     b.HasIndex("CreatedBy", "WorkedOn")
                         .HasDatabaseName("IX_TIME_ENTRY_CREATED_BY_WORKED_ON");
@@ -946,6 +1003,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("HasApprovalResponse", "WorkedOn", "CreatedAt", "Id")
                         .HasDatabaseName("IX_TIME_ENTRY_HAS_APPROVAL_RESPONSE_WORKED_ON_CREATED_AT_ID");
 
+                    b.HasIndex("MatterId", "BillingReviewStatus", "WorkedOn", "CreatedAt", "Id")
+                        .HasDatabaseName("IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID");
+
                     b.HasIndex("BillingStatus", "Billable", "OnPreBill", "MatterId", "WorkedMinutes", "BillableMinutesSet")
                         .HasDatabaseName("IX_TIME_ENTRY_BILLING_STATUS_BILLABLE_ON_PRE_BILL_MATTER_ID_WORKED_MINUTES_BILLABLE_MINUTES_SET");
 
@@ -954,6 +1014,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_STATUS", "APPROVAL_STATUS IN ('Pending', 'Approved', 'Rejected')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLABLE_MINUTES", "BILLABLE_MINUTES BETWEEN 0 AND 1440");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_REVIEW_STATUS", "BILLING_REVIEW_STATUS IN ('Pending', 'Reviewed')");
 
                             t.HasCheckConstraint("CK_TIME_ENTRY_BILLING_STATUS", "BILLING_STATUS IN ('Unbilled', 'Billed', 'WrittenOff')");
 
@@ -983,6 +1045,18 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(200)")
                         .HasColumnName("CHANGED_BY");
 
+                    b.Property<string>("Changes")
+                        .HasColumnType("CLOB")
+                        .HasColumnName("CHANGES");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasDefaultValue("Quality")
+                        .HasColumnName("KIND");
+
                     b.Property<string>("Reasons")
                         .HasMaxLength(2000)
                         .HasColumnType("NVARCHAR2(2000)")
@@ -1011,6 +1085,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 
                     b.ToTable("TIME_ENTRY_APPROVAL_HISTORY", null, t =>
                         {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES", "CHANGES IS JSON");
+
+                            t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_KIND", "KIND IN ('Quality', 'Billing')");
+
                             t.HasCheckConstraint("CK_TIME_ENTRY_APPROVAL_HISTORY_STATUS", "STATUS IN ('Pending', 'Approved', 'Rejected')");
                         });
                 });
@@ -1250,6 +1328,62 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("WORK_GROUP_HISTORY", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Platform.Messaging.Contracts.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ATTEMPTS");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CURSOR");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("ERROR");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("KIND");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("NEXT_ATTEMPT_AT");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("PROCESSED_AT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("SCOPE_JSON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_OUTBOX_MESSAGE");
+
+                    b.HasIndex("ProcessedAt", "NextAttemptAt", "CreatedAt")
+                        .HasDatabaseName("IX_OUTBOX_MESSAGE_PROCESSED_AT_NEXT_ATTEMPT_AT_CREATED_AT");
+
+                    b.ToTable("OUTBOX_MESSAGE", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
                 {
                     b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
@@ -1284,6 +1418,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_FAVORITE_MATTER_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.MatterReviewRoute", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MATTER_REVIEW_ROUTE_PROFESSIONAL_PROFESSIONAL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>

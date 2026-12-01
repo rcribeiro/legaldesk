@@ -141,6 +141,8 @@ test("Billing issues is in the Billing menu for the Administrador and not for th
 
   const lawyer: Page = await browser.newPage();
   await signIn(lawyer, "bruno.lawyer");
-  await expect(lawyer.getByRole("link", { name: "Regras de faturamento", exact: true })).toBeVisible();
+  // The Advogado has no billing reads at all (docs/specs/access-by-permission.md §3.3): neither billing entry in the menu.
+  await expect(lawyer.getByRole("link", { name: "Clientes", exact: true })).toBeVisible();
+  await expect(lawyer.getByRole("link", { name: "Regras de faturamento", exact: true })).toHaveCount(0);
   await expect(lawyer.getByRole("link", { name: "Pendências de faturamento", exact: true })).toHaveCount(0);
 });

@@ -6,6 +6,8 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Jobs.Contracts;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +35,17 @@ public static class BillingModule
         services.AddScoped<RateRuleService>();
         services.AddScoped<RateContextLoader>();
         services.AddScoped<ValuationService>();
+        services.AddScoped<ValuationWriter>();
+        services.AddScoped<ValuationQueries>();
+        services.AddScoped<ValuationChecks>();
+        services.AddScoped<IValuationReadiness, ValuationReadiness>();
+        services.AddOutboxHandler<ValuationOutboxHandler>();
+        services.AddPeriodicJob<ValuationCheckJob>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.RatesPreload>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.ValuationParityPreload>();
+        services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();
+        services.AddScoped<Api.ValuationParityQueries>();
+        services.AddListExportSource<Api.ValuationParityExportSource>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
@@ -55,6 +68,14 @@ public static class BillingModule
         services.AddListExportSource<Api.BillingIssueExportSource>();
         services.AddScoped<FixedFeeService>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, FixedFeeSettings>();
+
+        // Pre-bills and their batches (ADR-0047, ADR-0055; docs/specs/prebill-emission.md §3.10). Emission itself is plan step 7.
+        services.AddScoped<Application.Prebills.PrebillService>();
+        services.AddScoped<Application.Prebills.PrebillBatchService>();
+        services.AddScoped<Application.Prebills.PrebillBatchProgress>();
+        services.TryAddScoped<Application.Prebills.IPrebillGenerator, Application.Prebills.EmissionNotAvailable>();
+        services.AddJobHandler<Application.Prebills.PrebillBatchExpansion>();
+        services.AddJobHandler<Application.Prebills.PrebillUnitRunner>();
         return services;
     }
 
@@ -73,7 +94,9 @@ public static class BillingModule
         EbillingProfileEndpoints.Map(endpoints);
         RateEndpoints.Map(endpoints);
         RateRuleEndpoints.Map(endpoints);
+        ValuationParityEndpoints.Map(endpoints);
         FixedFeeEndpoints.Map(endpoints);
+        PrebillEndpoints.Map(endpoints);
         return endpoints;
     }
 }

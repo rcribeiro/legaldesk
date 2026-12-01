@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -24,14 +25,57 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
     public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
     public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
+    public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
     public DbSet<TimeEntryApprovalChange> TimeEntryApprovalChanges => Set<TimeEntryApprovalChange>();
     public DbSet<EbillingCodeSet> EbillingCodeSets => Set<EbillingCodeSet>();
     public DbSet<EbillingCode> EbillingCodes => Set<EbillingCode>();
 
+    /// <summary>The Pre-load values migrated entries itself (Billing's Parity Run): it publishes no revaluation.</summary>
+    internal bool SuppressOutbox { get; set; }
+
+    /// <summary>The Time Entry fields a valuation reads (ADR-0041 §1, ADR-0053 §8); a change of any other publishes nothing.</summary>
+    private static readonly string[] ValuedFields =
+    [
+        nameof(TimeEntry.BilledAsProfessionalId), nameof(TimeEntry.MatterId), nameof(TimeEntry.WorkedOn), nameof(TimeEntry.WorkedMinutes),
+        nameof(TimeEntry.BillableMinutesSet), nameof(TimeEntry.Billable), nameof(TimeEntry.BillingStatus),
+    ];
+
+    /// <summary>
+    /// Publishes a valuation change in the same transaction as every Time Entry or Professional Period change that can affect a value
+    /// (ADR-0041 §3): Billing's worker revalues; the save never waits for it.
+    /// </summary>
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        if (!SuppressOutbox)
+        {
+            ChangeTracker.DetectChanges();
+            var entries = ChangeTracker.Entries<TimeEntry>()
+                .Where(e => e.State is EntityState.Added or EntityState.Deleted
+                    || e.State == EntityState.Modified && ValuedFields.Any(f => e.Property(f).IsModified))
+                .Select(e => (e.Entity.Id, e.State == EntityState.Modified ? e.Property(x => x.MatterId).OriginalValue : e.Entity.MatterId, e.Entity.MatterId))
+                .ToList();
+            var professionals = ChangeTracker.Entries<ProfessionalPeriod>()
+                .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                .Select(e => e.Property("ProfessionalId").CurrentValue).OfType<Guid>().ToList();
+            var now = DateTimeOffset.UtcNow;
+            foreach (var scope in ValuationScope.ForEntries(entries)
+                         .Concat(ValuationScope.Chunked(professionals, ids => new(Professionals: ids))))
+            {
+                Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(ValuationScope.Kind, scope.ToJson(), now));
+            }
+        }
+
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    public DbSet<LegalDesk.Platform.Messaging.Contracts.OutboxMessage> Outbox => Set<LegalDesk.Platform.Messaging.Contracts.OutboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        LegalDesk.Platform.Messaging.Contracts.OutboxModel.MapOutbox(modelBuilder, this); // the Messaging module owns the table (ADR-0041 §3)
+
         var category = modelBuilder.Entity<Category>();
         category.ToTable(this.PortableTable("category"), t => t.HasRange(this, "daily_limit_minutes", 1m, TimeEntryRules.MinutesPerDay));
         category.Property(c => c.Id).ValueGeneratedNever();
@@ -110,6 +154,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         {
             t.HasAllowedValues<BillingStatus>(this, "billing_status");
             t.HasAllowedValues<ApprovalStatus>(this, "approval_status");
+            t.HasAllowedValues<BillingReviewStatus>(this, "billing_review_status");
             t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
             t.HasRange(this, "billable_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (ADR-0053 §1)
         });
@@ -120,6 +165,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
         entry.HasIndex(e => new { e.ProfessionalId, e.WorkedOn }); // the timesheet and the 24-hour check
         entry.HasIndex(e => new { e.MatterId, e.WorkedOn });
+        entry.HasIndex(e => new { e.BilledAsProfessionalId, e.WorkedOn }); // revaluation: time billed as a Professional (ADR-0041 consequences)
         entry.HasIndex(e => new { e.CreatedBy, e.WorkedOn }); // what a User recorded for others (record-for-others scope, ADR-0036 §11)
         // Unbilled time (Home Dashboard time.unbilled): its filters, then the Matter and the minutes it sums (Billable Time is
         // COALESCE(billable_minutes, duration_minutes), ADR-0053 §1), so the query reads the index only.
@@ -135,6 +181,12 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.RejectionNote).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         entry.Property(e => e.ApprovalResponse).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         entry.Ignore(e => e.Approved);
+        // Billing Review (ADR-0053 §2): Revisão por caso's level 2 reads one Matter's entries of one state, newest first, by keyset.
+        entry.Property(e => e.BillingReviewStatus).HasConversion<string>().HasMaxLength(10).HasDefaultValue(BillingReviewStatus.Pending);
+        entry.Property(e => e.BillingReviewedBy).HasMaxLength(200);
+        entry.Ignore(e => e.BillingReviewed);
+        entry.HasIndex(e => new { e.MatterId, e.BillingReviewStatus, e.WorkedOn, e.CreatedAt, e.Id });
+        entry.Property(e => e.FixedFeeReviewed).HasPortableName(this, "reviewed"); // released name (LegalDesk 12 REVISAO_FATURAMENTO)
         entry.Property(e => e.WorkedMinutes).HasPortableName(this, "duration_minutes"); // released name; Worked Time
         entry.Property(e => e.BillableMinutesSet).HasPortableName(this, "billable_minutes");
         entry.Ignore(e => e.BillableMinutes);
@@ -185,8 +237,22 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         approvalChange.Property(c => c.Reasons).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         approvalChange.Property(c => c.Text).HasPortableName(this, "change_text").HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         approvalChange.Property(c => c.ChangedBy).HasMaxLength(200);
+        approvalChange.ToTable(t => t.HasAllowedValues<ReviewKind>(this, "kind"));
+        approvalChange.Property(c => c.Kind).HasConversion<string>().HasMaxLength(10).HasDefaultValue(ReviewKind.Quality);
+        approvalChange.JsonColumn(c => c.Changes, this, "changes");
 
         // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
+        // The Matter review route (ADR-0053 §3): matter_id's foreign key to Legal's matter is SQL in the migration (ADR-0031);
+        // client_id is a copy of the Matter's Client for the list's filter, without a foreign key (the read model is rebuilt from Legal).
+        var route = modelBuilder.Entity<MatterReviewRoute>();
+        route.ToTable(this.PortableTable("matter_review_route"), t => t.HasAllowedValues<LegalDesk.Modules.Legal.Contracts.MatterReviewRole>(this, "role"));
+        route.HasKey(r => new { r.ProfessionalId, r.MatterId, r.Role });
+        route.HasOne<Professional>().WithMany().HasForeignKey(r => r.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        route.Property(r => r.Role).HasConversion<string>().HasMaxLength(20);
+        route.Property(r => r.MatterCode).HasMaxLength(120); // Legal's MatterCodeFormat.MaxCodeLength
+        route.HasIndex(r => new { r.ProfessionalId, r.MatterCode, r.MatterId }); // level 1 of Revisão por caso, keyset by code (Spec §4)
+        route.HasIndex(r => r.MatterId); // a Matter's rewrite and the entries' join
+
         var favorite = modelBuilder.Entity<FavoriteMatter>();
         favorite.ToTable(this.PortableTable("favorite_matter"));
         favorite.HasKey(f => new { f.ProfessionalId, f.MatterId });

@@ -25,6 +25,7 @@ public sealed class ApiFactory(DatabaseFixture database) : WebApplicationFactory
                 })
                 .AddScheme<AuthenticationSchemeOptions, TestSignIn>(TestSignIn.SchemeName, _ => { });
             services.AddScoped<LegalDesk.Platform.Storage.Contracts.IFileStore, InMemoryFileStore>();
+            services.AddSingleton<IStartupFilter, QueryBudgets.Middleware>(); // [QueryBudget] tests measure their requests
 
         });
     }

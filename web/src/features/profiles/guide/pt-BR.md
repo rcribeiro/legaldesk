@@ -26,7 +26,7 @@ A troca fica gravada no histórico e vale também nas suas outras abas e disposi
 | **Administrador de faturamento** | Mantém os cadastros do faturamento: cadastra clientes e casos, unifica pessoas duplicadas, cadastra tipos de atividade e tipos de honorário, altera regras de faturamento e define se as horas são cobráveis, cadastra os códigos de e-billing e o e-billing dos clientes; exporta CPFs completos. Receberá as tabelas de honorários quando chegarem. Vê as horas de todos, mas não lança nem revisa horas de outros. |
 | **Administrador financeiro**     | Manterá os cadastros do financeiro (contas bancárias, contas financeiras, formas de pagamento, contas a pagar e a receber) quando chegarem; por enquanto só consulta.                                                                                                                                                                                                                                                 |
 
-Só **Administrador**, **Sócio revisor**, **Faturista**, **Administrador de faturamento** e **Administrador financeiro** veem, na lista de casos, que regra de faturamento fatura cada caso (permissão **Ver regras de faturamento**).
+Só **Administrador**, **Sócio revisor**, **Faturista**, **Administrador de faturamento** e **Administrador financeiro** veem as regras de faturamento, os tipos de honorário, o quadro Faturamento dos casos, o e-billing dos clientes e, na lista de casos, que regra fatura cada caso (permissão **Ver regras de faturamento**; quem altera regras ou tipos de honorário também as vê).
 
 Advogado, Paralegal, Estagiário, Secretariado, Coordenador, Gerente jurídico, Sócio revisor e os administradores de faturamento e financeiro estão **sujeitos às regras** de lançamento de horas. Você pode renomear, alterar ou excluir qualquer perfil, menos o Administrador.
 
@@ -69,13 +69,13 @@ Quem tem estas permissões não está sujeito à regra correspondente. Dê-as a 
 
 **Quem cadastra clientes e casos.** Nos perfis que já vêm prontos, só o **Faturista**, o **Administrador de faturamento** e o Administrador cadastram e alteram clientes e casos; os demais os consultam. Para mudar isso, marque **Cadastrar e alterar clientes** e **Cadastrar e alterar casos** no perfil.
 
-**Definir se as horas são cobráveis** também é uma permissão à parte, do Administrador, do Administrador de faturamento, do Faturista e do Sócio revisor. Sem ela, o lançamento novo fica **cobrável** e, ao alterar um lançamento, o que estava gravado é mantido; a caixa **Cobrável** aparece sem poder ser marcada, com o motivo. Como o profissional revisado, ninguém define se as **próprias** horas são cobráveis, mesmo com a permissão. Em período fechado, mudar se as horas são cobráveis exige desbloqueio, janela de reclassificação ou a exceção de período fechado.
+**Definir se as horas são cobráveis** também é uma permissão à parte, do Administrador, do Administrador de faturamento, do Faturista e do Sócio revisor. Ela vale na revisão das horas, nos casos em que o profissional do usuário é sócio responsável, revisor do caso ou outro revisor (ou com **Revisar horas de todos os casos**); no formulário do lançamento, a caixa **Cobrável** é só para consulta. Ninguém define se as próprias horas são cobráveis, exceto nos casos que revisa.
 
 **Pendências de faturamento.** Consultar a lista de [pendências de faturamento](/billing-issues) é do Faturista, do Sócio revisor, do Administrador de faturamento e do Administrador; descartar e reabrir pendências, do Faturista e do Administrador.
 
 **Revisão por caso.** Estas permissões são do **Sócio revisor** nos perfis que já vêm prontos: **Revisar horas por caso**, **Editar tempo revisado**, **Editar descrição na revisão**, **Transferir horas para outro caso**, **Editar data na revisão** e **Lançar horas na revisão por caso**. Elas valem nos casos em que o profissional do usuário é sócio responsável, revisor do caso ou um dos outros revisores. **Revisar horas de todos os casos** fica só com o Administrador; dê-a a outro perfil só se quem o usa deve revisar o faturamento de qualquer caso. Um sócio que usa o perfil Advogado precisa do Sócio revisor (ou dessas permissões no perfil) para revisar.
 
-**Alterar o profissional revisado** é uma permissão à parte: quem a tem pode alterar só o profissional revisado das horas que vê, mesmo sem poder lançar horas para aquele profissional (por exemplo, o sócio revisor). Ninguém altera o profissional revisado das próprias horas, mesmo com ela. O Administrador tem todas estas permissões.
+**Alterar o profissional revisado** é uma permissão à parte: ela também vale na revisão das horas, nos casos que o usuário revisa. Ninguém altera o profissional revisado das próprias horas. O Administrador tem todas estas permissões.
 
 ## Dar perfis aos usuários
 

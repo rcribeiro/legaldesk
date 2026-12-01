@@ -108,7 +108,7 @@ Todo cambio queda registrado en el acuerdo, con quién, cuándo, el motivo (cuan
 
 ## Quién modifica los acuerdos
 
-Quien tiene el permiso **Registrar y modificar acuerdos de facturación** en su perfil activo: Administrador, Administrador de faturamento y Faturista, al comienzo. Todos los usuarios ven los acuerdos y el recuadro Facturación de los asuntos. Quien registra asuntos también crea, sin ese permiso, el acuerdo propio de cada asunto nuevo. La búsqueda de pagadores muestra el CPF completo solo a quien puede exportar CPF completos; a los demás, enmascarado.
+Quien tiene el permiso **Registrar y modificar acuerdos de facturación** en su perfil activo: Administrador, Administrador de faturamento y Faturista, al comienzo. Solo quien tiene el permiso **Ver acuerdos de facturación** (perfiles listos: Administrador, Sócio revisor, Faturista, Administrador de faturamento y Administrador financiero) o puede modificar acuerdos o tipos de honorario ven los acuerdos, el menú **Acuerdos de facturación**, el recuadro **Facturación** de los asuntos y la exportación: cómo el estudio factura a un cliente (pagadores y porcentajes, tipo de honorario, observaciones) no aparece para abogados, pasantes ni secretarias. Quien registra asuntos también crea, sin ese permiso, el acuerdo propio de cada asunto nuevo. La búsqueda de pagadores muestra el CPF completo solo a quien puede exportar CPF completos; a los demás, enmascarado.
 
 ## Asuntos traídos del sistema anterior
 
@@ -148,7 +148,7 @@ En el **mixto**, con R$ 10.000,00 por mes y excedente trimestral, si las horas d
 
 ## Quién los registra
 
-Quien tiene el permiso **Registrar tipos de honorario** en su perfil activo: Administrador y Administrador de faturamento, al comienzo. Todos los usuarios ven la lista, para elegir el tipo en los acuerdos.
+Quien tiene el permiso **Registrar tipos de honorario** en su perfil activo: Administrador y Administrador de faturamento, al comienzo. Ven la lista los mismos que ven los acuerdos.
 
 ## Ordenar y filtrar
 

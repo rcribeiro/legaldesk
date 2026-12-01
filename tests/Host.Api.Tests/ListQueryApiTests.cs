@@ -129,7 +129,7 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
         var type = (string)(await JsonAsync(await api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct, HttpStatusCode.Created))["id"]!;
         foreach (var (day, minutes) in new[] { ("2024-03-01", 30), ("2024-03-02", 120), ("2024-03-03", 60) })
         {
-            await JsonAsync(await api.PostAsJsonAsync("/api/time-entries", new
+            var entry = await JsonAsync(await api.PostAsJsonAsync("/api/time-entries", new
             {
                 professionalId = bruno,
                 matterId = matters[0],
@@ -137,8 +137,11 @@ public sealed class ListQueryApiTests(DatabaseFixture database)
                 workedOn = day,
                 minutes,
                 narrative = $"Trabalho {minutes}",
-                billable = minutes != 60,
             }, ct), ct, HttpStatusCode.Created);
+            if (minutes == 60)
+            {
+                await BillingActions.NonBillableAsync(api, (string)entry["id"]!, ct); // a billing action (ADR-0053 §7)
+            }
         }
 
         var entries = await JsonAsync(await api.GetAsync("/api/time-entries?sort=-minutes&f=minutes:gte:60", ct), ct);

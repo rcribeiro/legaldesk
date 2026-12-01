@@ -151,6 +151,26 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   await expect(page.getByText(`A/C: ${contact} (2 contato(s))`)).toBeVisible();
 });
 
+// docs/specs/access-by-permission.md example 1: an Advogado opens a Matter but sees no Billing card and no Regras de
+// faturamento menu; the API refuses the arrangements list. Synthetic demo data.
+test("an Advogado opens a matter without its billing card or the arrangements menu", async ({ page }) => {
+  await signIn(page, "bruno.lawyer");
+  await page.goto("/matters");
+  await page
+    .getByRole("link", { name: /Revisão de contrato de empreitada/ })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Faturamento" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Regras de faturamento" })).toHaveCount(0);
+  const status = await page.evaluate(async () => {
+    const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+    const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+    return (await fetch("/api/billing-arrangements", { headers: { Authorization: `Bearer ${token}` } })).status;
+  });
+  expect(status).toBe(403);
+});
+
 // Flat fee terms and installments (docs/specs/billing-arrangements.md §4.1).
 test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and generates its installments", async ({
   page,

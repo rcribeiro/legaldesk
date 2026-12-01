@@ -37,6 +37,8 @@ public static class TimeExpenseModule
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
+        services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
+        services.AddScoped<MatterReviewQueries>(); // Revisão por caso's two levels
         services.AddScoped<RejectionReasonService>();
         services.AddNotificationKind(TimeApprovalNotifications.Definition);
         services.AddScoped<WorkGroupService>();
@@ -52,11 +54,18 @@ public static class TimeExpenseModule
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
+        services.AddScoped<ITimeEntryFacts, TimeEntryFacts>();
+        services.AddScoped<ITimeEntryVisibility, TimeEntryVisibility>();
+        services.AddScoped<IPrebillItems, PrebillItems>(); // Billing's Pre-bill units (docs/specs/prebill-emission.md §3.7)
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();
         services.AddScoped<LegalDesk.Platform.Calendar.Contracts.IFirmHolidayGuard, CutoffHolidayGuard>();
         services.AddScoped<MergedPersonRepair>();
         services.AddScoped<IPersonsMergedHandler, PersonsMergedHandler>();
+        services.AddScoped<MatterReviewRoutes>(); // the Matter review route read model (ADR-0053 §3)
+        services.AddScoped<IMatterReviewRouteHandler, MatterReviewRouteHandler>();
+        services.AddScoped<LegalDesk.Platform.Jobs.Contracts.IPeriodicJob, MatterReviewRouteReconciliation>();
+        services.AddScoped<IPreloadStep, MatterReviewRoutePreload>();
         services.AddScoped<IDataIssueRecords, TimeExpenseDataIssueRecords>();
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();

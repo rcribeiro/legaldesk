@@ -26,6 +26,12 @@ public interface IMatterDirectory
     /// </summary>
     Task<IReadOnlyDictionary<Guid, MatterReviewers>> ReviewersAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The reviewers of the Matters after <paramref name="after"/> in id order, at most <paramref name="limit"/> (keyset; the
+    /// Matter review route's reconciliation pages the whole table with it, ADR-0053).
+    /// </summary>
+    Task<IReadOnlyList<MatterReviewers>> ReviewersAfterAsync(Guid? after, int limit, CancellationToken cancellationToken);
+
     /// <summary>Pre-load: the Matters migrated from these legacy rows (source <c>ldesk.cad_caso</c>), by legacy ID.</summary>
     Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken cancellationToken);
 }
@@ -39,6 +45,7 @@ public sealed record MatterSummary(
     bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null);
 
 /// <summary>A Matter's role a Professional holds on its review route (ADR-0053 §3).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MatterReviewRole>))]
 public enum MatterReviewRole
 {
     /// <summary>The Matter's Responsible Partner.</summary>
@@ -83,4 +90,15 @@ public sealed record MatterReviewers(
             yield return (other, MatterReviewRole.Other);
         }
     }
+}
+
+/// <summary>
+/// Told when Matters' review routes may have changed (ADR-0053 §3): a Matter created or saved with another Responsible
+/// Partner, Matter Reviewer, Other Reviewers or code, or its code rewritten (ADR-0052). Time &amp; Expense implements it to keep
+/// its Matter review route read model. Called after Legal's save commits, so a handler must be idempotent; a failure is
+/// logged and repaired by the nightly reconciliation, never undoing the User's save.
+/// </summary>
+public interface IMatterReviewRouteHandler
+{
+    Task OnMatterReviewersChangedAsync(IReadOnlyCollection<MatterReviewers> matters, CancellationToken cancellationToken);
 }

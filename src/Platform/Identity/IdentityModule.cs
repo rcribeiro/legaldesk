@@ -3,6 +3,7 @@ using LegalDesk.Platform.Identity.Application;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Identity.Infrastructure;
 using LegalDesk.Platform.Tenancy.Contracts;
+using LegalDesk.Platform.Tenancy.Contracts.Caching;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
@@ -50,6 +51,7 @@ public static class IdentityModule
         services.AddTenantDbContext<IdentityDbContext, OracleIdentityDbContext>(Name);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IdentityClock>();
+        services.AddBoundedCache<AccessCache>("identity.access", AccessCache.SizeLimitBytes);
         services.AddScoped<AccessResolver>();
         services.AddScoped<IAccess>(sp => sp.GetRequiredService<AccessResolver>());
         services.AddScoped<IAuthorizationHandler, PermissionHandler>();

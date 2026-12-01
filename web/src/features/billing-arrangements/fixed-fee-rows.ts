@@ -2,9 +2,23 @@ import type { Locale } from "@/i18n/locale";
 
 import type { BillingMethod, FixedFeeTerms } from "./api";
 import { formatDecimalInput, parseDecimalInput, parseIntegerInput } from "./decimal-input.ts";
-import type { FixedFeeRow } from "./fixed-fee-editor";
 
-export type { FixedFeeRow };
+/** The terms as the form edits them: text for every field ("" = not set). */
+export type FixedFeeRow = {
+  currency: string;
+  baseValue: string;
+  baseDate: string;
+  periodicityMonths: string;
+  referenceStart: string;
+  referenceEnd: string;
+  firstDueDate: string;
+  correction: FixedFeeTerms["correction"];
+  correctionIndex: string;
+  correctionPeriodicityMonths: string;
+  openEnded: boolean;
+  billAtMatterEnd: boolean;
+  description: string;
+};
 
 /** The billing methods that have fixed-fee terms (spec §4). */
 export const FIXED_METHODS: BillingMethod[] = ["FixedInstalments", "Mixed", "MinimumValue"];

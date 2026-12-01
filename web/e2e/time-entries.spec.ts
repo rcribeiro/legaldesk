@@ -163,7 +163,7 @@ test("a matter with time entries blocked shows Lançar horas disabled, with the 
   await expect(action).toHaveAccessibleDescription("bloqueado neste caso");
 });
 
-// ADR-0036 §8 amendment: without time-entries.set-billable (the lawyer's default Profile), Cobrável is read-only with the reason.
+// ADR-0053 §7: Cobrável is read-only on the Timesheet for everyone, with who decides it.
 test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browser }) => {
   await signIn(page, "ana.admin");
   const stamp = Date.now() % 100_000_000;
@@ -221,9 +221,7 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
   const billable = lawyer.getByRole("checkbox", { name: "Cobrável" });
   await expect(billable).toBeChecked();
   await expect(billable).toBeDisabled();
-  await expect(
-    lawyer.getByText("Só perfis com a permissão Definir se as horas são cobráveis alteram este campo."),
-  ).toBeVisible();
+  await expect(lawyer.getByText("Definido na revisão por caso, pelos revisores do caso.")).toBeVisible();
   // Billable Time and the billable total are hidden from a lawyer while the Tenant Setting is off (the default).
   await lawyer.goto("/time-entries");
   await expect(lawyer.getByTestId("week-decimal-hours")).toBeVisible();
@@ -290,7 +288,8 @@ test("a secretary picks a matter for the partner she records for", async ({ page
   const secretary = await context.newPage();
   await signIn(secretary, "iris.secretary");
   await secretary.goto("/time-entries/new");
-  await secretary.getByRole("combobox", { name: "Profissional" }).fill("CAR");
+  // The form's field, not the Timesheet's "Filtrar por profissional" (shown when the secretary sees a team).
+  await secretary.getByRole("combobox", { name: "Profissional", exact: true }).fill("CAR");
   await secretary.getByRole("option", { name: /CAR/ }).first().click();
   await secretary.getByRole("combobox", { name: "Caso" }).fill(`secretaria ${stamp}`);
   await expect(secretary.getByRole("option", { name: new RegExp(title) })).toBeVisible();

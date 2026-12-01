@@ -9,7 +9,7 @@ Un **registro de horas** anota el tiempo que un profesional trabajó en un asunt
 3. Elige el **tipo de actividad**.
 4. Revisa la **fecha** (hoy, por defecto) e ingresa el **tiempo**.
 5. Escribe la **descripción**. Si quieres, haz clic en **Agregar nota interna** para una anotación que el cliente no ve.
-6. Desmarca **Facturable** si el tiempo no debe cobrarse al cliente. Solo los perfiles con el permiso **Definir si las horas son facturables** (entre los perfiles del sistema: Administrador, Administrador de faturamento, Faturista y Sócio revisor) cambian esta casilla. Para los demás, el registro nuevo queda facturable y, al modificar un registro, se mantiene lo guardado; la casilla aparece sin poder cambiarse, con el motivo. Nadie define si sus propias horas son facturables: pídeselo a un revisor o a facturación.
+6. **Facturable** aparece solo para consulta: el registro nuevo es facturable, y quienes deciden si se cobra al cliente son los revisores del asunto (el socio responsable, el revisor del asunto y los otros revisores) al revisar las horas del asunto, no en el formulario. Lo mismo vale para el profesional a cuyo nombre se facturan las horas: quien trabajó, salvo que un revisor del asunto lo cambie.
 7. Haz clic en **Guardar registro**.
 
 La pantalla lo confirma al instante (por ejemplo, "Registro guardado: 1:30 en 100/0001 · Consultoría") y limpia el formulario, conservando el profesional y la fecha, para que registres el siguiente enseguida.
@@ -83,7 +83,7 @@ La **tolerancia** se cuenta en **días hábiles** (de lunes a viernes, menos los
 
 **Cada oficina tiene sus días hábiles.** Los días de un profesional se cuentan en el calendario de la **oficina** en la que estaba ese mes (la oficina de su período en el registro de profesionales): los feriados de todo el estudio, los nacionales, los del estado y del municipio de la oficina y los de la propia oficina. Así, el mismo período puede cerrar un día en São Paulo y otro en Río de Janeiro, y un feriado estatal de São Paulo solo atrasa el cierre de quienes están allí. Quien no tiene oficina ese mes usa los feriados de todo el estudio y los nacionales. El aviso del Timesheet dice qué calendario vale para ti. El plazo para corregir registros rechazados, los desbloqueos y las ventanas de reclasificación siguen la misma regla.
 
-Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. Corregir solo el profesional revisado de un registro tampoco depende del cierre. Para registrar o reclasificar en un período cerrado sin esa excepción, pide un **desbloqueo** o una **ventana de reclasificación** (abajo).
+Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. La revisión de las horas por los revisores del asunto (tiempo facturable, facturable, descripción, profesional facturado) tampoco depende del cierre: no cambia lo que registró el profesional. Para registrar o reclasificar en un período cerrado sin esa excepción, pide un **desbloqueo** o una **ventana de reclasificación** (abajo).
 
 ## Desbloqueos y reclasificaciones
 
@@ -104,7 +104,7 @@ Los registros pasan por una **aprobación**: cada uno queda **Pendiente**, **Apr
 
 En [Tiempo › Aprobación de horas](/time-entries/review) ves los registros que puedes aprobar en un **período** (de como máximo un año; la pantalla abre desde el primer día del mes pasado hasta hoy), filtras por profesional y por asunto, y cambias entre **Pendientes**, **Rechazados** y **Aprobados**, cada pestaña con su cantidad. Marca los registros (o todos los de la página) y usa **Aprobar** o **Rechazar**; en el menú **Acciones** de cada fila también están **Deshacer** y el **Historial** de la aprobación. Si algún registro no se puede revisar (por ejemplo, porque el profesional lo modificó mientras tanto), la pantalla dice cuántos y por qué, y los demás se revisan.
 
-- **Aprobar** bloquea el registro: nadie más lo modifica ni lo elimina, ni siquiera el profesional facturado ni si es facturable. Para corregirlo, el revisor usa **Deshacer** y el registro vuelve a pendiente.
+- **Aprobar** bloquea el registro: el profesional ya no lo modifica ni lo elimina. Para corregirlo, el revisor usa **Deshacer** y el registro vuelve a pendiente. Aprobar no bloquea la facturación: los revisores del asunto todavía pueden ajustar el tiempo facturable, si es facturable y la descripción que lee el cliente.
 - **Rechazar** pide al menos un **motivo** de la lista del estudio y, si quieres, una nota. El profesional recibe un aviso en la campana y por correo (puede desactivar el correo en **Preferencias › Notificaciones**).
 - La aprobación **no depende del cierre de horas**: aprobar, rechazar y deshacer valen también en períodos cerrados, porque no cambian lo registrado.
 - Los registros **facturados**, **castigados**, **revisados por facturación** o en una **prefactura** no cambian de aprobación.
@@ -123,7 +123,6 @@ Lo demás que puedes hacer depende de tu **perfil activo** (arriba a la derecha;
 
 - **Registrar y corregir horas de otros profesionales** (Secretariado, Faturista, Administrador): buscas el profesional por nombre o sigla en el formulario y filtras la Hoja de tiempo por profesional (por defecto, el tuyo). Además de tus horas y las de tu equipo, ves **las horas que tú registraste** para otros; el resto de las horas de un socio, por ejemplo, solo aparece para quien tiene **Ver las horas de todos los profesionales** o lo lidera en un grupo de trabajo. En las horas traídas de LegalDesk 12, cuenta quién las ingresó allí, por nombre de usuario.
 - **Ver las horas de todos los profesionales** (Sócio revisor, Faturista, Administrador): filtras la Hoja de tiempo por profesional.
-- **Cambiar el profesional facturado** (Sócio revisor, Faturista, Administrador): el formulario muestra **Facturado como**, el profesional a cuyo nombre se facturan las horas. Déjalo vacío para facturar a nombre de quien trabajó. Nadie lo cambia en sus propias horas: el campo no aparece en tus registros. Si no puedes registrar horas de ese profesional (como un socio revisor), el registro se abre con los demás campos bloqueados y cambias solo este. Las acciones que tu perfil no permite aparecen deshabilitadas, con el motivo.
 
 ### Grupos de trabajo: tu equipo
 
@@ -187,3 +186,23 @@ En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), qu
 Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo trabajado (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
 
 En el filtro **Asunto**, escribe el código, el CNPJ del cliente o palabras del título o del cliente, como en el campo Asunto del formulario, y marca los asuntos que quieres ver.
+
+## Revisión por asunto
+
+En **Tiempo › Revisión por asunto**, el socio responsable, el revisor del asunto y los otros revisores de un asunto deciden **qué se factura** de las horas registradas en él. La pantalla lista los asuntos en los que tienes uno de esos roles y que tienen registros en el período, con el tiempo trabajado, el tiempo facturable y cuántos registros faltan por revisar.
+
+**Dos tiempos.** Todo registro tiene su **tiempo trabajado**, que solo el profesional (o quien registra por él) cambia, y su **tiempo facturable**, lo que se cobra al cliente. El tiempo facturable sigue al trabajado hasta que un revisor lo cambia: puede recortarlo o aumentarlo (por ejemplo, para cobrar un mínimo), redondeado hacia arriba a la fracción de tiempo del estudio. **Volver a seguir el tiempo trabajado** deshace el ajuste. El tiempo trabajado nunca cambia por la revisión.
+
+**Dos revisiones.** La **aprobación** (Aprobación de horas) dice si el registro está bien: asunto, actividad, fecha, tiempo y descripción. La **revisión por asunto** dice qué facturar: tiempo facturable, si es facturable y la descripción que lee el cliente. Ninguna espera a la otra: un registro aprobado todavía puede ajustar su tiempo facturable y marcarse como revisado, y un revisor del asunto también puede aprobar o rechazar.
+
+**Qué bloquea qué.** Un registro **revisado** tiene bloqueados el tiempo facturable, si es facturable y la descripción; usa **Deshacer revisión** para cambiarlos. Si el profesional modifica el registro (cualquier cosa salvo la nota interna), vuelve a **Por revisar**, porque el revisor vio otros hechos. Los registros facturados, dados de baja o en prefactura no cambian. La revisión por asunto no depende del cierre de la hoja de tiempo: no cambia lo que registró el profesional.
+
+**Tus propias horas.** Revisas tus propias horas solo en los asuntos que revisas (como socio responsable, revisor del asunto u otro revisor), aunque no seas socio. Nadie cambia a nombre de quién se facturan sus propias horas.
+
+**Marcar todos como revisados** revisa de una vez, después de confirmar la cantidad, todos los registros por revisar del asunto en el período (hasta 2.000; elige un período más corto si hay más). Si el estudio lo exige, recortar el tiempo facturable por debajo del trabajado pide una **justificación**, que queda en el historial del registro.
+
+En la lista de asuntos, elige el período (la pantalla abre en el último mes) y, si quieres, un **cliente**. Cuando revisas muchos asuntos y el período pasa de 31 días, la pantalla pide un cliente o un período más corto antes de listar.
+
+En los registros de un asunto también **apruebas**, **rechazas** (con los motivos) y **deshaces la aprobación**, como en la Aprobación de horas, y, en **Acciones**, **cambias el profesional facturado** (a nombre de quién se facturan las horas), si tu perfil lo permite. Nadie aprueba sus propias horas sin el permiso de aprobar las horas de todos.
+
+Las acciones dependen de los permisos de tu perfil (**Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Definir si las horas son facturables**); las que no permite aparecen deshabilitadas, con el motivo.

@@ -108,7 +108,7 @@ Every change is recorded on the arrangement, with who, when, the reason (when as
 
 ## Who changes arrangements
 
-Anyone whose active role has the **Add and change billing arrangements** permission: Administrador, Administrador de faturamento and Faturista, to begin with. Everyone sees the arrangements and each matter's Billing card. Whoever adds matters also creates each new matter's own arrangement, without that permission. The payor search shows the full CPF only to those who may export full CPFs; others see it masked.
+Anyone whose active role has the **Add and change billing arrangements** permission: Administrador, Administrador de faturamento and Faturista, to begin with. Only those with the **View billing arrangements** permission (built-in roles: Administrador, Sócio revisor, Faturista, Administrador de faturamento and Administrador financeiro) or who may change arrangements or fee types see the arrangements, the **Billing arrangements** menu, each matter's **Billing** card and the export: how the firm bills a client (payors and their shares, fee type, notes) doesn't show to lawyers, law clerks or legal assistants. Whoever adds matters also creates each new matter's own arrangement, without that permission. The payor search shows the full CPF only to those who may export full CPFs; others see it masked.
 
 ## Matters brought over from the previous system
 
@@ -148,7 +148,7 @@ With a **mixed** fee of R$ 10,000.00 a month and a quarterly excess, if the quar
 
 ## Who maintains them
 
-Anyone whose active role has the **Add fee types** permission: Administrador and Administrador de faturamento, to begin with. Everyone sees the list, to choose a fee type for an arrangement.
+Anyone whose active role has the **Add fee types** permission: Administrador and Administrador de faturamento, to begin with. The same people who see arrangements see the list.
 
 ## Sort and filter
 

@@ -75,8 +75,13 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         // Who recorded it in LegalDesk 12 (USUARIO_INCLUSAO, normalised): a secretary keeps seeing what she recorded (ADR-0036 §11).
         Assert.Equal(("sara.secretaria", "migration"), (ts2.CreatedBy, ts1.CreatedBy));
         Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
-        Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].Reviewed, entries["ts-4"].Locked));
+        Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].FixedFeeReviewed, entries["ts-4"].Locked));
         Assert.Equal((1440, true), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill));
+        // Billing Review (time-review-by-matter.md §6): LegalDesk 12's Approved (ts-2) and fixed-fee reviewed (ts-4) entries are
+        // Reviewed by "migration"; the others Pending.
+        Assert.Equal((BillingReviewStatus.Reviewed, "migration"), (ts2.BillingReviewStatus, ts2.BillingReviewedBy));
+        Assert.Equal(BillingReviewStatus.Reviewed, entries["ts-4"].BillingReviewStatus);
+        Assert.Equal(BillingReviewStatus.Pending, entries["ts-5"].BillingReviewStatus);
         Assert.False(entries.ContainsKey("ts-6")); // its Matter is a blocking problem in Legal's step
         var ts7 = entries["ts-7"];
         Assert.Equal((false, "Nota interna fictícia", BillingStatus.Billed, types["act-2"].Id), (ts7.Billable, ts7.Note, ts7.BillingStatus, ts7.ActivityTypeId));
@@ -141,18 +146,18 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal(
-            ["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "billable-time-explicit:FAT_TIMESHEET.HORA_REVISADA", "justified-rejection-pending:ts-1", "self-approval:ts-4"],
+            ["approval-not-cutoff:FAT_TIMESHEET.FLUXO_APROVACAO", "approval-route-unknown:FAT_TIMESHEET.FLUXO_APROVACAO", "billable-time-explicit:FAT_TIMESHEET.HORA_REVISADA", "justified-rejection-pending:ts-1", "self-approval:ts-4"],
             r.Warnings.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
         Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);
-        Assert.Equal(2L, r.Totals["status:Billed"]); // ts-2, and ts-7 whose status is unknown
+        Assert.Equal(3L, r.Totals["status:Billed"]); // ts-2, ts-bulk-0003 (billed in SISJURI's rates synthetic data), and ts-7 whose status is unknown
         Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);
         Assert.Equal(90 + 38 + 60 + 0 + 1500 + 30 + 120 + 50 + 30L * Bulk, r.Totals["legacyMinutes"]);
         // Billable Time: what follows reads the worked time; the revised ones as repaired (ts-3 46, ts-7 1,440). The legacy total
         // (ts-6 included, 45.5 rounded up once) differs exactly by the repairs.
         Assert.Equal(90 + 40 + 46 + 0 + 1440 + 1440 + 50 + 30L * Bulk, r.Totals["billableMinutes"]);
-        Assert.Equal(40 + 1440L, r.Totals["billableMinutes:Billed"]); // ts-2 and ts-7
+        Assert.Equal(40 + 1440 + 30L, r.Totals["billableMinutes:Billed"]); // ts-2, ts-7 and ts-bulk-0003
         Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
         Assert.Equal(0L, r.Totals["billableZeroWithWork"]);
     }

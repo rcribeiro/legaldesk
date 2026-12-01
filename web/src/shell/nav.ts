@@ -40,6 +40,21 @@ export const NAV_GROUPS: NavGroup[] = [
         tour: "nav-time-review",
         permission: ["time-entries.approve", "time-entries.reject", "time-entries.approve-any"],
       },
+      {
+        to: "/time-entries/matter-review",
+        label: "matterReview",
+        icon: "rate_review",
+        tour: "nav-matter-review",
+        permission: [
+          "time-entries.billing-review",
+          "time-entries.edit-billable-time",
+          "time-entries.edit-narrative",
+          "time-entries.set-billable",
+          "time-entries.billing-review-any",
+          // Anyone who records time may be on a Matter's route (Example 12): the screen says what their Profile allows.
+          "time-entries.record",
+        ],
+      },
       { to: "/professionals", label: "professionals", icon: "badge", tour: "nav-professionals" },
       {
         to: "/time-entries/cutoff-exceptions",
@@ -60,7 +75,13 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "billing",
     icon: "request_quote",
     items: [
-      { to: "/billing-arrangements", label: "arrangements", icon: "handshake", tour: "nav-arrangements" },
+      {
+        to: "/billing-arrangements",
+        label: "arrangements",
+        icon: "handshake",
+        tour: "nav-arrangements",
+        permission: ["billing-arrangements.view", "billing-arrangements.edit", "billing-arrangements.fee-types"],
+      },
       {
         to: "/billing-issues",
         label: "billingIssues",

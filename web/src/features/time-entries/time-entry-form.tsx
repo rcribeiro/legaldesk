@@ -113,12 +113,8 @@ export function TimeEntryForm({
     entry?.billedAs && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
   );
   const billedAsRef = useRef<HTMLInputElement>(null);
-  // Changing who time is billed as needs seeing it too (time-entries.view-billing), or the form would send the worker unseen.
-  const changesBilledAs =
-    can("time-entries.change-billed-as") &&
-    can("time-entries.view-billing") &&
-    !!professionalId &&
-    professionalId !== me?.id;
+  // Billed-as and billable change only on Revisão por caso (ADR-0053 §7): the form never sends them.
+  const changesBilledAs = false;
   const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
   const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
   // E-billing codes (ADR-0037): shown and sent for the Matter's effective Profile; the server ignores them when it is off.
@@ -136,10 +132,8 @@ export function TimeEntryForm({
   // A Rejected entry: saving it resubmits it, with the worker's optional response (ADR-0042 §5).
   const rejected = entry?.approval?.status === "Rejected";
   const [response, setResponse] = useState("");
-  // Billable (ADR-0036 §8 amendment): only with time-entries.set-billable and never on the User's own time; otherwise a new
-  // entry takes the default and an edit keeps the stored value, and the field is not sent.
-  const ownTime = !!professionalId && professionalId === me?.id;
-  const setsBillable = can("time-entries.set-billable") && !ownTime;
+  // Billable (ADR-0053 §7): shown read-only; a new entry is billable, an edit keeps it, billing reviewers change it by Matter.
+  const setsBillable = false;
   const [billable, setBillable] = useState(entry?.billable ?? DEFAULT_BILLABLE);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -586,7 +580,7 @@ export function TimeEntryForm({
           </label>
           {!setsBillable && (
             <p id="billable-locked" className="text-xs text-muted-foreground">
-              {can("time-entries.set-billable") ? m.billableOwnTime : m.billableLocked}
+              {m.billableLocked}
             </p>
           )}
           {errors.billable && (

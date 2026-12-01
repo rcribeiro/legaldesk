@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Messaging: the transactional outbox (ADR-0041 §3). Publishers map OutboxMessage in their own DbContext and add rows in their own
+       transaction; the Messaging module owns the table's migrations and the worker's dispatcher. -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Messaging.Contracts</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Messaging.Contracts</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -487,11 +487,16 @@ export function MatterEditor() {
         </div>
       </form>
 
-      {!isNew && loaded && (
-        <div data-tour="matter-billing">
-          <MatterBillingCard matterId={loaded.id} clientId={loaded.client.id} />
-        </div>
-      )}
+      {/* Billing data is a Permission (docs/specs/access-by-permission.md §3.3): no card, and no request, without it. */}
+      {!isNew &&
+        loaded &&
+        (can("billing-arrangements.view") ||
+          can("billing-arrangements.edit") ||
+          can("billing-arrangements.fee-types")) && (
+          <div data-tour="matter-billing">
+            <MatterBillingCard matterId={loaded.id} clientId={loaded.client.id} />
+          </div>
+        )}
       {!isNew && loaded && <MatterRatesCard matterId={loaded.id} code={loaded.code} title={loaded.title} />}
     </section>
   );

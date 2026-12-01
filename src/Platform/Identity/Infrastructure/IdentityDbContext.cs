@@ -8,7 +8,7 @@ namespace LegalDesk.Platform.Identity.Infrastructure;
 /// Profiles, their Permissions, the Tenant's Users and their Profiles, and the history of changes, inside one Tenant schema
 /// (ADR-0036). Never call HasDefaultSchema here (ADR-0026).
 /// </summary>
-public class IdentityDbContext(DbContextOptions options) : DbContext(options)
+public class IdentityDbContext(DbContextOptions options) : DbContext(options), IAfterTenantMigration
 {
     public DbSet<Profile> Profiles => Set<Profile>();
 
@@ -17,6 +17,59 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
 
     public DbSet<AccessChange> Changes => Set<AccessChange>();
+
+    public DbSet<AccessGeneration> Generation => Set<AccessGeneration>();
+
+    /// <summary>
+    /// Saves, and when the save touches anyone's access (Profiles, Permissions, Users' Profiles, an Active Profile), increments
+    /// the Tenant's <see cref="AccessGeneration"/> in the same transaction, so no API instance serves the cached access again.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        if (!ChangesAccess())
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        if (Database.CurrentTransaction is not null)
+        {
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            await BumpGenerationAsync(cancellationToken);
+            return saved;
+        }
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await BumpGenerationAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return count;
+    }
+
+    /// <summary>
+    /// Migrations may grant or revoke Permissions of built-in Profiles with SQL (any module's, e.g. Billing's): after a Tenant
+    /// schema is migrated, its access generation moves on, so no instance keeps serving access cached before them.
+    /// </summary>
+    public async Task AfterTenantMigrationAsync(CancellationToken cancellationToken) => await BumpGenerationAsync(cancellationToken);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        ChangesAccess()
+            ? throw new InvalidOperationException("Save access changes with SaveChangesAsync, which increments the access generation.")
+            : base.SaveChanges(acceptAllChangesOnSuccess);
+
+    private bool ChangesAccess() =>
+        ChangeTracker.Entries().Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && e.Entity switch
+        {
+            Profile or ProfilePermission or UserProfile => true,
+            // Signing in, or being seen again, changes nobody's access; switching the Active Profile does.
+            TenantUser => e.State == EntityState.Deleted
+                || (e.State == EntityState.Modified && e.Property(nameof(TenantUser.ActiveProfileId)).IsModified)
+                || (e.State == EntityState.Added && e.Property(nameof(TenantUser.ActiveProfileId)).CurrentValue is not null),
+            _ => false,
+        });
+
+    // An atomic increment in the database: two concurrent changes always end with two different numbers.
+    private Task<int> BumpGenerationAsync(CancellationToken ct) =>
+        Generation.Where(g => g.Id == AccessGeneration.RowId).ExecuteUpdateAsync(s => s.SetProperty(g => g.Value, g => g.Value + 1), ct);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -75,6 +128,12 @@ public class IdentityDbContext(DbContextOptions options) : DbContext(options)
         change.Property(c => c.Login).HasMaxLength(TenantUser.LoginMaxLength);
         change.Property(c => c.Detail).HasMaxLength(AccessChange.DetailMaxLength);
         change.HasIndex(c => c.OccurredAt);
+
+        var generation = modelBuilder.Entity<AccessGeneration>();
+        generation.ToTable(this.PortableTable("access_generation"));
+        generation.HasKey(g => g.Id);
+        generation.Property(g => g.Id).ValueGeneratedNever();
+        generation.Property(g => g.Value).HasPortableName(this, "generation");
     }
 }
 
