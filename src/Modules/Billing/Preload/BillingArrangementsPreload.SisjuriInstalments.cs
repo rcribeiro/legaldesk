@@ -82,8 +82,10 @@ internal sealed partial class BillingArrangementsPreload
             report.Totals["sisjuriSuccessFeeRows"] = Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
         }
 
-        var currencyColumn = (await SisjuriColumnsAsync(context, "RCR", "PASTA", ct)).Contains("MOEDACOND");
-        var run = new SisjuriRun(present, currencyColumn);
+        // The Caso's columns read with its rows, where the copy has them: its fixed-fee currency and the flags without which SISJURI
+        // never offers a pending instalment for billing (OBJ:457-462).
+        var pastaColumns = await SisjuriColumnsAsync(context, "RCR", "PASTA", ct);
+        var run = new SisjuriRun(present, CasoColumns.Where(pastaColumns.Contains).ToList());
         if (!context.DryRun)
         {
             run.AnyMigrated = await db.Instalments.AnyAsync(i => i.LegacySource == SisjuriInstalmentSource, ct);
@@ -118,10 +120,12 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>What one run carries across pages: the tables present, and the next number per arrangement touched.</summary>
-    private sealed class SisjuriRun(HashSet<string> present, bool currencyColumn)
+    private static readonly string[] CasoColumns = ["MOEDACOND", "TPCOBFIXO", "ENC_HONOR", "PASCSITUACAOCADASTRO", "CONFERENCIA"];
+
+    private sealed class SisjuriRun(HashSet<string> present, List<string> casoColumns)
     {
         public HashSet<string> Present { get; } = present;
-        public bool CurrencyColumn { get; } = currencyColumn;
+        public List<string> CasoColumns { get; } = casoColumns;
         public bool AnyMigrated { get; set; }
         public Dictionary<Guid, int> NextNumber { get; } = [];
     }
@@ -176,11 +180,13 @@ internal sealed partial class BillingArrangementsPreload
         var drafts = new Dictionary<string, string>(StringComparer.Ordinal);
         if (run.Present.Contains("SSJR.CONDVENCIMENTOS_MINUTA") && run.Present.Contains("RCR.FATURAMINUTA"))
         {
-            // As SISJURI decides a draft is still open (OBJ:470-486): a valid link to a Draft Invoice in A or P not yet confirmed.
+            // As SISJURI decides a draft is still open (OBJ:470-486, the NOT EXISTS of RCR.VW_FILA_IMPRESSAO_FAT_FIXO): a valid link
+            // (x.valida = 'S', minuta and orgncodig set) to a Draft Invoice in A or P, x.conferencia = z.conferencia and z.conferencia = 'N'.
             await foreach (var values in context.Source.QueryAsync($"""
                 SELECT x.cod_cliente, x.pasta, x.sequencia, x.orgncodig, x.minuta FROM ssjr.condvencimentos_minuta x
                 JOIN rcr.faturaminuta z ON z.numero = x.minuta AND z.orgncodig = x.orgncodig
-                WHERE x.valida = 'S' AND NVL(z.conferencia, 'N') = 'N' AND z.situacao IN ('A', 'P') AND (x.cod_cliente, x.pasta, x.sequencia) IN ({triples})
+                WHERE x.valida = 'S' AND x.conferencia = z.conferencia AND z.conferencia = 'N' AND z.situacao IN ('A', 'P')
+                  AND (x.cod_cliente, x.pasta, x.sequencia) IN ({triples})
                 """, ct))
             {
                 drafts.TryAdd(InstalmentKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!, Text(values, "SEQUENCIA")!), $"{Text(values, "ORGNCODIG")}/{Text(values, "MINUTA")}");
@@ -188,12 +194,38 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         var currencies = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (run.CurrencyColumn)
+        var notOffered = new Dictionary<string, string>(StringComparer.Ordinal); // Caso key → the flags that keep SISJURI from offering it
+        if (run.CasoColumns.Count > 0)
         {
             var pairs = string.Join(", ", page.Select(r => (r.ClientText, r.PastaText)).Distinct().Select(p => $"('{Esc(p.ClientText)}', '{Esc(p.PastaText)}')"));
-            await foreach (var values in context.Source.QueryAsync($"SELECT p.cod_cliente, p.pasta, p.moedacond FROM rcr.pasta p WHERE p.moedacond IS NOT NULL AND (p.cod_cliente, p.pasta) IN ({pairs})", ct))
+            await foreach (var values in context.Source.QueryAsync(
+                $"SELECT p.cod_cliente, p.pasta, {string.Join(", ", run.CasoColumns.Select(c => "p." + c.ToLowerInvariant()))} FROM rcr.pasta p WHERE (p.cod_cliente, p.pasta) IN ({pairs})", ct))
             {
-                currencies[CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!)] = Text(values, "MOEDACOND")!.Trim();
+                var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!);
+                if (run.CasoColumns.Contains("MOEDACOND") && Text(values, "MOEDACOND") is { } currency)
+                {
+                    currencies[key] = currency.Trim();
+                }
+
+                // SISJURI offers a pending instalment only for a fixed Caso (TPCOBFIXO = S) whose fees are open (ENC_HONOR = N), whose
+                // registration is final (PASCSITUACAOCADASTRO = D) and that isn't held in review (CONFERENCIA N or A), OBJ:457-462.
+                var flags = new List<string>();
+                void Check(string column, params string[] offered)
+                {
+                    if (run.CasoColumns.Contains(column) && Text(values, column)?.Trim() is var v && !offered.Contains(v ?? ""))
+                    {
+                        flags.Add($"{column}={v ?? ""}");
+                    }
+                }
+
+                Check("TPCOBFIXO", "S");
+                Check("ENC_HONOR", "N");
+                Check("PASCSITUACAOCADASTRO", "D");
+                Check("CONFERENCIA", "N", "A");
+                if (flags.Count > 0)
+                {
+                    notOffered[key] = string.Join("; ", flags);
+                }
             }
         }
 
@@ -295,6 +327,11 @@ internal sealed partial class BillingArrangementsPreload
                 found.Add((BillingDataIssues.InstalmentOutsideCoverage, month.ToString("yyyy-MM", CultureInfo.InvariantCulture)));
             }
 
+            if (status == InstalmentStatus.Pending && notOffered.TryGetValue(row.CasoKey, out var flagsText))
+            {
+                found.Add((BillingDataIssues.InstalmentNotOfferedInLegacy, flagsText)); // pending all the same: the firm decides
+            }
+
             var currency = currencyOf[arrangementId];
             if (currencies.TryGetValue(row.CasoKey, out var casoCurrency) && !string.Equals(casoCurrency, currency, StringComparison.OrdinalIgnoreCase))
             {
@@ -311,7 +348,9 @@ internal sealed partial class BillingArrangementsPreload
             var corrected = row.Corrected is { } c ? Money.Round(c) : (decimal?)null;
             if (existing.TryGetValue(row.Key, out var instalment))
             {
-                if (instalment.Status == InstalmentStatus.Pending)
+                // Until one of our Pre-bills takes it, SISJURI decides its status on every run (ADR-0017): an invoice canceled sets it back to
+                // N with no invoice (OBJ:777-782), a write-off undone too (ATU:7158-7160). One on our Pre-bill is ours.
+                if (instalment.Status != InstalmentStatus.OnPrebill)
                 {
                     if (instalment.ArrangementId != arrangementId)
                     {
@@ -426,7 +465,7 @@ internal sealed partial class BillingArrangementsPreload
                 found.Add((BillingDataIssues.InstalmentDueDateRepaired, null));
             }
 
-            Corrected = InstalmentValues(Base, Corrected, found);
+            Corrected = InstalmentValues(Base, Corrected, found, zeroIsNotCorrected: false);
             InstalmentStatus status;
             switch (Situation)
             {

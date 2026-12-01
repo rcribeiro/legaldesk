@@ -281,6 +281,9 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Desconto do caso fora do limite",
     "matter-discount-invalid.help":
       "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
+    "instalment-not-offered-in-legacy": "Parcela que o SISJURI não oferecia para faturar",
+    "instalment-not-offered-in-legacy.help":
+      "A parcela está pendente, mas o caso no SISJURI (situação ao lado) não estava pronto para faturar o fixo: não era de honorário fixo, tinha os honorários encerrados, cadastro não definitivo ou estava em conferência. Ela veio pendente e pode ir para a pré-fatura. Confira se ainda deve ser cobrada e aceite a pendência, ou exclua a parcela.",
     "instalment-on-open-legacy-draft": "Parcela em minuta aberta no SISJURI",
     "instalment-on-open-legacy-draft.help":
       "A parcela estava numa minuta de fatura ainda aberta no SISJURI (unidade e número ao lado). Ela veio pendente e será faturada pelo LegalDesk. Emita ou cancele a minuta no SISJURI antes da virada, para não faturar duas vezes, e aceite a pendência.",
@@ -308,9 +311,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Parcela sem valor",
     "instalment-value-not-positive.help":
       "O valor base da parcela era zero ou negativo. Informe o valor certo na regra de faturamento.",
-    "instalment-corrected-not-positive": "Valor corrigido da parcela negativo",
+    "instalment-corrected-not-positive": "Valor corrigido da parcela zero ou negativo",
     "instalment-corrected-not-positive.help":
-      "O valor corrigido da parcela no sistema anterior era negativo (valor ao lado) e não foi usado; vale o valor base. Confira a parcela.",
+      "O valor corrigido da parcela no sistema anterior era zero ou negativo (valor ao lado) e não foi usado; vale o valor base. Confira a parcela.",
     "instalment-due-date-repaired": "Vencimento da parcela preenchido",
     "instalment-due-date-repaired.help":
       "A parcela não tinha data de vencimento; foi usado o fim (ou o início) do período de referência. Confira o vencimento na regra de faturamento.",
@@ -609,6 +612,9 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Matter discount out of range",
     "matter-discount-invalid.help":
       "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
+    "instalment-not-offered-in-legacy": "Installment SISJURI didn't offer for billing",
+    "instalment-not-offered-in-legacy.help":
+      "The installment is pending, but its matter in SISJURI (status shown) wasn't ready to bill the flat fee: it wasn't a flat fee matter, its fees were closed, its record wasn't final, or it was under review. It came over pending and can go on a prebill. Check whether it should still be billed, then accept the issue or delete the installment.",
     "instalment-on-open-legacy-draft": "Installment on an open draft invoice in SISJURI",
     "instalment-on-open-legacy-draft.help":
       "The installment was on a draft invoice still open in SISJURI (office and number shown). It came in pending and LegalDesk will bill it. Issue or cancel the draft in SISJURI before the cutover so it isn't billed twice, then accept the issue.",
@@ -636,9 +642,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Installment with no amount",
     "instalment-value-not-positive.help":
       "The installment's base amount was zero or less. Enter the right amount on the billing arrangement.",
-    "instalment-corrected-not-positive": "Negative adjusted installment amount",
+    "instalment-corrected-not-positive": "Zero or negative adjusted installment amount",
     "instalment-corrected-not-positive.help":
-      "The installment's adjusted amount in the previous system was negative (shown) and wasn't used; the base amount applies. Check the installment.",
+      "The installment's adjusted amount in the previous system was zero or negative (shown) and wasn't used; the base amount applies. Check the installment.",
     "instalment-due-date-repaired": "Installment due date filled in",
     "instalment-due-date-repaired.help":
       "The installment had no due date; the end (or start) of its reference period was used. Check the due date on the billing arrangement.",
@@ -940,6 +946,9 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Descuento del asunto fuera de rango",
     "matter-discount-invalid.help":
       "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",
+    "instalment-not-offered-in-legacy": "Cuota que SISJURI no ofrecía para facturar",
+    "instalment-not-offered-in-legacy.help":
+      "La cuota está pendiente, pero su asunto en SISJURI (estado al lado) no estaba listo para facturar el fijo: no era de honorario fijo, tenía los honorarios cerrados, el registro no era definitivo o estaba en revisión. Vino pendiente y puede ir a una prefactura. Revisa si todavía debe cobrarse y acepta la incidencia, o elimina la cuota.",
     "instalment-on-open-legacy-draft": "Cuota en un borrador de factura abierto en SISJURI",
     "instalment-on-open-legacy-draft.help":
       "La cuota estaba en un borrador de factura todavía abierto en SISJURI (oficina y número al lado). Vino pendiente y LegalDesk la facturará. Emite o cancela el borrador en SISJURI antes del cambio de sistema, para no facturarla dos veces, y acepta la incidencia.",
@@ -967,9 +976,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Cuota sin importe",
     "instalment-value-not-positive.help":
       "El importe base de la cuota era cero o negativo. Indica el importe correcto en el acuerdo de facturación.",
-    "instalment-corrected-not-positive": "Importe ajustado de la cuota negativo",
+    "instalment-corrected-not-positive": "Importe ajustado de la cuota cero o negativo",
     "instalment-corrected-not-positive.help":
-      "El importe ajustado de la cuota en el sistema anterior era negativo (al lado) y no se usó; vale el importe base. Revisa la cuota.",
+      "El importe ajustado de la cuota en el sistema anterior era cero o negativo (al lado) y no se usó; vale el importe base. Revisa la cuota.",
     "instalment-due-date-repaired": "Vencimiento de la cuota completado",
     "instalment-due-date-repaired.help":
       "La cuota no tenía fecha de vencimiento; se usó el fin (o el inicio) de su período de referencia. Revisa el vencimiento en el acuerdo de facturación.",

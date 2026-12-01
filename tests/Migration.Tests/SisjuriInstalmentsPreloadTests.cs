@@ -93,6 +93,8 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
                 Assert.Contains("instalment-due-date-repaired:102/1/1:", issues);
                 Assert.Contains("instalment-currency-differs:102/1/1:MOEDACOND=BRL", issues);
                 Assert.Contains("instalment-outside-coverage:102/1/2:2017-01", issues);
+                Assert.Contains("instalment-corrected-not-positive:102/1/2:0", issues); // SISJURI never offers a value of 0 (OBJ:488)
+                Assert.Contains("instalment-not-offered-in-legacy:102/1/1:TPCOBFIXO=N; ENC_HONOR=S", issues); // OBJ:457-462
                 Assert.DoesNotContain(issues, i => i.StartsWith("instalment-", StringComparison.Ordinal) && i.Contains(":103/1/1:", StringComparison.Ordinal));
 
                 // SISJURI's preferences: the Tenant's settings, and the Clients' own lead days (client 999 exists only in SISJURI).
@@ -111,16 +113,28 @@ public sealed class SisjuriInstalmentsPreloadTests(DatabaseFixture database, Leg
 
             Assert.Contains(second.For("fixed-fee-setting").Warnings, w => w.Code == "client-lead-days-not-migrated" && w.LegacyId == "999");
 
-            // The delta: a pending row that is no longer an instalment in SISJURI is kept, with a Data Issue for the firm to decide.
+            // The delta: SISJURI canceled 103/1/3's invoice (back to N, no invoice, OBJ:777-782) and undid 103/3/1's write-off (ATU:7158-7160):
+            // neither is on a Pre-bill of ours, so both are pending again. A pending row that is no longer an instalment in SISJURI is kept,
+            // with a Data Issue for the firm to decide.
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'N', fatura = NULL, orgncodig = NULL WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 3", ct);
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'N', woncodigo = NULL WHERE cod_cliente = 103 AND pasta = 3 AND sequencia = 1", ct);
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET exito = 'S' WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
             var delta = await PreloadRunner.RunAsync(services, "si_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Equal(["instalment-removed-in-legacy:103/1/1"],
                 delta.For("fixed-fee-instalment").Issues.Where(i => i.Code == "instalment-removed-in-legacy").Select(i => $"{i.Code}:{i.LegacyId}"));
+            await using (var tenant = services.CreateTenantScope("si_s"))
+            {
+                var reverted = await tenant.ServiceProvider.GetRequiredService<BillingDbContext>().Instalments.AsNoTracking()
+                    .Where(i => i.LegacyId == "103/1/3" || i.LegacyId == "103/3/1").OrderBy(i => i.LegacyId).Select(i => new { i.LegacyId, i.Status, i.LegacyInvoiceKey, i.Number }).ToListAsync(ct);
+                Assert.Equal(["103/1/3:Pending::4", "103/3/1:Pending::2"], reverted.Select(r => $"{r.LegacyId}:{r.Status}:{r.LegacyInvoiceKey}:{r.Number}"));
+            }
         }
         finally
         {
             await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'L' WHERE nome = 'LD_BACKOFFICE'", ct);
             await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET exito = 'N' WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 1", ct);
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'F', fatura = 4001, orgncodig = 1 WHERE cod_cliente = 103 AND pasta = 1 AND sequencia = 3", ct);
+            await LegacyAsync("UPDATE ssjr.fat_condvencimentos SET situacao = 'W', woncodigo = 77 WHERE cod_cliente = 103 AND pasta = 3 AND sequencia = 1", ct);
         }
     }
 

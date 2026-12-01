@@ -8,6 +8,10 @@ ALTER SESSION SET CONTAINER = FREEPDB1;
 ALTER TABLE rcr.pasta ADD (moedacond VARCHAR2(3));
 -- its arrangement bills in USD: instalment-currency-differs
 UPDATE rcr.pasta SET moedacond = 'BRL' WHERE cod_cliente = 102 AND pasta = 1;
+-- The flags without which SISJURI never offers a pending instalment (OBJ:457-462; TPCOBFIXO is in 02): Caso 1 of client 102 has its
+-- fees closed (and isn't fixed): instalment-not-offered-in-legacy on its pending rows.
+ALTER TABLE rcr.pasta ADD (enc_honor VARCHAR2(1) DEFAULT 'N', pascsituacaocadastro VARCHAR2(1) DEFAULT 'D', conferencia VARCHAR2(1) DEFAULT 'N');
+UPDATE rcr.pasta SET enc_honor = 'S' WHERE cod_cliente = 102 AND pasta = 1;
 
 -- SISJURI's fixed-fee preferences are in 01-ldesk-synthetic.sql (SUGVENCNAC 10 with Client exceptions, SUGVENCINTER 30,
 -- VINCTSFATFIXO N). One more exception, for client 999, which exists only in SISJURI (client-lead-days-not-migrated).
@@ -57,8 +61,9 @@ INSERT INTO ssjr.condvencimentos_minuta (cod_cliente, pasta, sequencia, cod_ende
 -- Client 102, Caso 1 (m-7, its own arrangement in USD): a value with a third decimal and no due date; one from before any coverage.
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datainicial, datafinal, situacao)
   VALUES (102, 1, 1, 1234.567, DATE '2027-02-01', DATE '2027-02-28', 'N');
-INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, datainicial, datafinal, situacao)
-  VALUES (102, 1, 2, 800, DATE '2017-02-10', DATE '2017-01-01', DATE '2017-01-31', 'N');
+-- A corrected value of exactly 0: SISJURI would never offer it (OBJ:488); flagged, the base kept.
+INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, valoratualizado, datavencimento, datainicial, datafinal, situacao)
+  VALUES (102, 1, 2, 800, 0, DATE '2017-02-10', DATE '2017-01-01', DATE '2017-01-31', 'N');
 
 -- Client 100, Caso 99: no LegalDesk 12 Matter (a Problem: the row stays in the Legacy Archive).
 INSERT INTO ssjr.fat_condvencimentos (cod_cliente, pasta, sequencia, valorbase, datavencimento, situacao) VALUES (100, 99, 1, 700, DATE '2026-12-05', 'N');

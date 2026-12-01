@@ -46,9 +46,15 @@ public static class BillingDataIssues
     /// <summary>SISJURI: no arrangement billed the Matter's fees in the instalment's reference month; it went to the nearest one in time.</summary>
     public const string InstalmentOutsideCoverage = "instalment-outside-coverage";
 
+    /// <summary>
+    /// SISJURI: pending, but its Caso is one SISJURI never offers for billing (not fixed, fees closed, registration not final or held in
+    /// review, OBJ:457-462); the value names the flags. Kept pending: the firm decides.
+    /// </summary>
+    public const string InstalmentNotOfferedInLegacy = "instalment-not-offered-in-legacy";
+
     public static IReadOnlyList<string> InstalmentCodes { get; } =
     [
-        InstalmentOnOpenLegacyDraft, InstalmentBilledWithoutInvoice, InstalmentSituationUnknown, InstalmentCurrencyDiffers, InstalmentOutsideCoverage,
+        InstalmentNotOfferedInLegacy, InstalmentOnOpenLegacyDraft, InstalmentBilledWithoutInvoice, InstalmentSituationUnknown, InstalmentCurrencyDiffers, InstalmentOutsideCoverage,
         InstalmentOnOpenLegacyPrebill, InstalmentOnClosedLegacyPrebill, InstalmentValueRounded, InstalmentValueNotPositive, InstalmentCorrectedNotPositive, InstalmentDueDateRepaired,
         InstalmentRemovedInLegacy,
     ];

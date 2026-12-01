@@ -46,6 +46,7 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
     [
         new("instalment-lead-days-not-mapped", "spec:prebill-emission"), // not a whole number of 0 to 365 days: the default (0) applies
         new("client-lead-days-not-migrated", "spec:prebill-emission"), // the Client's value names no migrated Client, or isn't 0 to 365 days
+        new("client-lead-days-conflict", "spec:prebill-emission"), // one Client under two SISJURI codes with different values: the firm's apply
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -155,6 +156,8 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
     {
         var s = context.Source.Schema;
         var wanted = new Dictionary<Guid, (int? National, int? Foreign)>();
+        var codeOf = new Dictionary<Guid, string>(); // the SISJURI code that set each Client's value
+        var conflicted = new HashSet<Guid>();
         foreach (var chunk in byClient.Keys.Chunk(500))
         {
             var legacyOf = new Dictionary<string, List<string>>(StringComparer.Ordinal); // client code → LegalDesk 12 id_cliente
@@ -179,9 +182,27 @@ internal sealed class FixedFeeSettingsPreload(BillingDbContext db, BillingClock 
 
                 foreach (var target in targets)
                 {
+                    // One LegalDesk 12 Client filed under two SISJURI codes whose exceptions differ: neither is chosen (no "last one wins");
+                    // the Client keeps the firm's lead days and the Migration Report names both codes.
+                    if (wanted.TryGetValue(target, out var other) && other != (n, f))
+                    {
+                        if (conflicted.Add(target))
+                        {
+                            report.Warning("client-lead-days-conflict", $"{codeOf[target]}, {code}");
+                        }
+
+                        continue;
+                    }
+
                     wanted[target] = (n, f);
+                    codeOf.TryAdd(target, code);
                 }
             }
+        }
+
+        foreach (var target in conflicted)
+        {
+            wanted.Remove(target);
         }
 
         // Existing rows: the migrated ones are updated or removed; one a User changed (no legacy source) is left alone.

@@ -619,7 +619,7 @@ internal sealed partial class BillingArrangementsPreload(
     /// neither, a Problem.</item>
     /// <item>On the rule's first Matter by code among those whose fees the rule won (no such Matter: a Problem).</item>
     /// <item>Numbers per arrangement, stable: an instalment keeps its number on a re-run, a new one takes the next, so the unique
-    /// (arrangement, number) never collides. A pending one is updated by a re-run; one on a Pre-bill, billed or written off here is
+    /// (arrangement, number) never collides. Until one of our Pre-bills takes it, a re-run applies the legacy row again (status included, ADR-0017); one on our Pre-bill is
     /// left as it is; a pending migrated one whose legacy row is gone gets Data Issue <c>instalment-removed-in-legacy</c>.</item>
     /// </list>
     /// </summary>
@@ -800,7 +800,9 @@ internal sealed partial class BillingArrangementsPreload(
                 var invoiceKey = status == InstalmentStatus.Billed ? row.Prebill : null; // a pending one keeps no invoice
                 if (byLegacyKey.Remove(row.Id, out var instalment))
                 {
-                    if (instalment.Status == InstalmentStatus.Pending)
+                    // Until one of our Pre-bills takes it, the legacy decides its status on every run (ADR-0017): an invoice canceled or a
+                    // write-off undone in the legacy makes it pending again. One on our Pre-bill is ours.
+                    if (instalment.Status != InstalmentStatus.OnPrebill)
                     {
                         if (instalment.ArrangementId != arrangement.Id)
                         {
@@ -876,7 +878,7 @@ internal sealed partial class BillingArrangementsPreload(
                 found.Add((BillingDataIssues.InstalmentDueDateRepaired, null));
             }
 
-            Corrected = InstalmentValues(Base, Corrected, found);
+            Corrected = InstalmentValues(Base, Corrected, found, zeroIsNotCorrected: true);
 
             var prebill = $"{PrebillNumber ?? Prebill}/{PrebillSituation ?? "?"}";
             InstalmentStatus status;
@@ -908,14 +910,16 @@ internal sealed partial class BillingArrangementsPreload(
 
     /// <summary>
     /// The value checks both legacy systems' instalments share: values in cents by <see cref="Money.Round"/>; returns the corrected
-    /// value kept (LegalDesk 12 and SISJURI use it only above zero, <c>BackOffice LegalDesk 02 - Objetos.sql:150</c>, OBJ:488: zero is "not
-    /// corrected", a negative one, or one under a cent, is kept out with <c>instalment-corrected-not-positive</c>), adding
-    /// <c>instalment-value-rounded</c> and <c>instalment-value-not-positive</c> as found.
+    /// value kept, adding <c>instalment-value-rounded</c> and <c>instalment-value-not-positive</c> as found. A corrected value below
+    /// zero, or under a cent, is kept out with <c>instalment-corrected-not-positive</c>. Zero differs: LegalDesk 12 uses the corrected
+    /// value only above zero (<c>BackOffice LegalDesk 02 - Objetos.sql:150</c>), so its zero means "not corrected"
+    /// (<paramref name="zeroIsNotCorrected"/>); SISJURI bills <c>NVL(VALORATUALIZADO, VALORBASE)</c> (OBJ:345) and never offers a row
+    /// whose value is 0 (OBJ:488), so its zero is flagged too, the base kept for the firm to decide.
     /// </summary>
-    private static decimal? InstalmentValues(decimal value, decimal? corrected, List<(string Code, string? Value)> found)
+    private static decimal? InstalmentValues(decimal value, decimal? corrected, List<(string Code, string? Value)> found, bool zeroIsNotCorrected)
     {
         static string Inv(decimal v) => v.ToString("0.#######", CultureInfo.InvariantCulture);
-        if (corrected is { } set && (set < 0m || (set > 0m && Money.Round(set) == 0m)))
+        if (corrected is { } set && (set < 0m || (set == 0m && !zeroIsNotCorrected) || (set > 0m && Money.Round(set) == 0m)))
         {
             found.Add((BillingDataIssues.InstalmentCorrectedNotPositive, Inv(set)));
         }
