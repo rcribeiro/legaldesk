@@ -35,3 +35,26 @@ internal sealed class UnbilledWork(TimeExpenseDbContext db) : IUnbilledWork
             .OrderBy(m => m.MatterId).ThenBy(m => m.Month).ToList();
     }
 }
+
+/// <summary>Time &amp; Expense's <see cref="ITimeEntryFacts"/>: one keyset page per call, read-only.</summary>
+internal sealed class TimeEntryFacts(LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext db) : ITimeEntryFacts
+{
+    public async Task<IReadOnlyList<TimeEntryFact>> PageAsync(Guid? after, int size, string? legacySource, CancellationToken cancellationToken)
+    {
+        var query = db.TimeEntries.AsNoTracking();
+        if (after is { } a)
+        {
+            query = query.Where(e => e.Id.CompareTo(a) > 0);
+        }
+
+        if (legacySource is not null)
+        {
+            query = query.Where(e => e.LegacySource == legacySource);
+        }
+
+        return await query.OrderBy(e => e.Id).Take(Math.Clamp(size, 1, 1000))
+            .Select(e => new TimeEntryFact(e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, e.BillableMinutesSet ?? e.WorkedMinutes, e.Billable,
+                e.BillingStatus.ToString(), e.LegacyId))
+            .ToListAsync(cancellationToken);
+    }
+}

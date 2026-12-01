@@ -146,13 +146,13 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal((2L, created ? 2L : 0L), (report.For("rejection-reason").Read, report.For("rejection-reason").Created));
         Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);
-        Assert.Equal(2L, r.Totals["status:Billed"]); // ts-2, and ts-7 whose status is unknown
+        Assert.Equal(3L, r.Totals["status:Billed"]); // ts-2, ts-bulk-0003 (billed in SISJURI's rates synthetic data), and ts-7 whose status is unknown
         Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);
         Assert.Equal(90 + 38 + 60 + 0 + 1500 + 30 + 120 + 50 + 30L * Bulk, r.Totals["legacyMinutes"]);
         // Billable Time: what follows reads the worked time; the revised ones as repaired (ts-3 46, ts-7 1,440). The legacy total
         // (ts-6 included, 45.5 rounded up once) differs exactly by the repairs.
         Assert.Equal(90 + 40 + 46 + 0 + 1440 + 1440 + 50 + 30L * Bulk, r.Totals["billableMinutes"]);
-        Assert.Equal(40 + 1440L, r.Totals["billableMinutes:Billed"]); // ts-2 and ts-7
+        Assert.Equal(40 + 1440 + 30L, r.Totals["billableMinutes:Billed"]); // ts-2, ts-7 and ts-bulk-0003
         Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
         Assert.Equal(0L, r.Totals["billableZeroWithWork"]);
     }

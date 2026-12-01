@@ -42,3 +42,23 @@ public interface IWorkRecordedHandler
     /// </summary>
     Task OnWorkRemovedAsync(Guid matterId, string kind, DateOnly day, string user, CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// Time Entries as Billing values them (ADR-0041 §4): read through this contract, never by joining Time &amp; Expense's tables.
+/// Pages are keyset by id (spec rates-and-valuation, Volumes and performance).
+/// </summary>
+public interface ITimeEntryFacts
+{
+    /// <summary>
+    /// Up to <paramref name="size"/> entries after <paramref name="after"/> (by id), only those migrated from
+    /// <paramref name="legacySource"/> when it is given.
+    /// </summary>
+    Task<IReadOnlyList<TimeEntryFact>> PageAsync(Guid? after, int size, string? legacySource, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// What a valuation reads from a Time Entry: the billed-as Professional, Matter, day, Billable Time (<c>billable_minutes ??
+/// duration_minutes</c>, ADR-0053 §8), the billable flag and the billing status (Unbilled, Billed, WrittenOff).
+/// </summary>
+public sealed record TimeEntryFact(
+    Guid Id, Guid MatterId, Guid BilledAsProfessionalId, DateOnly WorkedOn, int BillableMinutes, bool Billable, string BillingStatus, string? LegacyId);
