@@ -482,6 +482,32 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.MissingTimeNotice", b =>
+                {
+                    b.Property<string>("Day")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("DAY");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("KIND");
+
+                    b.Property<string>("Login")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("LOGIN");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("SENT_AT");
+
+                    b.HasKey("Day", "Kind", "Login")
+                        .HasName("PK_MISSING_TIME_NOTICE");
+
+                    b.ToTable("MISSING_TIME_NOTICE", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
