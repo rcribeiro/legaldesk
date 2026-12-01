@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Contracts;
