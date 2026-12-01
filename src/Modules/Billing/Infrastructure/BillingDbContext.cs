@@ -27,6 +27,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<MatterRateTerms> MatterRateTerms => Set<MatterRateTerms>();
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
     public DbSet<RateChange> RateChanges => Set<RateChange>();
+    public DbSet<RateRule> RateRules => Set<RateRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -228,6 +229,35 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         clientDefault.HasOne<RateTable>().WithMany().HasForeignKey(d => d.RateTableId).OnDelete(DeleteBehavior.Restrict);
         clientDefault.Property(d => d.UpdatedBy).HasMaxLength(200);
         clientDefault.Property(d => d.Version).IsConcurrencyToken();
+
+        // Rate Rules (ADR-0039). scope_id and target_id point to this module's tables or to other modules' (Client, Matter, Category,
+        // Professional) depending on their kind, so they carry no foreign key; the service checks them on save.
+        var rule = modelBuilder.Entity<RateRule>();
+        rule.ToTable(this.PortableTable("rate_rule"), t =>
+        {
+            t.HasAllowedValues<RateScope>(this, "scope_kind");
+            t.HasAllowedValues<RateTarget>(this, "target_kind");
+            t.HasAllowedValues<RateAdjustment>(this, "adjustment");
+            t.HasAllowedValues<RateCombine>(this, "combine");
+        });
+        rule.Property(r => r.Id).ValueGeneratedNever();
+        rule.Property(r => r.ScopeKind).HasConversion<string>().HasMaxLength(20);
+        rule.Property(r => r.TargetKind).HasConversion<string>().HasMaxLength(20);
+        rule.Property(r => r.Adjustment).HasConversion<string>().HasMaxLength(30);
+        rule.Property(r => r.Combine).HasConversion<string>().HasMaxLength(20);
+        rule.Property(r => r.Amount).HasPrecision(18, 4);
+        rule.Property(r => r.Percent).HasPrecision(9, 4);
+        rule.Property(r => r.Currency).HasMaxLength(3);
+        rule.Property(r => r.Note).HasMaxLength(RateRule.NoteMaxLength);
+        rule.Property(r => r.CreatedBy).HasMaxLength(200);
+        rule.Property(r => r.UpdatedBy).HasMaxLength(200);
+        rule.Property(r => r.LegacySource).HasMaxLength(60);
+        rule.Property(r => r.LegacyId).HasMaxLength(100);
+        rule.Property(r => r.Version).IsConcurrencyToken();
+        rule.HasIndex(r => new { r.ScopeKind, r.ScopeId, r.TargetKind, r.TargetId, r.StartMonth }); // overlap check and a scope's rules
+        rule.HasIndex(r => new { r.TargetKind, r.TargetId }); // a Professional's or Category's rules
+        rule.HasIndex(r => new { r.StartMonth, r.Id }); // the list's default order
+        rule.HasIndex(r => new { r.LegacySource, r.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
 
         var rateChange = modelBuilder.Entity<RateChange>();
         rateChange.ToTable(this.PortableTable("rate_change"), t =>

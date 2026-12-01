@@ -477,7 +477,7 @@ export function MatterEditor() {
           <MatterBillingCard matterId={loaded.id} clientId={loaded.client.id} />
         </div>
       )}
-      {!isNew && loaded && <MatterRatesCard matterId={loaded.id} />}
+      {!isNew && loaded && <MatterRatesCard matterId={loaded.id} code={loaded.code} title={loaded.title} />}
     </section>
   );
 }
