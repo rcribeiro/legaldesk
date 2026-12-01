@@ -136,7 +136,15 @@ internal sealed class SharedEntryService(
         }
 
         offer.Withdraw(clock.Now);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<SharedEntryView>.Conflict(); // the colleague answered at the same moment
+        }
+
         await NoticeGoneAsync(notifications, db, [offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
     }
@@ -179,14 +187,29 @@ internal sealed class SharedEntryService(
         var input = new TimeEntryInput(offer.ColleagueProfessionalId, source.MatterId, edits?.ActivityTypeId ?? source.ActivityTypeId, source.WorkedOn,
             edits?.Minutes ?? source.WorkedMinutes, edits?.Narrative ?? source.Narrative, source.Note, null,
             Ebilling: edits?.Ebilling ?? EbillingInput.Of(source.Ebilling));
-        var created = await entries.CreateAsync(input, actor, ct);
-        if (created.Value is not { } entry)
+        // One transaction for the colleague's entry and the answer (TimeEntryService joins it): a concurrent answer to the same
+        // offer fails on its version and rolls the new entry back, so an offer never yields two entries.
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            return new(default, created.Problems, Forbidden: created.Forbidden);
+            var created = await entries.CreateAsync(input, actor, ct);
+            if (created.Value is not { } entry)
+            {
+                return new(default, created.Problems, Forbidden: created.Forbidden);
+            }
+
+            offer.Accept(entry.Id, entry.Version, edited: edits is not null, actor.Login, clock.Now);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return Outcome<SharedEntryView>.Conflict();
+            }
         }
 
-        offer.Accept(entry.Id, entry.Version, edited: edits is not null, actor.Login, clock.Now);
-        await db.SaveChangesAsync(ct);
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, offer.Id, null, actor.Login, ct); // answered: a migrated status is settled
         await NoticeGoneAsync(notifications, db, [offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
@@ -205,7 +228,15 @@ internal sealed class SharedEntryService(
         }
 
         found.Offer.Reject(note, actor.Login, clock.Now);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Outcome<SharedEntryView>.Conflict(); // answered at the same moment by someone else
+        }
+
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, found.Offer.Id, null, actor.Login, ct);
         await NoticeGoneAsync(notifications, db, [found.Offer], ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([found.Offer], actor, ct))[0]);
