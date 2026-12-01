@@ -80,7 +80,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
         var people = leaders.Select(l => new WorkGroupMemberInput(l, WorkGroupRole.Leader, since))
             .Concat(members.Select(m => new WorkGroupMemberInput(m, WorkGroupRole.Member, since))).ToList();
         var existing = await Db.WorkGroups.AsNoTracking().Where(g => g.Name == name)
-            .Select(g => new { g.Id, Late = g.Memberships.Any(m => m.LeftOn == null && m.JoinedOn > since) })
+            .Select(g => new { g.Id, g.Version, Late = g.Memberships.Any(m => m.LeftOn == null && m.JoinedOn > since) })
             .FirstOrDefaultAsync(ct);
         var service = services.GetRequiredService<WorkGroupService>();
         if (existing is null)
@@ -98,7 +98,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
             var wanted = current.Select(m => new WorkGroupMemberInput(m.ProfessionalId, m.Role,
                     m.JoinedOn > since && people.Any(p => p.ProfessionalId == m.ProfessionalId && p.Role == m.Role) ? since : m.JoinedOn))
                 .ToList();
-            Check(await service.UpdateAsync(existing.Id, null, null, wanted, As("seed"), ct), $"work group {name} first days");
+            Check(await service.UpdateAsync(existing.Id, existing.Version, null, wanted, As("seed"), ct), $"work group {name} first days");
         }
 
         return existing.Id;

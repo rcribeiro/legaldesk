@@ -67,7 +67,10 @@ public static class PrebillSnapshot
             fixedFee = feeType?.Method == BillingMethod.FixedInstalments
                 ? new
                 {
-                    currency = a.FixedCurrency, baseValue = a.FixedBaseValue, periodicityMonths = a.FixedPeriodicityMonths, firstDueDate = a.FixedFirstDueDate,
+                    currency = a.FixedCurrency,
+                    baseValue = a.FixedBaseValue,
+                    periodicityMonths = a.FixedPeriodicityMonths,
+                    firstDueDate = a.FixedFirstDueDate,
                     instalmentsNeedApproval = a.InstalmentsNeedApproval,
                 }
                 : null,
