@@ -524,6 +524,22 @@ _Avoid_: Membership (a Matter is covered per kind, not as a whole), vínculo, ro
 A **Tenant**'s named kind of fee, such as hourly, hourly with a cap, fixed by instalments or mixed, each tied to one billing method the platform defines and computes. A **Billing Arrangement** has one (ADR-0045).
 _Avoid_: Tipo de cobrança, billing method (the platform's computation behind a Fee Type), fee arrangement, TIPOHONORARIO
 
+**Allowance** (pt-BR: Franquia; es: Franquicia):
+What the fixed fee of a mixed or minimum-value **Billing Arrangement** includes before hours are billed on top: a value or a number of hours (`docs/specs/billing-methods-m3.md`, proposed).
+_Avoid_: Limite (a cap), LIMHORADESC, bank of hours
+
+**Excess Period** (pt-BR: Período de excedente; es: Período de excedente):
+For a mixed **Billing Arrangement**, the months whose hours are netted together against the **Allowance** to bill the excess (`docs/specs/billing-methods-m3.md`, proposed).
+_Avoid_: PERCOBEXCEDENTE, billing window
+
+**Cap Ledger** (pt-BR: Movimentos do limite; es: Movimientos del tope):
+The record of what each **Pre-bill** reserved, and each cancellation gave back, of a **Billing Arrangement**'s overall cap or carried-over amount (`docs/specs/billing-methods-m3.md`, proposed).
+_Avoid_: Bank of hours (the carried-over amount it records), saldo limite
+
+**Carried Balance** (pt-BR: Saldo a faturar; es: Saldo a facturar):
+For a **Billing Arrangement** with a per-invoice cap, the value cut from earlier **Pre-bills** that later ones bill when they fall under the cap (SISJURI's "banco de horas" of `VALORLIMITEFAT`; `docs/specs/billing-methods-m3.md`, proposed).
+_Avoid_: Banco de horas (also used for time allowances), credit
+
 **Rate Table** (pt-BR: Tabela de honorários; es: Tarifario):
 A **Tenant**'s list of hourly rates per **Category**, in one **Billing Currency**, by month. A **Client** has a default one; each **Matter** uses one through its **Matter Rate Terms**.
 _Avoid_: Price list (a list of flat fees is a service table), fee schedule, TABHONOR
