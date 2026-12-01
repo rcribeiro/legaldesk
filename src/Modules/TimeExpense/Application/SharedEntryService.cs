@@ -15,7 +15,8 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// colleagues with a sign-in; each is notified, and accepts (their own entry is created, under every rule), edits and accepts
 /// (their entry never follows the source), or rejects. A pending offer shows the source as it is now.
 /// </summary>
-internal sealed class SharedEntryService(TimeExpenseDbContext db, TimeEntryService entries, INotifications notifications, TimeExpenseClock clock)
+internal sealed class SharedEntryService(
+    TimeExpenseDbContext db, TimeEntryService entries, INotifications notifications, LegalDesk.Platform.DataIssues.Contracts.IDataIssues dataIssues, TimeExpenseClock clock)
 {
     public const string SharedKind = "time-entries.shared";
     public const int MaxBulk = 50;
@@ -33,6 +34,9 @@ internal sealed class SharedEntryService(TimeExpenseDbContext db, TimeEntryServi
         }
 
         var ids = colleagues.Select(c => c.ProfessionalId).OfType<Guid>().Distinct().ToList();
+        // Under the entry's Professional's lock: two offers of the same entry at once can't both add the same colleague.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await entries.LockForReviewAsync([source.ProfessionalId], ct);
         var existing = await db.SharedEntries.Where(s => s.SourceEntryId == entryId).ToListAsync(ct);
         var problems = new List<FieldProblem>();
         if (colleagues.Count == 0 || colleagues.Any(c => c.ProfessionalId is null))
@@ -85,6 +89,7 @@ internal sealed class SharedEntryService(TimeExpenseDbContext db, TimeEntryServi
         }
 
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         var offeredBy = await db.Professionals.AsNoTracking().Where(p => p.Id == source.ProfessionalId).Select(p => p.Initials).FirstAsync(ct);
         foreach (var offer in added)
         {
@@ -175,6 +180,7 @@ internal sealed class SharedEntryService(TimeExpenseDbContext db, TimeEntryServi
 
         offer.Accept(entry.Id, entry.Version, edited: edits is not null, actor.Login, clock.Now);
         await db.SaveChangesAsync(ct);
+        await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, offer.Id, null, actor.Login, ct); // answered: a migrated status is settled
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([offer], actor, ct))[0]);
     }
 
@@ -192,6 +198,7 @@ internal sealed class SharedEntryService(TimeExpenseDbContext db, TimeEntryServi
 
         found.Offer.Reject(note, actor.Login, clock.Now);
         await db.SaveChangesAsync(ct);
+        await dataIssues.ResolveAsync(TimeExpenseDataIssues.SharedEntry, found.Offer.Id, null, actor.Login, ct);
         return Outcome<SharedEntryView>.Ok((await ViewsAsync([found.Offer], actor, ct))[0]);
     }
 

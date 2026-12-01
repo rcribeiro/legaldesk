@@ -2,7 +2,8 @@ using LegalDesk.Platform.Tenancy.Contracts;
 
 namespace LegalDesk.Modules.TimeExpense.Domain;
 
-/// <summary>The state of a Shared Entry offer (LegalDesk 12 <c>FAT_TIMESHEETVINCULADO.SITUACAO</c> P/A; R is new: LegalDesk 12 deleted the row).</summary>
+/// <summary>The state of a Shared Entry offer (LegalDesk 12 <c>FAT_TIMESHEETVINCULADO.SITUACAO</c> P/A/R; Withdrawn is new: LegalDesk 12 deleted the row).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<SharedEntryStatus>))]
 public enum SharedEntryStatus
 {
     Pending,
@@ -111,9 +112,13 @@ public sealed class SharedEntry : IVersioned
 
     public void Synced(int colleagueEntryVersion) => ColleagueEntryVersion = colleagueEntryVersion;
 
-    internal void Migrate(SharedEntryStatus status, Guid? colleagueEntryId, int? colleagueEntryVersion, bool syncTime, bool syncNarrative, string source, string id)
+    internal void Migrate(
+        SharedEntryStatus status, Guid? colleagueEntryId, int? colleagueEntryVersion, bool syncTime, bool syncNarrative, string source, string id,
+        string? answeredBy, DateTimeOffset? answeredAt)
     {
         Status = status;
+        AnsweredBy = status == SharedEntryStatus.Pending ? null : answeredBy;
+        AnsweredAt = status == SharedEntryStatus.Pending ? null : answeredAt;
         ColleagueEntryId = colleagueEntryId;
         ColleagueEntryVersion = colleagueEntryVersion;
         SyncTime = syncTime;

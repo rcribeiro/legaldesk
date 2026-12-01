@@ -329,7 +329,8 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         shared.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
         shared.HasOne<Professional>().WithMany().HasForeignKey(x => x.ColleagueProfessionalId).OnDelete(DeleteBehavior.Restrict);
         shared.HasIndex(x => new { x.ColleagueProfessionalId, x.Status, x.OfferedAt, x.Id }); // the colleague's inbox, keyset
-        shared.HasIndex(x => new { x.SourceEntryId, x.ColleagueProfessionalId }).IsUnique(); // one offer per colleague and entry
+        // An entry's offers; not unique: a colleague who rejected may be offered again, and LegalDesk 12 had duplicates (migrated as they are).
+        shared.HasIndex(x => new { x.SourceEntryId, x.ColleagueProfessionalId });
         shared.HasIndex(x => x.ColleagueEntryId);
         shared.Property(x => x.OfferedBy).HasMaxLength(200);
         shared.Property(x => x.AnsweredBy).HasMaxLength(200);
