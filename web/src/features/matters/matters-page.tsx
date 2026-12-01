@@ -27,6 +27,9 @@ import { useApi } from "@/useApi";
 import { dataIssueMessages } from "@/features/data-issues/messages";
 import { IssuesBadge } from "@/features/data-issues/issues-badge";
 
+import type { ItemKind } from "@/features/billing-arrangements/api";
+import { billingMessages } from "@/features/billing-arrangements/messages";
+import { useArrangementFilter } from "@/features/billing-arrangements/use-arrangement-filter";
 import { useProfessionalFilter, type ProfessionalRef } from "@/features/professionals/professional-ref";
 import { entryName } from "@/features/reference-lists/reference-lists";
 import type { EntryRef } from "@/features/reference-lists/entry-ref";
@@ -56,6 +59,8 @@ type MatterPage = {
     office: EntryRef | null;
     practiceArea: EntryRef | null;
     practiceSubarea: EntryRef | null;
+    /** Only with billing-arrangements.view: the arrangements that bill the Matter this month, with the kinds each bills. */
+    billingArrangements?: { id: string; code: string; name: string; active: boolean; kinds: ItemKind[] }[] | null;
   }[];
   total: number;
   pageSize: number;
@@ -73,6 +78,8 @@ export function MattersPage() {
   const name = (entry: EntryRef | null) => (entry ? entryName(entry, locale) : "");
   const { m: dm } = useI18n(dataIssueMessages);
   const { m: lm } = useI18n(listMessages);
+  const { m: bm } = useI18n(billingMessages);
+  const arrangements = can("billing-arrangements.view");
   const navigate = useNavigate();
   const { params, sort, conditions, go, setSort, isDefaultSort, clearAll, api } =
     useListUrl("clientName,clientCode,number");
@@ -89,6 +96,7 @@ export function MattersPage() {
     practiceAreaId: useEntryFilter("practice-areas", "practiceAreaId", m.practiceArea, conditions),
     practiceSubareaId: useEntryFilter("practice-subareas", "practiceSubareaId", m.practiceSubarea, conditions),
   };
+  const arrangementFilter = useArrangementFilter("billingArrangementId", m.billingArrangements, conditions);
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "25");
   const values = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ""]));
@@ -114,6 +122,7 @@ export function MattersPage() {
     { key: "confidential", label: m.confidential, type: "boolean" },
     { key: "openIssues", label: dm.issuesFilter, type: "number" },
     ...Object.values(referenceFilters),
+    ...(arrangements ? [arrangementFilter] : []),
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
@@ -209,6 +218,7 @@ export function MattersPage() {
                 <Th>{m.responsiblePartner}</Th>
                 {th("officeId", m.office)}
                 {th("practiceAreaId", m.practiceArea)}
+                {arrangements && <Th>{m.billingArrangements}</Th>}
                 {th("status", m.status)}
                 {th("openedOn", m.openedOn)}
                 <Th>
@@ -218,7 +228,7 @@ export function MattersPage() {
             </thead>
             <tbody>
               {result.status !== "ok" ? (
-                <SkeletonRows columns={9} />
+                <SkeletonRows columns={arrangements ? 10 : 9} />
               ) : (
                 result.data.items.map((x) => (
                   <tr key={x.id} className={x.active ? "hover:bg-muted" : "text-muted-foreground hover:bg-muted"}>
@@ -243,6 +253,32 @@ export function MattersPage() {
                         <span className="block text-xs text-muted-foreground">{name(x.practiceSubarea)}</span>
                       )}
                     </Td>
+                    {arrangements && (
+                      <Td>
+                        {x.billingArrangements?.length ? (
+                          <ul className="flex flex-col gap-0.5">
+                            {x.billingArrangements.map((a) => (
+                              <li key={a.id}>
+                                <Link
+                                  to={`/billing-arrangements/${a.id}`}
+                                  className={a.active ? "hover:underline" : "text-muted-foreground hover:underline"}
+                                >
+                                  {a.name}
+                                </Link>
+                                {x.billingArrangements!.length > 1 && (
+                                  <span className="text-xs text-muted-foreground">
+                                    {" "}
+                                    ({a.kinds.map((k) => bm[`kind.${k}`]).join(", ")})
+                                  </span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-muted-foreground">{m.noArrangement}</span>
+                        )}
+                      </Td>
+                    )}
                     <Td>
                       <span className="flex flex-wrap gap-1">
                         <Badge tone={x.status === "Closed" ? "neutral" : "success"}>

@@ -3,7 +3,10 @@ using LegalDesk.Platform.Calendar.Application;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Calendar.Infrastructure;
 using LegalDesk.Platform.Calendar.Preload;
+using LegalDesk.Platform.Configuration.Contracts;
+using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
+using LegalDesk.Platform.Notifications.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +33,11 @@ public static class CalendarModule
         services.AddScoped<IBusinessDays>(sp => sp.GetRequiredService<FirmHolidayService>());
         services.AddScoped<IOfficeCalendarGuard>(sp => sp.GetRequiredService<FirmHolidayService>());
         services.AddScoped<IPreloadStep, FirmHolidaysPreload>();
+        services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, CalendarDataIssueRecords>();
+        services.AddScoped<HolidayImportService>();
+        services.AddScoped<ITenantSettingsProvider, CalendarSettings>();
+        services.AddPeriodicJob<HolidayReminder>();
+        services.AddNotificationKind(HolidayReminder.Definition);
         return services;
     }
 

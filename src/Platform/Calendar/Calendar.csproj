@@ -8,10 +8,17 @@
     <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
     <InternalsVisibleTo Include="LegalDesk.Migration.Tests" />
     <ProjectReference Include="../Calendar.Contracts/Calendar.Contracts.csproj" />
+    <ProjectReference Include="../DataIssues.Contracts/DataIssues.Contracts.csproj" />
+    <ProjectReference Include="../Configuration.Contracts/Configuration.Contracts.csproj" />
+    <ProjectReference Include="../Jobs.Contracts/Jobs.Contracts.csproj" />
+    <ProjectReference Include="../Notifications.Contracts/Notifications.Contracts.csproj" />
     <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Localities.Contracts/Localities.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Legal.Contracts/Legal.Contracts.csproj" />
     <ProjectReference Include="../Migration.Contracts/Migration.Contracts.csproj" />
     <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/*.csv" />
   </ItemGroup>
 </Project>

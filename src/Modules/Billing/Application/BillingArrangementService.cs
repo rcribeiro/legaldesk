@@ -99,6 +99,12 @@ internal sealed partial class BillingArrangementService(
             query = query.Where(a => a.Coverage.Any(c => c.MatterId == matterId));
         }
 
+        if (q.Ids is { Count: > 0 } ids)
+        {
+            var wanted = ids.Distinct().Take(100).ToList();
+            query = query.Where(a => wanted.Contains(a.Id));
+        }
+
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var key = ListText.SearchKey(q.Search)!;
@@ -967,7 +973,9 @@ internal sealed partial class BillingArrangementService(
             .Select(r => $"{found.GetValueOrDefault(r.MatterId)?.Number ?? "?"} {r.ItemKind} {Months.Text(r.FromMonth)}..{(r.ToMonth is { } t ? Months.Text(t) : "")}"));
 }
 
-public sealed record ArrangementQuery(Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, int Page, int PageSize);
+/// <param name="Ids">Only these arrangements (a filter's chips, resolved by id; at most 100).</param>
+public sealed record ArrangementQuery(
+    Guid? ClientId, Guid? FeeTypeId, Guid? MatterId, string? Search, ArrangementStatus? Status, int Page, int PageSize, IReadOnlyList<Guid>? Ids = null);
 
 public sealed record ArrangementCounts(int Ready, int Incomplete, int Inactive, int All);
 

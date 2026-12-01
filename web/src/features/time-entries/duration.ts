@@ -1,7 +1,7 @@
 /**
  * Time worked as the User types it, and as LegalDesk shows it (h:mm and Decimal Hours). Pure functions, so they run in
  * `node --test`. The server is authoritative: it rounds up to the Tenant's Billing Increment and checks the limits on save.
- * `roundUp`, `toDecimalHours` and `fromDecimalHours` mirror `Durations` (TimeExpense.Contracts, ADR-0044) and run the same
+ * `roundUp`, `billableMinutes`, `toDecimalHours` and `fromDecimalHours` mirror `Durations` (TimeExpense.Contracts, ADR-0044) and run the same
  * cases (tests/conformance/durations.json). Integer arithmetic only: no floating point touches a duration.
  */
 
@@ -58,6 +58,17 @@ export function roundUp(minutes: number, increment: number): number {
   const step = increment;
   const remainder = minutes % step;
   return remainder === 0 ? minutes : minutes - remainder + step;
+}
+
+/**
+ * Billable Time (glossary) from the minutes a reviewer typed: rounded up to the Billing Increment like worked time, 0 kept
+ * (bill nothing), more than the worked time allowed (ADR-0053 §1); null when negative or over 24 hours after rounding.
+ * Mirrors `Durations.BillableMinutes`.
+ */
+export function billableMinutes(minutes: number, increment: number): number | null {
+  if (!Number.isInteger(minutes)) return null;
+  const rounded = roundUp(minutes, increment);
+  return rounded >= 0 && rounded <= MAX_MINUTES ? rounded : null;
 }
 
 /**

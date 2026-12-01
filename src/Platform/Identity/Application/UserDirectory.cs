@@ -26,4 +26,13 @@ internal sealed class UserDirectory(IdentityDbContext db) : IUserDirectory
             ? null
             : await db.Users.AsNoTracking().Where(u => u.Login == normalized).Select(u => new UserContact(u.Login, u.Name, u.Email)).FirstOrDefaultAsync(ct);
     }
+
+    public async Task<IReadOnlyList<string>> HoldersOfAsync(string permission, CancellationToken ct)
+    {
+        var profiles = db.Profiles.Where(p => p.AllPermissions || p.Permissions.Any(x => x.Permission == permission)).Select(p => p.Id);
+        var holders = await db.UserProfiles.AsNoTracking().Where(u => profiles.Contains(u.ProfileId)).Select(u => u.Login).ToListAsync(ct);
+        // Sign-in Administrators (the identity provider's tenant-admin role) hold every Permission (ADR-0036).
+        holders.AddRange(await db.Users.AsNoTracking().Where(u => u.SignInAdministrator).Select(u => u.Login).ToListAsync(ct));
+        return holders.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+    }
 }

@@ -23,16 +23,24 @@ internal static class TimeEntryEndpoints
         // team=true: the User's own time and their Work Groups' (ADR-0043), even for Profiles that see everyone's.
         entries.MapGet("/", async (Guid? professionalId, Guid? matterId, Guid? clientId, DateOnly? from, DateOnly? to, bool? withIssues, bool? team, int? page, int? pageSize,
             string? sort, string[]? f, TimeEntryService service, HttpContext http, CancellationToken ct) =>
-            TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50, team), criteria, await ActorOfAsync(http), ct))
-                : ListResults.Problems(problems));
+        {
+            if (!TimeEntryService.Fields.TryParse(sort, f, out var criteria, out var problems))
+            {
+                return ListResults.Problems(problems);
+            }
+
+            var actor = await ActorOfAsync(http);
+            return await service.BillableFieldProblemsAsync(criteria, actor, ct) is { Count: > 0 } hidden
+                ? ListResults.Problems(hidden)
+                : Results.Ok(await service.ListAsync(new TimeEntryQuery(professionalId, matterId, clientId, from, to, withIssues, page ?? 1, pageSize ?? 50, team), criteria, actor, ct));
+        });
 
         // What the screen needs to enter durations and days (ADR-0034, ADR-0044), from the Tenant Settings; any User reads it.
         entries.MapGet("/settings", async (ITenantSettings settings, CancellationToken ct) =>
         {
             var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
             return Results.Ok(new TimeEntrySettings(policy.IncrementMinutes, "HM", TimeEntryRules.MinutesPerDay, policy.ComplementaryTimeClientId, policy.VacationMatterId,
-                await GraceWindow.DaysAsync(settings, ct)));
+                await GraceWindow.DaysAsync(settings, ct), (await settings.GetAsync(ct)).Boolean(TimeExpenseSettings.ShowBillableTimeOnTimesheet)));
         });
 
         // What the entry form needs for a Matter's e-billing codes (ADR-0037; docs/specs/ebilling.md): any User reads it.
@@ -54,8 +62,9 @@ internal static class TimeEntryEndpoints
         });
 
         // The Cut-off for the Timesheet's banner and date checks (ADR-0042): any User reads it.
-        entries.MapGet("/cutoff/status", async (TimeEntryService service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), ct)));
+        // professionalId: the closes on that Professional's Office calendar (one the User may see), e.g. recording for a colleague.
+        entries.MapGet("/cutoff/status", async (Guid? professionalId, TimeEntryService service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.CutoffStatusAsync(await ActorOfAsync(http), professionalId, ct)));
 
         // The Timesheet's Matter picker (docs/specs/matter-search.md): one request per keystroke, rate limited.
         entries.MapGet("/matter-lookup", async (Guid? professionalId, DateOnly? workedOn, string? q, Guid? clientId, int? limit,
@@ -165,8 +174,13 @@ internal sealed record EbillingContext(
 /// Duration entry settings: the Billing Increment in minutes, the display format (HM), the daily maximum, and the Complementary
 /// Time Client (whose Matters accept future days) and its Vacation Matter.
 /// </summary>
-/// <remarks><see cref="RejectedGraceDays"/>: the Grace Window of Rejected entries, in business days (ADR-0042 §4).</remarks>
-internal sealed record TimeEntrySettings(int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays);
+/// <remarks>
+/// <see cref="RejectedGraceDays"/>: the Grace Window of Rejected entries, in business days (ADR-0042 §4).
+/// <see cref="ShowBillableTime"/>: the Timesheet shows each entry's Billable Time and the billable total to everyone
+/// (<c>timeExpense.showBillableTimeOnTimesheet</c>, docs/specs/time-review-by-matter.md §3.2 rule 7).
+/// </remarks>
+internal sealed record TimeEntrySettings(
+    int IncrementMinutes, string Display, int MaxMinutesPerDay, Guid? ComplementaryTimeClientId, Guid? VacationMatterId, int RejectedGraceDays, bool ShowBillableTime);
 
 internal sealed record ActivityTypeRequest(int? Version, string? Name, bool? Active)
 {

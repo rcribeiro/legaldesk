@@ -70,10 +70,14 @@ public sealed class BusinessCalendar
         _dated = Holidays.Where(h => !h.EveryYear).Select(h => h.Date).ToHashSet();
         _names = Holidays.Where(h => !h.EveryYear).GroupBy(h => h.Date).ToDictionary(g => g.Key, g => g.First().Name);
         _yearly = Holidays.Where(h => h.EveryYear).GroupBy(h => (h.Date.Month, h.Date.Day)).ToDictionary(g => g.Key, g => g.First().Name);
-        _partial = Holidays.Any(h => h.HoursOff is not null);
+        // A day's hours off: null when any holiday on it is a whole day, else the most hours off (indexed once, read per day).
+        static decimal? Combine(IEnumerable<FirmHolidayDay> on) => on.Any(h => h.HoursOff is null) ? null : on.Max(h => h.HoursOff);
+        _datedOff = Holidays.Where(h => !h.EveryYear).GroupBy(h => h.Date).ToDictionary(g => g.Key, g => Combine(g));
+        _yearlyOff = Holidays.Where(h => h.EveryYear).GroupBy(h => (h.Date.Month, h.Date.Day)).ToDictionary(g => g.Key, g => Combine(g));
     }
 
-    private readonly bool _partial;
+    private readonly Dictionary<DateOnly, decimal?> _datedOff;
+    private readonly Dictionary<(int Month, int Day), decimal?> _yearlyOff;
 
     /// <summary>A calendar with weekends only, no holidays (tests, and Tenants that haven't listed their holidays yet).</summary>
     public static BusinessCalendar WeekendsOnly { get; } = new([]);
@@ -93,13 +97,19 @@ public sealed class BusinessCalendar
     /// </summary>
     public decimal? PartialHoursOff(DateOnly day)
     {
-        if (!_partial || IsBusinessDay(day) || day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+        if (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
         {
             return null;
         }
 
-        var on = Holidays.Where(h => h.FallsOn(day)).ToList();
-        return on.Count > 0 && on.All(h => h.HoursOff is not null) ? on.Max(h => h.HoursOff) : null;
+        var dated = _datedOff.TryGetValue(day, out var d);
+        var yearly = _yearlyOff.TryGetValue((day.Month, day.Day), out var y);
+        if (!(dated || yearly) || (dated && d is null) || (yearly && y is null))
+        {
+            return null;
+        }
+
+        return dated && yearly ? Math.Max(d!.Value, y!.Value) : dated ? d : y;
     }
 
     /// <summary>Whether both calendars have the same holiday days (names and hours aside).</summary>

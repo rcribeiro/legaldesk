@@ -33,7 +33,24 @@ public interface IBillingCoverage
 
     /// <summary>The same for many items at once (a Pre-bill's, a report's), in one query per 500 Matters.</summary>
     Task<IReadOnlyDictionary<CoverageQuestion, CoveringArrangement?>> ArrangementsForAsync(IReadOnlyCollection<CoverageQuestion> items, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// For each of these Matters, the arrangements that bill any of its kinds in the month of <paramref name="day"/>, with the kinds
+    /// each bills, in the order of <see cref="ItemKind"/> (the Matters list's column, a page or an export batch at once: one query
+    /// per 500 Matters). A Matter no arrangement covers that month is left out.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<MatterArrangement>>> ArrangementsOfMattersAsync(
+        IReadOnlyCollection<Guid> matterIds, DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Matters that these arrangements bill (any kind) in the month of <paramref name="day"/>, at most <paramref name="limit"/>
+    /// plus one, so the caller can tell when there are more (the Matters list's filter).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> MattersCoveredByAsync(IReadOnlyCollection<Guid> arrangementIds, DateOnly day, int limit, CancellationToken cancellationToken);
 }
+
+/// <summary>An arrangement that bills a Matter, with the kinds of its items it bills.</summary>
+public sealed record MatterArrangement(Guid Id, string Code, string Name, bool Active, IReadOnlyList<ItemKind> Kinds);
 
 /// <summary>Which arrangement bills this kind of item of this Matter on this day.</summary>
 public sealed record CoverageQuestion(Guid MatterId, ItemKind Kind, DateOnly Day);

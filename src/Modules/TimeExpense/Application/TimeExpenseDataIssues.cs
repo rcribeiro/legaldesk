@@ -33,6 +33,12 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy time worked over 24 hours in one entry: limited to 24 hours.</summary>
     public const string DurationOver24h = "duration-over-24h";
 
+    /// <summary>A legacy revised time (Billable Time) with a fraction of a minute: rounded up to the whole minute.</summary>
+    public const string FractionalBillableMinutes = "fractional-billable-minutes";
+
+    /// <summary>A legacy revised time (Billable Time) below zero or over 24 hours: kept within 0 to 24 hours.</summary>
+    public const string BillableMinutesOutOfRange = "billable-minutes-out-of-range";
+
     /// <summary>A legacy narrative longer than 4,000 characters: cut to 4,000.</summary>
     public const string NarrativeTooLong = "narrative-too-long";
 
@@ -44,6 +50,19 @@ internal static class TimeExpenseDataIssues
 
     /// <summary>A legacy approval state this platform does not know (not P, A or R): the entry is Pending, to be reviewed again.</summary>
     public const string UnknownApprovalStatus = "unknown-approval-status";
+
+    /// <summary>
+    /// The issues about what the timekeeper recorded, which a valid save of the entry settles. The Billable Time issues
+    /// (<see cref="FractionalBillableMinutes"/>, <see cref="BillableMinutesOutOfRange"/>) stay open: only a billing action that
+    /// sets the Billable Time settles them (docs/specs/time-review-by-matter.md §6).
+    /// </summary>
+    public static readonly IReadOnlyCollection<string> TimeEntryRecordCodes =
+    [
+        FractionalMinutes, ZeroDuration, DurationOver24h, NarrativeTooLong, NarrativeMissing, UnknownBillingStatus, UnknownApprovalStatus,
+    ];
+
+    /// <summary>The Billable Time issues, settled by the billing action that sets it (plan step 5).</summary>
+    public static readonly IReadOnlyCollection<string> TimeEntryBillableCodes = [FractionalBillableMinutes, BillableMinutesOutOfRange];
 
     /// <summary>Another Professional has the same Person (two legacy rows for one person, or a Person merge).</summary>
     public const string SharedPerson = "shared-person";

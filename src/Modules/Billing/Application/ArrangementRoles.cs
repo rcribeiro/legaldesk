@@ -318,6 +318,46 @@ internal sealed class BillingCoverageDirectory(BillingDbContext db) : IBillingCo
             : null);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<MatterArrangement>>> ArrangementsOfMattersAsync(
+        IReadOnlyCollection<Guid> matterIds, DateOnly day, CancellationToken ct)
+    {
+        var month = Months.Start(day);
+        var rows = new List<(Guid MatterId, ItemKind Kind, Guid ArrangementId)>();
+        foreach (var chunk in matterIds.Distinct().Chunk(500))
+        {
+            // The unique index (matter_id, item_kind, from_month) serves it.
+            rows.AddRange((await db.Coverage.AsNoTracking()
+                .Where(c => chunk.Contains(c.MatterId) && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month))
+                .Select(c => new { c.MatterId, c.ItemKind, c.ArrangementId }).ToListAsync(ct))
+                .Select(c => (c.MatterId, c.ItemKind, c.ArrangementId)));
+        }
+
+        var arrangements = new Dictionary<Guid, (string Code, string Name, bool Active)>();
+        foreach (var chunk in rows.Select(r => r.ArrangementId).Distinct().Chunk(500))
+        {
+            foreach (var a in await db.Arrangements.AsNoTracking().Where(a => chunk.Contains(a.Id)).Select(a => new { a.Id, a.Code, a.Name, a.Active }).ToListAsync(ct))
+            {
+                arrangements[a.Id] = (a.Code, a.Name, a.Active);
+            }
+        }
+
+        return rows.Where(r => arrangements.ContainsKey(r.ArrangementId)).GroupBy(r => r.MatterId).ToDictionary(
+            g => g.Key,
+            g => (IReadOnlyList<MatterArrangement>)g.GroupBy(r => r.ArrangementId)
+                .Select(a => new MatterArrangement(a.Key, arrangements[a.Key].Code, arrangements[a.Key].Name, arrangements[a.Key].Active,
+                    a.Select(r => r.Kind).Distinct().Order().ToList()))
+                .OrderBy(a => a.Kinds[0]).ToList());
+    }
+
+    public async Task<IReadOnlyList<Guid>> MattersCoveredByAsync(IReadOnlyCollection<Guid> arrangementIds, DateOnly day, int limit, CancellationToken ct)
+    {
+        var month = Months.Start(day);
+        var ids = arrangementIds.Distinct().Take(500).ToList(); // a filter names a few
+        return await db.Coverage.AsNoTracking()
+            .Where(c => ids.Contains(c.ArrangementId) && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month))
+            .Select(c => c.MatterId).Distinct().Take(limit + 1).ToListAsync(ct);
+    }
+
     public async Task<CoveringArrangement?> ArrangementForAsync(Guid matterId, ItemKind kind, DateOnly day, CancellationToken ct)
     {
         var month = Months.Start(day);

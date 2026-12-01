@@ -4,11 +4,12 @@ En **Administración › Configuración**, los **administradores del estudio** d
 
 ## Registro de horas
 
-| Campo                                | Qué hace                                                                                                                                                                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Unidad de tiempo (minutos)**       | El tiempo registrado se redondea hacia arriba en múltiplos de este valor: 10 (predeterminado), 6, 5, 1 u otro de 1 a 60. Con 6, `0:07` pasa a `0:12`. Vale para registros nuevos y tiempos modificados; los ya guardados no cambian. |
-| **Cliente de tiempo complementario** | El cliente interno del estudio. Solo sus asuntos aceptan registros en **fechas futuras**, por ejemplo vacaciones programadas. Vacío, ningún asunto acepta fechas futuras.                                                            |
-| **Asunto de vacaciones**             | El asunto del cliente de tiempo complementario donde se registran las vacaciones. Elige antes el cliente.                                                                                                                            |
+| Campo                                                 | Qué hace                                                                                                                                                                                                                             |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Unidad de tiempo (minutos)**                        | El tiempo registrado se redondea hacia arriba en múltiplos de este valor: 10 (predeterminado), 6, 5, 1 u otro de 1 a 60. Con 6, `0:07` pasa a `0:12`. Vale para registros nuevos y tiempos modificados; los ya guardados no cambian. |
+| **Cliente de tiempo complementario**                  | El cliente interno del estudio. Solo sus asuntos aceptan registros en **fechas futuras**, por ejemplo vacaciones programadas. Vacío, ningún asunto acepta fechas futuras.                                                            |
+| **Asunto de vacaciones**                              | El asunto del cliente de tiempo complementario donde se registran las vacaciones. Elige antes el cliente.                                                                                                                            |
+| **Mostrar el tiempo facturable en la hoja de tiempo** | Activado, cada profesional ve, solo para consulta, el tiempo facturable (lo que se cobrará) de sus registros y el total facturable de la semana. Desactivado (predeterminado), solo quienes ven las horas de todos ven esos valores. |
 
 Para buscar el cliente, escribe parte del nombre, del código o del CNPJ/CPF y elígelo en la lista; **Quitar** deja el campo vacío. Haz clic en **Guardar**: la pantalla confirma con el número de la nueva versión.
 
@@ -29,7 +30,7 @@ Define cuándo los días pasados **cierran para registrar horas** (ve la guía d
 | **Cierre móvil (días hábiles)**               | Un día cierra cuando queda esta cantidad de días hábiles en el pasado (1 a 60). Vacío: desactivado.                                                                                                                                                                                                      |
 | **Tolerancia (días hábiles)** y **Hasta las** | Para cada cierre activo, salvo el móvil: cuántos días hábiles el período sigue abierto después de su último día (0 a 30) y hasta qué hora del último de ellos. Sin hora, hasta el final del día. Con 0 días, el período cierra al final de su último día y la hora no cuenta.                            |
 
-Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (Administración › Feriados del estudio). Haz clic en **Guardar cierre**: la pantalla lo confirma con el número de la nueva versión. El cierre vale desde ese momento para todos los usuarios, salvo los perfiles con la excepción **Puede registrar en un período cerrado**.
+Los días hábiles son de lunes a viernes, menos los **feriados del estudio** (Administración › Feriados del estudio) que valen para la oficina de cada profesional ese mes; por eso el mismo período puede cerrar en días distintos en oficinas distintas. Haz clic en **Guardar cierre**: la pantalla lo confirma con el número de la nueva versión. El cierre vale desde ese momento para todos los usuarios, salvo los perfiles con la excepción **Puede registrar en un período cerrado**.
 
 **Días para corregir rechazados (días hábiles)**, de 0 a 30 (2 por defecto): cuando un revisor rechaza un registro, el profesional puede corregirlo o eliminarlo hasta el fin de ese día hábil después del rechazo, aunque el día del registro ya esté cerrado por el cierre; con 0, hasta el fin del día del rechazo. Mira **Aprobación de horas** en la guía de la hoja de tiempo.
 
@@ -60,3 +61,7 @@ Donde LegalDesk muestra horas decimales (por ejemplo, en el total de la semana d
 ## Exportaciones
 
 **Días que los archivos exportados quedan disponibles** (de 1 a 30; predeterminado 7): cuánto tiempo después de estar listo se puede descargar el archivo de una exportación en [Mis exportaciones](/exports). Después el archivo se elimina y la exportación queda como Vencida; el registro de quién exportó qué se mantiene 5 años. Un plazo menor reduce el tiempo en que se guardan copias de datos personales.
+
+## Feriados
+
+**Agregar solos los feriados nacionales del próximo año** (apagado por defecto): cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, LegalDesk los agrega según la ley (Ley 662/1949, Ley 6.802/1980 y Ley 14.759/2023) y avisa a los administradores. Apagado, solo avisa, con el enlace para importarlos en Feriados del estudio. Carnaval, Miércoles de Ceniza, Viernes Santo y Corpus Christi nunca se agregan solos, porque dependen de ley estatal o municipal.

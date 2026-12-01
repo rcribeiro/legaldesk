@@ -49,6 +49,7 @@ function ActionItem({
 export function TimeEntriesTable({
   entries,
   showProfessional,
+  showBillableTime = false,
   onEdit,
   onDuplicate,
   onDelete,
@@ -67,6 +68,8 @@ export function TimeEntriesTable({
   onSort: (keys: SortKey[]) => void;
   isDefaultSort: boolean;
   showProfessional: boolean;
+  /** Show each entry's Billable Time, read-only (ADR-0053 §1). */
+  showBillableTime?: boolean;
   /** The Active Profile records this entry's Professional's time (ADR-0036). */
   mayChange: (entry: TimeEntry) => boolean;
   /** Whether the User may delete or duplicate the entry; `mayChange` when not given (Work Group rights differ, ADR-0043). */
@@ -90,7 +93,7 @@ export function TimeEntriesTable({
   const { m: em } = useI18n(ebillingMessages);
   // The e-billing codes column shows only when some listed entry has codes (ADR-0037), so firms without e-billing never see it.
   const showCodes = !!entries?.some((x) => x.ebilling);
-  const columns = (showProfessional ? 10 : 9) + (showCodes ? 1 : 0);
+  const columns = (showProfessional ? 10 : 9) + (showCodes ? 1 : 0) + (showBillableTime ? 1 : 0);
 
   return (
     <div data-tour="time-entries-list">
@@ -104,12 +107,22 @@ export function TimeEntriesTable({
             {showCodes && <Th>{em.codesColumn}</Th>}
             <SortableTh
               field="minutes"
-              label={m.time}
+              label={showBillableTime ? m.workedTime : m.time}
               sort={sort}
               onSort={onSort}
               isDefault={isDefaultSort}
               align="right"
             />
+            {showBillableTime && (
+              <SortableTh
+                field="billableMinutes"
+                label={m.billableTime}
+                sort={sort}
+                onSort={onSort}
+                isDefault={isDefaultSort}
+                align="right"
+              />
+            )}
             <Th>{m.narrative}</Th>
             <SortableTh field="billable" label={m.billable} sort={sort} onSort={onSort} isDefault={isDefaultSort} />
             <SortableTh
@@ -182,6 +195,17 @@ export function TimeEntriesTable({
                       </Td>
                     )}
                     <Td className="text-right font-semibold tabular-nums">{formatDuration(x.minutes)}</Td>
+                    {showBillableTime && (
+                      <Td
+                        className="text-right whitespace-nowrap tabular-nums"
+                        title={x.billableMinutesSet ? undefined : m.billableFollows}
+                      >
+                        {x.billableMinutes !== null && formatDuration(x.billableMinutes)}
+                        {x.billableMinutes !== null && x.billableMinutes > x.minutes && (
+                          <span className="block text-xs text-muted-foreground">{m.aboveWorked}</span>
+                        )}
+                      </Td>
+                    )}
                     <Td className="max-w-xs">
                       <span className="block truncate" title={x.narrative ?? ""}>
                         {x.narrative ?? ""}

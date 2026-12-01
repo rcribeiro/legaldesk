@@ -4,6 +4,7 @@ using LegalDesk.Platform.Calendar.Application;
 using LegalDesk.Platform.Calendar.Contracts;
 using LegalDesk.Platform.Calendar.Domain;
 using LegalDesk.Platform.Calendar.Infrastructure;
+using LegalDesk.Platform.DataIssues.Contracts;
 using LegalDesk.Platform.Migration.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ namespace LegalDesk.Platform.Calendar.Preload;
 /// <c>CODIGO</c> the code. SISJURI v11's <c>RCR.CALENDARIO</c>, synchronised into <c>CAD_FERIADO</c>, is archived only.
 /// Reports carry legacy IDs only.
 /// </summary>
-internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider time, FirmHolidayService holidays, IReferenceLists referenceLists) : IPreloadStep
+internal sealed class FirmHolidaysPreload(
+    CalendarDbContext db, TimeProvider time, FirmHolidayService holidays, IReferenceLists referenceLists, IDataIssues dataIssues) : IPreloadStep
 {
     /// <summary>Where Legal's Pre-load keeps migrated Offices (ReferenceListsPreload.OfficeSource).</summary>
     private const string OfficeSource = "ldesk.cad_escritorio";
@@ -40,8 +42,14 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
     [
         new("holiday-same-day", "adr-0054"), // a second row of one scope on the same day: merged into the first, kept in the archive
         new("holiday-type-mismatch", "adr-0054"), // TIPO says yearly or dated but ANO says otherwise: ANO wins, as LegalDesk 12 reads it
-        new("holiday-hours-invalid", "adr-0054"), // QUANTIDADE_HORAS outside (0, 24): the whole day
         new("holiday-code-repeated", "adr-0054"), // CODIGO used twice: the second row keeps no code
+        // Behaviour, not rows (ADR-0054 §4-§5): a Professional's day is counted on the Office of that month, not the current one;
+        // without an Office, on the whole-firm and national holidays instead of refusing the entry; yearly and whole-firm rows
+        // count in every business-day count (LegalDesk 12's managerial SQL read only dated rows, and its day counts only an
+        // Office's own).
+        new("holiday-office-of-month", "adr-0054"),
+        new("holiday-no-office-tenant", "adr-0054"),
+        new("holiday-yearly-counted", "adr-0054"),
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -82,6 +90,7 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
         var taken = existing.Where(h => h.LegacySource is null).Select(h => (h.ScopeKey, h.Date, h.EveryYear)).ToHashSet();
         var codes = existing.Where(h => h.LegacySource != FirmHoliday.LegacyTable && h.Code is not null).Select(h => h.Code!).ToHashSet(StringComparer.Ordinal);
         var now = time.GetUtcNow();
+        var issues = new List<(FirmHoliday Holiday, string Code, string LegacyId, string? Value)>();
         foreach (var r in rows)
         {
             if (r.Date is not { } d)
@@ -118,19 +127,21 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
                 report.Warning("holiday-type-mismatch", r.Id);
             }
 
-            var hoursOff = r.Hours;
+            // Rounded to two decimals first (the column's scale), then checked: outside (0, 24) the day is whole, with a Data Issue.
+            var hoursOff = r.Hours is { } raw ? decimal.Round(raw, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
+            string? hoursIssue = null;
             if (hoursOff is { } hh && (hh <= 0 || hh >= FirmHoliday.MaxHoursOff))
             {
-                report.Warning("holiday-hours-invalid", r.Id);
+                hoursIssue = r.Hours!.Value.ToString(CultureInfo.InvariantCulture);
                 hoursOff = null;
             }
-            else if (hoursOff is { } partial)
+            else if (hoursOff is not null)
             {
-                hoursOff = decimal.Round(partial, 2, MidpointRounding.AwayFromZero);
                 report.Count("kind:partial-day");
             }
 
-            var code = r.Code is { Length: <= FirmHoliday.CodeMaxLength } c ? c : null;
+            string? codeIssue = r.Code is { Length: > FirmHoliday.CodeMaxLength } ? r.Code : null;
+            var code = codeIssue is null ? r.Code : null;
             if (code is not null && !codes.Add(code))
             {
                 report.Warning("holiday-code-repeated", r.Id);
@@ -145,6 +156,10 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
                 {
                     holiday.Update(data, "migration", now);
                 }
+                else
+                {
+                    report.Count("kept:changed-by-tenant"); // a Tenant Admin changed it since: its day, scope and name stay theirs
+                }
 
                 report.CountUpdated();
             }
@@ -156,6 +171,16 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
                 report.CountCreated();
             }
 
+            if (hoursIssue is not null)
+            {
+                issues.Add((holiday, CalendarDataIssues.HoursInvalid, r.Id, hoursIssue));
+            }
+
+            if (codeIssue is not null)
+            {
+                issues.Add((holiday, CalendarDataIssues.CodeTooLong, r.Id, codeIssue));
+            }
+
             report.Count(r.EveryYear ? "kind:every-year" : "kind:dated");
             report.Count(office is null ? "scope:firm" : "scope:office");
         }
@@ -164,6 +189,9 @@ internal sealed class FirmHolidaysPreload(CalendarDbContext db, TimeProvider tim
         {
             await db.SaveChangesAsync(ct);
             holidays.Forget();
+            var migrated = await db.FirmHolidays.AsNoTracking().Where(h => h.LegacySource == FirmHoliday.LegacyTable).Select(h => h.Id).ToListAsync(ct);
+            await dataIssues.SyncMigrationIssuesAsync(CalendarDataIssues.Holiday, migrated,
+                issues.Select(i => new DataIssueInput(CalendarDataIssues.Holiday, i.Holiday.Id, i.Code, i.LegacyId, i.Value)).ToList(), ct);
         }
     }
 

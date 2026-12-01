@@ -86,10 +86,24 @@ public static class TenantDbContextExtensions
         services.AddSingleton<ITenantSchemaMigrator>(sp =>
         {
             var configuration = sp.GetRequiredService<IConfiguration>();
-            return new TenantSchemaMigrator<TContext, TOracle>(module, GetDatabaseProvider(configuration), GetConnectionString(configuration));
+            return new TenantSchemaMigrator<TContext, TOracle>(
+                module, GetDatabaseProvider(configuration), GetConnectionString(configuration), MigrationCommandTimeout(configuration));
         });
         return services;
     }
+
+    /// <summary>The configuration key of <see cref="MigrationCommandTimeout"/>, in minutes.</summary>
+    public const string MigrationCommandTimeoutKey = "Database:MigrationCommandTimeoutMinutes";
+
+    /// <summary>
+    /// How long one migration statement may run (<c>Database:MigrationCommandTimeoutMinutes</c>, default 30): building an index
+    /// or validating a constraint over millions of rows takes minutes, far past the 30-second default. It applies only to the
+    /// migrator's own context; the contexts that serve requests keep the provider's default.
+    /// </summary>
+    public static TimeSpan MigrationCommandTimeout(IConfiguration configuration) =>
+        TimeSpan.FromMinutes(int.TryParse(configuration[MigrationCommandTimeoutKey], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var minutes) && minutes > 0
+            ? minutes
+            : 30);
 
     public static string GetConnectionString(IConfiguration configuration) =>
         configuration.GetConnectionString(ConnectionStringName)
@@ -99,7 +113,8 @@ public static class TenantDbContextExtensions
     public static bool IsOracle(this DbContext context) => context.Database.ProviderName?.Contains("Oracle", StringComparison.Ordinal) == true;
 }
 
-internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, DatabaseProvider provider, string connectionString) : ITenantSchemaMigrator
+internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, DatabaseProvider provider, string connectionString, TimeSpan commandTimeout)
+    : ITenantSchemaMigrator
     where TContext : DbContext
     where TOracle : TContext
 {
@@ -113,6 +128,7 @@ internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, Dat
         var options = new DbContextOptionsBuilder(provider == DatabaseProvider.Oracle ? new DbContextOptions<TOracle>() : new DbContextOptions<TContext>());
         options.UseTenantSchema(provider, connectionString, schemaName, module);
         await using var context = (DbContext)Activator.CreateInstance(type, options.Options)!;
+        context.Database.SetCommandTimeout(commandTimeout); // this context only migrates; request contexts are untouched
         await context.Database.MigrateAsync(cancellationToken);
     }
 }

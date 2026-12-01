@@ -37,7 +37,7 @@ Cada widget carrega por conta própria: uma lenta ou com problema não atrasa as
 Mostra as horas que você lançou nesta semana (de segunda a domingo) ou neste mês, contra a sua **meta de horas**.
 
 - A meta de cada dia útil são as **horas por dia** do seu cadastro de profissional naquele mês. Se as horas por dia mudaram de um mês para o outro, cada mês usa as suas.
-- Dia útil é um dia útil do escritório: de segunda a sexta, sem os **feriados do escritório** (Administração › Feriados do escritório).
+- Dia útil é um dia útil da unidade do profissional naquele mês: de segunda a sexta, sem os **feriados do escritório** que valem para ela (Administração › Feriados do escritório): os de todo o escritório, os nacionais, os do estado e do município da unidade e os da própria unidade. Sem unidade no mês, valem os de todo o escritório e os nacionais. Num feriado de meio período, a meta do dia é a jornada menos as horas sem expediente (por exemplo, 8 h − 4 h = 4 h).
 - Contam todas as horas lançadas, faturáveis ou não, inclusive em fins de semana.
 - A marca na barra é a **meta até hoje**: os dias úteis até hoje, inclusive. Você está **Na meta** quando o lançado chega a ela; senão, aparece **Abaixo do esperado** e quanto falta.
 - Escolha **Esta semana** ou **Este mês** em **Personalizar**.
@@ -60,7 +60,7 @@ As suas horas deste mês por caso, do maior para o menor. Com mais de 7 casos, o
 
 Para quem vê as horas de todos (como Sócio revisor e Faturista). Mostra as horas **faturáveis** de todos os profissionais que ainda **não foram faturadas** e **não estão numa pré-fatura**, de qualquer data:
 
-- o total em h:mm e em quantos casos;
+- o total em h:mm e em quantos casos, pelo **tempo revisado** de cada lançamento (o que será cobrado; veja o guia do Timesheet);
 - as horas por cliente, do maior para o menor, com os demais somados em **Outros**.
 
 São só horas: o valor em reais depende das tabelas de honorários, que chegam com o faturamento. **Ver todos** abre o Timesheet com todo o período e os mesmos filtros (_Cobrável é Sim_, _Faturamento é Não faturado_, _Em pré-fatura é Não_), com o mesmo total.

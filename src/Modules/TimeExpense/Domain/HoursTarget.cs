@@ -1,3 +1,5 @@
+using LegalDesk.Platform.Calendar.Contracts;
+
 namespace LegalDesk.Modules.TimeExpense.Domain;
 
 /// <summary>
@@ -6,12 +8,37 @@ namespace LegalDesk.Modules.TimeExpense.Domain;
 /// never the current values), from the first period's start and not after the day the Professional left. Missing Time is
 /// what a working day lacks: never negative. All recorded time counts, billable or not (LegalDesk 12 does the same).
 /// <para>
-/// "Working day" is given by the caller: Monday to Friday until the business-day calendar exists (decided 2026-11-29, spec
-/// §10.1); holidays come with it, without changes here.
+/// Working days are the Business Days of the calendar of the Office of that month's Professional Period (ADR-0054 §4-§5); a
+/// partial-day holiday expects the hours per day minus its hours off (§7, as LegalDesk 12's <c>sis_fn_horasuteis_advg</c>).
 /// </para>
 /// </summary>
 public static class HoursTarget
 {
+    /// <summary>
+    /// The expected minutes of each working day of <paramref name="professional"/> from <paramref name="from"/> to
+    /// <paramref name="to"/>, each day on its month's Office calendar; a partial holiday's day expects what its hours off leave.
+    /// </summary>
+    public static IEnumerable<ExpectedDay> ExpectedDays(Professional professional, DateOnly from, DateOnly to, BusinessCalendars calendars)
+    {
+        var first = professional.Periods[0].StartsOn;
+        var last = professional.LeftOn ?? DateOnly.MaxValue;
+        var start = from > first ? from : first;
+        var end = to < last ? to : last;
+        for (var day = start; day <= end; day = day.AddDays(1))
+        {
+            var period = professional.PeriodFor(day);
+            var calendar = calendars.For(period.OfficeId);
+            if (calendar.IsBusinessDay(day))
+            {
+                yield return new ExpectedDay(day, period.DailyHours * 60m);
+            }
+            else if (calendar.PartialHoursOff(day) is { } off && period.DailyHours > off)
+            {
+                yield return new ExpectedDay(day, (period.DailyHours - off) * 60m);
+            }
+        }
+    }
+
     /// <summary>The expected minutes of each working day of <paramref name="professional"/> from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public static IEnumerable<ExpectedDay> ExpectedDays(Professional professional, DateOnly from, DateOnly to, Func<DateOnly, bool> isWorkingDay)
     {

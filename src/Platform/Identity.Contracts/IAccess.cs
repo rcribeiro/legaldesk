@@ -82,6 +82,12 @@ public interface IUserDirectory
 
     /// <summary>The name and e-mail address in the User's last token (null until they sign in), e.g. to send a notification.</summary>
     Task<UserContact?> ContactAsync(string login, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Users holding a Profile that grants <paramref name="permission"/> (or every Permission), and the sign-in Administrators, e.g. to tell the Users who keep
+    /// a registry that it needs them; whether that Profile is active now doesn't matter. Lower-case sign-in names, in order.
+    /// </summary>
+    Task<IReadOnlyList<string>> HoldersOfAsync(string permission, CancellationToken cancellationToken);
 }
 
 public sealed record UserContact(string Login, string? Name, string? Email);

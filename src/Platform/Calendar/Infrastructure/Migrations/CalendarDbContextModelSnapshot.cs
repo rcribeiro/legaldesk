@@ -22,6 +22,26 @@ namespace LegalDesk.Platform.Calendar.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("LegalDesk.Platform.Calendar.Domain.CalendarReminder", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("integer")
+                        .HasColumnName("reminder_year");
+
+                    b.Property<int>("Added")
+                        .HasColumnType("integer")
+                        .HasColumnName("added");
+
+                    b.Property<DateTimeOffset>("RemindedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reminded_at");
+
+                    b.HasKey("Year")
+                        .HasName("pk_calendar_reminder");
+
+                    b.ToTable("calendar_reminder", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Platform.Calendar.Domain.FirmHoliday", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,4 +1,5 @@
 import { exportMessages } from "@/features/exports/messages";
+import { holidayNotificationMessages } from "@/features/firm-holidays/notification-messages";
 import { approvalNotificationMessages } from "@/features/time-entries/approval-notification-messages";
 import { interpolate, type Locale } from "@/i18n/locale";
 
@@ -38,6 +39,22 @@ export const NOTIFICATION_KINDS: Record<string, KindText> = {
       const template =
         values.outcome === "ready" ? m.notifyReady : values.outcome === "canceled" ? m.notifyCanceled : m.notifyFailed;
       return interpolate(template, { list, count: count(Number(values.rows ?? 0)) });
+    },
+  },
+  // The yearly holiday reminder (ADR-0054 §11): next year's holidays are missing, or its national holidays were added.
+  "calendar.holidays": {
+    label: {
+      "pt-BR": holidayNotificationMessages["pt-BR"].kindLabel,
+      en: holidayNotificationMessages.en.kindLabel,
+      es: holidayNotificationMessages.es.kindLabel,
+    },
+    text: (values, locale) => {
+      const m = holidayNotificationMessages[locale];
+      const added = Number(values.added ?? 0);
+      return interpolate(added > 0 ? m.notifyAdded : m.notifyMissing, {
+        year: values.year ?? "",
+        added: String(added),
+      });
     },
   },
   // A reviewer rejected some of the User's time entries (ADR-0042 §5): how many and the last day to fix them.

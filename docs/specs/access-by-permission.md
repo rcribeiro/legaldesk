@@ -41,8 +41,9 @@ Keys join `Permissions` (`Identity.Contracts`), never renamed (ADR-0036 §4). La
 | `work-groups.view` | Ver grupos de trabalho | View work groups | Ver grupos de trabajo | read every Work Group; without it, only the groups one belongs to |
 | `matters.view-origination` | Ver originação dos casos | View matter origination | Ver originación de los asuntos | see the Originating Professional of Matters (and of Clients, when it ships) |
 | `persons.view-tax-ids` | Ver CPF completo | View full CPF | Ver CPF completo | see full CPFs on screen; without it a CPF shows masked (`***.456.789-**`) |
-| `billing.view-amounts` (reserved) | Ver valores de faturamento | View billing amounts | Ver importes de facturación | money on any billing screen, Dataset or export (ADR-0041, Pre-bill) |
-| `rates.view` (reserved) | Ver valores de hora | View rates | Ver tarifas | Rate Tables, Matter Rate Terms and Rate Rules (ADR-0039) |
+| `billing.view-amounts` | Ver valores de faturamento | View billing amounts | Ver importes de facturación | money on any billing screen, Dataset or export (ADR-0041, Pre-bill) |
+| `rates.view` | Ver valores de hora | View rates | Ver tarifas | Rate Tables, Matter Rate Terms and Rate Rules (ADR-0039) |
+| `rates.edit` | Alterar tabelas e exceções de honorários | Edit rates and rate exceptions | Editar tarifas y excepciones | change Rate Tables, Matter Rate Terms and Rate Rules (`rates-and-valuation.md` §3) |
 
 The Spec keys of `time-review-by-matter.md` §3.10 (billing review set) are unchanged; only their built-in grants are corrected (that Spec, §3.10).
 
@@ -71,7 +72,8 @@ Columns: Adm = Administrador (has everything, always), Sóc = Sócio revisor, Ge
 | `work-groups.view` | ✓ | ✓ | ✓ | – | – | – | – | – | – |
 | `matters.view-origination` | ✓ | – | – | – | – | ✓ | ✓ | ✓ | – |
 | `persons.view-tax-ids` | – | – | – | – | – | ✓ | ✓ | ✓ | – |
-| `billing.view-amounts`, `rates.view` (reserved; granted by their slices) | ✓ | – | – | – | – | ✓ | ✓ | ✓ (amounts) | – |
+| `billing.view-amounts`, `rates.view` (`rates-and-valuation.md` §3) | ✓ | – | – | – | – | ✓ | ✓ | ✓ (amounts) | – |
+| `rates.edit` (`rates-and-valuation.md` §3) | – | – | – | – | – | ✓ | ✓ | – | – |
 
 Why:
 - **Advogado, Paralegal, Estagiário and Secretariado don't approve or reject** (owner, 2026-12-01), nor does the **Faturista**: billing corrects what it bills through the billing review and the Pre-bill, not the quality of the record. A lawyer who leads a Work Group sees the team's time (the group's See right) and approves only with a Profile that holds `approve`/`reject`: the Tenant gives them Coordenador or edits Advogado.

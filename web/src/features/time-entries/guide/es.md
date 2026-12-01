@@ -81,6 +81,8 @@ Los tipos de cierre, que pueden estar activos a la vez (un día queda cerrado cu
 
 La **tolerancia** se cuenta en **días hábiles** (de lunes a viernes, menos los feriados del estudio) después del último día del período, hasta la hora indicada; sin hora, hasta el final del día. Con tolerancia 0, el período cierra al final de su último día (el aviso muestra, por ejemplo, _30/11, fin del día_). Por eso, un feriado dentro de la tolerancia atrasa el cierre: si el 1 de enero es feriado un viernes, la segunda quincena de diciembre con 1 día hábil de tolerancia cierra recién el lunes 04/01.
 
+**Cada oficina tiene sus días hábiles.** Los días de un profesional se cuentan en el calendario de la **oficina** en la que estaba ese mes (la oficina de su período en el registro de profesionales): los feriados de todo el estudio, los nacionales, los del estado y del municipio de la oficina y los de la propia oficina. Así, el mismo período puede cerrar un día en São Paulo y otro en Río de Janeiro, y un feriado estatal de São Paulo solo atrasa el cierre de quienes están allí. Quien no tiene oficina ese mes usa los feriados de todo el estudio y los nacionales. El aviso del Timesheet dice qué calendario vale para ti. El plazo para corregir registros rechazados, los desbloqueos y las ventanas de reclasificación siguen la misma regla.
+
 Los perfiles con la excepción **Puede registrar en un período cerrado** (Administrador y Faturista, por defecto) no se ven afectados; el aviso se lo indica. Corregir solo el profesional revisado de un registro tampoco depende del cierre. Para registrar o reclasificar en un período cerrado sin esa excepción, pide un **desbloqueo** o una **ventana de reclasificación** (abajo).
 
 ## Desbloqueos y reclasificaciones
@@ -137,7 +139,18 @@ El Inicio sigue la misma regla: tus indicadores de horas cuentan las horas que l
 
 ## La semana
 
-La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana**, también en horas decimales (por ejemplo, 1:30 = 1,50 h, siempre con dos decimales, redondeadas a partir del total en minutos), y el total **facturable**.
+La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana anterior**, **Esta semana** y **Semana siguiente**. Cada día muestra el total registrado (hoy aparece destacado); haz clic en un día para ver solo sus registros, y otra vez para volver a la semana. Sobre la lista aparecen el **total de la semana**, también en horas decimales (por ejemplo, 1:30 = 1,50 h, siempre con dos decimales, redondeadas a partir del total en minutos), y, para quien puede verlo, el total **facturable**.
+
+## Tiempo trabajado y tiempo facturable
+
+Cada registro tiene dos tiempos:
+
+- el **tiempo trabajado**, que el profesional registró. Solo él (o quien registra por él) lo cambia; los límites del día (24 horas y el límite diario de la categoría) y las metas de horas cuentan este tiempo;
+- el **tiempo facturable**, que es lo que se cobrará al cliente. **Sigue el tiempo trabajado**: cuando el profesional corrige el tiempo, el tiempo facturable cambia con él.
+
+Cuando un revisor define el tiempo facturable (por ejemplo, en LegalDesk 12, antes de la migración), **queda como se definió**, aunque el tiempo trabajado o la fecha cambien después (si el registro se **mueve a otro asunto**, vuelve a seguir el tiempo trabajado, porque la decisión era sobre la facturación del asunto anterior), y puede ser **mayor** que el tiempo trabajado (el estudio puede cobrar un mínimo, por ejemplo): la lista muestra _por encima de lo trabajado_. El tiempo facturable va de cero a 24 horas y no se vuelve a redondear si cambia la unidad de tiempo del estudio.
+
+El total **facturable** sobre la lista es la suma del tiempo facturable de los registros facturables; el indicador **Horas no facturadas** del Inicio también suma el tiempo facturable. El tiempo facturable (la columna **Tiempo facturable**, su filtro y orden, el total facturable y la columna de la exportación) aparece para quienes ven las horas de todos; los demás profesionales lo ven solo si un administrador activa **Mostrar el tiempo facturable en la hoja de tiempo** en Configuración. Sin eso, la lista y la exportación muestran solo el tiempo trabajado, y no se acepta filtrar ni ordenar por el tiempo facturable. Nadie cambia el tiempo facturable en el formulario del registro.
 
 **Todo el período:** el widget **Horas no facturadas** del Inicio abre la Hoja de tiempo con todas las fechas, no una semana. El título dice **Todo el período**, el **Total** es el de toda la lista filtrada y los días de la semana no aparecen. **Esta semana** vuelve a la vista por semana.
 
@@ -171,6 +184,6 @@ En [Administración › Motivos de rechazo](/time-entries/rejection-reasons), qu
 - El orden y los filtros quedan en la dirección de la página. Guárdala en favoritos o envíala a un colega para abrir la misma lista.
 - **Exportar** genera un archivo CSV de la lista, con los filtros y el orden actuales, que se abre en Excel. Hasta 10.000 filas el archivo se descarga al instante; si hay más, LegalDesk pregunta si quieres exportar en segundo plano, prepara el archivo mientras sigues trabajando y te avisa en la campana cuando está listo. Los archivos están en [Mis exportaciones](/exports). El máximo es 1.000.000 de filas, lo que una planilla puede abrir.
 
-Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
+Por ejemplo, los registros facturables de la semana de más de dos horas: _Facturable es igual a Sí_ y _Tiempo trabajado (minutos) es mayor que 120_. Los totales de la semana siguen los filtros. La lista de tipos de actividad también ordena y filtra así.
 
 En el filtro **Asunto**, escribe el código, el CNPJ del cliente o palabras del título o del cliente, como en el campo Asunto del formulario, y marca los asuntos que quieres ver.
