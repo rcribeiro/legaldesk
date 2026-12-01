@@ -1190,23 +1190,25 @@ internal sealed partial class BillingArrangementService(
     }
 
     /// <summary>
+    /// A readiness warning, on every read, for each Payor whose Person has no address at all, so there is no billing address to
+    /// send the invoice to. A Payor without a chosen address whose Person has one is fine: the main address applies (the
+    /// SISJURI Pre-load and new Matters leave it blank by design). The arrangement still bills by the hour and its Pre-bills are
+    /// generated; the invoice will need the address (spec §1.2). Indexed as the view lists the Payors.
+    /// </summary>
+    private static IEnumerable<FieldProblem> PayorsWithoutAddress(IReadOnlyList<ArrangementPayor> ordered, IReadOnlyDictionary<Guid, PersonSummary> people,
+        IReadOnlyDictionary<Guid, IReadOnlyList<PersonAddressSummary>> addresses) =>
+        ordered.Select((p, i) => (p, i)).Where(x => (addresses.GetValueOrDefault(x.p.PersonId) ?? []).Count == 0)
+            .Select(x => new FieldProblem($"payors[{x.i}].addressId", PayorWithoutAddress,
+                $"{people.GetValueOrDefault(x.p.PersonId)?.Name} has no address: add one to the Person before this Payor is invoiced."));
+
+    /// <summary>The readiness warning of a Payor whose Person has no address (<see cref="PayorsWithoutAddress"/>).</summary>
+    public const string PayorWithoutAddress = "payor-without-address";
+
+    /// <summary>
     /// A Payor is the taker of its Invoice's NFS-e, which needs its CPF/CNPJ: a Payor whose Person has none (a Person created
     /// as an Invoice Contact, or migrated without one) is saved, with a warning naming it, so the firm completes it before
     /// invoicing (ADR-0035 §7; never blocked, as the migration keeps such Persons, ADR-0028).
     /// </summary>
-    /// <summary>
-    /// A readiness warning, on every read, for each Payor with no billing address (its Person had none when it was chosen): the
-    /// arrangement still bills by the hour and its Pre-bills are generated, but the invoice will need the address (spec §13).
-    /// Indexed as the view lists the Payors.
-    /// </summary>
-    private static IEnumerable<FieldProblem> PayorsWithoutAddress(IReadOnlyList<ArrangementPayor> ordered, IReadOnlyDictionary<Guid, PersonSummary> people) =>
-        ordered.Select((p, i) => (p, i)).Where(x => x.p.AddressId is null)
-            .Select(x => new FieldProblem($"payors[{x.i}].addressId", PayorWithoutAddress,
-                $"{people.GetValueOrDefault(x.p.PersonId)?.Name} has no billing address: add one to the Person and choose it before this Payor is invoiced."));
-
-    /// <summary>The readiness warning of a Payor with no billing address (<see cref="PayorsWithoutAddress"/>).</summary>
-    public const string PayorWithoutAddress = "payor-without-address";
-
     private async Task<IEnumerable<FieldProblem>> PayorsWithoutTaxIdAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
     {
         var people = await persons.GetAsync(payors.Select(p => p.PersonId).Distinct().ToList(), ct);
@@ -1333,7 +1335,7 @@ internal sealed partial class BillingArrangementService(
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today), c.MatterDiscountPercent)).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people)], a.FixedFee, a.InstalmentsNeedApproval,
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people, addresses)], a.FixedFee, a.InstalmentsNeedApproval,
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
             new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter));
     }

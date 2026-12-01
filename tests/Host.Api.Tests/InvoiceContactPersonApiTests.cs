@@ -110,7 +110,8 @@ public sealed class InvoiceContactPersonApiTests(DatabaseFixture database)
 
         var saved = await api.PutPayorsAsync(arrangement,
             [new { personId = (string)client["person"]!["id"]!, share = 60m }, new { personId = (string)maria["id"]!, share = 40m }], ct).OkAsync(ct);
-        var warning = Assert.Single(saved["warnings"]!.AsArray())!;
+        // Maria has no address either: that readiness warning comes too (payor-without-address).
+        var warning = Assert.Single(saved["warnings"]!.AsArray(), w => (string)w!["code"]! != "payor-without-address")!;
         Assert.Equal(("payors[1].personId", "payor-without-tax-id"), ((string)warning["path"]!, (string)warning["code"]!));
 
         // As an Invoice Contact only, no warning.

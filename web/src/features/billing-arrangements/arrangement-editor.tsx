@@ -282,7 +282,15 @@ export function ArrangementEditor() {
     setErrors({});
     setBanner({
       kind: "ok",
-      text: [m.arrangementSaved, ...new Set(result.data.warnings.map((w) => warningText(w, result.data)))].join(" "),
+      text: [
+        m.arrangementSaved,
+        ...new Set(
+          result.data.warnings
+            // Readiness warnings stay in the "Atenção antes de faturar" box, not in every save's banner.
+            .filter((w) => w.code !== "payor-without-address")
+            .map((w) => warningText(w, result.data)),
+        ),
+      ].join(" "),
     });
     if (isNew) navigate(`/billing-arrangements/${result.data.id}`, { replace: true });
     show(result.data);
