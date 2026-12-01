@@ -20,8 +20,8 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await admin.close();
 
   await signIn(page, "diego.billing");
-  await page.getByRole("link", { name: "Pré-faturas" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Pré-faturas" })).toBeVisible();
+  await page.getByRole("link", { name: "Pré-faturas", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Pré-faturas", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Gerar pré-faturas" }).click();
   const dialog = page.getByRole("dialog", { name: "Gerar pré-faturas" });
@@ -88,7 +88,7 @@ test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel i
 
   const lawyer = await browser.newPage();
   await signIn(lawyer, "bruno.lawyer");
-  await expect(lawyer.getByRole("link", { name: "Pré-faturas" })).toHaveCount(0);
+  await expect(lawyer.getByRole("link", { name: "Pré-faturas", exact: true })).toHaveCount(0);
   const denied = await lawyer.request.get("/api/prebills", {
     headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
   });
