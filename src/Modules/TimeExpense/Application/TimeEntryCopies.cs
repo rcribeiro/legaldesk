@@ -271,6 +271,14 @@ internal sealed class TimeEntryCopies(
         {
             // A constraint, a lock timeout or a deadlock (the provider's own exception): this copy only.
             db.ChangeTracker.Clear();
+
+            // A concurrent retry with the same Idempotency-Key saved this copy first (its key is unique): answer that copy.
+            if (copyKey is not null
+                && await db.CopyRequestKeys.AsNoTracking().Where(k => k.Key == copyKey).Select(k => (Guid?)k.EntryId).FirstOrDefaultAsync(ct) is { } saved)
+            {
+                return new CopyItem(source.Id, day, true, saved, []) { MatterId = matterId };
+            }
+
             return new CopyItem(source.Id, day, false, null, [new("workedOn", "conflict", "This copy couldn't be saved now; try again.")]);
         }
     }

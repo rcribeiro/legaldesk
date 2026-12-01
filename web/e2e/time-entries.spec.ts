@@ -549,9 +549,9 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
         });
-      const matter = (await (await call("GET", `/api/matters/${matterId}`)).json()) as { clientId: string };
+      const matter = (await (await call("GET", `/api/matters/${matterId}`)).json()) as { client: { id: string } };
       const other = await call("POST", "/api/matters", {
-        clientId: matter.clientId,
+        clientId: matter.client.id,
         title: target,
         openedOn: "2024-01-02",
       });

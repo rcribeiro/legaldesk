@@ -850,7 +850,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
 
         var first = await CopyAsync();
         var copied = (string)first["items"]!.AsArray().Single(i => (bool)i!["ok"]!)!["entryId"]!;
-        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{blocked}/unblock-time-entries", new { }, ct), ct);
+        await JsonAsync(await s.Admin.PostAsJsonAsync($"/api/matters/{blocked}/unblock-time-entries", new { reason = "Retomado" }, ct), ct);
 
         // The retry answers the same copy for the second Matter and now saves the one that was refused.
         var retry = await CopyAsync();
