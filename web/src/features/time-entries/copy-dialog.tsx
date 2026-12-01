@@ -46,9 +46,11 @@ export function CopyEntryDialog({
   const { m: pm } = useI18n(problemMessages);
   const [mode, setMode] = useState<"one" | "range">("one");
   const [day, setDay] = useState(today);
-  // Never a range that ends before it starts: from the day after the entry (today at the latest) to a week later, not past today.
-  const firstDay = addDays(entry.workedOn, 1) < today ? addDays(entry.workedOn, 1) : today;
-  const lastDay = addDays(entry.workedOn, 7) < today ? addDays(entry.workedOn, 7) : today;
+  // Never a range that ends before it starts, nor one holding only the entry's own day: the week after an older entry (not
+  // past today), or the six days before today for an entry of today.
+  const past = entry.workedOn < today;
+  const firstDay = past ? addDays(entry.workedOn, 1) : addDays(today, -6);
+  const lastDay = past ? (addDays(entry.workedOn, 7) < today ? addDays(entry.workedOn, 7) : today) : addDays(today, -1);
   const [from, setFrom] = useState(firstDay);
   const [to, setTo] = useState(lastDay < firstDay ? firstDay : lastDay);
   const [weekdays, setWeekdays] = useState<number[]>([]);

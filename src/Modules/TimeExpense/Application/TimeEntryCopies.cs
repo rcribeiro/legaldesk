@@ -152,7 +152,7 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
     }
 
     /// <summary>
-    /// One copy, saved in its own transaction. A database refusal (a concurrent save, a constraint) fails this copy only: its
+    /// One copy, saved in its own transaction. A database refusal (a concurrent save, a constraint, a lock timeout) fails this copy only: its
     /// transaction is rolled back, the tracked changes are dropped and the batch goes on.
     /// </summary>
     private async Task<CopyItem> CopyOneAsync(TimeEntry source, DateOnly day, Actor actor, CancellationToken ct)
@@ -161,8 +161,9 @@ internal sealed class TimeEntryCopies(TimeEntryService entries, TimeExpenseDbCon
         {
             return Item(source.Id, day, await entries.CopyAsync(source, day, actor, ct, quiet: true));
         }
-        catch (DbUpdateException)
+        catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
         {
+            // A constraint, a lock timeout or a deadlock (the provider's own exception): this copy only.
             db.ChangeTracker.Clear();
             return new CopyItem(source.Id, day, false, null, [new("workedOn", "conflict", "This copy couldn't be saved now; try again.")]);
         }
