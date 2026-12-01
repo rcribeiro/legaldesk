@@ -227,9 +227,6 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-payor-cent": "Centavo entre pagadores",
     "divergence:prebill-payor-cent.help":
       "O SISJURI arredondava a parte de cada pagador separadamente, e as faturas podiam somar um centavo a mais ou a menos que a pré-fatura. Aqui as partes sempre somam o total: o centavo que sobra vai para a maior parte.",
-    "divergence:prebill-discount-remainder": "Centavo do desconto distribuído",
-    "divergence:prebill-discount-remainder.help":
-      "Ao distribuir um desconto em valor entre os casos, o SISJURI não devolvia o centavo que sobrava do arredondamento. Aqui os descontos dos casos sempre somam o desconto informado.",
     "divergence:prebill-legacy-value-typed": "Honorários digitados na emissão",
     "divergence:prebill-legacy-value-typed.help":
       "Os honorários foram digitados na fila de impressão do sistema anterior. O valor calculado aqui é igual ao que o SISJURI tinha calculado antes da digitação.",
@@ -613,9 +610,6 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-payor-cent": "A cent between payors",
     "divergence:prebill-payor-cent.help":
       "SISJURI rounded each payor's share on its own, so the invoices could add up to a cent more or less than the prebill. Here the shares always add up to the total: the leftover cent goes to the largest share.",
-    "divergence:prebill-discount-remainder": "A cent of a spread discount",
-    "divergence:prebill-discount-remainder.help":
-      "When spreading a fixed discount over matters, SISJURI didn't give back the cent left by rounding. Here the matters' discounts always add up to the discount entered.",
     "divergence:prebill-legacy-value-typed": "Fees typed at billing",
     "divergence:prebill-legacy-value-typed.help":
       "The fees were typed on the previous system's print queue. The amount computed here equals what SISJURI had computed before it was typed over.",
@@ -1003,9 +997,6 @@ export const migrationReportMessages = defineMessages({
     "divergence:prebill-payor-cent": "Un centavo entre pagadores",
     "divergence:prebill-payor-cent.help":
       "SISJURI redondeaba la parte de cada pagador por separado, y las facturas podían sumar un centavo más o menos que la prefactura. Aquí las partes siempre suman el total: el centavo sobrante va a la parte mayor.",
-    "divergence:prebill-discount-remainder": "Un centavo del descuento distribuido",
-    "divergence:prebill-discount-remainder.help":
-      "Al distribuir un descuento en monto entre los asuntos, SISJURI no devolvía el centavo que sobraba del redondeo. Aquí los descuentos de los asuntos siempre suman el descuento ingresado.",
     "divergence:prebill-legacy-value-typed": "Honorarios digitados al facturar",
     "divergence:prebill-legacy-value-typed.help":
       "Los honorarios se digitaron en la cola de impresión del sistema anterior. El monto calculado aquí es igual al que SISJURI había calculado antes de digitarlo.",

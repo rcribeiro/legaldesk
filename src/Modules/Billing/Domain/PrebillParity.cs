@@ -86,7 +86,8 @@ public static class PrebillParity
         var payorDiffs = PayorDifferences(unit, replayed);
         var payorDiffers = payorDiffs.Count > 0;
 
-        if (!timeDiffers && !spreadDiffers && !standardDiffers && !payorDiffers)
+        // The unit's own total too: an open pre-bill whose VALOR_FAT_H isn't Σ VALOR_H of its Casos is not equal.
+        if (!timeDiffers && !spreadDiffers && !standardDiffers && !payorDiffers && unit.Total == replayed.Totals.Net)
         {
             return PrebillParityOutcome.Equal;
         }
@@ -109,7 +110,10 @@ public static class PrebillParity
             return PrebillParityOutcome.PayorCent;
         }
 
-        if (spreadDiffers && spreadWithinCent && !standardDiffers && payorDiffs.All(d => d <= 0.01m))
+        // TODO(v1.1, docs/specs/prebill-emission.md §7.1): the run replays Σ DESCONTO2, not the typed invoice discount
+        // (RCR.FILA_IMPRESSAO.DESCONTOH), so it can't tell SISJURI's lost remainder from any other cent yet. Until the Pre-load reads
+        // DESCONTOH and sets InvoiceDiscountReplayed, the case is `differs`; then declare prebill-discount-remainder again.
+        if (unit.InvoiceDiscountReplayed && spreadDiffers && spreadWithinCent && !standardDiffers && payorDiffs.All(d => d <= 0.01m))
         {
             return PrebillParityOutcome.DiscountRemainder;
         }
@@ -163,6 +167,26 @@ public static class PrebillParity
         var predictedDiscounts = Money.Round((unit.StandardDiscount + unit.Matters.Sum(m => m.SpreadDiscount)) * payor.Share / 100m);
         return (predictedGross, predictedDiscounts);
     }
+
+    /// <summary>
+    /// The standard discount's percentage of the fees when it is a clean one, else null (§7.1, <c>terms-changed</c>): at most one
+    /// decimal, giving the amount back to the cent, on fees of at least <see cref="CleanPercentMinimumFees"/>. On smaller fees almost
+    /// any amount is some two-decimal percentage (each 0.01% step is under a cent), so a match would say nothing about the terms;
+    /// from 1,000 a 0.1% step is at least 1.00, so an arbitrary amount lands on one by chance about once in a hundred.
+    /// </summary>
+    public static decimal? CleanPercent(decimal fees, decimal standardDiscount)
+    {
+        if (fees < CleanPercentMinimumFees)
+        {
+            return null;
+        }
+
+        var percent = Math.Round(standardDiscount * 100m / fees, 1, MidpointRounding.AwayFromZero);
+        return Money.Round(fees * percent / 100m) == standardDiscount ? percent : null;
+    }
+
+    /// <summary>The smallest fees on which <see cref="CleanPercent"/> trusts an implied percentage.</summary>
+    public const decimal CleanPercentMinimumFees = 1000m;
 
     /// <summary>The id the run gives the unit's i-th legacy Payor in the function's input (a legacy pre-bill's Payors are no records of ours).</summary>
     public static Guid PayorId(int index) => new(index + 1, 0, 0, new byte[8]);
@@ -221,13 +245,15 @@ public sealed record ParityPayor(string LegacyKey, decimal Share, decimal? Gross
 /// <param name="StandardDiscount">The legacy standard discount of the unit (<c>PRE_FATURA.DESCONTO</c>, or the invoices' less the spread part).</param>
 /// <param name="Total">The pre-bill's own net total (<c>VALOR_FAT_H − DESCONTO − Σ DESCONTO2</c>), for open and invoiced units alike.</param>
 /// <param name="TypedTotal">When the operator typed the fees on the print queue: SISJURI's computed value (<c>VALOR_FAT_H_ORIG</c>).</param>
-/// <param name="ImpliedStandardPercentDiffers">The legacy standard discount over the fees billed is a clean percentage (two decimals that give back the
-/// amount) and it differs from the Caso's current one: the terms changed since (§7.1).</param>
+/// <param name="ImpliedStandardPercentDiffers">The legacy standard discount over the fees billed is a clean percentage
+/// (<see cref="PrebillParity.CleanPercent"/>) and it differs from the Caso's current one: the terms changed since (§7.1).</param>
+/// <param name="InvoiceDiscountReplayed">The run replayed the typed invoice discount (v1.1, <c>RCR.FILA_IMPRESSAO.DESCONTOH</c>), so a spread
+/// discount a cent off can be <c>discount-remainder</c>; false in v1, where that case is <c>differs</c>.</param>
 /// <param name="OutOfScope">The reason the unit holds a method or part the run doesn't compute; null when in scope.</param>
 public sealed record ParityUnit(
     string Key, ParityUnitKind Kind, IReadOnlyList<ParityMatter> Matters, IReadOnlyList<ParityLine> Lines, IReadOnlyList<ParityPayor> Payors,
     decimal StandardDiscount, decimal Total, decimal? TypedTotal = null, bool ImpliedStandardPercentDiffers = false, bool ReviewEditNotSynced = false,
-    string? OutOfScope = null);
+    string? OutOfScope = null, bool InvoiceDiscountReplayed = false);
 
 /// <param name="Predicted">The legacy side is SISJURI's formula on an open pre-bill, not an issued invoice.</param>
 public sealed record ParityAmountRow(

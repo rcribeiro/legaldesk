@@ -32,10 +32,10 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
 
     public IReadOnlyCollection<string> MappedColumns { get; } = [];
 
+    // prebill-discount-remainder is not declared: v1 classifies that case `differs` (TODO v1.1, Spec §7.1: read DESCONTOH).
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
         new(PrebillParityOutcome.PayorCent, "adr-0055"),
-        new(PrebillParityOutcome.DiscountRemainder, "adr-0055"),
         new(PrebillParityOutcome.LegacyValueTyped, "adr-0055"),
         new(PrebillParityOutcome.TermsChanged, "adr-0055"),
         new(PrebillParityOutcome.ValuationExplained, "adr-0041"),
@@ -107,10 +107,6 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
                     case PrebillParityOutcome.PayorCent:
                         report.Count("outcome:prebill-payor-cent");
                         report.Warning("prebill-payor-cent", key);
-                        break;
-                    case PrebillParityOutcome.DiscountRemainder:
-                        report.Count("outcome:prebill-discount-remainder");
-                        report.Warning("prebill-discount-remainder", key);
                         break;
                     case PrebillParityOutcome.LegacyValueTyped:
                         report.Count("outcome:prebill-legacy-value-typed");
@@ -588,11 +584,10 @@ internal sealed class PrebillParityPreload(BillingDbContext db, BillingClock clo
         var spread = parityMatters.Sum(m => m.SpreadDiscount);
         var standard = kind == ParityUnitKind.Invoiced ? invoices.Sum(i => i.Discount) - spread : header.StandardDiscount;
         var fees = kind == ParityUnitKind.Invoiced ? invoices.Sum(i => i.Fees) : header.FeesBilled;
-        // Terms changed (§7.1): the legacy standard discount over the fees is a clean percentage (two decimals that give the amount
-        // back) and the Casos' current percentage (one for the unit) is another.
+        // Terms changed (§7.1): the legacy standard discount over the fees is a clean percentage (PrebillParity.CleanPercent) and the
+        // Casos' current percentage (one for the unit) is another.
         var current = unitMatters.Select(m => legacy.StandardPercent.GetValueOrDefault((m.Client, m.Caso))).Distinct().ToList();
-        var implied = fees != 0m ? Math.Round(standard * 100m / fees, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
-        var termsChanged = implied is { } pct && Money.Round(fees * pct / 100m) == standard && current.Count == 1 && current[0] != pct;
+        var termsChanged = PrebillParity.CleanPercent(fees, standard) is { } pct && current.Count == 1 && current[0] != pct;
         var typed = invoices.Any(i => i.Typed) ? invoices.Sum(i => i.Original ?? i.Fees) : (decimal?)null;
 
         // The two counted checks (§7.1): the migrated arrangement's discount against the Caso's, and one arrangement for the unit.

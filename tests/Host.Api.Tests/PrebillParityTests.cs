@@ -46,6 +46,14 @@ public sealed class PrebillParityTests
     }
 
     [Fact]
+    public void Not_equal_when_the_prebill_total_is_not_the_sum_of_its_matters()
+    {
+        // VALOR_FAT_H 450.01 over Σ VALOR_H 450: every Matter, discount and Payor matches, the unit's total doesn't.
+        var unit = Open(450m, 45m, [Line(E1, 225m), Line(E2, 225m)]) with { Total = 405.01m };
+        Assert.Equal(PrebillParityOutcome.Differs, Classify(unit).Outcome);
+    }
+
+    [Fact]
     public void Payor_cent_on_an_open_prebill_is_predicted_from_sisjuri_formula()
     {
         // 236.25 at 50/50: SISJURI rounds each share (118.13 + 118.13); ours gives the cent back (118.12 + 118.13).
@@ -79,7 +87,9 @@ public sealed class PrebillParityTests
             [new MathMatter(M1, "103/0001", [new MathTimeLine(Cfo, 300m, null, "BRL", 1m, 300m)], []),
              new MathMatter(M2, "103/0002", [new MathTimeLine(Cfo, 600m, null, "BRL", 1m, 600m)], [])],
             [], [new MathPayor(PrebillParity.PayorId(0), 100m)], new MathInvoiceDiscount(DiscountKind.FixedAmount, 100m)));
-        var result = PrebillParity.Classify(unit, replayed, replayed);
+        // v1 doesn't replay the typed invoice discount (DESCONTOH, Spec §7.1 v1.1): the cent is not explained yet.
+        Assert.Equal(PrebillParityOutcome.Differs, PrebillParity.Classify(unit, replayed, replayed).Outcome);
+        var result = PrebillParity.Classify(unit with { InvoiceDiscountReplayed = true }, replayed, replayed);
         Assert.Equal(PrebillParityOutcome.DiscountRemainder, result.Outcome);
     }
 
@@ -113,6 +123,29 @@ public sealed class PrebillParityTests
         var unit = Open(225m, 33.75m, [Line(E1, 225m)]) with { ImpliedStandardPercentDiffers = true };
         Assert.Equal(PrebillParityOutcome.TermsChanged, Classify(unit).Outcome);
         Assert.Equal(PrebillParityOutcome.Differs, Classify(unit with { ImpliedStandardPercentDiffers = false }).Outcome);
+    }
+
+    [Theory]
+    [InlineData("1125", "168.75", "15")] // 15% of 1,125.00
+    [InlineData("1000", "125", "12.5")] // one decimal
+    [InlineData("2000.01", "300", "15")] // 15% of 2,000.01 rounds to 300.00
+    public void Clean_percent_on_fees_of_a_thousand_or_more_with_one_decimal(string fees, string discount, string percent)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        Assert.Equal(decimal.Parse(percent, inv), PrebillParity.CleanPercent(decimal.Parse(fees, inv), decimal.Parse(discount, inv)));
+    }
+
+    [Theory]
+    [InlineData("225", "33.75")] // 15%, but on small fees almost any amount is some percentage
+    [InlineData("225", "30.01")] // 13.34%: two decimals
+    [InlineData("999.99", "150")] // under 1,000
+    [InlineData("1125", "150.01")] // 13.33%: not one decimal
+    [InlineData("1125", "150")] // 13.3% gives 149.63 back, not 150.00
+    [InlineData("0", "0")]
+    public void No_clean_percent_on_small_fees_or_more_than_one_decimal(string fees, string discount)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        Assert.Null(PrebillParity.CleanPercent(decimal.Parse(fees, inv), decimal.Parse(discount, inv)));
     }
 
     [Fact]

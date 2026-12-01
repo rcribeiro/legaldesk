@@ -412,9 +412,10 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
 | `valuation-flagged` | As above, but some line outcome is unexplained | flagged, pointing to those entries in "Valorização" |
 | `group-differs` | Lines equal but a group sum differs (a grouping key we don't share, e.g. SISJURI's `percentual` or index) | flagged |
 
-  - `payor-cent`, `discount-remainder`, `legacy-value-typed` and `terms-changed` are as in §7.
-  - `discount-remainder` needs the typed invoice discount. The run replays `Σ DESCONTO2`, so it can't see that suspect yet. **v1.1:** for invoiced units, read `RCR.FILA_IMPRESSAO.DESCONTOH` and replay it instead (the classifier case is already tested).
-  - For open units `terms-changed` compares the implied % of `PRE_FATURA.DESCONTO` over `VALOR_FAT_H` with the arrangement's.
+  - `equal` also needs the unit's own total (`VALOR_FAT_H − DESCONTO − Σ DESCONTO2`) to equal ours: an open pre-bill whose `VALOR_FAT_H` isn't `Σ VALOR_H` is not `equal`.
+  - `payor-cent`, `legacy-value-typed` and `terms-changed` are as in §7.
+  - `discount-remainder` needs the typed invoice discount. The run replays `Σ DESCONTO2`, so it can't see that suspect yet: in v1 the case is `differs` (flagged) and `prebill-discount-remainder` is not declared in `Divergences`. **v1.1:** for invoiced units, read `RCR.FILA_IMPRESSAO.DESCONTOH`, replay it instead, set the unit's `InvoiceDiscountReplayed` and declare the divergence again (the classifier case is already tested behind that flag).
+  - `terms-changed` needs a clean implied percentage (`PrebillParity.CleanPercent`): fees of at least 1,000, the % with at most one decimal, giving the discount back to the cent. On smaller fees almost any amount is some two-decimal %, so the match would prove nothing; such units are `differs`. For open units the % is `PRE_FATURA.DESCONTO` over `VALOR_FAT_H`, compared with the arrangement's.
 - **Totals** per Matter and per Payor are kept for every unit, legacy and ours side by side.
 - **Payor cent (owner decision, 2026-12-01).** The platform keeps the leftover cent on the largest share. Every unit where SISJURI's per-Payor rounding gives a different split is reported as `payor-cent`, with both splits.
 
