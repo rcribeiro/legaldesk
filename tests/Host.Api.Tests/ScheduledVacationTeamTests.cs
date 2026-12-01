@@ -77,12 +77,20 @@ public sealed class ScheduledVacationTeamTests(DatabaseFixture database)
         Assert.Equal(0, await BrunosEntriesAsync(team, ct));
 
         // Unblocked, saving the same vacation again creates every day still without its entry.
-        await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync($"/api/matters/{vacationMatter}/unblock-time-entries", new { }, ct), ct);
+        await WorkGroupTeam.JsonAsync(await team.Admin.PostAsJsonAsync($"/api/matters/{vacationMatter}/unblock-time-entries", new { reason = "Retomado" }, ct), ct);
         var vacation = created["vacation"]!;
         var saved = await WorkGroupTeam.JsonAsync(await team.Lawyer.PutAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}",
             new { version = (int)vacation["version"]!, from = Monday, to = Monday.AddDays(4) }, ct), ct);
         Assert.Equal(5, saved["days"]!.AsArray().Count(d => (bool)d!["ok"]!));
         Assert.Equal(5, await BrunosEntriesAsync(team, ct));
+
+        // A day Bruno deletes on purpose stays deleted: saving the vacation again makes only days it never made.
+        var first = (await team.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={Monday:yyyy-MM-dd}&to={Monday:yyyy-MM-dd}", ct))!["items"]![0]!;
+        Assert.Equal(HttpStatusCode.NoContent, (await team.Lawyer.DeleteAsync($"/api/time-entries/{(string)first["id"]!}?version={(int)first["version"]!}", ct)).StatusCode);
+        var again = await WorkGroupTeam.JsonAsync(await team.Lawyer.PutAsJsonAsync($"/api/scheduled-vacations/{(string)vacation["id"]!}",
+            new { version = (int)saved["vacation"]!["version"]!, from = Monday, to = Monday.AddDays(4) }, ct), ct);
+        Assert.Empty(again["days"]!.AsArray());
+        Assert.Equal(4, await BrunosEntriesAsync(team, ct));
 
         // Another vacation sharing a day is refused, whoever books it.
         await WorkGroupTeam.AssertProblemAsync(team.Lawyer.PostAsJsonAsync("/api/scheduled-vacations", new { from = Monday.AddDays(4), to = Monday.AddDays(8) }, ct), "vacation-overlap", ct);

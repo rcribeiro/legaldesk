@@ -95,3 +95,15 @@ public sealed class ScheduledVacation : IVersioned
 
 public sealed record ScheduledVacationData(
     Guid ProfessionalId, DateOnly From, DateOnly To, int? DailyMinutes, Guid MatterId, Guid ActivityTypeId, string Narrative, string? Note);
+
+/// <summary>
+/// A day for which a Scheduled Vacation created its entry (docs/specs/timesheet-productivity.md §3.9). Saving a vacation again
+/// creates only the days not here: refused or never created ones. A day whose entry the User deleted or moved stays here, so it
+/// doesn't come back; the vacation's own removal (dates changed, canceled) takes the row away with the entry.
+/// </summary>
+public sealed class ScheduledVacationDay(Guid vacationId, DateOnly day)
+{
+    public Guid VacationId { get; private set; } = vacationId;
+
+    public DateOnly Day { get; private set; } = day;
+}

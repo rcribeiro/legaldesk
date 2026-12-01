@@ -75,7 +75,7 @@ internal sealed class ScheduledVacationService(
     /// <summary>
     /// A new range or new fields: days that leave lose their entries; every day of the range without its entry gets one (those that
     /// join, and those refused or never made before: a save is also the retry, and repairs a crash between the vacation and its
-    /// entries). Entries already made keep their time and text.
+    /// entries). Entries already made keep their time and text; a day whose entry the User deleted or moved is not made again.
     /// </summary>
     public async Task<Outcome<VacationResult>> UpdateAsync(Guid id, int version, ScheduledVacationInput input, Actor actor, CancellationToken ct)
     {
@@ -123,7 +123,8 @@ internal sealed class ScheduledVacationService(
 
         var after = Days(vacation.From, vacation.To);
         var removed = await RemoveEntriesAsync(vacation.Id, before.Except(after).ToHashSet(), actor, ct);
-        var made = (await db.TimeEntries.AsNoTracking().Where(e => e.ScheduledVacationId == vacation.Id).Select(e => e.WorkedOn).ToListAsync(ct)).ToHashSet();
+        // Days it made once stay made, even when the User deleted or moved that entry since: only refused or never created ones return.
+        var made = (await db.ScheduledVacationDays.AsNoTracking().Where(d => d.VacationId == vacation.Id).Select(d => d.Day).ToListAsync(ct)).ToHashSet();
         var created = await CreateEntriesAsync(vacation, after.Where(d => !made.Contains(d)).ToList(), actor, ct);
         return Outcome<VacationResult>.Ok(new VacationResult(View(vacation), [.. removed, .. created]));
     }

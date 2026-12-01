@@ -373,6 +373,7 @@ internal sealed partial class TimeEntryService(
         if (vacationId is { } vacation)
         {
             entry.MarkVacation(vacation);
+            db.ScheduledVacationDays.Add(new ScheduledVacationDay(vacation, entry.WorkedOn)); // made: a later save won't remake it
         }
 
         db.TimeEntries.Add(entry);
@@ -802,6 +803,12 @@ internal sealed partial class TimeEntryService(
 
         var view = (await ViewsAsync([entry], ct))[0];
         db.TimeEntries.Remove(entry);
+        if (vacationId is { } fromVacation
+            && await db.ScheduledVacationDays.FirstOrDefaultAsync(d => d.VacationId == fromVacation && d.Day == entry.WorkedOn, ct) is { } made)
+        {
+            db.ScheduledVacationDays.Remove(made); // the vacation took the day back: extending it again remakes it
+        }
+
         AuditPasses(entry.Id, "delete", actor);
         try
         {

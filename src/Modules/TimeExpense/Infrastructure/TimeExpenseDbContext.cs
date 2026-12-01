@@ -28,6 +28,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<Domain.Timer> Timers => Set<Domain.Timer>();
     public DbSet<CopyRequestKey> CopyRequestKeys => Set<CopyRequestKey>();
     public DbSet<ScheduledVacation> ScheduledVacations => Set<ScheduledVacation>();
+    public DbSet<ScheduledVacationDay> ScheduledVacationDays => Set<ScheduledVacationDay>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -311,6 +312,13 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         vacation.Property(v => v.LegacyId).HasMaxLength(100);
         vacation.HasIndex(v => new { v.LegacySource, v.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
         vacation.Property(v => v.Version).IsConcurrencyToken();
+
+        // The days a vacation already made its entry for (at most 62 per vacation): a save fills only the others.
+        var vacationDay = modelBuilder.Entity<ScheduledVacationDay>();
+        vacationDay.ToTable(this.PortableTable("scheduled_vacation_day"));
+        vacationDay.HasKey(d => new { d.VacationId, d.Day });
+        vacationDay.Property(d => d.Day).HasPortableName(this, "made_on");
+        vacationDay.HasOne<ScheduledVacation>().WithMany().HasForeignKey(d => d.VacationId).OnDelete(DeleteBehavior.Cascade);
         entry.HasIndex(e => e.ScheduledVacationId); // a vacation's entries (only vacation entries are not null)
 
         // Ways through a closed period (ADR-0042 §4).
