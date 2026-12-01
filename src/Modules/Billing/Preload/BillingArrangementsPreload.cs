@@ -824,15 +824,24 @@ internal sealed class BillingArrangementsPreload(
     }
 
     /// <summary>
-    /// A Payor's own values (spec §8): kept only when set and different from the arrangement's; a value the platform can't
-    /// keep (a discount of 0 or outside −99.99..100, an unknown currency or language) is reported, and the rest migrates.
+    /// A Payor's own values (spec §8): kept only when set and different from what the Payor would get anyway; a value the
+    /// platform can't keep (a discount outside −99.99..100, an unknown currency or language) is reported, and the rest migrates.
+    /// A discount of 0 is "not set": LegalDesk 12 only suggests it from the Client (<c>INHERIT DescontoPadrao</c>,
+    /// <c>DefaultBackOfficeRegraFaturamentoPagadorView.cs:49-50</c>; column comment "sugerido do cliente", BO:5595) and no
+    /// computation reads it (the BackOffice engine has no discount policy, <c>.ia/BackOffice/07-o-que-nao-esta-pronto.md:29</c>).
+    /// The cover-letter language is kept unless it equals the Payor's effective invoice language (the arrangement's cover letter
+    /// is "same as the invoice").
     /// </summary>
     private static PayorOverrides? Overrides(LegacyPayor payor, string currency, Action<string> invalid)
     {
         decimal? discount = null;
         if (payor.Discount is { } d)
         {
-            if (d == 0m || d < -99.99m || d > 100m || decimal.Round(d, 2) != d)
+            if (d == 0m)
+            {
+                // Not set (see above): nothing to keep, nothing to report.
+            }
+            else if (d < -99.99m || d > 100m || decimal.Round(d, 2) != d)
             {
                 invalid(string.Create(CultureInfo.InvariantCulture, $"discount {d:0.00}"));
             }
@@ -875,10 +884,17 @@ internal sealed class BillingArrangementsPreload(
                 invalid($"{what} {legacy}");
             }
 
-            return language == BillingArrangement.DefaultLanguage ? null : language;
+            return language;
         }
 
-        var overrides = new PayorOverrides(ownCurrency, Language(payor.InvoiceLanguage, "invoiceLanguage"), Language(payor.CoverLetterLanguage, "coverLetterLanguage"), discount);
+        var invoiceLanguage = Language(payor.InvoiceLanguage, "invoiceLanguage");
+        var effectiveInvoiceLanguage = invoiceLanguage ?? BillingArrangement.DefaultLanguage;
+        var coverLetterLanguage = Language(payor.CoverLetterLanguage, "coverLetterLanguage");
+        var overrides = new PayorOverrides(
+            ownCurrency,
+            invoiceLanguage == BillingArrangement.DefaultLanguage ? null : invoiceLanguage,
+            coverLetterLanguage == effectiveInvoiceLanguage ? null : coverLetterLanguage,
+            discount);
         return overrides == new PayorOverrides() ? null : overrides;
     }
 

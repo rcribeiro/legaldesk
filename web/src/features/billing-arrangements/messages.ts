@@ -109,7 +109,7 @@ export const billingMessages = defineMessages({
     payorDiscountReplaces: "— no lugar dos descontos percentuais da regra",
     effectiveStandardOnly: "Efetivo: desconto padrão de {value} (da regra)",
     effectiveStandardAndOthers: "Efetivo: desconto padrão de {value} e outros descontos percentuais (da regra)",
-    effectiveOthersOnly: "Efetivo: descontos percentuais por caso (da regra)",
+    effectiveOthersOnly: "Efetivo: outros descontos percentuais (da regra)",
     effectiveFromArrangement: "Efetivo: {value} (da regra)",
     effectiveFromPayor: "Efetivo: {value} (deste pagador)",
     // Fixed fee (spec §4.1)
@@ -394,7 +394,7 @@ export const billingMessages = defineMessages({
     effectiveStandardOnly: "Effective: standard discount of {value} (from the arrangement)",
     effectiveStandardAndOthers:
       "Effective: standard discount of {value} and other percentage discounts (from the arrangement)",
-    effectiveOthersOnly: "Effective: percentage discounts per matter (from the arrangement)",
+    effectiveOthersOnly: "Effective: other percentage discounts (from the arrangement)",
     effectiveFromArrangement: "Effective: {value} (from the arrangement)",
     effectiveFromPayor: "Effective: {value} (this payor's)",
     // Fixed fee (spec §4.1)
@@ -679,7 +679,7 @@ export const billingMessages = defineMessages({
     payorDiscountReplaces: "— en lugar de los descuentos porcentuales del acuerdo",
     effectiveStandardOnly: "Efectivo: descuento estándar de {value} (del acuerdo)",
     effectiveStandardAndOthers: "Efectivo: descuento estándar de {value} y otros descuentos porcentuales (del acuerdo)",
-    effectiveOthersOnly: "Efectivo: descuentos porcentuales por asunto (del acuerdo)",
+    effectiveOthersOnly: "Efectivo: otros descuentos porcentuales (del acuerdo)",
     effectiveFromArrangement: "Efectivo: {value} (del acuerdo)",
     effectiveFromPayor: "Efectivo: {value} (de este pagador)",
     // Fixed fee (spec §4.1)
