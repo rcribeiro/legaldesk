@@ -82,8 +82,26 @@ internal sealed class MissingTimeReminders(
         // Due now: today is a working day of theirs and their chosen time has passed.
         var due = professionals.Where(p => Working(p, today) && time >= ReminderTime(Pref(p.Login!, TimePreference))).ToList();
         var reminders = due.Where(p => Pref(p.Login!, EnabledPreference) != "false" && !sent.Contains((p.Login!, MissingTimeNotice.Reminder))).ToList();
-        var leaders = due.Where(p => !sent.Contains((p.Login!, MissingTimeNotice.Digest)) && DigestFrequency(Pref(p.Login!, DigestPreference)) is var f
-            && (f == "daily" || (f == "weekly" && today.DayOfWeek == DayOfWeek.Monday))).ToList();
+        // Leaders: Professionals leading an active Work Group with the time-entries purpose, in one query (never every due User).
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var leaderIds = (await db.WorkGroups.AsNoTracking().Where(g => g.Active && g.ForTimeEntries)
+            .SelectMany(g => g.Memberships.Where(m => m.Role == WorkGroupRole.Leader).Select(m => m.ProfessionalId)).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        // Weekly digests go on the first working day of the week (Monday, or the next one when Monday is a holiday).
+        bool FirstWorkingDayOfWeek(Professional p)
+        {
+            for (var d = monday; d < today; d = d.AddDays(1))
+            {
+                if (Working(p, d))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        var leaders = due.Where(p => leaderIds.Contains(p.Id) && !sent.Contains((p.Login!, MissingTimeNotice.Digest))
+            && DigestFrequency(Pref(p.Login!, DigestPreference)) is var f && (f == "daily" || (f == "weekly" && FirstWorkingDayOfWeek(p)))).ToList();
         if (reminders.Count == 0 && leaders.Count == 0)
         {
             return;
@@ -117,12 +135,19 @@ internal sealed class MissingTimeReminders(
             var team = new List<(Professional, DateOnly, DateOnly)>();
             foreach (var memberId in authority.Periods.Keys)
             {
+                // Members without a sign-in are in the digest too (they get no reminder of their own): read once, below.
                 if (!byId.TryGetValue(memberId, out var member))
                 {
-                    continue; // no sign-in or left: not reminded, but still a Member (read below by id)
+                    member = await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == memberId && (p.LeftOn == null || p.LeftOn > today), cancellationToken);
+                    if (member is null)
+                    {
+                        continue;
+                    }
+
+                    byId[memberId] = member;
                 }
 
-                var (from, to) = weekly ? (today.AddDays(-7), today.AddDays(-1)) : await WindowAsync(member);
+                var (from, to) = weekly ? (monday.AddDays(-7), monday.AddDays(-1)) : await WindowAsync(member);
                 team.Add((member, from, to));
             }
 
@@ -131,11 +156,6 @@ internal sealed class MissingTimeReminders(
 
         // The day sums of everyone involved, in batches, over the widest window.
         var involved = reminders.Select(p => p.Id).Concat(teams.Values.SelectMany(t => t.Select(m => m.Member.Id))).Distinct().ToList();
-        if (involved.Count == 0)
-        {
-            return;
-        }
-
         var earliest = windows.Values.Select(w => w.From).Concat(teams.Values.SelectMany(t => t.Select(m => m.From))).DefaultIfEmpty(today).Min();
         var recorded = new Dictionary<(Guid, DateOnly), int>();
         foreach (var chunk in involved.Chunk(Batch))
@@ -157,8 +177,11 @@ internal sealed class MissingTimeReminders(
                     .Select(d => (d.Day, Missing: HoursTarget.WholeMinutes(HoursTarget.Missing(d.ExpectedMinutes, recorded.GetValueOrDefault((p.Id, d.Day))))))
                     .Where(d => d.Missing > tolerance).ToList();
 
+        // Every User evaluated today gets a row, notified or not, so the next runs skip them (at most one evaluation a day).
+        var notices = new List<Notice>();
         foreach (var p in reminders)
         {
+            db.MissingTimeNotices.Add(new MissingTimeNotice(p.Login!, MissingTimeNotice.Reminder, today, now));
             var (from, to) = windows[p.Id];
             var missing = MissingDays(p, from, to);
             if (missing.Count == 0)
@@ -166,16 +189,17 @@ internal sealed class MissingTimeReminders(
                 continue;
             }
 
-            await SendAsync(p.Login!, MissingTimeNotice.Reminder, today, now, new Notice(p.Login!, ReminderKind, new Dictionary<string, string>
+            notices.Add(new Notice(p.Login!, ReminderKind, new Dictionary<string, string>
             {
                 ["days"] = missing.Count.ToString(CultureInfo.InvariantCulture),
                 ["missing"] = Clock(missing.Sum(d => d.Missing)),
                 ["firstDay"] = missing[0].Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            }, $"/time-entries?from={missing[0].Day:yyyy-MM-dd}"), cancellationToken);
+            }, $"/time-entries?from={missing[0].Day:yyyy-MM-dd}&view=month"));
         }
 
         foreach (var leader in leaders)
         {
+            db.MissingTimeNotices.Add(new MissingTimeNotice(leader.Login!, MissingTimeNotice.Digest, today, now));
             var authority = await directory.AuthorityAsync(leader.Login!, WorkGroupPurpose.TimeEntries, cancellationToken);
             var lines = new List<string>();
             var days = 0;
@@ -199,34 +223,30 @@ internal sealed class MissingTimeReminders(
                 continue; // nothing to tell: no empty digest
             }
 
-            await SendAsync(leader.Login!, MissingTimeNotice.Digest, today, now, new Notice(leader.Login!, DigestKind, new Dictionary<string, string>
+            notices.Add(new Notice(leader.Login!, DigestKind, new Dictionary<string, string>
             {
                 ["members"] = lines.Count.ToString(CultureInfo.InvariantCulture),
                 ["days"] = days.ToString(CultureInfo.InvariantCulture),
                 ["missing"] = Clock(total),
                 ["lines"] = string.Join('\n', lines),
-            }, "/time-entries?professionalId=team"), cancellationToken);
+            }, "/time-entries?professionalId=team&view=month"));
         }
-    }
 
-    /// <summary>
-    /// Records the notice first (its primary key refuses a second one today, from any worker), then notifies. A failed
-    /// notification is not retried the same day: a missed reminder is better than two.
-    /// </summary>
-    private async Task SendAsync(string login, string kind, DateOnly today, DateTimeOffset now, Notice notice, CancellationToken ct)
-    {
-        db.MissingTimeNotices.Add(new MissingTimeNotice(login, kind, today, now));
+        // Recorded first, in one save: the primary key refuses a second run's rows (another worker), and then nothing is sent.
         try
         {
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException)
         {
             db.ChangeTracker.Clear();
-            return; // another worker sent it
+            return;
         }
 
-        await notifications.NotifyAsync(notice, ct);
+        foreach (var notice in notices)
+        {
+            await notifications.NotifyAsync(notice, cancellationToken); // a failure is not retried the same day: a missed reminder beats two
+        }
     }
 
     /// <summary>Minutes as h:mm (2:05), as the Timesheet writes them.</summary>

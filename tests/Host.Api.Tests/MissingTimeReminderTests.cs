@@ -26,6 +26,7 @@ public sealed class MissingTimeReminderTests(DatabaseFixture database)
     private static DateTimeOffset At(int day, int hour, int minute) => new(2026, 12, day, hour, minute, 0, TimeSpan.FromHours(-3));
 
     [Fact]
+    [QueryBudget("Missing time reminders, a run with nobody due")]
     public async Task A_timekeeper_is_reminded_once_a_business_day_and_a_Leader_gets_the_digest_of_their_Members()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -67,11 +68,16 @@ public sealed class MissingTimeReminderTests(DatabaseFixture database)
         await JsonAsync(await bruno.PostAsJsonAsync("/api/time-entries",
             new { professionalId = brunoId, matterId = matter, activityTypeId = type, workedOn = "2026-12-01", minutes = 360, narrative = "Pesquisa fictícia" }, ct), ct, HttpStatusCode.Created);
 
+        async Task RunInScopeAsync()
+        {
+            await using var scope = factory.Services.CreateTenantScope(tenant);
+            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "time-entries-missing-time").RunAsync(ct);
+        }
+
         async Task RunAsync(DateTimeOffset at)
         {
             clock.Now = at;
-            await using var scope = factory.Services.CreateTenantScope(tenant);
-            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "time-entries-missing-time").RunAsync(ct);
+            await RunInScopeAsync();
         }
 
         async Task<List<JsonObject>> BellAsync(HttpClient user) =>
@@ -81,9 +87,11 @@ public sealed class MissingTimeReminderTests(DatabaseFixture database)
         await RunAsync(At(2, 17, 0));
         Assert.Empty(await BellAsync(bruno));
 
-        // At 17:31: Bruno is missing 2:00 on one day; a rerun sends nothing more.
-        await RunAsync(At(2, 17, 31));
-        await RunAsync(At(2, 17, 46));
+        // At 17:31, two workers at once: Bruno is missing 2:00 on one day, told once; a later run reads only who was handled.
+        clock.Now = At(2, 17, 31);
+        await Task.WhenAll(RunInScopeAsync(), RunInScopeAsync());
+        clock.Now = At(2, 17, 46);
+        await QueryBudgets.MeasuredWorkAsync("Missing time reminders, a run with nobody due", RunInScopeAsync);
         var reminder = Assert.Single(await BellAsync(bruno));
         Assert.Equal(("time-entries.missing-time", "1", "2:00", "2026-12-01"),
             ((string)reminder["kind"]!, (string)reminder["values"]!["days"]!, (string)reminder["values"]!["missing"]!, (string)reminder["values"]!["firstDay"]!));
@@ -106,12 +114,18 @@ public sealed class MissingTimeReminderTests(DatabaseFixture database)
         Assert.Single(await BellAsync(bruno));
         Assert.Single(await BellAsync(carla), n => (string)n["kind"]! == "time-entries.team-missing-time");
 
-        // The firm turns the reminders off: nothing on Friday.
+        // Monday 7 December: the weekly digest covers last week (Bruno: Tuesday short by 2:00, Wednesday to Friday empty).
+        await RunAsync(At(7, 18, 0));
+        var weekly = (await BellAsync(carla)).Where(n => (string)n["kind"]! == "time-entries.team-missing-time").ToList();
+        Assert.Equal(2, weekly.Count);
+        Assert.Equal("BF: 4 · 26:00", (string)weekly[0]["values"]!["lines"]!); // newest first
+
+        // The firm turns the reminders off: nothing on Tuesday.
         var settings = await JsonAsync(await admin.GetAsync("/api/configuration/settings", ct), ct);
         Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync("/api/configuration/settings",
             new { basedOn = (int)settings["version"]!, values = new Dictionary<string, object?> { ["timeExpense.missingTimeReminders"] = false } }, ct)).StatusCode);
         var before = (await BellAsync(carla)).Count;
-        await RunAsync(At(4, 18, 0));
+        await RunAsync(At(8, 18, 0));
         Assert.Equal(before, (await BellAsync(carla)).Count);
     }
 
