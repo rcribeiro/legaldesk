@@ -25,7 +25,8 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 internal sealed partial class TimeEntryService(
     TimeExpenseDbContext db, IMatterDirectory matters, IPersonDirectory persons, TimeExpenseClock clock, IDataIssues dataIssues, ITenantSettings settings,
     IBusinessDays businessDays, IEnumerable<IWorkRecordedHandler> workHandlers, IWorkGroupDirectory workGroups, WorkGroupDirectory directory,
-    Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger, ITenantScopeFactory scopes, ITenantContext tenant, EbillingCodeCheck ebillingCheck)
+    Microsoft.Extensions.Logging.ILogger<TimeEntryService> logger, ITenantScopeFactory scopes, ITenantContext tenant, EbillingCodeCheck ebillingCheck,
+    IEnumerable<IEntryChangeHandler> changeHandlers)
 {
     /// <summary>The ways through a closed period the current save used, audited with it (ADR-0042 §4, §6).</summary>
     private readonly List<CutoffPass> _passes = [];
@@ -719,6 +720,11 @@ internal sealed partial class TimeEntryService(
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryRecordCodes, actor.Login, ct);
+        foreach (var handler in changeHandlers)
+        {
+            await handler.UpdatedAsync(entry, before.WorkedOn, ct); // Shared Entries follow their source (docs/specs/timesheet-productivity.md §3.10)
+        }
+
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await BillingVisibilityAsync(actor, ct)));
     }
 
@@ -818,6 +824,11 @@ internal sealed partial class TimeEntryService(
         }
 
         await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
+        foreach (var handler in changeHandlers)
+        {
+            await handler.DeletedAsync(entry.Id, ct);
+        }
+
         if (entry.Billable && entry.BillingStatus == BillingStatus.Unbilled)
         {
             await WorkRemovedAsync(entry.MatterId, entry.WorkedOn, actor.Login, ct);
