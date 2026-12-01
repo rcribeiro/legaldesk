@@ -101,20 +101,12 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         var december = await JsonAsync(await lawyer.PostAsJsonAsync("/api/time-entries", Entry("2026-12-01"), ct), ct, HttpStatusCode.Created);
         await AssertProblemAsync(lawyer.PutAsJsonAsync($"/api/time-entries/{(string)december["id"]!}", Entry("2026-10-30", 60, (int)december["version"]!), ct), "period-closed", ct);
         await AssertProblemAsync(lawyer.PostAsync($"/api/time-entries/{(string)december["id"]!}/duplicate", JsonContent.Create(new { workedOn = "2026-11-20" }), ct), "period-closed", ct);
-        await JsonAsync(await lawyer.PutAsJsonAsync($"/api/time-entries/{(string)december["id"]!}", Entry("2026-12-02", 90, (int)december["version"]!), ct), ct);
+        var moved = await JsonAsync(await lawyer.PutAsJsonAsync($"/api/time-entries/{(string)december["id"]!}", Entry("2026-12-02", 90, (int)december["version"]!), ct), ct);
 
-        // A reviewer who may change who time is billed as, without the closed-period exemption, still corrects it on a closed
-        // entry: a billing correction, like approval (ADR-0042 §3).
-        var reviewerProfile = await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles",
-            new { name = "Revisor de teste", permissions = new[] { "time-entries.view-all", "time-entries.change-billed-as", "time-entries.view-billing" } }, ct), ct, HttpStatusCode.Created);
-        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/rita.revisora/profiles", new { profileIds = new[] { (string)reviewerProfile["id"]! } }, ct), ct);
-        var reviewer = factory.CreateClient().As("rita.revisora", tenant, "user");
-        var billedAs = await JsonAsync(await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)november["id"]!}",
-            new { version = (int)november["version"]!, professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-11-27", minutes = 60, narrative = "Análise fictícia", billedAsProfessionalId = carla }, ct), ct);
-        Assert.Equal(carla, (string)billedAs["billedAs"]!["id"]!);
-        // Any other change by the same reviewer is still refused: she has no right to record Bruno's time anyway (403).
-        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)november["id"]!}",
-            new { version = (int)billedAs["version"]!, professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-11-27", minutes = 90, narrative = "Análise fictícia" }, ct)).StatusCode);
+        // The timesheet never changes who time is billed as (ADR-0053 §7): on Revisão por caso, never Cut-off checked.
+        var billedAs = await admin.PutAsJsonAsync($"/api/time-entries/{(string)december["id"]!}",
+            new { version = (int)moved["version"]!, professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-12-02", minutes = 90, narrative = "Análise fictícia", billedAsProfessionalId = carla }, ct);
+        Assert.Contains("billed-as-on-review", await billedAs.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
         // Firm Holidays can't change the days the Cut-off has closed (last close: 2026-12-02 12:00): not on or before that day,
         // nor a yearly one that would reopen November (01/12 counts in its tolerance). Later ones, or ones inside the period, can.
@@ -254,7 +246,7 @@ public sealed class CutoffApiTests(DatabaseFixture database)
     }
 
     [Fact]
-    public async Task A_billable_change_on_a_closed_day_needs_a_way_through_the_Cutoff_and_is_audited_but_billed_as_alone_does_not()
+    public async Task Billing_actions_on_a_closed_day_are_never_Cutoff_checked()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new TestClock(At(2026, 12, 9, 10, 0));
@@ -283,9 +275,6 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         }, ct), ct, HttpStatusCode.Created))["id"]!;
         var matter = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/matters", new { clientId = client, title = "Consultoria Fictícia", openedOn = "2024-01-02" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var type = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct), ct, HttpStatusCode.Created))["id"]!;
-        object Entry(int version, bool billable, string? billedAs = null) =>
-            new { version, professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-10-20", minutes = 60, narrative = "Análise fictícia", billable, billedAsProfessionalId = billedAs };
-
         // An October entry, then a monthly Cut-off: October is closed on 09/12.
         var entry = await JsonAsync(await lawyer.PostAsJsonAsync("/api/time-entries",
             new { professionalId = bruno, matterId = matter, activityTypeId = type, workedOn = "2026-10-20", minutes = 60, narrative = "Análise fictícia" }, ct), ct, HttpStatusCode.Created);
@@ -293,53 +282,41 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         var settings = await JsonAsync(await admin.GetAsync("/api/configuration/settings", ct), ct);
         await JsonAsync(await admin.PutAsJsonAsync("/api/configuration/settings", new { basedOn = (int)settings["version"]!, values = new Dictionary<string, object?> { ["timeExpense.cutoff.monthly"] = true } }, ct), ct);
 
-        // A reviewing partner (time-entries.set-billable, no closed-period exemption).
-        var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
-        string ProfileId(string key) => (string)profiles.Single(p => (string?)p!["builtInKey"] == key)!["id"]!;
-        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/paulo.socio/profiles", new { profileIds = new[] { ProfileId("partner") } }, ct), ct);
-        var partner = factory.CreateClient().As("paulo.socio", tenant, "user");
+        // Example 14 (ADR-0053 §5): the Administrator (billing-review-any) cuts, marks non-billable, changes billed-as and marks
+        // reviewed on the closed day: accepted, and no Cut-off pass recorded.
+        async Task<JsonObject> ActAsync(string action, object values)
+        {
+            var current = await JsonAsync(await admin.GetAsync($"/api/time-entries/{id}", ct), ct);
+            var item = JsonSerializerExtensions.ToJsonObject(values);
+            item["id"] = id;
+            item["version"] = (int)current["version"]!;
+            var result = await JsonAsync(await admin.PostAsJsonAsync("/api/time-entries/billing-review", new JsonObject { ["action"] = action, ["items"] = new JsonArray(item) }, ct), ct);
+            return result["results"]![0]!.AsObject();
+        }
 
-        // Billed as alone is exempt from the Cut-off (ADR-0042); a billable change is not, alone or with it.
-        var billedAs = await JsonAsync(await partner.PutAsJsonAsync($"/api/time-entries/{id}", Entry((int)entry["version"]!, true, carla), ct), ct);
-        Assert.Equal(carla, (string)billedAs["billedAs"]!["id"]!);
-        var version = (int)billedAs["version"]!;
-        await AssertProblemAsync(partner.PutAsJsonAsync($"/api/time-entries/{id}", Entry(version, false, carla), ct), "period-closed", ct);
-        await AssertProblemAsync(partner.PutAsJsonAsync($"/api/time-entries/{id}", Entry(version, false, bruno), ct), "period-closed", ct);
-
-        // A Reclassification Window naming the partner lets the billable change through, and it is audited.
-        Assert.Equal(HttpStatusCode.OK, (await partner.GetAsync("/api/me/access", ct)).StatusCode); // a known User
-        var window = await JsonAsync(await admin.PostAsJsonAsync("/api/reclassification-windows",
-            new { users = new[] { "paulo.socio" }, clientId = client, from = "2026-10-01", to = "2026-10-31", until = "2026-12-15T23:59", reason = "Revisão de cobrança" }, ct), ct, HttpStatusCode.Created);
-        var both = await JsonAsync(await partner.PutAsJsonAsync($"/api/time-entries/{id}", Entry(version, false, bruno), ct), ct);
-        Assert.Equal((false, bruno), ((bool)both["billable"]!, (string)both["billedAs"]!["id"]!));
+        Assert.True((bool)(await ActAsync("set-billable-time", new { billableMinutes = 30 }))["ok"]!);
+        Assert.True((bool)(await ActAsync("set-billable", new { billable = false }))["ok"]!);
+        Assert.True((bool)(await ActAsync("set-billed-as", new { billedAsProfessionalId = carla }))["ok"]!);
+        Assert.True((bool)(await ActAsync("mark-reviewed", new { }))["ok"]!);
+        var reviewed = await JsonAsync(await admin.GetAsync($"/api/time-entries/{id}", ct), ct);
+        Assert.Equal((30, false, carla, "Reviewed"), ((int)reviewed["billableMinutes"]!, (bool)reviewed["billable"]!, (string)reviewed["billedAs"]!["id"]!,
+            (string)reviewed["billingReview"]!["status"]!));
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
-            var use = Assert.Single(await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntryCutoffUses.AsNoTracking()
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntryCutoffUses.AsNoTracking()
                 .Where(u => u.TimeEntryId == Guid.Parse(id)).ToListAsync(ct));
-            Assert.Equal((CutoffBypass.ReclassificationWindow, Guid.Parse((string)window["id"]!), "update", "paulo.socio"), (use.Bypass, use.ExceptionId!.Value, use.Action, use.UsedBy));
         }
 
-        // The Faturista's closed-period exemption lets it through too, audited with the Permission.
-        await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/fatima.billing/profiles", new { profileIds = new[] { ProfileId("billing-clerk") } }, ct), ct);
-        var billing = factory.CreateClient().As("fatima.billing", tenant, "user");
-        var back = await JsonAsync(await billing.PutAsJsonAsync($"/api/time-entries/{id}", Entry((int)both["version"]!, true, bruno), ct), ct);
-        Assert.True((bool)back["billable"]!);
-        await using (var scope = factory.Services.CreateTenantScope(tenant))
-        {
-            var uses = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntryCutoffUses.AsNoTracking()
-                .Where(u => u.TimeEntryId == Guid.Parse(id) && u.UsedBy == "fatima.billing").ToListAsync(ct);
-            Assert.Equal((CutoffBypass.Permission, "time-entries.closed-period"), (Assert.Single(uses).Bypass, uses[0].Permission));
-        }
-
-        // A billed (locked) entry refuses a review too.
+        // A billed (locked) entry refuses every billing action.
+        Assert.True((bool)(await ActAsync("undo", new { }))["ok"]!);
         await using (var scope = factory.Services.CreateTenantScope(tenant))
         {
             await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == Guid.Parse(id))
                 .ExecuteUpdateAsync(u => u.SetProperty(e => e.BillingStatus, BillingStatus.Billed), ct);
         }
 
-        await AssertProblemAsync(billing.PutAsJsonAsync($"/api/time-entries/{id}", Entry((int)back["version"]!, false, bruno), ct), "entry-locked", ct);
-        await AssertProblemAsync(billing.PutAsJsonAsync($"/api/time-entries/{id}", Entry((int)back["version"]!, true, carla), ct), "entry-locked", ct);
+        Assert.Equal("entry-locked", (string)(await ActAsync("set-billable", new { billable = true }))["code"]!);
+        Assert.Equal("entry-locked", (string)(await ActAsync("mark-reviewed", new { }))["code"]!);
     }
 
     private static async Task AssertProblemAsync(Task<HttpResponseMessage> call, string code, CancellationToken ct)

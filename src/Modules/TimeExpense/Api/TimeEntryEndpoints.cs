@@ -151,7 +151,7 @@ internal static class TimeEntryEndpoints
 }
 
 /// <summary>A Time Entry as sent: <see cref="Minutes"/> is the time worked in minutes, rounded up to the billing increment on save.</summary>
-/// <remarks><see cref="BilledAsProfessionalId"/>: optional; a different value than the current one needs <c>time-entries.change-billed-as</c>.</remarks>
+/// <remarks><see cref="Billable"/>, <see cref="BilledAsProfessionalId"/>: optional; a value other than the current one is refused (<c>billable-on-review</c>, <c>billed-as-on-review</c>): billing actions change them (ADR-0053 §7).</remarks>
 /// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry, which resubmits it (ADR-0042 §5).</remarks>
 internal sealed record TimeEntryRequest(
     int? Version, Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,

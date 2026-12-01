@@ -111,6 +111,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         {
             t.HasAllowedValues<BillingStatus>(this, "billing_status");
             t.HasAllowedValues<ApprovalStatus>(this, "approval_status");
+            t.HasAllowedValues<BillingReviewStatus>(this, "billing_review_status");
             t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
             t.HasRange(this, "billable_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (ADR-0053 §1)
         });
@@ -136,6 +137,12 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.RejectionNote).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         entry.Property(e => e.ApprovalResponse).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         entry.Ignore(e => e.Approved);
+        // Billing Review (ADR-0053 §2): Revisão por caso's level 2 reads one Matter's entries of one state, newest first, by keyset.
+        entry.Property(e => e.BillingReviewStatus).HasConversion<string>().HasMaxLength(10).HasDefaultValue(BillingReviewStatus.Pending);
+        entry.Property(e => e.BillingReviewedBy).HasMaxLength(200);
+        entry.Ignore(e => e.BillingReviewed);
+        entry.HasIndex(e => new { e.MatterId, e.BillingReviewStatus, e.WorkedOn, e.CreatedAt, e.Id });
+        entry.Property(e => e.FixedFeeReviewed).HasPortableName(this, "reviewed"); // released name (LegalDesk 12 REVISAO_FATURAMENTO)
         entry.Property(e => e.WorkedMinutes).HasPortableName(this, "duration_minutes"); // released name; Worked Time
         entry.Property(e => e.BillableMinutesSet).HasPortableName(this, "billable_minutes");
         entry.Ignore(e => e.BillableMinutes);
@@ -186,6 +193,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         approvalChange.Property(c => c.Reasons).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         approvalChange.Property(c => c.Text).HasPortableName(this, "change_text").HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         approvalChange.Property(c => c.ChangedBy).HasMaxLength(200);
+        approvalChange.ToTable(t => t.HasAllowedValues<ReviewKind>(this, "kind"));
+        approvalChange.Property(c => c.Kind).HasConversion<string>().HasMaxLength(10).HasDefaultValue(ReviewKind.Quality);
+        approvalChange.JsonColumn(c => c.Changes, this, "changes");
 
         // The Matter picker's Favoritos (docs/specs/matter-search.md); matter_id references Legal's matter (SQL in the migration).
         // The Matter review route (ADR-0053 §3): matter_id's foreign key to Legal's matter is SQL in the migration (ADR-0031);

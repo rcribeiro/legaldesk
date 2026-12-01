@@ -4,15 +4,16 @@ Em **Administração › Configurações**, os **administradores do escritório*
 
 ## Lançamento de horas
 
-| Campo                             | O que faz                                                                                                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Unidade de tempo (minutos)**    | O tempo lançado é arredondado para cima em múltiplos deste valor: 10 (padrão), 6, 5, 1 ou outro de 1 a 60. Com 6, `0:07` vira `0:12`. Vale para lançamentos novos e para tempos alterados; os já salvos não mudam. |
-| **Cliente de tempo complementar** | O cliente interno do escritório. Somente os casos dele aceitam lançamentos em **datas futuras**, por exemplo férias programadas. Em branco, nenhum caso aceita datas futuras.                                      |
-| **Caso de férias**                | O caso do cliente de tempo complementar em que as férias são lançadas. Escolha antes o cliente.                                                                                                                    |
+| Campo                                               | O que faz                                                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Unidade de tempo (minutos)**                      | O tempo lançado é arredondado para cima em múltiplos deste valor: 10 (padrão), 6, 5, 1 ou outro de 1 a 60. Com 6, `0:07` vira `0:12`. Vale para lançamentos novos e para tempos alterados; os já salvos não mudam. |
+| **Cliente de tempo complementar**                   | O cliente interno do escritório. Somente os casos dele aceitam lançamentos em **datas futuras**, por exemplo férias programadas. Em branco, nenhum caso aceita datas futuras.                                      |
+| **Caso de férias**                                  | O caso do cliente de tempo complementar em que as férias são lançadas. Escolha antes o cliente.                                                                                                                    |
+| **Exigir justificativa para cortar tempo revisado** | Ligado, quem revisa as horas por caso precisa explicar por que deixa o tempo revisado abaixo do tempo trabalhado; a justificativa fica no histórico do lançamento. Desligado (padrão), não pede.                   |
 
 Para buscar o cliente, digite parte do nome, do código ou do CNPJ/CPF e escolha-o na lista; **Remover** deixa o campo em branco. Clique em **Salvar**: a tela confirma com o número da nova versão.
 
-Na migração do LegalDesk 12, estes campos vêm das preferências _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_ e _CASO_FERIAS_. **Até a virada, cada pré-carga traz de novo os valores do sistema anterior**: o que for alterado aqui antes disso volta ao valor de lá.
+Na migração do LegalDesk 12, estes campos vêm das preferências _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_, _CASO_FERIAS_, _TIMESHEET_EXIBIR_TEMPO_REVISADO_ e _JUSTIFICA_CORTE_HORAS_ (S liga, N ou vazio desliga). **Até a virada, cada pré-carga traz de novo os valores do sistema anterior**: o que for alterado aqui antes disso volta ao valor de lá.
 
 Mudar a unidade de tempo não altera lançamentos já salvos: o tempo de um lançamento só muda quando alguém digita outro tempo. Publicar outras alterações da configuração ou desfazer uma versão também não muda estas configurações, a não ser que se peça explicitamente; cada alteração fica registrada com o valor anterior e o novo. Se um cliente ou caso escolhido aqui deixar de ser válido, a tela mostra um aviso e a configuração fica sem efeito até ser revista.
 

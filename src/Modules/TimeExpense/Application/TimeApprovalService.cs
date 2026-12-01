@@ -19,7 +19,7 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// </summary>
 internal sealed partial class TimeApprovalService(
     TimeExpenseDbContext db, TimeEntryService entries, WorkGroupDirectory directory, TimeExpenseClock clock, ITenantSettings settings, IBusinessDays businessDays,
-    INotifications notifications, Microsoft.Extensions.Logging.ILogger<TimeApprovalService> logger)
+    INotifications notifications, Microsoft.Extensions.Logging.ILogger<TimeApprovalService> logger, LegalDesk.Modules.Legal.Contracts.IMatterDirectory matters)
 {
     /// <summary>At most this many entries per bulk request (the review screen sends at most one page, ≤ 200).</summary>
     public const int MaxBulk = 500;
@@ -203,11 +203,14 @@ internal sealed partial class TimeApprovalService(
         var now = clock.Now;
         var wanted = items.GroupBy(i => i.Id).Select(g => g.First()).ToList();
 
+        IReadOnlyDictionary<Guid, LegalDesk.Modules.Legal.Contracts.MatterReviewers>? routes = null;
         for (var attempt = 0; ; attempt++)
         {
             var ids = wanted.Select(i => i.Id).ToList();
             var loaded = await db.TimeEntries.WhereIn(e => e.Id, ids).ToDictionaryAsync(e => e.Id, ct);
             var currentReasons = (await db.TimeEntryRejectionReasons.WhereIn(r => r.TimeEntryId, ids).ToListAsync(ct)).ToLookup(r => r.TimeEntryId);
+            // The Matter route (ADR-0053 §3): read from the Matters now, never from the read model.
+            routes = approveAny || own is null ? null : await matters.ReviewersAsync(loaded.Values.Select(e => e.MatterId).Distinct().ToList(), ct);
             var results = new List<ApprovalItemResult>(wanted.Count);
             var done = new List<TimeEntry>();
             foreach (var item in wanted)
@@ -266,8 +269,9 @@ internal sealed partial class TimeApprovalService(
                 return Refused(item.Id, "not-found", "This time entry no longer exists.");
             }
 
-            var mayApprove = approveAny || authority?.MayApprove(entry.ProfessionalId, entry.WorkedOn) == true;
-            var sees = seesAll || entry.ProfessionalId == own || authority?.On(entry.ProfessionalId, entry.WorkedOn) is not null;
+            var onRoute = own is { } me && routes?.GetValueOrDefault(entry.MatterId)?.RoleOf(me) is not null;
+            var mayApprove = approveAny || onRoute || authority?.MayApprove(entry.ProfessionalId, entry.WorkedOn) == true;
+            var sees = seesAll || onRoute || entry.ProfessionalId == own || authority?.On(entry.ProfessionalId, entry.WorkedOn) is not null;
             if (!sees)
             {
                 return Refused(item.Id, "not-found", "This time entry no longer exists.");
@@ -287,7 +291,7 @@ internal sealed partial class TimeApprovalService(
 
             if (!mayApprove)
             {
-                return Refused(item.Id, "not-your-team", "You approve only the time of the members you lead in a Work Group for time entries.", forbidden: true);
+                return Refused(item.Id, "not-your-team", "You approve only the time of the members you lead in a Work Group for time entries, or of the matters you review.", forbidden: true);
             }
 
             if (entry.Version != item.Version)
@@ -384,7 +388,7 @@ internal sealed partial class TimeApprovalService(
 
         return await db.TimeEntryApprovalChanges.AsNoTracking().Where(c => c.TimeEntryId == id)
             .OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).Take(200)
-            .Select(c => new ApprovalChangeView(c.Action, c.Status, c.Reasons, c.Text, c.ChangedBy, c.ChangedAt)).ToListAsync(ct);
+            .Select(c => new ApprovalChangeView(c.Action, c.Status, c.Reasons, c.Text, c.ChangedBy, c.ChangedAt, c.Kind, c.Changes)).ToListAsync(ct);
     }
 
     /// <summary>The keyset position of a review row: its day, when it was created and its id.</summary>
@@ -433,4 +437,26 @@ public sealed record ReviewCounts(int Pending, int Rejected, int Approved, int W
 /// <summary>A page of the review list: the entries, the count of each status, and the cursor of the next page (null on the last).</summary>
 public sealed record ReviewPage(IReadOnlyList<TimeEntryView> Items, ReviewCounts Counts, string? Next);
 
-public sealed record ApprovalChangeView(string Action, ApprovalStatus Status, string? Reasons, string? Text, string ChangedBy, DateTimeOffset ChangedAt);
+/// <summary>A history row: quality or billing (<paramref name="Kind"/>), with the fields changed as JSON (<paramref name="Changes"/>).</summary>
+public sealed record ApprovalChangeView(
+    string Action, ApprovalStatus Status, string? Reasons, string? Text, string ChangedBy, DateTimeOffset ChangedAt, ReviewKind Kind = ReviewKind.Quality,
+    [property: System.Text.Json.Serialization.JsonConverter(typeof(RawJsonConverter))] string? Changes = null);
+
+/// <summary>Writes a stored JSON text as JSON (not as a quoted string).</summary>
+internal sealed class RawJsonConverter : System.Text.Json.Serialization.JsonConverter<string?>
+{
+    public override string? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
+        System.Text.Json.JsonDocument.ParseValue(ref reader).RootElement.GetRawText();
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, string? value, System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null)
+        {
+            writer.WriteNullValue();
+        }
+        else
+        {
+            writer.WriteRawValue(value);
+        }
+    }
+}

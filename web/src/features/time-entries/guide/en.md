@@ -9,7 +9,7 @@ A **time entry** records the time a timekeeper worked on a matter on one day: th
 3. Choose the **activity type**.
 4. Check the **date** (today by default) and enter the **time**.
 5. Write the **narrative**. If you like, click **Add an internal note** for a note the client doesn't see.
-6. Clear **Billable** if the time shouldn't be charged to the client. Only roles with the permission **Mark time as billable or non-billable** (among the built-in roles: Administrador, Administrador de faturamento, Faturista and Sócio revisor) can change this box. For everyone else, new time is billable and editing an entry keeps its stored value; the box shows but can't be changed, with the reason. Nobody marks their own time: ask a reviewer or the billing team.
+6. **Billable** shows read-only: new time is billable, and whether it is charged to the client is decided by the matter's reviewers (the responsible attorney, the matter reviewer and the additional reviewers) when they review the matter's time, not on the form. The same goes for the timekeeper the time is billed as: the one who did the work, unless a matter reviewer changes it.
 7. Click **Save time entry**.
 
 The page confirms right away (for example, "Time entry saved: 1:30 on 100/0001 · Advice") and clears the form, keeping the timekeeper and the date, so you can record the next entry immediately.
@@ -83,7 +83,7 @@ The **grace period** counts **business days** (Monday to Friday, except the firm
 
 **Each office has its own business days.** A timekeeper's days are counted on the calendar of the **office** they belonged to that month (the office of their period in the professionals' records): whole-firm holidays, national ones, those of the office's state and municipality, and the office's own. So the same period may close on one day in São Paulo and another in Rio de Janeiro, and a São Paulo state holiday delays only the cut-off of the people there. Someone with no office that month gets the whole-firm and national holidays. The Timesheet notice says which calendar applies to you. The time to fix rejected entries, unlocks and reclassification windows follow the same rule.
 
-Roles with the exception **May record time in a closed period** (Administrador and Faturista, out of the box) aren't bound by it; the notice tells them so. Correcting only an entry's billed-as timekeeper doesn't depend on the cut-off either. To record or reclassify in a closed period without that exception, ask for an **unlock** or a **reclassification window** (below).
+Roles with the exception **May record time in a closed period** (Administrador and Faturista, out of the box) aren't bound by it; the notice tells them so. The matter reviewers' review (billable time, billable, narrative, billed-as timekeeper) doesn't depend on the cut-off either: it doesn't change what the timekeeper recorded. To record or reclassify in a closed period without that exception, ask for an **unlock** or a **reclassification window** (below).
 
 ## Unlocks and reclassification
 
@@ -104,7 +104,7 @@ Time entries go through **approval**: each one is **Pending**, **Approved** or *
 
 In [Time › Time approval](/time-entries/review) you see the entries you may approve in a **period** (at most a year; the page opens from the first day of last month to today), filter by timekeeper and matter, and switch between **Pending**, **Rejected** and **Approved**, each tab with its count. Select entries (or the whole page) and use **Approve** or **Reject**; each row's **Actions** menu also has **Undo** and the approval **History**. If an entry can't be reviewed (for example, because the timekeeper changed it in the meantime), the page says how many and why, and the others are reviewed.
 
-- **Approve** locks the entry: nobody changes or deletes it anymore, not even who it is billed as or whether it is billable. To fix it, the reviewer uses **Undo** and the entry goes back to pending.
+- **Approve** locks the entry's record: the timekeeper no longer changes or deletes it. To fix it, the reviewer uses **Undo** and the entry goes back to pending. Approving doesn't lock billing: the matter's reviewers can still adjust its billable time, whether it is billable and the narrative the client reads.
 - **Reject** asks for at least one **reason** from the firm's list and, optionally, a note. The timekeeper is notified in the bell and by e-mail (they can turn the e-mail off under **Preferences › Notifications**).
 - Approval **doesn't depend on the timesheet cut-off**: approving, rejecting and undoing work in closed periods too, because they don't change what was recorded.
 - **Billed**, **written-off**, **billing-reviewed** or **prebilled** entries don't change approval.
@@ -123,7 +123,6 @@ What else you can do depends on your **active role** (top right; see the Roles g
 
 - **Record and correct other timekeepers' time** (built-in roles Secretariado, Faturista and Administrador): you search for the timekeeper by name or initials on the form and filter the Timesheet by timekeeper (your own by default). Besides your own and your team's time, you see **the time you recorded** for others; the rest of a partner's time, for example, shows only to those with **See every timekeeper's time** or who lead them in a work group. For time brought over from LegalDesk 12, what counts is who entered it there, by user name.
 - **See every timekeeper's time** (Sócio revisor, Faturista, Administrador): you filter the Timesheet by timekeeper.
-- **Change the billed-as timekeeper** (Sócio revisor, Faturista, Administrador): the form shows **Billed as**, the timekeeper the time is billed under. Leave it empty to bill it as the timekeeper who did the work. Nobody changes it on their own time: the field doesn't show on your own entries. If you can't record that timekeeper's time (as a reviewing partner), the entry opens with every other field locked and you change only this one. Actions your role doesn't allow show disabled, with the reason.
 
 ### Work groups: your team
 

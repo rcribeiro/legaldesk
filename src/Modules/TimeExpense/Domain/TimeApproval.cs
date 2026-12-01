@@ -91,18 +91,42 @@ public sealed class TimeEntryRejectionReason
     public static TimeEntryRejectionReason Of(Guid timeEntryId, Guid reasonId) => new() { TimeEntryId = timeEntryId, RejectionReasonId = reasonId };
 }
 
+/// <summary>Which review a history row belongs to (ADR-0053 §9).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ReviewKind>))]
+public enum ReviewKind
+{
+    /// <summary>The quality review (Time Approval) and the record.</summary>
+    Quality,
+
+    /// <summary>The Billing Review and the billing fields.</summary>
+    Billing,
+}
+
+/// <summary>One field a review action changed, with the values before and after (ADR-0053 §9).</summary>
+public sealed record FieldChange(string Field, object? Before, object? After);
+
 /// <summary>
-/// One step in a Time Entry's approval (ADR-0042 §5): approve, reject, undo or resubmit, with the resulting status, the reasons'
-/// names as they were, the note or response, who and when. Append-only; it outlives a deleted entry (no foreign key to it).
+/// One step in a Time Entry's review history (ADR-0042 §5, ADR-0053 §9): quality (approve, reject, undo, resubmit, and a
+/// reviewer's transfer or day change) or billing (mark-reviewed, undo-review, review-reset, billable-time, billable, billed-as,
+/// edit-narrative), with the resulting approval status, the reasons' names as they were, the note, response or justification,
+/// the fields changed (before and after), who and when. Append-only; it outlives a deleted entry (no foreign key to it).
 /// </summary>
 public sealed class TimeEntryApprovalChange
 {
     public const int TextMaxLength = 2000;
 
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
+
     private TimeEntryApprovalChange()
     {
         Action = ChangedBy = "";
+        Kind = ReviewKind.Quality;
     }
+
+    public ReviewKind Kind { get; private set; }
+
+    /// <summary>The fields changed, as JSON <c>[{ field, before, after }]</c>; null when none.</summary>
+    public string? Changes { get; private set; }
 
     public Guid Id { get; private set; }
     public Guid TimeEntryId { get; private set; }
@@ -133,6 +157,16 @@ public sealed class TimeEntryApprovalChange
             ChangedBy = user,
             ChangedAt = now,
         };
+
+    /// <summary>A billing action's row (ADR-0053 §9), with the fields it changed and the justification of a cut.</summary>
+    public static TimeEntryApprovalChange OfBilling(
+        Guid timeEntryId, string action, ApprovalStatus status, IReadOnlyList<FieldChange>? changes, string? text, string user, DateTimeOffset now, ReviewKind kind = ReviewKind.Billing)
+    {
+        var row = Of(timeEntryId, action, status, null, text, user, now);
+        row.Kind = kind;
+        row.Changes = changes is null or [] ? null : System.Text.Json.JsonSerializer.Serialize(changes, Json);
+        return row;
+    }
 
     private static string? Clip(string? text) =>
         string.IsNullOrWhiteSpace(text) ? null : text.Length > TextMaxLength ? text[..TextMaxLength] : text;

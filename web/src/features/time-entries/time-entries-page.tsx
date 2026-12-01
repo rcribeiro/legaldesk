@@ -567,10 +567,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             mayChange={mayChange}
             mayDelete={(entry) => may(entry, "Delete")}
             mayRecord={(entry) => may(entry, "Record")}
-            mayChangeBilledAs={(entry) =>
-              (can("time-entries.change-billed-as") || can("time-entries.set-billable")) &&
-              entry.professional.id !== me?.id
-            }
+            // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
+            mayChangeBilledAs={() => false}
           />
           {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
             <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />

@@ -4,7 +4,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Checkbox, Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { ClientPicker } from "@/features/matters/client-picker";
 import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
@@ -22,6 +22,7 @@ import { ValuationSettings } from "./valuation-settings";
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
 const MATTER = "timeExpense.vacationMatterId";
+const JUSTIFY_CUTS = "timeExpense.justifyBillableCuts";
 
 type ClientRef = { id: string; code: string; name: string };
 
@@ -38,6 +39,7 @@ export function SettingsPage() {
   const [increment, setIncrement] = useState("");
   const [client, setClient] = useState<ClientRef | null>(null);
   const [matter, setMatter] = useState<PickedMatter | null>(null);
+  const [justifyCuts, setJustifyCuts] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,6 +47,7 @@ export function SettingsPage() {
   async function apply(settings: SettingsResponse) {
     setLoaded(settings);
     setIncrement(String(settings.values[INCREMENT] ?? ""));
+    setJustifyCuts(settings.values[JUSTIFY_CUTS] === true);
     const matterId = settings.values[MATTER];
     setMatter(typeof matterId === "string" ? await loadMatter(api, matterId) : null);
     const clientId = settings.values[CLIENT];
@@ -89,6 +92,7 @@ export function SettingsPage() {
         [INCREMENT]: minutes,
         [CLIENT]: client?.id ?? null,
         [MATTER]: client && matter ? matter.id : null,
+        [JUSTIFY_CUTS]: justifyCuts,
       },
     });
     setBusy(false);
@@ -207,6 +211,18 @@ export function SettingsPage() {
             <Input disabled value="" placeholder={m.none} />
           )}
         </Field>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <Checkbox
+              id="setting-justify-cuts"
+              checked={justifyCuts}
+              disabled={!loaded}
+              onChange={(e) => setJustifyCuts(e.target.checked)}
+            />
+            {m.justifyCuts}
+          </label>
+          <p className="pl-6 text-xs text-muted-foreground">{m.justifyCutsHelp}</p>
+        </div>
         <div>
           <Button type="submit" disabled={busy || !loaded}>
             <Icon name="save" /> {m.save}
