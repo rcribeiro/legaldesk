@@ -263,6 +263,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Parcela sem valor",
     "instalment-value-not-positive.help":
       "O valor base da parcela era zero ou negativo. Informe o valor certo na regra de faturamento.",
+    "instalment-corrected-not-positive": "Valor corrigido da parcela negativo",
+    "instalment-corrected-not-positive.help":
+      "O valor corrigido da parcela no sistema anterior era negativo (valor ao lado) e não foi usado; vale o valor base. Confira a parcela.",
     "instalment-due-date-repaired": "Vencimento da parcela preenchido",
     "instalment-due-date-repaired.help":
       "A parcela não tinha data de vencimento; foi usado o fim (ou o início) do período de referência. Confira o vencimento na regra de faturamento.",
@@ -543,6 +546,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Installment with no amount",
     "instalment-value-not-positive.help":
       "The installment's base amount was zero or less. Enter the right amount on the billing arrangement.",
+    "instalment-corrected-not-positive": "Negative adjusted installment amount",
+    "instalment-corrected-not-positive.help":
+      "The installment's adjusted amount in the previous system was negative (shown) and wasn't used; the base amount applies. Check the installment.",
     "instalment-due-date-repaired": "Installment due date filled in",
     "instalment-due-date-repaired.help":
       "The installment had no due date; the end (or start) of its reference period was used. Check the due date on the billing arrangement.",
@@ -826,6 +832,9 @@ export const dataIssueMessages = defineMessages({
     "instalment-value-not-positive": "Cuota sin importe",
     "instalment-value-not-positive.help":
       "El importe base de la cuota era cero o negativo. Indica el importe correcto en el acuerdo de facturación.",
+    "instalment-corrected-not-positive": "Importe ajustado de la cuota negativo",
+    "instalment-corrected-not-positive.help":
+      "El importe ajustado de la cuota en el sistema anterior era negativo (al lado) y no se usó; vale el importe base. Revisa la cuota.",
     "instalment-due-date-repaired": "Vencimiento de la cuota completado",
     "instalment-due-date-repaired.help":
       "La cuota no tenía fecha de vencimiento; se usó el fin (o el inicio) de su período de referencia. Revisa el vencimiento en el acuerdo de facturación.",

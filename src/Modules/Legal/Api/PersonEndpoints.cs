@@ -22,6 +22,23 @@ internal static class PersonEndpoints
         persons.MapPost("/", async (PersonData request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(await service.CreateAsync(request, ClientEndpoints.ActorOf(http), ct), localities, ct, created: true));
 
+        // An Invoice Contact created from a Billing Arrangement's Payor (ADR-0035 §7): by whoever edits arrangements, no CPF needed.
+        endpoints.MapGroup("/api/persons").RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Persons")
+            .MapPost("/invoice-contacts", async (InvoiceContactPerson request, PersonService service, HttpContext http, CancellationToken ct) =>
+            {
+                var actor = ClientEndpoints.ActorOf(http);
+                var outcome = await service.CreateInvoiceContactAsync(request, actor, ct);
+                if (outcome.Value is not { } contact)
+                {
+                    return Results.UnprocessableEntity(new { message = "Some fields need attention.", problems = outcome.Problems });
+                }
+
+                // A CPF is shown in full only to who may export full CPFs (ADR-0036 §8 amendment); a CNPJ is public company data.
+                var full = (await http.AccessAsync()).Permissions.Contains(Permissions.ClientsExportTaxIds);
+                var shown = contact with { TaxId = full ? contact.TaxId : MaskCpf(contact.TaxId) };
+                return contact.Created ? Results.Created($"/api/persons/{contact.Id}", shown) : Results.Ok(shown);
+            });
+
         persons.MapGet("/{id:guid}", async (Guid id, PersonService service, ILocalities localities, CancellationToken ct) =>
             await service.GetAsync(id, ct) is { } person
                 ? Results.Ok(PersonResponse.From(person, await AddressRules.MunicipalitiesOfAsync(localities, person.Addresses, ct)))
@@ -30,6 +47,10 @@ internal static class PersonEndpoints
         persons.MapPut("/{id:guid}/identity", async (Guid id, IdentityEdit request, PersonService service, ILocalities localities, HttpContext http, CancellationToken ct) =>
             await ToHttpAsync(await service.UpdateIdentityAsync(id, request, ClientEndpoints.ActorOf(http), ct), localities, ct));
     }
+
+    /// <summary>***.456.789-** for a CPF; anything else as it is (the rule of the Clients export).</summary>
+    private static string? MaskCpf(string? taxId) =>
+        taxId is { Length: 11 } cpf && cpf.All(char.IsAsciiDigit) ? $"***.{cpf[3..6]}.{cpf[6..9]}-**" : taxId;
 
     private static async Task<IResult> ToHttpAsync(Outcome<Person> outcome, ILocalities localities, CancellationToken ct, bool created = false)
     {
