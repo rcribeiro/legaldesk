@@ -1,0 +1,66 @@
+using LegalDesk.Modules.TimeExpense.Contracts;
+
+namespace LegalDesk.Modules.Billing.Domain;
+
+/// <summary>
+/// What a unit's generator decided for one arrangement (docs/specs/prebill-emission.md §3.4): a Pre-bill to write, Billing Issues to
+/// raise, or nothing to bill. A Billing Issue is an outcome, never an exception that escapes the unit (ADR-0047 §3).
+/// </summary>
+public abstract record PrebillUnitResult;
+
+/// <summary>A Pre-bill to write, with the items to link at the versions the generator read.</summary>
+public sealed record PrebillGenerated(PrebillDraft Draft) : PrebillUnitResult;
+
+/// <summary>Causes that keep the arrangement's Pre-bill from being correct: one Billing Issue each (billing-arrangements §13).</summary>
+public sealed record PrebillIssuesFound(IReadOnlyList<EmissionIssue> Issues) : PrebillUnitResult;
+
+/// <summary>No line results; <paramref name="Note"/> says which open Pre-bills hold the rest (spec §3.4 step 8).</summary>
+public sealed record PrebillNothingToBill(string? Note = null) : PrebillUnitResult;
+
+/// <summary>
+/// A Pre-bill as computed: the snapshot (JSON, spec §3.3), sections, lines, discounts and Payor amounts in the Pre-bill's currency,
+/// rounded by the money function (spec §3.6); the writer stores them as they are and sums the totals.
+/// </summary>
+public sealed record PrebillDraft(
+    string Currency,
+    string Snapshot,
+    string EngineVersion,
+    IReadOnlyList<PrebillDraftSection> Sections,
+    IReadOnlyList<PrebillDraftLine> Lines,
+    IReadOnlyList<PrebillDraftDiscount> Discounts,
+    IReadOnlyList<PrebillDraftPayorAmount> PayorAmounts,
+    IReadOnlyList<PrebillItemVersion> TimeEntries,
+    Guid? BillingAttorneyId = null,
+    Guid? BillingOfficeId = null);
+
+/// <summary>A Matter section in Matter code order (<paramref name="Position"/> from 1).</summary>
+public sealed record PrebillDraftSection(Guid MatterId, int Position, decimal FeesGross, decimal Discounts, decimal Expenses = 0m);
+
+public sealed record PrebillDraftLine(
+    PrebillLineKind Kind,
+    Guid SourceId,
+    Guid MatterId,
+    DateOnly Day,
+    decimal Value,
+    decimal Factor = 1m,
+    int? Minutes = null,
+    decimal? Rate = null,
+    string? RateCurrency = null,
+    Guid? BilledAsId = null,
+    Guid? CategoryId = null,
+    Guid? InvoiceCategoryId = null,
+    Guid? ValuationId = null,
+    string? Fingerprint = null,
+    string? ReviewState = null,
+    string? Instalment = null);
+
+public sealed record PrebillDraftDiscount(
+    Guid MatterId, Guid? PayorId, string Source, Guid? SourceId, string Label, decimal? Percent, decimal Base, decimal Amount, bool Itemised, int Position);
+
+public sealed record PrebillDraftPayorAmount(Guid PayorId, int PayorPosition, Guid MatterId, string ItemKind, decimal Gross, decimal Discounts);
+
+/// <summary>
+/// One cause found by a unit: a Billing Issue code (billing-arrangements §13), the Matter and month it is about, how many items it
+/// keeps from billing, and its parameters for the message (JSON; codes and names only, never personal data).
+/// </summary>
+public sealed record EmissionIssue(string Code, Guid MatterId, DateOnly Month, int Items, string? Detail = null);

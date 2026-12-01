@@ -30,9 +30,20 @@ public sealed class BillingIssue
         NotCovered, ArrangementRepaired, "missing-rate", "missing-professional-period", "missing-rate-table", "rate-table-currency",
         "missing-exchange-rate", "discounts-exceed-amount", "arrangement-not-ready", "fixed-fee-incomplete", "missing-correction-index",
         "valuation-pending",
+        NotReconciled,
     ];
 
+    /// <summary>
+    /// The unit's last check before writing a Pre-bill found its amounts don't add up (lines against sections, discounts and Payor
+    /// amounts against sections): nothing is written; a defect to report, never a wrong Pre-bill (docs/specs/prebill-emission.md §3.4).
+    /// </summary>
+    public const string NotReconciled = "prebill-not-reconciled";
+
     public const int ReasonMaxLength = 500;
+    public const int DetailMaxLength = 2000;
+
+    /// <summary>The codes a Pre-bill Batch unit raises for an arrangement (not the Coverage Check's).</summary>
+    public static bool IsEmissionCode(string code) => code is not (NotCovered or ArrangementRepaired);
 
     private BillingIssue()
     {
@@ -83,6 +94,58 @@ public sealed class BillingIssue
 
     /// <summary>Why a User dismissed it (required to dismiss).</summary>
     public string? DismissReason { get; private set; }
+
+    /// <summary>The cause's parameters for its message (JSON: names, codes and counts the unit found; spec §13 "cause").</summary>
+    public string? Detail { get; private set; }
+
+    /// <summary>How many batch units met this cause (spec §13: a later run that meets an open Issue counts an attempt).</summary>
+    public int Attempts { get; private set; }
+
+    /// <summary>A Pre-bill Batch unit met a cause that keeps <paramref name="arrangementId"/>'s Pre-bill from being generated (ADR-0047 §3).</summary>
+    public static BillingIssue RaiseForEmission(
+        string code, Guid arrangementId, Guid clientId, Guid matterId, ItemKind kind, DateOnly month, Guid batchId, int items, string? detail,
+        string user, DateTimeOffset now, DateOnly today) => new()
+        {
+            Id = Guid.CreateVersion7(now),
+            Code = code,
+            MatterId = matterId,
+            ClientId = clientId,
+            ArrangementId = arrangementId,
+            BatchId = batchId,
+            ItemKind = kind,
+            Month = Months.Start(month),
+            Items = items,
+            Detail = Clip(detail),
+            Attempts = 1,
+            State = BillingIssueState.Open,
+            OpenedBy = user,
+            OpenedAt = now,
+            OpenedOn = today,
+            CheckedAt = now,
+        };
+
+    /// <summary>
+    /// A later unit met the same cause: one more attempt, the batch and cause as found now. A resolved or dismissed issue reopens
+    /// (spec §13 lifecycle). True when reopened.
+    /// </summary>
+    internal bool MetAgain(Guid arrangementId, Guid batchId, int items, string? detail, DateTimeOffset now)
+    {
+        ArrangementId = arrangementId;
+        BatchId = batchId;
+        Items = items;
+        Detail = Clip(detail);
+        Attempts++;
+        CheckedAt = now;
+        if (State == BillingIssueState.Open)
+        {
+            return false;
+        }
+
+        Reopen();
+        return true;
+    }
+
+    private static string? Clip(string? detail) => detail is { Length: > DetailMaxLength } ? detail[..DetailMaxLength] : detail;
 
     public static BillingIssue OpenNotCovered(
         Guid matterId, Guid? clientId, ItemKind kind, DateOnly month, int items, DateTimeOffset? itemsChangedAt, string user, DateTimeOffset now, DateOnly today) => new()
