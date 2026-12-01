@@ -36,6 +36,7 @@ public static class TimeExpenseModule
         services.AddScoped<ActivityTypeService>();
         services.AddScoped<TimeEntryService>();
         services.AddScoped<TimeEntryCopies>();
+        services.AddScoped<TimerService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
         services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
@@ -101,6 +102,7 @@ public static class TimeExpenseModule
         TimeApprovalEndpoints.Map(endpoints);
         WorkGroupEndpoints.Map(endpoints);
         EbillingEndpoints.Map(endpoints);
+        TimerEndpoints.Map(endpoints);
         return endpoints;
     }
 }

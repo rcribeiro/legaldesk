@@ -25,6 +25,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<WorkGroup> WorkGroups => Set<WorkGroup>();
     public DbSet<WorkGroupChange> WorkGroupChanges => Set<WorkGroupChange>();
     public DbSet<FavoriteMatter> FavoriteMatters => Set<FavoriteMatter>();
+    public DbSet<Domain.Timer> Timers => Set<Domain.Timer>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -261,6 +262,26 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         favorite.Property(f => f.LegacySource).HasMaxLength(60);
         favorite.Property(f => f.LegacyId).HasMaxLength(100);
         favorite.HasIndex(f => new { f.LegacySource, f.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+
+        // Timers (docs/specs/timesheet-productivity.md §3.1): the owner's list, and one running Timer per owner.
+        var timer = modelBuilder.Entity<Domain.Timer>();
+        timer.ToTable(this.PortableTable("timer"), t => t.HasRange(this, "elapsed_seconds", 0m, Domain.Timer.MaxSeconds));
+        timer.Property(t => t.Id).ValueGeneratedNever();
+        timer.Property(t => t.Owner).HasMaxLength(200);
+        timer.Property(t => t.RunningOwner).HasMaxLength(200);
+        timer.HasIndex(t => t.Owner);
+        timer.HasIndex(t => t.RunningOwner).IsUnique(); // NULLs never collide on PostgreSQL or Oracle: only running Timers count
+        timer.HasOne<Professional>().WithMany().HasForeignKey(t => t.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
+        timer.HasOne<ActivityType>().WithMany().HasForeignKey(t => t.ActivityTypeId).OnDelete(DeleteBehavior.Restrict);
+        // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
+        timer.Property(t => t.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
+        timer.Property(t => t.Note).HasMaxLength(TimeEntry.NoteMaxLength);
+        timer.Property(t => t.Title).HasMaxLength(Domain.Timer.TitleMaxLength);
+        timer.Property(t => t.LegacySource).HasMaxLength(60);
+        timer.Property(t => t.LegacyId).HasMaxLength(100);
+        timer.HasIndex(t => new { t.LegacySource, t.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        timer.Property(t => t.Version).IsConcurrencyToken();
+        timer.Ignore(t => t.Running);
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();

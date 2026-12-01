@@ -1214,7 +1214,17 @@ internal sealed partial class TimeEntryService(
             : NotPermitted();
     }
 
-    /// <summary>The User's own Professional and the team they lead for time entries (empty when they are no Professional).</summary>
+    /// <summary>
+    /// Whether the actor may record time for <paramref name="professionalId"/> on <paramref name="day"/> (own Professional,
+    /// <c>record-for-others</c> or a Work Group's record right): the check a Timer makes before it is saved as an entry.
+    /// </summary>
+    internal async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
+        (actor.Can(Permissions.TimeEntriesRecord) || actor.Can(Permissions.TimeEntriesRecordForOthers))
+        && await RefusalAsync(actor, WorkGroupRight.Record, professionalId, day, ct) is null;
+
+    /// <summary>The User's own Professional (null when they are no Professional).</summary>
+    internal Task<Guid?> OwnProfessionalAsync(Actor actor, CancellationToken ct) => OwnProfessionalIdAsync(actor, ct);
+
     /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.approve-any</c> (not <c>record-for-others</c>, ADR-0036 §11).</summary>
     private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 
