@@ -33,6 +33,19 @@ Un feriado puede ser de **medio día**: ingresa las **horas sin actividad** (por
 
 La lista muestra un año a la vez, con el día de la semana de cada feriado; usa las flechas para cambiar de año. Los feriados que se repiten aparecen en todos los años. En el menú **Acciones** de cada fila, **Editar** abre el feriado en el formulario y **Eliminar** pide confirmación. Al eliminar un feriado, el día vuelve a ser hábil si cae de lunes a viernes.
 
+## Importar los feriados de un año
+
+**Importar feriados** muestra, para el año elegido, lo que se puede agregar de una vez:
+
+- los **feriados nacionales** fijados por ley, ya marcados;
+- **Carnaval** (lunes y martes), **Miércoles de Ceniza**, **Viernes Santo** y **Corpus Christi**, también marcados: solo son feriados donde una ley estatal o municipal lo dice (el Viernes Santo es feriado religioso municipal por la Ley 9.093/1995), pero la mayoría de los estudios no trabaja esos días; desmarca los que el estudio no observa;
+- los feriados estatales y municipales conocidos de los lugares de tus oficinas, con la ley de cada uno (por ejemplo, el 9 de julio en São Paulo);
+- las líneas de un **archivo CSV**, si envías uno (hasta 1 MB), con las columnas date, name, scope, uf, municipality_code, office_code, every_year, hours_off y counts_for_deadlines.
+
+Haz clic en **Ver lo que se importará**: cada línea dice si es **Nueva**, si **Ya está registrada** o por qué sería **Rechazada** (por ejemplo, un día que el cierre ya cerró). Luego haz clic en **Importar marcados**: cada feriado se guarda con las mismas reglas que uno escrito, y la pantalla dice cuántos entraron. LegalDesk no busca feriados en internet.
+
+Cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, los administradores reciben un aviso con el enlace para importarlos. En **Configuración › Feriados** puedes pedir que LegalDesk los agregue solo.
+
 ## Quién puede
 
 Todos los usuarios consultan los feriados. Registrarlos, cambiarlos y eliminarlos requiere un perfil con permiso para cambiar la configuración (por defecto, **Administrador**).

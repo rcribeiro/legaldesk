@@ -61,3 +61,7 @@ Onde o LegalDesk mostra horas decimais (por exemplo, no total da semana do Times
 ## Exportações
 
 **Dias que os arquivos exportados ficam disponíveis** (de 1 a 30; padrão 7): por quanto tempo depois de pronto o arquivo de uma exportação pode ser baixado em [Minhas exportações](/exports). Depois disso o arquivo é apagado e a exportação fica como Expirada; o registro de quem exportou o quê continua por 5 anos. Um prazo menor reduz o tempo em que cópias de dados pessoais ficam guardadas.
+
+## Feriados
+
+**Incluir sozinho os feriados nacionais do próximo ano** (desligado por padrão): todo ano, a partir de 1º de novembro, se os feriados nacionais do ano seguinte ainda não estiverem cadastrados, o LegalDesk os inclui conforme a lei (Lei 662/1949, Lei 6.802/1980 e Lei 14.759/2023) e avisa os administradores. Desligado, ele só avisa, com o link para importá-los em Feriados do escritório. Carnaval, Quarta-feira de Cinzas, Sexta-feira da Paixão e Corpus Christi nunca entram sozinhos, porque dependem de lei estadual ou municipal.

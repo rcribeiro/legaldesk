@@ -33,6 +33,19 @@ A holiday may be a **partial day**: enter the **hours off** (for example, 4). Th
 
 The list shows one year at a time, with each holiday's day of the week; use the arrows to change the year. Holidays that repeat show up in every year. In each row's **Actions** menu, **Edit** opens the holiday in the form and **Delete** asks you to confirm. When you delete a holiday, the day becomes a business day again if it falls Monday to Friday.
 
+## Import a year's holidays
+
+**Import holidays** shows, for the chosen year, what can be added at once:
+
+- the **national holidays** set by law, already checked;
+- **Carnival** (Monday and Tuesday), **Ash Wednesday**, **Good Friday** and **Corpus Christi**, also checked: they are holidays only where a state or municipal law says so (Good Friday is a municipal religious holiday under Law 9,093/1995), but most firms close on them; uncheck the ones the firm doesn't observe;
+- known state and municipal holidays of your offices' places, each with its law (for example, July 9 in São Paulo);
+- the lines of a **CSV file**, if you send one (up to 1 MB), with the columns date, name, scope, uf, municipality_code, office_code, every_year, hours_off and counts_for_deadlines.
+
+Click **See what will be imported**: each line says whether it is **New**, **Already there** or why it would be **Refused** (for example, a day the cut-off has already closed). Then click **Import checked**: each holiday is saved under the same rules as a typed one, and the page says how many were added. LegalDesk doesn't fetch holidays from the internet.
+
+Every year from November 1, if next year's national holidays aren't in yet, the administrators get a notice with a link to import them. Under **Settings › Holidays** you can have LegalDesk add them automatically.
+
 ## Who can
 
 Every user can see the holidays. Adding, changing and deleting them takes a role allowed to change settings (out of the box, **Administrador**).
