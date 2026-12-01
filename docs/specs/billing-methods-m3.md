@@ -52,7 +52,7 @@ For one Excess Period *P*:
 
 **Periods in SISJURI.** SISJURI never reads `PERCOBEXCEDENTE` to compute a period (it is only required to be set, OBJ:11778, 12341): the excess is computed over the date window the operator picks for the pre-bill, and the allowance is subtracted once per pre-bill (OBJ:12716-12765). The owner's decision (BA §4.3) makes the period explicit; for migrated arrangements the first Excess Period starts the month after the last excess SISJURI invoiced (§6). Listed as Intentional Divergence `misto-excess-period` for every Tenant migrating Misto arrangements.
 
-**Fixed part shared by a contract's Matters** (SISJURI `DIVISAOCASOSMISTO = 'S'`, OBJ:12591-12620, 12790-12807): printing each Caso's share of the fixed fee in proportion to its hours is presentation only; the platform prints the instalment on its Matter (PE §3.4 step 5) and, when the arrangement's presentation is "as one Matter", under the lead Matter. Reporting revenue per Matter is Analytics' (BA §10 question 1). Divergence `misto-fixed-split`.
+**Fixed part shared by a contract's Matters** (SISJURI `DIVISAOCASOSMISTO = 'S'`, OBJ:12591-12620, 12790-12807; `N` at the first pilot, with no Client exceptions, so this divergence does not arise there): printing each Caso's share of the fixed fee in proportion to its hours is presentation only; the platform prints the instalment on its Matter (PE §3.4 step 5) and, when the arrangement's presentation is "as one Matter", under the lead Matter. Reporting revenue per Matter is Analytics' (BA §10 question 1). Divergence `misto-fixed-split`.
 
 ### 3.3 Valor mínimo (`minimumValue`)
 
@@ -76,11 +76,13 @@ Terms on the arrangement (BA §1): `overallCap` currency, amount, opening consum
 
 **Remaining** = amount − opening consumed − Σ reserved by the arrangement's Pre-bills that are not canceled (Cap Ledger, §3.5). SISJURI computes it live from its invoices net of discounts and gross-up (`fn_retornavalfaturado`, OBJ:2812-3060; cancelled invoices give it back, OBJ:2893), at invoice time only. The platform has no invoices until milestone 5, so a Pre-bill **reserves** its billed fees when generated and a cancellation **gives them back**; Invoices (M5) will turn reservations into consumption without changing the remaining (*open question 4*).
 
+**SISJURI's two cap functions** (reference environment: `migration-reports/settings-20261201-193954.txt`, `migration-reports/structure-20261201-194010.txt`, aggregates and code only, read by the coordinator 2026-12-01): `RCR.LIMITE(consumed, cap)` returns 0 when consumed > cap, else cap − consumed (the remaining, never negative); `RCR.FNLIMITE(flag, v1, v2, limit)` returns, for `'i'`, max(nvl(v1,0) − nvl(v2,0), 0) and, for `'s'`, min(nvl(v1,0) + nvl(v2,0), limit); any other flag returns NULL (its result variable is never assigned). Emission calls it with `'i'` (OBJ:12929), so the cap cut is max(fees − remaining, 0): a truncation of the fees to the remaining cap, which is what the excess line below does. All four calls in the repository pass `'i'`, so the NULL branch is never reached; the platform has no equivalent.
+
 **At emission** (money step 2): fees *F* of the Pre-bill (all its Matters, in the cap currency; another currency needs an Exchange Rate, `missing-exchange-rate` until that Spec):
 
 - *F* ≤ remaining: nothing changes; *F* is reserved.
 - *F* > remaining > 0: one line **"Excedente do limite do contrato"** of −(*F* − remaining), spread over the Matter sections by their fees (leftover-cent rule); the time lines keep their full value (SISJURI: `descontoexcedido`, subtracted from the billed fees and stored as the section's discount, OBJ:12929, 12954, 13025, 9415). Reserved: remaining.
-- remaining ≤ 0,00 ("exhausted"): no Pre-bill; Billing Issue **`cap-exhausted`** naming the cap and what is consumed, unless the Tenant Setting `billing.billWhenCapExhausted` is on (SISJURI `EMIPREFATLIMTOTALEXCEDIDO`; off: SISJURI leaves such Casos out of the selection and attaches no time, `CAD/../EmissaoPreFaturaFA.pas:255-257`, OBJ:6959-6960); when on, the Pre-bill is generated with the excess line taking the fees to 0,00 so the entries are billed. SISJURI's threshold is "remaining ≤ 1" (one currency unit); the platform uses 0,00 (Divergence `cap-threshold`, §7 question 10).
+- remaining ≤ 0,00 ("exhausted"): no Pre-bill; Billing Issue **`cap-exhausted`** naming the cap and what is consumed, unless the Tenant Setting `billing.billWhenCapExhausted` is on (SISJURI `EMIPREFATLIMTOTALEXCEDIDO`, `S` at the first pilot, so the Pre-load sets it on there and `cap-exhausted` will not be seen at that Tenant; off: SISJURI leaves such Casos out of the selection and attaches no time, `CAD/../EmissaoPreFaturaFA.pas:255-257`, OBJ:6959-6960); when on, the Pre-bill is generated with the excess line taking the fees to 0,00 so the entries are billed. SISJURI's threshold is "remaining ≤ 1" (one currency unit); the platform uses 0,00 (Divergence `cap-threshold`, §7 question 10).
 
 Caps apply to the hourly methods only: SISJURI's Misto and Valor mínimo totals skip the cap amounts (OBJ:13021-13026; Suspect 5 of the research), and the platform's Fee Types put caps only on `hourlyOverallCap` and `hourlyInvoiceCap` (BA §4). A migrated Misto or Valor mínimo Caso with cap fields gets Data Issue `cap-ignored-on-method` (§6).
 
@@ -164,7 +166,7 @@ The arrangement form already shows the fixed terms for fixed, mixed and minimum 
 | `EXCEDENTEFIXO` | Misto vs Valor mínimo (BA §8, Fee Type) | |
 | `DATAREFINI`, `DATAREFFIM`, `PERCOBFIXO` (Valor mínimo) | the current open Minimum Period; earlier ones *billed* from `SSJR.FAT_CONDVENCIMENTOS` rows `SITUACAO = 'F'` that `CValorMinimo` wrote (OBJ:11662-11700) | |
 | Misto: last excess invoiced | first open Excess Period = the month after the latest `RCR.FATURA.DATAREFFIMH` of a non-cancelled invoice with fees of the contract (`FIXO = 'N'`) | none → from `fixedReferenceStart` |
-| `MOEDALIMITEHORA`, `VALORLIMITEHORA`, `SALDOINICIALHORA` | overall cap; opening consumed = `SALDOINICIALHORA` + SISJURI's consumed at Pre-load time (the formula of `fn_retornavalfaturado`, OBJ:2812-3060, computed by the step from `RCR.FATURA`/`RCR.FATPASTA`, net, in the cap currency at each invoice's own rate) | `rcr.Limite`/`FNLIMITE` are not in the repository: their bodies must be read from the reference environment (`make legacy-structure`, via the coordinator) before the parity outcome is final |
+| `MOEDALIMITEHORA`, `VALORLIMITEHORA`, `SALDOINICIALHORA` | overall cap; opening consumed = `SALDOINICIALHORA` + SISJURI's consumed at Pre-load time (the formula of `fn_retornavalfaturado`, OBJ:2812-3060, computed by the step from `RCR.FATURA`/`RCR.FATPASTA`, net, in the cap currency at each invoice's own rate) | `RCR.LIMITE`/`RCR.FNLIMITE` read from the reference environment (§3.4): the cut is a truncation to the remaining cap |
 | `VALORLIMITEFAT` and the carried balance | invoice cap; `carried_balance` = SISJURI's `fat_saldobancohoras_moeda` (ATU:9136-9249) at Pre-load time, summed over Payors and offices | Clearing `VALORLIMITEFAT` in SISJURI erases the balance (ATU:9158-9159, 9221): a Caso with balance rows but no cap gets `invoice-cap-balance-orphaned` |
 | `VALORLIMITEFIXO`, `VALORLIMITECASO` and their currency and opening balance | archived only | SISJURI never reads them in billing (`CAD/Forms/CasoF.pas:225-233`) |
 | Cap fields on a Misto or Valor mínimo Caso | archived; Data Issue `cap-ignored-on-method` | SISJURI ignores them there (§3.4) |
@@ -173,7 +175,16 @@ The arrangement form already shows the fixed terms for fixed, mixed and minimum 
 
 Every source table is already archived (BA §8; `SSJR.FAT_SALDOLIMITE`, `SSJR.FAT_LIMITE_MULTIPAYER`, `SSJR.FAT_PERCENTUAL_RATEIO_FATURA` join the archived list). Re-runs match periods and ledger rows by legacy key and write nothing when nothing changed.
 
-**Preferences the Readiness Scan must read** (keys of `SSJR.CAD_PREFERENCIA`, through the coordinator's `make legacy-settings`): `DIVISAOCASOSMISTO` (OBJ:12614), `EMIPREFATLIMTOTALEXCEDIDO` (OBJ:6959, 7437 → `billing.billWhenCapExhausted`), `PERIODO_TS_FIXO` (OBJ:8127-8138), `GERARPRETSZERADO` (OBJ:9228), `VINCTSFATFIXO` (already mapped, PE), `CALCVLTSPREFAT` (OBJ:6909).
+**Preferences the Readiness Scan must read** (keys of `SSJR.CAD_PREFERENCIA`; values at the first pilot (reference environment: `migration-reports/settings-20261201-193954.txt`, `migration-reports/structure-20261201-194010.txt`, aggregates and code only, read by the coordinator 2026-12-01), all global with no Client exceptions):
+
+| Key | Read at | Pilot | Effect here |
+|---|---|---|---|
+| `DIVISAOCASOSMISTO` | OBJ:12614 | `N` | Misto fixed fee not split by hours; `misto-fixed-split` does not arise. A Tenant with `S` (or Client exceptions) gets the Divergence |
+| `EMIPREFATLIMTOTALEXCEDIDO` | OBJ:6959, 7437 | `S` | Pre-load sets `billing.billWhenCapExhausted` on: exhausted-cap Matters still get a Pre-bill at 0,00 that bills their entries |
+| `PERIODO_TS_FIXO` | OBJ:8127-8138 | `N` | No period restriction on time for fixed Casos; nothing to map |
+| `GERARPRETSZERADO` | OBJ:9228 | `S` | Zero Pre-bills are kept: supports question 2 (a) |
+| `VINCTSFATFIXO` | OBJ:7628, 7052-7150 | `N` | Already mapped by PE (`billing.fixedFeeConsumesTime` off); Misto's fixed part never takes time anyway |
+| `CALCVLTSPREFAT` | OBJ:6909 | `S` | Entries valued at Pre-bill time, as the platform does; nothing to map |
 
 **Parity Run (PE §7) gains these units in scope**, removing their `out-of-scope` reasons:
 
@@ -189,7 +200,7 @@ New explained outcomes: `misto-average-rounding` (SISJURI rounds the average hou
 ## 7. Open questions (researched; options and recommendation)
 
 1. **Misto presentation** (*owner*). (a) Hours at value plus a negative "Franquia" line, fees = excess (recommended: the Client sees what was worked and what the fixed fee covered; the arithmetic is visible); (b) hours at value and a single "Excedente" total, SISJURI's print; (c) only the excess line. Recommendation (a).
-2. **Misto with no excess** (*owner*). (a) Zero Pre-bill that bills the entries (recommended: SISJURI keeps it; the entries never come back); (b) no Pre-bill and the entries marked billed by the allowance silently; (c) entries stay Unbilled and roll into the next period (changes the period rule). Recommendation (a).
+2. **Misto with no excess** (*owner*). (a) Zero Pre-bill that bills the entries (recommended: SISJURI keeps it; the entries never come back); (b) no Pre-bill and the entries marked billed by the allowance silently; (c) entries stay Unbilled and roll into the next period (changes the period rule). Recommendation (a), confirmed by the pilot's `GERARPRETSZERADO = S` (SISJURI keeps zero pre-bills there).
 3. **Late entries in a billed Excess Period** (*owner*). (a) Adjustment line as decided for Valor mínimo (recommended, consistent); (b) bill them in full with the next period (SISJURI-like when the operator's window covers them). Recommendation (a).
 4. **When the overall cap is consumed** (*owner*). (a) Reserved at Pre-bill, released on cancel, invoiced in M5 (recommended: two open Pre-bills can't both bill the last 5.000,00); (b) only at Invoice, as SISJURI (open Pre-bills can overrun, SISJURI then blocks at invoice with `-20021`, OBJ:10181-10194). Recommendation (a).
 5. **Caps on Misto and Valor mínimo** (*Domain Expert*). SISJURI ignores them. (a) Keep ignoring, Data Issue at Pre-load (recommended: parity); (b) apply them. Recommendation (a).
@@ -197,8 +208,8 @@ New explained outcomes: `misto-average-rounding` (SISJURI rounds the average hou
 7. **A contract group with a cap** (*owner*). (a) One cap for the group's arrangement, consumption of all members, Data Issue listing SISJURI's per-Caso amounts (recommended: what the contract says; SISJURI's per-child full cap is a defect); (b) a cap per Matter, as SISJURI computed. Recommendation (a).
 8. **Valor mínimo % discount above the minimum** (*Domain Expert*). SISJURI's formula discounts the minimum even when hours exceed it. (a) Keep for migrated arrangements, labelled (recommended: parity, already in BA §4.2); (b) apply only when hours fall short. Recommendation (a), confirm with the Domain Expert that firms rely on it.
 9. **Misto without allowance** (`LIMHORADESC` null, *Domain Expert*). (a) Bill all hours as excess plus the fixed fee, as SISJURI does, with a Data Issue (recommended: parity); (b) treat `VALORBASE` as the allowance. Recommendation (a).
-10. **Exhausted-cap threshold** (*owner*). SISJURI treats remaining ≤ 1 currency unit as exhausted. (a) 0,00 (recommended); (b) 1,00 as SISJURI. Recommendation (a), a Divergence.
-11. **`rcr.Limite` / `FNLIMITE`** (*coordinator*): their source is not in the repository; read them from the reference environment's dictionary before implementation, to confirm the cap line is a truncation to the remaining cap.
+10. **Exhausted-cap threshold** (*owner*). SISJURI treats remaining ≤ 1 currency unit as exhausted. (a) 0,00 (recommended); (b) 1,00 as SISJURI. Recommendation (a), a Divergence. Low stakes at the first pilot: with `EMIPREFATLIMTOTALEXCEDIDO = S` the Matter is billed either way, and the cut (`FNLIMITE 'i'`) takes the fees to the remaining, so only a remaining under 1,00 is billed differently.
+11. ~~`rcr.Limite` / `FNLIMITE`~~ **Closed 2026-12-01:** bodies read from the reference environment (§3.4). The cap line is a truncation to the remaining cap, as specified; `FNLIMITE` returns NULL for flags other than `'i'`/`'s'`, a branch no caller in the repository reaches.
 
 ## 8. Delivery plan (PR-sized)
 
