@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
@@ -23,11 +22,10 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// </para>
 /// </summary>
 internal sealed class EmissionGenerator(
-    BillingDbContext db, IPrebillItems items, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters)
+    BillingDbContext db, IPrebillItems items, IValuationReader valuationReader, IValuationReadiness readiness, PrebillHold hold, ITenantSettings settings, IMatterDirectory matters)
     : IPrebillGenerator
 {
     public const int PageSize = 2000;
-    public const int ValuationChunk = 500;
 
     /// <summary>How long the drain waits for valuation changes another worker holds before the unit gives up (<c>valuation-pending</c>).</summary>
     public static readonly TimeSpan ReadinessTimeout = TimeSpan.FromSeconds(30);
@@ -140,20 +138,7 @@ internal sealed class EmissionGenerator(
                 break;
             }
 
-            var valuations = new Dictionary<Guid, Valued>();
-            if (!fixedFee)
-            {
-                foreach (var chunk in page.Select(i => i.Id).Chunk(ValuationChunk))
-                {
-                    var ids = chunk.ToList();
-                    foreach (var v in await db.Valuations.AsNoTracking().Where(v => ids.Contains(v.TimeEntryId))
-                        .Select(v => new Valued(v.TimeEntryId, v.Rate, v.Currency, v.Value, v.CategoryId, v.InvoiceCategoryId, v.Fingerprint, v.Problem)).ToListAsync(ct))
-                    {
-                        valuations[v.TimeEntryId] = v;
-                    }
-                }
-            }
-
+            var valuations = fixedFee ? null : await valuationReader.ReadAsync([.. page.Select(i => i.Id)], ct);
             foreach (var item in page)
             {
                 if (fixedFee)
@@ -169,7 +154,7 @@ internal sealed class EmissionGenerator(
                     continue;
                 }
 
-                var valued = valuations.GetValueOrDefault(item.Id);
+                var valued = valuations!.GetValueOrDefault(item.Id);
                 if (Cause(valued) is { } code)
                 {
                     if (!causes.TryGetValue((item.MatterId, code), out var cause))
@@ -202,7 +187,7 @@ internal sealed class EmissionGenerator(
                     mathLines[item.MatterId] = list = [];
                 }
 
-                list.Add(new MathTimeLine(item.BilledAsProfessionalId, valued.Rate, valued.InvoiceCategoryId?.ToString(), valued.Currency ?? arrangement.Currency, 1m, valued.Value));
+                list.Add(valued.ToMathLine(item.BilledAsProfessionalId, arrangement.Currency));
                 versions.Add(new PrebillItemVersion(item.Id, item.Version));
             }
 
@@ -251,23 +236,13 @@ internal sealed class EmissionGenerator(
 
         // 6. The money function (spec §3.6), Matters in Matter code order.
         var lineMatters = mathLines.Keys.Concat(draftLines.Where(l => l.Kind == PrebillLineKind.TimeInFixedFee).Select(l => l.MatterId)).Concat(instalments.Select(i => i.MatterId)).Distinct().ToList();
-        var codes = await matters.GetAsync(lineMatters, ct);
-        var ordered = lineMatters.OrderBy(m => codes.GetValueOrDefault(m)?.Code ?? "", StringComparer.Ordinal).ThenBy(m => m).ToList();
-        var feeRows = arrangement.Coverage.Where(c => c.ItemKind == ItemKind.Fees).ToList();
-        var mathMatters = ordered.Select(m => new MathMatter(
-            m, codes.GetValueOrDefault(m)?.Code ?? "",
-            mathLines.TryGetValue(m, out var time) ? time : [],
-            instalments.Where(i => i.MatterId == m).Select(Amount).ToList(),
-            feeRows.Where(c => c.MatterId == m && c.Covers(batch.FeesTo)).Select(c => c.MatterDiscountPercent).FirstOrDefault())).ToList();
-        var discounts = arrangement.Discounts
-            .Where(d => d.AppliesToFees && (d.FromMonth is not { } f || f <= month) && (d.ToMonth is not { } t || t >= Months.Start(from == DateOnly.MinValue ? month : from)))
-            .OrderBy(d => d.SortOrder).ToList();
-        var standard = discounts.FirstOrDefault() is { Kind: DiscountKind.Percentage, MatterIds: null } first && first == arrangement.Discounts.OrderBy(d => d.SortOrder).FirstOrDefault() ? first.Id : (Guid?)null;
+        var matterCodes = (await matters.GetAsync(lineMatters, ct)).ToDictionary(x => x.Key, x => x.Value.Code);
+        var discounts = PrebillInputBuilder.Discounts(arrangement, from == DateOnly.MinValue ? null : from, batch.FeesTo);
+        var mathInput = PrebillInputBuilder.Build(arrangement, discounts, batch.FeesTo, matterCodes, mathLines,
+            instalments.Select(i => new InstalmentAmount(i.MatterId, Amount(i))).ToList(), lineMatters);
+        var ordered = mathInput.Matters.Select(m => m.MatterId).ToList();
         var payors = arrangement.Payors.ToList();
-        var result = PrebillMath.Compute(new PrebillMathInput(
-            mathMatters,
-            discounts.Select(d => new MathDiscount(d.Id.ToString(), d.Kind, d.Value, d.Base, d.MatterIds, d.Id == standard)).ToList(),
-            payors.Select(p => new MathPayor(p.Id, p.Share)).ToList()));
+        var result = PrebillMath.Compute(mathInput);
         if (result.Issues.Count > 0)
         {
             return new PrebillIssuesFound(result.Issues.Select(i => new EmissionIssue(i.Code, i.MatterId ?? firstMatter, month, 0,
@@ -287,11 +262,11 @@ internal sealed class EmissionGenerator(
         var payorPosition = payors.Select((p, n) => (p.Id, n + 1)).ToDictionary(x => x.Id, x => x.Item2);
         var payorAmounts = result.Payors.Select(p => new PrebillDraftPayorAmount(p.PayorId, payorPosition[p.PayorId], p.MatterId, nameof(ItemKind.Fees), p.Gross, p.Discounts)).ToList();
         return new PrebillGenerated(new PrebillDraft(
-            arrangement.Currency, Snapshot(arrangement, input.FeeType, discounts, feeRows, batch), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions));
+            arrangement.Currency, PrebillSnapshot.Of(arrangement, input.FeeType, discounts, batch.FeesFrom, batch.FeesTo), PrebillMath.Version, sections, draftLines, draftDiscounts, payorAmounts, versions));
     }
 
     /// <summary>The valuation's problem as a Billing Issue code (billing-arrangements §13); null when it is valued.</summary>
-    private static string? Cause(Valued? valuation) => valuation switch
+    private static string? Cause(ValuedEntry? valuation) => valuation switch
     {
         null => ValuationPending,
         { Problem: null } => null,
@@ -316,8 +291,6 @@ internal sealed class EmissionGenerator(
         return state;
     }
 
-    /// <summary>The valuation fields a line needs (not its trace, which is the bulk of the row).</summary>
-    private sealed record Valued(Guid TimeEntryId, decimal Rate, string? Currency, decimal Value, Guid? CategoryId, Guid? InvoiceCategoryId, string Fingerprint, string? Problem);
 
     private static string Label(ArrangementDiscount discount, string language) => language switch
     {
@@ -325,67 +298,6 @@ internal sealed class EmissionGenerator(
         "es" when !string.IsNullOrWhiteSpace(discount.LabelEs) => discount.LabelEs!,
         _ => discount.Label,
     };
-
-    /// <summary>
-    /// The arrangement's terms as this unit read them (spec §3.3, ADR-0055 §1): never changed after generation. Field names follow
-    /// <see cref="PrebillService.ShownWithoutAmounts"/>: money sits under <c>amount</c>/<c>baseValue</c> only, hidden without amounts.
-    /// </summary>
-    private static string Snapshot(BillingArrangement a, FeeType? feeType, IReadOnlyList<ArrangementDiscount> discounts, IReadOnlyList<BillingCoverage> coverage, PrebillBatch batch) =>
-        JsonSerializer.Serialize(new
-        {
-            arrangementId = a.Id,
-            arrangementVersion = a.Version,
-            code = a.Code,
-            name = a.Name,
-            feeTypeId = a.FeeTypeId,
-            method = feeType?.Method.ToString(),
-            currency = a.Currency,
-            invoiceLanguage = a.InvoiceLanguage,
-            coverLetterLanguage = a.CoverLetterLanguage,
-            payors = a.Payors.Select((p, n) =>
-            {
-                var terms = PayorTerms.Resolve(a, p);
-                return new
-                {
-                    payorId = p.Id,
-                    personId = p.PersonId,
-                    position = n + 1,
-                    share = p.Share,
-                    addressId = p.AddressId,
-                    poNumber = p.PoNumber,
-                    overrides = new
-                    {
-                        currency = new { origin = terms.Currency.Origin.ToString(), currencyCode = terms.Currency.Value },
-                        invoiceLanguage = new { origin = terms.InvoiceLanguage.Origin.ToString(), language = terms.InvoiceLanguage.Value },
-                        coverLetterLanguage = new { origin = terms.CoverLetterLanguage.Origin.ToString(), language = terms.CoverLetterLanguage.Value },
-                    },
-                    invoiceContacts = p.Contacts.OrderBy(c => c.SortOrder).Select(c => new { contactId = c.Id, primary = c.IsPrimary, personId = c.PersonId }),
-                };
-            }),
-            discounts = discounts.Select(d => new
-            {
-                discountId = d.Id,
-                label = d.Label,
-                kind = d.Kind.ToString(),
-                percent = d.Kind == DiscountKind.Percentage ? d.Value : (decimal?)null,
-                amount = d.Kind == DiscountKind.Percentage ? (decimal?)null : d.Value,
-                @base = d.Base.ToString(),
-                order = d.SortOrder,
-                itemised = d.Itemise,
-                matterIds = d.MatterIds,
-            }),
-            coverage = coverage.Where(c => c.Covers(batch.FeesTo) || (batch.FeesFrom is { } f && c.Covers(f))).Select(c => new
-            {
-                matterId = c.MatterId,
-                itemKind = c.ItemKind.ToString(),
-                fromMonth = c.FromMonth,
-                toMonth = c.ToMonth,
-                percent = c.MatterDiscountPercent,
-            }),
-            fixedFee = feeType?.Method == BillingMethod.FixedInstalments
-                ? new { a.FixedCurrency, baseValue = a.FixedBaseValue, a.FixedPeriodicityMonths, a.FixedFirstDueDate, a.InstalmentsNeedApproval }
-                : null,
-        });
 
     private static string Json(object value) => JsonSerializer.Serialize(value);
 }

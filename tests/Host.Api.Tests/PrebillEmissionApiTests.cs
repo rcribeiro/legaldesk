@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Contracts;
+using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.Billing.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
 using LegalDesk.Platform.Jobs.Application;
@@ -31,7 +31,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     {
         var s = await SetupAsync("pe_hourly");
         await using var _ = s;
-        var ct = s.Ct;
+        var ct = TestContext.Current.CancellationToken;
 
         // Example 1 with Payors: M1's arrangement, standard discount 10%, Payors 50/50; CF records 3 × 60 min at 400,00.
         var holding = await Id(s.Api.PostAsJsonAsync("/api/persons", new { kind = "Company", name = "Fictícia Holding S.A.", taxId = "45.997.418/0001-53" }, ct), ct);
@@ -78,7 +78,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     {
         var s = await SetupAsync("pe_issues");
         await using var _ = s;
-        var ct = s.Ct;
+        var ct = TestContext.Current.CancellationToken;
 
         // M1: CF's time, generated. M2: ES's time, whose Category has no rate (example 9). M3: a Misto arrangement (example 10).
         await s.EntryAsync(s.M1, s.Cf, "2026-10-05", 60);
@@ -89,7 +89,11 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         var misto = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "MISTO")!["id"]!;
         await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{m3["id"]}", new
         {
-            version = (int)m3["version"]!, name = (string)m3["name"]!, feeTypeId = misto, currency = "BRL", invoiceLanguage = (string)m3["invoiceLanguage"]!,
+            version = (int)m3["version"]!,
+            name = (string)m3["name"]!,
+            feeTypeId = misto,
+            currency = "BRL",
+            invoiceLanguage = (string)m3["invoiceLanguage"]!,
             payors = m3["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
         }, ct).OkAsync(ct);
 
@@ -115,14 +119,18 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     {
         var s = await SetupAsync("pe_fixed");
         await using var _ = s;
-        var ct = s.Ct;
+        var ct = TestContext.Current.CancellationToken;
 
         // Example 6/7: M1 on FIXO, R$ 5.000,00 monthly from 09/2026, first due 05/10/2026, instalments need approval.
         var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
         var fixo = (string)(await s.Api.GetFromJsonAsync<JsonArray>("/api/fee-types", ct))!.Single(t => (string)t!["code"]! == "FIXO")!["id"]!;
         arrangement = await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}", new
         {
-            version = (int)arrangement["version"]!, name = (string)arrangement["name"]!, feeTypeId = fixo, currency = "BRL", invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
+            version = (int)arrangement["version"]!,
+            name = (string)arrangement["name"]!,
+            feeTypeId = fixo,
+            currency = "BRL",
+            invoiceLanguage = (string)arrangement["invoiceLanguage"]!,
             payors = arrangement["payors"]!.AsArray().Select(p => new { personId = (string)p!["personId"]!, share = (decimal)p["share"]! }),
             fixedFee = new { currency = "BRL", baseValue = 5000m, periodicityMonths = 1, referenceStart = "2026-09-01", referenceEnd = "2027-08-31", firstDueDate = "2026-10-05", correction = "None", description = "Parcela mensal" },
             instalmentsNeedApproval = true,
@@ -157,7 +165,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
     {
         var s = await SetupAsync("pe_volume");
         await using var _ = s;
-        var ct = s.Ct;
+        var ct = TestContext.Current.CancellationToken;
 
         // 50,000 billable October entries of CF on M1, written directly (the API would take an hour), valued before measuring.
         const int Lines = 50_000;
