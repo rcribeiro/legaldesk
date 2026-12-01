@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Modules.Legal.Infrastructure;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
+using Microsoft.EntityFrameworkCore;
 using LegalDesk.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -148,6 +151,43 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
         var after = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
         var primary = after["payors"]![0]!["contacts"]!.AsArray().Single(c => (bool)c!["primary"]!)!;
         Assert.Equal(((string)maria["id"]!, "maria.silva@contabil.example"), ((string)primary["personId"]!, (string)primary["email"]!));
+    }
+
+    [Fact]
+    public async Task A_chosen_email_archived_later_never_blocks_an_unrelated_save()
+    {
+        var (factory, api, ct) = await ApiAsync("ic_archived");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var arrangement = await api.OwnArrangementAsync((string)(await MatterAsync(api, client, "Consultoria Fictícia", ct))["id"]!, ct);
+        var payorId = (string)arrangement["payors"]![0]!["personId"]!;
+        var maria = await api.PostAsJsonAsync("/api/persons", new
+        {
+            kind = "Foreign",
+            name = "Maria Exemplo",
+            emails = new[] { new { address = "maria@contabil.example", main = true }, new { address = "maria.antigo@contabil.example", main = false } },
+        }, ct).OkAsync(ct, HttpStatusCode.Created);
+        var old = (string)maria["emails"]!.AsArray().Single(e => (string)e!["address"]! == "maria.antigo@contabil.example")!["id"]!;
+        var contacts = new object[] { new { personId = (string)maria["id"]!, emailId = old, primary = true } };
+        arrangement = await api.PutPayorsAsync(arrangement, [new { personId = payorId, share = 100m, contacts }], ct).OkAsync(ct);
+
+        // The firm removes Maria's old e-mail from her record (archived, ADR-0035 §3).
+        await using (var scope = factory.Services.CreateTenantScope("ic_archived"))
+        {
+            var legal = scope.ServiceProvider.GetRequiredService<LegalDbContext>();
+            var person = await legal.Persons.SingleAsync(p => p.Id == Guid.Parse((string)maria["id"]!), ct);
+            person.Emails.Single(e => e.Id == Guid.Parse(old)).Archive(DateTimeOffset.UtcNow);
+            await legal.SaveChangesAsync(ct);
+        }
+
+        // The screen shows the main one and why; a save of something else (a PO number) still goes through, with a warning.
+        var shown = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        var contact = shown["payors"]![0]!["contacts"]![0]!;
+        Assert.Equal(("maria@contabil.example", "email"), ((string)contact["email"]!, (string)contact["fallback"]![0]!));
+        var saved = await api.PutPayorsAsync(shown, [new { personId = payorId, share = 100m, poNumber = "PO-9", contacts }], ct).OkAsync(ct);
+        Assert.Equal("contact-point-archived", (string)saved["warnings"]![0]!["code"]!);
+        var after = saved["payors"]![0]!["contacts"]![0]!;
+        Assert.Equal(((string?)null, "maria@contabil.example"), ((string?)after["emailId"], (string)after["email"]!));
     }
 
     private static string Path(JsonObject problem) => $"{problem["path"]}:{problem["code"]}";

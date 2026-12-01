@@ -155,6 +155,8 @@ export type Arrangement = {
   legacyId: string | null;
   updatedAt: string;
   updatedBy: string;
+  /** Things the save fixed by itself, e.g. a removed contact point replaced by the main one. */
+  warnings: { path: string; code: string; message: string }[];
 };
 
 export type ArrangementChange = {

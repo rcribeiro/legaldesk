@@ -183,6 +183,7 @@ internal sealed partial class BillingArrangementService(
         // A new arrangement copies the Client's defaults (ADR-0045 §3): today, its Person paying 100% at its main address.
         payors = payors is { Count: > 0 } ? payors : [new PayorData(client.PersonId, null, 100m)];
         payors = await WithMainAddressesAsync(payors, ct);
+        (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
         var problems = await ValidateAsync(clientId, null, data, payors, ct);
         if (problems.Count > 0)
         {
@@ -195,7 +196,7 @@ internal sealed partial class BillingArrangementService(
         db.Arrangements.Add(arrangement);
         db.ArrangementChanges.Add(ArrangementChange.Record(arrangement.Id, ArrangementChangeKind.Created, null, null, actor.Login, clock.Now));
         await db.SaveChangesAsync(ct);
-        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
+        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct, warnings));
     }
 
     public async Task<Outcome<ArrangementView>> UpdateAsync(Guid id, int version, ArrangementData data, IReadOnlyList<PayorData> payors, Actor actor, CancellationToken ct)
@@ -212,6 +213,7 @@ internal sealed partial class BillingArrangementService(
         }
 
         payors = await WithMainAddressesAsync(payors, ct);
+        (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
         var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct);
         if (problems.Count > 0)
         {
@@ -250,7 +252,7 @@ internal sealed partial class BillingArrangementService(
         }
 
         await ResolveRepairedAsync(arrangement.Id, actor.Login, ct);
-        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct));
+        return Outcome<ArrangementView>.Ok(await ViewAsync(arrangement, ct, warnings));
     }
 
     /// <summary>
@@ -938,15 +940,58 @@ internal sealed partial class BillingArrangementService(
                     {
                         problems.Add(new($"{path}.{field}", "contact-point-not-of-person", "Choose one of this contact's own e-mails, addresses or phones."));
                     }
-                    else if (point.Archived)
-                    {
-                        problems.Add(new($"{path}.{field}", "contact-point-archived", "This contact point was removed from the Person; choose another or leave it blank."));
-                    }
+
                 }
             }
         }
 
         return problems;
+    }
+
+    /// <summary>
+    /// A contact point chosen earlier and archived since (ADR-0035 §3) never blocks a save: the choice becomes blank (the
+    /// Person's main one), and the save answers with a warning naming it, so unrelated changes go through.
+    /// </summary>
+    private async Task<(IReadOnlyList<PayorData> Payors, List<FieldProblem> Warnings)> DropArchivedChoicesAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
+    {
+        var warnings = new List<FieldProblem>();
+        var ids = payors.SelectMany(p => p.Contacts ?? []).Select(c => c.PersonId).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return (payors, warnings);
+        }
+
+        var points = await persons.ContactPointsAsync(ids, ct);
+        bool Archived(IReadOnlyList<ContactPointSummary>? list, Guid? id) => id is { } x && (list ?? []).Any(p => p.Id == x && p.Archived);
+        var result = payors.Select((p, i) => p.Contacts is not { } contacts ? p : p with
+        {
+            Contacts = contacts.Select((c, j) =>
+            {
+                var own = points.GetValueOrDefault(c.PersonId);
+                var path = $"payors[{i}].contacts[{j}]";
+                var cleaned = c;
+                if (Archived(own?.Emails, c.EmailId))
+                {
+                    cleaned = cleaned with { EmailId = null };
+                    warnings.Add(new($"{path}.emailId", "contact-point-archived", "The chosen e-mail was removed from the Person; the main one is used."));
+                }
+
+                if (Archived(own?.Phones, c.PhoneId))
+                {
+                    cleaned = cleaned with { PhoneId = null };
+                    warnings.Add(new($"{path}.phoneId", "contact-point-archived", "The chosen phone was removed from the Person; the main one is used."));
+                }
+
+                if (Archived(own?.Addresses, c.AddressId))
+                {
+                    cleaned = cleaned with { AddressId = null };
+                    warnings.Add(new($"{path}.addressId", "contact-point-archived", "The chosen address was removed from the Person; the Payor's billing address is used."));
+                }
+
+                return cleaned;
+            }).ToList(),
+        }).ToList();
+        return (result, warnings);
     }
 
     /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>
@@ -1032,7 +1077,7 @@ internal sealed partial class BillingArrangementService(
     private static ArrangementStatus StatusOf(BillingArrangement a, IReadOnlyList<string> missing) =>
         !a.Active ? ArrangementStatus.Inactive : missing.Count == 0 ? ArrangementStatus.Ready : ArrangementStatus.Incomplete;
 
-    private async Task<ArrangementView> ViewAsync(BillingArrangement a, CancellationToken ct)
+    private async Task<ArrangementView> ViewAsync(BillingArrangement a, CancellationToken ct, IReadOnlyList<FieldProblem>? warnings = null)
     {
         var client = (await clients.GetAsync([a.ClientId], ct)).GetValueOrDefault(a.ClientId);
         var feeType = a.FeeTypeId is { } f ? await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == f, ct) : null;
@@ -1056,7 +1101,7 @@ internal sealed partial class BillingArrangementService(
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today))).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt);
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? []);
     }
 
     /// <summary>
@@ -1167,7 +1212,7 @@ public sealed record ArrangementView(
     Guid Id, int Version, string Code, string Name, ClientRef Client, Guid? ClientPersonId, FeeTypeRef? FeeType, string Currency, string InvoiceLanguage,
     string? CoverLetterLanguage, string? Narrative, string? Notes, bool Active, string? InactiveReason, ArrangementStatus Status, IReadOnlyList<string> Missing,
     IReadOnlyList<PayorView> Payors, IReadOnlyList<CoverageView> Coverage, string? LegacyId, string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt, IReadOnlyList<FieldProblem> Warnings);
 
 public sealed record CoverageInput(Guid MatterId, ItemKind ItemKind, DateOnly FromMonth, DateOnly? ToMonth);
 

@@ -53,9 +53,10 @@ const payorsOf = (a: Arrangement): PayorRow[] =>
     contacts: p.contacts.map((c) => ({
       personId: c.personId,
       personName: c.personName ?? c.personId,
-      emailId: c.emailId ?? "",
-      addressId: c.addressId ?? "",
-      phoneId: c.phoneId ?? "",
+      // A choice that fell back from a removed contact point is sent blank (the main one), so it never blocks a save.
+      emailId: c.fallback.includes("email") ? "" : (c.emailId ?? ""),
+      addressId: c.fallback.includes("address") ? "" : (c.addressId ?? ""),
+      phoneId: c.fallback.includes("phone") ? "" : (c.phoneId ?? ""),
       primary: c.primary,
       emails: c.emails,
       phones: c.phones,
@@ -181,7 +182,10 @@ export function ArrangementEditor() {
     ).finally(() => setBusy(false));
     if (!result.ok) return fail(result.status, result.problems, result.message);
     setErrors({});
-    setBanner({ kind: "ok", text: m.arrangementSaved });
+    setBanner({
+      kind: "ok",
+      text: result.data.warnings.length > 0 ? `${m.arrangementSaved} ${m.contactFallback}` : m.arrangementSaved,
+    });
     if (isNew) navigate(`/billing-arrangements/${result.data.id}`, { replace: true });
     show(result.data);
   }
