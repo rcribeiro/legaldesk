@@ -38,6 +38,7 @@ public static class TimeExpenseModule
         services.AddScoped<ScheduledVacationService>();
         services.AddScoped<TimeEntryCopies>();
         services.AddScoped<TimerService>();
+        services.AddScoped<MonthCalendar>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
         services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)

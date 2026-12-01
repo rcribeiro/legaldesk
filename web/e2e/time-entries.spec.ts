@@ -582,6 +582,21 @@ test("an entry is copied to another matter from its Actions menu", async ({ page
   await dialog.getByRole("button", { name: "Copiar" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("1 lançamento(s) criado(s).")).toBeVisible();
+
+// docs/specs/timesheet-productivity.md §3.7, Acceptance Example 11: the month calendar, and a day opens the Timesheet on it.
+test("the month calendar shows a day's time against its target and opens the day", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  await ensureOwnProfessional(page, stamp, randomCpf());
+  const day = gridDay(-1);
+  await page.goto(`/time-entries?from=${day}&view=month`);
+  const calendar = page.locator("[data-tour='month-calendar']");
+  await expect(calendar.getByRole("heading", { level: 2 })).toBeVisible();
+  const cell = calendar.getByRole("button", {
+    name: new RegExp(`^${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`),
+  });
+  await cell.click();
+  await expect(page).toHaveURL(new RegExp(`day=${day}`));
 });
 
 // docs/specs/timesheet-productivity.md §3.9: the vacations page opens the scheduling form (the shared demo Tenant's settings are

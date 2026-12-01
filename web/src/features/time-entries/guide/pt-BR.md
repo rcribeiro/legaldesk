@@ -162,6 +162,10 @@ O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anteri
 - As **setas** movem entre as células, **Ctrl+D** copia os lançamentos da célula para o dia seguinte, **Esc** desfaz o que foi digitado.
 - Não é possível digitar numa célula de dia futuro ou fechado, de caso com lançamentos bloqueados, de lançamento bloqueado, ou de dia com vários lançamentos no caso (edite-os na lista); o motivo aparece abaixo da grade quando a célula está selecionada. Enquanto a semana carrega, ou quando ela tem mais lançamentos do que a grade mostra, nada pode ser digitado.
 
+## Calendário mensal
+
+**Mês** (ao lado de **Lista** e **Grade**) mostra o mês de um profissional como um calendário. Cada dia mostra o tempo lançado e uma barra com quanto da **meta de horas** do dia ele cobre (as horas por dia do cadastro do profissional, menos as horas de folga de um feriado de meio expediente): vermelha abaixo de 26%, amarela abaixo de 76%, verde até 100%, azul acima. Fins de semana e feriados não têm meta; um feriado mostra o nome. Um ícone indica a revisão do dia: aprovado, pendente ou com lançamento recusado. Clique num dia para abrir o Timesheet nele; as setas vão ao mês anterior ou ao próximo.
+
 ## Tempo trabalhado e tempo revisado
 
 Cada lançamento tem dois tempos:

@@ -921,6 +921,26 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Bruno, fromWeek = source.AddDays(-28), toWeek = target }, ct), "nothing-to-copy", ct);
         // Carla's week is not Bruno's to see: nothing he can copy.
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries/copy-week", new { professionalId = s.Carla, fromWeek = source, toWeek = target }, ct), "nothing-to-copy", ct);
+    [Fact]
+    public async Task The_month_calendar_shows_each_days_time_target_approvals_and_holidays()
+    {
+        // docs/specs/timesheet-productivity.md §3.7, Acceptance Example 11 (on March 2025: Bruno's 8 hours a day).
+        var s = await StartAsync("te_month");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/firm-holidays", new { date = new DateOnly(2025, 3, 5), name = "Feriado fictício" }, ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, new DateOnly(2025, 3, 10), 360, "Pesquisa fictícia"), ct), ct, HttpStatusCode.Created);
+
+        var month = await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/month?month=2025-03", ct), ct);
+        var days = month["days"]!.AsArray().ToDictionary(d => (string)d!["day"]!, d => d!);
+        Assert.Equal(31, days.Count);
+        Assert.Equal((360, 480, 1, 0), ((int)days["2025-03-10"]!["minutes"]!, (int)days["2025-03-10"]!["expectedMinutes"]!, (int)days["2025-03-10"]!["pending"]!, (int)days["2025-03-10"]!["rejected"]!));
+        Assert.Equal(("Feriado fictício", 0), ((string)days["2025-03-05"]!["holiday"]!, (int)days["2025-03-05"]!["expectedMinutes"]!));
+        Assert.Equal(0, (int)days["2025-03-08"]!["expectedMinutes"]!); // Saturday
+
+        // Carla's month is not Bruno's to see; a bad month is refused.
+        Assert.Equal(HttpStatusCode.NotFound, (await s.Lawyer.GetAsync($"/api/time-entries/month?month=2025-03&professionalId={s.Carla}", ct)).StatusCode);
+        await AssertProblemAsync(s.Lawyer.GetAsync("/api/time-entries/month?month=2025-3", ct), "invalid-month", ct);
     }
 
     [Fact]

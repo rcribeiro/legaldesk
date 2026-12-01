@@ -1330,6 +1330,12 @@ internal sealed partial class TimeEntryService(
     /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.approve-any</c> (not <c>record-for-others</c>, ADR-0036 §11).</summary>
     private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 
+    /// <summary>Whether the actor sees <paramref name="professionalId"/>'s time on <paramref name="day"/> (for views built elsewhere).</summary>
+    internal Task<bool> SeesAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) => MaySeeAsync(actor, professionalId, day, ct);
+
+    /// <summary>The User's own Professional (null when they are no Professional).</summary>
+    internal Task<Guid?> OwnProfessionalOfAsync(Actor actor, CancellationToken ct) => OwnProfessionalIdAsync(actor, ct);
+
     private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct, string? createdBy = null) =>
         SeesAll(actor) || (createdBy is not null && createdBy == actor.Login && TimeEntryScope.SeesRecorded(actor.Permissions)) || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct);
 

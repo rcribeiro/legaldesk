@@ -162,6 +162,10 @@ The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**,
 - **Arrows** move between cells, **Ctrl+D** copies a cell's entries to the next day, **Esc** undoes what you typed.
 - A cell can't be typed into when its day is in the future or closed, the matter has time entries blocked, the entry is locked, or the day has several entries on that matter (edit those in the list); the reason shows under the grid when the cell has the focus. While the week loads, or when it has more entries than the grid can show, nothing can be typed.
 
+## The month calendar
+
+**Month** (beside **List** and **Grid**) shows a timekeeper's month as a calendar. Each day shows the time recorded and a bar with how much of the day's **target hours** it covers (the hours a day of the timekeeper's record, less a half-day holiday's hours off): red under 26%, yellow under 76%, green up to 100%, blue above. Weekends and holidays have no target; a holiday shows its name. An icon gives the day's approval: approved, pending or with a rejected entry. Click a day to open the Timesheet on it; the arrows go to the previous or next month.
+
 ## Worked time and billable time
 
 Every entry has two times:
