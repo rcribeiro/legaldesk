@@ -40,6 +40,7 @@ export const migrationReportMessages = defineMessages({
     status: "Situação",
     "decision:spec:clients-matters": "especificação de migração de Clientes e Casos",
     "decision:spec:professionals": "especificação de migração de Profissionais",
+    "decision:spec:timesheet-productivity": "especificação de produtividade no timesheet (cronômetros e outros)",
     "decision:adr-0030": "decisão de arquitetura ADR-0030 (escopo do arquivo do sistema anterior)",
     "blocked:run-in-progress":
       "Uma execução mais recente começou e não terminou. Aguarde o fim dela ou peça à equipe de migração para executar a pré-carga de novo.",
@@ -148,6 +149,13 @@ export const migrationReportMessages = defineMessages({
     "problem:backoffice-differs-by-licence": "Licenças com back-office diferente",
     "problem:category-not-migrated": "Categoria do profissional não foi trazida",
     "problem:favorite-matter-not-migrated": "Caso favorito sem o caso ou o profissional trazido",
+    "problem:timer-professional-not-migrated": "Cronômetro sem o profissional trazido",
+    "divergence:timer-was-running": "Cronômetro em andamento trazido pausado",
+    "divergence:timer-was-running.help":
+      "O cronômetro estava rodando no LegalDesk 12. Ele foi trazido pausado, com o tempo contado até a migração, para não somar o tempo da troca de sistema; o usuário confere e retoma.",
+    "divergence:timer-draft-unmapped": "Cronômetro sem o caso ou o tipo de atividade",
+    "divergence:timer-draft-unmapped.help":
+      "O caso ou o tipo de atividade preenchido no cronômetro não foi trazido. O cronômetro veio sem esse campo; o usuário o escolhe ao salvar o lançamento.",
     "problem:matter-not-migrated": "Caso do lançamento não foi trazido",
     "problem:professional-not-migrated": "Profissional do lançamento não foi trazido",
     "problem:billed-as-professional-not-migrated": "Profissional revisado do lançamento não foi trazido",
@@ -410,6 +418,7 @@ export const migrationReportMessages = defineMessages({
     status: "Status",
     "decision:spec:clients-matters": "Clients and Matters migration spec",
     "decision:spec:professionals": "Timekeepers migration spec",
+    "decision:spec:timesheet-productivity": "timesheet productivity specification (timers and more)",
     "decision:adr-0030": "architecture decision ADR-0030 (legacy archive scope)",
     "blocked:run-in-progress":
       "A newer run started and didn't finish. Wait for it to finish, or ask the migration team to run the pre-load again.",
@@ -519,6 +528,13 @@ export const migrationReportMessages = defineMessages({
     "problem:backoffice-differs-by-licence": "Licenses with different back-offices",
     "problem:category-not-migrated": "The timekeeper's classification wasn't brought over",
     "problem:favorite-matter-not-migrated": "Favorite matter whose matter or timekeeper wasn't brought over",
+    "problem:timer-professional-not-migrated": "Timer whose timekeeper wasn't brought over",
+    "divergence:timer-was-running": "Running timer brought over paused",
+    "divergence:timer-was-running.help":
+      "The timer was running in LegalDesk 12. It was brought over paused, with the time counted up to the migration, so the switchover isn't counted; the user checks it and resumes it.",
+    "divergence:timer-draft-unmapped": "Timer without its matter or activity type",
+    "divergence:timer-draft-unmapped.help":
+      "The matter or activity type filled in on the timer wasn't brought over. The timer came without that field; the user picks it when saving the entry.",
     "problem:matter-not-migrated": "The time entry's matter wasn't brought over",
     "problem:professional-not-migrated": "The time entry's timekeeper wasn't brought over",
     "problem:billed-as-professional-not-migrated": "The time entry's billed-as timekeeper wasn't brought over",
@@ -785,6 +801,8 @@ export const migrationReportMessages = defineMessages({
     status: "Estado",
     "decision:spec:clients-matters": "especificación de migración de Clientes y Asuntos",
     "decision:spec:professionals": "especificación de migración de Profesionales",
+    "decision:spec:timesheet-productivity":
+      "especificación de productividad en la hoja de tiempo (cronómetros y otros)",
     "decision:adr-0030": "decisión de arquitectura ADR-0030 (alcance del archivo del sistema anterior)",
     "blocked:run-in-progress":
       "Una ejecución más reciente comenzó y no terminó. Espera a que termine o pide al equipo de migración que ejecute la precarga de nuevo.",
@@ -893,6 +911,13 @@ export const migrationReportMessages = defineMessages({
     "problem:backoffice-differs-by-licence": "Licencias con back-office distinto",
     "problem:category-not-migrated": "No se trajo la categoría del profesional",
     "problem:favorite-matter-not-migrated": "Asunto favorito sin el asunto o el profesional traído",
+    "problem:timer-professional-not-migrated": "Cronómetro sin el profesional traído",
+    "divergence:timer-was-running": "Cronómetro en marcha traído en pausa",
+    "divergence:timer-was-running.help":
+      "El cronómetro estaba en marcha en LegalDesk 12. Se trajo en pausa, con el tiempo contado hasta la migración, para no sumar el tiempo del cambio de sistema; el usuario lo revisa y lo reanuda.",
+    "divergence:timer-draft-unmapped": "Cronómetro sin el asunto o el tipo de actividad",
+    "divergence:timer-draft-unmapped.help":
+      "El asunto o el tipo de actividad del cronómetro no se trajo. El cronómetro vino sin ese campo; el usuario lo elige al guardar el registro.",
     "problem:matter-not-migrated": "No se trajo el asunto del registro de horas",
     "problem:professional-not-migrated": "No se trajo el profesional del registro de horas",
     "problem:billed-as-professional-not-migrated": "No se trajo el profesional facturado del registro de horas",

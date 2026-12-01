@@ -327,7 +327,8 @@ internal sealed partial class TimeEntryService(
 
         // The daily checks (24 hours, Daily Hour Limit) sum the day and then save: the Professional's row is locked first, so
         // two saves for the same Professional run one after the other and can't both pass them.
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Inside a caller's transaction (saving a Timer deletes it in the same one), that transaction commits; otherwise our own.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await LockProfessionalsAsync([input.ProfessionalId], ct);
         var (data, problems) = await ValidateAsync(input, existing: null, actor, ct, billableCopied);
         if (problems.Count > 0)
@@ -344,7 +345,11 @@ internal sealed partial class TimeEntryService(
         db.TimeEntries.Add(entry);
         AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         if (quiet)
         {
             await RecordedAsync(entry, actor.Login, ct);
@@ -1214,7 +1219,17 @@ internal sealed partial class TimeEntryService(
             : NotPermitted();
     }
 
-    /// <summary>The User's own Professional and the team they lead for time entries (empty when they are no Professional).</summary>
+    /// <summary>
+    /// Whether the actor may record time for <paramref name="professionalId"/> on <paramref name="day"/> (own Professional,
+    /// <c>record-for-others</c> or a Work Group's record right): the check a Timer makes before it is saved as an entry.
+    /// </summary>
+    internal async Task<bool> MayRecordForAsync(Actor actor, Guid professionalId, DateOnly day, CancellationToken ct) =>
+        (actor.Can(Permissions.TimeEntriesRecord) || actor.Can(Permissions.TimeEntriesRecordForOthers))
+        && await RefusalAsync(actor, WorkGroupRight.Record, professionalId, day, ct) is null;
+
+    /// <summary>The User's own Professional (null when they are no Professional).</summary>
+    internal Task<Guid?> OwnProfessionalAsync(Actor actor, CancellationToken ct) => OwnProfessionalIdAsync(actor, ct);
+
     /// <summary>Everyone's time is visible with <c>time-entries.view-all</c> or <c>time-entries.approve-any</c> (not <c>record-for-others</c>, ADR-0036 §11).</summary>
     private static bool SeesAll(Actor actor) => TimeEntryScope.SeesAll(actor.Permissions);
 
