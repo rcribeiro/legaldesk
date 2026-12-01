@@ -158,7 +158,7 @@ Tenant Admin list (`fee_type`): code, name in pt-BR/en/es, **billing method**, a
 
 Fields (SISJURI `CasoCondicoesTipoFatFA.dfm:99-450`, LegalDesk 12 `_FX` columns): currency, base value, base date, billing periodicity (months), reference period start and end, first due date, correction (none / index / conversion table) with its index and periodicity, number of instalments, "open-ended" (next instalment created after each one is billed), "bill at the end of the Matter", excess terms for mixed (excess frequency in months, SISJURI `PERCOBEXCEDENTE`; allowance per excess period as a value or as hours included: SISJURI `TIPOCOBEXCE` V/H with `VALORBASE` or `LIMHORADESC`, RTF:2844-2858) and the optional % discount on the minimum for minimum value, instalment description for the invoice.
 
-Instalments: number, reference period, due date, base and corrected value, currency, description, review note, status *pending / on a Pre-bill / billed / written off*. "Generate instalments" refuses with required fields missing or pending instalments present. A billed or written-off instalment can't be edited or deleted (SISJURI `CasoVencCondCobFA.pas:161-185`). Correction and amounts are computed by the fixed-fee Spec; this Spec stores them.
+Instalments: number, **Matter** (the covered Matter the instalment is billed on; migrated: SISJURI `FAT_CONDVENCIMENTOS.PASTA`; added 2026-12-01, `docs/specs/prebill-emission.md` §3.4), reference period, due date, base and corrected value, currency, description, review note, status *pending / on a Pre-bill / billed / written off*. "Generate instalments" refuses with required fields missing or pending instalments present. A billed or written-off instalment can't be edited or deleted (SISJURI `CasoVencCondCobFA.pas:161-185`). Correction and amounts are computed by the fixed-fee Spec; this Spec stores them.
 
 ### 4.2 Valor mínimo (decided 2026-11-29)
 
@@ -319,7 +319,7 @@ Answered by the product owner on 2026-11-29: a Billing Issue blocks the whole ar
 6. **Fixed fee terms, instalments and caps** (`feature`): storage, generation, locks; amounts wait for the method Specs. Example 9.
 7. **Pre-load** (`feature`): SISJURI groups and groupings, LegalDesk 12 rules with coverage conflicts, Matter Payors, Data Issues, Readiness Scan counts; examples 16-17.
 8. **E-billing override** (`feature`): after PR #48 lands, the arrangement level of §6.
-9. **Pre-bill emission per arrangement** (Billing slice, separate Spec): routing, snapshot (example 10), discount lines, and **Billing Issues** (§13, examples 18-20).
+9. **Pre-bill emission per arrangement** (Billing slice, separate Spec: `docs/specs/prebill-emission.md`, ADR-0055, which also plans steps 4-7 for milestone 2): routing, snapshot (example 10), discount lines, and **Billing Issues** (§13, examples 18-20).
 
 ## 12. Conflicts with what exists and with open designs
 
