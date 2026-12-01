@@ -65,6 +65,12 @@ public interface IDataIssueRecords
     /// "Com pendências" without reading another module's tables (ADR-0007).
     /// </summary>
     Task OpenIssuesChangedAsync(string entity, IReadOnlyDictionary<Guid, int> openIssues, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Permission a User needs to see this entity's issues (their legacy values may be money, e.g. a legacy rate, ADR-0036 §11);
+    /// null when anyone who sees the list or the record may.
+    /// </summary>
+    string? ReadPermission(string entity) => null;
 }
 
 public sealed record DataIssueRecord(string Label, string? Link);

@@ -416,6 +416,8 @@ public sealed class ExportApiTests(DatabaseFixture database)
             (false, true) => "DELETE FROM PROFILE_PERMISSION WHERE PROFILE_ID = {0} AND PERMISSION = 'clients.export-contacts'",
         };
         await db.Database.ExecuteSqlRawAsync(sql, [s.LawyerProfile], TestContext.Current.CancellationToken);
+        // A Tenant Admin's change moves the access generation on in the same transaction (ADR-0036 §3, as built).
+        await db.Database.ExecuteSqlRawAsync("UPDATE access_generation SET generation = generation + 1", TestContext.Current.CancellationToken);
     }
 
     private sealed record Setup(ApiFactory Base, WebApplicationFactory<Program> Factory, string Tenant, HttpClient Admin, HttpClient Lawyer) : IAsyncDisposable

@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
 import { dataIssueMessages, describeIssue } from "@/features/data-issues/messages";
 import { useI18n } from "@/i18n/i18n";
+import { ValuationParitySection } from "@/features/rates/valuation-parity-section";
 import { useApi } from "@/useApi";
 
 import { lookup, migrationReportMessages } from "./messages";
@@ -93,6 +94,7 @@ export function MigrationReportPage() {
           {run.problems.length > 0 && <Problems run={run} />}
           <DataIssues run={run} />
           <Divergences run={run} />
+          <ValuationParitySection runId={run.id} />
           <AcceptanceBlock run={run} onAccepted={() => setReload((r) => r + 1)} />
         </>
       )}

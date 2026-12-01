@@ -171,6 +171,38 @@ export const migrationReportMessages = defineMessages({
     decidedIn: "Decisão: {reference}",
     notCatalogued: "Sem explicação cadastrada: fale com a equipe de migração.",
     "divergence:initials-taken": "Sigla do profissional já usada",
+    "decision:spec:rates-and-valuation": "especificação de tabelas de honorários, exceções e valorização",
+    "decision:adr-0041": "decisão de arquitetura ADR-0041 (valorização a partir dos dados, com memória de cálculo)",
+    "decision:adr-0039": "decisão de arquitetura ADR-0039 (exceções de honorários por mês, herdadas)",
+    "divergence:rates-source-missing": "Sem tabelas de honorários do SISJURI",
+    "divergence:rates-source-missing.help":
+      "O banco não tem as tabelas de honorários do SISJURI; as tabelas, honorários dos casos e exceções não foram trazidos nesta execução.",
+    "divergence:rate-row-unknown-reference": "Linha de honorários sem cadastro correspondente",
+    "divergence:rate-row-unknown-reference.help":
+      "A categoria, o profissional, o caso ou a tabela da linha não existe aqui; a linha fica no arquivo do sistema anterior.",
+    "divergence:rate-row-ambiguous-matter": "Caso de honorários ambíguo",
+    "divergence:rate-row-ambiguous-matter.help":
+      "Mais de um caso tem o mesmo código de cliente e pasta; a linha fica no arquivo do sistema anterior até o caso ser identificado.",
+    "divergence:valuation-rounding-raw": "Valores das horas sem arredondar",
+    "divergence:valuation-rounding-raw.help":
+      "O SISJURI guardava o valor de cada lançamento sem arredondar; o escritório começa assim e pode mudar em Configurações.",
+    "divergence:valuation-rounding": "Diferença só de arredondamento",
+    "divergence:valuation-rounding.help":
+      "O valor-hora é o mesmo; o valor do lançamento difere em menos de um centavo, pela regra única de arredondamento.",
+    "divergence:valuation-legacy-zero": "Valor zero no sistema anterior",
+    "divergence:valuation-legacy-zero.help":
+      "O SISJURI deixava o lançamento com valor zero quando não achava o valor-hora; aqui ele é calculado.",
+    "divergence:valuation-personal-rate-category": "Valor-hora próprio em outra categoria",
+    "divergence:valuation-personal-rate-category.help":
+      "A linha do profissional na tabela tinha outra categoria; aqui vale a categoria do período do profissional no mês.",
+    "divergence:valuation-billed-kept": "Lançamento faturado mantém o valor",
+    "divergence:valuation-billed-kept.help":
+      "O lançamento já foi faturado: mantém o valor do sistema anterior; o valor calculado aqui é só informativo.",
+    "entity:rate-table": "Tabelas de honorários",
+    "entity:rate-table-version": "Vigências das tabelas",
+    "entity:rate-rule": "Exceções de honorários",
+    "entity:matter-rate-terms": "Honorários dos casos",
+    "entity:valuation-parity": "Conferência de valores das horas",
     "divergence:initials-taken.help":
       "A sigla do profissional já estava em uso no LegalDesk (por um profissional cadastrado antes da virada, ou por outra sigla que só difere em maiúsculas e minúsculas). Como a sigla é única, recebeu um sufixo, por exemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Limite de horas por dia zerado",
@@ -489,6 +521,38 @@ export const migrationReportMessages = defineMessages({
     decidedIn: "Decided in: {reference}",
     notCatalogued: "No explanation on file: talk to the migration team.",
     "divergence:initials-taken": "Timekeeper initials already in use",
+    "decision:spec:rates-and-valuation": "rate tables, exceptions and valuation spec",
+    "decision:adr-0041": "architecture decision ADR-0041 (valuation from inputs, with a trace)",
+    "decision:adr-0039": "architecture decision ADR-0039 (rate exceptions by month, inherited)",
+    "divergence:rates-source-missing": "No SISJURI rate tables",
+    "divergence:rates-source-missing.help":
+      "The database has no SISJURI rate tables; tables, matter rates and exceptions weren't brought in this run.",
+    "divergence:rate-row-unknown-reference": "Rate row without a matching record",
+    "divergence:rate-row-unknown-reference.help":
+      "The row's classification, timekeeper, matter or table doesn't exist here; the row stays in the previous system's archive.",
+    "divergence:rate-row-ambiguous-matter": "Ambiguous matter in a rate row",
+    "divergence:rate-row-ambiguous-matter.help":
+      "More than one matter has the same client and matter number; the row stays in the archive until the matter is identified.",
+    "divergence:valuation-rounding-raw": "Unrounded time values",
+    "divergence:valuation-rounding-raw.help":
+      "SISJURI stored each entry's value unrounded; the firm starts that way and may change it in Settings.",
+    "divergence:valuation-rounding": "Rounding difference only",
+    "divergence:valuation-rounding.help":
+      "The rate is the same; the entry's value differs by less than a cent, by the one rounding rule.",
+    "divergence:valuation-legacy-zero": "Zero value in the previous system",
+    "divergence:valuation-legacy-zero.help":
+      "SISJURI left an entry at zero when it found no rate; here it is computed.",
+    "divergence:valuation-personal-rate-category": "Own rate under another classification",
+    "divergence:valuation-personal-rate-category.help":
+      "The timekeeper's row on the table had another classification; here the classification of the timekeeper's period that month applies.",
+    "divergence:valuation-billed-kept": "Billed entry keeps its value",
+    "divergence:valuation-billed-kept.help":
+      "The entry was already billed: it keeps the previous system's value; the value computed here is for information.",
+    "entity:rate-table": "Rate tables",
+    "entity:rate-table-version": "Rate table effective months",
+    "entity:rate-rule": "Rate exceptions",
+    "entity:matter-rate-terms": "Matter rates",
+    "entity:valuation-parity": "Time value check",
     "divergence:initials-taken.help":
       "The timekeeper's initials were already in use in LegalDesk (by a timekeeper added before the cutover, or by other initials differing only in case). Initials are unique, so a suffix was added, for example ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Zero daily hour limit",
@@ -810,6 +874,39 @@ export const migrationReportMessages = defineMessages({
     decidedIn: "Decisión: {reference}",
     notCatalogued: "Sin explicación registrada: habla con el equipo de migración.",
     "divergence:initials-taken": "Sigla del profesional ya usada",
+    "decision:spec:rates-and-valuation": "especificación de tarifarios, excepciones y valorización",
+    "decision:adr-0041":
+      "decisión de arquitectura ADR-0041 (valorización a partir de los datos, con detalle del cálculo)",
+    "decision:adr-0039": "decisión de arquitectura ADR-0039 (excepciones de tarifa por mes, heredadas)",
+    "divergence:rates-source-missing": "Sin tarifarios de SISJURI",
+    "divergence:rates-source-missing.help":
+      "La base no tiene los tarifarios de SISJURI; los tarifarios, tarifas de los asuntos y excepciones no se trajeron en esta ejecución.",
+    "divergence:rate-row-unknown-reference": "Fila de tarifas sin registro correspondiente",
+    "divergence:rate-row-unknown-reference.help":
+      "La categoría, el profesional, el asunto o el tarifario de la fila no existe aquí; la fila queda en el archivo del sistema anterior.",
+    "divergence:rate-row-ambiguous-matter": "Asunto ambiguo en una fila de tarifas",
+    "divergence:rate-row-ambiguous-matter.help":
+      "Más de un asunto tiene el mismo código de cliente y de asunto; la fila queda en el archivo hasta identificar el asunto.",
+    "divergence:valuation-rounding-raw": "Valores de las horas sin redondear",
+    "divergence:valuation-rounding-raw.help":
+      "SISJURI guardaba el valor de cada registro sin redondear; el estudio empieza así y puede cambiarlo en Configuración.",
+    "divergence:valuation-rounding": "Diferencia solo de redondeo",
+    "divergence:valuation-rounding.help":
+      "La tarifa es la misma; el valor del registro difiere en menos de un centavo, por la regla única de redondeo.",
+    "divergence:valuation-legacy-zero": "Valor cero en el sistema anterior",
+    "divergence:valuation-legacy-zero.help":
+      "SISJURI dejaba el registro en cero cuando no encontraba la tarifa; aquí se calcula.",
+    "divergence:valuation-personal-rate-category": "Tarifa propia en otra categoría",
+    "divergence:valuation-personal-rate-category.help":
+      "La fila del profesional en el tarifario tenía otra categoría; aquí vale la categoría del período del profesional en el mes.",
+    "divergence:valuation-billed-kept": "Registro facturado mantiene su valor",
+    "divergence:valuation-billed-kept.help":
+      "El registro ya fue facturado: mantiene el valor del sistema anterior; el valor calculado aquí es informativo.",
+    "entity:rate-table": "Tarifarios",
+    "entity:rate-table-version": "Vigencias de los tarifarios",
+    "entity:rate-rule": "Excepciones de tarifa",
+    "entity:matter-rate-terms": "Tarifas de los asuntos",
+    "entity:valuation-parity": "Control del valor de las horas",
     "divergence:initials-taken.help":
       "La sigla del profesional ya estaba en uso en LegalDesk (por un profesional registrado antes del paso a producción, o por otra sigla que solo difiere en mayúsculas y minúsculas). Como la sigla es única, recibió un sufijo, por ejemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Límite de horas por día en cero",
