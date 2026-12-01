@@ -41,6 +41,12 @@ internal static class WorkGroupEndpoints
         admin.MapPut("/{id:guid}/members", async (Guid id, WorkGroupMembersRequest request, WorkGroupService service, HttpContext http, CancellationToken ct) =>
             ToHttp(await service.UpdateAsync(id, request.Version, null, request.Members ?? [], ActorOf(http), ct)));
 
+        // Leaders of active time-entries groups whose sign-ins hold no Profile that approves or unlocks their team's time
+        // (ADR-0036 §11, docs/specs/access-by-permission.md §3.5): the Profiles screen's banner for Tenant Admins.
+        endpoints.MapGet("/api/work-groups/leaders-without-permissions", async (WorkGroupService service, CancellationToken ct) =>
+            Results.Ok(await service.LeadersWithoutPermissionsAsync(ct)))
+            .RequirePermission(Permissions.ProfilesManage, Permissions.WorkGroupsManage).WithTags("Work groups");
+
         // The Professionals the User may act for through Work Groups, their own first (the Timesheet's picker and filter).
         // ids: only these (the rights behind the rows a page shows); membersOnly: only the Members the User leads.
         endpoints.MapGet("/api/professionals/managed", async (WorkGroupPurpose? purpose, WorkGroupRight? right, string? search, int? pageSize, Guid[]? ids,

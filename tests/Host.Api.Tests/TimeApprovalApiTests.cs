@@ -188,7 +188,8 @@ public sealed class TimeApprovalApiTests(DatabaseFixture database)
         var profiles = (await admin.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
         var partner = (string)profiles.Single(p => (string?)p!["builtInKey"] == "partner")!["id"]!;
         Assert.Contains("time-entries.approve-any", profiles.Single(p => (string?)p!["builtInKey"] == "partner")!["permissions"]!.AsArray().Select(p => (string)p!));
-        await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/access/users/davi.lider/profiles", new { profileIds = new[] { partner } }, ct), ct);
+        await WorkGroupTeam.JsonAsync(await admin.PutAsJsonAsync("/api/access/users/davi.lider/profiles",
+            new { version = await WorkGroupTeam.VersionAsync(admin, "davi.lider", ct), profileIds = new[] { partner } }, ct), ct);
         davis = await WorkGroupTeam.JsonAsync(await ActAsync(davi, davis, "Approve"), ct);
         Assert.Equal("Approved", (string)davis["approval"]!["status"]!);
         Assert.Equal("Approved", (string)(await WorkGroupTeam.JsonAsync(await ActAsync(davi, carlas, "Approve"), ct))["approval"]!["status"]!);

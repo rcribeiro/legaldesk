@@ -36,6 +36,8 @@ export type WorkGroup = {
   /** Ended memberships, latest first (at most 200). */
   pastMembers: WorkGroupMembership[];
   legacyId: string | null;
+  /** Current Leaders whose sign-ins hold no Profile that approves or rejects time (ADR-0043 amendment 2026-12-01). */
+  leadersWhoCannotApprove: string[];
   updatedBy: string;
   updatedAt: string;
 };

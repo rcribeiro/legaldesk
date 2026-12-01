@@ -62,7 +62,8 @@ internal sealed partial class TimeApprovalService(
         var query = db.TimeEntries.AsNoTracking().Where(e => e.WorkedOn >= from && e.WorkedOn <= to);
         if (!actor.Can(Permissions.TimeEntriesApproveAny))
         {
-            if (!actor.Can(Permissions.TimeEntriesRecord) || await TimeEntryScope.ApprovableAsync(db, directory, actor.Login, ct, logger) is not { } approvable)
+            // Leading a Work Group says whose time; approve or reject on the Active Profile says what (ADR-0036 §11).
+            if (!MayReview(actor) || await TimeEntryScope.ApprovableAsync(db, directory, actor.Login, ct, logger) is not { } approvable)
             {
                 return Outcome<ReviewPage>.Ok(empty);
             }
@@ -195,6 +196,7 @@ internal sealed partial class TimeApprovalService(
         }
 
         var approveAny = actor.Can(Permissions.TimeEntriesApproveAny);
+        var permitted = approveAny || actor.Can(action == ApprovalAction.Reject ? Permissions.TimeEntriesReject : Permissions.TimeEntriesApprove);
         var own = await TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
         var authority = approveAny ? null : await directory.AuthorityAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct);
         var seesAll = TimeEntryScope.SeesAll(actor.Permissions) || approveAny;
@@ -264,7 +266,7 @@ internal sealed partial class TimeApprovalService(
                 return Refused(item.Id, "not-found", "This time entry no longer exists.");
             }
 
-            var mayApprove = approveAny || (authority?.MayApprove(entry.ProfessionalId, entry.WorkedOn) == true && actor.Can(Permissions.TimeEntriesRecord));
+            var mayApprove = approveAny || authority?.MayApprove(entry.ProfessionalId, entry.WorkedOn) == true;
             var sees = seesAll || entry.ProfessionalId == own || authority?.On(entry.ProfessionalId, entry.WorkedOn) is not null;
             if (!sees)
             {
@@ -274,6 +276,13 @@ internal sealed partial class TimeApprovalService(
             if (entry.ProfessionalId == own && own is not null && !approveAny)
             {
                 return Refused(item.Id, "cannot-approve-own", "You can't approve or reject your own time. Ask your Work Group's leader.", forbidden: true);
+            }
+
+            if (!permitted)
+            {
+                return Refused(item.Id, "approval-not-permitted", action == ApprovalAction.Reject
+                    ? "Your profile doesn't allow rejecting time. Ask a Tenant Admin for a profile that does."
+                    : "Your profile doesn't allow approving time. Ask a Tenant Admin for a profile that does.", forbidden: true);
             }
 
             if (!mayApprove)
@@ -299,6 +308,10 @@ internal sealed partial class TimeApprovalService(
     }
 
     private static ApprovalItemResult Refused(Guid id, string code, string message, bool forbidden = false) => new(id, false, null, code, message, Forbidden: forbidden);
+
+    /// <summary>Whether the Active Profile may act on the review screen at all: approve, reject or approve anyone's time.</summary>
+    public static bool MayReview(Actor actor) =>
+        actor.Can(Permissions.TimeEntriesApprove) || actor.Can(Permissions.TimeEntriesReject) || actor.Can(Permissions.TimeEntriesApproveAny);
 
     private void Apply(TimeEntry entry, ApprovalAction action, IReadOnlyList<RejectionReason> reasons, string? note, string user, DateTimeOffset now)
     {

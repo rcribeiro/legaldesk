@@ -38,7 +38,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "timeReview",
         icon: "fact_check",
         tour: "nav-time-review",
-        permission: ["time-entries.record", "time-entries.approve-any"],
+        permission: ["time-entries.approve", "time-entries.reject", "time-entries.approve-any"],
       },
       { to: "/professionals", label: "professionals", icon: "badge", tour: "nav-professionals" },
       {
@@ -46,7 +46,12 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "cutoffExceptions",
         icon: "lock_open",
         tour: "nav-cutoff-exceptions",
-        permission: ["time-entries.unlock-periods", "time-entries.manage-reclassification"],
+        permission: [
+          "time-entries.unlock-periods",
+          "time-entries.unlock-team-periods",
+          "time-entries.unlock-own-periods",
+          "time-entries.manage-reclassification",
+        ],
       },
     ],
   },

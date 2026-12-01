@@ -2,6 +2,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +13,8 @@ namespace LegalDesk.Modules.TimeExpense.Application;
 /// <c>work-groups.manage</c> (the endpoints check it); every change is a <see cref="WorkGroupChange"/> row.
 /// </summary>
 internal sealed class WorkGroupService(
-    TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock, WorkGroupDirectory directory, LegalDesk.Platform.DataIssues.Contracts.IDataIssues dataIssues)
+    TimeExpenseDbContext db, IPersonDirectory persons, TimeExpenseClock clock, WorkGroupDirectory directory, LegalDesk.Platform.DataIssues.Contracts.IDataIssues dataIssues,
+    IUserDirectory users)
 {
     /// <summary>
     /// The Professionals the User may act for through Work Groups with <paramref name="purpose"/> and <paramref name="right"/>
@@ -517,6 +519,46 @@ internal sealed class WorkGroupService(
         ["overlapping-membership"] = "This Professional was already in the group on some of these days.",
     };
 
+    /// <summary>At most this many Leaders on the Profiles banner (the total is given).</summary>
+    public const int LeadersShown = 100;
+
+    /// <summary>
+    /// Current Leaders of active time-entries groups who can't approve (or, in groups with the change right, unlock) their
+    /// team's time with any Profile their sign-in holds, or who have no sign-in: leadership is scope, not authority (ADR-0043
+    /// amendment 2026-12-01). At most a few thousand memberships; read at once.
+    /// </summary>
+    public async Task<LeadersWithoutPermissions> LeadersWithoutPermissionsAsync(CancellationToken ct)
+    {
+        var groups = await db.WorkGroups.AsNoTracking().Where(g => g.Active && g.ForTimeEntries).ToListAsync(ct);
+        var leading = groups.SelectMany(g => g.Members.Where(m => m.Role == WorkGroupRole.Leader).Select(m => (Group: g, m.ProfessionalId))).ToList();
+        var ids = leading.Select(l => l.ProfessionalId).Distinct().ToList();
+        var professionals = await db.Professionals.AsNoTracking().WhereIn(p => p.Id, ids)
+            .Select(p => new { p.Id, p.PersonId, p.Initials, p.DisplayName, p.Login, p.Status }).ToListAsync(ct);
+        var logins = professionals.Where(p => p.Login is not null).Select(p => p.Login!).ToList();
+        var approve = await users.MayEverAsync(logins, TeamReview.ApprovalPermissions, ct);
+        var unlock = await users.MayEverAsync(logins, [Permissions.TimeEntriesUnlockTeamPeriods, Permissions.TimeEntriesUnlockPeriods], ct);
+        var rows = new List<LeaderWithoutPermissions>();
+        foreach (var p in professionals.Where(p => p.Status == ProfessionalStatus.Active))
+        {
+            var theirs = leading.Where(l => l.ProfessionalId == p.Id).Select(l => l.Group).ToList();
+            var cannotApprove = p.Login is null || !approve.Contains(p.Login);
+            var cannotUnlock = theirs.Any(g => g.LeadersOverMembers.Contains(WorkGroupRight.Change)) && (p.Login is null || !unlock.Contains(p.Login));
+            if (cannotApprove || cannotUnlock)
+            {
+                rows.Add(new(new WorkGroupProfessional(p.Id, p.Initials, "", p.DisplayName, p.Status), p.Login,
+                    theirs.Select(g => g.Name).Order(ListText.Comparer).ToList(), cannotApprove, cannotUnlock));
+            }
+        }
+
+        var shown = rows.OrderBy(r => r.Professional.Initials, StringComparer.Ordinal).Take(LeadersShown).ToList();
+        var people = await persons.GetAsync(professionals.Where(p => shown.Any(r => r.Professional.Id == p.Id)).Select(p => p.PersonId).Distinct().ToList(), ct);
+        shown = shown.Select(r => r with
+        {
+            Professional = r.Professional with { Name = people.GetValueOrDefault(professionals.First(p => p.Id == r.Professional.Id).PersonId)?.Name ?? "" },
+        }).ToList();
+        return new LeadersWithoutPermissions(shown, rows.Count);
+    }
+
     /// <summary>At most this many ended memberships come with a group (the latest first).</summary>
     public const int PastMembersShown = 200;
 
@@ -525,8 +567,17 @@ internal sealed class WorkGroupService(
         var past = group.PastMembers.Take(PastMembersShown).ToList();
         var ids = group.Members.Concat(past).Select(m => m.ProfessionalId).Distinct().ToList();
         var professionals = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id))
-            .Select(p => new { p.Id, p.PersonId, p.Initials, p.DisplayName, p.Status }).ToListAsync(ct);
+            .Select(p => new { p.Id, p.PersonId, p.Initials, p.DisplayName, p.Status, p.Login }).ToListAsync(ct);
         var people = await persons.GetAsync(professionals.Select(p => p.PersonId).Distinct().ToList(), ct);
+        // Leading says whose time; approving needs a Profile that allows it (ADR-0043 amendment 2026-12-01). The editor warns.
+        var cannotApprove = new List<Guid>();
+        if (group.Active && group.ForTimeEntries)
+        {
+            var leaders = professionals.Where(p => p.Login is not null && group.Members.Any(m => m.Role == WorkGroupRole.Leader && m.ProfessionalId == p.Id)).ToList();
+            var may = await users.MayEverAsync(leaders.Select(p => p.Login!).ToList(), TeamReview.ApprovalPermissions, ct);
+            cannotApprove = leaders.Where(p => !may.Contains(p.Login!)).Select(p => p.Id).ToList();
+        }
+
         WorkGroupMemberView View(WorkGroupMember m)
         {
             var p = professionals.FirstOrDefault(x => x.Id == m.ProfessionalId);
@@ -539,7 +590,8 @@ internal sealed class WorkGroupService(
         var members = group.Members.Select(View)
             .OrderBy(m => m.Role).ThenBy(m => m.Professional.DisplayName ?? m.Professional.Name, ListText.Comparer).ToList();
         return new WorkGroupView(group.Id, group.Version, group.Name, group.Active, group.Purposes, group.LeadersOverMembers, group.LeadersSeeLeaders,
-            group.LeadersOverLeaders, members, past.Select(View).ToList(), group.LegacyId, group.CreatedBy, group.CreatedAt, group.UpdatedBy, group.UpdatedAt);
+            group.LeadersOverLeaders, members, past.Select(View).ToList(), group.LegacyId, group.CreatedBy, group.CreatedAt, group.UpdatedBy, group.UpdatedAt,
+            cannotApprove);
     }
 
     /// <summary>
@@ -679,7 +731,19 @@ public sealed record WorkGroupMemberView(WorkGroupProfessional Professional, Wor
 public sealed record WorkGroupView(
     Guid Id, int Version, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, IReadOnlySet<WorkGroupRight> LeadersOverMembers,
     bool LeadersSeeLeaders, IReadOnlySet<WorkGroupRight> LeadersOverLeaders, IReadOnlyList<WorkGroupMemberView> Members, IReadOnlyList<WorkGroupMemberView> PastMembers, string? LegacyId,
-    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
+    string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, IReadOnlyList<Guid> LeadersWhoCannotApprove);
+
+/// <summary>A Leader who can't approve (or unlock) their team's time with any Profile they hold (<see cref="Login"/> null: no sign-in).</summary>
+public sealed record LeaderWithoutPermissions(WorkGroupProfessional Professional, string? Login, IReadOnlyList<string> Groups, bool CannotApprove, bool CannotUnlock);
+
+public sealed record LeadersWithoutPermissions(IReadOnlyList<LeaderWithoutPermissions> Items, int Total);
+
+/// <summary>The Permissions that let a Leader act on the team review (ADR-0036 §11).</summary>
+public static class TeamReview
+{
+    public static readonly IReadOnlyList<string> ApprovalPermissions =
+        [Permissions.TimeEntriesApprove, Permissions.TimeEntriesReject, Permissions.TimeEntriesApproveAny];
+}
 
 public sealed record ProfessionalWorkGroup(Guid Id, string Name, bool Active, IReadOnlySet<WorkGroupPurpose> Purposes, WorkGroupRole Role);
 

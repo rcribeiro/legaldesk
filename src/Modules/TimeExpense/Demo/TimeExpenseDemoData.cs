@@ -20,7 +20,7 @@ public sealed class TimeExpenseDemoData(IServiceProvider services)
 
     private TimeExpenseDbContext Db => services.GetRequiredService<TimeExpenseDbContext>();
 
-    private static Actor As(string login) => new(login, ["tenant-admin", "user"], Everything, ActsAsAdministrator: true);
+    private static Actor As(string login) => new(login, ["tenant-admin", "user"], Everything);
 
     public async Task<Guid> EnsureCategoryAsync(string code, string name, CancellationToken ct)
     {

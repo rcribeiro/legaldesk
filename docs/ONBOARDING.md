@@ -61,8 +61,10 @@ No real customer data on your machine, ever. No secrets in Git. Read `CLAUDE.md`
 | `heitor.trainee` | Estagiário | HEI, Estagiário |
 | `iris.secretary` | Secretariado (records Carla's time) | |
 | `joao.readonly` | Somente consulta | |
+| `lucas.coordinator` | Coordenador (leads Gabriela and Heitor) | LUC, Advogado |
+| `marina.manager` | Gerente jurídico (approves anyone's time, no billing data) | MAR, Sócio, partner |
 
-The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte and Distribuidora Aurora, two Matters each, Carla the Responsible Partner of three; Billing Arrangements with two Payors (60/40) on one Matter, one Matter's expenses billed by a separate arrangement, and two Matters' fees billed by one shared arrangement; the Work Group "Equipe da Carla (demonstração)" (Carla leads Bruno, Gabriela and Heitor); and Time Entries on the last four business days. `make seed` can run again: it finds what it made and adds nothing.
+The records: Office "São Paulo (demonstração)"; Clients Construtora Horizonte and Distribuidora Aurora, two Matters each, Carla the Responsible Partner of three; Billing Arrangements with two Payors (60/40) on one Matter, one Matter's expenses billed by a separate arrangement, and two Matters' fees billed by one shared arrangement; the Work Groups "Equipe da Carla (demonstração)" (Carla leads Bruno, Gabriela and Heitor) and "Equipe do Lucas (demonstração)" (Lucas leads Gabriela and Heitor); and Time Entries on the last four business days. `make seed` can run again: it finds what it made and adds nothing.
 
 To add a demo User: one line in `Users` of `src/Host.Api/DemoTenant.cs` and its entry in `infra/keycloak/realm-dev.json`; then `make realm-sync seed` (`realm-sync` creates realm users that don't exist yet, with the same password, and never changes existing ones).
 

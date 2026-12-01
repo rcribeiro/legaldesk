@@ -99,6 +99,10 @@ export const problemMessages = defineMessages({
     "not-your-professional":
       "Você só pode lançar horas para o seu próprio profissional ou, conforme os seus grupos de trabalho, para a sua equipe.",
     "time-entries-not-permitted": "Seu perfil não permite lançar ou alterar estas horas.",
+    "team-edit-not-permitted":
+      "Seu perfil não permite lançar ou alterar as horas da sua equipe. Peça a um administrador um perfil que permita.",
+    "unlock-not-permitted":
+      "Seu perfil não permite desbloquear períodos. Peça a um administrador um perfil que permita.",
     "billed-as-not-permitted": "Seu perfil não permite alterar o profissional revisado.",
     "billable-not-permitted": "Seu perfil não permite definir se as horas são cobráveis.",
     "billable-own-time":
@@ -265,6 +269,9 @@ export const problemMessages = defineMessages({
     "not-your-professional":
       "You can only record time for your own timekeeper, or for your team as your work groups allow.",
     "time-entries-not-permitted": "Your role doesn't allow recording or changing this time.",
+    "team-edit-not-permitted":
+      "Your role doesn't allow recording or changing your team's time. Ask an administrator for a role that does.",
+    "unlock-not-permitted": "Your role doesn't allow unlocking periods. Ask an administrator for a role that does.",
     "billed-as-not-permitted": "Your role doesn't allow changing the billed-as timekeeper.",
     "billable-not-permitted": "Your role doesn't allow marking time as billable or non-billable.",
     "billable-own-time":
@@ -433,6 +440,10 @@ export const problemMessages = defineMessages({
     "not-your-professional":
       "Solo puedes registrar horas de tu propio profesional o, según tus grupos de trabajo, de tu equipo.",
     "time-entries-not-permitted": "Tu perfil no permite registrar ni modificar estas horas.",
+    "team-edit-not-permitted":
+      "Tu perfil no permite registrar ni modificar las horas de tu equipo. Pide a un administrador un perfil que lo permita.",
+    "unlock-not-permitted":
+      "Tu perfil no permite desbloquear períodos. Pide a un administrador un perfil que lo permita.",
     "billed-as-not-permitted": "Tu perfil no permite cambiar el profesional facturado.",
     "billable-not-permitted": "Tu perfil no permite definir si las horas son facturables.",
     "billable-own-time":

@@ -41,6 +41,7 @@ export function ProfilesPage() {
         {m.profiles}
       </h1>
       <p className="text-sm text-muted-foreground">{m.profilesIntro}</p>
+      <LeadersWithoutPermissionsBanner />
       <div role="tablist" className="flex gap-1 border-b" data-tour="profiles-tabs">
         {tabs.map((t) => (
           <button
@@ -68,6 +69,49 @@ export function ProfilesPage() {
         {tab === "history" && <HistoryTab />}
       </div>
     </section>
+  );
+}
+
+type LeaderWithoutPermissions = {
+  professional: { id: string; initials: string; name: string; displayName: string | null };
+  login: string | null;
+  groups: string[];
+  cannotApprove: boolean;
+  cannotUnlock: boolean;
+};
+
+/**
+ * Work Group Leaders whose Profiles don't let them approve or unlock their team's time (leadership is scope, the Profile is
+ * authority: ADR-0036 §11, docs/specs/access-by-permission.md §3.5), for the Tenant Admin to give them a Profile that does.
+ */
+function LeadersWithoutPermissionsBanner() {
+  const { m, format } = useI18n(profileMessages);
+  const leaders = useApi<{ items: LeaderWithoutPermissions[]; total: number }>(
+    "/api/work-groups/leaders-without-permissions",
+  );
+  if (leaders.status !== "ok" || leaders.data.total === 0) return null;
+  const shown = leaders.data.items.slice(0, 10);
+  const more = leaders.data.total - shown.length;
+  return (
+    <div className="rounded-lg border bg-muted p-3 text-sm" role="note" data-tour="profiles-leaders-banner">
+      <p className="font-medium">
+        <Icon name="info" size="sm" className="mr-1 align-[-3px]" />
+        {format(m.leadersBannerTitle, { count: String(leaders.data.total) })}
+      </p>
+      <ul className="mt-1 list-disc pl-6">
+        {shown.map((l) => (
+          <li key={l.professional.id}>
+            {l.professional.initials} · {l.professional.displayName || l.professional.name}
+            {l.login ? ` (${l.login})` : ` (${m.leadersBannerNoLogin})`}: {l.groups.join(", ")} —{" "}
+            {[l.cannotApprove ? m.leadersBannerApprove : null, l.cannotUnlock ? m.leadersBannerUnlock : null]
+              .filter(Boolean)
+              .join(", ")}
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <p className="mt-1">{format(m.leadersBannerMore, { count: String(more) })}</p>}
+      <p className="mt-1 text-muted-foreground">{m.leadersBannerHelp}</p>
+    </div>
   );
 }
 
@@ -476,6 +520,8 @@ function HistoryTab() {
     ["(description)", m.historyDescription],
     ["(defaults-2026-11-30-undone)", m.historyDefaultsUndone],
     ["(defaults-2026-11-30)", m.historyDefaults],
+    ["(team-review-2026-12-01-undone)", m.historyTeamReviewUndone],
+    ["(team-review-2026-12-01)", m.historyTeamReview],
   ];
   const detail = (text: string | null) =>
     markers

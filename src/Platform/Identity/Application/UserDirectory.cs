@@ -35,4 +35,55 @@ internal sealed class UserDirectory(IdentityDbContext db) : IUserDirectory
         holders.AddRange(await db.Users.AsNoTracking().Where(u => u.SignInAdministrator).Select(u => u.Login).ToListAsync(ct));
         return holders.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
+
+    public async Task<IReadOnlySet<string>> DefaultOnlyAsync(IReadOnlyCollection<string> logins, CancellationToken ct)
+    {
+        var wanted = logins.Select(TenantUser.NormalizeLogin).OfType<string>().Distinct().ToList();
+        var holding = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var chunk in wanted.Chunk(500))
+        {
+            holding.UnionWith(await db.Users.AsNoTracking().Where(u => chunk.Contains(u.Login) && (u.SignInAdministrator || u.Profiles.Any()))
+                .Select(u => u.Login).ToListAsync(ct));
+        }
+
+        return wanted.Where(l => !holding.Contains(l)).ToHashSet(StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlySet<string>> MayEverAsync(IReadOnlyCollection<string> logins, IReadOnlyCollection<string> anyOf, CancellationToken ct)
+    {
+        var wanted = logins.Select(TenantUser.NormalizeLogin).OfType<string>().Distinct().ToList();
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        if (wanted.Count == 0)
+        {
+            return result;
+        }
+
+        // A Tenant has at most a few hundred Profiles: read them all once, as AccessResolver would for each User.
+        var profiles = await db.Profiles.AsNoTracking().Include(p => p.Permissions).ToListAsync(ct);
+        var granting = profiles.Where(p => p.AllPermissions || p.Granted().Overlaps(anyOf)).ToList();
+        var grantingIds = granting.Select(p => p.Id).ToHashSet();
+        var administrator = granting.Any(p => p.BuiltInKey == BuiltInProfiles.Administrator);
+        var defaultGrants = granting.Any(p => p.DefaultSlot != null);
+        var users = new Dictionary<string, (bool Bootstrap, List<Guid> Ids)>(StringComparer.Ordinal);
+        foreach (var chunk in wanted.Chunk(500))
+        {
+            foreach (var u in await db.Users.AsNoTracking().Where(u => chunk.Contains(u.Login))
+                .Select(u => new { u.Login, u.SignInAdministrator, Ids = u.Profiles.Select(p => p.ProfileId).ToList() }).ToListAsync(ct))
+            {
+                users[u.Login] = (u.SignInAdministrator, u.Ids);
+            }
+        }
+
+        foreach (var login in wanted)
+        {
+            var found = users.TryGetValue(login, out var u);
+            var holdsNone = !found || (u.Ids.Count == 0 && !u.Bootstrap);
+            if ((holdsNone && defaultGrants) || (found && ((u.Bootstrap && administrator) || u.Ids.Any(grantingIds.Contains))))
+            {
+                result.Add(login);
+            }
+        }
+
+        return result;
+    }
 }

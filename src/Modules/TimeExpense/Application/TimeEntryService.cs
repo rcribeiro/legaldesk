@@ -950,8 +950,10 @@ internal sealed partial class TimeEntryService(
     /// <summary>
     /// Why the actor may not do <paramref name="right"/> (record, change, delete) with <paramref name="professionalId"/>'s time,
     /// or null when they may: <c>time-entries.record-for-others</c> for anyone; with <c>time-entries.record</c>, their own
-    /// Professional, and their team's through Work Groups with the time-entries purpose and that right (ADR-0043). A Leader who
-    /// sees the time but lacks the right is told <c>not-your-professional</c>; anyone else <c>time-entries-not-permitted</c>.
+    /// Professional, and, with <c>time-entries.edit-team</c> too, their team's through Work Groups with the time-entries purpose
+    /// and that right (ADR-0043, amendment 2026-12-01: leading is scope, the Permission is authority). A Leader without
+    /// <c>edit-team</c> is told <c>team-edit-not-permitted</c>; one who sees the time but lacks the group's right
+    /// <c>not-your-professional</c>; anyone else <c>time-entries-not-permitted</c>.
     /// </summary>
     private async Task<Outcome<TimeEntryView>?> RefusalAsync(Actor actor, WorkGroupRight right, Guid professionalId, DateOnly? day, CancellationToken ct)
     {
@@ -965,9 +967,14 @@ internal sealed partial class TimeEntryService(
             return NotPermitted();
         }
 
+        if (await OwnProfessionalIdAsync(actor, ct) == professionalId)
+        {
+            return null; // own time
+        }
+
         if (await workGroups.CanAsync(actor.Login, right, professionalId, WorkGroupPurpose.TimeEntries, day, ct))
         {
-            return null; // own time, or the team's with that right
+            return actor.Can(Permissions.TimeEntriesEditTeam) ? null : TeamEditNotPermitted(); // the team's with that right
         }
 
         return right == WorkGroupRight.Record || await workGroups.CanAsync(actor.Login, WorkGroupRight.See, professionalId, WorkGroupPurpose.TimeEntries, day, ct)
@@ -986,6 +993,9 @@ internal sealed partial class TimeEntryService(
 
     private static Outcome<TimeEntryView> NotPermitted() =>
         new(default, [new("professionalId", "time-entries-not-permitted", "Your profile doesn't allow recording or changing this time.")], Forbidden: true);
+
+    private static Outcome<TimeEntryView> TeamEditNotPermitted() =>
+        new(default, [new("professionalId", "team-edit-not-permitted", "Your profile doesn't allow recording or changing your team's time. Ask a Tenant Admin for a profile that does.")], Forbidden: true);
 
     private static Outcome<TimeEntryView> Forbidden() =>
         new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in, or for your team as your Work Groups allow.")], Forbidden: true);

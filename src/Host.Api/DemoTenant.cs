@@ -35,6 +35,8 @@ internal static class DemoTenant
         new("heitor.trainee", "Heitor Exemplo", BuiltInProfiles.Trainee, new("HEI", Category.Trainee)),
         new("iris.secretary", "Íris Exemplo", BuiltInProfiles.Secretary),
         new("joao.readonly", "João Exemplo", BuiltInProfiles.ReadOnly),
+        new("lucas.coordinator", "Lucas Exemplo", BuiltInProfiles.Coordinator, new("LUC", Category.Lawyer)),
+        new("marina.manager", "Marina Exemplo", BuiltInProfiles.PracticeGroupLeader, new("MAR", Category.Partner, Partner: true)),
     ];
 
     /// <summary>Clients and Matters open from this day, so coverage and history read the same on every run.</summary>
@@ -99,6 +101,10 @@ internal static class DemoTenant
         // Carla leads Bruno, Gabriela and Heitor's time (ADR-0043).
         await time.EnsureWorkGroupAsync("Equipe da Carla (demonstração)", [carla],
             [professionals["bruno.lawyer"], professionals["gabi.paralegal"], professionals["heitor.trainee"]], ct);
+
+        // Lucas (Coordenador) leads Gabriela and Heitor too: he approves and corrects their time; Carla's group still sees it.
+        await time.EnsureWorkGroupAsync("Equipe do Lucas (demonstração)", [professionals["lucas.coordinator"]],
+            [professionals["gabi.paralegal"], professionals["heitor.trainee"]], ct);
 
         // Time Entries on the last business days; Íris (Secretariado) records Carla's on the contract review.
         var meeting = await time.EnsureActivityTypeAsync("Reunião", ct);

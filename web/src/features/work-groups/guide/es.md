@@ -22,6 +22,8 @@ Los derechos de un responsable sobre los integrantes valen **solo en las áreas 
 
 En un grupo activo que se usa para el **Registro de horas**, cada responsable ve las horas de los integrantes, de los días en que ambos estaban en el grupo, y las registra, modifica o elimina según los derechos del grupo; en la Hoja de tiempo, elige entre sí mismo y su equipo y usa el filtro **Mi equipo**. Los responsables también **desbloquean** los días cerrados de los integrantes cuando pueden modificar sus horas (no los de otros responsables, ni los de quien es responsable de ellos). Los perfiles con **Registrar y corregir horas de otros profesionales** o **Ver las horas de todos los profesionales** siguen valiendo para cualquier profesional, con o sin grupo. Mira la guía de la [Hoja de tiempo](/time-entries).
 
+**El grupo dice de quién; el perfil dice qué.** Liderar un grupo deja al responsable **ver** las horas del equipo. Para **aprobar**, **rechazar**, **registrar o corregir** y **desbloquear** esas horas, su perfil activo también necesita el permiso correspondiente (consulta **Quién aprueba las horas del equipo** en la guía de [Perfiles](/profiles)); entre los perfiles que vienen listos, Sócio revisor, Gerente jurídico y Coordenador los tienen, y Advogado no. La pantalla del grupo avisa cuando un responsable no tiene un perfil que le permita aprobar, y el informe de migración lista a esos responsables.
+
 Por ahora, los grupos valen en la Hoja de tiempo; marcar las otras áreas registra para qué sirve el grupo.
 
 ## Modificar, inactivar y quitar
