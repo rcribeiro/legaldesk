@@ -19,6 +19,9 @@ public sealed class Timer : IVersioned
 
     public const int TitleMaxLength = 100;
 
+    /// <summary>The owner of a migrated Timer whose Professional had no sign-in yet: the Professional's User claims it on first read.</summary>
+    public const string Unclaimed = "";
+
     private Timer()
     {
         Owner = "";

@@ -73,6 +73,7 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, ProfessionalsPreload>();
         services.AddScoped<IPreloadStep, TimeEntriesPreload>();
         services.AddScoped<IPreloadStep, FavoriteMattersPreload>();
+        services.AddScoped<IPreloadStep, TimersPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
         services.AddScoped<IPreloadStep, WorkGroupsPreload>();

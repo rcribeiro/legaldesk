@@ -16,6 +16,13 @@ internal sealed class TimerService(TimeExpenseDbContext db, TimeEntryService ent
 {
     public async Task<TimerList> ListAsync(Actor actor, CancellationToken ct)
     {
+        // Migrated Timers wait unclaimed until their Professional has a sign-in (docs/specs/timesheet-productivity.md §6).
+        if (await entries.OwnProfessionalAsync(actor, ct) is { } own)
+        {
+            await db.Timers.Where(t => t.Owner == Timer.Unclaimed && t.ProfessionalId == own)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.Owner, actor.Login), ct);
+        }
+
         var timers = await db.Timers.AsNoTracking().Where(t => t.Owner == actor.Login).OrderBy(t => t.CreatedAt).ToListAsync(ct);
         var now = clock.Now;
         return new TimerList(now, timers.Select(t => View(t, now)).ToList());
