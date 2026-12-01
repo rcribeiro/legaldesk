@@ -59,6 +59,7 @@ internal static class DemoTenant
     private static async Task SeedRecordsAsync(LegalDemoData legal, TimeExpenseDemoData time, BillingDemoData billing, CancellationToken ct)
     {
         var office = await legal.EnsureOfficeAsync("SP-DEMO", "São Paulo (demonstração)", ct);
+        var group = await legal.EnsurePracticeGroupAsync("CONT", "Contencioso (demonstração)", ct);
         var categories = new Dictionary<string, Guid>();
         foreach (var (code, name) in Category.All)
         {
@@ -78,7 +79,7 @@ internal static class DemoTenant
 
             var person = await legal.EnsureIndividualAsync(user.Name, CpfBase(user.Login), $"{user.Login}@demo.example", ct);
             professionals[user.Login] = await time.EnsureProfessionalAsync(
-                user.Login, person, p.Initials, categories[p.Category], p.Partner, p.Reviewer, office, new DateOnly(2024, 2, 1), ct);
+                user.Login, person, p.Initials, categories[p.Category], p.Partner, p.Reviewer, office, group, new DateOnly(2024, 2, 1), ct);
         }
 
         var carla = professionals["carla.partner"];

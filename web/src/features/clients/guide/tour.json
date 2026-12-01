@@ -175,6 +175,21 @@
           },
           "optional": true,
           "only": ["/clients/:id"]
+        },
+        {
+          "target": "[data-tour='client-rates']",
+          "title": {
+            "pt-BR": "Tabela de honorários padrão",
+            "en": "Default rate table",
+            "es": "Tarifario predeterminado"
+          },
+          "body": {
+            "pt-BR": "A tabela copiada para os casos novos deste cliente. Mudá-la não altera os casos que já existem.",
+            "en": "The table copied to this client's new matters. Changing it doesn't change existing matters.",
+            "es": "El tarifario que se copia a los asuntos nuevos de este cliente. Cambiarlo no altera los asuntos existentes."
+          },
+          "optional": true,
+          "only": ["/clients/:id"]
         }
       ]
     }

@@ -597,7 +597,7 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         var category = (string)(await api.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
         var person = (string)(await api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Ana Fictícia", taxId = "11144477735" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
         return (string)(await api.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "AF", startedOn = "2024-01-02", login = "ana.admin", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct)
+            new { personId = person, initials = "AF", startedOn = "2024-01-02", login = "ana.admin", period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner = false, dailyHours = 8m } }, ct)
             .OkAsync(ct, HttpStatusCode.Created))["id"]!;
     }
 
