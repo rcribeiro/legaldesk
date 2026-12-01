@@ -64,7 +64,8 @@ public static class MatterPayorIssues
     /// Payor's, and those Billing's Pre-load raises (<see cref="RaisedByBillingPreload"/>).
     /// </summary>
     public static IReadOnlyList<string> Codes { get; } =
-        [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated];
+        [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -81,6 +82,25 @@ public static class MatterPayorIssues
     /// <summary>A Payor of the Matter's billing rule wasn't migrated and was left out (raised by Billing's Pre-load). The value is its legacy id.</summary>
     public const string PayorNotMigrated = "payor-not-migrated";
 
+    /// <summary>
+    /// A Caso of a SISJURI group whose currency, languages or Payors differ from the mother Caso's, whose settings the group's arrangement
+    /// took (raised by Billing's Pre-load, docs/specs/billing-arrangements.md §8). The value lists the Caso's own legacy values.
+    /// </summary>
+    public const string MemberDiffers = "arrangement-member-differs";
+
+    /// <summary>
+    /// The SISJURI Caso's Payors name the same Person twice (two addresses of the Client filed under one Person): both rows were kept,
+    /// never merged (raised by Billing's Pre-load). The value lists the legacy addresses.
+    /// </summary>
+    public const string PayorRepeated = "payor-repeated";
+
+    /// <summary>An invoice copy address of the SISJURI Caso (<c>RCR.COPIAFATURA</c>) wasn't brought over (raised by Billing's Pre-load).</summary>
+    public const string InvoiceCopyNotMigrated = "invoice-copy-not-migrated";
+
+    /// <summary>The SISJURI Caso's discount (<c>DESCPADRAO</c>) is outside −99.99 to 100: the Matter has no Matter discount (raised by Billing's Pre-load).</summary>
+    public const string MatterDiscountInvalid = "matter-discount-invalid";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
-    public static IReadOnlyList<string> RaisedByBillingPreload { get; } = [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated];
+    public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
+        [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid];
 }

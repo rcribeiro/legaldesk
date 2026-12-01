@@ -1,0 +1,61 @@
+-- SYNTHETIC SISJURI v11 billing conditions for the arrangements Pre-load (docs/specs/billing-arrangements.md §8). Table shapes
+-- from BCSCadastro/DMs/CasoDM.dfm (RCR.PASTA query, multipayer and invoice copy queries) and "01 - Estrutura BCSCadastro Versao
+-- Atual.sql", reduced to the columns the step maps. Every value below is invented. Never put real customer data in this file.
+-- Runs after 01-ldesk-synthetic.sql, which created the RCR and SSJR users and the LegalDesk 12 Matters (cad_caso) named here.
+ALTER SESSION SET CONTAINER = FREEPDB1;
+
+CREATE TABLE rcr.pasta (
+  cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, titulo VARCHAR2(200), cod_endereco NUMBER, moeda VARCHAR2(3),
+  idioma VARCHAR2(10), idioma_carta_cob VARCHAR2(10), situacao VARCHAR2(1) DEFAULT 'A',
+  contrato NUMBER(9) DEFAULT -1, pastamaefilho NUMBER(9) DEFAULT -1, pastabelado NUMBER(9) DEFAULT -1, pastadespesa NUMBER(9) DEFAULT -1,
+  cobrartabelado NUMBER(1) DEFAULT 1, despesas NUMBER(1) DEFAULT 1, descpadrao NUMBER(7,2) DEFAULT 0,
+  tpcobhora VARCHAR2(1) DEFAULT 'S', tpcobfixo VARCHAR2(1) DEFAULT 'N', tpcobncobrar VARCHAR2(1) DEFAULT 'N', tipocobexce VARCHAR2(1),
+  excedentefixo VARCHAR2(1) DEFAULT 'N', valorlimitehora NUMBER(17,2),
+  CONSTRAINT pasta_pk PRIMARY KEY (cod_cliente, pasta));
+CREATE TABLE ssjr.cad_multipayer_pasta (
+  cod_cliente NUMBER(10) NOT NULL, pasta NUMBER(9) NOT NULL, cod_endereco NUMBER NOT NULL, percentual NUMBER(17,7), orgncodig NUMBER,
+  rad VARCHAR2(1) DEFAULT 'N', dest_adquirente VARCHAR2(1) DEFAULT 'S', cod_endereco_dest NUMBER, exportacao VARCHAR2(1));
+CREATE TABLE rcr.copiafatura (
+  cfancodcliente NUMBER(10) NOT NULL, cfancodpasta NUMBER(9) NOT NULL, cfancodendereco NUMBER NOT NULL, cfacdescricao VARCHAR2(100) NOT NULL);
+
+-- Two more LegalDesk 12 Matters of client 103 (c-holding) as the SISJURI sync files them, and a Payor of 103 that is another
+-- Person (p-acme at its own address).
+INSERT INTO ldesk.cad_clientepagador (id_clientepagador, id_cliente, codigo, id_pessoaend_contato, id_pessoa_pagador, padrao_cliente)
+  VALUES ('pg-holding-acme', 'c-holding', '103/5', 'a-acme', 'p-acme', 'N');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
+  VALUES ('m-20', '0002', 'c-holding', '103', 'Due Diligence Fictícia', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-05-02 00:00:00 -03:00');
+INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
+  VALUES ('m-21', '0003', 'c-holding', '103', 'Parecer Societário Fictício', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-06-03 00:00:00 -03:00');
+
+-- Client 103: Casos 1 (m-12) and 2 (m-20) are one mother/child group under 1, a Misto with two Payors (p-acme 60, p-holding 40)
+-- and two invoice copies (to address 1, p-holding's, and to an address that was never brought over). Caso 2 is in another currency
+-- and has its own Payor (arrangement-member-differs) and doesn't bill expenses. Caso 3 (m-21) is alone: a flat fee whose
+-- flat-fee services aren't billed, a Payor that wasn't brought over (shares that came don't add up to 100), its expenses grouped
+-- under a Caso that doesn't exist (billed with its fees) and a discount SISJURI never checked (150%).
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, tipocobexce, descpadrao)
+  VALUES (103, 1, 'Reestruturação Societária Fictícia', 2, 'BRL', 'P', 1, 'S', 'S', 'V', 10);
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, despesas, descpadrao)
+  VALUES (103, 2, 'Due Diligence Fictícia', 2, 'USD', 'P', 1, 3, 5);
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, tpcobhora, tpcobfixo, cobrartabelado, pastadespesa, descpadrao)
+  VALUES (103, 3, 'Parecer Societário Fictício', 2, 'BRL', 'P', 'N', 'S', 2, 8, 150);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 1, 5, 60);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 1, 2, 40);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 3, 2, 33.333);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 3, 7, 66.667);
+INSERT INTO rcr.copiafatura VALUES (103, 1, 1, 'Cópia para a holding fictícia');
+INSERT INTO rcr.copiafatura VALUES (103, 1, 9, 'Cópia para endereço não trazido');
+
+-- Client 100: Caso 4 (m-4) is billed by a LegalDesk 12 BackOffice rule and stays there; Caso 1 matches two LegalDesk 12 Matters
+-- (m-1 and m-5, two branches of one client); Caso 99 has no LegalDesk 12 Matter.
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) VALUES (100, 4, 'Consultoria Fictícia', 1, 'BRL', 'P');
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) VALUES (100, 1, 'Caso Ambíguo Fictício', 1, 'BRL', 'P');
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma) VALUES (100, 99, 'Caso Sem Correspondente', 1, 'BRL', 'P');
+
+-- Client 102: Caso 1 (m-7) alone, hourly with an overall cap, in dollars.
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, valorlimitehora)
+  VALUES (102, 1, 'Assessoria Fictícia', 1, 'USD', 'I', 50000);
+
+GRANT SELECT ON rcr.pasta TO ldesk;
+GRANT SELECT ON ssjr.cad_multipayer_pasta TO ldesk;
+GRANT SELECT ON rcr.copiafatura TO ldesk;
+COMMIT;

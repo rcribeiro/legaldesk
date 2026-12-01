@@ -17,6 +17,8 @@ namespace LegalDesk.Migration.Tests;
 /// The Pre-load of Billing Arrangements from LegalDesk 12's billing rules and of the legacy pre-bills (docs/specs/billing-arrangements.md
 /// §8, docs/specs/prebill-emission.md §6), on the synthetic legacy database. Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
 /// </summary>
+// Both change the shared synthetic legacy database while they run: never at the same time (the archive test checks a re-run changes nothing).
+[Collection("Legacy writes")]
 public sealed class BillingArrangementsPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]

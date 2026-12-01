@@ -23,14 +23,18 @@ public sealed class LegacyOracleFixture : IAsyncLifetime
             return;
         }
 
-        var init = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "legacy-oracle-init", "01-ldesk-synthetic.sql"));
+        // Every init script (01-ldesk-synthetic.sql, then the SISJURI ones), run by the image in name order as compose.yaml mounts them.
+        var init = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "legacy-oracle-init"), "*.sql").Order(StringComparer.Ordinal).ToList();
         // The FileInfo overload is marked obsolete in Testcontainers 4.17 in favour of FilePath/DirectoryPath types that the
         // package does not document; it still works. Revisit when upgrading Testcontainers.
 #pragma warning disable CS0618
-        container = new OracleBuilder("gvenzl/oracle-free:23.26.4-slim-faststart")
-            .WithPassword("test-only")
-            .WithResourceMapping(new FileInfo(init), "/container-entrypoint-initdb.d/")
-            .Build();
+        var builder = new OracleBuilder("gvenzl/oracle-free:23.26.4-slim-faststart").WithPassword("test-only");
+        foreach (var file in init)
+        {
+            builder = builder.WithResourceMapping(new FileInfo(file), "/container-entrypoint-initdb.d/");
+        }
+
+        container = builder.Build();
 #pragma warning restore CS0618
         await container.StartAsync();
     }

@@ -28,8 +28,8 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// Rules and their Matters are hundreds to tens of thousands of rows: read whole, written in batches of 500 arrangements. Reports carry
 /// codes and legacy IDs only (ADR-0025).
 /// </summary>
-internal sealed class BillingArrangementsPreload(
-    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients) : IPreloadStep
+internal sealed partial class BillingArrangementsPreload(
+    BillingDbContext db, BillingClock clock, IDataIssues dataIssues, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons) : IPreloadStep
 {
     public const string RuleSource = "ldesk.cad_regra_faturamento";
     public const string CoverageConflict = MatterPayorIssues.CoverageConflict;
@@ -69,6 +69,7 @@ internal sealed class BillingArrangementsPreload(
             "DATA_REF_INICIAL", "DATA_REF_FINAL", "VALOR_BASE", "VALOR_ATUALIZADO", "DESCRICAO", "INSTRUCAO_REVISAO", "SITUACAO", "REVISADO"),
         .. Columns("FAT_PREFATURA_BKO", "ID_PREFAT_BKO", "STATUS_PREFATURA"),
         .. Columns("FAT_PREFATURA", "ID_PREFATURA", "CODIGO", "SITUACAO"),
+        .. SisjuriColumns,
     ];
 
     /// <summary>
@@ -94,12 +95,29 @@ internal sealed class BillingArrangementsPreload(
         var s = context.Source.Schema;
         var tables = await TablesAsync(context, s, ct);
         await PrebillsAsync(context, s, tables, ct);
-        if (!tables.Contains("CAD_REGRA_FATURAMENTO"))
+        RulesOutcome? rules = null;
+        if (tables.Contains("CAD_REGRA_FATURAMENTO"))
+        {
+            rules = await RulesAsync(context, s, tables, ct);
+        }
+        else
         {
             context.Progress("billing.arrangements: no billing rules (LegalDesk 12 without BackOffice)");
-            return;
         }
 
+        // SISJURI's groups of Casos (RCR.PASTA), for the Matters no active LegalDesk 12 rule bills; they sync their own Data Issues.
+        var handled = await GroupsAsync(context, s, rules?.InRule ?? [], ct);
+        if (rules is { MatterIds: { } matterIds } && !context.DryRun)
+        {
+            await SyncRuleIssuesAsync(matterIds, rules.Issues, handled, ct);
+        }
+    }
+
+    /// <summary>What the LegalDesk 12 rules decided: the Matters an active rule bills (legacy ids), and the Data Issues on Matters.</summary>
+    private sealed record RulesOutcome(HashSet<string> InRule, IReadOnlyDictionary<string, Guid>? MatterIds, List<DataIssueInput> Issues);
+
+    private async Task<RulesOutcome> RulesAsync(PreloadContext context, string s, HashSet<string> tables, CancellationToken ct)
+    {
         var report = context.Report.For("billing-arrangement");
         var rules = new List<Rule>();
         await foreach (var values in context.Source.QueryAsync($"""
@@ -198,7 +216,7 @@ internal sealed class BillingArrangementsPreload(
                 report.CountCreated();
             }
 
-            return;
+            return new(inRule, null, []);
         }
 
         var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, allMatters, ct);
@@ -235,10 +253,26 @@ internal sealed class BillingArrangementsPreload(
             report.Issue(finding.Code, finding.Key);
         }
 
-        foreach (var chunk in matterIds.Values.Chunk(1000))
+        return new(inRule, matterIds, issues);
+    }
+
+    /// <summary>
+    /// The rules' Data Issues on the Matters (ADR-0028): conflicts and Matters in no rule on every Matter; Payor findings only on the
+    /// Matters SISJURI's groups didn't take, which sync their own. This step owns its codes only, never Legal's Payor issues.
+    /// </summary>
+    private async Task SyncRuleIssuesAsync(IReadOnlyDictionary<string, Guid> matterIds, List<DataIssueInput> issues, HashSet<string> handled, CancellationToken ct)
+    {
+        static bool Coverage(string code) => code is CoverageConflict or ArrangementCreated;
+        static bool Payors(string code) => !Coverage(code) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
+        foreach (var chunk in matterIds.Chunk(1000))
         {
-            var ids = chunk.ToHashSet();
-            await dataIssues.SyncMigrationIssuesAsync(MatterEntity, chunk, issues.Where(i => ids.Contains(i.RecordId)).ToList(), ct, MatterPayorIssues.RaisedByBillingPreload.Contains);
+            var ids = chunk.Select(m => m.Value).ToHashSet();
+            await dataIssues.SyncMigrationIssuesAsync(MatterEntity, ids, issues.Where(i => ids.Contains(i.RecordId) && Coverage(i.Code)).ToList(), ct, Coverage);
+            var mine = chunk.Where(m => !handled.Contains(m.Key)).Select(m => m.Value).ToHashSet();
+            if (mine.Count > 0)
+            {
+                await dataIssues.SyncMigrationIssuesAsync(MatterEntity, mine, issues.Where(i => mine.Contains(i.RecordId) && Payors(i.Code)).ToList(), ct, Payors);
+            }
         }
     }
 
