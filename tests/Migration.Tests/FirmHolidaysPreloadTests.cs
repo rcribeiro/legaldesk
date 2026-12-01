@@ -47,7 +47,7 @@ public sealed class FirmHolidaysPreloadTests(DatabaseFixture database, LegacyOra
             [
                 ("fer-1", "2000-01-01", true, "firm", (string?)"CONF"), ("fer-2", "2000-12-25", true, "firm", null), ("fer-3", "2027-02-08", false, "firm", null),
                 ("fer-4", "2000-12-25", true, "esc-2", null), ("fer-5", "2000-01-25", true, "esc-2", null), ("fer-7", "2027-12-24", false, "esc-sp", null),
-                ("fer-8", "2028-11-15", false, "firm", null), ("fer-9", "2028-12-31", false, "firm", null),
+                ("fer-8", "2028-11-15", false, "firm", null), ("fer-9", "2028-12-31", false, "firm", "REV-FIC"),
             ],
             saved.OrderBy(h => h.LegacyId, StringComparer.Ordinal).Select(h => (h.LegacyId!, h.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
                 h.EveryYear, h.OfficeId is { } o ? offices[o] : "firm", h.Code)));
@@ -56,12 +56,11 @@ public sealed class FirmHolidaysPreloadTests(DatabaseFixture database, LegacyOra
         Assert.Equal(4m, partial.HoursOff);
         Assert.True(saved.Single(h => h.LegacyId == "fer-3").CountsForDeadlines);
 
-        // 24.004 hours rounds to 24.00, outside (0, 24): a whole day; the long code is left out. Each is a Data Issue with the legacy value.
+        // 24.004 hours rounds to 24.00, outside (0, 24): a whole day, with a Data Issue holding the legacy value.
         var reveillon = saved.Single(h => h.LegacyId == "fer-9");
         Assert.Null(reveillon.HoursOff);
-        Assert.Null(reveillon.Code);
         var issues = await tenant.ServiceProvider.GetRequiredService<LegalDesk.Platform.DataIssues.Contracts.IDataIssues>().ForRecordAsync("firm-holiday", reveillon.Id, ct);
-        Assert.Equal(["holiday-code-too-long", "holiday-hours-invalid"], issues.Select(i => i.Code).Order(StringComparer.Ordinal));
+        Assert.Equal(("holiday-hours-invalid", "24.004"), (Assert.Single(issues).Code, issues[0].LegacyValue));
 
         // The SP Office's calendar has its half day; the Tenant calendar doesn't.
         var calendars = await tenant.ServiceProvider.GetRequiredService<LegalDesk.Platform.Calendar.Contracts.IBusinessDays>().GetAllAsync(ct);
