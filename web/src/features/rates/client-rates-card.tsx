@@ -11,18 +11,29 @@ import { useApi } from "@/useApi";
 
 import type { ClientRateDefault, RateTableSummary } from "./api";
 import { ratesMessages } from "./messages";
+import { ScopeRules } from "./scope-rules";
 
 /**
  * A Client's default Rate Table (docs/specs/rates-and-valuation.md, "Matter Rate Terms"): copied into its new Matters' terms,
  * never inherited live. Shown only with `rates.view`; changed with `rates.edit`.
  */
-export function ClientRatesCard({ clientId }: { clientId: string }) {
+export function ClientRatesCard({ clientId, code, name }: { clientId: string; code: string; name: string }) {
   const { can } = useAccess();
   if (!can("rates.view") && !can("rates.edit")) return null;
-  return <ClientRates clientId={clientId} canEdit={can("rates.edit")} />;
+  return <ClientRates clientId={clientId} code={code} name={name} canEdit={can("rates.edit")} />;
 }
 
-function ClientRates({ clientId, canEdit }: { clientId: string; canEdit: boolean }) {
+function ClientRates({
+  clientId,
+  code,
+  name,
+  canEdit,
+}: {
+  clientId: string;
+  code: string;
+  name: string;
+  canEdit: boolean;
+}) {
   const api = useApiClient();
   const { m } = useI18n(ratesMessages);
   const { m: pm } = useI18n(problemMessages);
@@ -114,6 +125,7 @@ function ClientRates({ clientId, canEdit }: { clientId: string; canEdit: boolean
           </Button>
         </div>
       )}
+      <ScopeRules kind="Client" scope={{ id: clientId, code, name }} canEdit={canEdit} />
     </section>
   );
 }

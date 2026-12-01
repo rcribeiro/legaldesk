@@ -19,9 +19,6 @@ export const tenantSettingsMessages = defineMessages({
     vacationMatter: "Caso de férias",
     vacationMatterHelp: "O caso do cliente de tempo complementar em que as férias são lançadas.",
     vacationMatterNeedsClient: "Escolha antes o cliente de tempo complementar.",
-    showBillable: "Mostrar o tempo revisado no timesheet",
-    showBillableHelp:
-      "Cada profissional vê, só para consulta, o tempo revisado dos seus lançamentos e o tempo cobrável da semana. Desligado (padrão), só quem vê as horas de todos vê esses valores.",
     none: "Nenhum",
     save: "Salvar",
     saved: "Configurações salvas (versão {version}).",
@@ -44,9 +41,6 @@ export const tenantSettingsMessages = defineMessages({
     vacationMatter: "Vacation matter",
     vacationMatterHelp: "The complementary time client's matter where vacation time is recorded.",
     vacationMatterNeedsClient: "Choose the complementary time client first.",
-    showBillable: "Show billable time on the timesheet",
-    showBillableHelp:
-      "Every timekeeper sees, read-only, the billable time of their entries and the week's billable total. Off (default), only users who see everyone's time see them.",
     none: "None",
     save: "Save",
     saved: "Settings saved (version {version}).",
@@ -69,9 +63,6 @@ export const tenantSettingsMessages = defineMessages({
     vacationMatter: "Asunto de vacaciones",
     vacationMatterHelp: "El asunto del cliente de tiempo complementario donde se registran las vacaciones.",
     vacationMatterNeedsClient: "Elige antes el cliente de tiempo complementario.",
-    showBillable: "Mostrar el tiempo facturable en la hoja de tiempo",
-    showBillableHelp:
-      "Cada profesional ve, solo para consulta, el tiempo facturable de sus registros y el total facturable de la semana. Desactivado (predeterminado), solo quienes ven las horas de todos ven esos valores.",
     none: "Ninguno",
     save: "Guardar",
     saved: "Configuración guardada (versión {version}).",

@@ -351,6 +351,13 @@ public sealed class TimeEntry : IVersioned
         return entry;
     }
 
+    /// <summary>
+    /// Pre-load only: who recorded the entry in LegalDesk 12 (<c>USUARIO_INCLUSAO</c>, its sign-in name), so that a User with
+    /// <c>time-entries.record-for-others</c> keeps seeing what they recorded (ADR-0036 §11); "migration" when unknown.
+    /// </summary>
+    internal void SetLegacyRecorder(string? login) =>
+        CreatedBy = Professional.NormalizeLogin(login) is { } normalized && normalized.Length <= 200 ? normalized : "migration";
+
     /// <summary>Pre-load only: the legacy values, unvalidated and unrounded (ADR-0017).</summary>
     internal void ApplyLegacy(
         TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now, int? billableMinutes = null)
