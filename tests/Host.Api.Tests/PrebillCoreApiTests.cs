@@ -270,6 +270,7 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    [QueryBudget("GET /api/prebill-batches")]
     public async Task Two_batches_over_the_same_arrangements_never_bill_an_entry_twice()
     {
         var s = await StartAsync("pb_overlap");
@@ -313,7 +314,9 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
 
         // The batch list (ADR-0047 §14): one's own by default, everyone's with view-all; counts per tab with the first page;
         // each row's outcome counts and weights from its units; a lawyer has no batches to list.
-        var own = (await s.Fabio.GetFromJsonAsync<JsonObject>("/api/prebill-batches", ct))!;
+        // One page is a fixed number of statements whatever its size: the counts, the page, its units' outcomes (tests/budgets.json).
+        var listed = await s.Fabio.MeasuredGetAsync("GET /api/prebill-batches", "/api/prebill-batches", ct);
+        var own = JsonNode.Parse(await listed.Content.ReadAsStringAsync(ct))!.AsObject();
         Assert.Equal([(string)a["id"]!], own["items"]!.AsArray().Select(r => (string)r!["id"]!));
         Assert.Equal(1, (int)own["counts"]!["finished"]!);
         var row = own["items"]![0]!;
