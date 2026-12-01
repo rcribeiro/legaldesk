@@ -6,6 +6,8 @@
 //   the entry (the help registry maps pages to guides through the route table; each guide's tour.json loads with its page).
 // - Home Dashboard (docs/specs/home-dashboard.md §7): the JavaScript only the Home Dashboard route loads (its lazy chunk
 //   with Recharts, and the chunks only it imports) stays at or under 150 kB gzip.
+// - Local development only: nothing under src/dev/ (the demo Users' "sign in as" list, App.tsx) and no demo login is in a
+//   production build.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,6 +59,18 @@ try {
     process.exit(1);
   }
   console.log(`Home Dashboard bundle: ${kb} kB gzip of 150 kB.`);
+
+  const devOnly = output.filter(
+    (c) => c.moduleIds.some((id) => id.includes("/src/dev/")) || /\b(ana\.admin|bruno\.lawyer)\b/.test(c.code),
+  );
+  if (devOnly.length > 0) {
+    console.error(
+      `FAIL  The production build has local-development-only code (src/dev/, demo logins) in ${devOnly.map((c) => c.fileName).join(", ")}. ` +
+        "Load it only under import.meta.env.DEV.",
+    );
+    process.exit(1);
+  }
+  console.log("No local-development-only code in the production build.");
 } finally {
   rmSync(outDir, { recursive: true, force: true });
 }

@@ -190,6 +190,9 @@ public sealed class PrebillCoreApiTests(DatabaseFixture database)
         var line = (await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}/lines", ct))!["items"]![0]!;
         Assert.Equal(60, (int)line["minutes"]!);
         Assert.Null(line["value"]);
+        // The history too goes through the amount gate (counts stay).
+        var history = (await s.Lawyer.GetFromJsonAsync<JsonArray>($"/api/prebills/{row["id"]}/history", ct))!;
+        Assert.Equal(60, (int)JsonNode.Parse((string)history[0]!["detail"]!)!["minutes"]!);
     }
 
     [Fact]

@@ -23,7 +23,7 @@ else
 TOOL =
 endif
 
-.PHONY: test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed migrate e2e reset legacy legacy-structure
+.PHONY: test-oracle-shard help up preview realm-sync down logs build test test-performance lint format seed migrate e2e reset legacy legacy-structure legacy-settings
 
 help: ## Show this help
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-8s %s\n", $$1, $$2}'
@@ -106,6 +106,9 @@ preload: $(ENV_FILE) ## Pre-load the legacy copy in .env.legacy into the local T
 
 legacy-structure: ## Print the code/DDL (never rows) of legacy objects: make legacy-structure OBJECTS="SSJR.CAD_PK_HISTORICO,FAT_CORRECAOINDICE"
 	@bash scripts/preload.sh structure "$(OBJECTS)"
+
+legacy-settings: ## Print legacy preferences as aggregates (global value, exceptions as value → count, never codes): make legacy-settings KEYS="SUGVENCNAC,LD_BACKOFFICE"
+	@bash scripts/preload.sh settings "$(KEYS)"
 
 reset: $(ENV_FILE) ## Delete all local data, then start and seed again
 	$(COMPOSE) down -v --remove-orphans
