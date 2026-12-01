@@ -750,8 +750,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnName("rate_table_id");
 
                     b.Property<decimal?>("TariffAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("numeric(18,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("numeric(28,10)")
                         .HasColumnName("tariff_amount");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -857,8 +857,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnName("adjustment");
 
                     b.Property<decimal?>("Amount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("numeric(18,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("numeric(28,10)")
                         .HasColumnName("amount");
 
                     b.Property<string>("Combine")
@@ -905,8 +905,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnName("note");
 
                     b.Property<decimal?>("Percent")
-                        .HasPrecision(9, 4)
-                        .HasColumnType("numeric(9,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("numeric(28,10)")
                         .HasColumnName("percent");
 
                     b.Property<Guid>("ScopeId")
@@ -1348,8 +1348,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                                 .HasColumnName("category_id");
 
                             b1.Property<decimal>("Rate")
-                                .HasPrecision(18, 4)
-                                .HasColumnType("numeric(18,4)")
+                                .HasPrecision(28, 10)
+                                .HasColumnType("numeric(28,10)")
                                 .HasColumnName("rate");
 
                             b1.HasKey("VersionId", "CategoryId")
