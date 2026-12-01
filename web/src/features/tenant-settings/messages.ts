@@ -22,9 +22,6 @@ export const tenantSettingsMessages = defineMessages({
     showBillable: "Mostrar o tempo revisado no timesheet",
     showBillableHelp:
       "Cada profissional vê, só para consulta, o tempo revisado dos seus lançamentos e o tempo cobrável da semana. Desligado (padrão), só quem vê as horas de todos vê esses valores.",
-    holdPrebills: "Segurar a pré-fatura até as horas serem revisadas por caso",
-    holdPrebillsHelp:
-      "Ligado, uma regra de faturamento com lançamentos cobráveis ainda a revisar por caso no período não recebe pré-fatura: fica uma pendência de faturamento com os casos e quantos lançamentos faltam. Desligado (padrão), a pré-fatura sai e mostra a situação de cada lançamento.",
     justifyCuts: "Exigir justificativa para cortar tempo revisado",
     justifyCutsHelp:
       "Ligado, quem revisa as horas por caso precisa explicar por que deixa o tempo revisado abaixo do tempo trabalhado; a justificativa fica no histórico do lançamento.",
@@ -53,9 +50,6 @@ export const tenantSettingsMessages = defineMessages({
     showBillable: "Show billable time on the timesheet",
     showBillableHelp:
       "Every timekeeper sees, read-only, the billable time of their entries and the week's billable total. Off (default), only users who see everyone's time see them.",
-    holdPrebills: "Hold pre-bills until time is matter-reviewed",
-    holdPrebillsHelp:
-      "On, a billing arrangement with billable entries still to be matter-reviewed in the period gets no pre-bill: a billing issue lists the matters and how many entries are left. Off (default), the pre-bill is generated and shows each entry's status.",
     justifyCuts: "Require a reason to cut billable time",
     justifyCutsHelp:
       "On, a matter reviewer must explain why they set billable time below the time worked; the reason stays in the entry's history.",
@@ -84,9 +78,6 @@ export const tenantSettingsMessages = defineMessages({
     showBillable: "Mostrar el tiempo facturable en la hoja de tiempo",
     showBillableHelp:
       "Cada profesional ve, solo para consulta, el tiempo facturable de sus registros y el total facturable de la semana. Desactivado (predeterminado), solo quienes ven las horas de todos ven esos valores.",
-    holdPrebills: "Retener la prefactura hasta que las horas se revisen por asunto",
-    holdPrebillsHelp:
-      "Activado, un acuerdo de facturación con registros facturables aún por revisar por asunto en el período no recibe prefactura: queda un pendiente de facturación con los asuntos y cuántos registros faltan. Desactivado (predeterminado), la prefactura sale y muestra el estado de cada registro.",
     justifyCuts: "Exigir una justificación para recortar el tiempo facturable",
     justifyCutsHelp:
       "Activado, quien revisa las horas por asunto debe explicar por qué deja el tiempo facturable por debajo del tiempo trabajado; la justificación queda en el historial del registro.",
