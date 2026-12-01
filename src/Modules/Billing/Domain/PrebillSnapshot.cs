@@ -24,7 +24,7 @@ public static class PrebillSnapshot
             coverLetterLanguage = a.CoverLetterLanguage,
             payors = a.Payors.Select((p, n) =>
             {
-                var terms = PayorTerms.Resolve(a, p);
+                var terms = PayorTerms.Resolve(a, p, Months.Start(feesTo));
                 return new
                 {
                     payorId = p.Id,
@@ -38,6 +38,7 @@ public static class PrebillSnapshot
                         currency = new { origin = terms.Currency.Origin.ToString(), currencyCode = terms.Currency.Value },
                         invoiceLanguage = new { origin = terms.InvoiceLanguage.Origin.ToString(), language = terms.InvoiceLanguage.Value },
                         coverLetterLanguage = new { origin = terms.CoverLetterLanguage.Origin.ToString(), language = terms.CoverLetterLanguage.Value },
+                        discount = new { origin = terms.Discount.Origin.ToString(), percent = terms.Discount.Percent },
                     },
                     invoiceContacts = p.Contacts.OrderBy(c => c.SortOrder).Select(c => new { contactId = c.Id, primary = c.IsPrimary, personId = c.PersonId }),
                 };

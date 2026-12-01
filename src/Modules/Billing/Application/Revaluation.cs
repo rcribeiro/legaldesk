@@ -97,6 +97,11 @@ internal sealed class ValuationWriter(
         // The valuations and the "values changed" of the Pre-bills in review they reach are saved together (ADR-0041 §5).
         await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null)
         {
+            if (changed.Count > 0)
+            {
+                await LockUnitsAsync(entries, changed, ct);
+            }
+
             await db.SaveChangesAsync(ct);
             if (changed.Count > 0)
             {
@@ -111,6 +116,36 @@ internal sealed class ValuationWriter(
 
         db.ChangeTracker.Clear();
         return written;
+    }
+
+    /// <summary>
+    /// Waits for any Pre-bill unit building an arrangement of these Matters (it holds its claim row until its commit), in arrangement
+    /// order: then the "values changed" step below sees its lines; a unit starting later reads these valuations. One lookup of the
+    /// arrangements (IN lists of 500) and one locking statement per 500, only when a valuation changed.
+    /// </summary>
+    private async Task LockUnitsAsync(IReadOnlyList<TimeEntryFact> entries, IReadOnlyList<Prebills.ValuationDelta> changed, CancellationToken ct)
+    {
+        var ids = changed.Select(c => c.EntryId).ToHashSet();
+        var arrangements = new SortedSet<Guid>();
+        foreach (var chunk in entries.Where(e => ids.Contains(e.Id)).Select(e => e.MatterId).Distinct().Chunk(500))
+        {
+            var matterIds = chunk.ToList();
+            arrangements.UnionWith(await db.Coverage.AsNoTracking().Where(c => matterIds.Contains(c.MatterId)).Select(c => c.ArrangementId).Distinct().ToListAsync(ct));
+        }
+
+        // Only arrangements a batch holds right now (usually none), each locked on its own in id order, so two writers never deadlock.
+        var claimed = new SortedSet<Guid>();
+        foreach (var chunk in arrangements.Chunk(500))
+        {
+            var list = chunk.ToList();
+            claimed.UnionWith(await db.PrebillArrangementClaims.AsNoTracking().Where(c => list.Contains(c.ArrangementId)).Select(c => c.ArrangementId).ToListAsync(ct));
+        }
+
+        foreach (var arrangementId in claimed)
+        {
+            await db.PrebillArrangementClaims.Where(c => c.ArrangementId == arrangementId)
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.ClaimedAt, c => c.ClaimedAt), ct);
+        }
     }
 }
 
