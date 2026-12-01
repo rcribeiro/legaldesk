@@ -156,7 +156,9 @@ services:
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
     working_dir: ${PWD}/web
     # Reinstalls when package-lock.json changed since the last install (hash in node_modules/.lockhash).
-    command: ["sh", "-c", "sh ../scripts/web-deps.sh && exec npm run dev"]
+    # WEB_SCRIPT=dev (default) is Vite's dev server with hot reload; WEB_SCRIPT=preview serves the production build in
+    # web/dist (static files plus the same /api proxy): what CI's e2e runs against (`make preview` builds and switches).
+    command: ["sh", "-c", "sh ../scripts/web-deps.sh && exec npm run ${WEB_SCRIPT:-dev}"]
     environment:
       HOME: /tmp
       API_PROXY_TARGET: http://api:5080

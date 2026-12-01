@@ -157,24 +157,39 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright.outputs.cache-primary-key }}
 
+      # e2e runs against the production build served by `vite preview` (static files and the /api proxy), not Vite's
+      # dev server: the dev server transforms every module on request and, over a full run, crashed Node in V8
+      # (SIGTRAP, "Trace/breakpoint trap") and refused every page after it. The build takes seconds.
+      - name: Build the web app for e2e
+        run: npm --prefix web exec -- vite build
+
       - name: Start the stack and seed the synthetic demo Tenant
         run: make up seed
         env:
+          WEB_SCRIPT: preview # compose.yaml: the web container serves web/dist (`make preview` locally)
           EXPORTS_INLINE_ROW_LIMIT: "5" # exports.spec.ts exercises the background path with 6 rows
 
       - name: End-to-end tests
         run: make e2e
 
-      - name: Service logs on failure
+      - name: Service logs on failure (every service's full log is in the e2e-failure artifact)
         if: failure()
-        run: docker compose --env-file .env.local logs --tail 200
+        run: |
+          mkdir -p compose-logs
+          docker compose --env-file .env.local ps -a > compose-logs/ps.txt 2>&1 || true
+          for s in $(docker compose --env-file .env.local config --services); do
+            docker compose --env-file .env.local logs --no-color --timestamps "$s" > "compose-logs/$s.log" 2>&1 || true
+          done
+          cat compose-logs/ps.txt
+          tail -n 60 compose-logs/web.log compose-logs/api.log
 
-      - name: Playwright report
+      - name: Service logs and Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: e2e-failure
           path: |
+            compose-logs
             web/playwright-report
             web/test-results
           retention-days: 7
