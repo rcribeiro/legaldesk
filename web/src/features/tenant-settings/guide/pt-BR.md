@@ -4,11 +4,12 @@ Em **Administração › Configurações**, os **administradores do escritório*
 
 ## Lançamento de horas
 
-| Campo                             | O que faz                                                                                                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Unidade de tempo (minutos)**    | O tempo lançado é arredondado para cima em múltiplos deste valor: 10 (padrão), 6, 5, 1 ou outro de 1 a 60. Com 6, `0:07` vira `0:12`. Vale para lançamentos novos e para tempos alterados; os já salvos não mudam. |
-| **Cliente de tempo complementar** | O cliente interno do escritório. Somente os casos dele aceitam lançamentos em **datas futuras**, por exemplo férias programadas. Em branco, nenhum caso aceita datas futuras.                                      |
-| **Caso de férias**                | O caso do cliente de tempo complementar em que as férias são lançadas. Escolha antes o cliente.                                                                                                                    |
+| Campo                                     | O que faz                                                                                                                                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Unidade de tempo (minutos)**            | O tempo lançado é arredondado para cima em múltiplos deste valor: 10 (padrão), 6, 5, 1 ou outro de 1 a 60. Com 6, `0:07` vira `0:12`. Vale para lançamentos novos e para tempos alterados; os já salvos não mudam. |
+| **Cliente de tempo complementar**         | O cliente interno do escritório. Somente os casos dele aceitam lançamentos em **datas futuras**, por exemplo férias programadas. Em branco, nenhum caso aceita datas futuras.                                      |
+| **Caso de férias**                        | O caso do cliente de tempo complementar em que as férias são lançadas. Escolha antes o cliente.                                                                                                                    |
+| **Mostrar o tempo revisado no timesheet** | Ligado, cada profissional vê, só para consulta, o tempo revisado (o que será cobrado) dos seus lançamentos e o tempo cobrável da semana. Desligado (padrão), só quem vê as horas de todos vê esses valores.        |
 
 Para buscar o cliente, digite parte do nome, do código ou do CNPJ/CPF e escolha-o na lista; **Remover** deixa o campo em branco. Clique em **Salvar**: a tela confirma com o número da nova versão.
 
@@ -29,7 +30,7 @@ Define quando os dias passados **fecham para lançamentos** (veja o guia do Time
 | **Corte por dias úteis**                 | Um dia fecha quando fica este número de dias úteis no passado (1 a 60). Em branco, desligado.                                                                                                                                                                                                                           |
 | **Tolerância (dias úteis)** e **Até às** | Para cada corte ligado, exceto o por dias úteis: quantos dias úteis o período fica aberto depois do seu último dia (0 a 30) e até que horário do último desses dias. Sem horário, até o fim do dia. Com 0 dias, o período fecha no fim do seu último dia e o horário não conta.                                         |
 
-Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Administração › Feriados do escritório). Clique em **Salvar corte**: a tela confirma com o número da nova versão. O corte vale a partir daí para todos os usuários, exceto os perfis com a exceção **Pode lançar em período fechado**.
+Os dias úteis são de segunda a sexta, menos os **feriados do escritório** (Administração › Feriados do escritório) que valem para a unidade de cada profissional naquele mês; por isso o mesmo período pode fechar em dias diferentes em unidades diferentes. Clique em **Salvar corte**: a tela confirma com o número da nova versão. O corte vale a partir daí para todos os usuários, exceto os perfis com a exceção **Pode lançar em período fechado**.
 
 **Prazo para corrigir recusados (dias úteis)**, de 0 a 30 (2 por padrão): quando um revisor recusa um lançamento, o profissional pode corrigi-lo ou excluí-lo até o fim desse dia útil depois da recusa, mesmo que o dia do lançamento já esteja fechado pelo corte; com 0, até o fim do dia da recusa. Veja **Revisão de horas** no guia do Timesheet.
 

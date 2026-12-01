@@ -5,6 +5,7 @@ using LegalDesk.Modules.Legal.Domain;
 using LegalDesk.Modules.Legal.Infrastructure;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
@@ -73,7 +74,10 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
 
         var week = await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={Today.AddDays(-6):yyyy-MM-dd}&to={Today:yyyy-MM-dd}", ct);
         Assert.Equal(3, (int)week!["total"]!);
-        Assert.Equal((160, 130), ((int)week["totals"]!["minutes"]!, (int)week["totals"]!["billableMinutes"]!));
+        // Billable Time of billable entries: only for Profiles that see it (docs/specs/time-review-by-matter.md §3.2 rule 7).
+        Assert.Equal((160, null), ((int)week["totals"]!["minutes"]!, (int?)week["totals"]!["billableMinutes"]));
+        var all = await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries?from={Today.AddDays(-6):yyyy-MM-dd}&to={Today:yyyy-MM-dd}&professionalId={s.Bruno}", ct);
+        Assert.Equal(130, (int)all!["totals"]!["billableMinutes"]!);
         Assert.Equal(
             [($"{yesterday:yyyy-MM-dd}", 100), ($"{Today:yyyy-MM-dd}", 60)],
             week["days"]!.AsArray().Select(d => ((string)d!["date"]!, (int)d["minutes"]!)));
@@ -475,7 +479,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
             await using (var scope = s.Factory.Services.CreateTenantScope("te_limit"))
             {
                 await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == Guid.Parse((string)over["id"]!))
-                    .ExecuteUpdateAsync(u => u.SetProperty(e => e.Minutes, 420), ct);
+                    .ExecuteUpdateAsync(u => u.SetProperty(e => e.WorkedMinutes, 420), ct);
             }
 
             over = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)over["id"]!}", ct), ct);
@@ -524,7 +528,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await using (var scope = s.Factory.Services.CreateTenantScope("te_keep"))
         {
             await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == id)
-                .ExecuteUpdateAsync(u => u.SetProperty(e => e.Minutes, 65), ct);
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.WorkedMinutes, 65), ct);
         }
 
         entry = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{id}", ct), ct);
@@ -603,6 +607,118 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         Assert.Equal(6, (int)saved["values"]!["timeExpense.billingIncrementMinutes"]!);
         // A future day on the Matter, now another Client's, is refused: it no longer belongs to the Complementary Time Client.
         await AssertProblemAsync(s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today.AddDays(3), 60, "Futuro"), ct), "future-date", ct);
+    }
+
+    [Fact]
+    public async Task Billable_time_is_listed_filtered_sorted_totalled_and_exported_beside_worked_time() // Example 22
+    {
+        var s = await StartAsync("te_billable_time");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+
+        var cut = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 120, "Cortado"), ct), ct, HttpStatusCode.Created);
+        var above = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 60, "Mínimo cobrado"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 110, "Acompanha"), ct), ct, HttpStatusCode.Created);
+        await JsonAsync(await s.Admin.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 200, "Não cobrável", billable: false), ct), ct, HttpStatusCode.Created);
+        Assert.Null(cut["billableMinutes"]); // Bruno doesn't see Billable Time (setting off)
+        var seen = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{(string)cut["id"]!}", ct), ct);
+        Assert.Equal((120, false), ((int)seen["billableMinutes"]!, (bool)seen["billableMinutesSet"]!)); // follows the worked time
+
+        // A reviewer's Billable Time (the billing action ships with the Billing Review): 120 cut to 90, 60 raised to 150.
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_billable_time"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
+            await db.TimeEntries.Where(e => e.Id == Guid.Parse((string)cut["id"]!)).ExecuteUpdateAsync(u => u.SetProperty(e => e.BillableMinutesSet, 90), ct);
+            await db.TimeEntries.Where(e => e.Id == Guid.Parse((string)above["id"]!)).ExecuteUpdateAsync(u => u.SetProperty(e => e.BillableMinutesSet, 150), ct);
+        }
+
+        var day = $"from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}";
+        var all = await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries?{day}&sort=-billableMinutes", ct);
+        // Worked Time of every entry; Billable Time of the billable ones (the non-billable 200 counts for neither billing total).
+        Assert.Equal((490, 90 + 150 + 110), ((int)all!["totals"]!["minutes"]!, (int)all["totals"]!["billableMinutes"]!));
+        Assert.Equal(["Não cobrável:200", "Mínimo cobrado:150", "Acompanha:110", "Cortado:90"],
+            all["items"]!.AsArray().Select(e => $"{(string)e!["narrative"]!}:{(int)e["billableMinutes"]!}"));
+        Assert.True((bool)all["items"]![1]!["billableMinutesSet"]!);
+
+        var over = await s.Admin.GetFromJsonAsync<JsonObject>($"/api/time-entries?{day}&f=billableMinutes:gt:100&f=billable:eq:true", ct);
+        Assert.Equal(["Acompanha", "Mínimo cobrado"], over!["items"]!.AsArray().Select(e => (string)e!["narrative"]!).Order(StringComparer.Ordinal));
+
+        // A worker's correction of the worked time doesn't move a set Billable Time.
+        cut = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)cut["id"]!}", ct), ct);
+        cut = await JsonAsync(await s.Lawyer.PutAsJsonAsync($"/api/time-entries/{(string)cut["id"]!}", Entry(s, Today, 130, "Cortado") with { version = (int)cut["version"]! }, ct), ct);
+        cut = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{(string)cut["id"]!}", ct), ct);
+        Assert.Equal((130, 90), ((int)cut["minutes"]!, (int)cut["billableMinutes"]!));
+
+        var csv = await s.Admin.ExportStringAsync("time-entries", day, ct);
+        var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        var headers = lines[0].TrimStart('\uFEFF').Split(';').Select(h => h.Trim('"')).ToList();
+        int Column(string key) => headers.FindIndex(h => h == key);
+        Assert.True(Column("minutes") >= 0 && Column("billable_minutes") >= 0, lines[0]);
+        var cutRow = lines.Single(l => l.Contains("Cortado", StringComparison.Ordinal)).Split(';');
+        Assert.Equal(("130", "90"), (cutRow[Column("minutes")].Trim('"'), cutRow[Column("billable_minutes")].Trim('"')));
+
+        // The Timesheet shows Billable Time to everyone only when the Tenant turns it on (default off).
+        Assert.False((bool)(await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/settings", ct), ct))["showBillableTime"]!);
+        var version = (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["version"]!;
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings",
+            new { basedOn = version, values = new Dictionary<string, object?> { ["timeExpense.showBillableTimeOnTimesheet"] = true } }, ct), ct);
+        Assert.True((bool)(await JsonAsync(await s.Lawyer.GetAsync("/api/time-entries/settings", ct), ct))["showBillableTime"]!);
+    }
+
+    [Fact]
+    public async Task Billable_time_is_hidden_on_the_server_from_a_lawyer_until_the_Tenant_shows_it()
+    {
+        var s = await StartAsync("te_billable_hidden");
+        await using var _ = s.Factory;
+        var ct = TestContext.Current.CancellationToken;
+        var day = $"from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}";
+        var entry = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, Today, 120, "Cortado"), ct), ct, HttpStatusCode.Created);
+        await using (var scope = s.Factory.Services.CreateTenantScope("te_billable_hidden"))
+        {
+            await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.Id == Guid.Parse((string)entry["id"]!))
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.BillableMinutesSet, 90), ct);
+        }
+
+        // Setting off (the default): Bruno (Advogado, no view-all) gets no Billable Time anywhere.
+        Assert.Null(entry["billableMinutes"]);
+        var mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
+        Assert.Equal((120, null, null), ((int)mine["minutes"]!, (int?)mine["billableMinutes"], (bool?)mine["billableMinutesSet"]));
+        var list = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}", ct), ct);
+        Assert.Equal((120, null), ((int)list["totals"]!["minutes"]!, (int?)list["totals"]!["billableMinutes"]));
+        Assert.Null(list["items"]![0]!["billableMinutes"]);
+        foreach (var query in new[] { "f=billableMinutes:gt:60", "sort=-billableMinutes" })
+        {
+            var refused = await s.Lawyer.GetAsync($"/api/time-entries?{day}&{query}", ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("\"field-not-permitted\"", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+
+        var export = await s.Lawyer.PostAsJsonAsync("/api/exports", new { list = "time-entries", query = $"{day}&sort=-billableMinutes" }, ct);
+        Assert.NotEqual(HttpStatusCode.Created, export.StatusCode);
+        Assert.Contains("\"field-not-permitted\"", await export.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        var csv = await s.Lawyer.ExportStringAsync("time-entries", day, ct);
+        Assert.DoesNotContain("billable_minutes", csv.Split("\r\n")[0], StringComparison.Ordinal);
+
+        async Task<DatasetResult> MeasureAsync()
+        {
+            await using var scope = s.Factory.Services.CreateTenantScope("te_billable_hidden");
+            var dataset = scope.ServiceProvider.GetServices<IDataset>().Single(d => d.Key == "time-entries");
+            var access = new AccessSnapshot("bruno.lawyer", null, [], new HashSet<string> { Permissions.TimeEntriesRecord }, false);
+            return await dataset.QueryAsync(new DatasetQuery([], [DatasetMeasure.Sum("billableMinutes")]), access, ct);
+        }
+
+        await Assert.ThrowsAsync<DatasetQueryException>(MeasureAsync);
+
+        // The Tenant shows Billable Time on the Timesheet: Bruno sees it, filters, sorts and exports it, and the Dataset answers.
+        var version = (int)(await JsonAsync(await s.Admin.GetAsync("/api/configuration/settings", ct), ct))["version"]!;
+        await JsonAsync(await s.Admin.PutAsJsonAsync("/api/configuration/settings",
+            new { basedOn = version, values = new Dictionary<string, object?> { ["timeExpense.showBillableTimeOnTimesheet"] = true } }, ct), ct);
+        mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
+        Assert.Equal((90, true), ((int)mine["billableMinutes"]!, (bool)mine["billableMinutesSet"]!));
+        list = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}&f=billableMinutes:gt:60&sort=-billableMinutes", ct), ct);
+        Assert.Equal((1, 90), ((int)list["total"]!, (int)list["totals"]!["billableMinutes"]!));
+        Assert.Contains("billable_minutes", (await s.Lawyer.ExportStringAsync("time-entries", day, ct)).Split("\r\n")[0], StringComparison.Ordinal);
+        Assert.Equal(90m, (await MeasureAsync()).Rows.Sum(r => r.Measures[0]));
     }
 
     private static object Settings(int basedOn, int? increment = null, string? clientId = null, string? matterId = null)

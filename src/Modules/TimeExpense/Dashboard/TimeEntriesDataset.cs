@@ -3,6 +3,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
+using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,8 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
 internal sealed class TimeEntriesDataset(
-    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory, ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
+    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory, ITenantSettings settings,
+    ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "time-entries";
 
@@ -41,7 +43,9 @@ internal sealed class TimeEntriesDataset(
         DatasetField.Dimension("billable", FieldType.Boolean),
         DatasetField.Dimension("billingStatus", FieldType.Enum),
         DatasetField.Dimension("onPreBill", FieldType.Boolean),
-        DatasetField.Measure("minutes", FieldType.Minutes, MeasureKind.Sum, MeasureKind.Average),
+        DatasetField.Measure("minutes", FieldType.Minutes, MeasureKind.Sum, MeasureKind.Average), // Worked Time
+        // Billable Time (ADR-0053 §1): a reviewer's where set, the Worked Time otherwise; what billing reads.
+        DatasetField.Measure("billableMinutes", FieldType.Minutes, MeasureKind.Sum, MeasureKind.Average),
         DatasetField.Measure("matters", FieldType.Count, MeasureKind.Count),
     ];
 
@@ -53,6 +57,12 @@ internal sealed class TimeEntriesDataset(
         if (query.GroupBy.Count > 1)
         {
             throw new DatasetQueryException("time-entries groups by one dimension until Custom Widgets (slice 2).");
+        }
+
+        // Billable Time only for those who see it, the list's own rule (docs/specs/time-review-by-matter.md §3.2 rule 7).
+        if (query.Measures.Any(m => m.Field == "billableMinutes") && !BillableTimeVisibility.Sees(access.Permissions, await settings.GetAsync(ct)))
+        {
+            throw new DatasetQueryException("The 'billableMinutes' measure is shown only to Profiles that see billable time.");
         }
 
         var entries = await ScopedAsync(query, access, ct);
@@ -78,15 +88,17 @@ internal sealed class TimeEntriesDataset(
         var labels = await LabelsAsync(group?.Field, rows, ct);
         if (group?.Field == "client")
         {
-            rows = [.. rows.GroupBy(r => labels.ClientOf.GetValueOrDefault(r.Key, r.Key)).Select(g => new Aggregate(g.Key, g.Sum(r => r.Sum), g.Sum(r => r.Count), g.Sum(r => r.Matters)))];
+            rows = [.. rows.GroupBy(r => labels.ClientOf.GetValueOrDefault(r.Key, r.Key)).Select(g => new Aggregate(g.Key, g.Sum(r => r.Sum), g.Sum(r => r.Count), g.Sum(r => r.Matters), g.Sum(r => r.Billable)))];
         }
 
-        var ordered = rows.OrderByDescending(r => r.Sum).ThenBy(r => r.Key, StringComparer.Ordinal).ToList();
+        // Largest first by the measure asked for (Billable Time for the billing Widgets, Worked Time otherwise).
+        Func<Aggregate, long> size = query.Measures.FirstOrDefault()?.Field == "billableMinutes" ? r => r.Billable : r => r.Sum;
+        var ordered = rows.OrderByDescending(size).ThenBy(r => r.Key, StringComparer.Ordinal).ToList();
         var truncated = false;
         if (query.TopN is { } top && ordered.Count > top)
         {
             var rest = ordered.Skip(top).ToList();
-            ordered = [.. ordered.Take(top), new Aggregate(DimensionValue.OthersKey, rest.Sum(r => r.Sum), rest.Sum(r => r.Count), rest.Sum(r => r.Matters))];
+            ordered = [.. ordered.Take(top), new Aggregate(DimensionValue.OthersKey, rest.Sum(r => r.Sum), rest.Sum(r => r.Count), rest.Sum(r => r.Matters), rest.Sum(r => r.Billable))];
             truncated = true;
         }
 
@@ -154,8 +166,14 @@ internal sealed class TimeEntriesDataset(
 
     private static async Task<List<Aggregate>> GroupAsync<TKey>(
         IQueryable<TimeEntry> entries, Expression<Func<TimeEntry, TKey>> key, Func<TKey, string> text, CancellationToken ct) =>
-        [.. (await entries.GroupBy(key).Select(g => new { g.Key, Sum = g.Sum(e => (long)e.Minutes), Count = g.Count() }).ToListAsync(ct))
-            .Select(g => new Aggregate(text(g.Key), g.Sum, g.Count, 1))];
+        [.. (await entries.GroupBy(key).Select(g => new
+            {
+                g.Key,
+                Sum = g.Sum(e => (long)e.WorkedMinutes),
+                Count = g.Count(),
+                Billable = g.Sum(e => (long)(e.BillableMinutesSet ?? e.WorkedMinutes)),
+            }).ToListAsync(ct))
+            .Select(g => new Aggregate(text(g.Key), g.Sum, g.Count, 1, g.Billable))];
 
     /// <summary>Days folded into weeks (starting on Monday) or months.</summary>
     private static List<Aggregate> Regrain(List<Aggregate> days, DateGrain grain) =>
@@ -166,7 +184,7 @@ internal sealed class TimeEntriesDataset(
                     var day = DateOnly.ParseExact(d.Key, "yyyy-MM-dd");
                     var start = grain == DateGrain.Month ? Professional.Month(day) : day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
                     return start.ToString("yyyy-MM-dd", null);
-                }).Select(g => new Aggregate(g.Key, g.Sum(d => d.Sum), g.Sum(d => d.Count), 1))];
+                }).Select(g => new Aggregate(g.Key, g.Sum(d => d.Sum), g.Sum(d => d.Count), 1, g.Sum(d => d.Billable)))];
 
     private static decimal Measure(DatasetMeasure measure, Aggregate row) => measure.Kind switch
     {
@@ -174,6 +192,8 @@ internal sealed class TimeEntriesDataset(
         MeasureKind.Count when measure.Field is null => row.Count,
         MeasureKind.Sum when measure.Field == "minutes" => row.Sum,
         MeasureKind.Average when measure.Field == "minutes" => row.Count == 0 ? 0 : (decimal)row.Sum / row.Count,
+        MeasureKind.Sum when measure.Field == "billableMinutes" => row.Billable,
+        MeasureKind.Average when measure.Field == "billableMinutes" => row.Count == 0 ? 0 : (decimal)row.Billable / row.Count,
         _ => throw new DatasetQueryException($"Measure {measure.Kind} of '{measure.Field}' isn't available."),
     };
 
@@ -221,9 +241,12 @@ internal sealed class TimeEntriesDataset(
         return (label, clientOf);
     }
 
-    /// <summary>A row's minutes, entries and distinct Matters (1 per row until rows are folded into Clients or "others").</summary>
     /// <summary>The Matters Legal's directory reads per query (its IN lists).</summary>
     private const int MatterLookupBatch = 500;
 
-    private sealed record Aggregate(string Key, long Sum, int Count, int Matters);
+    /// <summary>
+    /// A row's Worked Time (<see cref="Sum"/>), entries, distinct Matters (1 per row until rows are folded into Clients or
+    /// "others") and Billable Time.
+    /// </summary>
+    private sealed record Aggregate(string Key, long Sum, int Count, int Matters, long Billable);
 }

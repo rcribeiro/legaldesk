@@ -83,6 +83,13 @@ export const dataIssueMessages = defineMessages({
     "practice-group-not-found": "Grupo jurídico não encontrado",
     "practice-group-not-found.help":
       "O grupo jurídico do sistema anterior não foi migrado; o período ficou sem ele. Escolha o grupo jurídico e salve.",
+    "firm-holiday": "Feriado do escritório",
+    "holiday-hours-invalid": "Horas do feriado inválidas",
+    "holiday-hours-invalid.help":
+      "A quantidade de horas do feriado no sistema anterior não estava entre 0 e 24, então ele ficou como dia inteiro. Em Feriados do escritório, confira as horas sem expediente e salve.",
+    "holiday-code-too-long": "Código do feriado longo demais",
+    "holiday-code-too-long.help":
+      "O código de integração do feriado no sistema anterior tinha mais de 50 caracteres e não foi trazido. Em Feriados do escritório, informe um código mais curto, se precisar, e salve.",
     "office-not-found": "Unidade não encontrada",
     "office-not-found.help":
       "A unidade do sistema anterior não foi migrada; o campo ficou vazio. Escolha a unidade e salve.",
@@ -167,6 +174,12 @@ export const dataIssueMessages = defineMessages({
     "fractional-minutes": "Tempo com fração de minuto",
     "fractional-minutes.help":
       "O tempo trabalhado tinha fração de minuto e foi arredondado para cima. Confira e salve o lançamento.",
+    "fractional-billable-minutes": "Tempo revisado com fração de minuto",
+    "fractional-billable-minutes.help":
+      "O tempo revisado (o que é cobrado do cliente) tinha fração de minuto e foi arredondado para cima. Confira o valor no lançamento.",
+    "billable-minutes-out-of-range": "Tempo revisado fora do limite",
+    "billable-minutes-out-of-range.help":
+      "O tempo revisado (o que é cobrado do cliente) era negativo ou passava de 24 horas e foi limitado a esse intervalo. Confira o valor no lançamento.",
     "zero-duration": "Tempo zerado",
     "zero-duration.help": "O lançamento não tinha tempo trabalhado. Informe o tempo e salve, ou exclua o lançamento.",
     "duration-over-24h": "Mais de 24 horas",
@@ -265,6 +278,13 @@ export const dataIssueMessages = defineMessages({
     "practice-group-not-found": "Practice group not found",
     "practice-group-not-found.help":
       "The legacy legal group wasn't migrated; the period has none. Choose the practice group and save.",
+    "firm-holiday": "Firm holiday",
+    "holiday-hours-invalid": "Invalid holiday hours",
+    "holiday-hours-invalid.help":
+      "The holiday's number of hours in the legacy system wasn't between 0 and 24, so it was kept as a whole day. In Firm holidays, check the hours off and save.",
+    "holiday-code-too-long": "Holiday code too long",
+    "holiday-code-too-long.help":
+      "The holiday's integration code in the legacy system had more than 50 characters and wasn't brought over. In Firm holidays, enter a shorter code if you need one, and save.",
     "office-not-found": "Office not found",
     "office-not-found.help": "The legacy office wasn't migrated; the field was left empty. Choose the office and save.",
     "practice-area-not-found": "Practice area not found",
@@ -347,6 +367,12 @@ export const dataIssueMessages = defineMessages({
     "fractional-minutes": "Fraction of a minute",
     "fractional-minutes.help":
       "The time worked had a fraction of a minute and was rounded up. Check it and save the entry.",
+    "fractional-billable-minutes": "Billable time with a fraction of a minute",
+    "fractional-billable-minutes.help":
+      "The billable time (what the client is billed) had a fraction of a minute and was rounded up. Check the value on the entry.",
+    "billable-minutes-out-of-range": "Billable time out of range",
+    "billable-minutes-out-of-range.help":
+      "The billable time (what the client is billed) was negative or over 24 hours and was kept within that range. Check the value on the entry.",
     "zero-duration": "No time worked",
     "zero-duration.help": "The entry had no time worked. Enter the time and save, or delete the entry.",
     "duration-over-24h": "More than 24 hours",
@@ -445,6 +471,13 @@ export const dataIssueMessages = defineMessages({
     "practice-group-not-found": "Grupo de práctica no encontrado",
     "practice-group-not-found.help":
       "El grupo jurídico del sistema anterior no se migró; el período quedó sin él. Elige el grupo de práctica y guarda.",
+    "firm-holiday": "Feriado del estudio",
+    "holiday-hours-invalid": "Horas del feriado inválidas",
+    "holiday-hours-invalid.help":
+      "La cantidad de horas del feriado en el sistema anterior no estaba entre 0 y 24, así que quedó como día completo. En Feriados del estudio, revisa las horas sin actividad y guarda.",
+    "holiday-code-too-long": "Código del feriado demasiado largo",
+    "holiday-code-too-long.help":
+      "El código de integración del feriado en el sistema anterior tenía más de 50 caracteres y no se trajo. En Feriados del estudio, ingresa un código más corto si lo necesitas, y guarda.",
     "office-not-found": "Oficina no encontrada",
     "office-not-found.help":
       "La oficina del sistema anterior no se migró; el campo quedó vacío. Elige la oficina y guarda.",
@@ -529,6 +562,12 @@ export const dataIssueMessages = defineMessages({
     "fractional-minutes": "Fracción de minuto",
     "fractional-minutes.help":
       "El tiempo trabajado tenía una fracción de minuto y se redondeó hacia arriba. Revisa y guarda el registro.",
+    "fractional-billable-minutes": "Tiempo facturable con fracción de minuto",
+    "fractional-billable-minutes.help":
+      "El tiempo facturable (lo que se cobra al cliente) tenía una fracción de minuto y se redondeó hacia arriba. Revisa el valor en el registro.",
+    "billable-minutes-out-of-range": "Tiempo facturable fuera de rango",
+    "billable-minutes-out-of-range.help":
+      "El tiempo facturable (lo que se cobra al cliente) era negativo o pasaba de 24 horas y se limitó a ese rango. Revisa el valor en el registro.",
     "zero-duration": "Sin tiempo",
     "zero-duration.help": "El registro no tenía tiempo trabajado. Ingresa el tiempo y guarda, o elimina el registro.",
     "duration-over-24h": "Más de 24 horas",
@@ -571,6 +610,7 @@ export function entityLabel(m: DataIssueMessages, entity: string): string {
         client: m.client,
         matter: m.matter,
         office: m.office,
+        "firm-holiday": (m as Record<string, string>)["firm-holiday"],
         professional: m.professional,
         "time-entry": m.timeEntry,
         "work-group": m.workGroup,

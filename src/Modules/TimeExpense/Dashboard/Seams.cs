@@ -8,12 +8,13 @@ using Microsoft.EntityFrameworkCore;
 namespace LegalDesk.Modules.TimeExpense.Dashboard;
 
 /// <summary>
-/// Which days are working days for the Hours Target and Missing Time: the business days of the Tenant's calendar, Monday to
-/// Friday without Firm Holidays (<see cref="CalendarWorkingDays"/>, ADR-0042; docs/specs/home-dashboard.md §10.1).
+/// Which days are working days for the Hours Target and Missing Time: the Business Days of each Office's calendar (and the
+/// Tenant calendar for days without an Office), Monday to Friday without the Firm Holidays that reach it, partial days
+/// included (<see cref="CalendarWorkingDays"/>, ADR-0042, ADR-0054; docs/specs/home-dashboard.md §10.1).
 /// </summary>
 public interface IWorkingDays
 {
-    Task<Func<DateOnly, bool>> GetAsync(CancellationToken cancellationToken);
+    Task<BusinessCalendars> GetAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -26,10 +27,10 @@ public interface IOpenPeriods
     Task<DateOnly> FirstOpenDayAsync(Guid professionalId, DateOnly today, CancellationToken cancellationToken);
 }
 
-/// <summary>The business days of the Tenant's calendar (Calendar.Contracts <c>IBusinessDays</c>): weekends and Firm Holidays excluded.</summary>
+/// <summary>Every calendar of the Tenant (Calendar.Contracts <c>IBusinessDays</c>): weekends and the Firm Holidays of each Office excluded.</summary>
 internal sealed class CalendarWorkingDays(IBusinessDays businessDays) : IWorkingDays
 {
-    public async Task<Func<DateOnly, bool>> GetAsync(CancellationToken cancellationToken) => (await businessDays.GetAsync(cancellationToken)).IsBusinessDay;
+    public Task<BusinessCalendars> GetAsync(CancellationToken cancellationToken) => businessDays.GetAllAsync(cancellationToken);
 }
 
 /// <summary>
@@ -44,7 +45,15 @@ internal sealed class CutoffOpenPeriods(ITenantSettings settings, IBusinessDays 
         var monthOfYesterday = Professional.Month(today.AddDays(-1));
         var rules = await CutoffPolicy.ReadAsync(settings, cancellationToken);
         var now = clock.Now;
-        if (rules.Count == 0 || CutoffRules.ClosedThrough(rules, now, await businessDays.GetAsync(cancellationToken)) is not { } closedThrough)
+        if (rules.Count == 0)
+        {
+            return monthOfYesterday;
+        }
+
+        // The Professional's calendar this month: the Office of the Professional Period of yesterday (ADR-0054 §5).
+        var professional = await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == professionalId, cancellationToken);
+        var calendar = await businessDays.GetAsync(professional?.PeriodFor(today.AddDays(-1)).OfficeId, cancellationToken);
+        if (CutoffRules.ClosedThrough(rules, now, calendar) is not { } closedThrough)
         {
             return monthOfYesterday;
         }

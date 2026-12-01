@@ -187,6 +187,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day": "Feriado repetido no mesmo dia",
     "divergence:holiday-same-day.help":
       "Havia outro feriado no mesmo dia para a mesma abrangência (todo o escritório ou a mesma unidade). O LegalDesk guarda um feriado por dia em cada abrangência; este registro fica no arquivo do sistema anterior.",
+    "divergence:holiday-office-of-month": "Feriados da unidade do mês",
+    "divergence:holiday-office-of-month.help":
+      "Os dias de um profissional contam com os feriados da unidade em que ele estava naquele mês, não da unidade atual, como fazia o corte do sistema anterior. Um profissional transferido mantém o calendário dos meses já trabalhados.",
+    "divergence:holiday-no-office-tenant": "Profissional sem unidade",
+    "divergence:holiday-no-office-tenant.help":
+      "Um profissional sem unidade no mês usa os feriados de todo o escritório e os nacionais. O sistema anterior recusava o lançamento.",
+    "divergence:holiday-yearly-counted": "Feriados anuais e de todo o escritório contam sempre",
+    "divergence:holiday-yearly-counted.help":
+      "Os feriados que se repetem todo ano e os de todo o escritório contam em todos os dias úteis, inclusive na meta de horas. Alguns relatórios do sistema anterior contavam só os feriados de uma data ou só os da unidade.",
     "divergence:holiday-type-mismatch": "Tipo do feriado diferente do ano",
     "divergence:holiday-type-mismatch.help":
       "O tipo (fixo ou variável) não combinava com o ano do feriado. Valeu o ano, como o sistema anterior o lia: sem ano, o feriado se repete todo ano.",
@@ -198,6 +207,7 @@ export const migrationReportMessages = defineMessages({
     "decision:adr-0042": "decisão de arquitetura ADR-0042 (corte de timesheet e dias úteis)",
     "decision:adr-0054": "decisão de arquitetura ADR-0054 (feriados por abrangência e calendário de cada unidade)",
     "decision:adr-0043": "decisão de arquitetura ADR-0043 (grupos de trabalho)",
+    "decision:adr-0053": "decisão de arquitetura ADR-0053 (tempo trabalhado e tempo revisado)",
     "divergence:work-group-member-rights-purpose": "Direitos sobre a equipe só nos módulos do grupo",
     "divergence:work-group-member-rights-purpose.help":
       "No sistema anterior, os responsáveis deste grupo podiam lançar, alterar ou excluir as horas e despesas dos integrantes mesmo sem o grupo ser de timesheet ou despesas. No LegalDesk, os direitos valem só nos módulos marcados no grupo. Se o escritório quer manter esse acesso, marque Timesheet (horas) ou Despesas no grupo.",
@@ -228,6 +238,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Recusa justificada aguardando decisão",
     "divergence:justified-rejection-pending.help":
       "No sistema anterior, o profissional respondeu à recusa deste lançamento com uma justificativa, e o revisor ainda não tinha decidido. No LegalDesk, responder a uma recusa é reenviar o lançamento: ele chega pendente, com a justificativa como resposta, e o revisor o aprova ou recusa de novo em Revisão de horas (filtro Com resposta).",
+    "divergence:billable-time-explicit": "Tempo revisado fica definido",
+    "divergence:billable-time-explicit.help":
+      "No sistema anterior, o tempo revisado voltava a acompanhar o tempo trabalhado quando o revisor digitava o mesmo valor. No LegalDesk, o tempo revisado que o revisor define fica definido até ele escolher voltar a acompanhar o tempo trabalhado; lançamentos com tempos iguais foram trazidos acompanhando o tempo trabalhado.",
     "divergence:self-approval": "Revisão das próprias horas",
     "divergence:self-approval.help":
       "No sistema anterior, este lançamento foi recusado pelo próprio profissional. A recusa foi trazida como está, mas no LegalDesk ninguém revisa as próprias horas sem a permissão de aprovar as horas de qualquer profissional.",
@@ -469,6 +482,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day": "Holiday repeated on the same day",
     "divergence:holiday-same-day.help":
       "Another holiday fell on the same day for the same scope (the whole firm or the same office). LegalDesk keeps one holiday per day in each scope; this row stays in the legacy archive.",
+    "divergence:holiday-office-of-month": "Holidays of the month's office",
+    "divergence:holiday-office-of-month.help":
+      "A timekeeper's days count the holidays of the office they were in that month, not their current office, as the legacy cut-off did. A transferred timekeeper keeps the calendar of the months already worked.",
+    "divergence:holiday-no-office-tenant": "Timekeeper without an office",
+    "divergence:holiday-no-office-tenant.help":
+      "A timekeeper with no office that month gets the whole-firm and national holidays. The legacy system refused the entry.",
+    "divergence:holiday-yearly-counted": "Yearly and whole-firm holidays always count",
+    "divergence:holiday-yearly-counted.help":
+      "Holidays that repeat every year and whole-firm ones count in every business-day count, the hours target included. Some legacy reports counted only one-date holidays or only an office's own.",
     "divergence:holiday-type-mismatch": "Holiday type doesn't match its year",
     "divergence:holiday-type-mismatch.help":
       "The type (fixed or variable) didn't match the holiday's year. The year was kept, as the legacy system read it: without a year, the holiday repeats every year.",
@@ -481,6 +503,7 @@ export const migrationReportMessages = defineMessages({
     "decision:adr-0042": "architecture decision ADR-0042 (timesheet cut-off and business days)",
     "decision:adr-0054": "architecture decision ADR-0054 (holidays by scope and each office's calendar)",
     "decision:adr-0043": "architecture decision ADR-0043 (work groups)",
+    "decision:adr-0053": "architecture decision ADR-0053 (worked time and billable time)",
     "divergence:work-group-member-rights-purpose": "Leader rights apply only to what the group is used for",
     "divergence:work-group-member-rights-purpose.help":
       "In the previous system, this group's leaders could record, change or delete their members' time and expenses even though the group wasn't used for time entries or expenses. In LegalDesk, rights apply only to the areas checked on the group. If the firm wants to keep that access, check Time entries or Expenses on the group.",
@@ -511,6 +534,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Justified rejection awaiting a decision",
     "divergence:justified-rejection-pending.help":
       "In the legacy system, the timekeeper answered this entry's rejection with a justification and the reviewer hadn't decided yet. In LegalDesk, answering a rejection resubmits the entry: it arrives pending, with the justification as its response, and the reviewer approves or rejects it again in Time approval (With response filter).",
+    "divergence:billable-time-explicit": "Billable time stays as set",
+    "divergence:billable-time-explicit.help":
+      "In the legacy system, billable time went back to following the worked time when a reviewer typed the same value. In LegalDesk, billable time a reviewer sets stays set until they choose to follow the worked time again; entries whose two times were equal were brought over following the worked time.",
     "divergence:self-approval": "Reviewing one's own time",
     "divergence:self-approval.help":
       "In the legacy system, this entry was rejected by its own timekeeper. The rejection was brought over as it is, but in LegalDesk nobody reviews their own time without the permission to approve anyone's time.",
@@ -754,6 +780,15 @@ export const migrationReportMessages = defineMessages({
     "divergence:holiday-same-day": "Feriado repetido el mismo día",
     "divergence:holiday-same-day.help":
       "Había otro feriado el mismo día para el mismo alcance (todo el estudio o la misma oficina). LegalDesk guarda un feriado por día en cada alcance; este registro queda en el archivo del sistema anterior.",
+    "divergence:holiday-office-of-month": "Feriados de la oficina del mes",
+    "divergence:holiday-office-of-month.help":
+      "Los días de un profesional cuentan los feriados de la oficina en la que estaba ese mes, no los de su oficina actual, como hacía el cierre del sistema anterior. Un profesional trasladado mantiene el calendario de los meses ya trabajados.",
+    "divergence:holiday-no-office-tenant": "Profesional sin oficina",
+    "divergence:holiday-no-office-tenant.help":
+      "Un profesional sin oficina ese mes usa los feriados de todo el estudio y los nacionales. El sistema anterior rechazaba el registro.",
+    "divergence:holiday-yearly-counted": "Los feriados anuales y de todo el estudio cuentan siempre",
+    "divergence:holiday-yearly-counted.help":
+      "Los feriados que se repiten cada año y los de todo el estudio cuentan en todos los días hábiles, incluida la meta de horas. Algunos informes del sistema anterior contaban solo los feriados de una fecha o solo los de la oficina.",
     "divergence:holiday-type-mismatch": "Tipo del feriado distinto del año",
     "divergence:holiday-type-mismatch.help":
       "El tipo (fijo o variable) no coincidía con el año del feriado. Se mantuvo el año, como lo leía el sistema anterior: sin año, el feriado se repite cada año.",
@@ -765,6 +800,7 @@ export const migrationReportMessages = defineMessages({
     "decision:adr-0042": "decisión de arquitectura ADR-0042 (cierre de horas y días hábiles)",
     "decision:adr-0054": "decisión de arquitectura ADR-0054 (feriados por alcance y calendario de cada oficina)",
     "decision:adr-0043": "decisión de arquitectura ADR-0043 (grupos de trabajo)",
+    "decision:adr-0053": "decisión de arquitectura ADR-0053 (tiempo trabajado y tiempo facturable)",
     "divergence:work-group-member-rights-purpose": "Derechos sobre los integrantes solo en los usos del grupo",
     "divergence:work-group-member-rights-purpose.help":
       "En el sistema anterior, los responsables de este grupo podían registrar, modificar o eliminar las horas y gastos de los integrantes aunque el grupo no se usara para horas ni gastos. En LegalDesk, los derechos valen solo en las áreas marcadas en el grupo. Si el estudio quiere mantener ese acceso, marca Registro de horas o Gastos en el grupo.",
@@ -795,6 +831,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Rechazo justificado pendiente de decisión",
     "divergence:justified-rejection-pending.help":
       "En el sistema anterior, el profesional respondió al rechazo de este registro con una justificación y el revisor aún no había decidido. En LegalDesk, responder a un rechazo es reenviar el registro: llega pendiente, con la justificación como respuesta, y el revisor lo aprueba o lo rechaza de nuevo en Aprobación de horas (filtro Con respuesta).",
+    "divergence:billable-time-explicit": "El tiempo facturable queda definido",
+    "divergence:billable-time-explicit.help":
+      "En el sistema anterior, el tiempo facturable volvía a seguir el tiempo trabajado cuando el revisor escribía el mismo valor. En LegalDesk, el tiempo facturable que define un revisor queda definido hasta que elige volver a seguir el tiempo trabajado; los registros con ambos tiempos iguales se trajeron siguiendo el tiempo trabajado.",
     "divergence:self-approval": "Revisión de las propias horas",
     "divergence:self-approval.help":
       "En el sistema anterior, este registro fue rechazado por su propio profesional. El rechazo se trajo tal cual, pero en LegalDesk nadie revisa sus propias horas sin el permiso para aprobar las horas de cualquier profesional.",

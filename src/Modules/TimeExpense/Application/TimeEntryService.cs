@@ -91,7 +91,9 @@ internal sealed partial class TimeEntryService(
     /// </summary>
     public static readonly ListFields<TimeEntry> Fields = new ListFields<TimeEntry>()
         .Date("workedOn", e => e.WorkedOn)
-        .Number("minutes", e => e.Minutes)
+        .Number("minutes", e => e.WorkedMinutes) // Worked Time
+                                                 // Billable Time (ADR-0053 §1): COALESCE(billable_minutes, duration_minutes); filtered inside the list's date range.
+        .Number("billableMinutes", TimeEntryRules.EffectiveBillableMinutes)
         .LongText("narrative", e => e.Narrative, key: e => e.NarrativeSearch)
         .Boolean("billable", e => e.Billable)
         .Enum("billingStatus", e => e.BillingStatus)
@@ -115,35 +117,42 @@ internal sealed partial class TimeEntryService(
     {
         var page = Math.Max(q.Page, 1);
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
+        var seesBillable = await SeesBillableTimeAsync(actor, ct);
         if (await FilteredAsync(q, criteria, actor, ct) is not { } query)
         {
-            return new TimeEntryPage([], 0, page, pageSize, new TimeEntryTotals(0, 0), []);
+            return new TimeEntryPage([], 0, page, pageSize, new TimeEntryTotals(0, seesBillable ? 0 : null), []);
         }
 
         var total = await query.CountAsync(ct);
         var sums = await query.GroupBy(e => 1)
-            .Select(g => new { Minutes = g.Sum(e => e.Minutes), Billable = g.Sum(e => e.Billable ? e.Minutes : 0) })
+            // "Tempo cobrável": the Billable Time of billable entries (docs/specs/time-review-by-matter.md §3.2 rule 6).
+            .Select(g => new { Minutes = g.Sum(e => (long)e.WorkedMinutes), Billable = g.Sum(e => e.Billable ? (long)(e.BillableMinutesSet ?? e.WorkedMinutes) : 0L) })
             .FirstOrDefaultAsync(ct);
         IReadOnlyList<TimeEntryDay> days = [];
         if (q.From is { } first && q.To is { } last && last.DayNumber - first.DayNumber < MaxDays)
         {
-            days = (await query.GroupBy(e => e.WorkedOn).Select(g => new { g.Key, Minutes = g.Sum(e => e.Minutes) }).ToListAsync(ct))
+            days = (await query.GroupBy(e => e.WorkedOn).Select(g => new { g.Key, Minutes = g.Sum(e => (long)e.WorkedMinutes) }).ToListAsync(ct))
                 .OrderBy(d => d.Key).Select(d => new TimeEntryDay(d.Key, d.Minutes)).ToList();
         }
 
         var entries = await criteria.Order(query, db.Database)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new TimeEntryPage(await ViewsAsync(entries, ct), total, page, pageSize, new TimeEntryTotals(sums?.Minutes ?? 0, sums?.Billable ?? 0), days);
+        return new TimeEntryPage(
+            Shown(await ViewsAsync(entries, ct), seesBillable), total, page, pageSize,
+            new TimeEntryTotals(sums?.Minutes ?? 0, seesBillable ? sums?.Billable ?? 0 : null), days);
     }
 
     /// <summary>Every time entry the list shows the actor with these filters, in its order, as a CSV export.</summary>
     public async Task<ListExport> ExportAsync(TimeEntryQuery q, ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
     {
         var query = await FilteredAsync(q, criteria, actor, ct);
+        var seesBillable = await SeesBillableTimeAsync(actor, ct);
+        var billableColumn = seesBillable ? new (string, Func<TimeEntryView, object?>)[] { ("billable_minutes", r => r.BillableMinutes) } : [];
         return ListExport.Of(query is null ? 0 : await query.CountAsync(ct), () => query is null ? ListCsv.From<TimeEntryView>([]) : StreamAsync(q, criteria, actor, ct), [
             ("worked_on", r => r.WorkedOn), ("professional", r => r.Professional.Initials), ("professional_name", r => r.Professional.Name),
             ("client_code", r => r.Matter.ClientCode), ("client_name", r => r.Matter.ClientName), ("matter_code", r => r.Matter.Code), ("matter_number", r => r.Matter.Number),
             ("matter_title", r => r.Matter.Title), ("activity_type", r => r.ActivityType.Name), ("minutes", r => r.Minutes),
+            .. billableColumn,
             ("narrative", r => r.Narrative), ("billable", r => r.Billable), ("billing_status", r => r.BillingStatus.ToString()), ("reviewed", r => r.Reviewed),
             ("approval_status", r => r.Approval.Status.ToString()), ("approval_changed_by", r => r.Approval.ApprovedBy ?? r.Approval.RejectedBy),
             ("approval_changed_at", r => r.Approval.ApprovedAt ?? r.Approval.RejectedAt),
@@ -167,9 +176,10 @@ internal sealed partial class TimeEntryService(
         }
 
         var rows = ListSnapshot.ReadAsync(reader.Database, criteria.Order(query, reader.Database).AsAsyncEnumerable, ct);
+        var seesBillable = await SeesBillableTimeAsync(actor, ct);
         await foreach (var view in ListPages.DescribeAsync<TimeEntry, TimeEntryView>(rows, ViewsAsync, cancellationToken: ct))
         {
-            yield return view;
+            yield return Shown(view, seesBillable);
         }
     }
 
@@ -231,7 +241,9 @@ internal sealed partial class TimeEntryService(
     public async Task<TimeEntryView?> GetAsync(Guid id, Actor actor, CancellationToken ct)
     {
         var entry = await db.TimeEntries.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
-        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct) ? (await ViewsAsync([entry], ct))[0] : null;
+        return entry is not null && await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct)
+            ? Shown((await ViewsAsync([entry], ct))[0], await SeesBillableTimeAsync(actor, ct))
+            : null;
     }
 
     public async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, CancellationToken ct) =>
@@ -270,7 +282,7 @@ internal sealed partial class TimeEntryService(
         AuditPasses(entry.Id, "create", actor);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct));
+        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await SeesBillableTimeAsync(actor, ct)));
     }
 
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
@@ -357,15 +369,15 @@ internal sealed partial class TimeEntryService(
         }
 
         // A valid save settles the migration issues about the entry's own values (the User has seen and confirmed them).
-        await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, null, actor.Login, ct);
-        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct, before));
+        await dataIssues.ResolveAsync(TimeExpenseDataIssues.TimeEntry, entry.Id, TimeExpenseDataIssues.TimeEntryRecordCodes, actor.Login, ct);
+        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await SeesBillableTimeAsync(actor, ct)));
     }
 
     /// <summary>True when the request sends the entry's own values and a different billed-as Professional or billable flag.</summary>
     private static bool OnlyReviewChanges(TimeEntry entry, TimeEntryInput input) =>
         ((input.BilledAsProfessionalId is { } asked && asked != entry.BilledAsProfessionalId) || (input.Billable is { } billable && billable != entry.Billable))
         && input.ProfessionalId == entry.ProfessionalId && input.MatterId == entry.MatterId && input.ActivityTypeId == entry.ActivityTypeId
-        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.Minutes
+        && input.WorkedOn == entry.WorkedOn && input.Minutes == entry.WorkedMinutes
         && Same(input.Narrative, entry.Narrative) && Same(input.Note, entry.Note) && SameCodes(input.Ebilling, entry);
 
     /// <summary>The codes sent are the stored ones (not sent counts as unchanged).</summary>
@@ -394,7 +406,7 @@ internal sealed partial class TimeEntryService(
             : null;
         var billable = Billable(input, entry, actor, copied: false, await OwnProfessionalIdAsync(actor, ct) == entry.ProfessionalId, problems);
         _passes.Clear();
-        if (billable != entry.Billable && await CutoffAsync(actor, ct) is { } cutoff
+        if (billable != entry.Billable && await CutoffAsync(actor, [entry.ProfessionalId], ct) is { } cutoff
             && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, pass) && closed is not null)
         {
             if (pass is null)
@@ -406,7 +418,7 @@ internal sealed partial class TimeEntryService(
 
             if (pass is null)
             {
-                problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: true));
+                problems.Add(ClosedProblem(closed, cutoff.Calendars.Tenant, stored: true));
             }
             else
             {
@@ -430,7 +442,7 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Conflict();
         }
 
-        return Outcome<TimeEntryView>.Ok(await SavedViewAsync(entry, actor.Login, ct, before));
+        return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct, before), await SeesBillableTimeAsync(actor, ct)));
     }
 
     private static bool IsPermissionProblem(FieldProblem p) => p.Code is BilledAsNotPermitted or BilledAsOwnTime or BillableNotPermitted or BillableOwnTime;
@@ -472,7 +484,7 @@ internal sealed partial class TimeEntryService(
             return Outcome<TimeEntryView>.Invalid("id", EntryApproved, EntryApprovedMessage);
         }
 
-        if (await CutoffAsync(actor, ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, found) && closed is not null)
+        if (await CutoffAsync(actor, [entry.ProfessionalId], ct) is { } cutoff && cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (closed, found) && closed is not null)
         {
             var pass = found;
             if (pass is null && cutoff.InGrace(entry))
@@ -488,7 +500,7 @@ internal sealed partial class TimeEntryService(
 
             if (pass is null)
             {
-                return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendar, stored: true)]);
+                return Outcome<TimeEntryView>.Invalid([ClosedProblem(closed, cutoff.Calendars.Tenant, stored: true)]);
             }
 
             _passes.Add(pass);
@@ -518,7 +530,7 @@ internal sealed partial class TimeEntryService(
             await WorkRemovedAsync(entry.MatterId, entry.WorkedOn, actor.Login, ct);
         }
 
-        return Outcome<TimeEntryView>.Ok(view);
+        return Outcome<TimeEntryView>.Ok(Shown(view, await SeesBillableTimeAsync(actor, ct)));
     }
 
     /// <summary>
@@ -534,7 +546,7 @@ internal sealed partial class TimeEntryService(
         }
 
         return await CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn ?? clock.Today,
-            source.Minutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct);
+            source.WorkedMinutes, source.Narrative, source.Note, source.Billable, BilledAsProfessionalId: null, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct);
     }
 
     private async Task<(TimeEntryData? Data, List<FieldProblem> Problems)> ValidateAsync(
@@ -596,7 +608,7 @@ internal sealed partial class TimeEntryService(
         // a Professional's days; a Reclassification Window lets a closed entry change Matter, Activity Type, Narrative, note and
         // billable flag only (ADR-0042 §4).
         _passes.Clear();
-        if (await CutoffAsync(actor, ct) is { } cutoff)
+        if (await CutoffAsync(actor, [existing?.ProfessionalId, input.ProfessionalId], ct) is { } cutoff)
         {
             var storedClosed = false;
             if (existing is not null && cutoff.Check(existing.ProfessionalId, existing.WorkedOn) is var (stored, storedPass) && stored is not null)
@@ -625,7 +637,7 @@ internal sealed partial class TimeEntryService(
                 pass ??= window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason);
                 if (pass is null)
                 {
-                    problems.Add(graceRefusal ?? ClosedProblem(stored, cutoff.Calendar, stored: true));
+                    problems.Add(graceRefusal ?? ClosedProblem(stored, cutoff.Calendars.Tenant, stored: true));
                 }
                 else
                 {
@@ -639,7 +651,7 @@ internal sealed partial class TimeEntryService(
             {
                 if (newPass is null)
                 {
-                    problems.Add(ClosedProblem(closed, cutoff.Calendar, stored: false));
+                    problems.Add(ClosedProblem(closed, cutoff.Calendars.Tenant, stored: false));
                 }
                 else if (!_passes.Contains(newPass))
                 {
@@ -670,7 +682,7 @@ internal sealed partial class TimeEntryService(
         }
 
         // Unchanged time keeps its value: a migrated entry's legacy minutes are not re-rounded by an edit of another field (ADR-0034 §3).
-        var minutes = existing is not null && input.Minutes == existing.Minutes ? existing.Minutes : policy.RoundUp(input.Minutes ?? 0);
+        var minutes = existing is not null && input.Minutes == existing.WorkedMinutes ? existing.WorkedMinutes : policy.RoundUp(input.Minutes ?? 0);
         if (input.Minutes is not > 0 || minutes > TimeEntryRules.MinutesPerDay)
         {
             problems.Add(new("minutes", "invalid-duration", "Enter a time worked of more than zero and at most 24 hours."));
@@ -680,7 +692,7 @@ internal sealed partial class TimeEntryService(
             // Every other entry of the Professional's calendar day, the edited one excluded (ADR-0034 §5).
             var excluded = existing?.Id ?? Guid.Empty;
             var recorded = await db.TimeEntries.AsNoTracking()
-                .Where(e => e.ProfessionalId == professional.Id && e.WorkedOn == date && e.Id != excluded).SumAsync(e => e.Minutes, ct);
+                .Where(e => e.ProfessionalId == professional.Id && e.WorkedOn == date && e.Id != excluded).SumAsync(e => e.WorkedMinutes, ct);
 
             // At most 24 hours per Professional per calendar day (RN-187, Timesheet24Horas.cs:34-43; the legacy compares instants).
             if (recorded + minutes > TimeEntryRules.MinutesPerDay)
@@ -799,7 +811,7 @@ internal sealed partial class TimeEntryService(
     /// edit that adds no time (a narrative fixed on a migrated day already over a limit) isn't refused by the daily checks.
     /// </summary>
     private static bool AddsTimeToDay(TimeEntry? existing, Guid professionalId, DateOnly day, int minutes) =>
-        existing is null || existing.ProfessionalId != professionalId || existing.WorkedOn != day || minutes > existing.Minutes;
+        existing is null || existing.ProfessionalId != professionalId || existing.WorkedOn != day || minutes > existing.WorkedMinutes;
 
     /// <summary>The Daily Hour Limit of the Category in the Professional Period of <paramref name="day"/>'s month, if it has one.</summary>
     private async Task<(int Minutes, string CategoryCode)?> DailyLimitOfAsync(Professional professional, DateOnly day, CancellationToken ct)
@@ -830,11 +842,11 @@ internal sealed partial class TimeEntryService(
     }
 
     /// <summary>
-    /// The Cut-off in force, with the Tenant's calendar, now, the Unlocks and Windows in force, and whether the actor's Active
-    /// Profile grants <c>time-entries.closed-period</c>; null when no period kind is on. Until offices exist, every Professional
-    /// has the Tenant's calendar.
+    /// The Cut-off in force, with every calendar, the Professional Periods of <paramref name="professionalIds"/> (whose Office
+    /// gives each day its calendar, ADR-0054 §4), now, the Unlocks and Windows in force, and whether the actor's Active Profile
+    /// grants <c>time-entries.closed-period</c>; null when no period kind is on.
     /// </summary>
-    private async Task<CutoffCheck?> CutoffAsync(Actor actor, CancellationToken ct)
+    private async Task<CutoffCheck?> CutoffAsync(Actor actor, IEnumerable<Guid?> professionalIds, CancellationToken ct)
     {
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
         if (rules.Count == 0)
@@ -845,7 +857,9 @@ internal sealed partial class TimeEntryService(
         var now = clock.Now;
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now).ToListAsync(ct);
         var windows = await db.ReclassificationWindows.AsNoTracking().Where(w => w.EndedAt == null && w.Until > now).ToListAsync(ct);
-        return new CutoffCheck(rules, await businessDays.GetAsync(ct), now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod),
+        var ids = professionalIds.OfType<Guid>().Distinct().ToList();
+        var professionals = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        return new CutoffCheck(rules, await businessDays.GetAllAsync(ct), professionals, now, unlocks, windows, actor.Can(Permissions.TimeEntriesClosedPeriod),
             await GraceWindow.DaysAsync(settings, ct));
     }
 
@@ -865,7 +879,7 @@ internal sealed partial class TimeEntryService(
     /// Matter, Activity Type, Narrative, internal note and billable flag may differ (ADR-0042 §4).
     /// </summary>
     private static bool ReclassifiesOnly(TimeEntry existing, TimeEntryInput input) =>
-        input.ProfessionalId == existing.ProfessionalId && input.WorkedOn == existing.WorkedOn && input.Minutes == existing.Minutes
+        input.ProfessionalId == existing.ProfessionalId && input.WorkedOn == existing.WorkedOn && input.Minutes == existing.WorkedMinutes
         && (input.BilledAsProfessionalId is null || input.BilledAsProfessionalId == existing.BilledAsProfessionalId);
 
     private static FieldProblem ClosedProblem(CutoffPeriod period, BusinessCalendar calendar, bool stored)
@@ -883,13 +897,24 @@ internal sealed partial class TimeEntryService(
             });
     }
 
-    /// <summary>The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt.</summary>
-    public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, CancellationToken ct)
+    /// <summary>
+    /// The Cut-off's status for the Timesheet: the last closed day and period, the next close, and whether the actor is exempt,
+    /// on the calendar of the Office this month of the asked Professional (one the actor may see) or the actor's own (ADR-0054 §4), or the Tenant calendar when they have
+    /// none; the Office is named.
+    /// </summary>
+    public async Task<CutoffStatus> CutoffStatusAsync(Actor actor, Guid? professionalId, CancellationToken ct)
     {
         var rules = await CutoffPolicy.ReadAsync(settings, ct);
-        var calendar = await businessDays.GetAsync(ct);
+        var calendars = await businessDays.GetAllAsync(ct);
         var now = clock.Now;
-        var own = SeesAll(actor) ? null : await OwnProfessionalIdAsync(actor, ct);
+        var me = await OwnProfessionalIdAsync(actor, ct);
+        // Another Professional's calendar only when the User may see their time today; otherwise the User's own.
+        var asked = professionalId is { } pid && pid != me && await MaySeeAsync(actor, pid, calendars.Tenant.DayOf(now), ct) ? pid : me;
+        var professional = asked is { } askedId ? await db.Professionals.AsNoTracking().FirstOrDefaultAsync(p => p.Id == askedId, ct) : null;
+        var officeId = professional?.PeriodFor(calendars.Tenant.DayOf(now)).OfficeId;
+        var calendar = calendars.For(officeId);
+        var officeName = officeId is { } oid ? calendars.Names.GetValueOrDefault(oid) : null;
+        var own = SeesAll(actor) ? null : me;
         var team = SeesAll(actor) ? null : await directory.AuthorityAsync(actor.Login, WorkGroupPurpose.TimeEntries, ct);
         var unlocks = await db.CutoffUnlocks.AsNoTracking().Where(u => u.EndedAt == null && u.Until > now)
             .Select(u => new CutoffUnlockRef(u.ProfessionalId, u.From, u.To, u.Until)).ToListAsync(ct);
@@ -904,7 +929,7 @@ internal sealed partial class TimeEntryService(
         var login = actor.Login.Trim().ToLowerInvariant();
         return new CutoffStatus(rules.Count > 0, actor.Can(Permissions.TimeEntriesClosedPeriod), CutoffRules.ClosedThrough(rules, now, calendar),
             CutoffRules.LastClosedPeriod(rules, now, calendar), CutoffRules.NextClose(rules, now, calendar), rules.Select(r => r.Kind).ToList(),
-            unlocks, windows.Any(w => w.AppliesTo(login)));
+            unlocks, windows.Any(w => w.AppliesTo(login)), officeName is null ? null : officeId, officeName);
     }
 
     /// <summary>Whether the actor is the reviewer who rejected the entry (ADR-0042 §5 amendment: the Grace Window isn't theirs).</summary>
@@ -966,7 +991,35 @@ internal sealed partial class TimeEntryService(
         new(default, [new("professionalId", "not-your-professional", "You can record time only for the Professional linked to your sign-in, or for your team as your Work Groups allow.")], Forbidden: true);
 
     /// <summary>The entries as the screens show them (a page at most), with their Matters, Professionals and approval.</summary>
-    public Task<IReadOnlyList<TimeEntryView>> ViewsOfAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct) => ViewsAsync(entries, ct);
+    public async Task<IReadOnlyList<TimeEntryView>> ViewsOfAsync(IReadOnlyList<TimeEntry> entries, Actor actor, CancellationToken ct) =>
+        Shown(await ViewsAsync(entries, ct), await SeesBillableTimeAsync(actor, ct));
+
+    /// <summary>
+    /// Whether the actor sees Billable Time (docs/specs/time-review-by-matter.md §3.2 rule 7): Profiles that see everyone's time
+    /// (<c>time-entries.view-all</c>), or everyone when the Tenant turns on <c>timeExpense.showBillableTimeOnTimesheet</c>. The
+    /// one rule for views, totals, list filters and sort, exports and the Dataset measure (<see cref="BillableTimeVisibility"/>).
+    /// </summary>
+    public async Task<bool> SeesBillableTimeAsync(Actor actor, CancellationToken ct) =>
+        BillableTimeVisibility.Sees(actor.Permissions, await settings.GetAsync(ct));
+
+    /// <summary>
+    /// A list request that filters or sorts by Billable Time from a User who doesn't see it: refused, never silently ignored.
+    /// </summary>
+    public async Task<IReadOnlyList<ListProblem>> BillableFieldProblemsAsync(ListCriteria<TimeEntry> criteria, Actor actor, CancellationToken ct)
+    {
+        var used = criteria.Sort.Any(k => k.Field.Name == BillableMinutesField) || criteria.Conditions.Any(c => c.Field.Name == BillableMinutesField);
+        return !used || await SeesBillableTimeAsync(actor, ct)
+            ? []
+            : [new(BillableMinutesField, "field-not-permitted", "Your profile doesn't show billable time, so the list can't be filtered or sorted by it.")];
+    }
+
+    private const string BillableMinutesField = "billableMinutes";
+
+    private static TimeEntryView Shown(TimeEntryView view, bool seesBillable) =>
+        seesBillable ? view : view with { BillableMinutes = null, BillableMinutesSet = null };
+
+    private static IReadOnlyList<TimeEntryView> Shown(IReadOnlyList<TimeEntryView> views, bool seesBillable) =>
+        seesBillable ? views : [.. views.Select(v => Shown(v, false))];
 
     private async Task<IReadOnlyList<TimeEntryView>> ViewsAsync(IReadOnlyList<TimeEntry> entries, CancellationToken ct)
     {
@@ -982,11 +1035,15 @@ internal sealed partial class TimeEntryService(
             : await db.TimeEntryRejectionReasons.AsNoTracking().WhereIn(r => r.TimeEntryId, withReasons)
                 .Join(db.RejectionReasons, l => l.RejectionReasonId, r => r.Id, (l, r) => new { l.TimeEntryId, r.Id, r.Name }).ToListAsync(ct);
         var reasonsOf = reasons.ToLookup(r => r.TimeEntryId, r => new RejectionReasonRef(r.Id, r.Name));
-        var calendar = entries.Any(e => e.ApprovalStatus == ApprovalStatus.Rejected) ? await businessDays.GetAsync(ct) : null;
-        var graceDays = calendar is null ? 0 : await GraceWindow.DaysAsync(settings, ct);
+        var rejected = entries.Where(e => e.ApprovalStatus == ApprovalStatus.Rejected).Select(e => e.ProfessionalId).Distinct().ToList();
+        var calendars = rejected.Count > 0 ? await businessDays.GetAllAsync(ct) : null;
+        var workers = rejected.Count > 0 ? await db.Professionals.AsNoTracking().Where(p => rejected.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct) : new Dictionary<Guid, Professional>();
+        var graceDays = calendars is null ? 0 : await GraceWindow.DaysAsync(settings, ct);
+        // The Grace Window counts the worker's business days: the Office of the entry's month (ADR-0054 §5).
+        BusinessCalendar GraceCalendar(TimeEntry e) => calendars!.For(workers.TryGetValue(e.ProfessionalId, out var w) ? w.PeriodFor(e.WorkedOn).OfficeId : null);
         ApprovalView Approval(TimeEntry e) => new(e.ApprovalStatus, e.ApprovedBy, e.ApprovedAt, e.RejectedBy, e.RejectedAt,
             reasonsOf[e.Id].OrderBy(r => r.Name, StringComparer.CurrentCulture).ToList(), e.RejectionNote, e.ResubmittedAt, e.ApprovalResponse,
-            e.ApprovalStatus == ApprovalStatus.Rejected && e.RejectedAt is { } at ? GraceWindow.Ends(at, graceDays, calendar!) : null);
+            e.ApprovalStatus == ApprovalStatus.Rejected && e.RejectedAt is { } at ? GraceWindow.Ends(at, graceDays, GraceCalendar(e)) : null);
 
         var professionalIds = entries.SelectMany(e => new[] { e.ProfessionalId, e.BilledAsProfessionalId }).Distinct().ToList();
         var professionals = await db.Professionals.AsNoTracking().Where(p => professionalIds.Contains(p.Id))
@@ -1008,7 +1065,7 @@ internal sealed partial class TimeEntryService(
                 new MatterRef(e.MatterId, m?.Number ?? "", m?.Title ?? "", m?.ClientId ?? Guid.Empty, m?.ClientCode ?? "", m?.ClientName ?? "",
                     m?.Closed ?? false, m?.ClosedOn, m?.TimeEntriesBlocked ?? false, m?.Code ?? ""),
                 new ActivityTypeRef(e.ActivityTypeId, types.GetValueOrDefault(e.ActivityTypeId)?.Name ?? ""),
-                e.WorkedOn, e.Minutes, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
+                e.WorkedOn, e.WorkedMinutes, e.BillableMinutes, e.BillableMinutesSet is not null, e.Narrative, e.Note, e.Billable, e.BillingStatus, e.Reviewed, e.OnPreBill, e.Locked, e.OpenDataIssues,
                 e.CreatedBy, e.CreatedAt, e.UpdatedBy, e.UpdatedAt, Approval(e), Ebilling: e.Ebilling);
         }).ToList();
     }
@@ -1043,9 +1100,14 @@ public sealed record MatterRef(
 
 public sealed record ActivityTypeRef(Guid Id, string Name);
 
+/// <summary>
+/// A Time Entry as the screens show it. <paramref name="Minutes"/> is the Worked Time; <paramref name="BillableMinutes"/> the
+/// Billable Time billing reads, which follows the Worked Time unless <paramref name="BillableMinutesSet"/> (ADR-0053 §1); both
+/// null for a User who doesn't see Billable Time.
+/// </summary>
 public sealed record TimeEntryView(
     Guid Id, int Version, ProfessionalRef Professional, ProfessionalRef BilledAs, MatterRef Matter, ActivityTypeRef ActivityType, DateOnly WorkedOn,
-    int Minutes, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
+    int Minutes, int? BillableMinutes, bool? BillableMinutesSet, string? Narrative, string? Note, bool Billable, BillingStatus BillingStatus, bool Reviewed, bool OnPreBill, bool Locked, int OpenIssues,
     string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt, ApprovalView Approval, IReadOnlyList<string>? Warnings = null, EbillingCodes? Ebilling = null);
 
 public sealed record RejectionReasonRef(Guid Id, string Name);
@@ -1058,8 +1120,11 @@ public sealed record ApprovalView(
     ApprovalStatus Status, string? ApprovedBy, DateTimeOffset? ApprovedAt, string? RejectedBy, DateTimeOffset? RejectedAt, IReadOnlyList<RejectionReasonRef> Reasons,
     string? Note, DateTimeOffset? ResubmittedAt, string? Response, DateTimeOffset? GraceUntil);
 
-/// <summary>Minutes of every entry matching the filters, and of the billable ones.</summary>
-public sealed record TimeEntryTotals(long Minutes, long BillableMinutes);
+/// <summary>
+/// Worked Time of every entry matching the filters, and the Billable Time of the billable ones (ADR-0053 §1: a reviewer's
+/// Billable Time where set, the Worked Time otherwise); null for a User who doesn't see Billable Time.
+/// </summary>
+public sealed record TimeEntryTotals(long Minutes, long? BillableMinutes);
 
 /// <summary>Minutes recorded on one day (returned when the date range spans at most 62 days).</summary>
 public sealed record TimeEntryDay(DateOnly Date, long Minutes);
@@ -1067,17 +1132,26 @@ public sealed record TimeEntryDay(DateOnly Date, long Minutes);
 public sealed record TimeEntryPage(
     IReadOnlyList<TimeEntryView> Items, int Total, int Page, int PageSize, TimeEntryTotals Totals, IReadOnlyList<TimeEntryDay> Days);
 
-/// <summary>The Cut-off rules with the calendar and the instant a save is checked at.</summary>
+/// <summary>
+/// The Cut-off rules with every calendar, the Professionals whose days are checked and the instant a save is checked at. A
+/// Professional's day is counted on the calendar of the Office of that month's Professional Period; with none (or an unknown
+/// Professional), on the Tenant calendar (ADR-0054 §4).
+/// </summary>
 internal sealed record CutoffCheck(
-    IReadOnlyList<CutoffRule> Rules, BusinessCalendar Calendar, DateTimeOffset Now, IReadOnlyList<CutoffUnlock> Unlocks,
-    IReadOnlyList<ReclassificationWindow> Windows, bool Exempt, int GraceDays)
+    IReadOnlyList<CutoffRule> Rules, BusinessCalendars Calendars, IReadOnlyDictionary<Guid, Professional> Professionals, DateTimeOffset Now,
+    IReadOnlyList<CutoffUnlock> Unlocks, IReadOnlyList<ReclassificationWindow> Windows, bool Exempt, int GraceDays)
 {
+    /// <summary>The calendar <paramref name="professionalId"/>'s <paramref name="day"/> is counted on.</summary>
+    public BusinessCalendar CalendarOf(Guid professionalId, DateOnly day) =>
+        Calendars.For(Professionals.TryGetValue(professionalId, out var p) ? p.PeriodFor(day).OfficeId : null);
+
     /// <summary>The way through a closed day a Rejected entry's Grace Window gives (ADR-0042 §4), audited like the others.</summary>
     public static readonly CutoffPass GracePass = new(CutoffBypass.GraceWindow, null, null, null);
 
     /// <summary>Whether a Rejected entry's Grace Window still lasts (ADR-0042 §4).</summary>
     public bool InGrace(TimeEntry entry) =>
-        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at && Now < GraceWindow.Ends(at, GraceDays, Calendar);
+        entry.ApprovalStatus == ApprovalStatus.Rejected && entry.RejectedAt is { } at
+        && Now < GraceWindow.Ends(at, GraceDays, CalendarOf(entry.ProfessionalId, entry.WorkedOn));
 
     /// <summary>
     /// The period that closed <paramref name="day"/> (null while open) and, when closed, the way through it: a Cut-off Unlock
@@ -1085,7 +1159,7 @@ internal sealed record CutoffCheck(
     /// </summary>
     public (CutoffPeriod? Closed, CutoffPass? Pass) Check(Guid professionalId, DateOnly day)
     {
-        if (CutoffRules.ClosedPeriodOf(Rules, day, Now, Calendar) is not { } closed)
+        if (CutoffRules.ClosedPeriodOf(Rules, day, Now, CalendarOf(professionalId, day)) is not { } closed)
         {
             return (null, null);
         }
@@ -1110,6 +1184,7 @@ public sealed record CutoffUnlockRef(Guid ProfessionalId, DateOnly From, DateOnl
 /// closed it, and the next period to close (ADR-0042; docs/specs/timesheet-policies.md, "Checks").
 /// </summary>
 /// <remarks><see cref="Unlocks"/> are the Cut-off Unlocks in force; <see cref="Reclassification"/> says a Reclassification Window lets the User reclassify some closed entries.</remarks>
+/// <remarks><see cref="OfficeId"/> and <see cref="OfficeName"/>: the Office whose calendar the dates are on; null for the Tenant calendar (whole-firm and national holidays).</remarks>
 public sealed record CutoffStatus(
     bool Enabled, bool Exempt, DateOnly? ClosedThrough, CutoffPeriod? LastClosed, CutoffPeriod? Next, IReadOnlyList<CutoffKind> Kinds,
-    IReadOnlyList<CutoffUnlockRef> Unlocks, bool Reclassification);
+    IReadOnlyList<CutoffUnlockRef> Unlocks, bool Reclassification, Guid? OfficeId = null, string? OfficeName = null);

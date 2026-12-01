@@ -8,6 +8,7 @@
     <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
     <InternalsVisibleTo Include="LegalDesk.Migration.Tests" />
     <ProjectReference Include="../Calendar.Contracts/Calendar.Contracts.csproj" />
+    <ProjectReference Include="../DataIssues.Contracts/DataIssues.Contracts.csproj" />
     <ProjectReference Include="../Identity.Contracts/Identity.Contracts.csproj" />
     <ProjectReference Include="../Localities.Contracts/Localities.Contracts.csproj" />
     <ProjectReference Include="../../Modules/Legal.Contracts/Legal.Contracts.csproj" />

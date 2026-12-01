@@ -4,7 +4,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Checkbox, Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { ClientPicker } from "@/features/matters/client-picker";
 import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
@@ -19,6 +19,7 @@ import { NumberingSettings } from "./numbering-settings";
 const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
 const MATTER = "timeExpense.vacationMatterId";
+const SHOW_BILLABLE = "timeExpense.showBillableTimeOnTimesheet";
 
 type ClientRef = { id: string; code: string; name: string };
 
@@ -35,6 +36,7 @@ export function SettingsPage() {
   const [increment, setIncrement] = useState("");
   const [client, setClient] = useState<ClientRef | null>(null);
   const [matter, setMatter] = useState<PickedMatter | null>(null);
+  const [showBillable, setShowBillable] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +44,7 @@ export function SettingsPage() {
   async function apply(settings: SettingsResponse) {
     setLoaded(settings);
     setIncrement(String(settings.values[INCREMENT] ?? ""));
+    setShowBillable(settings.values[SHOW_BILLABLE] === true);
     const matterId = settings.values[MATTER];
     setMatter(typeof matterId === "string" ? await loadMatter(api, matterId) : null);
     const clientId = settings.values[CLIENT];
@@ -82,7 +85,12 @@ export function SettingsPage() {
     setBusy(true);
     const result = await api.put<SettingsResponse>("/api/configuration/settings", {
       basedOn: loaded.version,
-      values: { [INCREMENT]: minutes, [CLIENT]: client?.id ?? null, [MATTER]: client && matter ? matter.id : null },
+      values: {
+        [INCREMENT]: minutes,
+        [CLIENT]: client?.id ?? null,
+        [MATTER]: client && matter ? matter.id : null,
+        [SHOW_BILLABLE]: showBillable,
+      },
     });
     setBusy(false);
     if (!result.ok) {
@@ -200,6 +208,18 @@ export function SettingsPage() {
             <Input disabled value="" placeholder={m.none} />
           )}
         </Field>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <Checkbox
+              id="setting-show-billable"
+              checked={showBillable}
+              disabled={!loaded}
+              onChange={(e) => setShowBillable(e.target.checked)}
+            />
+            {m.showBillable}
+          </label>
+          <p className="pl-6 text-xs text-muted-foreground">{m.showBillableHelp}</p>
+        </div>
         <div>
           <Button type="submit" disabled={busy || !loaded}>
             <Icon name="save" /> {m.save}

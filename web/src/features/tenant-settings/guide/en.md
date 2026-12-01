@@ -4,11 +4,12 @@ In **Administration › Settings**, **firm administrators** set options that app
 
 ## Time entries
 
-| Field                           | What it does                                                                                                                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Billing increment (minutes)** | Time recorded is rounded up to a multiple of this value: 10 (default), 6, 5, 1 or any other from 1 to 60. With 6, `0:07` becomes `0:12`. It applies to new entries and to changed times; saved entries don't change. |
-| **Complementary time client**   | The firm's own internal client. Only its matters accept time entries on **future dates**, for example scheduled vacation. Blank means no matter accepts future dates.                                                |
-| **Vacation matter**             | The complementary time client's matter where vacation time is recorded. Choose the client first.                                                                                                                     |
+| Field                                   | What it does                                                                                                                                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Billing increment (minutes)**         | Time recorded is rounded up to a multiple of this value: 10 (default), 6, 5, 1 or any other from 1 to 60. With 6, `0:07` becomes `0:12`. It applies to new entries and to changed times; saved entries don't change. |
+| **Complementary time client**           | The firm's own internal client. Only its matters accept time entries on **future dates**, for example scheduled vacation. Blank means no matter accepts future dates.                                                |
+| **Vacation matter**                     | The complementary time client's matter where vacation time is recorded. Choose the client first.                                                                                                                     |
+| **Show billable time on the timesheet** | On, every timekeeper sees, read-only, the billable time (what will be billed) of their entries and the week's billable total. Off (default), only users who see everyone's time see them.                            |
 
 To find the client, type part of its name, number or CNPJ/CPF and pick it from the list; **Remove** clears the field. Click **Save**: the page confirms with the new version number.
 
@@ -29,7 +30,7 @@ Sets when past days **close to time entry** (see the Timesheet guide). Turn on o
 | **Rolling close (business days)**              | A day closes once it is this many business days in the past (1 to 60). Empty: off.                                                                                                                                                                                                                                     |
 | **Grace period (business days)** and **Until** | For each close that is on, except the rolling one: how many business days the period stays open after its last day (0 to 30), and until what time on the last of them. Without a time, until the end of that day. With 0 days, the period closes at the end of its last day and the time doesn't count.                |
 
-Business days are Monday to Friday, except the **firm holidays** (Administration › Firm holidays). Click **Save cut-off**: the page confirms with the new version number. The cut-off applies from then on to every user, except roles with the exception **May record time in a closed period**.
+Business days are Monday to Friday, except the **firm holidays** (Administration › Firm holidays) that apply to each timekeeper's office that month; so the same period may close on different days in different offices. Click **Save cut-off**: the page confirms with the new version number. The cut-off applies from then on to every user, except roles with the exception **May record time in a closed period**.
 
 **Days to fix rejected entries (business days)**, 0 to 30 (2 by default): when a reviewer rejects a time entry, the timekeeper can fix or delete it until the end of that business day after the rejection, even if the entry's day is already closed by the cut-off; with 0, until the end of the rejection day. See **Time approval** in the Timesheet guide.
 
