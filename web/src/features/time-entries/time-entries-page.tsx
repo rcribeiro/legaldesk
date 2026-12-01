@@ -295,8 +295,13 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       }).filter(([, v]) => v),
     ).toString() + listParams;
   const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
-  const gridRequested = params.get("view") === "week-grid" && !teamView && !ranged && !allDates && !!professionalId;
-  // The list isn't read while the Week Grid shows (it reads its own week).
+  const gridRequested =
+    (params.get("view") === "week-grid" || params.get("view") === "month") &&
+    !teamView &&
+    !ranged &&
+    !allDates &&
+    !!professionalId;
+  // The list isn't read while the Week Grid or the Month Calendar shows (each reads its own data).
   const list = useApi<TimeEntryPage>(
     ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, page)}` : null,
   );

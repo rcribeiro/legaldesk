@@ -154,7 +154,7 @@ O Timesheet mostra uma semana por vez, de segunda a domingo. Use **Semana anteri
 
 ## Grade semanal
 
-**Grade** (ao lado de **Lista**, quando você vê a semana de um profissional) mostra a semana como uma tabela: uma linha por caso (seus **casos favoritos** primeiro, com estrela, depois os casos com horas na semana, depois os que você adicionar em **Adicionar caso**) e uma coluna por dia, com o total do dia no topo. Cada célula é o tempo lançado naquele caso e dia.
+**Grade** (ao lado de **Lista**, quando você vê a semana de um profissional) mostra a semana como uma tabela: uma linha por caso (seus **casos favoritos** primeiro, com estrela, depois os casos com horas na semana, depois os que você adicionar em **Adicionar caso**) e uma coluna por dia, com o total do dia e a meta de horas do dia no topo. Cada célula é o tempo lançado naquele caso e dia.
 
 - Digite o tempo numa célula vazia (1:30, 1,5, 90m) e tecle **Enter**: abaixo da grade, escolha o **tipo de atividade** e escreva a **descrição**, e salve. O tempo é arredondado para cima na unidade de tempo do escritório, como em qualquer lançamento.
 - Numa célula com um lançamento, digitar outro tempo altera o tempo desse lançamento. Numa célula com vários lançamentos, **Enter** os lista, com um link para editá-los na lista.

@@ -154,7 +154,7 @@ La Hoja de tiempo muestra una semana por vez, de lunes a domingo. Usa **Semana a
 
 ## Cuadrícula semanal
 
-**Cuadrícula** (junto a **Lista**, cuando ves la semana de un profesional) muestra la semana como una tabla: una fila por asunto (tus **asuntos favoritos** primero, con estrella, luego los asuntos con horas en la semana, luego los que agregues con **Agregar asunto**) y una columna por día, con el total del día arriba. Cada celda es el tiempo registrado en ese asunto y día.
+**Cuadrícula** (junto a **Lista**, cuando ves la semana de un profesional) muestra la semana como una tabla: una fila por asunto (tus **asuntos favoritos** primero, con estrella, luego los asuntos con horas en la semana, luego los que agregues con **Agregar asunto**) y una columna por día, con el total del día y su meta de horas arriba. Cada celda es el tiempo registrado en ese asunto y día.
 
 - Escribe un tiempo en una celda vacía (1:30, 1,5, 90m) y pulsa **Enter**: debajo de la cuadrícula, elige el **tipo de actividad** y escribe la **descripción**, y guarda. El tiempo se redondea hacia arriba a la unidad de tiempo del estudio, como en cualquier registro.
 - En una celda con un registro, escribir otro tiempo cambia el tiempo de ese registro. En una celda con varios registros, **Enter** los lista, con un enlace para editarlos en la lista.

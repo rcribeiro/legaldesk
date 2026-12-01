@@ -154,7 +154,7 @@ The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**,
 
 ## The week grid
 
-**Grid** (beside **List**, when you see one timekeeper's week) shows the week as a table: a row per matter (your **favorite matters** first, with a star, then the matters with time this week, then those you add with **Add matter**) and a column per day, with the day's total at the top. Each cell is the time recorded on that matter and day.
+**Grid** (beside **List**, when you see one timekeeper's week) shows the week as a table: a row per matter (your **favorite matters** first, with a star, then the matters with time this week, then those you add with **Add matter**) and a column per day, with the day's total and its target hours at the top. Each cell is the time recorded on that matter and day.
 
 - Type a time in an empty cell (1:30, 1,5, 90m) and press **Enter**: below the grid, choose the **activity type** and write the **narrative**, then save. The time is rounded up to the firm's billing increment, as for any entry.
 - In a cell with one entry, typing a new time changes that entry's time. On a cell with several entries, **Enter** lists them, with a link to edit them in the list.

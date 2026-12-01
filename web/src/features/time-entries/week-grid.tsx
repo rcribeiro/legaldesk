@@ -70,6 +70,17 @@ export function WeekGrid({
     `/api/time-entries/matter-lookup?professionalId=${professionalId}&workedOn=${from}`,
   );
   const types = useApi<ActivityType[]>("/api/activity-types?active=true");
+  // Each day's Hours Target, from the Month Calendar's endpoint: one call per month the week touches (two at most).
+  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
+  const target = (month: string | undefined) =>
+    month ? `/api/time-entries/month?professionalId=${professionalId}&month=${month}` : null;
+  const firstMonth = useApi<{ days: { day: string; expectedMinutes: number }[] }>(target(months[0]));
+  const secondMonth = useApi<{ days: { day: string; expectedMinutes: number }[] }>(target(months[1]));
+  const expected = new Map(
+    [firstMonth, secondMonth].flatMap((r) =>
+      r.status === "ok" ? r.data.days.map((d) => [d.day, d.expectedMinutes] as const) : [],
+    ),
+  );
   const [added, setAdded] = useState<PickedMatter[]>([]);
   const [adding, setAdding] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -286,6 +297,12 @@ export function WeekGrid({
                   {date(d)}
                   <span className="block text-xs font-normal text-muted-foreground">
                     {status === "ok" ? formatDuration(dayTotals[i]!) : "…"}
+                    {expected.has(d) && (
+                      <>
+                        <span aria-hidden="true">{` / ${formatDuration(expected.get(d)!)}`}</span>
+                        <span className="sr-only">{` ${format(m.ofTarget, { target: formatDuration(expected.get(d)!) })}`}</span>
+                      </>
+                    )}
                   </span>
                 </th>
               ))}
