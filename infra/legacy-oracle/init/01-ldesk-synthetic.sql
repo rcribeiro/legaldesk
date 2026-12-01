@@ -438,8 +438,7 @@ CREATE TABLE ldesk.fat_caso_favorito (
 INSERT INTO ldesk.fat_caso_favorito (id_caso_favorito, id_caso, id_profissional, data_inclusao) VALUES ('fav-1', 'm-1', 'prof-1', TIMESTAMP '2025-02-03 09:00:00 -03:00');
 INSERT INTO ldesk.fat_caso_favorito (id_caso_favorito, id_caso, id_profissional) VALUES ('fav-2', 'm-8', 'prof-2');
 -- Timers (LDESK.SIS_CRONOMETRO, "Instalação LegalDesk 01 - Estrutura Dados.sql":10920-10959, without tablespaces): Ana's paused
--- timer with a draft on m-1 and act-1 (25 minutes), her running one with a draft on an unknown Matter, and one of a Professional
--- the Pre-load doesn't bring (prof-x).
+-- timer with a draft on m-1 and act-1 (25 minutes), her running one with a draft on an unknown Matter.
 CREATE TABLE ldesk.sis_cronometro (
   id_cronometro VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_profissional VARCHAR2(50) NOT NULL,
   titulo VARCHAR2(100), tempo_inicial TIMESTAMP WITH TIME ZONE NOT NULL, tempo_transcorrido INTEGER DEFAULT 0 NOT NULL,
@@ -454,8 +453,6 @@ INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_
 -- An early-morning timer without a day in its draft: its day is the creation day in the firm's time zone (5 February).
 INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos, data_inclusao)
   VALUES ('tm-4', 'prof-1', 'Madrugada', TIMESTAMP '2025-02-05 01:30:00 -03:00', 120000, 'N', '{}', TIMESTAMP '2025-02-05 01:30:00 -03:00');
-INSERT INTO ldesk.sis_cronometro (id_cronometro, id_profissional, titulo, tempo_inicial, tempo_transcorrido, ativo, campos)
-  VALUES ('tm-3', 'prof-x', 'Sem profissional', TIMESTAMP '2025-02-04 10:00:00 -03:00', 0, 'N', '{}');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).

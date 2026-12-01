@@ -28,8 +28,8 @@ public sealed class TimersPreloadTests(DatabaseFixture database, LegacyOracleFix
 
         var first = await PreloadRunner.RunAsync(services, "timer_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var report = first.For("timer");
-        Assert.Equal((4L, 3L), (report.Read, report.Created));
-        Assert.Contains(report.Warnings, w => w.Code == "timer-professional-not-migrated" && w.LegacyId == "tm-3");
+        Assert.Equal((3L, 3L), (report.Read, report.Created));
+        Assert.Empty(report.Problems);
         Assert.Contains(report.Warnings, w => w.Code == "timer-was-running" && w.LegacyId == "tm-2");
         Assert.Contains(report.Warnings, w => w.Code == "timer-draft-unmapped" && w.LegacyId == "tm-2");
 

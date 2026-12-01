@@ -41,7 +41,6 @@ internal sealed class TimersPreload(TimeExpenseDbContext db, TimeExpenseClock cl
     [
         new("timer-was-running", "spec:timesheet-productivity"), // migrated paused, with the time up to the Pre-load
         new("timer-draft-unmapped", "spec:timesheet-productivity"), // a Matter or Activity Type of the draft not found
-        new("timer-professional-not-migrated", "spec:timesheet-productivity"), // left out: its Professional wasn't brought
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
@@ -83,7 +82,8 @@ internal sealed class TimersPreload(TimeExpenseDbContext db, TimeExpenseClock cl
             {
                 if (!professionals.TryGetValue(row.Professional, out var professional))
                 {
-                    report.Warning("timer-professional-not-migrated", row.Id); // a draft never blocks the Cutover
+                    // Follows the Professional's own problem (as favourites do): fixing it there brings the Timer on the next run.
+                    report.Problem("timer-professional-not-migrated", row.Id);
                     continue;
                 }
 
