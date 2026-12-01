@@ -201,7 +201,8 @@ export const billingIssueMessages = defineMessages({
       "O escritório pediu para segurar a pré-fatura até as horas serem revisadas por caso, e este caso ainda tem lançamentos pendentes de revisão.",
     "fix.time-not-reviewed": "Revisão por caso, filtrada pelo caso",
     "code.instalment-not-approved": "Parcela sem aprovação",
-    "help.instalment-not-approved": "A regra exige aprovar as parcelas antes de faturar, e uma parcela que vence no período ainda não foi aprovada.",
+    "help.instalment-not-approved":
+      "A regra exige aprovar as parcelas antes de faturar, e uma parcela que vence no período ainda não foi aprovada.",
     "fix.instalment-not-approved": "Regra de faturamento, aba Honorário fixo",
     "code.billing-method-not-available": "Forma de cobrança ainda não disponível",
     "help.billing-method-not-available":
@@ -329,7 +330,8 @@ export const billingIssueMessages = defineMessages({
       "The firm holds prebills until time is reviewed by matter, and this matter still has entries waiting for review.",
     "fix.time-not-reviewed": "Matter review, filtered by the matter",
     "code.instalment-not-approved": "Installment not approved",
-    "help.instalment-not-approved": "The arrangement requires installments to be approved before billing, and one due in the period isn't approved yet.",
+    "help.instalment-not-approved":
+      "The arrangement requires installments to be approved before billing, and one due in the period isn't approved yet.",
     "fix.instalment-not-approved": "Billing arrangement, Flat fee tab",
     "code.billing-method-not-available": "Billing method not available yet",
     "help.billing-method-not-available":
@@ -457,7 +459,8 @@ export const billingIssueMessages = defineMessages({
       "El despacho retiene las prefacturas hasta que las horas se revisen por asunto, y este asunto aún tiene registros pendientes de revisión.",
     "fix.time-not-reviewed": "Revisión por asunto, filtrada por el asunto",
     "code.instalment-not-approved": "Cuota sin aprobar",
-    "help.instalment-not-approved": "El acuerdo exige aprobar las cuotas antes de facturar, y una cuota que vence en el período aún no se aprobó.",
+    "help.instalment-not-approved":
+      "El acuerdo exige aprobar las cuotas antes de facturar, y una cuota que vence en el período aún no se aprobó.",
     "fix.instalment-not-approved": "Acuerdo de facturación, pestaña Honorario fijo",
     "code.billing-method-not-available": "Forma de cobro aún no disponible",
     "help.billing-method-not-available":
