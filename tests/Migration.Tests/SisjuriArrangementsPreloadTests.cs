@@ -18,6 +18,8 @@ namespace LegalDesk.Migration.Tests;
 /// copies, groupings of services and expenses and Matter discounts, on the synthetic RCR tables (02-rcr-arrangements-synthetic.sql).
 /// Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
 /// </summary>
+// Lowers the static page size while it runs, so never beside the other tests that change shared legacy state.
+[Collection("Legacy writes")]
 public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
@@ -52,7 +54,7 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
 
         var second = await PreloadRunner.RunAsync(services, "sg_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         var again = second.For("billing-group");
-        Assert.Equal((0L, 1L, 0L, 0L), (again.Created, again.Updated, again.Totals.GetValueOrDefault("coverageMoved"), again.Totals.GetValueOrDefault("coverageRemoved")));
+        Assert.Equal((0L, 0L, 0L, 0L), (again.Created, again.Updated, again.Totals.GetValueOrDefault("coverageMoved"), again.Totals.GetValueOrDefault("coverageRemoved")));
 
         await using var tenant = services.CreateTenantScope("sg_preload");
         var legal = tenant.ServiceProvider.GetRequiredService<LegalDbContext>();
@@ -86,10 +88,12 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
         Assert.Equal((false, 0), (own["m-12"].Active, own["m-12"].Coverage.Count));
         Assert.Equal((false, 0), (own["m-20"].Active, own["m-20"].Coverage.Count));
 
-        // A Caso alone keeps its own arrangement, which takes its settings: m-21 a flat fee without services, expenses with its fees
-        // (its grouping names a Caso that doesn't exist), the Payor that came at its rounded share, no Matter discount (150% refused).
+        // m-21 has Payors of its own, so SISJURI billed it alone: its own arrangement takes its settings: a flat fee without services,
+        // expenses with its fees (its grouping names a Caso that doesn't exist), the Payor that came at its rounded share, no Matter
+        // discount (150% refused).
         Assert.Equal("FIXO", feeTypes[own["m-21"].FeeTypeId!.Value]);
         Assert.Equal("Expenses,Fees,SuccessFees", Kinds(own["m-21"].Coverage, "m-21"));
+        Assert.True(own["m-21"].Active);
         Assert.Equal([(persons["p-holding"], 33.33m)], own["m-21"].Payors.Select(p => (p.PersonId, p.Share)));
         Assert.Null(own["m-21"].Coverage.Single(c => c.ItemKind == ItemKind.Fees).MatterDiscountPercent);
         Assert.Equal(("HORA-LG", "USD"), (feeTypes[own["m-7"].FeeTypeId!.Value], own["m-7"].Currency));
@@ -98,14 +102,15 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
 
         // Data Issues on the Matters, with the legacy values: the group's on each member, a member's own on itself. The rules' sync
         // (which runs after) never resolves them.
-        string[] sisjuri = ["arrangement-member-differs", "payor-repeated", "invoice-copy-not-migrated", "matter-discount-invalid", "payor-not-migrated", "payor-shares-not-100"];
+        string[] sisjuri = ["arrangement-member-differs", "payor-repeated", "invoice-copy-not-migrated", "matter-discount-invalid", "payor-not-migrated", "payor-shares-not-100",
+            "group-member-own-payors", "group-mother-not-migrated"];
         var issues = (await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
             .Where(i => i.Entity == "matter" && i.Status == LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open).ToListAsync(ct))
             .Where(i => i.LegacyId is "m-12" or "m-20" or "m-21" or "m-7" && sisjuri.Contains(i.Code)).ToList();
         Assert.Equal(
             [
-                "arrangement-member-differs:m-20:MOEDA=USD; PAGADORES=103/2:100", "invoice-copy-not-migrated:m-12:103/9", "invoice-copy-not-migrated:m-20:103/9",
-                "matter-discount-invalid:m-21:150", "payor-not-migrated:m-21:103/7", "payor-shares-not-100:m-21:33.333",
+                "arrangement-member-differs:m-20:MOEDA=USD", "group-member-own-payors:m-21:103/1, 103/3", "invoice-copy-not-migrated:m-12:103/9",
+                "invoice-copy-not-migrated:m-20:103/9", "matter-discount-invalid:m-21:150", "payor-not-migrated:m-21:103/7", "payor-shares-not-100:m-21:33.333",
             ],
             issues.Select(i => $"{i.Code}:{i.LegacyId}:{i.LegacyValue}").Order(StringComparer.Ordinal));
     }

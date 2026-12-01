@@ -17,16 +17,18 @@ namespace LegalDesk.Modules.Billing.Preload;
 /// its mother is the Caso the key names. A group of two or more Matters becomes one arrangement, legacy key
 /// <c>ssjr.pasta:&lt;COD_CLIENTE&gt;/&lt;key&gt;</c>, billing the fees and success fees of every member, presented "as one Matter" under
 /// the mother for a mother/child group. A Caso alone is billed by its Matter's own arrangement, which takes its settings.</item>
+/// <item>SISJURI bills each Caso of a mother/child group with its own Payors and only a contract group with the mother's
+/// (<c>BCSFaturamento/Scripts/Atualizacao/00 - Atualizacao.sql:22264-22270</c>): a mother/child member whose Payors (Persons and
+/// shares) differ from the mother's stays alone, with Data Issue <c>group-member-own-payors</c>.</item>
 /// <item>Settings from the mother: Fee Type from the <c>TPCOB*</c> flags, currency (<c>MOEDA</c>), Payors (<c>SSJR.CAD_MULTIPAYER_PASTA</c>,
 /// else <c>COD_ENDERECO</c> at 100%; shares in cents as for LegalDesk 12's rules) and invoice copies (<c>RCR.COPIAFATURA</c>) as
-/// non-primary Invoice Contacts of the first Payor. A member whose currency, languages or Payors differ gets
-/// <c>arrangement-member-differs</c>.</item>
+/// non-primary Invoice Contacts of the first Payor.</item>
 /// <item>Services and expenses go to the arrangement of the Caso <c>PASTABELADO</c> / <c>PASTADESPESA</c> point at (−1: the fees
 /// arrangement), and are not covered when <c>COBRARTABELADO = 2</c> / <c>DESPESAS = 3</c>. Each Caso's <c>DESCPADRAO</c> is its Matter discount.</item>
 /// <item>A Matter an active LegalDesk 12 BackOffice rule bills stays with that rule (decided 2026-12-01).</item>
 /// </list>
-/// Read as one stream ordered by Client and cut into batches of whole Clients (groups never cross Clients); a few queries and one
-/// save per batch, coverage moved by set statements. Reports carry codes and legacy keys only (ADR-0025).
+/// Read a page of whole Clients at a time (groups never cross Clients); a few queries and one save per page, coverage moved by set
+/// statements, nothing written when nothing changed. Reports carry codes and legacy keys only (ADR-0025).
 /// </summary>
 internal sealed partial class BillingArrangementsPreload
 {
@@ -35,22 +37,26 @@ internal sealed partial class BillingArrangementsPreload
     private const string GroupedReason = "Caso faturado pelo agrupamento do SISJURI";
     private const string UngroupedReason = "Agrupamento desfeito no SISJURI";
 
-    /// <summary>Casos per batch, rounded up to whole Clients (500; a test lowers it to cross batches).</summary>
+    /// <summary>Casos per page, rounded up to whole Clients (500; a test lowers it to cross pages).</summary>
     internal static int CasosPerBatch { get; set; } = 500;
 
+    /// <summary>
+    /// The columns whose values become platform data. <c>IDIOMA</c> and <c>IDIOMA_CARTA_COB</c> are only compared between members (their
+    /// codes aren't mapped to the platform's languages yet) and <c>VALORLIMITEHORA</c> only picks the Fee Type (the cap itself waits for
+    /// milestone 3): archived only.
+    /// </summary>
     private static readonly IReadOnlyList<string> SisjuriColumns =
     [
         .. Columns("RCR.PASTA", "COD_CLIENTE", "PASTA", "PASTAMAEFILHO", "CONTRATO", "PASTABELADO", "PASTADESPESA", "COBRARTABELADO", "DESPESAS", "DESCPADRAO",
-            "COD_ENDERECO", "MOEDA", "IDIOMA", "IDIOMA_CARTA_COB", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO",
-            "VALORLIMITEHORA"),
+            "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO"),
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
     ];
 
-    /// <summary>The Matter codes this part raises and syncs on the Matters it takes.</summary>
+    /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>
     private static bool GroupOwns(string code) => code is not (CoverageConflict or ArrangementCreated) && MatterPayorIssues.RaisedByBillingPreload.Contains(code);
 
-    /// <summary>Maps SISJURI's groups; returns the legacy ids of the Matters it took (their Payor issues are its own).</summary>
+    /// <summary>Maps SISJURI's groups; returns the legacy ids of the Matters it took (their Billing issues are its own).</summary>
     private async Task<HashSet<string>> GroupsAsync(PreloadContext context, string s, IReadOnlySet<string> ruleMatters, CancellationToken ct)
     {
         var handled = new HashSet<string>(StringComparer.Ordinal);
@@ -63,27 +69,46 @@ internal sealed partial class BillingArrangementsPreload
         var report = context.Report.For(GroupEntity);
         report.RowForRow = false; // arrangements are groups of Casos
         var feeTypes = context.DryRun ? [] : await db.FeeTypes.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, StringComparer.OrdinalIgnoreCase, ct);
-        var batch = new List<Caso>();
-        await foreach (var values in context.Source.QueryAsync("""
-            SELECT p.cod_cliente, p.pasta, p.pastamaefilho, p.contrato, p.pastabelado, p.pastadespesa, p.cobrartabelado, p.despesas, p.descpadrao,
-                   p.cod_endereco, p.moeda, p.idioma, p.idioma_carta_cob, p.titulo, p.tpcobhora, p.tpcobfixo, p.tpcobncobrar, p.tipocobexce,
-                   p.excedentefixo, p.valorlimitehora
-            FROM rcr.pasta p
-            ORDER BY p.cod_cliente, p.pasta
-            """, ct))
-        {
-            report.CountRead();
-            var caso = Caso.Read(values);
-            if (batch.Count >= CasosPerBatch && batch[^1].Client != caso.Client)
-            {
-                await GroupBatchAsync(context, s, report, batch, present, ruleMatters, feeTypes, handled, ct);
-                batch.Clear();
-            }
 
-            batch.Add(caso);
+        // Pages of whole Clients of at least CasosPerBatch Casos, each read by its own short query (no cursor held across the run).
+        var pages = new List<List<string>>();
+        var page = new List<string>();
+        var size = 0L;
+        await foreach (var values in context.Source.QueryAsync("SELECT p.cod_cliente, COUNT(*) AS n FROM rcr.pasta p GROUP BY p.cod_cliente ORDER BY p.cod_cliente", ct))
+        {
+            page.Add(Text(values, "COD_CLIENTE")!);
+            size += Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
+            if (size >= CasosPerBatch)
+            {
+                pages.Add(page);
+                (page, size) = ([], 0);
+            }
         }
 
-        await GroupBatchAsync(context, s, report, batch, present, ruleMatters, feeTypes, handled, ct);
+        if (page.Count > 0)
+        {
+            pages.Add(page);
+        }
+
+        foreach (var clients in pages)
+        {
+            var batch = new List<Caso>();
+            await foreach (var values in context.Source.QueryAsync($"""
+                SELECT p.cod_cliente, p.pasta, p.pastamaefilho, p.contrato, p.pastabelado, p.pastadespesa, p.cobrartabelado, p.despesas, p.descpadrao,
+                       p.cod_endereco, p.moeda, p.idioma, p.idioma_carta_cob, p.titulo, p.tpcobhora, p.tpcobfixo, p.tpcobncobrar, p.tipocobexce,
+                       p.excedentefixo, p.valorlimitehora
+                FROM rcr.pasta p
+                WHERE p.cod_cliente IN ({InList(clients)})
+                ORDER BY p.cod_cliente, p.pasta
+                """, ct))
+            {
+                report.CountRead();
+                batch.Add(Caso.Read(values));
+            }
+
+            await GroupBatchAsync(context, s, report, batch, present, ruleMatters, feeTypes, handled, ct);
+        }
+
         return handled;
     }
 
@@ -101,7 +126,7 @@ internal sealed partial class BillingArrangementsPreload
         return found;
     }
 
-    /// <summary>One batch of whole Clients: their groups, arrangements, coverage, discounts and Data Issues.</summary>
+    /// <summary>One page of whole Clients: their groups, arrangements, coverage, discounts and Data Issues.</summary>
     private async Task GroupBatchAsync(
         PreloadContext context, string s, EntityReport report, List<Caso> batch, HashSet<string> present, IReadOnlySet<string> ruleMatters,
         Dictionary<string, Guid> feeTypes, HashSet<string> handled, CancellationToken ct)
@@ -115,64 +140,53 @@ internal sealed partial class BillingArrangementsPreload
 
         // The LegalDesk 12 Matter of each Caso, by (client, code) as its sync filed it; a code twice is ambiguous and left alone.
         var legacyMatters = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var chunk in clientTexts.Chunk(1000))
+        await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso, c.cod_cliente, c.codigo FROM {s}.cad_caso c WHERE c.cod_cliente IN ({InList(clientTexts)})", ct))
         {
-            await foreach (var values in context.Source.QueryAsync($"SELECT c.id_caso, c.cod_cliente, c.codigo FROM {s}.cad_caso c WHERE c.cod_cliente IN ({InList(chunk)})", ct))
-            {
-                var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "CODIGO")!);
-                (legacyMatters.TryGetValue(key, out var list) ? list : legacyMatters[key] = []).Add(Text(values, "ID_CASO")!);
-            }
+            var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "CODIGO")!);
+            (legacyMatters.TryGetValue(key, out var list) ? list : legacyMatters[key] = []).Add(Text(values, "ID_CASO")!);
         }
 
         var byKey = batch.ToDictionary(c => c.Key, StringComparer.Ordinal);
         var legacyOf = new Dictionary<string, string>(StringComparer.Ordinal); // Caso key → LegalDesk 12 id_caso
+        var excluded = new Dictionary<string, string>(StringComparer.Ordinal); // Caso key → why it has no Matter here
         foreach (var caso in batch)
         {
-            if (!legacyMatters.TryGetValue(caso.Key, out var ids))
+            var why = !legacyMatters.TryGetValue(caso.Key, out var ids) ? "casosWithoutMatter"
+                : ids.Count > 1 ? "casosWithAmbiguousMatter"
+                : ruleMatters.Contains(ids[0]) ? "casosInLegacyRules" // an active LegalDesk 12 BackOffice rule bills it
+                : null;
+            if (why is null)
             {
-                report.Count("casosWithoutMatter");
-            }
-            else if (ids.Count > 1)
-            {
-                report.Count("casosWithAmbiguousMatter");
-            }
-            else if (ruleMatters.Contains(ids[0]))
-            {
-                report.Count("casosInLegacyRules"); // an active LegalDesk 12 BackOffice rule bills it
+                legacyOf[caso.Key] = ids![0];
             }
             else
             {
-                legacyOf[caso.Key] = ids[0];
+                excluded[caso.Key] = why;
+                report.Count(why);
             }
         }
 
-        // Payor rows and invoice copies of the batch's Casos.
+        // Payor rows and invoice copies of the page's Casos.
         var payorRows = new Dictionary<string, List<(string Address, decimal Share)>>(StringComparer.Ordinal);
         if (present.Contains("SSJR.CAD_MULTIPAYER_PASTA"))
         {
-            foreach (var chunk in clientTexts.Chunk(1000))
+            await foreach (var values in context.Source.QueryAsync(
+                $"SELECT m.cod_cliente, m.pasta, m.cod_endereco, m.percentual FROM ssjr.cad_multipayer_pasta m WHERE m.cod_cliente IN ({InList(clientTexts)}) ORDER BY m.cod_cliente, m.pasta, m.cod_endereco", ct))
             {
-                await foreach (var values in context.Source.QueryAsync(
-                    $"SELECT m.cod_cliente, m.pasta, m.cod_endereco, m.percentual FROM ssjr.cad_multipayer_pasta m WHERE m.cod_cliente IN ({InList(chunk)}) ORDER BY m.cod_cliente, m.pasta, m.cod_endereco", ct))
-                {
-                    var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!);
-                    var share = values.GetValueOrDefault("PERCENTUAL") is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : 0m;
-                    (payorRows.TryGetValue(key, out var list) ? list : payorRows[key] = []).Add((AddressRef(Text(values, "COD_CLIENTE")!, Text(values, "COD_ENDERECO")!), share));
-                }
+                var key = CasoKey(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!);
+                var share = values.GetValueOrDefault("PERCENTUAL") is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : 0m;
+                (payorRows.TryGetValue(key, out var list) ? list : payorRows[key] = []).Add((AddressRef(Text(values, "COD_CLIENTE")!, Text(values, "COD_ENDERECO")!), share));
             }
         }
 
         var copies = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (present.Contains("RCR.COPIAFATURA"))
         {
-            foreach (var chunk in clientTexts.Chunk(1000))
+            await foreach (var values in context.Source.QueryAsync(
+                $"SELECT f.cfancodcliente, f.cfancodpasta, f.cfancodendereco FROM rcr.copiafatura f WHERE f.cfancodcliente IN ({InList(clientTexts)}) ORDER BY f.cfancodcliente, f.cfancodpasta, f.cfacdescricao", ct))
             {
-                await foreach (var values in context.Source.QueryAsync(
-                    $"SELECT f.cfancodcliente, f.cfancodpasta, f.cfancodendereco FROM rcr.copiafatura f WHERE f.cfancodcliente IN ({InList(chunk)}) ORDER BY f.cfancodcliente, f.cfancodpasta, f.cfacdescricao", ct))
-                {
-                    var key = CasoKey(Text(values, "CFANCODCLIENTE")!, Text(values, "CFANCODPASTA")!);
-                    (copies.TryGetValue(key, out var list) ? list : copies[key] = []).Add(AddressRef(Text(values, "CFANCODCLIENTE")!, Text(values, "CFANCODENDERECO")!));
-                }
+                var key = CasoKey(Text(values, "CFANCODCLIENTE")!, Text(values, "CFANCODPASTA")!);
+                (copies.TryGetValue(key, out var list) ? list : copies[key] = []).Add(AddressRef(Text(values, "CFANCODCLIENTE")!, Text(values, "CFANCODENDERECO")!));
             }
         }
 
@@ -180,53 +194,9 @@ internal sealed partial class BillingArrangementsPreload
         List<(string Address, decimal Share)> LegacyPayors(Caso c) =>
             payorRows.TryGetValue(c.Key, out var rows) && rows.Count > 0 ? rows : c.Address is { } a ? [(AddressRef(c.ClientText, a), 100m)] : [];
 
-        // Groups of Casos with a Matter, in Caso order; the mother is the Caso the key names (else the first member).
-        var groups = batch.Where(c => legacyOf.ContainsKey(c.Key)).GroupBy(c => (c.Client, c.Group))
-            .Select(g => new Group(g.Key.Client, g.Key.Group, byKey.GetValueOrDefault(CasoKey(g.Key.Client, g.Key.Group)) ?? g.First(), [.. g]))
-            .ToList();
-        var groupOf = groups.SelectMany(g => g.Members.Select(m => (m.Key, g))).ToDictionary(x => x.Key, x => x.g, StringComparer.Ordinal);
-        Add(report, "groups", groups.Count(g => g.Members.Count > 1));
-
-        // A member whose currency, languages or Payors differ from the mother's (spec §8, example 16).
-        var findings = new Dictionary<string, List<(string Code, string? Value)>>(StringComparer.Ordinal); // Caso key → findings
-        void Find(string caso, string code, string? value) => (findings.TryGetValue(caso, out var list) ? list : findings[caso] = []).Add((code, value));
-        foreach (var group in groups.Where(g => g.Members.Count > 1))
-        {
-            var mother = Signature(group.Mother, LegacyPayors(group.Mother));
-            foreach (var member in group.Members.Where(m => m != group.Mother))
-            {
-                var mine = Signature(member, LegacyPayors(member));
-                var differs = mine.Where(kv => mother.GetValueOrDefault(kv.Key) != kv.Value).Select(kv => $"{kv.Key}={kv.Value}").ToList();
-                if (differs.Count > 0)
-                {
-                    Find(member.Key, MatterPayorIssues.MemberDiffers, string.Join("; ", differs));
-                }
-            }
-        }
-
-        // Matter discounts (DESCPADRAO, two decimals, −99.99 to 100).
-        foreach (var caso in batch.Where(c => legacyOf.ContainsKey(c.Key) && c.Discount is { } d && d != 0m && (d < -99.99m || d > 100m)))
-        {
-            Find(caso.Key, MatterPayorIssues.MatterDiscountInvalid, caso.Discount!.Value.ToString("0.#######", CultureInfo.InvariantCulture));
-        }
-
-        if (context.DryRun)
-        {
-            foreach (var group in groups)
-            {
-                report.Count(group.Members.Count > 1 ? "groupsToCreate" : "casosAlone");
-            }
-
-            ReportFindings(report, findings);
-            return;
-        }
-
-        // The platform's side: Matters, Clients, Payor Persons and the stand-in contact Persons the SISJURI sync filed copies under.
-        var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, legacyOf.Values.ToList(), ct);
-        var summaries = await matters.GetAsync(matterIds.Values.ToList(), ct);
-        var clientPersons = await clients.GetAsync(summaries.Values.Select(m => m.ClientId).Distinct().ToList(), ct);
-        var addressRefs = groups.SelectMany(g => LegacyPayors(g.Mother).Select(p => p.Address).Concat(copies.GetValueOrDefault(g.Mother.Key) ?? []))
-            .Distinct(StringComparer.Ordinal).ToList();
+        // The LegalDesk 12 Person behind each address (CAD_CLIENTEPAGADOR, coded <client>/<address> by the sync) and the stand-in contact
+        // Persons the sync filed copies under (<client>/<address>C): legacy data, so the Readiness Scan compares Payors the same way.
+        var addressRefs = batch.SelectMany(c => LegacyPayors(c).Select(p => p.Address).Concat(copies.GetValueOrDefault(c.Key) ?? [])).Distinct(StringComparer.Ordinal).ToList();
         var payorPersons = new Dictionary<string, string>(StringComparer.Ordinal); // address ref → LegalDesk 12 id_pessoa
         var standIns = new Dictionary<string, string>(StringComparer.Ordinal); // address ref → stand-in contact id_pessoa
         foreach (var chunk in addressRefs.Chunk(1000))
@@ -242,6 +212,101 @@ internal sealed partial class BillingArrangementsPreload
             }
         }
 
+        string LegacyPerson(string address) => payorPersons.GetValueOrDefault(address) ?? $"?{address}";
+        string PayorKey(Caso c) => string.Join(",", LegacyPayors(c).Select(p => $"{LegacyPerson(p.Address)}:{p.Share.ToString("0.#######", CultureInfo.InvariantCulture)}").Order(StringComparer.Ordinal));
+
+        var findings = new Dictionary<string, List<(string Code, string? Value)>>(StringComparer.Ordinal); // Caso key → findings
+        void Find(string caso, string code, string? value) => (findings.TryGetValue(caso, out var list) ? list : findings[caso] = []).Add((code, value));
+
+        // Groups of Casos with a Matter; the mother is the Caso the key names (else the first member).
+        var groups = new List<Group>();
+        foreach (var raw in batch.GroupBy(c => (c.Client, c.Group)))
+        {
+            var mother = byKey.GetValueOrDefault(CasoKey(raw.Key.Client, raw.Key.Group)) ?? raw.First();
+            var members = raw.Where(c => legacyOf.ContainsKey(c.Key)).ToList();
+            var motherChild = raw.Any(c => c.MotherChild);
+            if (motherChild && members.Count > 1)
+            {
+                // SISJURI bills each Caso of a mother/child group with its own Payors (00 - Atualizacao.sql:22264-22270): one whose Payors
+                // differ from the mother's is billed on its own, as SISJURI bills it.
+                var motherPayors = PayorKey(mother);
+                foreach (var alone in members.Where(m => m != mother && PayorKey(m) != motherPayors).ToList())
+                {
+                    members.Remove(alone);
+                    Find(alone.Key, MatterPayorIssues.GroupMemberOwnPayors, $"{mother.ClientText}/{mother.PastaText}, {alone.ClientText}/{alone.PastaText}");
+                    groups.Add(new Group(alone.Client, alone.Key, alone, [alone], false));
+                }
+            }
+
+            if (members.Count == 0)
+            {
+                continue;
+            }
+
+            if (members.Count > 1 && excluded.TryGetValue(mother.Key, out var why))
+            {
+                foreach (var member in members)
+                {
+                    Find(member.Key, MatterPayorIssues.GroupMotherNotMigrated, $"{mother.ClientText}/{mother.PastaText}: {why}");
+                }
+            }
+
+            groups.Add(new Group(raw.Key.Client, raw.Key.Group, members.Count > 1 ? mother : members[0], members, motherChild && members.Count > 1));
+        }
+
+        var groupOf = groups.SelectMany(g => g.Members.Select(m => (m.Key, g))).ToDictionary(x => x.Key, x => x.g, StringComparer.Ordinal);
+
+        // A member whose currency or languages (and, in a contract group, Payors) differ from the mother's (spec §8, example 16).
+        foreach (var group in groups.Where(g => g.Members.Count > 1))
+        {
+            var mother = Signature(group.Mother, group.MotherChild ? null : PayorKey(group.Mother));
+            foreach (var member in group.Members.Where(m => m != group.Mother))
+            {
+                var differs = Signature(member, group.MotherChild ? null : PayorKey(member)).Where(kv => mother.GetValueOrDefault(kv.Key) != kv.Value).Select(kv => $"{kv.Key}={kv.Value}").ToList();
+                if (differs.Count > 0)
+                {
+                    Find(member.Key, MatterPayorIssues.MemberDiffers, string.Join("; ", differs));
+                }
+            }
+        }
+
+        // Legacy Payor findings of each group's mother, as the Readiness Scan can see them: shares not adding up to 100, a Person twice.
+        foreach (var group in groups)
+        {
+            var legacy = LegacyPayors(group.Mother);
+            if (legacy.Count > 0 && Math.Abs(legacy.Sum(p => p.Share) - 100m) >= 0.00001m)
+            {
+                Find(group.Mother.Key, MatterPayorIssues.PayorSharesNot100, legacy.Sum(p => p.Share).ToString("0.#######", CultureInfo.InvariantCulture));
+            }
+
+            if (legacy.GroupBy(p => LegacyPerson(p.Address), StringComparer.Ordinal).Any(g => g.Count() > 1))
+            {
+                Find(group.Mother.Key, MatterPayorIssues.PayorRepeated, string.Join(", ", legacy.Select(l => l.Address)));
+            }
+        }
+
+        // Matter discounts (DESCPADRAO, two decimals, −99.99 to 100).
+        foreach (var caso in batch.Where(c => legacyOf.ContainsKey(c.Key) && c.Discount is { } d && d != 0m && (d < -99.99m || d > 100m)))
+        {
+            Find(caso.Key, MatterPayorIssues.MatterDiscountInvalid, caso.Discount!.Value.ToString("0.#######", CultureInfo.InvariantCulture));
+        }
+
+        Add(report, "groups", groups.Count(g => g.Members.Count > 1));
+        if (context.DryRun)
+        {
+            foreach (var group in groups)
+            {
+                report.Count(group.Members.Count > 1 ? "groupsToCreate" : "casosAlone");
+            }
+
+            ReportFindings(report, findings);
+            return;
+        }
+
+        // The platform's side: Matters, Clients and Persons by legacy key.
+        var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, legacyOf.Values.ToList(), ct);
+        var summaries = await matters.GetAsync(matterIds.Values.ToList(), ct);
+        var clientPersons = await clients.GetAsync(summaries.Values.Select(m => m.ClientId).Distinct().ToList(), ct);
         var personIds = await persons.FindByLegacyIdsAsync(LegalLegacySources.Person, payorPersons.Values.Concat(standIns.Values).Distinct(StringComparer.Ordinal).ToList(), ct);
         Guid? PersonOf(string address) => payorPersons.TryGetValue(address, out var legacy) && personIds.TryGetValue(legacy, out var id) ? id : null;
         Guid? AddresseeOf(string address) => standIns.TryGetValue(address, out var legacy) && personIds.TryGetValue(legacy, out var id) ? id : PersonOf(address);
@@ -275,6 +340,7 @@ internal sealed partial class BillingArrangementsPreload
         var nextCode = missing > 0 ? await db.NextRangeAsync(BillingArrangementService.CodeCounter, missing, ct) : 0;
         var now = clock.Now;
         var arrangementOf = new Dictionary<string, Guid>(StringComparer.Ordinal); // Caso key → the arrangement billing its fees
+        var touched = new HashSet<Guid>();
         foreach (var group in groups)
         {
             var members = group.Members.Where(m => matterIds.ContainsKey(legacyOf[m.Key])).ToList();
@@ -290,7 +356,8 @@ internal sealed partial class BillingArrangementsPreload
                 continue;
             }
 
-            // Payors from the mother, in cents (the leftover cent to the largest share); a Person twice is kept twice, never merged.
+            // Payors from the mother, in cents (the leftover cent to the largest share). With none brought over, or a Person twice (never
+            // merged), the arrangement's Payors are left as they are: the Matter's own keeps Legal's Payor, a new group takes its mother's.
             var legacy = LegacyPayors(mother);
             var known = new List<(Guid Person, decimal Share)>();
             foreach (var (address, share) in legacy)
@@ -305,21 +372,16 @@ internal sealed partial class BillingArrangementsPreload
                 }
             }
 
-            var shares = CentShares(known, client.PersonId, out var total);
-            if (total is { } sum)
+            if (known.Count > 0 && Math.Abs(known.Sum(k => k.Share) - 100m) >= 0.00001m)
             {
-                Find(mother.Key, MatterPayorIssues.PayorSharesNot100, sum.ToString("0.#######", CultureInfo.InvariantCulture));
+                Find(mother.Key, MatterPayorIssues.PayorSharesNot100, known.Sum(k => k.Share).ToString("0.#######", CultureInfo.InvariantCulture));
             }
 
             var repeated = known.GroupBy(k => k.Person).Any(g => g.Count() > 1);
-            if (repeated)
+            var shares = known.Count == 0 || repeated ? null : CentShares(known);
+            if (shares is not null)
             {
-                Find(mother.Key, MatterPayorIssues.PayorRepeated, string.Join(", ", legacy.Select(l => l.Address)));
-            }
-
-            // Invoice copies: non-primary Invoice Contacts of the first Payor (the largest share), at the addressee's main address.
-            if (shares.Count > 0)
-            {
+                // Invoice copies: non-primary Invoice Contacts of the first Payor (the largest share), at the addressee's main address.
                 var first = shares.OrderByDescending(p => p.Share).First();
                 var contacts = new List<InvoiceContactData> { new(first.PersonId, Primary: true) };
                 foreach (var address in copies.GetValueOrDefault(mother.Key) ?? [])
@@ -347,34 +409,41 @@ internal sealed partial class BillingArrangementsPreload
                     : new PresentationData(InvoicePresentation.EachMatter);
                 if (!existing.TryGetValue(group.LegacyKey, out arrangement!))
                 {
+                    var motherOwn = own.GetValueOrDefault(legacyOf.GetValueOrDefault(mother.Key) ?? "");
+                    var initial = shares ?? motherOwn?.Payors.Select(p => new PayorData(p.PersonId, p.AddressId, p.Share, p.PoNumber)).ToList()
+                        ?? [new PayorData(client.PersonId, null, 100m)];
                     arrangement = BillingArrangement.Create(motherMatter.ClientId, (nextCode++).ToString("D4", CultureInfo.InvariantCulture),
                         new ArrangementData(GroupName(mother), feeType, currency ?? BillingArrangement.DefaultCurrency, BillingArrangement.DefaultLanguage, null, null, null,
-                            Presentation: presentation), shares, Actor, now);
+                            Presentation: presentation), initial, Actor, now);
                     arrangement.SetLegacyKey(GroupSource, group.LegacyKey);
                     db.Arrangements.Add(arrangement);
+                    touched.Add(arrangement.Id);
                     report.CountCreated();
                 }
-                else
+                else if (Apply(arrangement, GroupName(mother), feeType, currency, presentation, shares, now))
                 {
-                    arrangement.Update(new ArrangementData(GroupName(mother), feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage,
-                        arrangement.CoverLetterLanguage, arrangement.Narrative, arrangement.Notes, Presentation: presentation),
-                        arrangement.PayorsChangedByUser || repeated ? null : shares, Actor, now);
+                    touched.Add(arrangement.Id);
                     report.CountUpdated();
                 }
 
                 if (!arrangement.Active && arrangement.InactiveReason == UngroupedReason)
                 {
                     arrangement.Activate(Actor, now); // grouped again in the legacy
+                    touched.Add(arrangement.Id);
                 }
             }
             else if (own.TryGetValue(legacyOf[members[0].Key], out arrangement!))
             {
                 // A Caso alone: its Matter's own arrangement takes the Caso's settings (and bills again if a past run grouped it).
-                arrangement.Update(new ArrangementData(arrangement.Name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage,
-                    arrangement.CoverLetterLanguage, arrangement.Narrative, arrangement.Notes), arrangement.PayorsChangedByUser || repeated ? null : shares, Actor, now);
+                if (Apply(arrangement, arrangement.Name, feeType, currency, null, shares, now))
+                {
+                    touched.Add(arrangement.Id);
+                }
+
                 if (!arrangement.Active && arrangement.InactiveReason == GroupedReason)
                 {
                     arrangement.Activate(Actor, now);
+                    touched.Add(arrangement.Id);
                 }
 
                 report.Count("casosAlone");
@@ -393,20 +462,21 @@ internal sealed partial class BillingArrangementsPreload
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
 
-        var touched = await CoverAsync(batch, legacyOf, matterIds, summaries, arrangementOf, byKey, groupOf, report, ct);
-        await DeactivateEmptiedAsync(groups.Where(g => g.Members.Count > 1).SelectMany(g => g.Members).Select(m => legacyOf[m.Key]).Where(matterIds.ContainsKey).ToList(),
-            summaries.Values.Select(m => m.ClientId).Distinct().ToList(), ct);
+        touched.UnionWith(await CoverAsync(batch, legacyOf, matterIds, summaries, arrangementOf, byKey, groupOf, report, ct));
+        touched.UnionWith(await DeactivateEmptiedAsync(groups.Where(g => g.Members.Count > 1).SelectMany(g => g.Members).Select(m => legacyOf[m.Key]).Where(matterIds.ContainsKey).ToList(),
+            summaries.Values.Select(m => m.ClientId).Distinct().ToList(), ct));
         foreach (var ids in touched.Chunk(500))
         {
             await db.RefreshStatusAsync(db.Arrangements.Where(a => ids.Contains(a.Id)), Months.Start(clock.Today), force: true, ct);
         }
 
         // Data Issues on the Matters: a group's findings on each of its members; a member's own on itself.
+        string[] memberCodes = [MatterPayorIssues.MemberDiffers, MatterPayorIssues.MatterDiscountInvalid, MatterPayorIssues.GroupMemberOwnPayors, MatterPayorIssues.GroupMotherNotMigrated];
         var issues = new List<DataIssueInput>();
         var records = new List<Guid>();
         foreach (var group in groups)
         {
-            var groupFindings = findings.GetValueOrDefault(group.Mother.Key)?.Where(f => f.Code != MatterPayorIssues.MemberDiffers && f.Code != MatterPayorIssues.MatterDiscountInvalid).ToList() ?? [];
+            var groupFindings = findings.GetValueOrDefault(group.Mother.Key)?.Where(f => !memberCodes.Contains(f.Code)).ToList() ?? [];
             foreach (var member in group.Members)
             {
                 if (!matterIds.TryGetValue(legacyOf[member.Key], out var matterId))
@@ -416,7 +486,7 @@ internal sealed partial class BillingArrangementsPreload
 
                 handled.Add(legacyOf[member.Key]);
                 records.Add(matterId);
-                var memberFindings = findings.GetValueOrDefault(member.Key)?.Where(f => f.Code is MatterPayorIssues.MemberDiffers or MatterPayorIssues.MatterDiscountInvalid) ?? [];
+                var memberFindings = findings.GetValueOrDefault(member.Key)?.Where(f => memberCodes.Contains(f.Code)) ?? [];
                 issues.AddRange(groupFindings.Concat(memberFindings).Select(f => new DataIssueInput(MatterEntity, matterId, f.Code, legacyOf[member.Key], f.Value)));
             }
         }
@@ -428,9 +498,44 @@ internal sealed partial class BillingArrangementsPreload
     }
 
     /// <summary>
+    /// Applies the Caso's settings and Payors to an existing arrangement only when something differs (a re-run over 300,000 arrangements
+    /// writes nothing). Payors are left as they are when <paramref name="payors"/> is null or a User changed them; a Payor that stays keeps
+    /// its address, PO number and overrides.
+    /// </summary>
+    private static bool Apply(BillingArrangement arrangement, string name, Guid? feeType, string? currency, PresentationData? presentation, List<PayorData>? payors, DateTimeOffset now)
+    {
+        if (arrangement.PayorsChangedByUser)
+        {
+            payors = null;
+        }
+
+        if (payors is not null)
+        {
+            var current = arrangement.Payors.ToDictionary(p => p.PersonId);
+            payors = [.. payors.Select(p => current.TryGetValue(p.PersonId, out var row) ? p with { AddressId = row.AddressId, PoNumber = row.PoNumber } : p)];
+        }
+
+        var data = new ArrangementData(name, feeType ?? arrangement.FeeTypeId, currency ?? arrangement.Currency, arrangement.InvoiceLanguage, arrangement.CoverLetterLanguage,
+            arrangement.Narrative, arrangement.Notes, Presentation: presentation);
+        var samePayors = payors is null || (payors.Count == arrangement.Payors.Count
+            && payors.Zip(arrangement.Payors).All(x => x.First.PersonId == x.Second.PersonId && x.First.Share == x.Second.Share)
+            && payors.All(p => p.Contacts is null || arrangement.Payors.First(a => a.PersonId == p.PersonId).Contacts.Select(c => c.PersonId).Order().SequenceEqual(p.Contacts.Select(c => c.PersonId).Order())));
+        var same = BillingArrangement.Normalize(name) == arrangement.Name && data.FeeTypeId == arrangement.FeeTypeId && data.Currency == arrangement.Currency
+            && (presentation is null || (presentation.Mode == arrangement.Presentation && presentation.PresentedAsMatterId == arrangement.PresentedAsMatterId));
+        if (same && samePayors)
+        {
+            return false;
+        }
+
+        arrangement.Update(data, samePayors ? null : payors, Actor, now);
+        return true;
+    }
+
+    /// <summary>
     /// Moves each Matter's coverage to the arrangement that bills each kind (fees and success fees: its group's; services and expenses:
     /// the group of the Caso PASTABELADO / PASTADESPESA point at, else the fees one), removes the kinds SISJURI doesn't bill, adds back a
-    /// kind it bills again (from the fees row's first month), and sets the Matter discounts. Set statements per target and kind.
+    /// kind it bills again (from the fees row's first month), and sets the Matter discounts. Set statements per target and kind; returns
+    /// the arrangements whose coverage changed.
     /// </summary>
     private async Task<HashSet<Guid>> CoverAsync(
         List<Caso> batch, Dictionary<string, string> legacyOf, IReadOnlyDictionary<string, Guid> matterIds, IReadOnlyDictionary<Guid, MatterSummary> summaries,
@@ -448,7 +553,7 @@ internal sealed partial class BillingArrangementsPreload
         }
 
         var byMatter = rows.ToLookup(r => r.MatterId);
-        Guid? Pointed(Caso caso, string? pointer)
+        Guid Pointed(Caso caso, string? pointer)
         {
             if (pointer is null)
             {
@@ -525,6 +630,11 @@ internal sealed partial class BillingArrangementsPreload
             }
         }
 
+        if (moves.Count == 0 && removals.Count == 0 && adds.Count == 0 && discounts.Count == 0 && cleared.Count == 0)
+        {
+            return touched;
+        }
+
         // The Pre-load runs before the Cutover, when no User edits coverage; a re-run finds the rows where they are.
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
@@ -565,22 +675,24 @@ internal sealed partial class BillingArrangementsPreload
         db.ChangeTracker.Clear();
         Add(report, "coverageMoved", moves.Values.Sum(l => l.Count));
         Add(report, "coverageRemoved", removals.Values.Sum(l => l.Count));
-        touched.UnionWith(arrangementOf.Values);
+        Add(report, "coverageAdded", adds.Count);
         return touched;
     }
 
     /// <summary>
     /// Arrangements left with no coverage are deactivated (they would bill nothing): the own arrangements of grouped Matters, and the
-    /// batch's group arrangements whose group SISJURI undid. Either is reactivated when a later run gives it Matters again.
+    /// page's group arrangements whose group SISJURI undid. Either is reactivated when a later run gives it Matters again.
     /// </summary>
-    private async Task DeactivateEmptiedAsync(List<string> grouped, List<Guid> clientIds, CancellationToken ct)
+    private async Task<HashSet<Guid>> DeactivateEmptiedAsync(List<string> grouped, List<Guid> clientIds, CancellationToken ct)
     {
+        var changed = new HashSet<Guid>();
         foreach (var chunk in grouped.Chunk(500))
         {
             var keys = chunk.ToList();
             foreach (var arrangement in await db.Arrangements.Where(a => a.LegacySource == LegalLegacySources.Matter && keys.Contains(a.LegacyId!) && a.Active && !a.Coverage.Any()).ToListAsync(ct))
             {
                 arrangement.Deactivate(GroupedReason, Actor, clock.Now);
+                changed.Add(arrangement.Id);
             }
 
             await db.SaveChangesAsync(ct);
@@ -593,11 +705,14 @@ internal sealed partial class BillingArrangementsPreload
             foreach (var arrangement in await db.Arrangements.Where(a => a.LegacySource == GroupSource && ids.Contains(a.ClientId) && a.Active && !a.Coverage.Any()).ToListAsync(ct))
             {
                 arrangement.Deactivate(UngroupedReason, Actor, clock.Now);
+                changed.Add(arrangement.Id);
             }
 
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
         }
+
+        return changed;
     }
 
     private static void Add(EntityReport report, string total, long count) => report.Totals.AddOrUpdate(total, count, (_, n) => n + count);
@@ -615,17 +730,11 @@ internal sealed partial class BillingArrangementsPreload
 
     /// <summary>
     /// Shares in cents. When the legacy shares add up to 100, the cents lost to rounding go to the largest share (the first on ties), so
-    /// they still do; otherwise they are kept as rounded and <paramref name="total"/> is their sum. A share that rounds to zero or less is
-    /// left out (it bills nothing; the sum shows it). No Payor known: the Client's Person at 100%.
+    /// they still do; otherwise they are kept as rounded (the mother's <c>payor-shares-not-100</c> says so). A share that rounds to zero
+    /// or less is left out (it bills nothing; the sum shows it). Null when none is left.
     /// </summary>
-    private static List<PayorData> CentShares(List<(Guid Person, decimal Share)> known, Guid clientPerson, out decimal? total)
+    private static List<PayorData>? CentShares(List<(Guid Person, decimal Share)> known)
     {
-        total = null;
-        if (known.Count == 0)
-        {
-            return [new PayorData(clientPerson, null, 100m)];
-        }
-
         var sum = known.Sum(k => k.Share);
         var rounded = known.Select(k => Math.Round(k.Share, 2, MidpointRounding.AwayFromZero)).ToArray();
         if (Math.Abs(sum - 100m) < 0.00001m)
@@ -633,13 +742,9 @@ internal sealed partial class BillingArrangementsPreload
             var largest = Array.IndexOf(rounded, rounded.Max());
             rounded[largest] += 100m - rounded.Sum();
         }
-        else
-        {
-            total = sum;
-        }
 
         var payors = known.Select((k, i) => new PayorData(k.Person, null, rounded[i])).Where(p => p.Share > 0m).ToList();
-        return payors.Count > 0 ? payors : [new PayorData(clientPerson, null, 100m)];
+        return payors.Count > 0 ? payors : null;
     }
 
     /// <summary>The method the <c>TPCOB*</c> flags name (research §4.1, the LegalDesk 12 sync's names), as the seeded Fee Type's code.</summary>
@@ -652,14 +757,22 @@ internal sealed partial class BillingArrangementsPreload
         _ => null,
     };
 
-    /// <summary>The values a member must share with its mother (spec §8): currency, languages and Payors, as legacy codes.</summary>
-    private static Dictionary<string, string> Signature(Caso c, List<(string Address, decimal Share)> payors) => new(StringComparer.Ordinal)
+    /// <summary>The values a member must share with its mother (spec §8): currency, languages and, in a contract group, Payors.</summary>
+    private static Dictionary<string, string> Signature(Caso c, string? payors)
     {
-        ["MOEDA"] = c.Currency ?? "",
-        ["IDIOMA"] = c.Language ?? "",
-        ["IDIOMA_CARTA_COB"] = c.LetterLanguage ?? "",
-        ["PAGADORES"] = string.Join(",", payors.Select(p => $"{p.Address}:{p.Share.ToString("0.#######", CultureInfo.InvariantCulture)}").Order(StringComparer.Ordinal)),
-    };
+        var signature = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["MOEDA"] = c.Currency ?? "",
+            ["IDIOMA"] = c.Language ?? "",
+            ["IDIOMA_CARTA_COB"] = c.LetterLanguage ?? "",
+        };
+        if (payors is not null)
+        {
+            signature["PAGADORES"] = payors;
+        }
+
+        return signature;
+    }
 
     private static string GroupName(Caso mother)
     {
@@ -682,15 +795,13 @@ internal sealed partial class BillingArrangementsPreload
 
     private static string InList(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"'{v.Replace("'", "''", StringComparison.Ordinal)}'"));
 
-    private sealed record Group(string Client, string Key, Caso Mother, List<Caso> Members)
+    /// <param name="MotherChild">A mother/child group (PASTAMAEFILHO) of two or more: presented as one Matter under the mother.</param>
+    private sealed record Group(string Client, string Key, Caso Mother, List<Caso> Members, bool MotherChild)
     {
         public string LegacyKey => $"{Client}/{Key}";
-
-        /// <summary>A mother/child group (PASTAMAEFILHO): presented as one Matter under the mother.</summary>
-        public bool MotherChild => Members.Any(m => m.MotherChild);
     }
 
-    /// <summary>One <c>RCR.PASTA</c> row, with the columns this step maps.</summary>
+    /// <summary>One <c>RCR.PASTA</c> row, with the columns this step reads.</summary>
     private sealed record Caso(
         string ClientText, string PastaText, string? MotherOf, string? ContractOf, string? ServicesCaso, string? ExpensesCaso, bool ServicesNotBilled,
         bool ExpensesNotBilled, decimal? Discount, string? Address, string? Currency, string? Language, string? LetterLanguage, string? Title, bool Hourly,
@@ -706,7 +817,7 @@ internal sealed partial class BillingArrangementsPreload
 
         public static Caso Read(IReadOnlyDictionary<string, object?> values)
         {
-            string? Pointer(string column) => Text(values, column) is { } t && Code(t) != "-1" && t.Trim() != "-1" ? Code(t) : null;
+            string? Pointer(string column) => Text(values, column) is { } t && t.Trim() != "-1" ? Code(t) : null;
             decimal? Number(string column) => values.GetValueOrDefault(column) is { } v and not DBNull ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : null;
             return new(Text(values, "COD_CLIENTE")!, Text(values, "PASTA")!, Pointer("PASTAMAEFILHO"), Pointer("CONTRATO"), Pointer("PASTABELADO"), Pointer("PASTADESPESA"),
                 Text(values, "COBRARTABELADO") == "2", Text(values, "DESPESAS") == "3", Number("DESCPADRAO"), Text(values, "COD_ENDERECO"), Text(values, "MOEDA"),

@@ -27,19 +27,21 @@ INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, i
 INSERT INTO ldesk.cad_caso (id_caso, codigo, id_cliente, cod_cliente, assunto, id_idiomarelatorio, id_clientepagador, situacao_juridica, data_abertura)
   VALUES ('m-21', '0003', 'c-holding', '103', 'Parecer Societário Fictício', 'pt', 'pg-holding3', 'A', TIMESTAMP '2024-06-03 00:00:00 -03:00');
 
--- Client 103: Casos 1 (m-12) and 2 (m-20) are one mother/child group under 1, a Misto with two Payors (p-acme 60, p-holding 40)
--- and two invoice copies (to address 1, p-holding's, and to an address that was never brought over). Caso 2 is in another currency
--- and has its own Payor (arrangement-member-differs) and doesn't bill expenses. Caso 3 (m-21) is alone: a flat fee whose
--- flat-fee services aren't billed, a Payor that wasn't brought over (shares that came don't add up to 100), its expenses grouped
--- under a Caso that doesn't exist (billed with its fees) and a discount SISJURI never checked (150%).
+-- Client 103: Casos 1 (m-12), 2 (m-20) and 3 (m-21) are a mother/child group under 1, a Misto with two Payors (p-acme 60,
+-- p-holding 40) and two invoice copies (to address 1, p-holding's, and to an address that was never brought over). Caso 2 has the
+-- mother's Payors and is grouped, in another currency (arrangement-member-differs), without expenses. Caso 3 has Payors of its
+-- own, so SISJURI billed it alone (group-member-own-payors): a flat fee whose flat-fee services aren't billed, a Payor that wasn't
+-- brought over, its expenses grouped under a Caso that doesn't exist (billed with its fees) and a discount SISJURI never checked.
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, tipocobexce, descpadrao)
   VALUES (103, 1, 'Reestruturação Societária Fictícia', 2, 'BRL', 'P', 1, 'S', 'S', 'V', 10);
 INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, despesas, descpadrao)
   VALUES (103, 2, 'Due Diligence Fictícia', 2, 'USD', 'P', 1, 3, 5);
-INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, tpcobhora, tpcobfixo, cobrartabelado, pastadespesa, descpadrao)
-  VALUES (103, 3, 'Parecer Societário Fictício', 2, 'BRL', 'P', 'N', 'S', 2, 8, 150);
+INSERT INTO rcr.pasta (cod_cliente, pasta, titulo, cod_endereco, moeda, idioma, pastamaefilho, tpcobhora, tpcobfixo, cobrartabelado, pastadespesa, descpadrao)
+  VALUES (103, 3, 'Parecer Societário Fictício', 2, 'BRL', 'P', 1, 'N', 'S', 2, 8, 150);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 1, 5, 60);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 1, 2, 40);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 2, 5, 60);
+INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 2, 2, 40);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 3, 2, 33.333);
 INSERT INTO ssjr.cad_multipayer_pasta (cod_cliente, pasta, cod_endereco, percentual) VALUES (103, 3, 7, 66.667);
 INSERT INTO rcr.copiafatura VALUES (103, 1, 1, 'Cópia para a holding fictícia');

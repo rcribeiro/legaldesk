@@ -262,10 +262,16 @@ export const dataIssueMessages = defineMessages({
       "No SISJURI, o caso estava agrupado sob um caso mãe e a regra de faturamento do grupo ficou com os dados do caso mãe. A moeda, os idiomas ou os pagadores deste caso eram diferentes (ao lado). Confira a regra e salve.",
     "payor-repeated": "Mesmo pagador duas vezes",
     "payor-repeated.help":
-      "No SISJURI, dois endereços do cliente (ao lado) eram da mesma pessoa. Os dois pagadores foram trazidos como estavam. Deixe um só na regra de faturamento e salve.",
+      "No SISJURI, dois endereços do cliente (ao lado) eram da mesma pessoa. Para não juntar os dois, os pagadores da regra de faturamento ficaram como estavam. Informe os pagadores certos na regra e salve.",
     "invoice-copy-not-migrated": "Cópia da fatura para endereço não trazido",
     "invoice-copy-not-migrated.help":
       "O caso mandava uma cópia da fatura para um endereço (código ao lado) que não foi trazido. Inclua o destinatário nos contatos de faturamento da regra e salve.",
+    "group-member-own-payors": "Caso agrupado faturado com os próprios pagadores",
+    "group-member-own-payors.help":
+      "No SISJURI, o caso estava agrupado sob um caso mãe (códigos ao lado), mas era faturado com os próprios pagadores, diferentes dos do caso mãe. Por isso ficou com uma regra de faturamento própria, com esses pagadores, como o SISJURI faturava. Aceite a pendência ou mova o caso para a regra do caso mãe.",
+    "group-mother-not-migrated": "Caso mãe do agrupamento não foi trazido",
+    "group-mother-not-migrated.help":
+      "O caso mãe do agrupamento do SISJURI (ao lado, com o motivo) não foi trazido para cá. Os casos do grupo ficaram juntos numa regra de faturamento com os dados do caso mãe. Confira a regra e salve.",
     "matter-discount-invalid": "Desconto do caso fora do limite",
     "matter-discount-invalid.help":
       "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
@@ -563,10 +569,16 @@ export const dataIssueMessages = defineMessages({
       "In SISJURI the matter was grouped under a lead matter, and the group's billing arrangement took the lead matter's details. This matter's currency, languages or payors were different (shown). Check the arrangement and save it.",
     "payor-repeated": "Same payor twice",
     "payor-repeated.help":
-      "In SISJURI two of the client's addresses (shown) belonged to the same person. Both payors were brought over as they were. Keep only one on the billing arrangement and save it.",
+      "In SISJURI two of the client's addresses (shown) belonged to the same person. So as not to merge them, the billing arrangement's payors were left as they were. Enter the right payors on the arrangement and save it.",
     "invoice-copy-not-migrated": "Invoice copy to an address that wasn't brought over",
     "invoice-copy-not-migrated.help":
       "The matter sent a copy of its invoices to an address (code shown) that wasn't brought over. Add the recipient to the arrangement's invoice contacts and save it.",
+    "group-member-own-payors": "Grouped matter billed to its own payors",
+    "group-member-own-payors.help":
+      "In SISJURI the matter was grouped under a lead matter (codes shown) but was billed to its own payors, which differ from the lead matter's. So it has its own billing arrangement with those payors, as SISJURI billed it. Accept the issue, or move the matter to the lead matter's arrangement.",
+    "group-mother-not-migrated": "The group's lead matter wasn't brought over",
+    "group-mother-not-migrated.help":
+      "The lead matter of the SISJURI group (shown, with the reason) wasn't brought over here. The group's matters are together on one billing arrangement with the lead matter's details. Check the arrangement and save it.",
     "matter-discount-invalid": "Matter discount out of range",
     "matter-discount-invalid.help":
       "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
@@ -867,10 +879,16 @@ export const dataIssueMessages = defineMessages({
       "En SISJURI el asunto estaba agrupado bajo un asunto principal, y el acuerdo de facturación del grupo tomó los datos del principal. La moneda, los idiomas o los pagadores de este asunto eran distintos (al lado). Revisa el acuerdo y guárdalo.",
     "payor-repeated": "El mismo pagador dos veces",
     "payor-repeated.help":
-      "En SISJURI dos direcciones del cliente (al lado) eran de la misma persona. Los dos pagadores se trajeron como estaban. Deja uno solo en el acuerdo de facturación y guárdalo.",
+      "En SISJURI dos direcciones del cliente (al lado) eran de la misma persona. Para no juntarlas, los pagadores del acuerdo de facturación quedaron como estaban. Ingresa los pagadores correctos en el acuerdo y guárdalo.",
     "invoice-copy-not-migrated": "Copia de la factura a una dirección que no se trajo",
     "invoice-copy-not-migrated.help":
       "El asunto enviaba una copia de sus facturas a una dirección (código al lado) que no se trajo. Agrega el destinatario a los contactos de facturación del acuerdo y guárdalo.",
+    "group-member-own-payors": "Asunto agrupado facturado a sus propios pagadores",
+    "group-member-own-payors.help":
+      "En SISJURI el asunto estaba agrupado bajo un asunto principal (códigos al lado), pero se facturaba a sus propios pagadores, distintos de los del principal. Por eso tiene su propio acuerdo de facturación con esos pagadores, como lo facturaba SISJURI. Acepta la pendiente o mueve el asunto al acuerdo del principal.",
+    "group-mother-not-migrated": "El asunto principal del grupo no se trajo",
+    "group-mother-not-migrated.help":
+      "El asunto principal del grupo de SISJURI (al lado, con el motivo) no se trajo aquí. Los asuntos del grupo quedaron juntos en un acuerdo de facturación con los datos del principal. Revisa el acuerdo y guárdalo.",
     "matter-discount-invalid": "Descuento del asunto fuera de rango",
     "matter-discount-invalid.help":
       "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",
