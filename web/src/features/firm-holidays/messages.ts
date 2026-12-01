@@ -91,6 +91,7 @@ export const firmHolidayMessages = defineMessages({
     autoAddHelp:
       "Todo ano, a partir de 1º de novembro, se os feriados nacionais do ano seguinte ainda não estiverem cadastrados, o LegalDesk os inclui conforme a lei e avisa os administradores. Desligado, ele só avisa. Carnaval e os outros feriados que dependem de lei estadual ou municipal nunca entram sozinhos.",
     settingsSaved: "Configuração de feriados salva.",
+    saveSettings: "Salvar feriados",
     readOnly: "Somente administradores com permissão para alterar as configurações cadastram feriados.",
   },
   en: {
@@ -180,6 +181,7 @@ export const firmHolidayMessages = defineMessages({
     autoAddHelp:
       "Every year from November 1, if next year's national holidays aren't in yet, LegalDesk adds them as the law sets them and tells the administrators. Off, it only tells them. Carnival and other holidays that depend on state or municipal law are never added automatically.",
     settingsSaved: "Holiday setting saved.",
+    saveSettings: "Save holidays",
     readOnly: "Only administrators allowed to change settings add holidays.",
   },
   es: {
@@ -270,6 +272,7 @@ export const firmHolidayMessages = defineMessages({
     autoAddHelp:
       "Cada año, desde el 1 de noviembre, si los feriados nacionales del año siguiente todavía no están registrados, LegalDesk los agrega según la ley y avisa a los administradores. Apagado, solo avisa. Carnaval y los demás feriados que dependen de ley estatal o municipal nunca se agregan solos.",
     settingsSaved: "Configuración de feriados guardada.",
+    saveSettings: "Guardar feriados",
     readOnly: "Solo los administradores con permiso para cambiar la configuración registran feriados.",
   },
 });

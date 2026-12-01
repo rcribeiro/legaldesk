@@ -78,7 +78,7 @@ export function HolidaySettings({
       </div>
       <div>
         <Button type="submit" disabled={!settings}>
-          <Icon name="save" /> {m.save}
+          <Icon name="save" /> {m.saveSettings}
         </Button>
       </div>
     </form>
