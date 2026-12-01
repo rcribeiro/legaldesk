@@ -966,8 +966,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnName("RATE_TABLE_ID");
 
                     b.Property<decimal?>("TariffAmount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("DECIMAL(18,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("DECIMAL(28,10)")
                         .HasColumnName("TARIFF_AMOUNT");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -1074,8 +1074,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnName("ADJUSTMENT");
 
                     b.Property<decimal?>("Amount")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("DECIMAL(18,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("DECIMAL(28,10)")
                         .HasColumnName("AMOUNT");
 
                     b.Property<string>("Combine")
@@ -1122,8 +1122,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnName("NOTE");
 
                     b.Property<decimal?>("Percent")
-                        .HasPrecision(9, 4)
-                        .HasColumnType("DECIMAL(9,4)")
+                        .HasPrecision(28, 10)
+                        .HasColumnType("DECIMAL(28,10)")
                         .HasColumnName("PERCENT");
 
                     b.Property<Guid>("ScopeId")
@@ -1311,6 +1311,195 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                     b.ToTable("RATE_TABLE_VERSION", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.TimeEntryValuation", b =>
+                {
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CATEGORY_ID");
+
+                    b.Property<string>("Cause")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("CAUSE");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<string>("EngineVersion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ENGINE_VERSION");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("FINGERPRINT");
+
+                    b.Property<DateTimeOffset?>("FrozenAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("FROZEN_AT");
+
+                    b.Property<Guid?>("InvoiceCategoryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("INVOICE_CATEGORY_ID");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("PROBLEM");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("RATE_VALUE");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("STATE");
+
+                    b.Property<string>("Trace")
+                        .IsRequired()
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("TRACE");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("ENTRY_VALUE");
+
+                    b.Property<DateTimeOffset>("ValuedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("VALUED_AT");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("VERSION");
+
+                    b.HasKey("TimeEntryId")
+                        .HasName("PK_TIME_ENTRY_VALUATION");
+
+                    b.HasIndex("State", "EngineVersion")
+                        .HasDatabaseName("IX_TIME_ENTRY_VALUATION_STATE_ENGINE_VERSION");
+
+                    b.ToTable("TIME_ENTRY_VALUATION", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TIME_ENTRY_VALUATION_STATE", "STATE IN ('Current', 'Frozen')");
+                        });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.TimeEntryValuationChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("Cause")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("CAUSE");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)")
+                        .HasColumnName("FINGERPRINT");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<string>("NewCause")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("NEW_CAUSE");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("RATE_VALUE");
+
+                    b.Property<DateTimeOffset>("SupersededAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("SUPERSEDED_AT");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("ENTRY_VALUE");
+
+                    b.Property<DateTimeOffset>("ValuedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("VALUED_AT");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TIME_ENTRY_VALUATION_HISTORY");
+
+                    b.HasIndex("TimeEntryId", "SupersededAt")
+                        .HasDatabaseName("IX_TIME_ENTRY_VALUATION_HISTORY_TIME_ENTRY_ID_SUPERSEDED_AT");
+
+                    b.ToTable("TIME_ENTRY_VALUATION_HISTORY", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ValuationCheckRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<int>("BilledChanged")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("BILLED_CHANGED");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CHECKED_AT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("REASON");
+
+                    b.Property<int>("StaleOutbox")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("STALE_OUTBOX");
+
+                    b.HasKey("Id")
+                        .HasName("PK_VALUATION_CHECK_RUN");
+
+                    b.HasIndex("CheckedAt")
+                        .HasDatabaseName("IX_VALUATION_CHECK_RUN_CHECKED_AT");
+
+                    b.ToTable("VALUATION_CHECK_RUN", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.Billing.Infrastructure.BillingCounter", b =>
                 {
                     b.Property<string>("Key")
@@ -1326,6 +1515,164 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasName("PK_BILLING_COUNTER");
 
                     b.ToTable("BILLING_COUNTER", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.Billing.Preload.ValuationParityRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<string>("BillingStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("BILLING_STATUS");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("CURRENCY");
+
+                    b.Property<string>("LegacyCurrency")
+                        .HasMaxLength(10)
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("LEGACY_CURRENCY");
+
+                    b.Property<string>("LegacyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)")
+                        .HasColumnName("LEGACY_ID");
+
+                    b.Property<decimal?>("LegacyRate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("LEGACY_RATE");
+
+                    b.Property<decimal?>("LegacyValue")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("LEGACY_VALUE");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("MINUTES");
+
+                    b.Property<string>("Month")
+                        .IsRequired()
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("ENTRY_MONTH");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("OUTCOME");
+
+                    b.Property<string>("Problem")
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("PROBLEM");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("RATE_VALUE");
+
+                    b.Property<DateTimeOffset>("RunAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("RUN_AT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("RUN_ID");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("TIME_ENTRY_ID");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(24, 10)
+                        .HasColumnType("DECIMAL(24,10)")
+                        .HasColumnName("ENTRY_VALUE");
+
+                    b.HasKey("Id")
+                        .HasName("PK_VALUATION_PARITY");
+
+                    b.HasIndex("RunAt")
+                        .HasDatabaseName("IX_VALUATION_PARITY_RUN_AT");
+
+                    b.HasIndex("TimeEntryId")
+                        .HasDatabaseName("IX_VALUATION_PARITY_TIME_ENTRY_ID");
+
+                    b.HasIndex("RunId", "Outcome")
+                        .HasDatabaseName("IX_VALUATION_PARITY_RUN_ID_OUTCOME");
+
+                    b.ToTable("VALUATION_PARITY", (string)null);
+                });
+
+            modelBuilder.Entity("LegalDesk.Platform.Messaging.Contracts.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ATTEMPTS");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CURSOR");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("ERROR");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("KIND");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("NEXT_ATTEMPT_AT");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("PROCESSED_AT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("SCOPE_JSON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_OUTBOX_MESSAGE");
+
+                    b.HasIndex("ProcessedAt", "NextAttemptAt", "CreatedAt")
+                        .HasDatabaseName("IX_OUTBOX_MESSAGE_PROCESSED_AT_NEXT_ATTEMPT_AT_CREATED_AT");
+
+                    b.ToTable("OUTBOX_MESSAGE", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.Billing.Domain.ArrangementChange", b =>
@@ -1555,8 +1902,8 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                                 .HasColumnName("CATEGORY_ID");
 
                             b1.Property<decimal>("Rate")
-                                .HasPrecision(18, 4)
-                                .HasColumnType("DECIMAL(18,4)")
+                                .HasPrecision(28, 10)
+                                .HasColumnType("DECIMAL(28,10)")
                                 .HasColumnName("RATE");
 
                             b1.HasKey("VersionId", "CategoryId")

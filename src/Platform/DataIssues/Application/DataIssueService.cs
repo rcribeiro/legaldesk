@@ -92,6 +92,11 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         }
     }
 
+    /// <summary>The entities whose issues need a Permission the User lacks (<see cref="IDataIssueRecords.ReadPermission"/>).</summary>
+    public IReadOnlyCollection<string> HiddenFor(Func<string, bool> has) =>
+        [.. records.SelectMany(r => r.Entities.Select(e => (Entity: e, Permission: r.ReadPermission(e))))
+            .Where(x => x.Permission is not null && !has(x.Permission)).Select(x => x.Entity)];
+
     public async Task<IReadOnlyList<DataIssueView>> ForRecordAsync(string entity, Guid recordId, CancellationToken ct) =>
         (await db.Issues.AsNoTracking().Where(i => i.Entity == entity && i.RecordId == recordId).ToListAsync(ct))
             .OrderBy(i => i.Status).ThenBy(i => i.Code, StringComparer.Ordinal).Select(i => i.ToView()).ToList();
@@ -189,6 +194,12 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     private IQueryable<DataIssue> Filtered(DataIssueQuery q)
     {
         var query = db.Issues.AsNoTracking();
+        if (q.Hidden is { Count: > 0 } hidden)
+        {
+            var gated = hidden.ToList();
+            query = query.Where(i => !gated.Contains(i.Entity));
+        }
+
         if (q.Entity is { Length: > 0 } entity)
         {
             query = query.Where(i => i.Entity == entity);
@@ -226,7 +237,10 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
 
 }
 
-public sealed record DataIssueQuery(string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null);
+/// <summary>The list's filters; <paramref name="Hidden"/> are entities the User may not read (their issues are left out).</summary>
+public sealed record DataIssueQuery(
+    string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null,
+    IReadOnlyCollection<string>? Hidden = null);
 
 public sealed record DataIssueItem(DataIssueView Issue, DataIssueRecord? Record);
 

@@ -38,6 +38,7 @@ public static class TimeExpenseModule
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
         services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
+        services.AddScoped<MatterReviewQueries>(); // Revisão por caso's two levels
         services.AddScoped<RejectionReasonService>();
         services.AddNotificationKind(TimeApprovalNotifications.Definition);
         services.AddScoped<WorkGroupService>();
@@ -53,6 +54,8 @@ public static class TimeExpenseModule
         services.AddScoped<IUnbilledWork, UnbilledWork>();
         services.AddScoped<ICategoryDirectory, CategoryDirectory>();
         services.AddScoped<IProfessionalPeriods, ProfessionalPeriods>();
+        services.AddScoped<ITimeEntryFacts, TimeEntryFacts>();
+        services.AddScoped<ITimeEntryVisibility, TimeEntryVisibility>();
         services.AddScoped<ITimeBillingReview, TimeBillingReview>(); // what a held Pre-bill waits for (ADR-0053 §8)
         services.AddScoped<MatterLookupService>();
         services.AddScoped<ITenantSettingsProvider, TimeExpenseSettings>();

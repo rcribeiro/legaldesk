@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "node --test \"src/**/*.test.ts\"",
-    "lint": "eslint . && prettier --check . && node scripts/check-contrast.mjs && node scripts/sync-login-theme.mjs --check && node scripts/check-chart-palette.mjs && node scripts/check-feature-guides.mjs && node scripts/check-bundle-budget.mjs",
+    "lint": "tsc -b && eslint . && prettier --check . && node scripts/check-contrast.mjs && node scripts/sync-login-theme.mjs --check && node scripts/check-chart-palette.mjs && node scripts/check-feature-guides.mjs && node scripts/check-bundle-budget.mjs",
     "format": "prettier --write . && node scripts/sync-login-theme.mjs",
     "e2e": "playwright test"
   },

@@ -75,6 +75,22 @@ namespace LegalDesk.Platform.Identity.Infrastructure.Migrations.Oracle
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.AccessGeneration", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ID");
+
+                    b.Property<long>("Value")
+                        .HasColumnType("NUMBER(19)")
+                        .HasColumnName("GENERATION");
+
+                    b.HasKey("Id")
+                        .HasName("PK_ACCESS_GENERATION");
+
+                    b.ToTable("ACCESS_GENERATION", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Platform.Identity.Domain.Profile", b =>
                 {
                     b.Property<Guid>("Id")

@@ -57,7 +57,7 @@ Your firm's administrator defines custom fields and the screen layout in **Confi
 
 ## E-billing
 
-On a saved client's page, the **E-billing** section turns on the client's LEDES e-billing: check **Uses e-billing**, choose the **code set**, the **LEDES format** and the **required codes** (task and activity, by default). From then on, timekeepers recording time on the client's matters pick those codes. Only roles with the permission **Manage e-billing codes and clients' e-billing** change the section; changing it never changes time already recorded. The codes are in [Administration › E-billing codes](/ebilling/code-sets).
+On a saved client's page, the **E-billing** section turns on the client's LEDES e-billing: check **Uses e-billing**, choose the **code set**, the **LEDES format** and the **required codes** (task and activity, by default). From then on, timekeepers recording time on the client's matters pick those codes. The section shows to those who see billing arrangements or manage e-billing; only roles with the permission **Manage e-billing codes and clients' e-billing** change it; changing it never changes time already recorded. The codes are in [Administration › E-billing codes](/ebilling/code-sets).
 
 ## Sort, filter and export
 

@@ -1,6 +1,7 @@
 using LegalDesk.Modules.Billing.Application;
 using LegalDesk.Modules.Billing.Contracts;
 using LegalDesk.Modules.Billing.Domain;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -28,6 +29,14 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ClientRateDefault> ClientRateDefaults => Set<ClientRateDefault>();
     public DbSet<RateChange> RateChanges => Set<RateChange>();
     public DbSet<RateRule> RateRules => Set<RateRule>();
+    public DbSet<TimeEntryValuation> Valuations => Set<TimeEntryValuation>();
+    public DbSet<TimeEntryValuationChange> ValuationChanges => Set<TimeEntryValuationChange>();
+    public DbSet<ValuationCheckRun> ValuationChecks => Set<ValuationCheckRun>();
+    public DbSet<LegalDesk.Platform.Messaging.Contracts.OutboxMessage> Outbox => Set<LegalDesk.Platform.Messaging.Contracts.OutboxMessage>();
+
+    /// <summary>The Pre-load writes rates and valuations itself (and compares them in the Parity Run): it publishes no revaluation.</summary>
+    internal bool SuppressOutbox { get; set; }
+    public DbSet<LegalDesk.Modules.Billing.Preload.ValuationParityRow> ValuationParity => Set<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
     public DbSet<FixedFeeInstalment> Instalments => Set<FixedFeeInstalment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -262,7 +271,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
             rate.ToTable(this.PortableTable("rate_table_rate"), t => t.HasRange(this, "rate", 0m, RateTableService.MaxRate));
             rate.WithOwner().HasForeignKey("VersionId");
             rate.HasKey("VersionId", nameof(RateTableRate.CategoryId));
-            rate.Property(r => r.Rate).HasPrecision(18, 4);
+            rate.Property(r => r.Rate).HasPrecision(28, 10); // rates keep 10 decimal places (legacy values are never rounded silently)
             rate.HasIndex(r => r.CategoryId);
         });
         rateVersion.Navigation(v => v.Rates).HasField("_rates");
@@ -274,7 +283,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         terms.HasIndex(t => t.RateTableId);
         terms.HasOne<RateTable>().WithMany().HasForeignKey(t => t.RateTableId).OnDelete(DeleteBehavior.Restrict);
         terms.Property(t => t.HourlyTariff).HasConversion<string>().HasMaxLength(20);
-        terms.Property(t => t.TariffAmount).HasPrecision(18, 4);
+        terms.Property(t => t.TariffAmount).HasPrecision(28, 10);
         terms.Property(t => t.CreatedBy).HasMaxLength(200);
         terms.Property(t => t.UpdatedBy).HasMaxLength(200);
         terms.Property(t => t.LegacySource).HasMaxLength(60);
@@ -306,8 +315,8 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         rule.Property(r => r.TargetKind).HasConversion<string>().HasMaxLength(20);
         rule.Property(r => r.Adjustment).HasConversion<string>().HasMaxLength(30);
         rule.Property(r => r.Combine).HasConversion<string>().HasMaxLength(20);
-        rule.Property(r => r.Amount).HasPrecision(18, 4);
-        rule.Property(r => r.Percent).HasPrecision(9, 4);
+        rule.Property(r => r.Amount).HasPrecision(28, 10);
+        rule.Property(r => r.Percent).HasPrecision(28, 10);
         rule.Property(r => r.Currency).HasMaxLength(3);
         rule.Property(r => r.Note).HasMaxLength(RateRule.NoteMaxLength);
         rule.Property(r => r.CreatedBy).HasMaxLength(200);
@@ -319,6 +328,64 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         rule.HasIndex(r => new { r.TargetKind, r.TargetId }); // a Professional's or Category's rules
         rule.HasIndex(r => new { r.StartMonth, r.Id }); // the list's default order
         rule.HasIndex(r => new { r.LegacySource, r.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+
+        // The valuation Parity Run (spec, "Valuation Parity Run"): one row per migrated Time Entry per run, the last two runs kept.
+        // time_entry_id is Time & Expense's entry; no foreign key, so a run outlives an entry deleted after it.
+        var parity = modelBuilder.Entity<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
+        parity.ToTable(this.PortableTable("valuation_parity"));
+        parity.Property(p => p.Id).ValueGeneratedNever();
+        parity.Property(p => p.LegacyId).HasMaxLength(100);
+        parity.Property(p => p.BillingStatus).HasMaxLength(20);
+        parity.Property(p => p.Outcome).HasMaxLength(60);
+        parity.Property(p => p.LegacyRate).HasPrecision(24, 10);
+        parity.Property(p => p.LegacyValue).HasPrecision(24, 10);
+        parity.Property(p => p.LegacyCurrency).HasMaxLength(10);
+        parity.Property(p => p.Rate).HasPrecision(24, 10).HasPortableName(this, "rate_value");
+        parity.Property(p => p.Value).HasPrecision(24, 10).HasPortableName(this, "entry_value");
+        parity.Property(p => p.Currency).HasMaxLength(10);
+        parity.Property(p => p.Problem).HasMaxLength(60);
+        parity.Property(p => p.Month).HasPortableName(this, "entry_month");
+        parity.HasIndex(p => new { p.RunId, p.Outcome });
+        parity.HasIndex(p => p.TimeEntryId);
+        parity.HasIndex(p => p.RunAt);
+
+        // Valuations of Time Entries (ADR-0041 §2). time_entry_id references Time & Expense's time_entry (ADR-0031), cascading: an
+        // entry deleted takes its current valuation; the history outlives it (no foreign key).
+        var check = modelBuilder.Entity<ValuationCheckRun>();
+        check.ToTable(this.PortableTable("valuation_check_run"));
+        check.Property(c => c.Id).ValueGeneratedNever();
+        check.Property(c => c.Reason).HasMaxLength(ValuationCheckRun.ReasonMaxLength);
+        check.Ignore(c => c.Clean);
+        check.HasIndex(c => c.CheckedAt);
+
+        var valuation = modelBuilder.Entity<TimeEntryValuation>();
+        valuation.ToTable(this.PortableTable("time_entry_valuation"), t => t.HasAllowedValues<ValuationState>(this, "state"));
+        valuation.HasKey(v => v.TimeEntryId);
+        valuation.Property(v => v.Version).IsConcurrencyToken();
+        valuation.Property(v => v.TimeEntryId).ValueGeneratedNever();
+        valuation.Property(v => v.Rate).HasPrecision(24, 10).HasPortableName(this, "rate_value");
+        valuation.Property(v => v.Value).HasPrecision(24, 10).HasPortableName(this, "entry_value");
+        valuation.Property(v => v.Currency).HasMaxLength(10);
+        valuation.Property(v => v.Trace).HasColumnType(this.IsOracle() ? "NCLOB" : "text"); // unbounded: a long chain of rules never fails a batch
+        valuation.Property(v => v.Fingerprint).HasMaxLength(64);
+        valuation.Property(v => v.EngineVersion).HasMaxLength(20);
+        valuation.Property(v => v.Problem).HasMaxLength(60);
+        valuation.Property(v => v.State).HasConversion<string>().HasMaxLength(20);
+        valuation.Property(v => v.Cause).HasMaxLength(TimeEntryValuation.CauseMaxLength);
+        valuation.HasIndex(v => new { v.State, v.EngineVersion }); // the Valuation check and an engine change
+
+        var valuationChange = modelBuilder.Entity<TimeEntryValuationChange>();
+        valuationChange.ToTable(this.PortableTable("time_entry_valuation_history"));
+        valuationChange.Property(v => v.Id).ValueGeneratedNever();
+        valuationChange.Property(v => v.Rate).HasPrecision(24, 10).HasPortableName(this, "rate_value");
+        valuationChange.Property(v => v.Value).HasPrecision(24, 10).HasPortableName(this, "entry_value");
+        valuationChange.Property(v => v.Currency).HasMaxLength(10);
+        valuationChange.Property(v => v.Fingerprint).HasMaxLength(64);
+        valuationChange.Property(v => v.Cause).HasMaxLength(TimeEntryValuation.CauseMaxLength);
+        valuationChange.Property(v => v.NewCause).HasMaxLength(TimeEntryValuation.CauseMaxLength);
+        valuationChange.HasIndex(v => new { v.TimeEntryId, v.SupersededAt });
+
+        modelBuilder.MapOutbox(this); // the Messaging module owns the table (ADR-0041 §3)
 
         var rateChange = modelBuilder.Entity<RateChange>();
         rateChange.ToTable(this.PortableTable("rate_change"), t =>
@@ -350,6 +417,11 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         var touched = ChangeTracker.Entries<BillingArrangement>().Where(e => e.State is EntityState.Added or EntityState.Modified).Select(e => e.Entity.Id)
             .Concat(ChangeTracker.Entries<BillingCoverage>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).Select(e => e.Entity.ArrangementId))
             .Distinct().ToList();
+        if (!SuppressOutbox)
+        {
+            RateChangesOutbox.Publish(this, DateTimeOffset.UtcNow);
+        }
+
         var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         if (touched.Count > 0)
         {

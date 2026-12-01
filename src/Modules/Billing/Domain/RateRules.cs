@@ -135,6 +135,9 @@ public sealed class RateRule : IVersioned
         UpdatedAt = now;
     }
 
+    /// <summary>The rule's data, as <see cref="Update"/> takes it (the Pre-load compares and refreshes migrated rules).</summary>
+    public RateRuleData Data => new(ScopeKind, ScopeId, TargetKind, TargetId, Adjustment, Amount, Percent, Currency, Combine, InvoiceCategoryId, StartMonth, EndMonth, Note);
+
     /// <summary>Whether it applies to <paramref name="month"/>.</summary>
     public bool InForce(DateOnly month) => StartMonth <= Months.Start(month) && (EndMonth is null || EndMonth >= Months.Start(month));
 

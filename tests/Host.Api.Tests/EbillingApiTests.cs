@@ -91,7 +91,9 @@ public sealed class EbillingApiTests(DatabaseFixture database)
         Assert.True((bool)profile["enabled"]!);
         Assert.Equal(("TESTE-LIT", true, true), ((string)profile["codeSet"]!["key"]!, (bool)profile["requiresTask"]!, (bool)profile["requiresActivity"]!));
         Assert.Equal(HttpStatusCode.Conflict, (await s.Admin.PutAsJsonAsync($"/api/clients/{s.ClientId}/ebilling-profile", new { version = 0, enabled = false }, ct)).StatusCode);
-        Assert.Equal(1, (int)(await s.Lawyer.GetFromJsonAsync<JsonObject>($"/api/clients/{s.ClientId}/ebilling-profile", ct))!["version"]!);
+        Assert.Equal(1, (int)(await s.Admin.GetFromJsonAsync<JsonObject>($"/api/clients/{s.ClientId}/ebilling-profile", ct))!["version"]!);
+        // A Client's billing requirements are billing data (docs/specs/access-by-permission.md §3.3).
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.Lawyer.GetAsync($"/api/clients/{s.ClientId}/ebilling-profile", ct)).StatusCode);
     }
 
     [Fact]

@@ -120,6 +120,9 @@ public sealed class RateTable : IVersioned
         LegacyId = id;
     }
 
+    /// <summary>Pre-load: drops every version before they are rebuilt from the legacy monthly snapshots.</summary>
+    internal void ClearVersions() => _versions.Clear();
+
     private void Touch(string user, DateTimeOffset now)
     {
         UpdatedBy = user;

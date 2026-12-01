@@ -133,13 +133,29 @@ internal sealed class TenantSchemaMigrator<TContext, TOracle>(string module, Ten
 
     public async Task MigrateAsync(string schemaName, CancellationToken cancellationToken)
     {
+        await using var context = Create(schemaName);
+        context.Database.SetCommandTimeout(commandTimeout); // this context only migrates; request contexts are untouched
+        await context.Database.MigrateAsync(cancellationToken);
+    }
+
+    public async Task AfterAllModulesAsync(string schemaName, CancellationToken cancellationToken)
+    {
+        if (!typeof(IAfterTenantMigration).IsAssignableFrom(typeof(TContext)))
+        {
+            return;
+        }
+
+        await using var context = Create(schemaName);
+        await ((IAfterTenantMigration)context).AfterTenantMigrationAsync(cancellationToken);
+    }
+
+    private DbContext Create(string schemaName)
+    {
         var oracle = database.Provider == DatabaseProvider.Oracle;
         var type = oracle ? typeof(TOracle) : typeof(TContext);
         var options = new DbContextOptionsBuilder(oracle ? new DbContextOptions<TOracle>() : new DbContextOptions<TContext>());
         options.UseTenantSchema(database, schemaName, module);
-        await using var context = (DbContext)Activator.CreateInstance(type, options.Options)!;
-        context.Database.SetCommandTimeout(commandTimeout); // this context only migrates; request contexts are untouched
-        await context.Database.MigrateAsync(cancellationToken);
+        return (DbContext)Activator.CreateInstance(type, options.Options)!;
     }
 }
 

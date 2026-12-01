@@ -186,7 +186,9 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         await api.PutAsJsonAsync("/api/access/users/bruno.lawyer/profiles", new { profileIds = new[] { (string)matters["id"]! } }, ct).OkAsync(ct);
         var lawyer = factory.CreateClient().As("bruno.lawyer", "ba_perm", "user");
         var matter = await lawyer.PostAsJsonAsync("/api/matters", new { clientId = (string)client["id"]!, title = "Pelo advogado" }, ct).OkAsync(ct, HttpStatusCode.Created);
-        var arrangement = await lawyer.OwnArrangementAsync((string)matter["id"]!, ct);
+        // Reading the arrangement needs billing-arrangements.view (docs/specs/access-by-permission.md §3.3): the Tenant Admin reads it.
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/matters/{(string)matter["id"]!}/billing-coverage", ct)).StatusCode);
+        var arrangement = await api.OwnArrangementAsync((string)matter["id"]!, ct);
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PutPayorsAsync(arrangement, [new { personId = (string)client["person"]!["id"]!, share = 100m }], ct)).StatusCode);
 
         var profiles = (await api.GetFromJsonAsync<JsonArray>("/api/access/profiles", ct))!;
