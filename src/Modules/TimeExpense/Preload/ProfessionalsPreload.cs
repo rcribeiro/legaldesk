@@ -26,7 +26,8 @@ internal sealed class ProfessionalsPreload(
     /// </summary>
     private static IEnumerable<(string Code, string? Value)> JoinMissingEntries(List<(string Code, string? Value)> found)
     {
-        string[] joined = [TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.PracticeGroupNotFound];
+        string[] joined = [TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.PracticeGroupNotFound, TimeExpenseDataIssues.OfficeMissing,
+            TimeExpenseDataIssues.PracticeGroupMissing];
         foreach (var f in found.Where(f => !joined.Contains(f.Code)))
         {
             yield return f;
@@ -34,23 +35,34 @@ internal sealed class ProfessionalsPreload(
 
         foreach (var group in found.Where(f => joined.Contains(f.Code)).GroupBy(f => f.Code))
         {
-            yield return (group.Key, string.Join("; ", group.Select(f => f.Value).Distinct()));
+            yield return (group.Key, string.Join("; ", group.Select(f => f.Value).OfType<string>().Distinct()) is { Length: > 0 } value ? value : null);
         }
     }
+
+    /// <summary>
+    /// The token for "the current value" in an office-missing / practice-group-missing issue's value ("current; 2021-05"); the
+    /// screen words it in each language (the other items are the start months of the history rows without one).
+    /// </summary>
+    internal const string CurrentToken = "current";
 
     /// <summary>The Office and Practice Group migrated from a legacy value; none: a Data Issue (not in a dry run, where none exists yet).</summary>
     private sealed record Entries(IReadOnlyDictionary<string, Guid> Offices, IReadOnlyDictionary<string, Guid> Groups, bool DryRun)
     {
         public Guid? Office(string? legacy, string? month, List<(string Code, string? Value)> found) =>
-            Find(Offices, legacy, month, TimeExpenseDataIssues.OfficeNotFound, found);
+            Find(Offices, legacy, month, TimeExpenseDataIssues.OfficeNotFound, TimeExpenseDataIssues.OfficeMissing, found);
 
         public Guid? Group(string? legacy, string? month, List<(string Code, string? Value)> found) =>
-            Find(Groups, legacy, month, TimeExpenseDataIssues.PracticeGroupNotFound, found);
+            Find(Groups, legacy, month, TimeExpenseDataIssues.PracticeGroupNotFound, TimeExpenseDataIssues.PracticeGroupMissing, found);
 
-        private Guid? Find(IReadOnlyDictionary<string, Guid> map, string? legacy, string? month, string code, List<(string Code, string? Value)> found)
+        private Guid? Find(
+            IReadOnlyDictionary<string, Guid> map, string? legacy, string? month, string code, string missingCode, List<(string Code, string? Value)> found)
         {
             if (legacy is null)
             {
+                // Every Professional Period needs one (owner, 2026-12-01): an empty value, current or of any month of the history,
+                // is migrated empty and listed in one Data Issue per Professional ("current; 2021-05; …": the start months of the
+                // history rows), never skipped.
+                found.Add((missingCode, month ?? CurrentToken));
                 return null;
             }
 
@@ -266,7 +278,12 @@ internal sealed class ProfessionalsPreload(
             if (context.DryRun)
             {
                 report.CountCreated();
-                found.ForEach(f => report.Issue(f.Code, legacyId));
+                // One per code, as the real run raises them (the Readiness Scan counts Professionals, not months).
+                foreach (var (code, _) in JoinMissingEntries(found))
+                {
+                    report.Issue(code, legacyId);
+                }
+
                 continue;
             }
 

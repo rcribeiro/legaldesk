@@ -24,9 +24,11 @@ The classification, partner flag and hours per day are **effective by month**: e
 
 ## Office and practice group
 
-Each timekeeper has an **office** (where they work from) and a **practice group** (their team), chosen from **Administration › Reference lists**. Like the classification, both are kept by month: a change takes effect from the month in **Effective from**, so earlier months keep the office and group they had. Only active entries can be chosen; a timekeeper keeps an entry that is later deactivated. The list filters by office and practice group and sorts by their names, and the export includes both.
+Each timekeeper must have an **office** (where they work from) and a **practice group** (their team), chosen from **Administration › Reference lists**; without them the record isn't saved. The office's holidays count in the timekeeper's timesheet cut-off and hours target. Like the classification, both are kept by month: a change takes effect from the month in **Effective from**, so earlier months keep the office and group they had. Only active entries can be chosen; a timekeeper keeps an entry that is later deactivated. The list filters by office and practice group and sorts by their names, and the export includes both.
 
-When migrating from LegalDesk 12, each month's office and legal group come from the timekeeper's monthly history; one that wasn't migrated leaves the field empty with a **Data Issue**.
+When migrating from LegalDesk 12, each month's office and legal group come from the timekeeper's monthly history; one that wasn't migrated, or was empty there (in the record or in some month of the history), leaves the field empty with a **Data Issue** listing the months; in those months, the timekeeper's days count only whole-firm and national holidays.
+
+**Correct period.** In the periods history, **Correct period** changes only that period's office and practice group, for example a migrated month without them or with the wrong office: the classification, hours, partner flag and later periods don't change. Enter the reason; the correction is kept in the timekeeper's history. An office or group deactivated since may be chosen, because the period is in the past. The Data Issue resolves only when no period is left without an office (or a practice group); saving other fields doesn't resolve it.
 
 ## Deactivate or reactivate
 

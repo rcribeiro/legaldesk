@@ -61,6 +61,21 @@
           },
           "optional": true,
           "only": ["/matters/:id"]
+        },
+        {
+          "target": "[data-tour='matter-rates']",
+          "title": {
+            "pt-BR": "Honorários",
+            "en": "Rates",
+            "es": "Tarifas"
+          },
+          "body": {
+            "pt-BR": "A tabela de honorários do caso, mês a mês, e o valor-hora único ou máximo, se houver. Só quem pode ver valores de hora vê este quadro.",
+            "en": "The matter's rate table, month by month, and its flat or maximum hourly rate, if any. Only those allowed to see rates see this panel.",
+            "es": "El tarifario del asunto, mes a mes, y su tarifa horaria única o máxima, si existe. Solo quien puede ver tarifas ve este panel."
+          },
+          "optional": true,
+          "only": ["/matters/:id"]
         }
       ]
     },

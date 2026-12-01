@@ -80,6 +80,13 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Grupo econômico não encontrado",
     "client-group-not-found.help":
       "O grupo do sistema anterior não foi migrado; o campo ficou vazio. Escolha o grupo econômico e salve.",
+    legacyCurrent: "atual",
+    "office-missing": "Profissional sem unidade",
+    "office-missing.help":
+      "No sistema anterior este profissional não tinha unidade do escritório no cadastro atual ou em alguns meses do histórico (listados no valor anterior). Todo período precisa de uma: até lá, os dias desses meses contam só os feriados de todo o escritório e os nacionais. Edite o profissional, escolha a unidade e salve; para os meses passados, use Corrigir período no histórico de períodos. A pendência se resolve quando nenhum período fica sem unidade.",
+    "practice-group-missing": "Profissional sem grupo jurídico",
+    "practice-group-missing.help":
+      "No sistema anterior este profissional não tinha grupo jurídico no cadastro atual ou em alguns meses do histórico (listados no valor anterior). Todo período precisa de um. Edite o profissional, escolha o grupo jurídico e salve; para os meses passados, use Corrigir período no histórico de períodos. A pendência se resolve quando nenhum período fica sem grupo.",
     "practice-group-not-found": "Grupo jurídico não encontrado",
     "practice-group-not-found.help":
       "O grupo jurídico do sistema anterior não foi migrado; o período ficou sem ele. Escolha o grupo jurídico e salve.",
@@ -275,6 +282,13 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Client group not found",
     "client-group-not-found.help":
       "The legacy group wasn't migrated; the field was left empty. Choose the client group and save.",
+    legacyCurrent: "current",
+    "office-missing": "Timekeeper without an office",
+    "office-missing.help":
+      "In the legacy system this timekeeper had no office now or in some months of their history (listed in the legacy value). Every period needs one: until then, those days count only whole-firm and national holidays. Edit the timekeeper, pick the office and save; for past months, use Correct period in the periods history. It resolves when no period is left without an office.",
+    "practice-group-missing": "Timekeeper without a practice group",
+    "practice-group-missing.help":
+      "In the legacy system this timekeeper had no practice group now or in some months of their history (listed in the legacy value). Every period needs one. Edit the timekeeper, pick the practice group and save; for past months, use Correct period in the periods history. It resolves when no period is left without a practice group.",
     "practice-group-not-found": "Practice group not found",
     "practice-group-not-found.help":
       "The legacy legal group wasn't migrated; the period has none. Choose the practice group and save.",
@@ -468,6 +482,13 @@ export const dataIssueMessages = defineMessages({
     "client-group-not-found": "Grupo económico no encontrado",
     "client-group-not-found.help":
       "El grupo del sistema anterior no se migró; el campo quedó vacío. Elige el grupo económico y guarda.",
+    legacyCurrent: "actual",
+    "office-missing": "Profesional sin oficina",
+    "office-missing.help":
+      "En el sistema anterior este profesional no tenía oficina en el registro actual o en algunos meses del historial (listados en el valor anterior). Todo período necesita una: hasta entonces, esos días cuentan solo los feriados de todo el estudio y los nacionales. Edita el profesional, elige la oficina y guarda; para los meses pasados, usa Corregir período en el historial de períodos. Se resuelve cuando ningún período queda sin oficina.",
+    "practice-group-missing": "Profesional sin grupo de práctica",
+    "practice-group-missing.help":
+      "En el sistema anterior este profesional no tenía grupo de práctica en el registro actual o en algunos meses del historial (listados en el valor anterior). Todo período necesita uno. Edita el profesional, elige el grupo de práctica y guarda; para los meses pasados, usa Corregir período en el historial de períodos. Se resuelve cuando ningún período queda sin grupo.",
     "practice-group-not-found": "Grupo de práctica no encontrado",
     "practice-group-not-found.help":
       "El grupo jurídico del sistema anterior no se migró; el período quedó sin él. Elige el grupo de práctica y guarda.",
@@ -640,3 +661,8 @@ export type DataIssue = {
   closedBy: string | null;
   note: string | null;
 };
+
+/** A legacy value as the screen shows it: the token "current" (the record's current value, in a missing-entry issue) in the User's language. */
+export function legacyValueText(m: DataIssueMessages, value: string | null | undefined): string | null {
+  return value ? value.replace(/\bcurrent\b/g, m.legacyCurrent) : null;
+}

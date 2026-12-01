@@ -108,7 +108,7 @@ public sealed class ExportPerformanceTests(DatabaseFixture database)
         var category = (string)(await PostAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }))["id"]!;
         var person = (string)(await PostAsync("/api/persons", new { kind = "Individual", name = "Profissional Fictício", taxId = "39053344705" }))["id"]!;
         var professional = (string)(await PostAsync("/api/professionals",
-            new { personId = person, initials = "PF", startedOn = "2020-01-02", period = new { categoryId = category, partner = false, dailyHours = 8m } }))["id"]!;
+            new { personId = person, initials = "PF", startedOn = "2020-01-02", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }))["id"]!;
         var client = (string)(await PostAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11222333000181", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },

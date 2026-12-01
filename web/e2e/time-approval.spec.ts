@@ -46,7 +46,18 @@ async function setUp(page: Page, stamp: number, cpf: string, cnpj: string) {
             personId: person!.id,
             initials: `R${stamp}`.slice(0, 10),
             login: "ana.admin",
-            period: { categoryId: category!.id, partner: false, dailyHours: 8 },
+            period: {
+              categoryId: category!.id,
+              partner: false,
+              dailyHours: 8,
+              // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+              officeId: (
+                (await call("GET", "/api/reference-lists/offices?search=SP-DEMO"))!.items as { id: string }[]
+              )[0].id,
+              practiceGroupId: (
+                (await call("GET", "/api/reference-lists/practice-groups?search=CONT"))!.items as { id: string }[]
+              )[0].id,
+            },
           }),
         });
         me = await fetch("/api/professionals/me", { headers: { Authorization: `Bearer ${token}` } });

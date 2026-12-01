@@ -317,7 +317,7 @@ Still open (researched; none blocks the batch runner):
 4. **Batch core** (`feature`): `prebill_batch`, `prebill_batch_unit`, `prebill_arrangement_claim` (both migrations), expansion, states, pause/resume/cancel, progress and ETA, SSE, audit, Permissions migration; driven by a test generator behind `IPrebillUnitGenerator`; examples 3, 4, 7-10, 16.
 5. **Batch screens** (`feature`): list, Novo lote (inline criteria), batch page, Feature Guide and Tour, e2e.
 6. **Batch Filters** (`feature`): saved and shared filters, preview, coverage check, advanced Condition; examples 14.
-7. **Emission wiring** (`feature`, after billing-arrangements step 9): real generator, Billing Issues with the batch as run, item links through Time & Expense, valuation drain, re-run and Issues re-process; examples 1, 2, 5, 6.
+7. **Emission wiring** (`feature`, after billing-arrangements step 9; milestone 2 ships a minimal batch core with it, `docs/specs/prebill-emission.md` §3.10): real generator, Billing Issues with the batch as run, item links through Time & Expense, valuation drain, re-run and Issues re-process; examples 1, 2, 5, 6.
 8. **Schedules** (`feature`): one-off, monthly, after Cut-off (needs ADR-0042's Cut-off), run-as Profile check, missed runs; examples 11, 12.
 9. **Notifications and Widget** (`feature`): batch events, digest, Home Dashboard Widget.
 10. **Performance suite** (`internal`): synthetic generator, budgets, nightly and weekly jobs; example 15. Tuning PRs as needed.
