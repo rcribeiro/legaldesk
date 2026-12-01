@@ -86,6 +86,8 @@ public sealed class FixedFeeApiTests(DatabaseFixture database)
         Assert.Equal(11, items.Count);
         Assert.All(items, i => Assert.Equal(((string)matter["id"]!, "Pending", false), ((string)i!["matterId"]!, (string)i["status"]!, (bool)i["approved"]!)));
         Assert.Equal(11, (int)page["counts"]!["Pending"]!);
+        // Each instalment names its Matter by its code, as every screen writes it (ADR-0049).
+        Assert.All(items, i => Assert.Equal((string)matter["code"]!, (string)i!["matterCode"]!));
 
         // The arrangements list filters by the fixed-fee fields.
         var listed = (await api.GetFromJsonAsync<JsonObject>("/api/billing-arrangements?f=instalmentsNeedApproval:eq:true&f=fixedCurrency:eq:BRL", ct))!;

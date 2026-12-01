@@ -6,6 +6,7 @@ import { useAccess } from "@/auth/access";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { MonthInput } from "@/components/ui/month-input";
 import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -225,7 +226,7 @@ function MatterRates({
                 required
                 error={errors[`terms[${i}].effectiveFrom`]}
               >
-                <Input type="month" value={r.month} onChange={(e) => set(i, { month: e.target.value })} />
+                <MonthInput value={r.month} onChange={(e) => set(i, { month: e.target.value })} />
               </Field>
               <Field id={`terms-${i}-table`} label={m.rateTable} required error={errors[`terms[${i}].rateTableId`]}>
                 <Select value={r.rateTableId} onChange={(e) => set(i, { rateTableId: e.target.value })}>

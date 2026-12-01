@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
 
 import { ITEM_KINDS, type ItemKind } from "./api";
@@ -170,11 +171,11 @@ export function DiscountsEditor({
           <div className="flex flex-wrap items-end gap-3 text-xs">
             <label className="flex flex-col gap-1">
               {m.discountFrom}
-              <Input type="month" value={r.fromMonth} onChange={(e) => set(i, { fromMonth: e.target.value })} />
+              <MonthInput value={r.fromMonth} onChange={(e) => set(i, { fromMonth: e.target.value })} />
             </label>
             <label className="flex flex-col gap-1">
               {m.discountUntil}
-              <Input type="month" value={r.toMonth} onChange={(e) => set(i, { toMonth: e.target.value })} />
+              <MonthInput value={r.toMonth} onChange={(e) => set(i, { toMonth: e.target.value })} />
             </label>
             <label className="flex items-center gap-1 pb-2">
               <input type="checkbox" checked={r.itemise} onChange={(e) => set(i, { itemise: e.target.checked })} />

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { Banner } from "@/components/ui/banner";
+import { MonthInput } from "@/components/ui/month-input";
 import { ProfessionalWorkGroups } from "@/features/work-groups/professional-work-groups";
 import { LayoutForm } from "@/configuration/layout-form";
 import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
@@ -348,14 +350,7 @@ export function ProfessionalEditor() {
 
       {!canEdit && <p className="text-sm text-muted-foreground">{m.adminOnly}</p>}
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {statusAction && (
         <form
@@ -429,10 +424,8 @@ export function ProfessionalEditor() {
                 error={errors.effectiveFrom}
                 className="max-w-xs"
               >
-                <Input
-                  type="month"
+                <MonthInput
                   value={effectiveFrom}
-                  min={monthOf(String(values.startedOn ?? today))}
                   onChange={(e) => setEffectiveFrom(e.target.value || monthOf(today))}
                 />
               </Field>

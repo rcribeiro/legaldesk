@@ -10,6 +10,8 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { Banner } from "@/components/ui/banner";
+import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -200,14 +202,7 @@ export function RateTablePage() {
       </div>
       {!canEdit && <p className="text-xs text-muted-foreground">{m.readOnly}</p>}
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {header && (
         <form
@@ -259,7 +254,7 @@ export function RateTablePage() {
         <div className="flex flex-wrap items-end gap-3">
           <Field id="rate-version-month" label={m.versionMonth}>
             {newMonth !== null ? (
-              <Input type="month" value={newMonth} onChange={(e) => setNewMonth(e.target.value)} />
+              <MonthInput value={newMonth} onChange={(e) => setNewMonth(e.target.value)} />
             ) : (
               <Select value={month ?? ""} onChange={(e) => setSelected(e.target.value)}>
                 {versions.map((v) => (

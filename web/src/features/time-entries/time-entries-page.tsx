@@ -19,6 +19,7 @@ import { ExportButton } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Banner } from "@/components/ui/banner";
 import { listMessages } from "@/components/list/messages";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
@@ -113,6 +114,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   // Each Professional's days close on their Office's calendar (ADR-0054 §4): another Professional's status is fetched once
   // when the User records or sees their time; until it arrives, the User's own.
   const [others, setOthers] = useState<Record<string, CutoffStatus>>({});
+  // Whom the quick-add form records for: the banner then speaks of their Office's calendar (a secretary recording a partner's time).
+  const [recordingFor, setRecordingFor] = useState("");
   const asked = useRef(new Set<string>());
   const statusFor = (professionalId: string | null | undefined): CutoffStatus | null => {
     if (!cutoff || !professionalId || professionalId === me?.id) return cutoff;
@@ -456,11 +459,21 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             autoFocus
             onSaved={() => setRefresh((x) => x + 1)}
             onCancel={closeQuickAdd}
+            onProfessionalChange={(id) => {
+              setRecordingFor(id);
+              statusFor(id);
+            }}
           />
         </div>
       )}
 
-      {cutoff && <CutoffBanner status={cutoff} />}
+      {cutoff && (
+        <CutoffBanner
+          status={
+            addOpen && !entryId && recordingFor && recordingFor !== me?.id ? (others[recordingFor] ?? cutoff) : cutoff
+          }
+        />
+      )}
 
       <WeekNavigator
         from={from}
@@ -515,14 +528,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         advanced={{ fields: advanced, conditions }}
       />
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
       <ResultCount count={list.status === "ok" ? list.data.total : null} />

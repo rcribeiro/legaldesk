@@ -692,6 +692,16 @@ export function MatterReviewEntriesPage() {
                     <Td className="whitespace-nowrap tabular-nums">{date(x.workedOn)}</Td>
                     <Td title={x.professional.name} className="font-semibold">
                       {x.professional.initials}
+                      {x.billedAs && x.billedAs.id !== x.professional.id && (
+                        <span
+                          className="block text-xs font-normal text-muted-foreground"
+                          title={format(m.billedAsMarker, { name: x.billedAs.name })}
+                          data-testid="billed-as-marker"
+                        >
+                          <Icon name="swap_horiz" size="sm" /> {x.billedAs.initials}
+                          <span className="sr-only">{format(m.billedAsMarker, { name: x.billedAs.name })}</span>
+                        </span>
+                      )}
                     </Td>
                     <Td>{x.activityType.name}</Td>
                     <Td className="max-w-xs">

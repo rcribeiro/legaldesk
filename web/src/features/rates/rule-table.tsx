@@ -7,9 +7,9 @@ import { listMessages } from "@/components/list/messages";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { MonthInput } from "@/components/ui/month-input";
 import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { useI18n } from "@/i18n/i18n";
 
@@ -56,7 +56,7 @@ export function RuleTable({
           {m.endBody}
           <label className="flex flex-col gap-1 text-xs font-semibold">
             {m.endMonthLabel}
-            <Input type="month" defaultValue={firmMonth()} onChange={(e) => (lastMonth.current = e.target.value)} />
+            <MonthInput defaultValue={firmMonth()} onChange={(e) => (lastMonth.current = e.target.value)} />
           </label>
         </span>
       ),

@@ -6,13 +6,14 @@ import {
   EmptyState,
   FilterBar,
   ListError,
+  NoAccess,
   Pagination,
   ResultCount,
   RowActionsTrigger,
   SkeletonRows,
   StatusTabs,
 } from "@/components/list/list-controls";
-import type { FilterField } from "@/components/list/list-query";
+import { isForbidden, type FilterField } from "@/components/list/list-query";
 import { listMessages } from "@/components/list/messages";
 import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
@@ -76,6 +77,17 @@ export function ArrangementsPage() {
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />
   );
   const newLink = clientId ? `/billing-arrangements/new?clientId=${clientId}` : "/billing-arrangements/new";
+
+  // Without billing-arrangements.view (a direct link): say so, with nothing to filter, export or create.
+  if (isForbidden(result))
+    return (
+      <section className="flex flex-col gap-4" aria-labelledby="arrangements-heading">
+        <h1 id="arrangements-heading" className="text-xl font-semibold">
+          {m.arrangements}
+        </h1>
+        <NoAccess />
+      </section>
+    );
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="arrangements-heading">

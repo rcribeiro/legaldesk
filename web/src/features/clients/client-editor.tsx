@@ -9,6 +9,7 @@ import { accessMessages } from "@/auth/access-messages";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { Banner } from "@/components/ui/banner";
 import { PlaceFields } from "@/components/address/place-fields";
 import { EmailList, PhoneList, SocialProfileList } from "@/components/contact-points/contact-points";
 import { mainOf, type EmailPoint, type PhonePoint, type SocialPoint } from "@/components/contact-points/types";
@@ -520,14 +521,7 @@ export function ClientEditor() {
         />
       )}
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {statusAction && (
         <form

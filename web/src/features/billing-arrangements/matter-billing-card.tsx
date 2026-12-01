@@ -8,6 +8,7 @@ import { accessMessages } from "@/auth/access-messages";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -164,7 +165,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
             </Select>
           </Field>
           <Field id="move-from" label={m.moveFrom} help={m.moveHelp} error={errors.fromMonth}>
-            <Input type="month" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <MonthInput value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field id="move-reason" label={m.reason} required error={errors.reason} className="min-w-48 flex-1">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} />
