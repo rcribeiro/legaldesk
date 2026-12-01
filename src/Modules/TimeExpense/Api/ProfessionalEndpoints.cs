@@ -41,20 +41,20 @@ internal static class ProfessionalEndpoints
             Results.Ok(await service.PersonCandidatesAsync(search ?? "", await SeesTaxIdsAsync(http), ct)));
 
         admin.MapPost("/", async (CreateProfessionalRequest request, ProfessionalService service, TimeExpenseClock clock, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CreateAsync(new CreateProfessional(request.PersonId, request.ToData(clock.Today), request.Period), ActorOf(http), ct), created: true));
+            ToHttp(await service.CreateAsync(new CreateProfessional(request.PersonId, request.ToData(clock.Today), request.Period), await ActorOfAsync(http), ct), created: true));
 
         admin.MapPut("/{id:guid}", async (Guid id, UpdateProfessionalRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, new UpdateProfessional(request.Version, request.ToData(), request.Period), ActorOf(http), ct)));
+            ToHttp(await service.UpdateAsync(id, new UpdateProfessional(request.Version, request.ToData(), request.Period), await ActorOfAsync(http), ct)));
 
         // Corrects only the Office and Practice Group of one period (owner, 2026-12-01), e.g. a migrated month without them.
         admin.MapPost("/{id:guid}/periods/{periodId:guid}/correct", async (Guid id, Guid periodId, CorrectPeriodInput request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CorrectPeriodAsync(id, periodId, request, ActorOf(http), ct)));
+            ToHttp(await service.CorrectPeriodAsync(id, periodId, request, await ActorOfAsync(http), ct)));
 
         admin.MapPost("/{id:guid}/deactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.DeactivateAsync(id, request.Reason, request.On, request.Version, ActorOf(http), ct)));
+            ToHttp(await service.DeactivateAsync(id, request.Reason, request.On, request.Version, await ActorOfAsync(http), ct)));
 
         admin.MapPost("/{id:guid}/reactivate", async (Guid id, StatusRequest request, ProfessionalService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.ReactivateAsync(id, request.Reason, request.Version, ActorOf(http), ct)));
+            ToHttp(await service.ReactivateAsync(id, request.Reason, request.Version, await ActorOfAsync(http), ct)));
 
         var categories = endpoints.MapGroup("/api/professional-categories").RequireAuthorization().WithTags("Professionals");
         var categoriesAdmin = endpoints.MapGroup("/api/professional-categories").RequirePermission(Permissions.ProfessionalsManage).WithTags("Professionals");
@@ -68,10 +68,10 @@ internal static class ProfessionalEndpoints
             await service.GetAsync(id, ct) is { } category ? Results.Ok(CategoryResponse.From(category)) : Results.NotFound());
 
         categoriesAdmin.MapPost("/", async (CategoryRequest request, CategoryService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.CreateAsync(request.ToData(), ActorOf(http), ct), created: true));
+            ToHttp(await service.CreateAsync(request.ToData(), await ActorOfAsync(http), ct), created: true));
 
         categoriesAdmin.MapPut("/{id:guid}", async (Guid id, CategoryRequest request, CategoryService service, HttpContext http, CancellationToken ct) =>
-            ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), ActorOf(http), ct)));
+            ToHttp(await service.UpdateAsync(id, request.Version ?? 0, request.ToData(), await ActorOfAsync(http), ct)));
     }
 
     /// <summary>Users who manage Professionals see and search by the Person's CPF; other Users don't (LGPD).</summary>
@@ -80,6 +80,10 @@ internal static class ProfessionalEndpoints
 
     private static Actor ActorOf(HttpContext http) =>
         new(http.User.Identity?.Name ?? "unknown", http.User.FindAll(LegalDeskClaims.Roles).Select(c => c.Value).ToList());
+
+    /// <summary>The acting User with their Permissions: a save answers with the Person's CPF only with persons.view-tax-ids.</summary>
+    private static async Task<Actor> ActorOfAsync(HttpContext http) =>
+        ActorOf(http) with { Permissions = (await http.AccessAsync()).Permissions };
 
     private static IResult ToHttp(Outcome<ProfessionalView> outcome, bool created = false) => outcome switch
     {
