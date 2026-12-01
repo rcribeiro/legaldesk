@@ -12,6 +12,7 @@ import { MatterPicker } from "@/features/time-entries/matter-picker";
 import { useI18n } from "@/i18n/i18n";
 
 import { ExportSettings } from "./export-settings";
+import { FixedFeeSettings } from "./fixed-fee-settings";
 import { HolidaySettings } from "./holiday-settings";
 import { CutoffSettings, type SettingsResponse } from "./cutoff-settings";
 import { tenantSettingsMessages } from "./messages";
@@ -215,6 +216,7 @@ export function SettingsPage() {
       <CutoffSettings settings={loaded} onSaved={apply} />
       <ExportSettings settings={loaded} onSaved={apply} />
       <HolidaySettings settings={loaded} onSaved={apply} />
+      <FixedFeeSettings settings={loaded} onSaved={apply} />
       <NumberingSettings settings={loaded} onSaved={apply} />
       <ValuationSettings settings={loaded} onSaved={apply} />
     </section>

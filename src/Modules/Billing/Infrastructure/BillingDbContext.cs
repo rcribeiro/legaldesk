@@ -29,6 +29,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<RateChange> RateChanges => Set<RateChange>();
     public DbSet<RateRule> RateRules => Set<RateRule>();
     public DbSet<LegalDesk.Modules.Billing.Preload.ValuationParityRow> ValuationParity => Set<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
+    public DbSet<FixedFeeInstalment> Instalments => Set<FixedFeeInstalment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,7 +66,11 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         // Billing Arrangements (ADR-0045). client_id references Legal's client, and the Payors' person_id and address_id
         // Legal's person and person_address: cross-module foreign keys written as SQL in the migration (ADR-0031).
         var arrangement = modelBuilder.Entity<BillingArrangement>();
-        arrangement.ToTable(this.PortableTable("billing_arrangement"), t => t.HasAllowedValues<ArrangementStatus>(this, "status"));
+        arrangement.ToTable(this.PortableTable("billing_arrangement"), t =>
+        {
+            t.HasAllowedValues<ArrangementStatus>(this, "status");
+            t.HasAllowedValues<FixedFeeCorrection>(this, "fixed_correction");
+        });
         arrangement.Property(a => a.Id).ValueGeneratedNever();
         arrangement.Property(a => a.Code).HasMaxLength(20);
         arrangement.HasIndex(a => a.Code).IsUnique();
@@ -127,6 +132,43 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         arrangement.Navigation(a => a.Payors).HasField("_payors");
         arrangement.HasMany(a => a.Coverage).WithOne().HasForeignKey(c => c.ArrangementId).OnDelete(DeleteBehavior.Cascade);
         arrangement.Navigation(a => a.Coverage).HasField("_coverage");
+        // Fixed-fee terms (spec §4.1), columns prefixed fixed_.
+        arrangement.Ignore(a => a.FixedFee);
+        arrangement.Property(a => a.FixedCurrency).HasMaxLength(3);
+        arrangement.Property(a => a.FixedBaseValue).HasPrecision(18, 2);
+        arrangement.Property(a => a.FixedCorrection).HasConversion<string>().HasMaxLength(20);
+        arrangement.Property(a => a.FixedCorrectionIndex).HasMaxLength(20);
+        arrangement.Property(a => a.FixedDescription).HasMaxLength(FixedFeeTerms.DescriptionMaxLength);
+
+        // Fixed-fee Instalments (glossary; spec §4.1, prebill-emission.md §4). matter_id references Legal's matter: a cross-module
+        // foreign key written as SQL in the migration (ADR-0031).
+        var instalment = modelBuilder.Entity<FixedFeeInstalment>();
+        instalment.ToTable(this.PortableTable("fixed_fee_instalment"), t => t.HasAllowedValues<InstalmentStatus>(this, "status"));
+        instalment.Property(i => i.Id).ValueGeneratedNever();
+        instalment.HasOne<BillingArrangement>().WithMany().HasForeignKey(i => i.ArrangementId).OnDelete(DeleteBehavior.Restrict);
+        instalment.HasIndex(i => new { i.ArrangementId, i.Status, i.DueDate }) // emission: an arrangement's pending ones due by a date
+            .HasDatabaseName(this.IsOracle() ? "IX_FIXED_FEE_INSTALMENT_DUE" : "ix_fixed_fee_instalment_due");
+        instalment.HasIndex(i => new { i.ArrangementId, i.DueDate, i.Number }) // the arrangement's list, keyset
+            .HasDatabaseName(this.IsOracle() ? "IX_FIXED_FEE_INSTALMENT_LIST" : "ix_fixed_fee_instalment_list");
+        instalment.HasIndex(i => i.MatterId);
+        instalment.HasIndex(i => new { i.ArrangementId, i.Number }).IsUnique() // one number per arrangement (the Pre-load numbers per arrangement)
+            .HasDatabaseName(this.IsOracle() ? "UX_FIXED_FEE_INSTALMENT_NUMBER" : "ux_fixed_fee_instalment_number");
+        instalment.Property(i => i.Number).HasPortableName(this, "instalment_number");
+        instalment.Property(i => i.BaseValue).HasPrecision(18, 2);
+        instalment.Property(i => i.CorrectedValue).HasPrecision(18, 2);
+        instalment.Property(i => i.Currency).HasMaxLength(3);
+        instalment.Property(i => i.Description).HasMaxLength(FixedFeeTerms.DescriptionMaxLength);
+        instalment.Property(i => i.ReviewNote).HasMaxLength(FixedFeeInstalment.TextMaxLength);
+        instalment.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+        instalment.Property(i => i.ApprovedBy).HasMaxLength(200);
+        instalment.Property(i => i.CreatedBy).HasMaxLength(200);
+        instalment.Property(i => i.UpdatedBy).HasMaxLength(200);
+        instalment.Property(i => i.LegacySource).HasMaxLength(60);
+        instalment.Property(i => i.LegacyId).HasMaxLength(100);
+        instalment.Property(i => i.LegacyInvoiceKey).HasMaxLength(100);
+        instalment.HasIndex(i => new { i.LegacySource, i.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        instalment.Property(i => i.Version).IsConcurrencyToken();
+        instalment.Ignore(i => i.Locked);
 
         var coverage = modelBuilder.Entity<BillingCoverage>();
         coverage.ToTable(this.PortableTable("billing_coverage"), t => t.HasAllowedValues<ItemKind>(this, "item_kind"));
@@ -355,7 +397,10 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         var stale = force ? arrangements : arrangements.Where(a => a.StatusMonth != month);
         var ready = stale.Where(a => a.Active
             && a.FeeTypeId != null
-            && FeeTypes.Any(t => t.Id == a.FeeTypeId && (t.Method == BillingMethod.Hourly || t.Method == BillingMethod.NoCharge))
+            && FeeTypes.Any(t => t.Id == a.FeeTypeId && (t.Method == BillingMethod.Hourly || t.Method == BillingMethod.NoCharge
+                || (t.Method == BillingMethod.FixedInstalments && a.FixedCurrency != null && a.FixedBaseValue != null
+                    && a.FixedPeriodicityMonths != null && a.FixedReferenceStart != null && a.FixedReferenceEnd != null
+                    && a.FixedFirstDueDate != null)))
             && a.Payors.Sum(p => p.Share) == 100m
             && Coverage.Any(c => c.ArrangementId == a.Id && c.FromMonth <= month && (c.ToMonth == null || c.ToMonth >= month)));
         if (force)
