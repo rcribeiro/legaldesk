@@ -73,8 +73,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const navigate = useNavigate();
   const { today } = useCurrentUser();
   const { can } = useAccess();
-  // Everyone's time: view-all or record-for-others (ADR-0036); recording for someone else: record-for-others.
-  const seesAll = can("time-entries.view-all") || can("time-entries.record-for-others");
+  // Lists beyond the User's own and team: everyone's with view-all or approve-any; with record-for-others, the entries they
+  // recorded for others (the server narrows it, ADR-0036 §11). Recording for someone else: record-for-others.
+  const seesAll =
+    can("time-entries.view-all") || can("time-entries.approve-any") || can("time-entries.record-for-others");
   const recordsForOthers = can("time-entries.record-for-others");
   // The User's team through Work Groups with the time-entries purpose, with what they may do for each (ADR-0043).
   // Counts only (the User's own Professional included in each total); the rights come for the rows shown, below.
@@ -100,9 +102,10 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const me = useMyProfessional();
   const settingsResult = useApi<TimeEntrySettings>("/api/time-entries/settings");
   const settings = settingsResult.status === "ok" ? settingsResult.data : DEFAULT_SETTINGS;
-  // Billable Time is read-only here; shown to everyone only when the Tenant turns it on (docs/specs/time-review-by-matter.md §3.2).
-  // TODO: time-entries.view-billing (permissions audit) replaces view-all here once it ships.
-  const showBillable = !!settings.showBillableTime || can("time-entries.view-all");
+  // How time is billed is a Permission (docs/specs/access-by-permission.md §3.3): every billing detail with view-billing; the
+  // Billable Time of one's own entries with view-own-billable-time (the server sends it only for those).
+  const viewsBilling = can("time-entries.view-billing");
+  const showBillable = viewsBilling || can("time-entries.view-own-billable-time");
   const cutoffResult = useApi<CutoffStatus>("/api/time-entries/cutoff/status");
   const cutoff = cutoffResult.status === "ok" && cutoffResult.data.enabled ? cutoffResult.data : null;
   // The days the User can no longer record or change; none for exempt Profiles (time-entries.closed-period).
@@ -203,16 +206,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       options: (activityTypes.status === "ok" ? activityTypes.data : []).map((t) => ({ value: t.id, label: t.name })),
     },
     { key: "billable", label: m.billable, type: "boolean" },
-    {
-      key: "billingStatus",
-      label: m.billingStatus,
-      type: "enum",
-      options: [
-        { value: "Unbilled", label: m.unbilled },
-        { value: "Billed", label: m.billed },
-        { value: "WrittenOff", label: m.writtenOff },
-      ],
-    },
+    ...(viewsBilling
+      ? [
+          {
+            key: "billingStatus",
+            label: m.billingStatus,
+            type: "enum" as const,
+            options: [
+              { value: "Unbilled", label: m.unbilled },
+              { value: "Billed", label: m.billed },
+              { value: "WrittenOff", label: m.writtenOff },
+            ],
+          },
+        ]
+      : []),
     {
       key: "approvalStatus",
       label: m.approval,
@@ -223,8 +230,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         { value: "Rejected", label: am.rejected },
       ],
     },
-    { key: "reviewed", label: m.reviewed, type: "boolean" },
-    { key: "onPreBill", label: m.onPreBill, type: "boolean" },
+    ...(viewsBilling
+      ? [
+          { key: "reviewed", label: m.reviewed, type: "boolean" as const },
+          { key: "onPreBill", label: m.onPreBill, type: "boolean" as const },
+        ]
+      : []),
     // E-billing codes copied onto the entry (ADR-0037 §4).
     { key: "ebillingCodeSet", label: em.codeSet, type: "text" },
     { key: "ebillingPhase", label: em.entryPhase, type: "text" },
@@ -536,6 +547,7 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             entries={list.status === "ok" ? list.data.items : null}
             showProfessional={(seesAll && !professionalId) || teamView}
             showBillableTime={showBillable}
+            sortsByBilling={viewsBilling}
             isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
             reclassification={!!cutoff?.reclassification}
             sort={sort}

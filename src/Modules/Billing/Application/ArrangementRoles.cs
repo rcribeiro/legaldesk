@@ -252,7 +252,7 @@ internal sealed class PersonsMergedHandler(BillingDbContext db, BillingClock clo
 
         var now = clock.Now;
         var ids = merged.ToList();
-        foreach (var arrangement in await db.Arrangements.Where(a => a.Payors.Any(p => ids.Contains(p.PersonId))).ToListAsync(ct))
+        foreach (var arrangement in await db.Arrangements.Where(a => a.Payors.Any(p => ids.Contains(p.PersonId) || p.Contacts.Any(c => ids.Contains(c.PersonId)))).ToListAsync(ct))
         {
             if (arrangement.MovePayors(merged, keptPersonId))
             {

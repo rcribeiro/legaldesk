@@ -21,6 +21,25 @@ Los porcentajes tienen hasta dos decimales y deben sumar **exactamente 100 %**; 
 
 Cuando se unifican dos personas, los pagadores pasan al registro conservado; si ambas pagaban el mismo acuerdo, los porcentajes se suman.
 
+## Contactos de facturación
+
+Cada pagador tiene uno o más **contactos de facturación**: quién recibe su factura. El pagador es quien debe; el contacto es quien recibe. Muchas veces son la misma persona, pero no siempre: la empresa paga y sus facturas van a María, en su estudio contable.
+
+- Un contacto es una persona (no necesita CPF), a la que se llega por el **correo electrónico**, el **teléfono** y, si hace falta, la **dirección de envío** elegidos para ella. En blanco, valen el correo y el teléfono principales de la persona.
+- **Exactamente un contacto es el principal**: es el destinatario de la factura; los demás reciben copia.
+- **La factura y la NFS-e van a la dirección de facturación del pagador.** Elige una dirección de envío solo cuando la factura se manda a otro lugar.
+- Un pagador nuevo empieza con él mismo como contacto principal, en su correo principal.
+- Si se quita de la persona un correo, teléfono o dirección elegido, la pantalla lo avisa y usa el principal hasta que elijas otro.
+- Cuando se unifican dos personas, los contactos pasan a la persona que se mantiene, con el correo elegido.
+
+Abre **Contactos y valores propios** en la fila del pagador para editarlos.
+
+## Valores propios de un pagador
+
+Cada pagador recibe su propia factura, por su parte. Algunos valores pueden ser distintos para él: **moneda**, **idioma de la factura** e **idioma de la carta**. En blanco, vale el valor del acuerdo.
+
+Junto a cada uno, la pantalla muestra el **valor efectivo** y de dónde viene: "del acuerdo" o "de este pagador". Por ejemplo, en un acuerdo en reales, el pagador "Fictícia Holding Inc." con moneda USD factura su parte en dólares ("USD (de este pagador)") y sigue en portugués ("Portugués (del acuerdo)"). Borrar su moneda vuelve a "BRL (del acuerdo)". Cuando algún pagador tiene valores propios, la sección de pagadores avisa cuántos.
+
 ## Asuntos y registros cubiertos
 
 Cada fila de la **cobertura** dice qué tipo de registro de un asunto factura el acuerdo, **desde qué mes** y, si quieres, **hasta qué mes**. Los tipos de registro son **honorarios** (las horas y lo que el tipo de honorario calcula a partir de ellas, como un fijo, un tope o un mínimo), **servicios tarifados**, **gastos** y **honorarios de éxito**.

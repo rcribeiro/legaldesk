@@ -60,14 +60,20 @@ internal sealed class MatterExportSource(MatterService service) : IListExportSou
         var q = new ListQueryString(query);
         // The Billing Arrangements' filter and columns only with billing-arrangements.view (billing-arrangements.md §7.1).
         var arrangements = actor.Can(Platform.Identity.Contracts.Permissions.BillingArrangementsView);
-        var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(q.All("f"), arrangements, cancellationToken);
+        var (others, reviewers, reviewerProblems) = MatterService.ReviewerFilters(q.All("f"));
+        if (reviewerProblems.Count > 0)
+        {
+            return ListExportPlan.Invalid(reviewerProblems);
+        }
+
+        var (rest, ids, idProblems) = await service.ArrangementFiltersAsync(others, arrangements, cancellationToken);
         if (idProblems.Count > 0)
         {
             return ListExportPlan.Invalid(idProblems);
         }
 
         var matterQuery = new MatterQuery(q.Id("clientId"), q.Text("search"), q.Enum<OpenStatus>("status"), q.Boolean("active"), 1, 1,
-            q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"), ids);
+            q.Boolean("blocked"), q.Boolean("confidential"), q.Boolean("withIssues"), ids, reviewers);
         if (!MatterService.Fields.TryParse(q.Text("sort"), rest, out var criteria, out var problems) || q.Problems.Count > 0)
         {
             return ListExportPlan.Invalid([.. problems, .. q.Problems]);

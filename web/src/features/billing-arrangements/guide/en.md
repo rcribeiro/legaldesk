@@ -21,6 +21,25 @@ Shares have up to two decimals and must add up to **exactly 100%**; the system c
 
 When two people are merged, the payors move to the record kept; if both paid the same arrangement, their shares are added up.
 
+## Billing contacts
+
+Each payor has one or more **billing contacts**: who receives its invoice. The payor owes the money; the contact receives the invoice. They are often the same, but not always: a company pays, and its invoices go to Maria at its accounting firm.
+
+- A contact is a person (no CPF needed), reached at the **email**, **phone** and, when needed, **mailing address** chosen for them. Left blank, the person's main email and phone are used.
+- **Exactly one contact is the primary one**: the addressee (Attn) of the invoice; the others get a copy.
+- **The invoice and the NFS-e go to the payor's billing address.** Choose a mailing address only when the invoice is sent somewhere else.
+- A new payor starts with itself as the primary contact, at its main email.
+- If a chosen email, phone or address is removed from the person, the screen says so and uses the main one until you choose another.
+- When two people are merged, the contacts move to the person kept, with the email chosen.
+
+Open **Contacts and own values** on the payor's row to edit them.
+
+## A payor's own values
+
+Each payor receives its own invoice for its share. Some values can be different for it: **currency**, **invoice language** and **cover letter language**. Left blank, the arrangement's value applies.
+
+Next to each one, the screen shows the **effective value** and where it comes from: "from the arrangement" or "this payor's". For example, in an arrangement billed in reais, the payor "Fictícia Holding Inc." with currency USD is billed its share in dollars ("USD (this payor's)") and stays in Portuguese ("Portuguese (from the arrangement)"). Clearing its currency goes back to "BRL (from the arrangement)". When any payor has its own values, the payors section says how many.
+
 ## Matters and items covered
 
 Each **coverage** row says which kind of item of a matter the arrangement bills, **from which month** and, optionally, **until which month**. The kinds of items are **fees** (time, and what the fee type computes from it, such as a flat fee, a cap or a minimum), **flat-fee services**, **expenses** and **success fees**.

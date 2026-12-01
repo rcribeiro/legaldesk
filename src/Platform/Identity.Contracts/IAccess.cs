@@ -102,6 +102,12 @@ public interface IUserDirectory
     /// </summary>
     Task<IReadOnlySet<string>> MayEverAsync(IReadOnlyCollection<string> logins, IReadOnlyCollection<string> anyOf, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The known Users holding at least one Profile that grants any of <paramref name="anyOf"/> (assigned, the Administrator
+    /// through the bootstrap, or the default Profile when they hold none). At most a few thousand Users: read at once.
+    /// </summary>
+    Task<IReadOnlySet<string>> HoldingAsync(IReadOnlyCollection<string> anyOf, CancellationToken cancellationToken);
+
     /// <summary>Which of <paramref name="logins"/> act only with the default Profile: no Profile given and no sign-in bootstrap (unknown sign-ins too).</summary>
     Task<IReadOnlySet<string>> DefaultOnlyAsync(IReadOnlyCollection<string> logins, CancellationToken cancellationToken);
 }
