@@ -30,7 +30,7 @@ test("a Tenant Admin adds, edits and deletes a firm holiday", async ({ page }) =
   await page.getByRole("button", { name: "Novo feriado" }).first().click();
   await page.locator("#holiday-date").fill(`${year}-07-09`);
   await page.getByRole("textbox", { name: "Nome", exact: true }).fill(stateName);
-  await page.getByLabel("Abrangência").selectOption("State");
+  await page.locator("#holiday-scope").selectOption("State");
   await page.getByLabel("Estado (UF)").selectOption("SP");
   await page.getByLabel("Horas sem expediente").fill("4");
   await page.getByRole("button", { name: "Salvar" }).click();

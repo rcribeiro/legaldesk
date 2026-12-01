@@ -385,7 +385,7 @@ export function FirmHolidaysPage() {
   );
 
   const tabs = (
-    <div data-tour="firm-holiday-scopes" aria-label={m.scope}>
+    <div data-tour="firm-holiday-scopes">
       <StatusTabs
         value={scopeTab}
         onChange={(v) => setScopeTab(v as HolidayScope | "")}
