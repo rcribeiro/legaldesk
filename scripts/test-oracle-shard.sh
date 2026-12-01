@@ -85,7 +85,7 @@ run_shard() {
     local f=()
     for c in "${mine[@]}"; do f+=(--filter-class "$NS.$c"); done
     dotnet test --project tests/Host.Api.Tests "${f[@]}" \
-      --results-directory "$results" --report-xunit --report-xunit-filename Host.Api.Tests.xml "$@" || status=1
+      --results-directory "$results" --report-xunit-xml --report-xunit-xml-filename Host.Api.Tests.xml "$@" || status=1
   fi
   if ((shard == SHARDS)); then
     echo "Shard $shard also runs every other test project."
@@ -95,7 +95,7 @@ run_shard() {
       d=$(dirname "$p")
       [[ "$d" == tests/Host.Api.Tests || "$d" == tests/TestSupport ]] && continue
       dotnet test --project "$d" --results-directory "$results" \
-        --report-xunit --report-xunit-filename "$(basename "$d").xml" "$@" || status=1
+        --report-xunit-xml --report-xunit-xml-filename "$(basename "$d").xml" "$@" || status=1
     done
   fi
 
