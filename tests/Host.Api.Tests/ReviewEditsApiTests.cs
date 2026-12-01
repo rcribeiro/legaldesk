@@ -173,9 +173,9 @@ public sealed class ReviewEditsApiTests(DatabaseFixture database)
         }
 
         coverage.Calls.Clear();
-        var answers = await TransferAsync(carla, m2, null, (good, null), (stale, 0), (locked, null));
+        var answers = await TransferAsync(carla, m2, null, (good, null), (stale, await VersionAsync(stale) + 7), (locked, null));
         Assert.Equal([null, "stale", "entry-locked"], answers.Select(Code));
-        Assert.Equal([$"removed:{team.Matter}", $"recorded:{m2}"], coverage.Calls.Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { $"recorded:{m2}", $"removed:{team.Matter}" }.Order(StringComparer.Ordinal), coverage.Calls.Order(StringComparer.Ordinal));
         Assert.Equal("same-matter", Code((await TransferAsync(carla, team.Matter, null, (stale, null)))[0]));
         var sameDay = await WorkGroupTeam.JsonAsync(await carla.PostAsJsonAsync($"/api/time-entries/{stale["id"]}/review-edit",
             new { version = await VersionAsync(stale), workedOn = $"{day:yyyy-MM-dd}" }, ct), ct);
@@ -187,7 +187,8 @@ public sealed class ReviewEditsApiTests(DatabaseFixture database)
         await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync($"/api/matters/{closed}/close", new { reason = "Concluído", on = "2024-06-30" }, ct), ct);
         Assert.Equal("matter-closed", Code((await TransferAsync(carla, closed, null, (stale, null)))[0]));
         await WorkGroupTeam.JsonAsync(await admin.PostAsync("/api/ebilling/seed-sets/UTBMS-LIT-1997/activate", null, ct), ct, HttpStatusCode.Created);
-        var sets = (await admin.GetFromJsonAsync<JsonArray>("/api/ebilling/code-sets", ct))!;
+        var listed = (await admin.GetFromJsonAsync<JsonNode>("/api/ebilling/code-sets", ct))!;
+        var sets = listed is JsonArray array ? array : listed["items"]!.AsArray();
         var setId = (string)sets.First(x => (string)x!["key"]! == "UTBMS-LIT-1997")!["id"]!;
         var ebilled = await WorkGroupTeam.JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
@@ -285,9 +286,16 @@ public sealed class ReviewEditsApiTests(DatabaseFixture database)
             await db.SaveChangesAsync(ct);
         }
 
+        Dictionary<Guid, int> versions;
+        await using (var scope = factory.Services.CreateTenantScope(tenant))
+        {
+            versions = await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.AsNoTracking()
+                .Where(e => e.MatterId == Guid.Parse(team.Matter)).ToDictionaryAsync(e => e.Id, e => e.Version, ct);
+        }
+
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/time-entries/transfer")
         {
-            Content = JsonContent.Create(new { matterId = m2, items = ids.Select(id => new { id, version = 0 }).ToArray() }),
+            Content = JsonContent.Create(new { matterId = m2, items = ids.Select(id => new { id, version = versions[id] }).ToArray() }),
         };
         var response = await carla.MeasuredAsync("POST /api/time-entries/transfer (500 entries)", request, ct);
         var body = await WorkGroupTeam.JsonAsync(response, ct);
