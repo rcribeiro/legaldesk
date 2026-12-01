@@ -208,6 +208,21 @@ public sealed class PrebillMathTests
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(20 * 120, result.Groups.Count); // 40 Professionals × 3 rates per Matter, one accumulator each
         Assert.True(allocated < 2_000_000, $"{allocated:N0} bytes for 10,000 lines");
+
+        // Split by month (spec §3.6 step 3): an accumulator per group and month, still not per line.
+        var sep = new DateOnly(2026, 9, 1);
+        var oct = new DateOnly(2026, 10, 1);
+        var split = input with
+        {
+            Matters = [.. matters.Select(m => m with { Time = [.. m.Time.Select((t, i) => t with { Month = i % 2 == 0 ? sep : oct })] })],
+            DiscountsByMonth = new Dictionary<DateOnly, IReadOnlyList<MathDiscount>> { [sep] = [input.Discounts[0]], [oct] = input.Discounts },
+        };
+        PrebillMath.Compute(split); // warm up
+        before = GC.GetAllocatedBytesForCurrentThread();
+        result = PrebillMath.Compute(split);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(20 * 120, result.Groups.Count);
+        Assert.True(allocated < 4_000_000, $"{allocated:N0} bytes for 10,000 lines split over two months");
     }
 
     private static PrebillMathInput RandomInput(Random random)

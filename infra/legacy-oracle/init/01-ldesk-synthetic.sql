@@ -220,6 +220,22 @@ INSERT INTO ssjr.log_sem_chave VALUES ('sync', DATE '2026-11-01');
 INSERT INTO ssjr.log_sem_chave VALUES ('carga', NULL);
 GRANT SELECT ON ssjr.fat_parametro TO ldesk;
 GRANT SELECT ON ssjr.log_sem_chave TO ldesk;
+-- SISJURI preferences (SSJR.CAD_PREFERENCIA) and their exceptions (SSJR.CAD_PREFEXCECAO), with the columns SISJURI reads
+-- (SJ Repositorio/Funcoes/DAOsImp/UFuncoesPrefDBXDAO.pas, fnQueryPref and fnQueryPrefExcecao). Synthetic values: instalment
+-- lead days 10 (national) and 30 (foreign), exceptions per Client (CODIGO1) and one per Client + second code.
+CREATE TABLE ssjr.cad_preferencia (id_preferencia NUMBER NOT NULL PRIMARY KEY, nome VARCHAR2(30) NOT NULL, valor VARCHAR2(2000),
+  excecao VARCHAR2(1) DEFAULT 'N', descricao VARCHAR2(200));
+CREATE TABLE ssjr.cad_prefexcecao (id_preferencia NUMBER NOT NULL, codigo1 VARCHAR2(20) NOT NULL, codigo2 VARCHAR2(20), valor VARCHAR2(2000));
+INSERT INTO ssjr.cad_preferencia VALUES (1, 'SUGVENCNAC', '10', 'S', 'Sugestão de vencimento nacional (dias)');
+INSERT INTO ssjr.cad_preferencia VALUES (2, 'SUGVENCINTER', '30', 'S', 'Sugestão de vencimento internacional (dias)');
+INSERT INTO ssjr.cad_preferencia VALUES (3, 'VINCTSFATFIXO', 'N', 'N', 'Vincula time sheets ao faturamento fixo');
+INSERT INTO ssjr.cad_prefexcecao VALUES (1, '101', NULL, '15');
+INSERT INTO ssjr.cad_prefexcecao VALUES (1, '102', NULL, '15');
+INSERT INTO ssjr.cad_prefexcecao VALUES (1, '103', NULL, '5');
+INSERT INTO ssjr.cad_prefexcecao VALUES (1, '103', '0001', '20');
+INSERT INTO ssjr.cad_prefexcecao VALUES (3, '101', NULL, 'S');
+GRANT SELECT ON ssjr.cad_preferencia TO ldesk;
+GRANT SELECT ON ssjr.cad_prefexcecao TO ldesk;
 COMMIT;
 
 -- A log table, which the platform does not take over: the Legacy Archive must leave it out (ADR-0030).
@@ -448,6 +464,16 @@ INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor,
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-fluxo', 'CORTE_FLUXO_REVISAO', 'Quantidade de dias úteis para permitir o ajuste no timesheet em caso de reprovação do lançamento', 'C', '2', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-corte-data', 'PERIODO_CORTE_DATA', 'Período de corte por dia do mês. 1/2/.../31/N', 'C', NULL, 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempots', 'TEMPO_TS', 'Exibir o tempo dos time sheets em <HM> horas e minutos ou <UT> UTs.', 'O', 'HM', 'Timesheet');
+-- The back office in use (Dados Oficiais.sql:5278): LegalDesk, so the Pre-load never reads SISJURI's preferences; one Profile
+-- exception (SIS_PREFERENCIA_PERFIL, "Instalação LegalDesk 01 - Estrutura Dados.sql":449-470) for `make legacy-settings`.
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-backoffice', 'LD_BACKOFFICE', 'Indica o BackOffice utilizado. (S - Sisjuri / P - Protheus / L - LegalDesk)', 'O', 'L', 'Sistema');
+CREATE TABLE ldesk.sis_preferencia_perfil (
+  id_preferencia_perfil VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, id_perfil VARCHAR2(50) NOT NULL,
+  nome VARCHAR2(50) NOT NULL, valor VARCHAR2(500), data_inclusao TIMESTAMP WITH TIME ZONE, usuario_inclusao VARCHAR2(50),
+  data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50), id_preferencia VARCHAR2(50) NOT NULL);
+INSERT INTO ldesk.sis_preferencia_perfil (id_preferencia_perfil, id_perfil, nome, valor, id_preferencia) VALUES ('pp-1', 'perfil-ficticio', 'LD_BACKOFFICE', 'S', 'pref-backoffice');
+-- The Complementary Time Client has a per-Profile value too: a record id, which the settings command never prints.
+INSERT INTO ldesk.sis_preferencia_perfil (id_preferencia_perfil, id_perfil, nome, valor, id_preferencia) VALUES ('pp-2', 'perfil-ficticio', 'CLIENTE_TEMPOCOMP', 'c-acme-02', 'pref-tempocomp');
 COMMIT;
 -- Holidays (LDESK.CAD_FERIADO, "Instalação LegalDesk 01 - Estrutura Dados.sql":7202-7220, without tablespaces): yearly ones
 -- (ANO null), a dated one, an office's copy of a yearly one on the same day (kept: another scope), and an office's own holiday.

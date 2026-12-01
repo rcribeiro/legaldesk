@@ -383,7 +383,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         await using var _ = s;
         var ct = TestContext.Current.CancellationToken;
 
-        // 50,000 billable October entries of CF on M1, written directly (the API would take an hour), valued before measuring.
+        // 50,000 billable entries of CF on M1, half in September and half in October, written directly (the API would take an hour),
+        // valued before measuring. The Matter discount changes in October, so the Pre-bill is split by month (spec §3.6 step 3).
         const int Lines = 50_000;
         var now = DateTimeOffset.UtcNow;
         for (var start = 0; start < Lines; start += 5000)
@@ -393,7 +394,7 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
             for (var i = start; i < start + 5000; i++)
             {
                 te.TimeEntries.Add(LegalDesk.Modules.TimeExpense.Domain.TimeEntry.Create(new LegalDesk.Modules.TimeExpense.Domain.TimeEntryData(
-                    Guid.Parse(s.Cf), Guid.Parse(s.M1), Guid.Parse(s.Activity), new DateOnly(2026, 10, 1 + (i % 30)), 6 + (i % 7), "Lançamento sintético", null, true), "test", now));
+                    Guid.Parse(s.Cf), Guid.Parse(s.M1), Guid.Parse(s.Activity), new DateOnly(2026, 9 + (i % 2), 1 + (i % 30)), 6 + (i % 7), "Lançamento sintético", null, true), "test", now));
             }
 
             await te.SaveChangesAsync(ct);
@@ -414,6 +415,14 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         // The batch alone (this collection runs on its own): the live managed heap after a full collection, every 100 ms; its peak above
         // the baseline is the run's working set, at most 64 MB (spec §4).
         var arrangement = await s.Api.OwnArrangementAsync(s.M1, ct);
+        var rows = arrangement["coverage"]!.AsArray().SelectMany(c => (string)c!["itemKind"]! == "Fees"
+            ? new object[]
+            {
+                new { matterId = (string)c["matterId"]!, itemKind = "Fees", fromMonth = (string)c["fromMonth"]!, toMonth = (string?)"2026-09-01", matterDiscountPercent = (decimal?)10m },
+                new { matterId = (string)c["matterId"]!, itemKind = "Fees", fromMonth = (string)"2026-10-01", toMonth = (string?)c["toMonth"], matterDiscountPercent = (decimal?)5m },
+            }
+            : [new { matterId = (string)c["matterId"]!, itemKind = (string)c["itemKind"]!, fromMonth = (string)c["fromMonth"]!, toMonth = (string?)c["toMonth"], matterDiscountPercent = (decimal?)null }]).ToList();
+        await s.Api.PutAsJsonAsync($"/api/billing-arrangements/{arrangement["id"]}/coverage", new { version = (int)arrangement["version"]!, coverage = rows }, ct).OkAsync(ct);
         GC.Collect();
         var baseline = GC.GetTotalMemory(forceFullCollection: true);
         var peak = baseline;
@@ -442,6 +451,8 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.True(megabytes < 64, $"peak live heap +{megabytes:F1} MB");
         var prebill = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills?batchId={batch}", ct))!["items"]![0]!;
         Assert.Equal(Lines, (int)prebill["lines"]!);
+        var page = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{(string)prebill["id"]!}", ct))!;
+        Assert.Equal(["2026-09-01", "2026-10-01"], page["sections"]![0]!["discountLines"]!.AsArray().Select(d => (string)d!["month"]!));
     }
 
     private static Task<HttpResponseMessage> PutAsync(HttpClient api, JsonObject arrangement, object[] discounts, object[] payors, CancellationToken ct) =>

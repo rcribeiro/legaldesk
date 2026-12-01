@@ -155,7 +155,7 @@ public sealed record MathPayor(Guid PayorId, decimal Share, decimal? DiscountPer
 public sealed record MathInvoiceDiscount(DiscountKind Kind, decimal Value, bool Replace = true);
 
 /// <param name="Discounts">The discounts in force, in print order. When <paramref name="DiscountsByMonth"/> is given, every discount of any
-/// month, in print order (it numbers the lines), and the discounts of undated items.</param>
+/// month, in print order (it numbers the lines); every item then has a month.</param>
 /// <param name="DiscountsByMonth">Null: one set of discounts for the whole Pre-bill. Given: the Pre-bill is split by month (owner decision
 /// 7C): each Matter's fees are split by the month of their items and each month takes the discounts in force in it (spec §3.6 step 3).</param>
 public sealed record PrebillMathInput(
@@ -199,7 +199,7 @@ public static class PrebillMath
 
     public const string DiscountsExceedAmount = "discounts-exceed-amount";
 
-    /// <summary>The month of undated items (they take <see cref="PrebillMathInput.Discounts"/>); sorts before every month.</summary>
+    /// <summary>The one "month" of a Pre-bill not split by month (an undated item of a split one is an error); sorts before every month.</summary>
     private static readonly DateOnly Undated = DateOnly.MinValue;
 
     private readonly record struct GroupKey(Guid MatterId, Guid BilledAs, decimal Rate, string? InvoiceCategory, string RateCurrency, decimal Factor);
@@ -307,8 +307,10 @@ public static class PrebillMath
             monthTaken[m] = new decimal[months[m].Length];
         }
 
+        // Split by month, every item has a month with its discounts: never one month's discounts for undated work.
         IReadOnlyList<MathDiscount> ListFor(DateOnly month) =>
-            !split || month == Undated ? input.Discounts
+            !split ? input.Discounts
+            : month == Undated ? throw new ArgumentException("An item without a month in a Pre-bill split by month.", nameof(input))
             : byMonth!.TryGetValue(month, out var list) ? list
             : throw new ArgumentException($"No discounts given for {month:yyyy-MM}.", nameof(input));
 
