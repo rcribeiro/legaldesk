@@ -63,6 +63,10 @@ Quando a regra tem mais de um **pagador**, cada caso mostra a parte de cada um, 
 
 Clique em **Ver lançamentos** num caso para ver as horas e parcelas dele, 50 por vez, com **Anteriores** e **Próximas**. Abrir outro caso fecha o anterior, para a tela continuar rápida mesmo numa pré-fatura com milhares de lançamentos. Cada lançamento mostra a data, o tipo de atividade e a descrição, o profissional, as horas faturáveis, o valor-hora, o valor e a situação da aprovação e da revisão por caso no momento da geração.
 
+## Exportar
+
+**Exportar** na lista gera uma planilha das pré-faturas do filtro e da aba atuais; **Exportar lançamentos** na pré-fatura, uma planilha com todos os lançamentos dela, com caso, profissional, tipo de atividade, descrição e horas. Exportações grandes são preparadas em segundo plano e ficam em **Minhas exportações**. Sem a permissão de ver valores, as colunas de valores saem em branco.
+
 ## Valores mudaram desde a geração
 
 Se o valor-hora de algum lançamento muda depois que a pré-fatura foi gerada (por exemplo, uma tabela de honorários corrigida), a pré-fatura mostra o aviso **Valores mudaram desde a geração** com a diferença. A pré-fatura não muda sozinha: o que foi conferido continua igual. Para usar os valores novos, use **Cancelar e gerar de novo**: a pré-fatura é cancelada com o motivo e um novo lote gera a pré-fatura da regra para o mesmo período. Essa ação só fica disponível com a regra ativa. Se o novo lote não puder começar, a tela avisa que a pré-fatura já foi cancelada e oferece **Gerar de novo**, com a mesma regra e o mesmo período.

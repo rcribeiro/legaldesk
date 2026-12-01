@@ -63,6 +63,16 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         // Read from the entry and the Professional for the page (ADR-0055 §2), never copied onto the line.
         Assert.All(lines, l => Assert.Equal(("Pesquisa fictícia", "Pesquisa"), ((string)l!["narrative"]!, (string)l["activityType"]!)));
         Assert.All(lines, l => Assert.EndsWith("Fictício", (string)l!["billedAs"]!, StringComparison.Ordinal));
+
+        // Exports (ADR-0048): the Pre-bill as the list shows it, and its lines in the page's order with their texts.
+        var listCsv = (await s.Api.ExportStringAsync("prebills", $"arrangementId={arrangement["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("number;state;client_code;client_name;arrangement_code", listCsv[0], StringComparison.Ordinal);
+        Assert.Equal(2, listCsv.Length);
+        var linesCsv = (await s.Api.ExportStringAsync("prebill-lines", $"prebillId={row["id"]}", ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("prebill_number;matter_code;matter_title;day;kind;billed_as;activity_type;narrative", linesCsv[0], StringComparison.Ordinal);
+        Assert.Equal(lines.Count + 1, linesCsv.Length);
+        Assert.All(linesCsv.Skip(1), l => Assert.Contains("\"Pesquisa fictícia\"", l, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.BadRequest, (await s.Api.PostAsJsonAsync("/api/exports", new { list = "prebill-lines", query = "" }, ct)).StatusCode);
         Assert.Equal(10m, (decimal)page["snapshot"]!["discounts"]![0]!["percent"]!);
 
         // Example 12: the arrangement's discount becomes 15%; the Pre-bill keeps the terms it was generated with.

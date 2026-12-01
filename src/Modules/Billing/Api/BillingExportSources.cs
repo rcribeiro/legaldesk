@@ -1,4 +1,5 @@
 using LegalDesk.Modules.Billing.Application;
+using LegalDesk.Modules.Billing.Application.Prebills;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Platform.Exports.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts.Lists;
@@ -130,5 +131,68 @@ internal sealed class RateRuleExportSource(RateRuleService service) : IListExpor
         }
 
         return new(await service.ExportAsync(rules, criteria, cancellationToken), []);
+    }
+}
+
+/// <summary>
+/// Pre-bills as an Export (docs/specs/prebill-emission.md §3.11): the query string of <c>GET /api/prebills</c>, for
+/// <c>prebills.view</c>; amounts only with <c>billing.view-amounts</c>.
+/// </summary>
+internal sealed class PrebillExportSource(PrebillExports exports) : IListExportSource
+{
+    public string Key => "prebills";
+
+    public string FileStem => "pre-faturas";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Pré-faturas", ["en"] = "Pre-bills", ["es"] = "Prefacturas" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var prebills = new PrebillQuery(q.Enum<PrebillState>("state"), q.Id("clientId"), q.Id("arrangementId"), q.Id("batchId"), q.Id("billingAttorneyId"),
+            q.Date("feesTo"), null, 1);
+        if (q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid(q.Problems);
+        }
+
+        return new(await exports.PrebillsAsync(prebills, actor.Can(PrebillService.ViewAmounts), cancellationToken), []);
+    }
+}
+
+/// <summary>
+/// A Pre-bill's lines (<c>prebillId=</c>) or a batch's (<c>batchId=</c>) as an Export, in the Pre-bill page's order, for
+/// <c>prebills.view</c>; rates and values only with <c>billing.view-amounts</c>.
+/// </summary>
+internal sealed class PrebillLineExportSource(PrebillExports exports) : IListExportSource
+{
+    public string Key => "prebill-lines";
+
+    public string FileStem => "lancamentos-da-pre-fatura";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Lançamentos da pré-fatura", ["en"] = "Pre-bill entries", ["es"] = "Registros de la prefactura" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.PrebillsView];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var prebillId = q.Id("prebillId");
+        var batchId = q.Id("batchId");
+        if (q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid(q.Problems);
+        }
+
+        if (prebillId is null == batchId is null)
+        {
+            return ListExportPlan.Invalid([new ListProblem("prebillId", "one-of", "Choose one Pre-bill or one batch.")]);
+        }
+
+        return new(await exports.LinesAsync(prebillId, batchId, actor.Can(PrebillService.ViewAmounts), cancellationToken), []);
     }
 }

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useApiClient } from "@/api/http";
 import { useAccess } from "@/auth/access";
 import { EmptyState, SkeletonRows } from "@/components/list/list-controls";
+import { ExportButton } from "@/components/list/sort-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -333,9 +334,19 @@ export function PrebillPage() {
       )}
 
       <section aria-labelledby="prebill-sections" className="flex flex-col gap-3" data-tour="prebill-sections">
-        <h2 id="prebill-sections" className="text-base font-semibold">
-          {m.sectionsTitle}
-        </h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 id="prebill-sections" className="mr-auto text-base font-semibold">
+            {m.sectionsTitle}
+          </h2>
+          <span data-tour="prebill-export">
+            <ExportButton
+              list="prebill-lines"
+              query={`prebillId=${prebill.id}`}
+              count={prebill.lines}
+              label={m.exportLines}
+            />
+          </span>
+        </div>
         {prebill.sectionsTruncated && <p className="text-sm text-muted-foreground">{m.sectionsTruncated}</p>}
         {prebill.sections.map((section) => (
           <SectionCard

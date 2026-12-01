@@ -63,6 +63,10 @@ When the arrangement has more than one **payor**, each matter shows each payor's
 
 Click **Show entries** on a matter to see its time and installments, 50 at a time, with **Previous** and **Next**. Opening another matter closes the one before, so the page stays fast even on a pre-bill with thousands of entries. Each entry shows the date, the activity type and narrative, the timekeeper, the billable hours, the rate, the amount and its approval and matter review status when the pre-bill was generated.
 
+## Export
+
+**Export** on the list creates a spreadsheet of the pre-bills on the current filter and tab; **Export entries** on a pre-bill, a spreadsheet of all its entries, with matter, timekeeper, activity type, narrative and hours. Large exports are prepared in the background and wait in **My exports**. Without the permission to view amounts, the amount columns are blank.
+
 ## Values changed since generated
 
 If an entry's rate changes after the pre-bill was generated (for example, a corrected rate table), the pre-bill shows **Values changed since generated** with the difference. The pre-bill doesn't change on its own: what was reviewed stays the same. To use the new values, use **Cancel and generate again**: the pre-bill is canceled with the reason and a new batch generates the arrangement's pre-bill for the same period. It's available only while the arrangement is active. If the new batch can't start, the page says the pre-bill was already canceled and offers **Generate again**, with the same arrangement and period.

@@ -63,6 +63,10 @@ Cuando el acuerdo tiene más de un **pagador**, cada asunto muestra la parte de 
 
 Haz clic en **Ver registros** en un asunto para ver sus horas y cuotas, 50 por vez, con **Anteriores** y **Siguientes**. Abrir otro asunto cierra el anterior, para que la pantalla siga rápida incluso en una prefactura con miles de registros. Cada registro muestra la fecha, el tipo de actividad y la descripción, el profesional, las horas facturables, la tarifa, el importe y el estado de la aprobación y de la revisión por asunto al momento de la generación.
 
+## Exportar
+
+**Exportar** en la lista genera una planilla de las prefacturas del filtro y la pestaña actuales; **Exportar registros** en una prefactura, una planilla con todos sus registros, con asunto, profesional, tipo de actividad, descripción y horas. Las exportaciones grandes se preparan en segundo plano y quedan en **Mis exportaciones**. Sin el permiso para ver importes, las columnas de importes salen en blanco.
+
 ## Los valores cambiaron desde la generación
 
 Si la tarifa de algún registro cambia después de generar la prefactura (por ejemplo, un tarifario corregido), la prefactura muestra el aviso **Los valores cambiaron desde la generación** con la diferencia. La prefactura no cambia sola: lo que se revisó sigue igual. Para usar los valores nuevos, usa **Cancelar y generar de nuevo**: la prefactura se cancela con el motivo y un nuevo lote genera la prefactura del acuerdo para el mismo período. Solo está disponible con el acuerdo activo. Si el nuevo lote no puede empezar, la pantalla avisa que la prefactura ya se canceló y ofrece **Generar de nuevo**, con el mismo acuerdo y el mismo período.

@@ -71,6 +71,19 @@
             "es": "En Acciones: abrir la prefactura, cancelarla con un motivo o ver el lote que la generó."
           },
           "optional": true
+        },
+        {
+          "target": "[data-tour='prebills-export']",
+          "title": {
+            "pt-BR": "Exportar",
+            "en": "Export",
+            "es": "Exportar"
+          },
+          "body": {
+            "pt-BR": "Gere uma planilha com as pré-faturas do filtro atual.",
+            "en": "Create a spreadsheet of the current filter's pre-bills.",
+            "es": "Genera una planilla con las prefacturas del filtro actual."
+          }
         }
       ]
     },
@@ -130,6 +143,19 @@
             "pt-BR": "Cada caso com seus descontos e a parte de cada pagador. Em Ver lançamentos, as horas e parcelas, 50 por vez.",
             "en": "Each matter with its discounts and each payor's part. Show entries lists its time and installments, 50 at a time.",
             "es": "Cada asunto con sus descuentos y la parte de cada pagador. En Ver registros, las horas y cuotas, 50 por vez."
+          }
+        },
+        {
+          "target": "[data-tour='prebill-export']",
+          "title": {
+            "pt-BR": "Exportar lançamentos",
+            "en": "Export entries",
+            "es": "Exportar registros"
+          },
+          "body": {
+            "pt-BR": "Uma planilha com todos os lançamentos desta pré-fatura.",
+            "en": "A spreadsheet of all this pre-bill's entries.",
+            "es": "Una planilla con todos los registros de esta prefactura."
           }
         },
         {
