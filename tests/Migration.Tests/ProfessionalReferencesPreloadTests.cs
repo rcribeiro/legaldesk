@@ -66,6 +66,6 @@ public sealed class ProfessionalReferencesPreloadTests(DatabaseFixture database,
         Assert.All(issues, i => Assert.Equal(LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open, i.Status));
         Assert.Equal("prof-inexistente", issues.Single(i => i.Code == "reviewer-not-found").LegacyValue);
         Assert.Equal("esc-inexistente", issues.Single(i => i.Code == "office-not-found").LegacyValue);
-        Assert.Equal("prof-inexistente", issues.Single(i => i.Code == "reviewer-not-migrated").LegacyValue);
+        Assert.Equal("prof-sumido", issues.Single(i => i.Code == "reviewer-not-migrated").LegacyValue);
     }
 }
