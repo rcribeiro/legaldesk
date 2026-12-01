@@ -60,7 +60,7 @@ Tus horas de este mes por asunto, de mayor a menor. Con más de 7 asuntos, el re
 
 Para los perfiles que ven las horas de todos (como los perfiles Sócio revisor y Faturista). Muestra las horas **facturables** de todos los profesionales que aún **no se facturaron** y **no están en una prefactura**, de cualquier fecha:
 
-- el total en h:mm y en cuántos asuntos;
+- el total en h:mm y en cuántos asuntos, contando el **tiempo facturable** de cada registro (lo que se cobrará; consulta la guía de la Hoja de tiempo);
 - las horas por cliente, de mayor a menor, con el resto sumado en **Otros**.
 
 Son solo horas: el monto depende de las tarifas, que llegan con la facturación. **Ver todos** abre la Hoja de tiempo con todo el período y los mismos filtros (_Facturable es Sí_, _Facturación es No facturado_, _En prefactura es No_), con el mismo total.

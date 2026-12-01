@@ -56,19 +56,25 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
         var ct = TestContext.Current.CancellationToken;
         var other = await ClientWithMatterAsync(s, "Outra Empresa Fictícia Ltda", "45723174000110", "Parecer Fictício", ct);
         await SeedEntriesAsync(s, other, ct);
+        // A reviewer cut Carla's 1:30 to 1:00 of Billable Time (ADR-0053 §1): the Widget sums what will be billed.
+        await using (var scope = s.Api.Services.CreateTenantScope(TenantOf(s)))
+        {
+            await scope.ServiceProvider.GetRequiredService<TimeExpenseDbContext>().TimeEntries.Where(e => e.MatterId == Guid.Parse(other))
+                .ExecuteUpdateAsync(u => u.SetProperty(e => e.BillableMinutesSet, 60), ct);
+        }
 
         // Example 8: every Professional's billable, Unbilled entries not on a Pre-bill, by Client, and the number of Matters.
         var unbilled = (await BatchAsync(s.Fabio, ct, new { key = "time.unbilled" }))["time.unbilled"];
         var data = unbilled["data"]!;
         Assert.Equal("minutes", (string)data["unit"]!);
-        Assert.Equal(270m, (decimal)data["total"]!);
+        Assert.Equal(240m, (decimal)data["total"]!);
         Assert.Equal(3, (int)data["count"]!);
-        Assert.Equal(["Empresa Fictícia Ltda:180", "Outra Empresa Fictícia Ltda:90"], data["categories"]!.AsArray().Select(c => $"{c!["label"]}:{(decimal)c["value"]!}"));
+        Assert.Equal(["Empresa Fictícia Ltda:180", "Outra Empresa Fictícia Ltda:60"], data["categories"]!.AsArray().Select(c => $"{c!["label"]}:{(decimal)c["value"]!}"));
         Assert.Equal($"/time-entries?range=all&professionalId=all&{UnbilledFilters}", (string)unbilled["link"]!);
 
         // Scope parity: the list with the link's filters shows the same total to Fábio.
         var list = (await s.Fabio.GetFromJsonAsync<JsonObject>($"/api/time-entries?pageSize=1&{UnbilledFilters}", ct))!;
-        Assert.Equal(270, (int)list["totals"]!["minutes"]!);
+        Assert.Equal((270, 240), ((int)list["totals"]!["minutes"]!, (int)list["totals"]!["billableMinutes"]!));
         Assert.Equal(3, (int)list["total"]!);
         Assert.InRange(QueryCounter.Of("aw_unbilled", "time.unbilled"), 1, 2);
 
@@ -269,7 +275,7 @@ public sealed class AdminWidgetsApiTests(DatabaseFixture database)
         foreach (var (id, status, preBill) in new[] { (billed, BillingStatus.Billed, false), (onPreBill, BillingStatus.Unbilled, true) })
         {
             var entry = await db.TimeEntries.SingleAsync(e => e.Id == Guid.Parse(id), ct);
-            entry.ApplyLegacy(new TimeEntryData(entry.ProfessionalId, entry.MatterId, entry.ActivityTypeId, entry.WorkedOn, entry.Minutes, "Trabalho fictício", null, true),
+            entry.ApplyLegacy(new TimeEntryData(entry.ProfessionalId, entry.MatterId, entry.ActivityTypeId, entry.WorkedOn, entry.WorkedMinutes, "Trabalho fictício", null, true),
                 entry.ProfessionalId, status, false, preBill, DateTimeOffset.UtcNow);
         }
 

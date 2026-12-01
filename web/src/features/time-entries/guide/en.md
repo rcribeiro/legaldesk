@@ -139,7 +139,18 @@ Home follows the same rule: your time indicators count the time the Timesheet sh
 
 ## The week
 
-The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and the **billable** total appear above the list.
+The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and, for users who may see it, the **billable** total appear above the list.
+
+## Worked time and billable time
+
+Every entry has two times:
+
+- **worked time**, what the timekeeper recorded. Only they (or whoever records time for them) change it; the day's limits (24 hours and the category's daily limit) and hours targets count this time;
+- **billable time**, what the client will be billed. It **follows the worked time**: when the timekeeper corrects the time, the billable time changes with it.
+
+Once a reviewer sets the billable time (for example, in LegalDesk 12, before the migration), it **stays as set**, even if the worked time or the date change later (if the entry is **moved to another matter**, it follows the worked time again, since the decision was about the previous matter's bill), and it may be **more** than the worked time (a firm may bill a minimum, for example): the list shows _above worked_. Billable time goes from zero to 24 hours and isn't rounded again if the firm's billing increment changes.
+
+The **billable** total above the list is the billable time of billable entries; the **Unbilled time** indicator on Home adds up billable time too. Billable time (the **Billable time** column, its filter and sort, the billable total and the export column) shows for users who see everyone's time; other timekeepers see it only if an administrator turns on **Show billable time on the timesheet** in Settings. Without it, the list and exports show worked time only, and filtering or sorting by billable time isn't accepted. Nobody changes billable time on the entry form.
 
 **All dates:** the **Unbilled time** widget on Home opens the Timesheet with every date instead of one week. The heading says **All dates**, the **Total** covers the whole filtered list, and the day tiles are hidden. **This week** goes back to the week view.
 
@@ -173,6 +184,6 @@ In [Administration › Rejection reasons](/time-entries/rejection-reasons), user
 - The sort and filters are part of the page's address. Bookmark it, or send it to a colleague to open the same list.
 - **Export** creates a CSV file of the list, with the current filters and sort, which opens in Excel. Up to 10,000 rows the file downloads at once; above that, LegalDesk asks whether to export in the background, prepares the file while you keep working and lets you know in the bell when it's ready. Files are in [My exports](/exports). The most is 1,000,000 rows, what a spreadsheet can open.
 
-For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.
+For example, the week's billable entries longer than two hours: _Billable equals Yes_ and _Worked time (minutes) is greater than 120_. The week's totals follow the filters. The activity types list sorts and filters the same way.
 
 In the **Matter** filter, type the matter number, the client's CNPJ or words of the title or client, as in the form's Matter field, and tick the matters you want to see.

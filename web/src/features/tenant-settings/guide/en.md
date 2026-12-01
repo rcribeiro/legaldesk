@@ -4,11 +4,12 @@ In **Administration › Settings**, **firm administrators** set options that app
 
 ## Time entries
 
-| Field                           | What it does                                                                                                                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Billing increment (minutes)** | Time recorded is rounded up to a multiple of this value: 10 (default), 6, 5, 1 or any other from 1 to 60. With 6, `0:07` becomes `0:12`. It applies to new entries and to changed times; saved entries don't change. |
-| **Complementary time client**   | The firm's own internal client. Only its matters accept time entries on **future dates**, for example scheduled vacation. Blank means no matter accepts future dates.                                                |
-| **Vacation matter**             | The complementary time client's matter where vacation time is recorded. Choose the client first.                                                                                                                     |
+| Field                                   | What it does                                                                                                                                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Billing increment (minutes)**         | Time recorded is rounded up to a multiple of this value: 10 (default), 6, 5, 1 or any other from 1 to 60. With 6, `0:07` becomes `0:12`. It applies to new entries and to changed times; saved entries don't change. |
+| **Complementary time client**           | The firm's own internal client. Only its matters accept time entries on **future dates**, for example scheduled vacation. Blank means no matter accepts future dates.                                                |
+| **Vacation matter**                     | The complementary time client's matter where vacation time is recorded. Choose the client first.                                                                                                                     |
+| **Show billable time on the timesheet** | On, every timekeeper sees, read-only, the billable time (what will be billed) of their entries and the week's billable total. Off (default), only users who see everyone's time see them.                            |
 
 To find the client, type part of its name, number or CNPJ/CPF and pick it from the list; **Remove** clears the field. Click **Save**: the page confirms with the new version number.
 

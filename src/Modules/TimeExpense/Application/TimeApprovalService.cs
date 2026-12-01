@@ -113,7 +113,7 @@ internal sealed partial class TimeApprovalService(
             .Take(pageSize + 1).ToListAsync(ct);
         var shown = rows.Take(pageSize).ToList();
         var next = rows.Count > pageSize ? new Cursor(shown[^1].WorkedOn, shown[^1].CreatedAt, shown[^1].Id).ToString() : null;
-        return Outcome<ReviewPage>.Ok(new ReviewPage(await entries.ViewsOfAsync(shown, ct), counts, next));
+        return Outcome<ReviewPage>.Ok(new ReviewPage(await entries.ViewsOfAsync(shown, actor, ct), counts, next));
     }
 
     /// <summary>One entry: approve, reject (with reasons and a note) or undo.</summary>

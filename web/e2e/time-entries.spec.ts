@@ -98,6 +98,9 @@ test("a Tenant Admin records time from a matter, sees it in the week, edits and 
   const row = page.getByRole("row", { name: new RegExp(narrative) });
   await expect(row).toBeVisible();
   await expect.poll(async () => minutesOf(await weekTotal.innerText())).toBe(before + 90);
+  // Billable Time follows the worked time (ADR-0053 §1); the admin, who sees everyone's time, sees it and the billable total.
+  await expect(row.getByRole("cell", { name: "1:30", exact: true })).toHaveCount(2);
+  await expect(page.getByTestId("billable-total")).toHaveText(/^\d+:\d{2}$/);
 
   // Edit: 2:00.
   await row.getByRole("button", { name: "Ações" }).click();
@@ -191,6 +194,10 @@ test("a lawyer sees Cobrável read-only, with the reason", async ({ page, browse
   await expect(
     lawyer.getByText("Só perfis com a permissão Definir se as horas são cobráveis alteram este campo."),
   ).toBeVisible();
+  // Billable Time and the billable total are hidden from a lawyer while the Tenant Setting is off (the default).
+  await lawyer.goto("/time-entries");
+  await expect(lawyer.getByTestId("week-decimal-hours")).toBeVisible();
+  await expect(lawyer.getByTestId("billable-total")).toHaveCount(0);
   await context.close();
 });
 

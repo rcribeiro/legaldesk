@@ -111,6 +111,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
             t.HasAllowedValues<BillingStatus>(this, "billing_status");
             t.HasAllowedValues<ApprovalStatus>(this, "approval_status");
             t.HasRange(this, "duration_minutes", 0m, TimeEntryRules.MinutesPerDay);
+            t.HasRange(this, "billable_minutes", 0m, TimeEntryRules.MinutesPerDay); // null follows the Worked Time (ADR-0053 §1)
         });
         entry.Property(e => e.Id).ValueGeneratedNever();
         entry.HasOne<Professional>().WithMany().HasForeignKey(e => e.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
@@ -119,9 +120,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
         entry.HasIndex(e => new { e.ProfessionalId, e.WorkedOn }); // the timesheet and the 24-hour check
         entry.HasIndex(e => new { e.MatterId, e.WorkedOn });
-        // Unbilled time (Home Dashboard time.unbilled): its filters, then the Matter and minutes it sums, so the query reads the
-        // index only.
-        entry.HasIndex(e => new { e.BillingStatus, e.Billable, e.OnPreBill, e.MatterId, e.Minutes });
+        // Unbilled time (Home Dashboard time.unbilled): its filters, then the Matter and the minutes it sums (Billable Time is
+        // COALESCE(billable_minutes, duration_minutes), ADR-0053 §1), so the query reads the index only.
+        entry.HasIndex(e => new { e.BillingStatus, e.Billable, e.OnPreBill, e.MatterId, e.WorkedMinutes, e.BillableMinutesSet });
         entry.HasIndex(e => new { e.WorkedOn, e.CreatedAt }); // everyone's time (Tenant Admins), newest first: the list's default sort (docs/ux/list-parity.md)
         // Time Approval's review list for approve-any: one status in a period, newest first, by keyset (docs/specs/timesheet-policies.md).
         entry.HasIndex(e => new { e.ApprovalStatus, e.WorkedOn, e.CreatedAt, e.Id });
@@ -133,7 +134,9 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         entry.Property(e => e.RejectionNote).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         entry.Property(e => e.ApprovalResponse).HasMaxLength(TimeEntryApprovalChange.TextMaxLength);
         entry.Ignore(e => e.Approved);
-        entry.Property(e => e.Minutes).HasPortableName(this, "duration_minutes");
+        entry.Property(e => e.WorkedMinutes).HasPortableName(this, "duration_minutes"); // released name; Worked Time
+        entry.Property(e => e.BillableMinutesSet).HasPortableName(this, "billable_minutes");
+        entry.Ignore(e => e.BillableMinutes);
         entry.Property(e => e.Narrative).HasMaxLength(TimeEntry.NarrativeMaxLength);
         entry.Property(e => e.NarrativeSearch).HasMaxLength(TimeEntry.NarrativeMaxLength); // search key (ListText.SearchKey)
         entry.Property(e => e.Note).HasMaxLength(TimeEntry.NoteMaxLength);

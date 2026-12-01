@@ -174,6 +174,12 @@ export const dataIssueMessages = defineMessages({
     "fractional-minutes": "Tempo com fração de minuto",
     "fractional-minutes.help":
       "O tempo trabalhado tinha fração de minuto e foi arredondado para cima. Confira e salve o lançamento.",
+    "fractional-billable-minutes": "Tempo revisado com fração de minuto",
+    "fractional-billable-minutes.help":
+      "O tempo revisado (o que é cobrado do cliente) tinha fração de minuto e foi arredondado para cima. Confira o valor no lançamento.",
+    "billable-minutes-out-of-range": "Tempo revisado fora do limite",
+    "billable-minutes-out-of-range.help":
+      "O tempo revisado (o que é cobrado do cliente) era negativo ou passava de 24 horas e foi limitado a esse intervalo. Confira o valor no lançamento.",
     "zero-duration": "Tempo zerado",
     "zero-duration.help": "O lançamento não tinha tempo trabalhado. Informe o tempo e salve, ou exclua o lançamento.",
     "duration-over-24h": "Mais de 24 horas",
@@ -361,6 +367,12 @@ export const dataIssueMessages = defineMessages({
     "fractional-minutes": "Fraction of a minute",
     "fractional-minutes.help":
       "The time worked had a fraction of a minute and was rounded up. Check it and save the entry.",
+    "fractional-billable-minutes": "Billable time with a fraction of a minute",
+    "fractional-billable-minutes.help":
+      "The billable time (what the client is billed) had a fraction of a minute and was rounded up. Check the value on the entry.",
+    "billable-minutes-out-of-range": "Billable time out of range",
+    "billable-minutes-out-of-range.help":
+      "The billable time (what the client is billed) was negative or over 24 hours and was kept within that range. Check the value on the entry.",
     "zero-duration": "No time worked",
     "zero-duration.help": "The entry had no time worked. Enter the time and save, or delete the entry.",
     "duration-over-24h": "More than 24 hours",
@@ -550,6 +562,12 @@ export const dataIssueMessages = defineMessages({
     "fractional-minutes": "Fracción de minuto",
     "fractional-minutes.help":
       "El tiempo trabajado tenía una fracción de minuto y se redondeó hacia arriba. Revisa y guarda el registro.",
+    "fractional-billable-minutes": "Tiempo facturable con fracción de minuto",
+    "fractional-billable-minutes.help":
+      "El tiempo facturable (lo que se cobra al cliente) tenía una fracción de minuto y se redondeó hacia arriba. Revisa el valor en el registro.",
+    "billable-minutes-out-of-range": "Tiempo facturable fuera de rango",
+    "billable-minutes-out-of-range.help":
+      "El tiempo facturable (lo que se cobra al cliente) era negativo o pasaba de 24 horas y se limitó a ese rango. Revisa el valor en el registro.",
     "zero-duration": "Sin tiempo",
     "zero-duration.help": "El registro no tenía tiempo trabajado. Ingresa el tiempo y guarda, o elimina el registro.",
     "duration-over-24h": "Más de 24 horas",
