@@ -37,6 +37,9 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
     /// <summary>The Pre-load writes rates and valuations itself (and compares them in the Parity Run): it publishes no revaluation.</summary>
     internal bool SuppressOutbox { get; set; }
     public DbSet<LegalDesk.Modules.Billing.Preload.ValuationParityRow> ValuationParity => Set<LegalDesk.Modules.Billing.Preload.ValuationParityRow>();
+    public DbSet<LegalDesk.Modules.Billing.Preload.PrebillParityUnitRow> PrebillParityUnits => Set<LegalDesk.Modules.Billing.Preload.PrebillParityUnitRow>();
+    public DbSet<LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow> PrebillParityAmounts => Set<LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow>();
+    public DbSet<LegalDesk.Modules.Billing.Preload.PrebillParityLineRow> PrebillParityLines => Set<LegalDesk.Modules.Billing.Preload.PrebillParityLineRow>();
     public DbSet<FixedFeeInstalment> Instalments => Set<FixedFeeInstalment>();
     public DbSet<Prebill> Prebills => Set<Prebill>();
     public DbSet<PrebillMatter> PrebillMatters => Set<PrebillMatter>();
@@ -395,6 +398,49 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         parity.HasIndex(p => new { p.RunId, p.Outcome });
         parity.HasIndex(p => p.TimeEntryId);
         parity.HasIndex(p => p.RunAt);
+        parity.HasIndex(p => new { p.RunId, p.LegacyId }); // the Pre-bill Parity Run finds a page's entries by legacy id
+
+        // The Pre-bill Parity Run (prebill-emission §7.1): units, their Matter and Payor amounts, and the lines that differ; the last
+        // two runs kept. No foreign keys to Matters or entries: a run outlives them.
+        var unit = modelBuilder.Entity<LegalDesk.Modules.Billing.Preload.PrebillParityUnitRow>();
+        unit.ToTable(this.PortableTable("prebill_parity_unit"), t => t.HasAllowedValues<ParityUnitKind>(this, "kind"));
+        unit.Property(u => u.Id).ValueGeneratedNever();
+        unit.Property(u => u.UnitKey).HasMaxLength(100);
+        unit.Property(u => u.Number).HasPortableName(this, "prebill_number");
+        unit.Property(u => u.Kind).HasConversion<string>().HasMaxLength(10);
+        unit.Property(u => u.Situation).HasMaxLength(10);
+        unit.Property(u => u.Month).HasPortableName(this, "reference_month");
+        unit.Property(u => u.ClientCode).HasMaxLength(50);
+        unit.Property(u => u.Currency).HasMaxLength(10);
+        unit.Property(u => u.Outcome).HasMaxLength(60);
+        unit.Property(u => u.Reason).HasMaxLength(60);
+        unit.Property(u => u.LegacyTotal).HasPrecision(19, 2);
+        unit.Property(u => u.OurTotal).HasPrecision(19, 2);
+        unit.HasIndex(u => new { u.RunId, u.Outcome, u.Number }); // counts per outcome and the flagged list's keyset
+        unit.HasIndex(u => new { u.RunId, u.Kind, u.Currency }); // totals per currency
+        unit.HasIndex(u => u.RunAt);
+
+        var amount = modelBuilder.Entity<LegalDesk.Modules.Billing.Preload.PrebillParityAmountRow>();
+        amount.ToTable(this.PortableTable("prebill_parity_amount"), t => t.HasAllowedValues<ParityLevel>(this, "level"));
+        amount.Property(a => a.Id).ValueGeneratedNever();
+        amount.Property(a => a.Level).HasConversion<string>().HasMaxLength(10);
+        amount.Property(a => a.LegacyKey).HasMaxLength(100);
+        amount.Property(a => a.LegacyGross).HasPrecision(19, 2);
+        amount.Property(a => a.OurGross).HasPrecision(19, 2);
+        amount.Property(a => a.LegacyDiscounts).HasPrecision(19, 2);
+        amount.Property(a => a.OurDiscounts).HasPrecision(19, 2);
+        amount.HasIndex(a => a.UnitId);
+        amount.HasIndex(a => a.RunId);
+
+        var line = modelBuilder.Entity<LegalDesk.Modules.Billing.Preload.PrebillParityLineRow>();
+        line.ToTable(this.PortableTable("prebill_parity_line"));
+        line.Property(l => l.Id).ValueGeneratedNever();
+        line.Property(l => l.LegacyId).HasMaxLength(100);
+        line.Property(l => l.LegacyValue).HasPrecision(24, 10);
+        line.Property(l => l.OurValue).HasPrecision(24, 10);
+        line.Property(l => l.Outcome).HasMaxLength(60);
+        line.HasIndex(l => l.UnitId);
+        line.HasIndex(l => l.RunId);
 
         // Valuations of Time Entries (ADR-0041 §2). time_entry_id references Time & Expense's time_entry (ADR-0031), cascading: an
         // entry deleted takes its current valuation; the history outlives it (no foreign key).

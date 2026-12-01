@@ -15,6 +15,7 @@ import { ValuationParitySection } from "@/features/rates/valuation-parity-sectio
 import { useApi } from "@/useApi";
 
 import { lookup, migrationReportMessages } from "./messages";
+import { PrebillParitySection } from "./prebill-parity-section";
 import {
   byEntity,
   coverage,
@@ -95,6 +96,7 @@ export function MigrationReportPage() {
           <DataIssues run={run} />
           <Divergences run={run} />
           <ValuationParitySection runId={run.id} />
+          <PrebillParitySection runId={run.id} />
           <AcceptanceBlock run={run} onAccepted={() => setReload((r) => r + 1)} />
         </>
       )}

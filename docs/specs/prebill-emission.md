@@ -378,10 +378,14 @@ This refines §7 after reading the legacy computation again; §7 stays the refer
   - **Lines:** the migrated Time Entries of its `TIME_SHEET` rows (open) or `TIME_SHEET_FATURA` rows (invoiced), by `NUMERO` = LegalDesk 12 `CODIGO`, as the valuation Parity Run does.
 - **Values:** the stored valuation of each entry. That is the frozen legacy value for an invoiced entry. For an open entry, which migrates Unbilled, it is the engine's current value.
 - **Instalments:** by legacy key (`ssjr.fat_condvencimentos:…`).
-- **Terms:**
-  - The migrated arrangement's snapshot for the unit's reference month (`DATAFIM_H`).
-  - The legacy pre-bill's or invoice's own Payor shares.
+- **Terms: the legacy's own** (decided 2026-12-01), so the outcome tests the arithmetic, not the mapping:
+  - each Caso's `RCR.PASTA.DESCPADRAO` as its Matter discount;
+  - the legacy pre-bill's or invoice's Payor shares;
   - `DESCONTO2`, when not zero, replayed as an invoice discount in *replace* mode (§7).
+- **Two counted checks per unit, apart from the outcome:**
+  - *terms:* does the migrated arrangement's Matter or standard discount in force at the reference month equal `DESCPADRAO`?
+  - *grouping:* do the unit's Matters route to one migrated arrangement?
+  - Both are shown and counted in the report. They measure the SISJURI arrangement mapping (`BA` §8, built in parallel), and once it lands they should be about zero. §7's `grouping-differs` becomes this check.
 - **One function for building and computing.** The input goes through the **same pure builder emission uses** (step 7: snapshot plus valued items to `PrebillMathInput`) and `PrebillMath.Compute`, so parity and emission cannot drift (ADR-0055).
 
 **Compared, per level** (to the cent):

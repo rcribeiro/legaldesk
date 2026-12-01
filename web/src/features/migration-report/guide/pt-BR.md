@@ -21,6 +21,17 @@ Na pré-carga, o LegalDesk calcula o valor de cada lançamento de horas trazido 
 
 Os totais por moeda dos lançamentos ainda não faturados mostram quanto cada sistema faturaria depois da virada, e a lista a conferir pode ser exportada. Resolva as pendências a conferir antes de aceitar.
 
+## Conferência das pré-faturas
+
+Na pré-carga, o LegalDesk também refaz as contas das pré-faturas do SISJURI: cada uma **aberta** hoje e cada uma **faturada nos últimos 12 meses**. Ele usa os mesmos lançamentos e os mesmos termos da pré-fatura (o desconto padrão do caso, os percentuais dos pagadores e o desconto distribuído na emissão) e compara, por caso, por pagador e no total. A seção **Pré-faturas** (para quem pode ver valores de faturamento) mostra:
+
+- **mesmos valores**: a conta deu igual, centavo a centavo;
+- **explicadas** (avisos): um centavo entre pagadores (o SISJURI arredondava a parte de cada pagador separadamente; aqui as partes sempre somam o total e o centavo que sobra vai para a maior parte); um centavo de um desconto distribuído entre casos, que o SISJURI não devolvia; honorários digitados na emissão, quando o valor calculado aqui é o que o SISJURI tinha calculado antes da digitação; desconto padrão que mudou depois da pré-fatura; e diferenças que vêm só de lançamentos cujo valor já foi explicado na conferência de valores das horas;
+- **a conferir**: um lançamento da pré-fatura que não foi trazido, uma revisão feita no LegalDesk 12 que ainda não tinha chegado ao SISJURI, um total de caso diferente da soma dos seus lançamentos, valores das horas ainda a conferir, ou qualquer outra diferença;
+- **fora da conferência**: pré-faturas com algo que esta versão ainda não calcula (honorário fixo do SISJURI, serviços tabelados, teto, conversão de moeda), apenas contadas.
+
+Numa pré-fatura aberta, o SISJURI ainda não tinha dividido os valores entre os pagadores: a coluna do sistema anterior mostra a divisão pela regra dele, marcada como **prevista**. Em **Cadastro migrado**, a seção conta as pré-faturas cujo caso tem, na regra de faturamento trazida, um desconto diferente do caso no SISJURI, e as que juntavam casos que ficaram em regras diferentes: confira essas regras antes de faturar. Cada pré-fatura a conferir abre os seus casos, pagadores e lançamentos diferentes, e a lista pode ser exportada.
+
 ## Regras, pré-faturas e minutas do sistema anterior
 
 - **Regras de faturamento:** cada regra do sistema anterior vira uma regra de faturamento, com os seus pagadores e os seus casos. Só regras ativas recebem casos. Um caso que estava em duas regras ativas fica, para cada tipo de lançamento, na criada por último, com a pendência **Caso em duas regras de faturamento**; um caso que não estava em nenhuma fica com uma regra própria, com a pendência **Caso sem regra de faturamento**. Nenhuma das duas bloqueia a virada.

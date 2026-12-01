@@ -222,6 +222,23 @@ export const migrationReportMessages = defineMessages({
     "entity:rate-rule": "Exceções de honorários",
     "entity:matter-rate-terms": "Honorários dos casos",
     "entity:valuation-parity": "Conferência de valores das horas",
+    "entity:prebill-parity": "Conferência das pré-faturas",
+    "decision:adr-0055": "decisão de arquitetura ADR-0055 (pré-faturas por uma única função de valores)",
+    "divergence:prebill-payor-cent": "Centavo entre pagadores",
+    "divergence:prebill-payor-cent.help":
+      "O SISJURI arredondava a parte de cada pagador separadamente, e as faturas podiam somar um centavo a mais ou a menos que a pré-fatura. Aqui as partes sempre somam o total: o centavo que sobra vai para a maior parte.",
+    "divergence:prebill-discount-remainder": "Centavo do desconto distribuído",
+    "divergence:prebill-discount-remainder.help":
+      "Ao distribuir um desconto em valor entre os casos, o SISJURI não devolvia o centavo que sobrava do arredondamento. Aqui os descontos dos casos sempre somam o desconto informado.",
+    "divergence:prebill-legacy-value-typed": "Honorários digitados na emissão",
+    "divergence:prebill-legacy-value-typed.help":
+      "Os honorários foram digitados na fila de impressão do sistema anterior. O valor calculado aqui é igual ao que o SISJURI tinha calculado antes da digitação.",
+    "divergence:prebill-terms-changed": "Desconto padrão mudou depois",
+    "divergence:prebill-terms-changed.help":
+      "O desconto da pré-fatura corresponde a um percentual diferente do desconto padrão atual do caso: o desconto mudou depois, e o SISJURI não guardava o histórico. Confira o desconto do caso na regra de faturamento.",
+    "divergence:prebill-valuation-explained": "Diferença só nos valores das horas",
+    "divergence:prebill-valuation-explained.help":
+      "Toda a diferença vem de lançamentos cujo valor já foi explicado na conferência de valores das horas (arredondamento, valor zero no sistema anterior, valor-hora próprio ou lançamento faturado). A conta da pré-fatura é a mesma.",
     "divergence:initials-taken.help":
       "A sigla do profissional já estava em uso no LegalDesk (por um profissional cadastrado antes da virada, ou por outra sigla que só difere em maiúsculas e minúsculas). Como a sigla é única, recebeu um sufixo, por exemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Limite de horas por dia zerado",
@@ -591,6 +608,23 @@ export const migrationReportMessages = defineMessages({
     "entity:rate-rule": "Rate exceptions",
     "entity:matter-rate-terms": "Matter rates",
     "entity:valuation-parity": "Time value check",
+    "entity:prebill-parity": "Prebill check",
+    "decision:adr-0055": "architecture decision ADR-0055 (prebills by one money function)",
+    "divergence:prebill-payor-cent": "A cent between payors",
+    "divergence:prebill-payor-cent.help":
+      "SISJURI rounded each payor's share on its own, so the invoices could add up to a cent more or less than the prebill. Here the shares always add up to the total: the leftover cent goes to the largest share.",
+    "divergence:prebill-discount-remainder": "A cent of a spread discount",
+    "divergence:prebill-discount-remainder.help":
+      "When spreading a fixed discount over matters, SISJURI didn't give back the cent left by rounding. Here the matters' discounts always add up to the discount entered.",
+    "divergence:prebill-legacy-value-typed": "Fees typed at billing",
+    "divergence:prebill-legacy-value-typed.help":
+      "The fees were typed on the previous system's print queue. The amount computed here equals what SISJURI had computed before it was typed over.",
+    "divergence:prebill-terms-changed": "Standard discount changed since",
+    "divergence:prebill-terms-changed.help":
+      "The prebill's discount matches a different percentage than the matter's current standard discount: the discount changed since, and SISJURI kept no history of it. Check the matter's discount on the billing arrangement.",
+    "divergence:prebill-valuation-explained": "Differences only in time values",
+    "divergence:prebill-valuation-explained.help":
+      "The whole difference comes from time entries whose value the time value check already explained (rounding, a zero in the previous system, a personal rate, or a billed entry). The prebill's arithmetic is the same.",
     "divergence:initials-taken.help":
       "The timekeeper's initials were already in use in LegalDesk (by a timekeeper added before the cutover, or by other initials differing only in case). Initials are unique, so a suffix was added, for example ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Zero daily hour limit",
@@ -964,6 +998,23 @@ export const migrationReportMessages = defineMessages({
     "entity:rate-rule": "Excepciones de tarifa",
     "entity:matter-rate-terms": "Tarifas de los asuntos",
     "entity:valuation-parity": "Control del valor de las horas",
+    "entity:prebill-parity": "Control de las prefacturas",
+    "decision:adr-0055": "decisión de arquitectura ADR-0055 (prefacturas con una única función de montos)",
+    "divergence:prebill-payor-cent": "Un centavo entre pagadores",
+    "divergence:prebill-payor-cent.help":
+      "SISJURI redondeaba la parte de cada pagador por separado, y las facturas podían sumar un centavo más o menos que la prefactura. Aquí las partes siempre suman el total: el centavo sobrante va a la parte mayor.",
+    "divergence:prebill-discount-remainder": "Un centavo del descuento distribuido",
+    "divergence:prebill-discount-remainder.help":
+      "Al distribuir un descuento en monto entre los asuntos, SISJURI no devolvía el centavo que sobraba del redondeo. Aquí los descuentos de los asuntos siempre suman el descuento ingresado.",
+    "divergence:prebill-legacy-value-typed": "Honorarios digitados al facturar",
+    "divergence:prebill-legacy-value-typed.help":
+      "Los honorarios se digitaron en la cola de impresión del sistema anterior. El monto calculado aquí es igual al que SISJURI había calculado antes de digitarlo.",
+    "divergence:prebill-terms-changed": "El descuento estándar cambió después",
+    "divergence:prebill-terms-changed.help":
+      "El descuento de la prefactura corresponde a un porcentaje distinto del descuento estándar actual del asunto: el descuento cambió después y SISJURI no guardaba su historial. Revisa el descuento del asunto en el acuerdo de facturación.",
+    "divergence:prebill-valuation-explained": "Diferencias solo en el valor de las horas",
+    "divergence:prebill-valuation-explained.help":
+      "Toda la diferencia viene de registros de tiempo cuyo valor ya explicó el control del valor de las horas (redondeo, un cero en el sistema anterior, una tarifa propia o un registro facturado). La cuenta de la prefactura es la misma.",
     "divergence:initials-taken.help":
       "La sigla del profesional ya estaba en uso en LegalDesk (por un profesional registrado antes del paso a producción, o por otra sigla que solo difiere en mayúsculas y minúsculas). Como la sigla es única, recibió un sufijo, por ejemplo ABC~2.",
     "divergence:daily-hour-limit-not-positive": "Límite de horas por día en cero",
