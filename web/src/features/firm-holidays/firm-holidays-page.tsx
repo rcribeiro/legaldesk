@@ -161,7 +161,10 @@ export function FirmHolidaysPage() {
   function fail(result: { status: number; message: string; problems: ApiProblem[] }, onForm: boolean) {
     setErrors(onForm ? Object.fromEntries(result.problems.map((p) => [p.path, message(p)])) : {});
     const formFields = new Set(["name", "uf", "municipalityCode", "officeId", "hoursOff", "code", "countryCode"]);
-    setBanner({ kind: "error", text: failureText(result, message, pm, (path) => onForm && formFields.has(path)) });
+    // A closed period is said in the banner too: it explains why the date can't be used (the field only marks it).
+    const closed = result.problems.some((p) => p.code === "holiday-in-closed-period");
+    const shown = (path: string) => onForm && (formFields.has(path) || (path === "date" && !closed));
+    setBanner({ kind: "error", text: failureText(result, message, pm, shown) });
   }
 
   async function save(h: Editing) {
