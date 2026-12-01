@@ -239,7 +239,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "X", taxId = "11144477735" }, ct)).StatusCode);
         var category = await JsonAsync(await olga.PostAsJsonAsync("/api/professional-categories", new { code = "ADV", name = "Advogado" }, ct), ct, HttpStatusCode.Created);
         var professional = await JsonAsync(await olga.PostAsJsonAsync("/api/professionals",
-            new { personId = (string)person["id"]!, initials = "PF", startedOn = "2024-01-02", period = new { categoryId = (string)category["id"]!, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+            new { personId = (string)person["id"]!, initials = "PF", startedOn = "2024-01-02", period = new { officeId = await StaffReferences.OfficeAsync(olga), practiceGroupId = await StaffReferences.PracticeGroupAsync(olga), categoryId = (string)category["id"]!, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
         var id = (string)professional["id"]!;
         Assert.Equal("39053344705", (string?)(await olga.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);
         Assert.Null((string?)(await lawyer.GetFromJsonAsync<JsonObject>($"/api/professionals/{id}", ct))!["person"]!["taxId"]);

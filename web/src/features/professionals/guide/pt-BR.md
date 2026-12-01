@@ -24,9 +24,11 @@ A categoria, o sócio e as horas por dia têm **vigência mensal**: as horas de 
 
 ## Unidade do escritório e grupo jurídico
 
-Cada profissional tem uma **unidade do escritório** (onde trabalha) e um **grupo jurídico** (sua equipe), escolhidos em **Administração › Tabelas de apoio**. Como a categoria, os dois valem por mês: uma mudança vale a partir do mês em **Vigência a partir de**, e os meses anteriores mantêm a unidade e o grupo que tinham. Só itens ativos podem ser escolhidos; o profissional mantém um item desativado depois. A lista filtra por unidade e grupo jurídico e ordena pelos nomes deles, e a exportação traz os dois.
+Cada profissional tem, obrigatoriamente, uma **unidade do escritório** (onde trabalha) e um **grupo jurídico** (sua equipe), escolhidos em **Administração › Tabelas de apoio**; sem eles o cadastro não é salvo. Os feriados da unidade contam no corte de timesheet e na meta de horas do profissional. Como a categoria, os dois valem por mês: uma mudança vale a partir do mês em **Vigência a partir de**, e os meses anteriores mantêm a unidade e o grupo que tinham. Só itens ativos podem ser escolhidos; o profissional mantém um item desativado depois. A lista filtra por unidade e grupo jurídico e ordena pelos nomes deles, e a exportação traz os dois.
 
-Na migração do LegalDesk 12, a unidade e o grupo jurídico de cada mês vêm do histórico mensal do profissional; um que não foi migrado deixa o campo vazio com uma **pendência de cadastro**.
+Na migração do LegalDesk 12, a unidade e o grupo jurídico de cada mês vêm do histórico mensal do profissional; um que não foi migrado, ou que estava vazio lá (no cadastro ou em algum mês do histórico), deixa o campo vazio com uma **pendência de cadastro** que lista os meses; nesses meses, os dias do profissional contam só os feriados de todo o escritório e os nacionais.
+
+**Corrigir período.** No histórico de períodos, **Corrigir período** muda só a unidade e o grupo jurídico daquele período, por exemplo um mês migrado sem eles ou com a unidade errada: a categoria, as horas, o sócio e os períodos seguintes não mudam. Informe o motivo; a correção fica no histórico do profissional. Pode ser escolhida uma unidade ou um grupo já desativado, porque o período é passado. A pendência só se resolve quando nenhum período fica sem unidade (ou sem grupo jurídico); salvar outros campos não a resolve.
 
 ## Inativar ou reativar
 

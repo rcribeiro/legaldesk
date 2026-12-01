@@ -373,7 +373,7 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
     {
         var person = (string)(await JsonAsync(await s.Admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
         var professional = await JsonAsync(await s.Admin.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials, startedOn = "2026-01-05", login, period = new { categoryId = s.CategoryId, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+            new { personId = person, initials, startedOn = "2026-01-05", login, period = new { officeId = await StaffReferences.OfficeAsync(s.Admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(s.Admin), categoryId = s.CategoryId, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
         return (string)professional["id"]!;
     }
 
@@ -405,7 +405,7 @@ public sealed class TimeWidgetsApiTests(DatabaseFixture database)
         var partial = new Setup(api, time, admin, lawyer, "", "", "", "", "", category, "");
         var brunoPerson = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Bruno Fictício", taxId = "39053344705" }, ct), ct, HttpStatusCode.Created))["id"]!;
         var bruno = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-            new { personId = brunoPerson, initials = "BF", startedOn = "2026-01-05", login = "bruno.lawyer", period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+            new { personId = brunoPerson, initials = "BF", startedOn = "2026-01-05", login = "bruno.lawyer", period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         var carla = await ProfessionalAsync(partial, "Carla Fictícia", "11144477735", "CF", null, ct);
         var client = await JsonAsync(await admin.PostAsJsonAsync("/api/clients", new
         {
