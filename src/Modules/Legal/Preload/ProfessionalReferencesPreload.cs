@@ -199,7 +199,11 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
             return; // an older LegalDesk 12 without Other Reviewers
         }
 
-        var order = columns.Contains("ORDEM_REVISAO") ? "LPAD(r.ordem_revisao, 50, '0') NULLS LAST, " : "";
+        // ORDEM_REVISAO is text: numeric values in numeric order, then any other text, then none.
+        var order = columns.Contains("ORDEM_REVISAO")
+            ? "CASE WHEN REGEXP_LIKE(TRIM(r.ordem_revisao), '^[0-9]{1,30}$') THEN TO_NUMBER(TRIM(r.ordem_revisao)) END NULLS LAST, r.ordem_revisao NULLS LAST, "
+            : "";
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         var batch = new List<(string Matter, List<ReviewerRow> Rows)>(BatchSize);
         await foreach (var row in context.Source.QueryAsync($"""
             SELECT r.id_caso_revisor, r.id_caso, r.id_profissional, {Exists(s, "r.id_profissional")} AS prof_existe,
@@ -210,6 +214,7 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
         {
             report.CountRead();
             var matter = Text(row, "ID_CASO")!;
+            seen.Add(matter);
             if (batch.Count == 0 || batch[^1].Matter != matter)
             {
                 if (batch.Count == BatchSize)
@@ -228,6 +233,33 @@ internal sealed class ProfessionalReferencesPreload(LegalDbContext db, IProfessi
         if (batch.Count > 0)
         {
             await ReviewerBatchAsync(context, report, batch, ct);
+        }
+
+        if (!context.DryRun)
+        {
+            await ClearRemovedAsync(seen, ct);
+        }
+    }
+
+    /// <summary>
+    /// A rerun after the legacy reviewers of a Matter were all removed: its migrated Other Reviewers go and its reviewer Data
+    /// Issues are resolved. Only Matters with migrated reviewer rows or open Data Issues are looked at, 1,000 at a time.
+    /// </summary>
+    private async Task ClearRemovedAsync(IReadOnlySet<string> seen, CancellationToken ct)
+    {
+        var withRows = db.MatterReviewers.AsNoTracking().Where(r => r.LegacySource == ReviewerSource).Select(r => r.MatterId);
+        var candidates = await db.Matters.AsNoTracking()
+            .Where(m => m.LegacySource == "ldesk.cad_caso" && (m.OpenDataIssues > 0 || withRows.Contains(m.Id)))
+            .Select(m => new { m.Id, m.LegacyId }).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        foreach (var chunk in candidates.Where(m => !seen.Contains(m.LegacyId!)).Select(m => m.Id).Chunk(BatchSize))
+        {
+            foreach (var matter in await db.Matters.Include(m => m.OtherReviewers).Where(m => chunk.Contains(m.Id)).ToListAsync(ct))
+            {
+                matter.ApplyLegacyReviewers([], ReviewerSource, "migration", now);
+            }
+
+            await SaveAsync(LegalDataIssues.Matter, chunk, [], ReviewerCodes, ct);
         }
     }
 

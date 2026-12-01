@@ -75,6 +75,11 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
         Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].FixedFeeReviewed, entries["ts-4"].Locked));
         Assert.Equal((1440, true), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill));
+        // Billing Review (time-review-by-matter.md §6): LegalDesk 12's Approved (ts-2) and fixed-fee reviewed (ts-4) entries are
+        // Reviewed by "migration"; the others Pending.
+        Assert.Equal((BillingReviewStatus.Reviewed, "migration"), (ts2.BillingReviewStatus, ts2.BillingReviewedBy));
+        Assert.Equal(BillingReviewStatus.Reviewed, entries["ts-4"].BillingReviewStatus);
+        Assert.Equal(BillingReviewStatus.Pending, entries["ts-5"].BillingReviewStatus);
         Assert.False(entries.ContainsKey("ts-6")); // its Matter is a blocking problem in Legal's step
         var ts7 = entries["ts-7"];
         Assert.Equal((false, "Nota interna fictícia", BillingStatus.Billed, types["act-2"].Id), (ts7.Billable, ts7.Note, ts7.BillingStatus, ts7.ActivityTypeId));
