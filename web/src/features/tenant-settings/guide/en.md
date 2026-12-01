@@ -14,7 +14,7 @@ In **Administration › Settings**, **firm administrators** set options that app
 
 To find the client, type part of its name, number or CNPJ/CPF and pick it from the list; **Remove** clears the field. Click **Save**: the page confirms with the new version number.
 
-When migrating from LegalDesk 12, these fields come from the _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_ and _CASO_FERIAS_ preferences. **Until the cutover, each pre-load brings the legacy values again**: anything changed here before then goes back to the legacy value.
+When migrating from LegalDesk 12, these fields come from the _UT_QUANT_MINUTOS_, _CLIENTE_TEMPOCOMP_, _CASO_FERIAS_, _TIMESHEET_EXIBIR_TEMPO_REVISADO_ and _JUSTIFICA_CORTE_HORAS_ (S turns it on, N or empty off) preferences. **Until the cutover, each pre-load brings the legacy values again**: anything changed here before then goes back to the legacy value.
 
 Changing the billing increment doesn't change saved entries: an entry's time changes only when someone types a new time. Publishing other configuration changes or rolling back a version doesn't change these settings either, unless explicitly asked; every change is recorded with its old and new value. If a client or matter chosen here is no longer valid, the page shows a warning and the setting has no effect until it is reviewed.
 

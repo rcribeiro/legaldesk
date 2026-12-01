@@ -95,6 +95,7 @@ internal sealed class TimeReviewService(
             foreach (var item in wanted)
             {
                 var entry = loaded.GetValueOrDefault(item.Id);
+                var wasBillable = entry?.Billable ?? false; // before the action changes it
                 var refusal = who.Refusal(entry, item, action);
                 if (refusal is null && entry is not null)
                 {
@@ -107,7 +108,7 @@ internal sealed class TimeReviewService(
                     continue;
                 }
 
-                done.Add((entry!, loaded[item.Id].Billable));
+                done.Add((entry!, wasBillable));
                 results.Add(new BillingReviewItemResult(item.Id, true, null, null, null));
             }
 
@@ -135,10 +136,11 @@ internal sealed class TimeReviewService(
             results = results.Select(r => r.Ok ? r with { Version = versions.GetValueOrDefault(r.Id) } : r).ToList();
             if (action == BillingReviewActions.SetBillable)
             {
-                // Billing's coverage follows the billable flag as for any save (ADR-0045 §2).
-                foreach (var (entry, wasBillable) in done.Where(d => d.WasBillable != d.Entry.Billable))
+                // Billing's coverage follows the billable flag as for any save (ADR-0045 §2): once per Matter, day and change.
+                foreach (var change in done.Where(d => d.WasBillable != d.Entry.Billable)
+                    .GroupBy(d => (d.Entry.MatterId, d.Entry.WorkedOn, d.WasBillable)).Select(g => g.First()))
                 {
-                    await entries.BillableChangedAsync(entry, wasBillable, actor.Login, CancellationToken.None);
+                    await entries.BillableChangedAsync(change.Entry, change.WasBillable, actor.Login, CancellationToken.None);
                 }
             }
 
@@ -200,23 +202,35 @@ internal sealed class TimeReviewService(
             return new(default, [new("expectedPending", "counts-changed", $"{ids.Count} entries are pending now, not {expected}. Check them again.")], Stale: true);
         }
 
+        static Outcome<MatterWideResult> CountsChanged() =>
+            new(default, [new("expectedPending", "counts-changed", "Some entries changed while they were being marked. Check them again.")], Stale: true);
+
         var now = clock.Now;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         foreach (var chunk in ids.Chunk(500))
         {
-            foreach (var entry in await db.TimeEntries.WhereIn(e => e.Id, chunk.ToList()).ToListAsync(ct))
+            // The same filter again, inside the transaction: an entry that changed since the count makes the counts differ.
+            var list = chunk.ToList();
+            var current = await pending.Where(e => list.Contains(e.Id)).ToListAsync(ct);
+            if (current.Count != chunk.Length)
             {
-                entry.MarkBillingReviewed(actor.Login, now);
-                db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "mark-reviewed", entry.ApprovalStatus, null, null, actor.Login, now));
+                return CountsChanged();
             }
 
             try
             {
+                foreach (var entry in current)
+                {
+                    entry.MarkBillingReviewed(actor.Login, now);
+                    db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "mark-reviewed", entry.ApprovalStatus, null, null, actor.Login, now));
+                }
+
                 await db.SaveChangesAsync(ct);
             }
-            catch (DbUpdateConcurrencyException)
+            catch (Exception e) when (e is DbUpdateConcurrencyException or DomainException)
             {
-                return Outcome<MatterWideResult>.Conflict();
+                db.ChangeTracker.Clear();
+                return CountsChanged();
             }
 
             db.ChangeTracker.Clear();
@@ -335,7 +349,7 @@ internal sealed class TimeReviewService(
             var onRoute = Own is { } me && Routes.GetValueOrDefault(entry.MatterId)?.RoleOf(me) is not null;
             var any = Actor.Can(Permissions.TimeEntriesBillingReviewAny);
             var mine = Own is { } self && entry.ProfessionalId == self;
-            var sees = onRoute || SeesAll || mine || Team?.On(entry.ProfessionalId, entry.WorkedOn) is not null;
+            var sees = onRoute || any || SeesAll || mine || Team?.On(entry.ProfessionalId, entry.WorkedOn) is not null;
             if (!sees)
             {
                 return Refused(item.Id, "not-found", "This time entry no longer exists.");
