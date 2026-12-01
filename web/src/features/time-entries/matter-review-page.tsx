@@ -167,7 +167,7 @@ export function MatterReviewPage() {
       {items && items.length === 0 ? (
         <EmptyState icon="fact_check" title={m.emptyTitle} body={m.emptyBody} />
       ) : (
-        <div data-tour="matter-review-list">
+        <div data-tour="matter-review-list" data-testid="matter-review-list">
           <Table>
             <thead>
               <tr>

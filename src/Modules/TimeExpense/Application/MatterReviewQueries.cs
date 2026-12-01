@@ -27,7 +27,7 @@ internal sealed class MatterReviewQueries(TimeExpenseDbContext db, IMatterDirect
             return Outcome<MatterReviewPage>.Invalid(invalid);
         }
 
-        var (from, to) = (q.From!.Value, q.To!.Value);
+        var (start, end) = (q.From!.Value, q.To!.Value);
         var own = await TimeEntryScope.OwnProfessionalIdAsync(db, actor.Login, ct);
         var pageSize = Math.Clamp(q.PageSize, 1, 200);
         // Level 1 lists the User's own route; billing-review-any reaches other Matters through level 2 and the actions.
@@ -52,14 +52,14 @@ internal sealed class MatterReviewQueries(TimeExpenseDbContext db, IMatterDirect
             routes = routes.Where(r => r.Role == MatterReviewRole.Responsible);
         }
 
-        if (q.ClientId is null && q.MatterId is null && to.DayNumber - from.DayNumber >= NarrowDays && await routes.CountAsync(ct) > LargeRoute)
+        if (q.ClientId is null && q.MatterId is null && end.DayNumber - start.DayNumber >= NarrowDays && await routes.CountAsync(ct) > LargeRoute)
         {
             return Outcome<MatterReviewPage>.Invalid("from", "narrow-the-filter", $"Choose a client or a period of at most {NarrowDays} days.");
         }
 
         var rows = from e in db.TimeEntries.AsNoTracking()
                    join r in routes on e.MatterId equals r.MatterId
-                   where e.WorkedOn >= from && e.WorkedOn <= to
+                   where e.WorkedOn >= start && e.WorkedOn <= end
                    select new { e, r.MatterCode, r.Role };
         if (q.ProfessionalId is { } p)
         {

@@ -45,6 +45,7 @@ public sealed record MatterSummary(
     bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "");
 
 /// <summary>A Matter's role a Professional holds on its review route (ADR-0053 §3).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<MatterReviewRole>))]
 public enum MatterReviewRole
 {
     /// <summary>The Matter's Responsible Partner.</summary>
