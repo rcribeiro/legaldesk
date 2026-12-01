@@ -98,7 +98,7 @@ public sealed class MatterReviewRouteTests(DatabaseFixture database)
             personId = person,
             initials,
             startedOn = "2020-01-02",
-            period = new { categoryId = category, partner, dailyHours = 8m },
+            period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = category, partner, dailyHours = 8m },
         }, ct), ct, HttpStatusCode.Created))["id"]!;
     }
 

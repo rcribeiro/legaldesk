@@ -33,7 +33,22 @@ async function createProfessionals(page: Page, stamp: number): Promise<string[]>
         const professional = await call("POST", "/api/professionals", {
           personId: ((await person.json()) as { id: string }).id,
           initials: code,
-          period: { categoryId, partner: false, dailyHours: 8 },
+          period: {
+            categoryId,
+            partner: false,
+            dailyHours: 8,
+            // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+            officeId: (
+              (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+                items: { id: string }[];
+              }
+            ).items[0].id,
+            practiceGroupId: (
+              (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+                items: { id: string }[];
+              }
+            ).items[0].id,
+          },
         });
         if (!professional.ok) return null;
         initials.push(code);
@@ -134,7 +149,22 @@ test("an Advogado who leads a work group sees the team's time but doesn't act on
           personId: ((await person.json()) as { id: string }).id,
           initials: `B${stamp}`.slice(0, 10),
           login: "bruno.lawyer",
-          period: { categoryId: ((await category.json()) as { id: string }).id, partner: false, dailyHours: 8 },
+          period: {
+            categoryId: ((await category.json()) as { id: string }).id,
+            partner: false,
+            dailyHours: 8,
+            // Every Professional Period has an Office and a Practice Group: the demo Tenant's (`make seed`).
+            officeId: (
+              (await (await call("GET", "/api/reference-lists/offices?search=SP-DEMO")).json()) as {
+                items: { id: string }[];
+              }
+            ).items[0].id,
+            practiceGroupId: (
+              (await (await call("GET", "/api/reference-lists/practice-groups?search=CONT")).json()) as {
+                items: { id: string }[];
+              }
+            ).items[0].id,
+          },
         });
         if (!created.ok) return `professional failed: ${created.status}`;
         bruno = (await created.json()) as { id: string; initials: string; login: string };

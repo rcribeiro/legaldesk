@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
-import { dataIssueMessages, describeIssue, type DataIssue } from "./messages";
+import { dataIssueMessages, describeIssue, legacyValueText, type DataIssue } from "./messages";
 
 /**
  * The open Data Issues of one or more records, shown at the top of their screen (ADR-0028): what is wrong, the value the
@@ -47,7 +47,7 @@ export function DataIssuesNotice({
               <span className="font-semibold">{label}.</span> {help}
               {issue.legacyValue && (
                 <span className="block text-xs">
-                  {m.legacyValue}: <span className="font-mono">{issue.legacyValue}</span>
+                  {m.legacyValue}: <span className="font-mono">{legacyValueText(m, issue.legacyValue)}</span>
                 </span>
               )}
               {canMerge && issue.code === "possible-duplicate" && issue.entity === "person" && (

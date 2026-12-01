@@ -366,7 +366,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
             initials = "BF",
             startedOn = "2024-01-02",
             login = "bruno.lawyer",
-            period = new { categoryId = (string)trainee["id"]!, partner = false, dailyHours = 6m, effectiveFrom = monthStart.ToString("yyyy-MM-dd") },
+            period = new { officeId = await StaffReferences.OfficeAsync(s.Admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(s.Admin), categoryId = (string)trainee["id"]!, partner = false, dailyHours = 6m, effectiveFrom = monthStart.ToString("yyyy-MM-dd") },
         }, ct), ct);
 
         await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, monthStart, 300, "Pesquisa"), ct), ct, HttpStatusCode.Created);
@@ -711,7 +711,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         {
             var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId = cpf }, ct), ct, HttpStatusCode.Created))["id"]!;
             var professional = await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
+                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created);
             return (string)professional["id"]!;
         }
 

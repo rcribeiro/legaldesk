@@ -14,6 +14,8 @@ import { AppShell } from "@/shell/app-shell";
 import { ArrangementEditor } from "@/features/billing-arrangements/arrangement-editor";
 import { ArrangementsPage } from "@/features/billing-arrangements/arrangements-page";
 import { FeeTypesPage } from "@/features/billing-arrangements/fee-types-page";
+import { RateTablePage } from "@/features/rates/rate-table-page";
+import { RateTablesPage } from "@/features/rates/rate-tables-page";
 import { CodeSetsPage } from "@/features/ebilling/code-sets-page";
 import { BillingIssuesPage } from "@/features/billing-issues/billing-issues-page";
 import { ClientEditor } from "@/features/clients/client-editor";
@@ -72,6 +74,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/ebilling/code-sets": <CodeSetsPage />,
   "/billing-arrangements/:id": <ArrangementEditor />,
   "/billing-issues": <BillingIssuesPage />,
+  "/rates/tables": <RateTablesPage />,
+  "/rates/tables/:id": <RateTablePage />,
   "/data-issues": <DataIssuesPage />,
   "/persons/merge": <PersonMergePage />,
   "/migration-report": <MigrationReportPage />,

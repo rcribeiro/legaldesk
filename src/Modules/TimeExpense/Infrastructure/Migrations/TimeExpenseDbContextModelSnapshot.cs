@@ -766,7 +766,7 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
 
                     b.ToTable("professional_status_change", null, t =>
                         {
-                            t.HasCheckConstraint("CK_PROFESSIONAL_STATUS_CHANGE_KIND", "kind IN ('Deactivated', 'Reactivated')");
+                            t.HasCheckConstraint("CK_PROFESSIONAL_STATUS_CHANGE_KIND", "kind IN ('Deactivated', 'Reactivated', 'PeriodCorrected')");
                         });
                 });
 

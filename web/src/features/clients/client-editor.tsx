@@ -26,6 +26,7 @@ import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 import { ClientArrangements } from "@/features/billing-arrangements/matter-billing-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 import { ClientEbillingCard } from "@/features/ebilling/client-ebilling-card";
+import { ClientRatesCard } from "@/features/rates/client-rates-card";
 
 import { clientFields, defaultClientLayout } from "./fields";
 import { clientMessages } from "./messages";
@@ -639,6 +640,7 @@ export function ClientEditor() {
         </div>
       )}
       {!isNew && loaded && <ClientEbillingCard clientId={loaded.id} />}
+      {!isNew && loaded && <ClientRatesCard clientId={loaded.id} />}
     </section>
   );
 }

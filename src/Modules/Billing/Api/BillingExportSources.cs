@@ -80,3 +80,28 @@ internal sealed class BillingIssueExportSource(BillingIssueService service) : IL
         return new(await service.ExportAsync(issues, criteria, cancellationToken), []);
     }
 }
+
+/// <summary>Rate Tables as an Export: the query string of <c>GET /api/rate-tables</c>, for <c>rates.view</c> (a short list, read whole).</summary>
+internal sealed class RateTableExportSource(RateTableService service) : IListExportSource
+{
+    public string Key => "rate-tables";
+
+    public string FileStem => "tabelas-de-honorarios";
+
+    public IReadOnlyDictionary<string, string> Names { get; } =
+        new Dictionary<string, string> { ["pt-BR"] = "Tabelas de honorários", ["en"] = "Rate tables", ["es"] = "Tarifarios" };
+
+    public IReadOnlyList<string> Permissions => [LegalDesk.Platform.Identity.Contracts.Permissions.RatesView, LegalDesk.Platform.Identity.Contracts.Permissions.RatesEdit];
+
+    public async Task<ListExportPlan> PrepareAsync(string query, ExportActor actor, CancellationToken cancellationToken)
+    {
+        var q = new ListQueryString(query);
+        var active = q.Boolean("active");
+        if (!RateTableService.Fields.TryParse(q.Text("sort"), q.All("f"), out var criteria, out var problems) || q.Problems.Count > 0)
+        {
+            return ListExportPlan.Invalid([.. problems, .. q.Problems]);
+        }
+
+        return new(await service.ExportAsync(active, criteria, cancellationToken), []);
+    }
+}
