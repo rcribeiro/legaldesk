@@ -850,6 +850,10 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .HasColumnType("NVARCHAR2(20)")
                         .HasColumnName("BILLING_STATUS");
 
+                    b.Property<Guid?>("CopiedFromId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("COPIED_FROM_ID");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CREATED_AT");
