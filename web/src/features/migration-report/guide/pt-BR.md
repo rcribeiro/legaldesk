@@ -21,6 +21,12 @@ Na pré-carga, o LegalDesk calcula o valor de cada lançamento de horas trazido 
 
 Os totais por moeda dos lançamentos ainda não faturados mostram quanto cada sistema faturaria depois da virada, e a lista a conferir pode ser exportada. Resolva as pendências a conferir antes de aceitar.
 
+## Regras, pré-faturas e minutas do sistema anterior
+
+- **Regras de faturamento:** cada regra do sistema anterior vira uma regra de faturamento, com os seus pagadores e os seus casos. Só regras ativas recebem casos. Um caso que estava em duas regras ativas fica, para cada tipo de lançamento, na criada por último, com a pendência **Caso em duas regras de faturamento**; um caso que não estava em nenhuma fica com uma regra própria, com a pendência **Caso sem regra de faturamento**. Nenhuma das duas bloqueia a virada.
+- **Pré-faturas abertas não são trazidas.** Os lançamentos de uma pré-fatura ainda aberta (pendente, revisada, em análise…) chegam como **pendentes de faturamento**, liberados para serem faturados no LegalDesk, com a pendência **Estava em pré-fatura aberta no sistema anterior**. O tempo revisado vem no próprio lançamento; as observações da pré-fatura antiga continuam no arquivo do sistema anterior. Um lançamento pendente numa pré-fatura **já faturada** vem bloqueado, para nunca ser cobrado duas vezes, com a pendência **Em pré-fatura já faturada no sistema anterior**. A varredura conta as pré-faturas abertas por situação, para o escritório planejar o último fechamento no sistema anterior.
+- **Minutas enviadas ao cliente e ainda não faturadas bloqueiam a virada.** O cliente já recebeu número e valor: fature ou cancele a minuta no sistema anterior antes da última execução.
+
 ## Aceitar o relatório
 
 Na virada, o escritório confere e aceita o relatório da última pré-carga (ou do delta):

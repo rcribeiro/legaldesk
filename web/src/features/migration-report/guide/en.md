@@ -21,6 +21,12 @@ During the pre-load, LegalDesk computes the value of every time entry brought fr
 
 The totals per currency of entries not yet billed show how much each system would bill after cutover, and the list to check can be exported. Resolve the entries to check before accepting.
 
+## Billing rules, prebills and draft invoices of the previous system
+
+- **Billing rules:** each billing rule of the previous system becomes a billing arrangement, with its payors and matters. Only active rules take matters. A matter that was in two active rules goes, for each kind of item, to the newer one, with the data issue **Matter in two billing rules**; a matter in no rule gets its own arrangement, with the data issue **Matter in no billing rule**. Neither blocks the cutover.
+- **Open prebills aren't brought over.** The entries of a prebill that is still open (pending, reviewed, under analysis…) come in **unbilled**, free to be billed in LegalDesk, with the data issue **Was on an open prebill in the previous system**. The reviewed time comes on each entry; the old prebill's notes stay in the previous system's archive. An unbilled entry on a prebill **already billed** comes in locked, so it's never billed twice, with the data issue **On a prebill already billed in the previous system**. The readiness scan counts open prebills by status, so the firm can plan its last billing cycle in the previous system.
+- **Draft invoices sent to a client and not yet billed block the cutover.** The client already has their number and amount: bill or cancel them in the previous system before the last run.
+
 ## Accepting the report
 
 At the cutover, the firm reviews and accepts the report of the latest pre-load (or the delta):

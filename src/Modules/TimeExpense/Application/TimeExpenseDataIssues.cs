@@ -48,6 +48,19 @@ internal static class TimeExpenseDataIssues
     /// <summary>A legacy billing status this platform does not know (not P, F or W): treated as billed, so the entry is locked.</summary>
     public const string UnknownBillingStatus = "unknown-billing-status";
 
+    /// <summary>
+    /// The entry was on a legacy pre-bill still open at the Cutover (LegalDesk 12 <c>FAT_PREFATURA</c> not canceled nor invoiced): it
+    /// migrates Unbilled and not on a Pre-bill, so the first batch bills it again (docs/specs/prebill-emission.md §6.3, ADR-0055 §6).
+    /// The value names the legacy pre-bill and its situation; the pre-bill itself stays readable in the Legacy Archive.
+    /// </summary>
+    public const string OnOpenLegacyPrebill = "on-open-legacy-prebill";
+
+    /// <summary>
+    /// The Unbilled entry was on a legacy pre-bill already invoiced (or of an unknown situation): it stays locked as on a Pre-bill, so
+    /// it is never billed twice; the value names the pre-bill. The firm checks it in the previous system (prebill-emission §6.3).
+    /// </summary>
+    public const string OnClosedLegacyPrebill = "on-closed-legacy-prebill";
+
     /// <summary>A legacy approval state this platform does not know (not P, A or R): the entry is Pending, to be reviewed again.</summary>
     public const string UnknownApprovalStatus = "unknown-approval-status";
 

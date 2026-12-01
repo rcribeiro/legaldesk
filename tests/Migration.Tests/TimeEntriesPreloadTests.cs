@@ -36,7 +36,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         // will refuse (temporary code) is Legal's own problem there.
         var dryRun = await PreloadRunner.RunAsync(services, "te_dry", "Dry run", legacy.ConnectionString, "LDESK", dryRun: true, ct);
         Assert.Empty(dryRun.For("time-entry").Problems);
-        Assert.Equal(8 + Bulk, dryRun.For("time-entry").Created);
+        Assert.Equal(9 + Bulk, dryRun.For("time-entry").Created);
 
         var first = await PreloadRunner.RunAsync(services, "te_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         AssertReport(first, created: true);
@@ -53,7 +53,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         await using var tenant = services.CreateTenantScope("te_preload");
         var db = tenant.ServiceProvider.GetRequiredService<TimeExpenseDbContext>();
         var entries = await db.TimeEntries.AsNoTracking().ToDictionaryAsync(e => e.LegacyId!, ct);
-        Assert.Equal(7 + Bulk, entries.Count);
+        Assert.Equal(8 + Bulk, entries.Count);
         // A rerun matches by legacy key and leaves unchanged rows untouched (same id, same version).
         Assert.All(entries, e => Assert.Equal(before[e.Key], (e.Value.Id, e.Value.Version)));
 
@@ -76,7 +76,9 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal(("sara.secretaria", "migration"), (ts2.CreatedBy, ts1.CreatedBy));
         Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
         Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].FixedFeeReviewed, entries["ts-4"].Locked));
-        Assert.Equal((1440, true), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill));
+        // ts-5 is on legacy pre-bill 7001, still in review: not migrated (ADR-0055 §6), so the entry is Unbilled, free for the first
+        // batch, with a Data Issue naming the pre-bill (docs/specs/prebill-emission.md §6.3).
+        Assert.Equal((1440, false, false), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill, entries["ts-5"].Locked));
         // Billing Review (time-review-by-matter.md §6): LegalDesk 12's Approved (ts-2) and fixed-fee reviewed (ts-4) entries are
         // Reviewed by "migration"; the others Pending.
         Assert.Equal((BillingReviewStatus.Reviewed, "migration"), (ts2.BillingReviewStatus, ts2.BillingReviewedBy));
@@ -103,7 +105,11 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
             .Where(i => i.Entity == "time-entry").ToListAsync(ct);
         Assert.Equal(Expected, issues.Select(i => $"{i.Code}:{i.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal("37.5", issues.Single(i => i.Code == "fractional-minutes").LegacyValue);
-        Assert.Equal(1, entries["ts-5"].OpenDataIssues);
+        Assert.Equal(2, entries["ts-5"].OpenDataIssues);
+        Assert.Equal("7001/R", issues.Single(i => i.Code == "on-open-legacy-prebill").LegacyValue);
+        // ts-9 is Unbilled but on pre-bill 6990, already invoiced (FT): it stays locked, never billed twice.
+        Assert.Equal((BillingStatus.Unbilled, true, true), (entries["ts-9"].BillingStatus, entries["ts-9"].OnPreBill, entries["ts-9"].Locked));
+        Assert.Equal("6990/FT", issues.Single(i => i.Code == "on-closed-legacy-prebill").LegacyValue);
 
         // Time Approval (docs/specs/timesheet-policies.md, "Pre-load"): states, reviewer, note, resubmission and current reasons.
         // ts-1 was rejected, then justified, and LegalDesk 12 still waits for the reviewer's decision: Pending with the response,
@@ -132,7 +138,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
     private static readonly string[] Expected =
     [
         "billable-minutes-out-of-range:ts-7", "duration-over-24h:ts-5", "fractional-billable-minutes:ts-3", "fractional-minutes:ts-2", "narrative-missing:ts-8",
-        "unknown-approval-status:ts-7", "unknown-billing-status:ts-7", "zero-duration:ts-4",
+        "on-closed-legacy-prebill:ts-9", "on-open-legacy-prebill:ts-5", "unknown-approval-status:ts-7", "unknown-billing-status:ts-7", "zero-duration:ts-4",
     ];
 
     private static void AssertReport(PreloadReport report, bool created)
@@ -141,8 +147,8 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal((2L, created ? (2L, 0L) : (0L, 2L)), (types.Read, (types.Created, types.Updated)));
 
         var r = report.For("time-entry");
-        const long migrated = 7 + Bulk;
-        Assert.Equal((8L + Bulk, created ? (migrated, 0L) : (0L, migrated)), (r.Read, (r.Created, r.Updated)));
+        const long migrated = 8 + Bulk;
+        Assert.Equal((9L + Bulk, created ? (migrated, 0L) : (0L, migrated)), (r.Read, (r.Created, r.Updated)));
         Assert.Equal(["matter-not-migrated:ts-6"], r.Problems.Select(f => $"{f.Code}:{f.LegacyId}"));
         Assert.Equal(Expected, r.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal));
         Assert.Equal(
@@ -152,13 +158,13 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         Assert.Equal((3L + Bulk, 3L + Bulk), (report.For("time-entry-rejection-reason").Read, report.For("time-entry-rejection-reason").Created));
         Assert.Equal(1L, r.Totals["status:WrittenOff"]);
         Assert.Equal(3L, r.Totals["status:Billed"]); // ts-2, ts-bulk-0003 (billed in SISJURI's rates synthetic data), and ts-7 whose status is unknown
-        Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 30L * Bulk, r.Totals["minutes"]);
-        Assert.Equal(90 + 38 + 60 + 0 + 1500 + 30 + 120 + 50 + 30L * Bulk, r.Totals["legacyMinutes"]);
+        Assert.Equal(90 + 38 + 60 + 0 + 1440 + 120 + 50 + 45 + 30L * Bulk, r.Totals["minutes"]);
+        Assert.Equal(90 + 38 + 60 + 0 + 1500 + 30 + 120 + 50 + 45 + 30L * Bulk, r.Totals["legacyMinutes"]);
         // Billable Time: what follows reads the worked time; the revised ones as repaired (ts-3 46, ts-7 1,440). The legacy total
         // (ts-6 included, 45.5 rounded up once) differs exactly by the repairs.
-        Assert.Equal(90 + 40 + 46 + 0 + 1440 + 1440 + 50 + 30L * Bulk, r.Totals["billableMinutes"]);
+        Assert.Equal(90 + 40 + 46 + 0 + 1440 + 1440 + 50 + 45 + 30L * Bulk, r.Totals["billableMinutes"]);
         Assert.Equal(40 + 1440 + 30L, r.Totals["billableMinutes:Billed"]); // ts-2, ts-7 and ts-bulk-0003
-        Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
+        Assert.Equal(90 + 40 + 46 + 0 + 1500 + 30 + 1600 + 50 + 45 + 30L * Bulk, r.Totals["legacyBillableMinutes"]);
         Assert.Equal(0L, r.Totals["billableZeroWithWork"]);
     }
 }
