@@ -189,6 +189,21 @@ internal sealed partial class CoverageCheck(
             var left = differing.Count == 0 ? differing : await DifferingAsync(links.Where(l => differing.ContainsKey(l.MatterId)).ToList(), current, ct);
             await RecordChildIssuesAsync(links.Select(l => l.MatterId).ToList(), left, current, user, ct);
         }
+
+        // A Matter that is no longer a child has nothing to ride: its open issues are resolved (they are few; one directory call).
+        var open = await db.Issues.AsNoTracking().Where(i => i.Code == BillingIssue.ChildNotOnParent && i.State == BillingIssueState.Open)
+            .Select(i => new { i.Id, i.MatterId }).ToListAsync(ct);
+        if (open.Count > 0)
+        {
+            var summaries = await matters.GetAsync(open.Select(i => i.MatterId).Distinct().ToList(), ct);
+            var orphans = open.Where(i => summaries.GetValueOrDefault(i.MatterId)?.ParentMatterId is null).Select(i => i.Id).ToList();
+            if (orphans.Count > 0)
+            {
+                await BillingIssueResolution.ResolveAsync(db, orphans, alsoDismissed: false, user, clock.Now, ct);
+                await db.SaveChangesAsync(ct);
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 
     private async Task<Dictionary<Guid, List<ItemKind>>> DifferingAsync(IReadOnlyList<(Guid MatterId, Guid ParentMatterId)> links, DateOnly current, CancellationToken ct)
