@@ -25,13 +25,20 @@ endif
 
 # Memory on an 11 GB laptop (docs/ONBOARDING.md, "Memory"). Locally, every dotnet process (MSBuild, the compiler
 # server, test hosts) uses workstation GC and gives memory back sooner, MSBuild nodes exit after each build instead of
-# lingering for hours, and the build servers are shut down after test and lint. Same builds, same tests; CI
-# (GitHub Actions sets CI=true) keeps the defaults.
+# lingering for hours, the solution builds with 4 nodes rather than one per core (peak ~1.4 GB instead of ~3.5 GB, no
+# slower), and the build servers are shut down after test and lint. Same builds, same tests; CI (GitHub Actions sets
+# CI=true, 4-core runners) keeps the defaults.
 ifeq ($(CI),)
 DEV_ENV := DOTNET_gcServer=0 DOTNET_GCConserveMemory=5 MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
+BUILD_NODES := -maxCpuCount:4
+TEST_BUILD = $(DOTNET) build LegalDesk.sln -nologo $(BUILD_NODES) &&
+TEST_NO_BUILD := --no-build
 BUILD_SERVERS_DOWN = $(TOOL) dotnet build-server shutdown >/dev/null 2>&1 || true
 else
 DEV_ENV :=
+BUILD_NODES :=
+TEST_BUILD :=
+TEST_NO_BUILD :=
 BUILD_SERVERS_DOWN = true
 endif
 DOTNET = $(TOOL) env $(DEV_ENV) dotnet
@@ -73,11 +80,11 @@ seed: ## Provision the demo Tenant with SYNTHETIC data only (never real customer
 	$(COMPOSE) exec -T api dotnet run --no-build --no-launch-profile --project src/Host.Api -- seed
 
 build: web/node_modules ## Build backend and web
-	$(DOTNET) build LegalDesk.sln -nologo
+	$(DOTNET) build LegalDesk.sln -nologo $(BUILD_NODES)
 	$(TOOL) npm --prefix web run build
 
 test: web/node_modules ## Run backend tests (xUnit + Testcontainers) and web unit tests
-	$(DOTNET) test --solution LegalDesk.sln; rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
+	$(TEST_BUILD) $(DOTNET) test --solution LegalDesk.sln $(TEST_NO_BUILD); rc=$$?; $(BUILD_SERVERS_DOWN); exit $$rc
 	$(TOOL) npm --prefix web test
 
 test-oracle: ## Run backend tests on Oracle Database Free instead of PostgreSQL (ADR-0026; first run pulls a large image)
