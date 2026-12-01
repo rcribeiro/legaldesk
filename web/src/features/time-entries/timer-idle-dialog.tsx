@@ -15,8 +15,8 @@ export function IdleDialog({
   idleFrom: string;
   onAnswer: (answer: "keep" | "discard" | "split") => void;
 }) {
-  const { m, format, date } = useI18n(timerMessages);
-  const time = new Date(idleFrom).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const { m, format, date, time: timeOf } = useI18n(timerMessages);
+  const time = timeOf(idleFrom);
   const name = timer.title ?? timer.narrative?.slice(0, 40) ?? format(m.untitled, { date: date(timer.workedOn) });
   return (
     <Dialog

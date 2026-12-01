@@ -63,6 +63,7 @@ import { WeekNavigator } from "./week-navigator";
 import { WeekGrid } from "./week-grid";
 import { weekGridMessages } from "./week-grid-messages";
 import type { TimerList } from "@/features/time-entries/timer-api";
+import { timerStore } from "@/features/time-entries/timer-store";
 
 const DEFAULT_SETTINGS: TimeEntrySettings = { incrementMinutes: 10, display: "HM", maxMinutesPerDay: 1440 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -182,6 +183,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
   const timerId = params.get("timer") ?? "";
   const timers = useApi<TimerList>(timerId ? "/api/timers" : null);
   const timer = timers.status === "ok" ? timers.data.timers.find((t) => t.id === timerId) : undefined;
+  // A link to a Timer that is gone (saved in another tab, deleted): said, never a blank entry in its place.
+  const timerGone = !!timerId && timers.status === "ok" && !timer;
   const page = Number(params.get("page") ?? "1");
   const pageSize = Number(params.get("pageSize") ?? "50");
   const rawProfessional = params.get("professionalId");
@@ -516,7 +519,8 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </div>
       )}
 
-      {addOpen && !entryId && me !== undefined && (!timerId || timers.status !== "loading") && (
+      {timerGone && <Banner error>{m.timerGone}</Banner>}
+      {addOpen && !entryId && me !== undefined && (!timerId || !!timer) && (
         <div id="quick-add-panel">
           <TimeEntryForm
             key={`new-${matterId}-${timer?.id ?? ""}`}
@@ -533,8 +537,12 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
             autoFocus
             onSaved={() => {
               setRefresh((x) => x + 1);
-              // The Timer became this entry and is gone: back to the Timesheet, so it can't be saved twice.
-              if (timer) closeQuickAdd();
+              // The Timer became this entry and is gone: the header reads the list again, and back to the Timesheet, so it can't be
+              // saved twice.
+              if (timer) {
+                void timerStore.reload();
+                closeQuickAdd();
+              }
             }}
             onCancel={closeQuickAdd}
             onProfessionalChange={(id) => {

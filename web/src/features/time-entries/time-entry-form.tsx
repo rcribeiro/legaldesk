@@ -31,7 +31,7 @@ import { EbillingFields } from "./ebilling-fields";
 import { decimalAsClock, formatDuration, MAX_MINUTES, minutesToSave, parseDuration } from "./duration";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
-import type { Timer } from "@/features/time-entries/timer-api";
+import type { Timer, TimerList } from "@/features/time-entries/timer-api";
 
 import { timeEntryMessages } from "./messages";
 
@@ -136,6 +136,8 @@ export function TimeEntryForm({
       : NO_CODES,
   );
   const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? timer?.workedOn ?? today);
+  /** The Timer's version for its save; read again after a 409. */
+  const [timerVersion, setTimerVersion] = useState(timer?.version);
   const [timeText, setTimeText] = useState(
     entry
       ? formatDuration(entry.minutes)
@@ -267,9 +269,17 @@ export function TimeEntryForm({
     const result = entry
       ? await api.put<TimeEntry>(`/api/time-entries/${entry.id}`, body)
       : timer
-        ? await api.post<TimeEntry>(`/api/timers/${timer.id}/save`, { ...body, version: timer.version })
+        ? await api.post<TimeEntry>(`/api/timers/${timer.id}/save`, { ...body, version: timerVersion })
         : await api.post<TimeEntry>("/api/time-entries", body);
     setBusy(false);
+    if (!result.ok && timer && result.status === 409) {
+      // The Timer changed since the form opened: read it again, so the next save sends its current version.
+      const fresh = await api.get<TimerList>("/api/timers");
+      const now = fresh.ok ? fresh.data.timers.find((t) => t.id === timer.id) : undefined;
+      if (now) setTimerVersion(now.version);
+      setBanner({ kind: "error", text: now ? m.timerChanged : m.timerGone });
+      return;
+    }
     if (!result.ok) {
       const onFields = result.problems.filter((p) => FIELDS.includes(p.path));
       const elsewhere = result.problems.filter((p) => !FIELDS.includes(p.path));

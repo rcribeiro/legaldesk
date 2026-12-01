@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { useApiClient } from "@/api/http";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/form";
@@ -9,37 +8,35 @@ import { useI18n } from "@/i18n/i18n";
 
 import { clock, TIMER_WARN_AFTER_HOURS, type Timer } from "./timer-api";
 import { timerMessages } from "./timer-panel-messages";
-import type { TimerState } from "./timer-button";
+import type { TimerState } from "./timer-store";
 
 /** The User's Timers in the header menu: start or pause, save as a time entry, delete, and a new one. Loaded on first open. */
 export function TimerPanel({
   state,
   elapsed,
+  busy,
   onAct,
-  onChanged,
+  onRemove,
   onSave,
 }: {
   state: TimerState | null;
   elapsed: (t: Timer) => number;
-  onAct: (path: string, body?: unknown) => Promise<void>;
-  onChanged: () => Promise<void>;
+  /** An action is on its way: buttons wait for it. */
+  busy: boolean;
+  /** Runs an action; it confirms or explains it under the header button, and answers whether it was done. */
+  onAct: (path: string, body?: unknown, done?: string) => Promise<boolean>;
+  onRemove: (t: Timer) => Promise<boolean>;
   onSave: (t: Timer) => void;
 }) {
-  const api = useApiClient();
   const { m, format, date } = useI18n(timerMessages);
   const { confirm, dialog } = useConfirm();
   const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const timers = state?.timers ?? [];
   const name = (t: Timer) => t.title ?? t.narrative?.slice(0, 40) ?? format(m.untitled, { date: date(t.workedOn) });
   const long = (t: Timer) => !!t.runningSince && elapsed(t) > TIMER_WARN_AFTER_HOURS * 3600;
 
   async function create() {
-    setError(null);
-    const r = await api.post("/api/timers", { title: title.trim() || null, start: true });
-    if (!r.ok) return setError(r.problems.some((p) => p.code === "too-many-timers") ? m.tooMany : r.message);
-    setTitle("");
-    await onChanged();
+    if (await onAct("/api/timers", { title: title.trim() || null, start: true }, m.started)) setTitle("");
   }
 
   async function remove(t: Timer) {
@@ -50,8 +47,7 @@ export function TimerPanel({
       destructive: true,
     });
     if (!ok) return;
-    await api.del(`/api/timers/${t.id}?version=${t.version}`);
-    await onChanged();
+    await onRemove(t);
   }
 
   return (
@@ -66,7 +62,14 @@ export function TimerPanel({
               variant={t.runningSince ? "default" : "outline"}
               aria-label={format(t.runningSince ? m.pause : m.start, { name: name(t) })}
               title={format(t.runningSince ? m.pause : m.start, { name: name(t) })}
-              onClick={() => void onAct(`/api/timers/${t.id}/${t.runningSince ? "pause" : "start"}`)}
+              disabled={busy}
+              onClick={() =>
+                void onAct(
+                  `/api/timers/${t.id}/${t.runningSince ? "pause" : "start"}`,
+                  {},
+                  t.runningSince ? m.paused : m.started,
+                )
+              }
             >
               <Icon name={t.runningSince ? "pause" : "play_arrow"} />
             </Button>
@@ -82,7 +85,14 @@ export function TimerPanel({
             <Button size="icon" variant="ghost" aria-label={m.save} title={m.save} onClick={() => onSave(t)}>
               <Icon name="more_time" />
             </Button>
-            <Button size="icon" variant="ghost" aria-label={m.remove} title={m.remove} onClick={() => void remove(t)}>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={m.remove}
+              title={m.remove}
+              disabled={busy}
+              onClick={() => void remove(t)}
+            >
               <Icon name="delete" />
             </Button>
           </li>
@@ -102,15 +112,10 @@ export function TimerPanel({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" disabled={busy}>
           <Icon name="timer" /> {m.newTimer}
         </Button>
       </form>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
       <p className="text-xs text-muted-foreground">{m.shortcuts}</p>
       {dialog}
     </div>

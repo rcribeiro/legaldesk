@@ -2,7 +2,7 @@ import { Popover } from "radix-ui";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
-import { useApiClient } from "@/api/http";
+import { useApiClient, type ApiResult } from "@/api/http";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/i18n";
@@ -10,12 +10,13 @@ import { usePreferences } from "@/shell/preferences-context";
 
 import { clock, elapsedAt, type Timer, type TimerList } from "./timer-api";
 import { timerButtonMessages } from "./timer-messages";
+import { timerStore, useTimerState, type TimerState } from "./timer-store";
 
 // The menu and the idle dialog load on first use, so the header stays within the entry bundle budget.
 const TimerPanel = lazy(() => import("./timer-panel").then((m) => ({ default: m.TimerPanel })));
 const IdleDialog = lazy(() => import("./timer-idle-dialog").then((m) => ({ default: m.IdleDialog })));
 
-/** How often the list is read again while a Timer runs and the page is visible (the server counts; this only resyncs). */
+/** How often the list is read again while the page is visible (the server counts; this catches other tabs and devices). */
 const RESYNC_MS = 60_000;
 /** Activity is shared with the app's other tabs at most this often. */
 const SHARE_MS = 15_000;
@@ -23,13 +24,14 @@ const SHARE_MS = 15_000;
 export const IDLE_ASK = "timers.idle-ask";
 export const IDLE_MINUTES = "timers.idle-minutes";
 
-export type TimerState = {
-  timers: Timer[];
-  /** When the list was read, in the browser's clock shifted to the server's. */
-  readAt: number;
-  /** Server time minus browser time. */
-  offset: number;
-};
+export type { TimerState };
+
+/** How long a confirmation under the header button stays. */
+const NOTICE_MS = 4_000;
+
+/** Typing in a field: the Alt+Shift shortcuts stay out of the way (Alt+Shift+letter types characters on some layouts). */
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 /**
  * The header Timer (docs/specs/timesheet-productivity.md §3.1): the running Timer's time, ticking from the server's count, and a
@@ -40,9 +42,11 @@ export type TimerState = {
 export function TimerButton({ enabled }: { enabled: boolean }) {
   const api = useApiClient();
   const navigate = useNavigate();
-  const { m, format } = useI18n(timerButtonMessages);
+  const { m, format, time } = useI18n(timerButtonMessages);
   const preferences = usePreferences();
-  const [state, setState] = useState<TimerState | null>(null);
+  const state = useTimerState();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [idle, setIdle] = useState<{ timer: Timer; from: string } | null>(null);
   // The browser's clock, shifted to the server's, as of the last tick: the display reads it, never Date.now() while rendering.
@@ -54,14 +58,21 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
     if (!r.ok) return;
     const now = Date.now();
     const offset = Date.parse(r.data.now) - now;
-    setState({ timers: r.data.timers, readAt: now + offset, offset });
+    timerStore.set({ timers: r.data.timers, readAt: now + offset, offset });
     setNowMs(now + offset);
   }, [api]);
+  useEffect(() => (enabled ? timerStore.register(load) : undefined), [enabled, load]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(t);
+  }, [notice]);
 
   const running = state?.timers.find((t) => t.runningSince) ?? null;
   const shown = (t: Timer) => (state ? elapsedAt(t, state.readAt, Math.max(nowMs, state.readAt)) : t.elapsedSeconds);
 
-  // Read on load and when the page comes back; resync every minute and tick every second only while a Timer runs.
+  // Read on load, when the page comes back and once a minute while it is visible (a Timer started in another tab or device);
+  // tick every second only while a Timer runs.
   useEffect(() => {
     if (!enabled) return;
     const back = () => {
@@ -69,32 +80,64 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
     };
     back();
     document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
+    const resync = window.setInterval(back, RESYNC_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.clearInterval(resync);
+    };
   }, [enabled, load]);
   useEffect(() => {
     if (!running) return;
     const offset = state?.offset ?? 0;
     const second = window.setInterval(() => setNowMs(Date.now() + offset), 1000);
-    const resync = window.setInterval(() => document.visibilityState === "visible" && void load(), RESYNC_MS);
-    return () => {
-      window.clearInterval(second);
-      window.clearInterval(resync);
-    };
-  }, [running, load, state?.offset]);
+    return () => window.clearInterval(second);
+  }, [running, state?.offset]);
 
+  /** What a refused action means to the User: changed elsewhere, gone, the limit, or the API's reason. */
+  const refusal = useCallback(
+    (r: Extract<ApiResult<unknown>, { ok: false }>) =>
+      r.status === 409
+        ? m.conflict
+        : r.status === 404
+          ? m.gone
+          : r.problems.some((p) => p.code === "too-many-timers")
+            ? m.tooMany
+            : format(m.failed, { reason: r.problems[0]?.message ?? r.message }),
+    [m, format],
+  );
+
+  /** One action at a time; every one confirms or explains under the button, and the list is read again either way. */
   const act = useCallback(
-    async (path: string, body: unknown = {}) => {
-      await api.post(path, body);
+    async (path: string, body: unknown = {}, done?: string): Promise<boolean> => {
+      if (busy) return false;
+      setBusy(true);
+      const r = await api.post(path, body);
       await load();
+      setBusy(false);
+      setNotice(r.ok ? (done ? { kind: "ok", text: done } : null) : { kind: "error", text: refusal(r) });
+      return r.ok;
     },
-    [api, load],
+    [api, load, busy, refusal],
+  );
+
+  const remove = useCallback(
+    async (t: Timer): Promise<boolean> => {
+      if (busy) return false;
+      setBusy(true);
+      const r = await api.del(`/api/timers/${t.id}?version=${t.version}`);
+      await load();
+      setBusy(false);
+      if (!r.ok) setNotice({ kind: "error", text: refusal(r) });
+      return r.ok;
+    },
+    [api, load, busy, refusal],
   );
 
   // Keyboard shortcuts.
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.repeat || typing(e.target)) return;
       const key = e.code;
       if (key !== "KeyT" && key !== "KeyS") return;
       e.preventDefault();
@@ -105,13 +148,13 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
         if (last) navigate(`/time-entries/new?timer=${last.id}`);
         return;
       }
-      if (current) void act(`/api/timers/${current.id}/pause`);
-      else if (last) void act(`/api/timers/${last.id}/start`);
-      else void act("/api/timers", { start: true });
+      if (current) void act(`/api/timers/${current.id}/pause`, {}, m.paused);
+      else if (last) void act(`/api/timers/${last.id}/start`, {}, m.started);
+      else void act("/api/timers", { start: true }, m.started);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled, state, act, navigate]);
+  }, [enabled, state, act, navigate, m.paused, m.started]);
 
   // Idle Time: the last activity in any tab of the app; coming back after the threshold with a Timer running asks.
   const ask = preferences.values[IDLE_ASK] !== "false";
@@ -152,7 +195,8 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
   }, [enabled, ask, thresholdMs, state, idle]);
 
   if (!enabled) return null;
-  const label = running ? format(m.running, { time: clock(shown(running)) }) : m.none;
+  // The accessible name says since when, not the ticking time (a screen reader would hear it change every second).
+  const label = running ? format(m.running, { since: time(running.runningSince!) }) : m.none;
   return (
     <>
       <Popover.Root open={open} onOpenChange={setOpen}>
@@ -180,8 +224,9 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
                 <TimerPanel
                   state={state}
                   elapsed={shown}
+                  busy={busy}
                   onAct={act}
-                  onChanged={load}
+                  onRemove={remove}
                   onSave={(t) => {
                     setOpen(false);
                     navigate(`/time-entries/new?timer=${t.id}`);
@@ -192,6 +237,16 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <div aria-live="polite" className="pointer-events-none fixed top-[54px] right-4 z-50 max-w-xs">
+        {notice && (
+          <p
+            role={notice.kind === "error" ? "alert" : "status"}
+            className={`rounded-md border bg-card px-3 py-2 text-sm shadow-[var(--ds-elevation-sm)] ${notice.kind === "error" ? "text-destructive" : "text-foreground"}`}
+          >
+            {notice.text}
+          </p>
+        )}
+      </div>
       {idle && (
         <Suspense fallback={null}>
           <IdleDialog
@@ -200,8 +255,9 @@ export function TimerButton({ enabled }: { enabled: boolean }) {
             onAnswer={async (answer) => {
               const id = idle.timer.id;
               setIdle(null);
-              if (answer === "discard") await act(`/api/timers/${id}/discard-idle`, { idleFrom: idle.from });
-              if (answer === "split") await act(`/api/timers/${id}/split-idle`, { idleFrom: idle.from });
+              if (answer === "discard")
+                await act(`/api/timers/${id}/discard-idle`, { idleFrom: idle.from }, m.idleDiscarded);
+              if (answer === "split") await act(`/api/timers/${id}/split-idle`, { idleFrom: idle.from }, m.idleSplit);
             }}
           />
         </Suspense>

@@ -16,7 +16,8 @@ export const timerMessages = defineMessages({
     removeBody: "O tempo contado nele é perdido.",
     longRun: "Rodando há mais de {hours} horas: confira se não ficou ligado por engano.",
     shortcuts: "Alt+Shift+T inicia ou pausa · Alt+Shift+S salva",
-    tooMany: "Você já tem 20 cronômetros: salve ou exclua um antes.",
+    started: "Cronômetro iniciado.",
+    paused: "Cronômetro pausado.",
     idleTitle: "Você esteve fora",
     idleBody:
       "O cronômetro {name} continuou contando desde {time} sem atividade neste navegador. O que fazer com esse tempo?",
@@ -38,7 +39,8 @@ export const timerMessages = defineMessages({
     removeBody: "The time it counted is lost.",
     longRun: "Running for more than {hours} hours: check it wasn't left on by mistake.",
     shortcuts: "Alt+Shift+T starts or pauses · Alt+Shift+S saves",
-    tooMany: "You already have 20 timers: save or delete one first.",
+    started: "Timer started.",
+    paused: "Timer paused.",
     idleTitle: "You were away",
     idleBody:
       "The timer {name} kept counting since {time} with no activity in this browser. What should happen to that time?",
@@ -60,7 +62,8 @@ export const timerMessages = defineMessages({
     removeBody: "Se pierde el tiempo contado.",
     longRun: "En marcha hace más de {hours} horas: revisa que no haya quedado encendido por error.",
     shortcuts: "Alt+Shift+T inicia o pausa · Alt+Shift+S guarda",
-    tooMany: "Ya tienes 20 cronómetros: guarda o elimina uno antes.",
+    started: "Cronómetro iniciado.",
+    paused: "Cronómetro pausado.",
     idleTitle: "Estuviste fuera",
     idleBody:
       "El cronómetro {name} siguió contando desde las {time} sin actividad en este navegador. ¿Qué hacemos con ese tiempo?",
