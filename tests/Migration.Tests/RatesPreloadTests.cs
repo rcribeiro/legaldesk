@@ -53,12 +53,12 @@ public sealed class RatesPreloadTests(DatabaseFixture database, LegacyOracleFixt
             Assert.Equal(1L, Outcome(ParityOutcome.Rounding));
             Assert.Equal(1L, Outcome(ParityOutcome.Currency));
             Assert.Equal(1L, Outcome(ParityOutcome.NoRate));
-            Assert.Equal(5L, Outcome(ParityOutcome.LegacyMissing)); // LegalDesk 12 entries never synced to SISJURI (no TIME_SHEET row)
+            Assert.Equal(6L, Outcome(ParityOutcome.LegacyMissing)); // LegalDesk 12 entries never synced to SISJURI (no TIME_SHEET row), ts-9 included
             Assert.True(Outcome(ParityOutcome.PersonalRateCategory) > 0);
             Assert.Equal(parity.Read, parity.Totals.Where(t => t.Key.StartsWith("outcome:", StringComparison.Ordinal)).Sum(t => t.Value));
             Assert.Equal(
                 ["valuation-currency:ts-bulk-0005", "valuation-differs:ts-bulk-0002", "valuation-legacy-missing:ts-1", "valuation-legacy-missing:ts-2",
-                 "valuation-legacy-missing:ts-5", "valuation-legacy-missing:ts-7", "valuation-legacy-missing:ts-8", "valuation-no-rate:ts-3"],
+                 "valuation-legacy-missing:ts-5", "valuation-legacy-missing:ts-7", "valuation-legacy-missing:ts-8", "valuation-legacy-missing:ts-9", "valuation-no-rate:ts-3"],
                 parity.Issues.Select(f => $"{f.Code}:{f.LegacyId}").Order(StringComparer.Ordinal).ToArray());
             Assert.DoesNotContain(parity.Totals.Keys, k => k.EndsWith(":cents", StringComparison.Ordinal)); // no money in the report
             Assert.Contains(report.For("matter-rate-terms").Warnings, w => w.Code == "rate-row-ambiguous-matter");
