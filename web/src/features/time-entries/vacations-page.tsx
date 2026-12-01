@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { useApiClient } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
@@ -12,12 +13,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { useAccess } from "@/auth/access";
 import { useCurrentUser } from "@/auth/current-user";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
+import { TEAM_RECORD_SEARCH, type ProfessionalOption } from "./api";
 import type { CopyItem } from "./copy-dialog";
 import { formatDuration, parseDuration } from "./duration";
+import { ProfessionalPicker } from "./professional-picker";
 import { vacationMessages } from "./vacation-messages";
 
 type Vacation = {
@@ -25,7 +29,10 @@ type Vacation = {
   version: number;
   from: string;
   to: string;
+  professionalId: string;
   dailyMinutes: number | null;
+  matterId: string;
+  activityTypeId: string;
   narrative: string;
   note: string | null;
   canceled: boolean;
@@ -34,6 +41,9 @@ type Result = { vacation: Vacation; days: CopyItem[] };
 type Editing = {
   id?: string;
   version?: number;
+  /** Kept on a change: a migrated vacation may be on another Matter or Activity Type than today's settings. */
+  matterId?: string;
+  activityTypeId?: string;
   from: string;
   to: string;
   time: string;
@@ -41,9 +51,15 @@ type Editing = {
   note: string;
 };
 
+/** Leaders of a Work Group with the vacation purpose (with time-entries.edit-team) schedule their Members' vacations. */
+const VACATION_TEAM_SEARCH = "/api/professionals/managed?purpose=Vacation&right=Record&pageSize=8";
+const VACATION_TEAM_COUNT = "/api/professionals/managed?purpose=Vacation&right=Record&pageSize=1";
+
 /**
  * Tempo › Férias (docs/specs/timesheet-productivity.md §3.9): the User's Scheduled Vacations; scheduling one fills its business
- * days with entries on the Vacation Matter, changing the dates adds or removes them, canceling removes them.
+ * days with entries on the Vacation Matter, changing the dates adds or removes them, canceling removes them. `?professionalId=`
+ * shows and books another Professional's: whoever records for others picks anyone, a Leader (vacation or time-entries Work
+ * Group, with time-entries.edit-team) a Member; the server checks the right either way.
  */
 export function VacationsPage() {
   const api = useApiClient();
@@ -52,8 +68,22 @@ export function VacationsPage() {
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
   const { confirm, dialog } = useConfirm();
+  const { can } = useAccess();
+  const [params, setParams] = useSearchParams();
+  const professionalId = params.get("professionalId") ?? "";
+  const [picked, setPicked] = useState<ProfessionalOption | null>(null);
+  // A link with ?professionalId= (no pick yet): the Professional's name for the picker.
+  const linked = useApi<ProfessionalOption>(professionalId && !picked ? `/api/professionals/${professionalId}` : null);
+  const shown = picked ?? (linked.status === "ok" ? linked.data : null);
+  const recordsForOthers = can("time-entries.record-for-others");
+  const editsTeam = can("time-entries.record") && can("time-entries.edit-team");
+  const vacationTeam = useApi<{ total: number }>(editsTeam && !recordsForOthers ? VACATION_TEAM_COUNT : null);
+  const leadsVacations = vacationTeam.status === "ok" && vacationTeam.data.total > 0;
+  const choosesProfessional = recordsForOthers || editsTeam;
   const [refresh, setRefresh] = useState(0);
-  const list = useApi<Vacation[]>(`/api/scheduled-vacations?r=${refresh}`);
+  const list = useApi<Vacation[]>(
+    `/api/scheduled-vacations?r=${refresh}${professionalId ? `&professionalId=${encodeURIComponent(professionalId)}` : ""}`,
+  );
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -76,6 +106,9 @@ export function VacationsPage() {
     setBanner(null);
     const body = {
       version: e.version,
+      professionalId: professionalId || undefined,
+      matterId: e.matterId,
+      activityTypeId: e.activityTypeId,
       from: e.from,
       to: e.to,
       dailyMinutes: e.time.trim() ? parseDuration(e.time) : null,
@@ -175,6 +208,27 @@ export function VacationsPage() {
         </Button>
       </div>
       <p className="max-w-3xl text-sm text-muted-foreground">{m.intro}</p>
+      {choosesProfessional && (
+        <div className="w-full max-w-sm" data-tour="vacation-professional">
+          <Field
+            id="vacation-professional"
+            label={m.professional}
+            help={professionalId ? undefined : m.professionalHelp}
+          >
+            <ProfessionalPicker
+              value={professionalId ? shown : null}
+              placeholder={m.professionalHelp}
+              searchPath={recordsForOthers ? undefined : leadsVacations ? VACATION_TEAM_SEARCH : TEAM_RECORD_SEARCH}
+              onChange={(p) => {
+                setPicked(p);
+                setEditing(null);
+                setRefused([]);
+                setParams(p ? { professionalId: p.id } : {});
+              }}
+            />
+          </Field>
+        </div>
+      )}
       {banner && (
         <p
           role={banner.kind === "error" ? "alert" : "status"}
@@ -235,6 +289,8 @@ export function VacationsPage() {
                                 setEditing({
                                   id: v.id,
                                   version: v.version,
+                                  matterId: v.matterId,
+                                  activityTypeId: v.activityTypeId,
                                   from: v.from,
                                   to: v.to,
                                   time: v.dailyMinutes ? formatDuration(v.dailyMinutes) : "",

@@ -204,7 +204,9 @@ Em [Administração › Tipos de atividade](/time-entries/activity-types), cadas
 
 Em [Tempo › Férias](/time-entries/vacations), agende as férias uma vez, do primeiro ao último dia (até 62 dias). Cada **dia útil** do calendário do seu escritório no período vira um lançamento no **caso de férias** do escritório, com as horas por dia do seu cadastro (um feriado de meio expediente dá só as horas restantes), ou com o tempo por dia que você informar. Fins de semana e feriados não recebem nada; um dia que já tem horas no cliente interno do escritório fica como está. Os lançamentos são como quaisquer outros: contam para a sua meta de horas (então não há lembrete de horas faltando nesses dias), passam pela revisão e podem ser em datas futuras.
 
-**Alterar datas** exclui os lançamentos dos dias que saem das férias e cria os dos dias que entram; **Cancelar férias** exclui todos. Um lançamento que não pode mais mudar (aprovado, em período fechado, faturado) fica, e a página o lista. O administrador define o caso de férias e o tipo de atividade em Configurações.
+**Alterar datas** exclui os lançamentos dos dias que saem das férias e cria os dos dias que entram; **Cancelar férias** exclui todos. Um lançamento que não pode mais mudar (aprovado, em período fechado, faturado) fica, e a página o lista. O administrador define o caso de férias e o tipo de atividade em Configurações. Salvar de novo cria os dias que ainda não têm lançamento (por exemplo, um dia recusado antes). Duas férias do mesmo profissional não podem ter dias em comum.
+
+**Férias de outro profissional:** quem lança horas por outros escolhe qualquer profissional no campo **Profissional**; o líder de um grupo de trabalho com a finalidade férias (ou lançamento de horas) que tenha a permissão de editar as horas da equipe escolhe os membros do grupo. Vazio, a página mostra as suas férias.
 
 ## Motivos de recusa (administradores)
 

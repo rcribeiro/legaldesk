@@ -54,13 +54,29 @@ internal sealed class ScheduledVacationService(
         }
 
         var vacation = ScheduledVacation.Create(data, actor.Login, clock.Now);
-        db.ScheduledVacations.Add(vacation);
-        await db.SaveChangesAsync(ct);
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            // Under the Professional's lock, so two overlapping vacations can't both pass the check.
+            await entries.LockForReviewAsync([pid], ct);
+            if (await OverlapAsync(vacation, ct) is { } overlap)
+            {
+                return Outcome<VacationResult>.Invalid([overlap]);
+            }
+
+            db.ScheduledVacations.Add(vacation);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
         var items = await CreateEntriesAsync(vacation, Days(vacation.From, vacation.To), actor, ct);
         return Outcome<VacationResult>.Ok(new VacationResult(View(vacation), items));
     }
 
-    /// <summary>A new range or new fields: days that leave lose their entries, days that join get theirs. Entries already made keep their time and text.</summary>
+    /// <summary>
+    /// A new range or new fields: days that leave lose their entries; every day of the range without its entry gets one (those that
+    /// join, and those refused or never made before: a save is also the retry, and repairs a crash between the vacation and its
+    /// entries). Entries already made keep their time and text.
+    /// </summary>
     public async Task<Outcome<VacationResult>> UpdateAsync(Guid id, int version, ScheduledVacationInput input, Actor actor, CancellationToken ct)
     {
         if (await db.ScheduledVacations.FirstOrDefaultAsync(v => v.Id == id, ct) is not { } vacation || !await MaySeeAsync(actor, vacation.ProfessionalId, ct))
@@ -86,18 +102,29 @@ internal sealed class ScheduledVacationService(
 
         var before = Days(vacation.From, vacation.To);
         vacation.Change(data, actor.Login, clock.Now);
-        try
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Outcome<VacationResult>.Conflict();
+            await entries.LockForReviewAsync([vacation.ProfessionalId], ct);
+            if (await OverlapAsync(vacation, ct) is { } overlap)
+            {
+                return Outcome<VacationResult>.Invalid([overlap]);
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Outcome<VacationResult>.Conflict();
+            }
         }
 
         var after = Days(vacation.From, vacation.To);
         var removed = await RemoveEntriesAsync(vacation.Id, before.Except(after).ToHashSet(), actor, ct);
-        var created = await CreateEntriesAsync(vacation, after.Except(before).ToList(), actor, ct);
+        var made = (await db.TimeEntries.AsNoTracking().Where(e => e.ScheduledVacationId == vacation.Id).Select(e => e.WorkedOn).ToListAsync(ct)).ToHashSet();
+        var created = await CreateEntriesAsync(vacation, after.Where(d => !made.Contains(d)).ToList(), actor, ct);
         return Outcome<VacationResult>.Ok(new VacationResult(View(vacation), [.. removed, .. created]));
     }
 
@@ -137,13 +164,9 @@ internal sealed class ScheduledVacationService(
         var calendars = await businessDays.GetAllAsync(ct);
         var expected = HoursTarget.ExpectedDays(professional, days.Min(), days.Max(), calendars).ToDictionary(d => d.Day, d => HoursTarget.WholeMinutes(d.ExpectedMinutes));
 
-        // Days that already have time on the Complementary Time Client (another vacation, a day off) are skipped, as LegalDesk 12 did.
+        // Days that already have time on the Complementary Time Client (another vacation, a day off) are refused already-recorded,
+        // as LegalDesk 12 skipped them; checked per day under the Professional's lock, with the save.
         var clientId = (await settings.GetAsync(ct)).Id(TimeExpenseSettings.ComplementaryTimeClientId);
-        var recorded = await db.TimeEntries.AsNoTracking()
-            .Where(e => e.ProfessionalId == vacation.ProfessionalId && e.WorkedOn >= days.Min() && e.WorkedOn <= days.Max())
-            .Select(e => new { e.WorkedOn, e.MatterId }).ToListAsync(ct);
-        var clients = await matters.GetAsync(recorded.Select(r => r.MatterId).Distinct().ToList(), ct);
-        var taken = recorded.Where(r => clients.GetValueOrDefault(r.MatterId)?.ClientId == clientId).Select(r => r.WorkedOn).ToHashSet();
 
         using (entries.Batch())
         {
@@ -154,17 +177,11 @@ internal sealed class ScheduledVacationService(
                     continue; // a weekend, a holiday, or before the Professional started: no entry
                 }
 
-                if (taken.Contains(day))
-                {
-                    items.Add(new CopyItem(vacation.Id, day, false, null, [new("workedOn", "already-recorded", "This day already has time on the firm's internal client.")]));
-                    continue;
-                }
-
                 var input = new TimeEntryInput(vacation.ProfessionalId, vacation.MatterId, vacation.ActivityTypeId, day,
                     Math.Min(vacation.DailyMinutes ?? minutes, TimeEntryRules.MinutesPerDay), vacation.Narrative, vacation.Note, null);
                 try
                 {
-                    var outcome = await entries.CreateForVacationAsync(input, vacation.Id, actor, ct);
+                    var outcome = await entries.CreateForVacationAsync(input, vacation.Id, clientId, actor, ct);
                     items.Add(new CopyItem(vacation.Id, day, outcome.Value is not null, outcome.Value?.Id, outcome.Problems));
                 }
                 catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
@@ -186,7 +203,7 @@ internal sealed class ScheduledVacationService(
         var items = new List<CopyItem>();
         foreach (var e in linked.Where(e => days is null || days.Contains(e.WorkedOn)).OrderBy(e => e.WorkedOn))
         {
-            var outcome = await entries.DeleteAsync(e.Id, e.Version, actor, ct);
+            var outcome = await entries.DeleteForVacationAsync(e.Id, e.Version, vacationId, actor, ct);
             if (outcome.Value is null)
             {
                 items.Add(new CopyItem(vacationId, e.WorkedOn, false, e.Id, outcome.Problems)); // stays: approved, closed or billed
@@ -249,10 +266,28 @@ internal sealed class ScheduledVacationService(
             : (new ScheduledVacationData(professionalId, from, to, input.DailyMinutes, matterId!.Value, typeId!.Value, narrative, input.Note), problems);
     }
 
-    /// <summary>The Professional's own User, whoever records their time, or a Leader of a Work Group with the vacation purpose (record right).</summary>
+    /// <summary>
+    /// The Professional's own User, whoever records their time, or a Leader of a Work Group with the vacation purpose (record right)
+    /// with <c>time-entries.edit-team</c> (spec §3.9; ADR-0043 amendment: leading is scope, the Permission is authority).
+    /// </summary>
     private async Task<bool> MayScheduleAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
         await entries.MayRecordForAsync(actor, professionalId, clock.Today, ct)
-        || (actor.Can(Permissions.TimeEntriesRecord) && await workGroups.CanAsync(actor.Login, WorkGroupRight.Record, professionalId, WorkGroupPurpose.Vacation, clock.Today, ct));
+        || (actor.Can(Permissions.TimeEntriesRecord) && actor.Can(Permissions.TimeEntriesEditTeam)
+            && await workGroups.CanAsync(actor.Login, WorkGroupRight.Record, professionalId, WorkGroupPurpose.Vacation, clock.Today, ct));
+
+    /// <summary>Another vacation of the Professional (not canceled) sharing a day with this one: refused, a day has one vacation.</summary>
+    private async Task<FieldProblem?> OverlapAsync(ScheduledVacation vacation, CancellationToken ct)
+    {
+        var other = await db.ScheduledVacations.AsNoTracking()
+            .Where(v => v.ProfessionalId == vacation.ProfessionalId && v.Id != vacation.Id && !v.Canceled && v.From <= vacation.To && v.To >= vacation.From)
+            .OrderBy(v => v.From).Select(v => new { v.From, v.To }).FirstOrDefaultAsync(ct);
+        return other is null ? null : new FieldProblem("from", "vacation-overlap", "Another vacation already covers some of these days.",
+            new Dictionary<string, string>
+            {
+                ["from"] = other.From.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                ["to"] = other.To.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            });
+    }
 
     private async Task<bool> MaySeeAsync(Actor actor, Guid professionalId, CancellationToken ct) =>
         await entries.SeesAsync(actor, professionalId, clock.Today, ct)

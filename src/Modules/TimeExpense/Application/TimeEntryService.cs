@@ -324,7 +324,8 @@ internal sealed partial class TimeEntryService(
     private async Task<Outcome<TimeEntryView>> CreateAsync(
         TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false, string? copyKey = null)
     private async Task<Outcome<TimeEntryView>> CreateAsync(
-        TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false, Guid? vacationId = null)
+        TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct, Guid? copiedFrom = null, bool quiet = false, Guid? vacationId = null,
+        Guid? vacationClientId = null)
     {
         // Recording on Revisão por caso (docs/specs/time-review-by-matter.md §3.6): for any active Professional on a Matter of
         // the User's route, with time-entries.record-on-review; the route replaces the right to record for that Professional.
@@ -341,7 +342,8 @@ internal sealed partial class TimeEntryService(
             return NotPermitted();
         }
 
-        if (!onReview && input.ProfessionalId is { } p && await RefusalAsync(actor, WorkGroupRight.Record, p, input.WorkedOn, ct) is { } refused)
+        if (!onReview && input.ProfessionalId is { } p
+            && await RefusalAsync(actor, WorkGroupRight.Record, p, input.WorkedOn, ct, vacation: vacationId is not null) is { } refused)
         {
             return refused;
         }
@@ -351,6 +353,11 @@ internal sealed partial class TimeEntryService(
         // Inside a caller's transaction (saving a Timer deletes it in the same one), that transaction commits; otherwise our own.
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         await LockProfessionalsAsync([input.ProfessionalId], ct);
+        if (vacationId is not null && vacationClientId is { } internalClient && await OnInternalClientAsync(input, internalClient, ct))
+        {
+            return Outcome<TimeEntryView>.Invalid("workedOn", "already-recorded", "This day already has time on the firm's internal client.");
+        }
+
         var (data, problems) = await ValidateAsync(input, existing: null, actor, ct, billableCopied);
         if (problems.Count > 0)
         {
@@ -728,15 +735,19 @@ internal sealed partial class TimeEntryService(
     /// Deletes an entry that is not locked. Deleting is a physical removal, as in LegalDesk 12; billing will refuse it once the
     /// entry is on a pre-bill. A Matter with time entries blocked refuses deletes too (RN-137).
     /// </summary>
-    public async Task<Outcome<TimeEntryView>> DeleteAsync(Guid id, int? version, Actor actor, CancellationToken ct)
+    public Task<Outcome<TimeEntryView>> DeleteAsync(Guid id, int? version, Actor actor, CancellationToken ct) => DeleteAsync(id, version, actor, ct, vacationId: null);
+
+    private async Task<Outcome<TimeEntryView>> DeleteAsync(Guid id, int? version, Actor actor, CancellationToken ct, Guid? vacationId)
     {
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == id, ct);
-        if (entry is null || !await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy))
+        if (entry is null || (vacationId is not null && entry.ScheduledVacationId != vacationId)
+            || !(await MaySeeAsync(actor, entry.ProfessionalId, entry.WorkedOn, ct, entry.CreatedBy)
+                || (vacationId is not null && await workGroups.CanAsync(actor.Login, WorkGroupRight.See, entry.ProfessionalId, WorkGroupPurpose.Vacation, entry.WorkedOn, ct))))
         {
             return Outcome<TimeEntryView>.Missing();
         }
 
-        if (await RefusalAsync(actor, WorkGroupRight.Delete, entry.ProfessionalId, entry.WorkedOn, ct) is { } refused)
+        if (await RefusalAsync(actor, WorkGroupRight.Delete, entry.ProfessionalId, entry.WorkedOn, ct, vacation: vacationId is not null) is { } refused)
         {
             return refused;
         }
@@ -876,6 +887,22 @@ internal sealed partial class TimeEntryService(
     internal Task<Outcome<TimeEntryView>> CreateForVacationAsync(TimeEntryInput input, Guid vacationId, Actor actor, CancellationToken ct) =>
         CreateAsync(input, actor, billableCopied: false, ct, quiet: true, vacationId: vacationId);
 
+    /// One entry of a Scheduled Vacation (docs/specs/timesheet-productivity.md §3.9), under every rule of a new entry; ids only.
+    /// A Leader of a Work Group with the vacation purpose and <c>time-entries.edit-team</c> may record it (only this path: the
+    /// vacation purpose gives no right over other time). Under the Professional's lock, a day that already has time on
+    /// <paramref name="internalClientId"/> (the Complementary Time Client) is refused <c>already-recorded</c>, as LegalDesk 12 skipped it.
+    /// </summary>
+    internal Task<Outcome<TimeEntryView>> CreateForVacationAsync(TimeEntryInput input, Guid vacationId, Guid? internalClientId, Actor actor, CancellationToken ct) =>
+        CreateAsync(input, actor, billableCopied: false, ct, quiet: true, vacationId: vacationId, vacationClientId: internalClientId);
+
+    /// <summary>
+    /// Deletes an entry of the vacation <paramref name="vacationId"/> (its dates changed or it was canceled): the rules of
+    /// <see cref="DeleteAsync(Guid, int?, Actor, CancellationToken)"/>, with the vacation purpose's Leaders allowed as in
+    /// <see cref="CreateForVacationAsync"/>. Another entry is not found.
+    /// </summary>
+    internal Task<Outcome<TimeEntryView>> DeleteForVacationAsync(Guid id, int version, Guid vacationId, Actor actor, CancellationToken ct) =>
+        DeleteAsync(id, version, actor, ct, vacationId);
+
     /// <summary>
     /// Whether the actor may record time for <paramref name="professionalId"/> on <paramref name="day"/> (own Professional,
     /// <c>record-for-others</c> or a Work Group's record right).
@@ -890,6 +917,12 @@ internal sealed partial class TimeEntryService(
     /// <summary>The actor's own Professional (null when they are no Professional).</summary>
     internal Task<Guid?> OwnProfessionalOfAsync(Actor actor, CancellationToken ct) => OwnProfessionalIdAsync(actor, ct);
 
+    /// <summary>
+    /// A new entry with <paramref name="source"/>'s Professional, Matter, Activity Type, time, narrative, note, billable flag and
+    /// e-billing codes on <paramref name="workedOn"/>, under every rule of a new entry, marked as its copy. Billed-as, Billable
+    /// Time and every review start fresh, as LegalDesk 12's copy resets them (TimesheetViewsController.cs:593-603).
+    /// </summary>
+    /// <param name="quiet">In a batch: answers the new id only (<see cref="IdOnly"/>).</param>
     internal Task<Outcome<TimeEntryView>> CopyAsync(TimeEntry source, DateOnly workedOn, Actor actor, CancellationToken ct, bool quiet = false) =>
         CreateAsync(new TimeEntryInput(source.ProfessionalId, source.MatterId, source.ActivityTypeId, workedOn,
             source.WorkedMinutes, source.Narrative, source.Note, source.Billable, Ebilling: EbillingInput.Of(source.Ebilling)), actor, billableCopied: true, ct,
@@ -1126,6 +1159,20 @@ internal sealed partial class TimeEntryService(
     /// A no-op UPDATE takes the row lock the same way on PostgreSQL and Oracle (SELECT … FOR UPDATE can't be run portably
     /// through EF here). Unknown ids lock nothing; validation reports them.
     /// </summary>
+    /// <summary>Whether the Professional already has time on the day on a Matter of <paramref name="clientId"/> (read under their lock).</summary>
+    private async Task<bool> OnInternalClientAsync(TimeEntryInput input, Guid clientId, CancellationToken ct)
+    {
+        var onDay = await db.TimeEntries.AsNoTracking().Where(e => e.ProfessionalId == input.ProfessionalId && e.WorkedOn == input.WorkedOn)
+            .Select(e => e.MatterId).Distinct().ToListAsync(ct);
+        if (onDay.Count == 0)
+        {
+            return false;
+        }
+
+        var found = await matters.GetAsync(onDay, ct);
+        return onDay.Any(m => found.GetValueOrDefault(m)?.ClientId == clientId);
+    }
+
     private async Task LockProfessionalsAsync(IEnumerable<Guid?> ids, CancellationToken ct)
     {
         foreach (var id in ids.OfType<Guid>().Distinct().Order())
@@ -1253,7 +1300,11 @@ internal sealed partial class TimeEntryService(
     /// <c>edit-team</c> is told <c>team-edit-not-permitted</c>; one who sees the time but lacks the group's right
     /// <c>not-your-professional</c>; anyone else <c>time-entries-not-permitted</c>.
     /// </summary>
-    private async Task<Outcome<TimeEntryView>?> RefusalAsync(Actor actor, WorkGroupRight right, Guid professionalId, DateOnly? day, CancellationToken ct)
+    /// <param name="vacation">
+    /// An entry of a Scheduled Vacation (docs/specs/timesheet-productivity.md §3.9): a Work Group with the vacation purpose and that
+    /// right counts as the time-entries purpose does, still with <c>edit-team</c>. Only the vacation paths pass it.
+    /// </param>
+    private async Task<Outcome<TimeEntryView>?> RefusalAsync(Actor actor, WorkGroupRight right, Guid professionalId, DateOnly? day, CancellationToken ct, bool vacation = false)
     {
         if (actor.Can(Permissions.TimeEntriesRecordForOthers))
         {
@@ -1270,7 +1321,8 @@ internal sealed partial class TimeEntryService(
             return null; // own time
         }
 
-        if (await workGroups.CanAsync(actor.Login, right, professionalId, WorkGroupPurpose.TimeEntries, day, ct))
+        if (await workGroups.CanAsync(actor.Login, right, professionalId, WorkGroupPurpose.TimeEntries, day, ct)
+            || (vacation && await workGroups.CanAsync(actor.Login, right, professionalId, WorkGroupPurpose.Vacation, day, ct)))
         {
             return actor.Can(Permissions.TimeEntriesEditTeam) ? null : TeamEditNotPermitted(); // the team's with that right
         }

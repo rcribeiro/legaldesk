@@ -29,6 +29,8 @@ export const vacationMessages = defineMessages({
     canceledDone: "Férias canceladas.",
     refusedIntro: "Estes dias ficaram como estavam:",
     notSet: "O administrador ainda não definiu o caso e o tipo de atividade das férias em Configurações.",
+    professional: "Profissional",
+    professionalHelp: "Vazio: as suas férias. Busque por nome ou sigla para ver e agendar as de outro profissional.",
   },
   en: {
     title: "Vacations",
@@ -57,6 +59,8 @@ export const vacationMessages = defineMessages({
     canceledDone: "Vacation canceled.",
     refusedIntro: "These days stayed as they were:",
     notSet: "The administrator hasn't set the vacation matter and activity type in Settings yet.",
+    professional: "Timekeeper",
+    professionalHelp: "Empty: your own vacations. Search by name or initials to see and schedule another timekeeper's.",
   },
   es: {
     title: "Vacaciones",
@@ -85,5 +89,7 @@ export const vacationMessages = defineMessages({
     canceledDone: "Vacaciones canceladas.",
     refusedIntro: "Estos días quedaron como estaban:",
     notSet: "El administrador aún no definió el asunto y el tipo de actividad de vacaciones en Configuración.",
+    professional: "Profesional",
+    professionalHelp: "Vacío: tus vacaciones. Busca por nombre o sigla para ver y agendar las de otro profesional.",
   },
 });
