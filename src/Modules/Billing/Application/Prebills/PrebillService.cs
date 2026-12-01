@@ -221,7 +221,32 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
         "batch", "matters", "lines", "minutes", "released", "instalments", "before", "after",
     };
 
-    internal static string? InstalmentFor(string? json, bool amounts) => amounts ? json : Gate(json, InstalmentWithoutAmounts);
+    /// <summary>
+    /// An instalment line's JSON in camelCase (lines written before 2026-12-01 carried <c>CorrectedValue</c> and <c>Description</c>;
+    /// <see cref="PrebillSnapshot.CamelCase"/>), gated without amounts.
+    /// </summary>
+    internal static string? InstalmentFor(string? json, bool amounts)
+    {
+        var camel = CamelCaseText(json);
+        return amounts ? camel : Gate(camel, InstalmentWithoutAmounts);
+    }
+
+    private static string? CamelCaseText(string? json)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return json;
+        }
+
+        try
+        {
+            return PrebillSnapshot.CamelCase(JsonNode.Parse(json))?.ToJsonString() ?? json;
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
 
     /// <summary>A flat JSON object keeping only the allowed keys, and among them no number under before/after. Unreadable → null.</summary>
     internal static string? Gate(string? json, IReadOnlySet<string> allowed)
@@ -328,26 +353,6 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
     {
         var node = PrebillSnapshot.CamelCase(JsonNode.Parse(string.IsNullOrEmpty(snapshot) ? "{}" : snapshot));
         return amounts || node is null ? node : Allowed(node);
-    }
-
-    /// <summary>
-    /// An instalment line's JSON in camelCase (older lines carried <c>CorrectedValue</c> and <c>Description</c>), and without
-    /// <c>billing.view-amounts</c> without its values, as the line's own value and rate are hidden.
-    /// </summary>
-    private static string? InstalmentFor(string? instalment, bool amounts)
-    {
-        if (string.IsNullOrEmpty(instalment) || PrebillSnapshot.CamelCase(JsonNode.Parse(instalment)) is not JsonObject o)
-        {
-            return instalment;
-        }
-
-        if (!amounts)
-        {
-            o.Remove("baseValue");
-            o.Remove("correctedValue");
-        }
-
-        return o.ToJsonString();
     }
 
     /// <summary>
