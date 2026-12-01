@@ -46,7 +46,12 @@ public sealed class ScheduledVacationTeamTests(DatabaseFixture database)
         // The vacation purpose gives no right over Bruno's other time.
         Assert.Equal(HttpStatusCode.Forbidden, (await carla.PostAsJsonAsync("/api/time-entries", new
         {
-            professionalId = team.Bruno, matterId = vacationMatter, activityTypeId = team.ActivityType, workedOn = "2026-12-10", minutes = 60, narrative = "Pesquisa fictícia",
+            professionalId = team.Bruno,
+            matterId = vacationMatter,
+            activityTypeId = team.ActivityType,
+            workedOn = "2026-12-10",
+            minutes = 60,
+            narrative = "Pesquisa fictícia",
         }, ct)).StatusCode);
 
         // Canceling removes the vacation's entries through the same narrow path.
