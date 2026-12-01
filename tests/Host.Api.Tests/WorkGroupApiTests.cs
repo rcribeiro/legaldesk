@@ -326,7 +326,7 @@ internal sealed record WorkGroupTeam(HttpClient Admin, HttpClient Lawyer, string
         {
             var person = (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/persons", new { kind = "Individual", name, taxId }, ct), ct, HttpStatusCode.Created))["id"]!;
             return (string)(await JsonAsync(await admin.PostAsJsonAsync("/api/professionals",
-                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
+                new { personId = person, initials, startedOn = "2024-01-02", login, period = new { officeId = await StaffReferences.OfficeAsync(admin), practiceGroupId = await StaffReferences.PracticeGroupAsync(admin), categoryId = category, partner = false, dailyHours = 8m } }, ct), ct, HttpStatusCode.Created))["id"]!;
         }
 
         var bruno = await ProfessionalAsync("Bruno Fictício", "39053344705", "BF", "bruno.lawyer");

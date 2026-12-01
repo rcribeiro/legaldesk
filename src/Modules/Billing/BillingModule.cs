@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace LegalDesk.Modules.Billing;
 
 /// <summary>
-/// Registers the Billing module with a host: Fee Types and Billing Arrangements (ADR-0045); later Pre-bills, Invoices and Service
+/// Registers the Billing module with a host: Fee Types and Billing Arrangements (ADR-0045), Rate Tables and Matter Rate Terms (ADR-0039); later Pre-bills, Invoices and Service
 /// Tax Invoices. Registered after Legal and Time &amp; Expense, whose tables it references (ADR-0031).
 /// </summary>
 public static class BillingModule
@@ -28,6 +28,9 @@ public static class BillingModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<BillingClock>();
         services.AddScoped<FeeTypeService>();
+        services.AddScoped<RateTableService>();
+        services.AddScoped<MatterRateTermsService>();
+        services.AddListExportSource<Api.RateTableExportSource>();
         // Hold Pre-bills until time is reviewed (ADR-0053 §8): the setting and the check the Pre-bill emission calls.
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddScoped<PrebillHold>();
@@ -64,6 +67,7 @@ public static class BillingModule
         FeeTypeEndpoints.Map(endpoints);
         BillingArrangementEndpoints.Map(endpoints);
         EbillingProfileEndpoints.Map(endpoints);
+        RateEndpoints.Map(endpoints);
         return endpoints;
     }
 }

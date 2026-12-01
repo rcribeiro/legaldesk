@@ -53,6 +53,15 @@ public static class Permissions
     /// <summary>Dismiss Billing Issues with a reason, and reopen dismissed ones (spec §13a). Faturista.</summary>
     public const string BillingIssuesDismiss = "billing-issues.dismiss";
 
+    /// <summary>Read Rate Tables, Matter Rate Terms and Rate Rules (docs/specs/rates-and-valuation.md §3). A lawyer never has it.</summary>
+    public const string RatesView = "rates.view";
+
+    /// <summary>Change Rate Tables, Matter Rate Terms, Clients' default tables and Rate Rules; implies <see cref="RatesView"/>.</summary>
+    public const string RatesEdit = "rates.edit";
+
+    /// <summary>See the rate and value of Time Entries and every billing amount (ADR-0041; rates spec §3).</summary>
+    public const string BillingViewAmounts = "billing.view-amounts";
+
     // Time
     public const string TimeEntriesRecord = "time-entries.record";
     public const string TimeEntriesViewAll = "time-entries.view-all";
@@ -143,6 +152,9 @@ public static class Permissions
         new(EbillingManage, PermissionArea.Billing),
         new(BillingIssuesView, PermissionArea.Billing),
         new(BillingIssuesDismiss, PermissionArea.Billing),
+        new(RatesView, PermissionArea.Billing),
+        new(RatesEdit, PermissionArea.Billing),
+        new(BillingViewAmounts, PermissionArea.Billing),
         new(TimeEntriesRecord, PermissionArea.Time),
         new(TimeEntriesViewAll, PermissionArea.Time),
         new(TimeEntriesRecordForOthers, PermissionArea.Time),

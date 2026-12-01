@@ -12,7 +12,7 @@ namespace LegalDesk.Modules.Billing.Application;
 /// month, named after it, with the Client's Person paying 100% at its main address; and, for the Pre-load, each migrated
 /// Matter's own arrangement with its legacy Payor (§10).
 /// </summary>
-internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons)
+internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock, IMatterDirectory matters, IClientDirectory clients, IPersonDirectory persons, MatterRateTermsService rateTerms)
     : IMatterBillingSetup
 {
     private const string MigrationActor = "migration";
@@ -22,6 +22,8 @@ internal sealed class MatterBillingSetup(BillingDbContext db, BillingClock clock
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.NextAsync(BillingArrangementService.LockKey(matter.MatterId), ct);
         await CreateOwnAsync(matter, user, ct);
+        await rateTerms.AddDefaultTermsAsync(matter.MatterId, matter.ClientId, matter.OpenedOn, user, ct); // the Client's default Rate Table (ADR-0039)
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
 
