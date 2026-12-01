@@ -31,6 +31,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
     public DbSet<ScheduledVacationDay> ScheduledVacationDays => Set<ScheduledVacationDay>();
     public DbSet<SharedEntry> SharedEntries => Set<SharedEntry>();
     public DbSet<MissingTimeNotice> MissingTimeNotices => Set<MissingTimeNotice>();
+    public DbSet<NarrativeShortcut> NarrativeShortcuts => Set<NarrativeShortcut>();
     public DbSet<MatterReviewRoute> MatterReviewRoutes => Set<MatterReviewRoute>();
     public DbSet<RejectionReason> RejectionReasons => Set<RejectionReason>();
     public DbSet<TimeEntryRejectionReason> TimeEntryRejectionReasons => Set<TimeEntryRejectionReason>();
@@ -349,6 +350,22 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         notice.HasKey(n => new { n.Day, n.Kind, n.Login }); // today's sent notices are one range; the clean-up reads by day
         notice.Property(n => n.Login).HasMaxLength(200);
         notice.Property(n => n.Kind).HasMaxLength(20);
+
+        // Narrative Shortcuts (docs/specs/timesheet-productivity.md §3.8): unique among active ones is checked by the application
+        // (LegalDesk 12 keeps one active and one inactive row per term, and a partial index isn't portable).
+        var shortcut = modelBuilder.Entity<NarrativeShortcut>();
+        shortcut.ToTable(this.PortableTable("narrative_shortcut"));
+        shortcut.Property(x => x.Id).ValueGeneratedNever();
+        shortcut.Property(x => x.Abbreviation).HasMaxLength(NarrativeShortcut.AbbreviationMaxLength);
+        shortcut.Property(x => x.AbbreviationKey).HasMaxLength(NarrativeShortcut.AbbreviationMaxLength);
+        shortcut.Property(x => x.Expansion).HasMaxLength(NarrativeShortcut.ExpansionMaxLength);
+        shortcut.HasIndex(x => new { x.AbbreviationKey, x.Id });
+        shortcut.Property(x => x.CreatedBy).HasMaxLength(200);
+        shortcut.Property(x => x.UpdatedBy).HasMaxLength(200);
+        shortcut.Property(x => x.LegacySource).HasMaxLength(60);
+        shortcut.Property(x => x.LegacyId).HasMaxLength(100);
+        shortcut.HasIndex(x => new { x.LegacySource, x.LegacyId }).IsUnique(); // ADR-0016; native rows have both null
+        shortcut.Property(x => x.Version).IsConcurrencyToken();
 
         // Ways through a closed period (ADR-0042 §4).
         var unlock = modelBuilder.Entity<CutoffUnlock>();

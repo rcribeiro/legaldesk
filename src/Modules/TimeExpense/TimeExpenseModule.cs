@@ -41,6 +41,7 @@ public static class TimeExpenseModule
         services.AddScoped<TimeEntryCopies>();
         services.AddScoped<TimerService>();
         services.AddScoped<MonthCalendar>();
+        services.AddScoped<NarrativeShortcutService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
         services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
@@ -85,6 +86,7 @@ public static class TimeExpenseModule
         services.AddScoped<IPreloadStep, TimersPreload>();
         services.AddScoped<IPreloadStep, ScheduledVacationsPreload>();
         services.AddScoped<IPreloadStep, SharedEntriesPreload>();
+        services.AddScoped<IPreloadStep, NarrativeShortcutsPreload>();
         services.AddScoped<IPreloadStep, TimeExpenseSettingsPreload>();
         services.AddScoped<IPreloadStep, CutoffSettingsPreload>();
         services.AddScoped<IPreloadStep, WorkGroupsPreload>();
@@ -117,6 +119,7 @@ public static class TimeExpenseModule
         TimerEndpoints.Map(endpoints);
         ScheduledVacationEndpoints.Map(endpoints);
         SharedEntryEndpoints.Map(endpoints);
+        NarrativeShortcutEndpoints.Map(endpoints);
         return endpoints;
     }
 }

@@ -495,6 +495,14 @@ INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, i
   VALUES ('tv-4', 'ts-1', 'prof-6', 'X');
 INSERT INTO ldesk.fat_timesheetvinculado (id_timesheetvinculado, id_timesheet, id_profissional, situacao)
   VALUES ('tv-5', 'ts-5', 'prof-1', 'P');
+-- Narrative Shortcuts (LDESK.CAD_TERMOS_SUBSTITUICAO, "Instalação LegalDesk 01 - Estrutura Dados.sql":4868-4911, without tablespaces):
+-- an active term and an inactive one with the same abbreviation (UNIQUE (TERMO, ATIVO) allows it).
+CREATE TABLE ldesk.cad_termos_substituicao (
+  id_termo_substituicao VARCHAR2(50) NOT NULL PRIMARY KEY, id_licenca INTEGER DEFAULT 1 NOT NULL, termo VARCHAR2(50) NOT NULL,
+  substituicao VARCHAR2(4000) NOT NULL, ativo VARCHAR2(1) DEFAULT 'S' NOT NULL, data_inclusao TIMESTAMP WITH TIME ZONE,
+  usuario_inclusao VARCHAR2(50), data_alteracao TIMESTAMP WITH TIME ZONE, usuario_alteracao VARCHAR2(50), CONSTRAINT termo_ativo_uk UNIQUE (termo, ativo));
+INSERT INTO ldesk.cad_termos_substituicao (id_termo_substituicao, termo, substituicao, ativo) VALUES ('ts-pi', 'PI', 'petição inicial', 'S');
+INSERT INTO ldesk.cad_termos_substituicao (id_termo_substituicao, termo, substituicao, ativo) VALUES ('ts-pi-old', 'PI', 'peça inicial', 'N');
 -- Preferences (LDESK.SIS_PREFERENCIA, "Instalação LegalDesk 01 - Estrutura Dados.sql":366-390, without tablespaces), only those
 -- the Pre-load maps to Tenant Settings (ADR-0044): a 6-minute Billing Increment, the Complementary Time Client and its Vacation
 -- Matter (ids of CAD_CLIENTE and CAD_CASO, as LegalDesk 12 stores them).
