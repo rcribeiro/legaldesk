@@ -51,6 +51,10 @@ internal static class LegalDataIssues
     public const string OriginatingProfessionalNotFound = "originating-professional-not-found";
     public const string ReviewerNotFound = "reviewer-not-found";
 
+    // Other Reviewers (docs/specs/time-review-by-matter.md §6): one not migrated is left out; past the first 20, the rest.
+    public const string ReviewerNotMigrated = "reviewer-not-migrated";
+    public const string TooManyReviewers = "too-many-reviewers";
+
     /// <summary>The name given to a Person the legacy system had without one (with a <see cref="MissingName"/> issue).</summary>
     public const string NoNamePlaceholder = "(sem nome)";
 

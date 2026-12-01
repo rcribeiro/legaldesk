@@ -89,7 +89,7 @@ public sealed partial class ModuleOrderTests
             using (context)
             {
                 var columns = ProfessionalColumns(context.Model);
-                Assert.Equal(5, columns.Count); // client.responsible, matter.responsible/requesting/originating/reviewer
+                Assert.Equal(6, columns.Count); // client.responsible, matter.responsible/requesting/originating/reviewer, matter_reviewer.professional
                 var sql = registered.SkipWhile(m => m.Module != "legal").Skip(1).SelectMany(m => Sql(m.Context, provider)).ToList();
                 Assert.Empty(MissingProfessionalKeys(columns, sql));
             }

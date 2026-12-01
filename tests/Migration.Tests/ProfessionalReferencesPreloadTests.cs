@@ -34,6 +34,7 @@ public sealed class ProfessionalReferencesPreloadTests(DatabaseFixture database,
             var report = await PreloadRunner.RunAsync(services, "pilot_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             Assert.Equal(["responsible-partner-not-found:c-globex"], report.For("client-professionals").Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
             Assert.Equal(["reviewer-not-found:m-1"], report.For("matter-professionals").Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
+            Assert.Equal(["reviewer-not-migrated:m-1"], report.For("matter-reviewers").Issues.Select(i => $"{i.Code}:{i.LegacyId}"));
         }
 
         await using var tenant = services.CreateTenantScope("pilot_preload");
@@ -51,11 +52,20 @@ public sealed class ProfessionalReferencesPreloadTests(DatabaseFixture database,
         Assert.Null(matter.ReviewerProfessionalId);
         Assert.Equal(("esc-sp", "area-trab", "sub-trab-cons"), (matter.Office!.LegacyId, matter.PracticeArea!.LegacyId, matter.PracticeSubarea!.LegacyId));
 
+        // Other Reviewers (time-review-by-matter.md §6): prof-2 once although held twice, the Responsible Partner (prof-1) not
+        // repeated, the missing Professional a Data Issue; reruns don't duplicate them.
+        var reviewers = await legal.MatterReviewers.AsNoTracking().Where(r => r.MatterId == matter.Id).ToListAsync(ct);
+        Assert.Equal([("prof-2", "rev-1")], reviewers.Select(r => (professionals[r.ProfessionalId], r.LegacyId!)));
+        var m2 = await legal.Matters.AsNoTracking().SingleAsync(m => m.LegacyId == "m-2", ct);
+        var m2Reviewers = await legal.MatterReviewers.AsNoTracking().Where(r => r.MatterId == m2.Id).Select(r => r.ProfessionalId).ToListAsync(ct);
+        Assert.Equal(["prof-6"], m2Reviewers.Select(id => professionals[id]));
+
         // Each step keeps its own Data Issues open: step 100's are not resolved by step 205 and the other way round.
         var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()
             .Where(i => i.Entity == "client" || i.Entity == "matter").ToListAsync(ct);
         Assert.All(issues, i => Assert.Equal(LegalDesk.Platform.DataIssues.Contracts.DataIssueStatus.Open, i.Status));
         Assert.Equal("prof-inexistente", issues.Single(i => i.Code == "reviewer-not-found").LegacyValue);
         Assert.Equal("esc-inexistente", issues.Single(i => i.Code == "office-not-found").LegacyValue);
+        Assert.Equal("prof-sumido", issues.Single(i => i.Code == "reviewer-not-migrated").LegacyValue);
     }
 }
