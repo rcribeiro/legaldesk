@@ -41,6 +41,10 @@ Liderar um **grupo de trabalho** diz **de quem** são as horas que você acompan
 
 Um responsável cujo perfil não tem essas permissões **vê** as horas da equipe, mas não aprova, não corrige nem desbloqueia: o botão aparece desabilitado com o motivo. Nos perfis que já vêm prontos, aprovam o **Sócio revisor**, o **Gerente jurídico** e o **Coordenador**; Advogado, Paralegal, Estagiário, Secretariado e Faturista lançam horas mas não as aprovam. Para que um advogado que coordena uma equipe aprove, dê a ele o perfil **Coordenador** (ele troca de perfil no canto superior direito) ou marque as permissões no perfil dele. No alto da tela **Perfis**, um aviso lista os responsáveis de grupos de trabalho que, com os perfis que têm, não aprovam ou não desbloqueiam as horas da equipe.
 
+## Quem vê como as horas são faturadas
+
+A permissão **Ver como as horas são faturadas** mostra, nas horas que a pessoa vê, o tempo revisado, o profissional revisado e a situação de faturamento, e deixa filtrar, ordenar, exportar e montar indicadores por eles; nos perfis que já vêm prontos, a têm o Sócio revisor, o Faturista e o Administrador de faturamento (e todo perfil que define se as horas são cobráveis ou altera o profissional revisado). **Ver o tempo revisado das próprias horas** mostra a cada profissional só o tempo revisado dos próprios lançamentos: nenhum perfil pronto a tem; marque-a nos perfis que devem vê-lo. Sem nenhuma das duas, a pessoa vê o tempo trabalhado e se o lançamento é cobrável.
+
 ## Criar ou alterar um perfil
 
 Em **Administração › Perfis**:

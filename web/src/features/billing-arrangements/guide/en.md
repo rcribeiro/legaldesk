@@ -21,6 +21,37 @@ Shares have up to two decimals and must add up to **exactly 100%**; the system c
 
 When two people are merged, the payors move to the record kept; if both paid the same arrangement, their shares are added up.
 
+## Billing contacts
+
+Each payor has one or more **billing contacts**: who receives its invoice. The payor owes the money; the contact receives the invoice. They are often the same, but not always: a company pays, and its invoices go to Maria at its accounting firm.
+
+- A contact is a person (no CPF needed), reached at the **email**, **phone** and, when needed, **mailing address** chosen for them. Left blank, the person's main email and phone are used.
+- **Exactly one contact is the primary one**: the addressee (Attn) of the invoice; the others get a copy.
+- **The invoice and the NFS-e go to the payor's billing address.** Choose a mailing address only when the invoice is sent somewhere else.
+- A new payor starts with itself as the primary contact, at its main email.
+- If a chosen email, phone or address is removed from the person, the screen says so and uses the main one until you choose another.
+- When two people are merged, the contacts move to the person kept, with the email chosen.
+
+Open **Contacts and own values** on the payor's row to edit them.
+
+## A payor's own values
+
+Each payor receives its own invoice for its share. Some values can be different for it: **currency**, **invoice language** and **cover letter language**. Left blank, the arrangement's value applies.
+
+Next to each one, the screen shows the **effective value** and where it comes from: "from the arrangement" or "this payor's". For example, in an arrangement billed in reais, the payor "Fictícia Holding Inc." with currency USD is billed its share in dollars ("USD (this payor's)") and stays in Portuguese ("Portuguese (from the arrangement)"). Clearing its currency goes back to "BRL (from the arrangement)". When any payor has its own values, the payors section says how many.
+
+## Flat fee and installments
+
+On an arrangement whose fee type is **flat fee in installments**, fill in the **flat fee terms**: the currency, the **base amount** of each installment, the **frequency** (every how many months), the **reference start and end** and the **first due date**. Without them, the arrangement is incomplete.
+
+**Generate installments** creates them from these terms: the first is due on the first due date and the next ones every so many months, as long as the due date is not after the reference end. Each installment has its **reference period**: from the first day of the previous due date's month to the last day of the month before its own due date (the first starts at the reference start). For example, monthly with the first due date on 10/05/2026: the installment due on 12/05/2026 is November 2026's. The installments go on the arrangement's matter with the lowest number.
+
+- You can generate again only after deleting the pending installments.
+- A **pending** installment can be changed (due date, amount) or deleted.
+- With **Installments need approval**, each installment is approved in the installments list.
+- While there are pending installments, the arrangement's fee type can't be changed.
+- Adjustment by an index and recurring installments are recorded on the arrangement; the adjustment is not computed yet.
+
 ## Matters and items covered
 
 Each **coverage** row says which kind of item of a matter the arrangement bills, **from which month** and, optionally, **until which month**. The kinds of items are **fees** (time, and what the fee type computes from it, such as a flat fee, a cap or a minimum), **flat-fee services**, **expenses** and **success fees**.

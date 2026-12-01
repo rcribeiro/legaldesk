@@ -43,6 +43,10 @@ Liderar un **grupo de trabajo** dice **de quién** son las horas que acompañas;
 
 Un responsable cuyo perfil no tiene estos permisos **ve** las horas del equipo, pero no las aprueba, corrige ni desbloquea: el botón aparece deshabilitado con el motivo. Entre los perfiles que vienen listos aprueban el **Sócio revisor**, el **Gerente jurídico** y el **Coordenador**; Advogado, Paralegal, Estagiário, Secretariado y Faturista registran horas pero no las aprueban. Para que un abogado que coordina un equipo apruebe, dale el perfil **Coordenador** (cambia de perfil en la esquina superior derecha) o marca los permisos en su perfil. En la parte superior de la pantalla **Perfiles**, un aviso lista a los responsables de grupos de trabajo que, con los perfiles que tienen, no aprueban o no desbloquean las horas del equipo.
 
+## Quién ve cómo se facturan las horas
+
+El permiso **Ver cómo se facturan las horas** muestra, en las horas que la persona ve, el tiempo facturable, el profesional facturado y la situación de facturación, y permite filtrar, ordenar, exportar y armar indicadores por ellos; entre los perfiles listos, lo tienen Sócio revisor, Faturista y Administrador de faturamento (y todo perfil que define si las horas son facturables o cambia el profesional facturado). **Ver el tiempo facturable de tus propias horas** muestra a cada profesional solo el tiempo facturable de sus propios registros: ningún perfil listo lo tiene; márcalo en los perfiles que deban verlo. Sin ninguno de los dos, la persona ve el tiempo trabajado y si el registro es facturable.
+
 ## Crear o modificar un perfil
 
 En **Administración › Perfiles**:

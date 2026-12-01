@@ -67,6 +67,10 @@ export function ArrangementsPage() {
     { key: "feeTypeId", label: m.feeType, type: "reference", options: typeOptions, nullable: true },
     { key: "currency", label: m.currency, type: "code" },
     { key: "active", label: m.active, type: "boolean" },
+    { key: "instalmentsNeedApproval", label: m.instalmentsNeedApproval, type: "boolean" },
+    { key: "fixedCurrency", label: m.fixedCurrencyLabel, type: "code", nullable: true },
+    { key: "fixedFirstDueDate", label: m.fixedFirstDueDate, type: "date", nullable: true },
+    { key: "fixedReferenceEnd", label: m.fixedReferenceEnd, type: "date", nullable: true },
   ];
   const th = (field: string, label: string) => (
     <SortableTh field={field} label={label} sort={sort} onSort={setSort} isDefault={isDefaultSort} />

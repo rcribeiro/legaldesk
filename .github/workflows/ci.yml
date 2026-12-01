@@ -180,18 +180,18 @@ jobs:
           retention-days: 7
 
   backend-oracle:
-    # Three shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally):
-    # Host.Api.Tests alone takes about 25 minutes on Oracle, so it is split in two (shard 1 lists its classes,
-    # shard 2 runs every other class, new ones included); shard 3 is every other test project plus the Pre-load.
+    # Four shards in parallel (scripts/test-oracle-shard.sh; `make test-oracle-shard SHARD=n` runs one locally):
+    # Host.Api.Tests alone takes over 40 minutes on Oracle, so it is split in three (shards 1 and 2 list their
+    # classes, shard 3 runs every other class, new ones included); shard 4 is every other test project plus the Pre-load.
     name: Backend tests on Oracle and Pre-load (ADR-0017, ADR-0026) (shard ${{ matrix.shard }})
     needs: feature-guides
     if: ${{ !cancelled() && needs.feature-guides.outputs.backend == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -226,11 +226,11 @@ jobs:
           done
           df -h /
 
-      - name: Test on Oracle 23ai in 19c compatibility, shard ${{ matrix.shard }} (xUnit + Testcontainers; shard 1 also checks its class list)
+      - name: Test on Oracle 23ai in 19c compatibility, shard ${{ matrix.shard }} (xUnit + Testcontainers; shards 1 and 2 check their class lists)
         run: make test-oracle-shard SHARD=${{ matrix.shard }}
 
       - name: Pre-load from the synthetic legacy Oracle into PostgreSQL
-        if: ${{ matrix.shard == 3 }}
+        if: ${{ matrix.shard == 4 }}
         run: dotnet test --project tests/Migration.Tests
         env:
           LEGALDESK_TEST_LEGACY: "1"

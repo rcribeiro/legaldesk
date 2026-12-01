@@ -102,3 +102,95 @@ test("a Tenant Admin splits a matter's arrangement between two payors and bills 
   await expect(page.getByText("Regra trocada.")).toBeVisible();
   await expect(card.getByRole("link", { name: new RegExp(`Despesas ${stamp}`) })).toBeVisible();
 });
+
+// Invoice Contacts and per-Payor overrides (docs/specs/billing-arrangements.md §1.2, examples 7 and 8).
+test("a Tenant Admin sends a payor's invoice to another person and bills that payor in its own currency", async ({
+  page,
+}) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const holding = `Holding E2E ${stamp}`;
+  const contact = `Contabilidade E2E ${stamp}`;
+  const client = `Cliente Contatos E2E ${stamp}`;
+  for (const name of [holding, contact, client]) {
+    await page.goto("/clients/new");
+    await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+    await page.getByRole("textbox", { name: "Razão social" }).fill(name);
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  }
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria com holding");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria com holding");
+
+  await page.getByRole("searchbox", { name: /Adicionar pagador/ }).fill(holding);
+  await page.getByRole("option", { name: new RegExp(holding) }).click();
+  const shares = page.getByRole("spinbutton", { name: /^Percentual/ });
+  await shares.nth(0).fill("60");
+  await shares.nth(1).fill("40");
+
+  // The holding's own values and its billing contact.
+  await page.getByRole("button", { name: `Contatos e valores próprios: ${holding}` }).click();
+  const details = page.getByRole("region", { name: `Valores próprios deste pagador: ${holding}` });
+  await expect(details).toContainText("Efetivo: BRL (da regra)");
+  await details.getByRole("textbox", { name: "Moeda" }).fill("USD");
+  await expect(details).toContainText("Efetivo: USD (deste pagador)");
+  await expect(details).toContainText("Efetivo: Português (da regra)");
+  const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${holding}` });
+  await contacts.getByRole("searchbox", { name: /Adicionar contato/ }).fill(contact);
+  await page.getByRole("option", { name: new RegExp(contact) }).click();
+  await contacts.getByRole("radio").nth(1).check();
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+  await expect(page.getByTestId("payors-own-values")).toContainText("1 pagador(es) têm valores próprios");
+
+  await page.reload();
+  await expect(page.getByText(`A/C: ${contact} (2 contato(s))`)).toBeVisible();
+});
+
+// Flat fee terms and installments (docs/specs/billing-arrangements.md §4.1).
+test("a Tenant Admin turns a matter's arrangement into a monthly flat fee and generates its installments", async ({
+  page,
+}) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const client = `Cliente Fixo E2E ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria mensal");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria mensal");
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria mensal");
+
+  const fixo = page.locator("#arrangement-fee-type option", { hasText: "Fixo – parcelado" }).first();
+  await page.getByRole("combobox", { name: "Tipo de honorário" }).selectOption((await fixo.getAttribute("value"))!);
+  const terms = page.getByRole("group", { name: "Honorário fixo" });
+  await terms.getByRole("textbox", { name: "Moeda" }).fill("BRL");
+  await terms.getByRole("textbox", { name: /^Valor base \(cada parcela\)/ }).fill("5.000");
+  await expect(terms.getByText(/= R\$\s5\.000,00/)).toBeVisible(); // read in pt-BR, shown back
+  await terms.getByRole("spinbutton", { name: "Periodicidade (meses)" }).fill("1");
+  const year = new Date().getFullYear() + 1;
+  await terms.getByLabel("Referência inicial").fill(`${year}-01-01`);
+  await terms.getByLabel("Referência final").fill(`${year}-06-30`);
+  await terms.getByLabel("Primeiro vencimento").fill(`${year}-02-05`);
+  await terms.getByLabel("Parcelas exigem aprovação").check();
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Gerar parcelas" }).click();
+  await expect(page.getByText("5 parcela(s) gerada(s).")).toBeVisible();
+  const instalments = page.getByRole("region", { name: "Parcelas" });
+  await expect(instalments.getByRole("row")).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "Gerar parcelas" })).toBeDisabled();
+  await instalments.getByRole("row").nth(1).getByRole("button", { name: "Aprovar" }).click();
+  await expect(page.getByText("Parcela aprovada.")).toBeVisible();
+  await expect(instalments.getByRole("row").nth(1)).toContainText("Aprovada");
+});

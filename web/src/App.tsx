@@ -1,6 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, type ReactNode } from "react";
 import { useAuth } from "react-oidc-context";
-import { Route, Routes } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,41 +11,109 @@ import { Icon } from "@/components/ui/icon";
 import { HomePage } from "@/features/home-dashboard/home-dashboard-page";
 import { type PagePath } from "@/routes";
 import { AppShell } from "@/shell/app-shell";
-import { ArrangementEditor } from "@/features/billing-arrangements/arrangement-editor";
-import { ArrangementsPage } from "@/features/billing-arrangements/arrangements-page";
-import { FeeTypesPage } from "@/features/billing-arrangements/fee-types-page";
-import { RateTablePage } from "@/features/rates/rate-table-page";
-import { RateTablesPage } from "@/features/rates/rate-tables-page";
-import { CodeSetsPage } from "@/features/ebilling/code-sets-page";
-import { BillingIssuesPage } from "@/features/billing-issues/billing-issues-page";
-import { ClientEditor } from "@/features/clients/client-editor";
-import { ClientsPage } from "@/features/clients/clients-page";
-import { FirmHolidaysPage } from "@/features/firm-holidays/firm-holidays-page";
-import { AllExportsPage, MyExportsPage } from "@/features/exports/my-exports-page";
-import { NotificationPreferencesPage } from "@/features/notifications/notification-preferences-page";
-import { DataIssuesPage } from "@/features/data-issues/data-issues-page";
-import { MigrationReportPage } from "@/features/migration-report/migration-report-page";
-import { PersonMergePage } from "@/features/person-merge/person-merge-page";
-import { ReferenceListsPage } from "@/features/reference-lists/reference-lists-page";
-import { ProfileEditor } from "@/features/profiles/profile-editor";
-import { ProfilesPage } from "@/features/profiles/profiles-page";
-import { SettingsPage } from "@/features/tenant-settings/settings-page";
-import { MatterEditor } from "@/features/matters/matter-editor";
-import { MattersPage } from "@/features/matters/matters-page";
-import { CategoriesPage } from "@/features/professionals/categories-page";
-import { ProfessionalEditor } from "@/features/professionals/professional-editor";
-import { ProfessionalsPage } from "@/features/professionals/professionals-page";
-import { CutoffExceptionsPage } from "@/features/time-entries/cutoff-exceptions-page";
-import { ActivityTypesPage } from "@/features/time-entries/activity-types-page";
-import { RejectionReasonsPage } from "@/features/time-entries/rejection-reasons-page";
-import { ReviewPage } from "@/features/time-entries/review-page";
-import { MatterReviewEntriesPage, MatterReviewPage } from "@/features/time-entries/matter-review-page";
-import { TimeEntriesPage } from "@/features/time-entries/time-entries-page";
-import { WorkGroupEditor } from "@/features/work-groups/work-group-editor";
-import { WorkGroupsPage } from "@/features/work-groups/work-groups-page";
+import { RouteErrorBoundary } from "@/shell/route-error-boundary";
 import { useI18n } from "@/i18n/i18n";
 import { LanguageSelect } from "@/i18n/language-select";
 import { ThemeToggle } from "@/theme/theme-toggle";
+import { syncAccessToken } from "@/auth/token";
+
+// Each page loads with its route (efficiency audit §5.2): the entry chunk holds the shell, the Home page and shared code;
+// a Feature's screens, and what only they import (CEL, editors), come in their own chunk when first opened.
+const ArrangementEditor = lazy(() =>
+  import("@/features/billing-arrangements/arrangement-editor").then((m) => ({ default: m.ArrangementEditor })),
+);
+const ArrangementsPage = lazy(() =>
+  import("@/features/billing-arrangements/arrangements-page").then((m) => ({ default: m.ArrangementsPage })),
+);
+const FeeTypesPage = lazy(() =>
+  import("@/features/billing-arrangements/fee-types-page").then((m) => ({ default: m.FeeTypesPage })),
+);
+const RateRulesPage = lazy(() =>
+  import("@/features/rates/rate-rules-page").then((m) => ({ default: m.RateRulesPage })),
+);
+const RateTablePage = lazy(() =>
+  import("@/features/rates/rate-table-page").then((m) => ({ default: m.RateTablePage })),
+);
+const RateTablesPage = lazy(() =>
+  import("@/features/rates/rate-tables-page").then((m) => ({ default: m.RateTablesPage })),
+);
+const CodeSetsPage = lazy(() =>
+  import("@/features/ebilling/code-sets-page").then((m) => ({ default: m.CodeSetsPage })),
+);
+const BillingIssuesPage = lazy(() =>
+  import("@/features/billing-issues/billing-issues-page").then((m) => ({ default: m.BillingIssuesPage })),
+);
+const ClientEditor = lazy(() => import("@/features/clients/client-editor").then((m) => ({ default: m.ClientEditor })));
+const ClientsPage = lazy(() => import("@/features/clients/clients-page").then((m) => ({ default: m.ClientsPage })));
+const FirmHolidaysPage = lazy(() =>
+  import("@/features/firm-holidays/firm-holidays-page").then((m) => ({ default: m.FirmHolidaysPage })),
+);
+const AllExportsPage = lazy(() =>
+  import("@/features/exports/my-exports-page").then((m) => ({ default: m.AllExportsPage })),
+);
+const MyExportsPage = lazy(() =>
+  import("@/features/exports/my-exports-page").then((m) => ({ default: m.MyExportsPage })),
+);
+const NotificationPreferencesPage = lazy(() =>
+  import("@/features/notifications/notification-preferences-page").then((m) => ({
+    default: m.NotificationPreferencesPage,
+  })),
+);
+const DataIssuesPage = lazy(() =>
+  import("@/features/data-issues/data-issues-page").then((m) => ({ default: m.DataIssuesPage })),
+);
+const MigrationReportPage = lazy(() =>
+  import("@/features/migration-report/migration-report-page").then((m) => ({ default: m.MigrationReportPage })),
+);
+const PersonMergePage = lazy(() =>
+  import("@/features/person-merge/person-merge-page").then((m) => ({ default: m.PersonMergePage })),
+);
+const ReferenceListsPage = lazy(() =>
+  import("@/features/reference-lists/reference-lists-page").then((m) => ({ default: m.ReferenceListsPage })),
+);
+const ProfileEditor = lazy(() =>
+  import("@/features/profiles/profile-editor").then((m) => ({ default: m.ProfileEditor })),
+);
+const ProfilesPage = lazy(() => import("@/features/profiles/profiles-page").then((m) => ({ default: m.ProfilesPage })));
+const SettingsPage = lazy(() =>
+  import("@/features/tenant-settings/settings-page").then((m) => ({ default: m.SettingsPage })),
+);
+const MatterEditor = lazy(() => import("@/features/matters/matter-editor").then((m) => ({ default: m.MatterEditor })));
+const MattersPage = lazy(() => import("@/features/matters/matters-page").then((m) => ({ default: m.MattersPage })));
+const CategoriesPage = lazy(() =>
+  import("@/features/professionals/categories-page").then((m) => ({ default: m.CategoriesPage })),
+);
+const ProfessionalEditor = lazy(() =>
+  import("@/features/professionals/professional-editor").then((m) => ({ default: m.ProfessionalEditor })),
+);
+const ProfessionalsPage = lazy(() =>
+  import("@/features/professionals/professionals-page").then((m) => ({ default: m.ProfessionalsPage })),
+);
+const CutoffExceptionsPage = lazy(() =>
+  import("@/features/time-entries/cutoff-exceptions-page").then((m) => ({ default: m.CutoffExceptionsPage })),
+);
+const ActivityTypesPage = lazy(() =>
+  import("@/features/time-entries/activity-types-page").then((m) => ({ default: m.ActivityTypesPage })),
+);
+const RejectionReasonsPage = lazy(() =>
+  import("@/features/time-entries/rejection-reasons-page").then((m) => ({ default: m.RejectionReasonsPage })),
+);
+const ReviewPage = lazy(() => import("@/features/time-entries/review-page").then((m) => ({ default: m.ReviewPage })));
+const MatterReviewPage = lazy(() =>
+  import("@/features/time-entries/matter-review-page").then((m) => ({ default: m.MatterReviewPage })),
+);
+const MatterReviewEntriesPage = lazy(() =>
+  import("@/features/time-entries/matter-review-page").then((m) => ({ default: m.MatterReviewEntriesPage })),
+);
+const TimeEntriesPage = lazy(() =>
+  import("@/features/time-entries/time-entries-page").then((m) => ({ default: m.TimeEntriesPage })),
+);
+const WorkGroupEditor = lazy(() =>
+  import("@/features/work-groups/work-group-editor").then((m) => ({ default: m.WorkGroupEditor })),
+);
+const WorkGroupsPage = lazy(() =>
+  import("@/features/work-groups/work-groups-page").then((m) => ({ default: m.WorkGroupsPage })),
+);
 
 /** What each page in the route table (routes.ts) renders. TypeScript rejects a page missing here or not in the table. */
 const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
@@ -76,6 +144,7 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
   "/billing-issues": <BillingIssuesPage />,
   "/rates/tables": <RateTablesPage />,
   "/rates/tables/:id": <RateTablePage />,
+  "/rates/rules": <RateRulesPage />,
   "/data-issues": <DataIssuesPage />,
   "/persons/merge": <PersonMergePage />,
   "/migration-report": <MigrationReportPage />,
@@ -96,6 +165,8 @@ const PAGE_ELEMENTS: Record<PagePath, ReactNode> = {
 export default function App() {
   const auth = useAuth();
   const { m, format } = useI18n(appMessages);
+  // Before any child renders or runs an effect: requests read it when sent, so a silent renewal reloads nothing.
+  syncAccessToken(auth.user?.access_token);
 
   if (auth.isLoading) return <Centered>{m.loading}</Centered>;
   if (auth.error) return <Centered>{format(m.authError, { message: auth.error.message })}</Centered>;
@@ -130,14 +201,26 @@ export default function App() {
 /** The screens; remounted when the User switches Profile, so every page reloads with the new Permissions (ADR-0036). */
 function AppRoutes() {
   const { access } = useAccess();
+  const { m } = useI18n(appMessages);
+  const { pathname } = useLocation();
   return (
     <Fragment key={access?.activeProfile?.id ?? "none"}>
-      <Routes>
-        {Object.entries(PAGE_ELEMENTS).map(([path, element]) => (
-          <Route key={path} path={path} element={element} />
-        ))}
-        <Route path="*" element={<HomePage />} />
-      </Routes>
+      <RouteErrorBoundary resetKey={pathname}>
+        <Suspense
+          fallback={
+            <p role="status" className="p-6 text-sm text-muted-foreground">
+              {m.loading}
+            </p>
+          }
+        >
+          <Routes>
+            {Object.entries(PAGE_ELEMENTS).map(([path, element]) => (
+              <Route key={path} path={path} element={element} />
+            ))}
+            <Route path="*" element={<HomePage />} />
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
     </Fragment>
   );
 }

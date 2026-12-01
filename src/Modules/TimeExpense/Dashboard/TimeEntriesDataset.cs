@@ -3,7 +3,6 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
-using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +18,7 @@ namespace LegalDesk.Modules.TimeExpense.Dashboard;
 /// distinct Matters of a row; it needs a grouping by <c>matter</c> or <c>client</c>, which already reads one row per Matter.
 /// </summary>
 internal sealed class TimeEntriesDataset(
-    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory, ITenantSettings settings,
+    TimeExpenseDbContext db, IMatterDirectory matters, TimeExpenseClock clock, WorkGroupDirectory directory,
     ILogger<TimeEntriesDataset> logger) : IDataset, IDatasetKey
 {
     public static string DatasetKey => "time-entries";
@@ -59,10 +58,12 @@ internal sealed class TimeEntriesDataset(
             throw new DatasetQueryException("time-entries groups by one dimension until Custom Widgets (slice 2).");
         }
 
-        // Billable Time only for those who see it, the list's own rule (docs/specs/time-review-by-matter.md §3.2 rule 7).
-        if (query.Measures.Any(m => m.Field == "billableMinutes") && !BillableTimeVisibility.Sees(access.Permissions, await settings.GetAsync(ct)))
+        // How time is billed only for those who see it, the list's own rule (time-entries.view-billing; access-by-permission §3.3).
+        string[] billing = ["billableMinutes", "billingStatus", "onPreBill"];
+        var asked = query.Measures.Select(m => m.Field).Concat(query.GroupBy.Select(g => g.Field)).Concat(query.AllFilters.Select(f => f.Field));
+        if (!BillingVisibility.SeesAll(access.Permissions) && asked.FirstOrDefault(billing.Contains) is { } field)
         {
-            throw new DatasetQueryException("The 'billableMinutes' measure is shown only to Profiles that see billable time.");
+            throw new DatasetQueryException($"The '{field}' field is shown only to Profiles that see how time is billed.");
         }
 
         var entries = await ScopedAsync(query, access, ct);
@@ -125,7 +126,9 @@ internal sealed class TimeEntriesDataset(
             // "My …" Widgets) needs no team: it reads none, which keeps those Widgets at their query budget.
             entries = OwnOnly(query)
                 ? entries.Where(e => mine.Contains(e.ProfessionalId))
-                : await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct, logger) is { } visible ? entries.Where(visible) : entries.Where(_ => false);
+                : await TimeEntryScope.VisibleAsync(db, directory, access.Login, ct, logger, recorded: TimeEntryScope.SeesRecorded(access.Permissions)) is { } visible
+                    ? entries.Where(visible)
+                    : entries.Where(_ => false);
         }
 
         foreach (var filter in query.AllFilters)

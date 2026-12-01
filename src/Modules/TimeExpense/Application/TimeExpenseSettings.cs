@@ -58,9 +58,9 @@ internal sealed class TimeExpenseSettings(IClientDirectory clients, IMatterDirec
     public const int MaxRejectedGraceDays = 30;
 
     /// <summary>
-    /// Whether the Timesheet shows each entry's Billable Time (read-only) and the billable total to every User, default off
-    /// (LegalDesk 12 <c>TIMESHEET_EXIBIR_TEMPO_REVISADO</c>, default N; docs/specs/time-review-by-matter.md §3.2 rule 7). Off, only
-    /// Users who see everyone's time see them there.
+    /// Retired (owner, 2026-12-01; docs/specs/access-by-permission.md §7): who sees Billable Time depends on the role, so the
+    /// Permissions <c>time-entries.view-billing</c> and <c>time-entries.view-own-billable-time</c> replace this Tenant Setting.
+    /// The definition stays so that a configuration that stored it still publishes; nothing reads it.
     /// </summary>
     public const string ShowBillableTimeOnTimesheet = "timeExpense.showBillableTimeOnTimesheet";
 
@@ -228,14 +228,20 @@ internal sealed record TimeEntryPolicy(int IncrementMinutes, Guid? Complementary
 }
 
 /// <summary>
-/// Who sees Billable Time (docs/specs/time-review-by-matter.md §3.2 rule 7): Profiles that see everyone's time
-/// (<c>time-entries.view-all</c>), or everyone when the Tenant turns on <c>timeExpense.showBillableTimeOnTimesheet</c>. The one
-/// predicate for entry views, totals, list filters and sort, exports and the <c>time-entries</c> Dataset. TODO: the permissions
-/// audit's <c>time-entries.view-billing</c> replaces view-all here once it ships; the Matter route joins it in plan step 3.
+/// Who sees how time is billed (ADR-0036 §11; docs/specs/access-by-permission.md §3.3, §7): with <c>time-entries.view-billing</c>,
+/// every billing detail of the entries the User sees (Billable Time, billed-as, billing status, on a Pre-bill, fixed-fee
+/// reviewed), and filters, sorts, totals, exports and Dataset fields by them; with <c>time-entries.view-own-billable-time</c>, the
+/// Billable Time of one's own entries only (<see cref="OwnBillable"/>). The plain billable flag is shown to everyone.
 /// </summary>
-internal static class BillableTimeVisibility
+internal sealed record BillingVisibility(bool All, Guid? OwnBillable)
 {
-    public static bool Sees(IReadOnlySet<string>? permissions, TenantSettingValues settings) =>
-        permissions?.Contains(LegalDesk.Platform.Identity.Contracts.Permissions.TimeEntriesViewAll) == true
-        || settings.Boolean(TimeExpenseSettings.ShowBillableTimeOnTimesheet);
+    public static bool SeesAll(IReadOnlySet<string>? permissions) =>
+        permissions?.Contains(LegalDesk.Platform.Identity.Contracts.Permissions.TimeEntriesViewBilling) == true;
+
+    public static BillingVisibility Of(IReadOnlySet<string>? permissions, Guid? ownProfessional) =>
+        new(SeesAll(permissions),
+            permissions?.Contains(LegalDesk.Platform.Identity.Contracts.Permissions.TimeEntriesViewOwnBillableTime) == true ? ownProfessional : null);
+
+    /// <summary>Whether the Billable Time of <paramref name="professionalId"/>'s entries is shown.</summary>
+    public bool SeesBillableTimeOf(Guid professionalId) => All || OwnBillable == professionalId;
 }

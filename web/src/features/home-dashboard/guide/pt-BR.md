@@ -58,7 +58,7 @@ As suas horas deste mês por caso, do maior para o menor. Com mais de 7 casos, o
 
 ## Horas não faturadas
 
-Para quem vê as horas de todos (como Sócio revisor e Faturista). Mostra as horas **faturáveis** de todos os profissionais que ainda **não foram faturadas** e **não estão numa pré-fatura**, de qualquer data:
+Para quem vê as horas de todos e como elas são faturadas (como Sócio revisor e Faturista). Mostra as horas **faturáveis** de todos os profissionais que ainda **não foram faturadas** e **não estão numa pré-fatura**, de qualquer data:
 
 - o total em h:mm e em quantos casos, pelo **tempo revisado** de cada lançamento (o que será cobrado; veja o guia do Timesheet);
 - as horas por cliente, do maior para o menor, com os demais somados em **Outros**.

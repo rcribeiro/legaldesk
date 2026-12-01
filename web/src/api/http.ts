@@ -1,5 +1,4 @@
-import { useMemo } from "react";
-import { useAuth } from "react-oidc-context";
+import { accessToken } from "@/auth/token";
 
 /** A problem the API reports on a field (422), e.g. { path: "person.taxId", code: "invalid-cnpj" }. */
 /** A problem the API reports; `params` carries values (ISO dates and instants) its message names, for codes that need them. */
@@ -8,13 +7,8 @@ export type ApiProblem = { path: string; code: string; message: string; params?:
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[] };
 
-async function send<T>(
-  token: string | undefined,
-  method: string,
-  path: string,
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<ApiResult<T>> {
+async function send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> {
+  const token = accessToken(); // read now, never captured: a renewed token reaches the next call without new clients
   let response: Response;
   try {
     response = await fetch(path, {
@@ -45,18 +39,19 @@ async function send<T>(
   };
 }
 
-/** Calls to the LegalDesk API with the signed-in User's token. */
+/**
+ * Calls to the LegalDesk API with the signed-in User's token. One stable object for the app's lifetime: effects that depend on
+ * it never rerun because the token was renewed (the token is read when each request is sent).
+ */
+const apiClient = {
+  /** GET; pass `signal` to cancel it (an aborted request resolves as a failure with status 0). */
+  get: <T>(path: string, signal?: AbortSignal) => send<T>("GET", path, undefined, signal),
+  post: <T>(path: string, body: unknown = {}) => send<T>("POST", path, body),
+  put: <T>(path: string, body: unknown) => send<T>("PUT", path, body),
+  /** DELETE; a 204 (no content) is a success with no data, else `T` is what the API answers. */
+  del: <T = void>(path: string) => send<T>("DELETE", path),
+};
+
 export function useApiClient() {
-  const token = useAuth().user?.access_token;
-  return useMemo(
-    () => ({
-      /** GET; pass `signal` to cancel it (an aborted request resolves as a failure with status 0). */
-      get: <T>(path: string, signal?: AbortSignal) => send<T>(token, "GET", path, undefined, signal),
-      post: <T>(path: string, body: unknown = {}) => send<T>(token, "POST", path, body),
-      put: <T>(path: string, body: unknown) => send<T>(token, "PUT", path, body),
-      /** DELETE; a 204 (no content) is a success with no data, else `T` is what the API answers. */
-      del: <T = void>(path: string) => send<T>(token, "DELETE", path),
-    }),
-    [token],
-  );
+  return apiClient;
 }

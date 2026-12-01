@@ -396,6 +396,8 @@ UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao
   data_reprovacao = TIMESTAMP '2024-03-05 10:00:00 -03:00', justificativa_profissional = 'A pesquisa está na descrição',
   possui_justificativa = 'S', situacao_justificativa = 'P', data_alteracao = TIMESTAMP '2024-03-06 15:30:00 -03:00' WHERE id_timesheet = 'ts-1';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'A' WHERE id_timesheet = 'ts-2';
+-- ts-2 recorded by a secretary for prof-2 (LegalDesk 12 keeps the sign-in name as typed): the Pre-load's created_by.
+UPDATE ldesk.fat_timesheet SET usuario_inclusao = 'Sara.Secretaria' WHERE id_timesheet = 'ts-2';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'R', id_profissional_reprovacao = 'prof-2', data_reprovacao = TIMESTAMP '2022-05-03 09:00:00 -03:00',
   justificativa_profissional = 'Discordo', possui_justificativa = 'S', situacao_justificativa = 'R' WHERE id_timesheet = 'ts-4';
 UPDATE ldesk.fat_timesheet SET fluxo_aprovacao = 'X' WHERE id_timesheet = 'ts-7';
@@ -431,6 +433,8 @@ CREATE TABLE ldesk.sis_preferencia (
   excecao_individual VARCHAR2(1) DEFAULT 'N' NOT NULL, excecao_tela VARCHAR2(1) DEFAULT 'N' NOT NULL, opcao_usuario VARCHAR2(1) DEFAULT 'N' NOT NULL,
   backoffice VARCHAR2(50) DEFAULT 'P,S,L' NOT NULL);
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ut', 'UT_QUANT_MINUTOS', 'Quantidade de minutos de uma UT.', 'N', '6', 'Timesheet');
+-- Revised time shown to every timekeeper: a Permission per Profile here (time-entries.view-own-billable-time), reported as a warning.
+INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-revisado', 'TIMESHEET_EXIBIR_TEMPO_REVISADO', 'Exibir tempo revisado no timesheet.', 'S', 'S', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-tempocomp', 'CLIENTE_TEMPOCOMP', 'Cliente para utilização de tempo complementar', 'L', 'c-acme-01', 'Timesheet');
 INSERT INTO ldesk.sis_preferencia (id_preferencia, nome, descricao, tipo, valor, modulo) VALUES ('pref-ferias', 'CASO_FERIAS', 'Indique o caso para lançamento de time sheet em férias', 'L', 'm-4', 'Dashboard');
 -- Matter numbering per Client (ADR-0049), as LegalDesk 12 installs it (Dados Oficiais.sql:6269).

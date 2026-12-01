@@ -27,9 +27,9 @@
             "es": "Registro de horas"
           },
           "body": {
-            "pt-BR": "A unidade de tempo para arredondar as horas, o cliente de tempo complementar, cujos casos aceitam datas futuras (como férias), e se o timesheet mostra o tempo revisado a todos.",
-            "en": "The billing increment time is rounded up to, the complementary time client, whose matters accept future dates (such as vacation), and whether the timesheet shows billable time to everyone.",
-            "es": "La unidad de tiempo para redondear las horas, el cliente de tiempo complementario, cuyos asuntos aceptan fechas futuras (como vacaciones), y si la hoja de tiempo muestra el tiempo facturable a todos."
+            "pt-BR": "A unidade de tempo para arredondar as horas, o cliente de tempo complementar, cujos casos aceitam datas futuras (como férias).",
+            "en": "The billing increment time is rounded up to, the complementary time client, whose matters accept future dates (such as vacation).",
+            "es": "La unidad de tiempo para redondear las horas, el cliente de tiempo complementario, cuyos asuntos aceptan fechas futuras (como vacaciones)."
           }
         },
         {
@@ -44,6 +44,16 @@
             "en": "Choose when past days close to time entry: monthly, semi-monthly, on a day of the month, weekly or rolling business days, each with its grace period.",
             "es": "Elige cuándo cierran los días pasados para registrar horas: mensual, quincenal, en un día del mes, semanal o por días hábiles, cada uno con su tolerancia."
           }
+        },
+        {
+          "target": "[data-tour='settings-fixed-fee']",
+          "title": { "pt-BR": "Honorário fixo", "en": "Flat fee", "es": "Honorario fijo" },
+          "body": {
+            "pt-BR": "As configurações das parcelas de honorário fixo.",
+            "en": "The settings of flat-fee installments.",
+            "es": "La configuración de las cuotas de honorario fijo."
+          },
+          "optional": true
         },
         {
           "target": "[data-tour='settings-numbering']",

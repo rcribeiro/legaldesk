@@ -20,7 +20,9 @@ import {
   type RateTableSummary,
 } from "./api";
 import { ratesMessages } from "./messages";
+import { ExplainRate } from "./explain-rate";
 import { RateHistory } from "./rate-history";
+import { ScopeRules } from "./scope-rules";
 
 type Row = {
   id?: string;
@@ -36,13 +38,33 @@ type Row = {
  * A Matter's "Honorários" card (docs/specs/rates-and-valuation.md, "Matter Rate Terms"): the Rate Table and the flat or maximum
  * hourly rate by month, read first and edited on request. Shown only to Users with `rates.view`; edited with `rates.edit`.
  */
-export function MatterRatesCard({ matterId }: { matterId: string }) {
+export function MatterRatesCard({ matterId, code, title }: { matterId: string; code: string; title: string }) {
   const { can } = useAccess();
   if (!can("rates.view") && !can("rates.edit")) return null; // a lawyer never sees what an hour is billed at
-  return <MatterRates matterId={matterId} canEdit={can("rates.edit")} />;
+  return (
+    <MatterRates
+      matterId={matterId}
+      code={code}
+      title={title}
+      canEdit={can("rates.edit")}
+      canExplain={can("billing.view-amounts")}
+    />
+  );
 }
 
-function MatterRates({ matterId, canEdit }: { matterId: string; canEdit: boolean }) {
+function MatterRates({
+  matterId,
+  code,
+  title,
+  canEdit,
+  canExplain,
+}: {
+  matterId: string;
+  code: string;
+  title: string;
+  canEdit: boolean;
+  canExplain: boolean;
+}) {
   const api = useApiClient();
   const { m, locale, format, number } = useI18n(ratesMessages);
   const { m: pm } = useI18n(problemMessages);
@@ -290,6 +312,10 @@ function MatterRates({ matterId, canEdit }: { matterId: string; canEdit: boolean
           </div>
         </form>
       )}
+
+      {canExplain && <ExplainRate matterId={matterId} />}
+
+      <ScopeRules kind="Matter" scope={{ id: matterId, code, name: title }} canEdit={canEdit} />
 
       <RateHistory
         path={`/api/matters/${matterId}/rate-terms/history?r=${refresh}`}

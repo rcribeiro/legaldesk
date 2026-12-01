@@ -24,12 +24,16 @@ public sealed class BuiltInProfileMatrixTests(DatabaseFixture database)
         [BuiltInProfiles.Lawyer] = (false, false, false, false),
         [BuiltInProfiles.Paralegal] = (false, false, false, false),
         [BuiltInProfiles.Trainee] = (false, false, false, false),
-        [BuiltInProfiles.Secretary] = (false, true, false, false), // record-for-others still shows everyone's time until step 4
+        [BuiltInProfiles.Secretary] = (false, false, false, false), // record-for-others shows only what she recorded (step 4)
         [BuiltInProfiles.BillingClerk] = (false, true, true, false),
         [BuiltInProfiles.BillingAdmin] = (false, true, true, false), // view-all: time-review-by-matter.md §3.10 (TimeReviewPermissions)
         [BuiltInProfiles.FinanceAdmin] = (false, false, false, false),
         [BuiltInProfiles.ReadOnly] = (false, false, false, false),
     };
+
+    /// <summary>The built-in Profiles that see how time is billed (Spec §3.2); the Administrator has every Permission.</summary>
+    private static readonly HashSet<string> ViewsBilling =
+        [BuiltInProfiles.Administrator, BuiltInProfiles.Partner, BuiltInProfiles.BillingClerk, BuiltInProfiles.BillingAdmin];
 
     [Fact]
     public async Task Each_built_in_Profile_approves_sees_and_registers_exactly_as_the_Spec_grants()
@@ -80,6 +84,11 @@ public sealed class BuiltInProfileMatrixTests(DatabaseFixture database)
             var who = factory.CreateClient().As($"matrix.{key}", tenant, "user");
             var access = (await who.GetFromJsonAsync<JsonObject>("/api/me/access", ct))!;
             Assert.Equal(key, (string?)access["activeProfile"]!["builtInKey"]);
+            // How time is billed (time-entries.view-billing, access-by-permission step 5): billing Profiles only.
+            var viewsBilling = access["permissions"]!.AsArray().Any(x => (string?)x == Permissions.TimeEntriesViewBilling);
+            Assert.True(ViewsBilling.Contains(key) == viewsBilling, $"{key} views billing: {viewsBilling}");
+            Assert.True((key == BuiltInProfiles.Administrator) == access["permissions"]!.AsArray().Any(x => (string?)x == Permissions.TimeEntriesViewOwnBillableTime),
+                $"{key} views own billable time");
 
             // Approve (bulk: refusals come per entry). Once approved, others answer invalid-approval-status: still permitted.
             var bulk = await WorkGroupTeam.JsonAsync(await who.PostAsJsonAsync("/api/time-entries/approval",

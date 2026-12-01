@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "react-oidc-context";
+
+import { accessToken } from "@/auth/token";
 
 type State<T> = { status: "loading" } | { status: "ok"; data: T } | { status: "error"; message: string };
 
-/** GET a JSON endpoint of the LegalDesk API, with the signed-in User's token. `null` skips the call (stays loading). */
+/**
+ * GET a JSON endpoint of the LegalDesk API, with the signed-in User's token. `null` skips the call (stays loading). It
+ * refetches only when `path` changes: the token is read when the request is sent, so a silent renewal refetches nothing.
+ */
 export function useApi<T>(path: string | null): State<T> {
-  const auth = useAuth();
-  const token = auth.user?.access_token;
   const [state, setState] = useState<State<T>>({ status: "loading" });
 
   useEffect(() => {
     if (path === null) return;
     const controller = new AbortController();
+    const token = accessToken();
     fetch(path, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       signal: controller.signal,
@@ -24,7 +27,7 @@ export function useApi<T>(path: string | null): State<T> {
         if (!controller.signal.aborted) setState({ status: "error", message: String(error) });
       });
     return () => controller.abort();
-  }, [path, token]);
+  }, [path]);
 
   return state;
 }
