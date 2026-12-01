@@ -136,7 +136,7 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
         var table = await Id(api.PostAsJsonAsync("/api/rate-tables", new { code = "PAD", name = "Padrão", currency = "BRL", effectiveFrom = "2026-01-01" }, ct));
         var person = await Id(api.PostAsJsonAsync("/api/persons", new { kind = "Individual", name = "Carlos Fictício", taxId = "11144477735" }, ct));
         var cf = await Id(api.PostAsJsonAsync("/api/professionals",
-            new { personId = person, initials = "CF", startedOn = "2024-01-02", period = new { categoryId = sr, partner = true, dailyHours = 8m } }, ct));
+            new { personId = person, initials = "CF", startedOn = "2024-01-02", period = new { officeId = await StaffReferences.OfficeAsync(api), practiceGroupId = await StaffReferences.PracticeGroupAsync(api), categoryId = sr, partner = true, dailyHours = 8m } }, ct));
         var client = await Id(api.PostAsJsonAsync("/api/clients", new
         {
             person = new { kind = "Company", name = "Empresa Fictícia Ltda", taxId = "11.222.333/0001-81", addresses = new[] { new { street = "Rua Exemplo", municipalityCode = "3550308", main = true } } },
