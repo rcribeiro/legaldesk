@@ -187,6 +187,54 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/time-entries/{entry}/valuation", ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task A_moved_rule_revalues_both_Matters_and_a_change_joining_a_started_one_restarts_it()
+    {
+        var s = await SetupAsync("rate_move");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+        var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}/versions/2026-01", new
+        {
+            version = (int)table["version"]!,
+            rates = new[] { new { categoryId = s.Sr, rate = 600m } },
+        }, ct).OkAsync(ct);
+        var activity = (string)(await s.Api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        async Task<string> EntryAsync(string matter) => (string)(await s.Api.PostAsJsonAsync("/api/time-entries",
+            new { professionalId = s.Cf, matterId = matter, activityTypeId = activity, workedOn = "2026-11-03", minutes = 60, narrative = "Pesquisa fictícia", billable = true }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var onM1 = await EntryAsync(s.M1);
+        var onM2 = await EntryAsync(s.M2);
+        async Task<decimal> RateAsync(string entry) =>
+            (decimal)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}/valuation", ct))!["current"]!["rate"]!;
+
+        var rule = await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Matter", s.M1, "Category", s.Sr, "Fixed", amount: 450m, start: "2026-11-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        await DrainAsync(s.Factory, "rate_move", ct);
+        Assert.Equal((450m, 600m), (await RateAsync(onM1), await RateAsync(onM2)));
+
+        // Moving it to M2 revalues both: M1 back to the table, M2 at the rule.
+        rule = await s.Api.PutAsJsonAsync($"/api/rate-rules/{rule["id"]}", Rule("Matter", s.M2, "Category", s.Sr, "Fixed", amount: 450m, start: "2026-11-01",
+            version: (int)rule["version"]!), ct).OkAsync(ct);
+        await DrainAsync(s.Factory, "rate_move", ct);
+        Assert.Equal((600m, 450m), (await RateAsync(onM1), await RateAsync(onM2)));
+
+        // A change to 420 that joins a pending identical one already past the entry (a worker stopped mid-way) starts it over.
+        var started = LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create("valuation",
+            new LegalDesk.Platform.Messaging.Contracts.ValuationScope(Matters: [Guid.Parse(s.M2)]).ToJson(), DateTimeOffset.UtcNow.AddMinutes(-5));
+        started.Progress($"matters:{Guid.Parse(s.M2):N}|ffffffff-ffff-ffff-ffff-ffffffffffff");
+        await using (var scope = s.Factory.Services.CreateTenantScope("rate_move"))
+        {
+            var messaging = scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Messaging.Infrastructure.MessagingDbContext>();
+            messaging.Messages.Add(started);
+            await messaging.SaveChangesAsync(ct);
+        }
+
+        await s.Api.PutAsJsonAsync($"/api/rate-rules/{rule["id"]}", Rule("Matter", s.M2, "Category", s.Sr, "Fixed", amount: 420m, start: "2026-11-01",
+            version: (int)rule["version"]!), ct).OkAsync(ct);
+        await DrainAsync(s.Factory, "rate_move", ct);
+        Assert.Equal(420m, await RateAsync(onM2));
+    }
+
     private static async Task DrainAsync(ApiFactory factory, string tenant, CancellationToken ct)
     {
         await using var scope = factory.Services.CreateTenantScope(tenant);

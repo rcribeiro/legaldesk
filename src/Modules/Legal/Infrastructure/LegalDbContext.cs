@@ -32,17 +32,38 @@ public class LegalDbContext(DbContextOptions options) : DbContext(options)
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         await SearchTermsMaintenance.SyncAsync(this, cancellationToken);
+        PublishValuationChanges();
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         SearchTermsMaintenance.SyncAsync(this, CancellationToken.None).GetAwaiter().GetResult();
+        PublishValuationChanges();
         return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public DbSet<LegalDesk.Platform.Messaging.Contracts.OutboxMessage> Outbox => Set<LegalDesk.Platform.Messaging.Contracts.OutboxMessage>();
+
+    /// <summary>
+    /// A Matter whose Client or legal Parent Matter changes values differently (Client rules, inherited rules, the parent's tariff):
+    /// Billing's worker revalues it and its children, published in the same transaction (ADR-0041 §3).
+    /// </summary>
+    private void PublishValuationChanges()
+    {
+        var moved = ChangeTracker.Entries<Matter>()
+            .Where(e => e.State == EntityState.Modified && (e.Property(m => m.ClientId).IsModified || e.Property(m => m.ParentMatterId).IsModified))
+            .Select(e => e.Entity.Id).ToList();
+        foreach (var scope in LegalDesk.Platform.Messaging.Contracts.ValuationScope.Chunked(moved, ids => new(Matters: ids)))
+        {
+            Outbox.Add(LegalDesk.Platform.Messaging.Contracts.OutboxMessage.Create(LegalDesk.Platform.Messaging.Contracts.ValuationScope.Kind, scope.ToJson(), DateTimeOffset.UtcNow));
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        LegalDesk.Platform.Messaging.Contracts.OutboxModel.MapOutbox(modelBuilder, this); // the Messaging module owns the table (ADR-0041 §3)
+
         var person = modelBuilder.Entity<Person>();
         person.ToTable(this.PortableTable("person"), t => t.HasAllowedValues<PersonKind>(this, "kind"));
         person.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);

@@ -296,7 +296,7 @@ public class BillingDbContext(DbContextOptions options) : DbContext(options)
         valuation.Property(v => v.Rate).HasPrecision(24, 10).HasPortableName(this, "rate_value");
         valuation.Property(v => v.Value).HasPrecision(24, 10).HasPortableName(this, "entry_value");
         valuation.Property(v => v.Currency).HasMaxLength(10);
-        valuation.Property(v => v.Trace).HasMaxLength(4000);
+        valuation.Property(v => v.Trace).HasColumnType(this.IsOracle() ? "NCLOB" : "text"); // unbounded: a long chain of rules never fails a batch
         valuation.Property(v => v.Fingerprint).HasMaxLength(64);
         valuation.Property(v => v.EngineVersion).HasMaxLength(20);
         valuation.Property(v => v.Problem).HasMaxLength(60);

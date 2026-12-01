@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace LegalDesk.Modules.TimeExpense.Contracts;
+namespace LegalDesk.Platform.Messaging.Contracts;
 
 /// <summary>
 /// Which entries a change touches (the outbox message's scope, ADR-0041 §3), published by Time &amp; Expense (entries, Professional Periods) and Billing (rates): entries themselves, Matters (with their children that

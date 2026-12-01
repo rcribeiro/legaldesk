@@ -6,6 +6,7 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Exports.Contracts;
+using LegalDesk.Platform.Jobs.Contracts;
 using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.AspNetCore.Routing;
@@ -35,7 +36,10 @@ public static class BillingModule
         services.AddScoped<RateContextLoader>();
         services.AddScoped<ValuationService>();
         services.AddScoped<ValuationWriter>();
+        services.AddScoped<ValuationQueries>();
+        services.AddScoped<ValuationDrain>();
         services.AddOutboxHandler<ValuationOutboxHandler>();
+        services.AddPeriodicJob<ValuationCheck>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.RatesPreload>();
         services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.ValuationParityPreload>();
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();

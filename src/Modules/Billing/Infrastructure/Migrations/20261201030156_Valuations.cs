@@ -22,7 +22,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                     entry_value = table.Column<decimal>(type: "numeric(24,10)", precision: 24, scale: 10, nullable: false),
                     category_id = table.Column<Guid>(type: "uuid", nullable: true),
                     invoice_category_id = table.Column<Guid>(type: "uuid", nullable: true),
-                    trace = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: false),
+                    trace = table.Column<string>(type: "text", nullable: false),
                     fingerprint = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     engine_version = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     problem = table.Column<string>(type: "character varying(60)", maxLength: 60, nullable: true),

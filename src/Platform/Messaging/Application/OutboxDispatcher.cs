@@ -17,14 +17,20 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
 {
     internal const int Batch = 50;
 
+    /// <summary>At most this many messages per Tenant per run, so one Tenant's backlog never starves the others (fairness).</summary>
+    internal const int PerRun = 20;
+
     public string Name => "outbox-dispatcher";
 
     public TimeSpan Interval => TimeSpan.FromSeconds(2);
 
-    public async Task RunAsync(CancellationToken cancellationToken) => await DrainAsync(null, cancellationToken);
+    public async Task RunAsync(CancellationToken cancellationToken) => await DrainAsync(null, null, PerRun, cancellationToken);
 
-    /// <summary>Handles every pending message (of <paramref name="kind"/>, when given) that is due now; returns how many it handled.</summary>
-    public async Task<int> DrainAsync(string? kind, CancellationToken cancellationToken)
+    /// <summary>
+    /// Handles pending messages (of <paramref name="kind"/> and selected by <paramref name="affects"/>, when given) that are due now,
+    /// at most <paramref name="limit"/>; returns how many it handled.
+    /// </summary>
+    public async Task<int> DrainAsync(string? kind, Func<OutboxMessage, bool>? affects, int limit, CancellationToken cancellationToken)
     {
         var byKind = handlers.ToDictionary(h => h.Kind, StringComparer.Ordinal);
         var handled = 0;
@@ -37,8 +43,9 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
                 query = query.Where(m => m.Kind == kind);
             }
 
-            var pending = await query.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Take(Batch).ToListAsync(cancellationToken);
-            if (pending.Count == 0)
+            var read = await query.OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).Take(Batch).ToListAsync(cancellationToken);
+            var pending = affects is null ? read : [.. read.Where(affects)];
+            if (pending.Count == 0 || handled >= limit)
             {
                 break;
             }
@@ -62,6 +69,11 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
                     duplicate.MarkDone(now); // coalesced: the first one does the same work
                 }
 
+                if (group.Count() > 1)
+                {
+                    first.RestartProgress(); // a newer change joined: start over, so the entries before the cursor see it too
+                }
+
                 if (!byKind.TryGetValue(first.Kind, out var handler))
                 {
                     first.MarkFailed("no handler for this kind", now.AddHours(1));
@@ -70,7 +82,11 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
 
                 try
                 {
-                    await handler.HandleAsync(first, () => db.SaveChangesAsync(cancellationToken), cancellationToken);
+                    await handler.HandleAsync(first, async () =>
+                    {
+                        first.RenewLease(clock.GetUtcNow().AddMinutes(10)); // still working: keep the claim
+                        await db.SaveChangesAsync(cancellationToken);
+                    }, cancellationToken);
                     first.MarkDone(clock.GetUtcNow());
                     handled++;
                 }
@@ -86,7 +102,7 @@ internal sealed partial class OutboxDispatcher(MessagingDbContext db, IEnumerabl
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            if (pending.Count < Batch)
+            if (read.Count < Batch)
             {
                 break;
             }
@@ -106,9 +122,34 @@ internal sealed class OutboxStatus(MessagingDbContext db) : IOutboxStatus
 {
     public Task<int> PendingAsync(string kind, CancellationToken cancellationToken) =>
         db.Messages.CountAsync(m => m.ProcessedAt == null && m.Kind == kind, cancellationToken);
+
+    public async Task<IReadOnlyList<OutboxMessage>> PendingMessagesAsync(string kind, int take, CancellationToken cancellationToken) =>
+        await db.Messages.AsNoTracking().Where(m => m.ProcessedAt == null && m.Kind == kind).OrderBy(m => m.CreatedAt).Take(take).ToListAsync(cancellationToken);
 }
 
-internal sealed class OutboxDrain(OutboxDispatcher dispatcher) : IOutboxDrain
+internal sealed class OutboxDrain(OutboxDispatcher dispatcher, MessagingDbContext db, TimeProvider clock) : IOutboxDrain
 {
-    public Task<int> DrainAsync(string kind, CancellationToken cancellationToken) => dispatcher.DrainAsync(kind, cancellationToken);
+    public Task<int> DrainAsync(string kind, CancellationToken cancellationToken) => dispatcher.DrainAsync(kind, null, int.MaxValue, cancellationToken);
+
+    public async Task<bool> DrainAsync(string kind, Func<OutboxMessage, bool> affects, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var until = clock.GetUtcNow() + timeout;
+        while (true)
+        {
+            await dispatcher.DrainAsync(kind, affects, int.MaxValue, cancellationToken);
+            db.ChangeTracker.Clear();
+            var left = (await db.Messages.AsNoTracking().Where(m => m.Kind == kind && m.ProcessedAt == null).ToListAsync(cancellationToken)).Count(affects);
+            if (left == 0)
+            {
+                return true;
+            }
+
+            if (clock.GetUtcNow() >= until)
+            {
+                return false; // held by another worker or waiting for a retry: the caller raises it, never bills stale values
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500), clock, cancellationToken);
+        }
+    }
 }

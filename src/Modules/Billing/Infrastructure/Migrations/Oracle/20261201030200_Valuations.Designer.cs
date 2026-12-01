@@ -1164,7 +1164,6 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
 
                     b.Property<string>("Trace")
                         .IsRequired()
-                        .HasMaxLength(4000)
                         .HasColumnType("NCLOB")
                         .HasColumnName("TRACE");
 

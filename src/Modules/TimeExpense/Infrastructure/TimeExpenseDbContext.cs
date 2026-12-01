@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LegalDesk.Modules.TimeExpense.Contracts;
 using LegalDesk.Modules.TimeExpense.Domain;
+using LegalDesk.Platform.Messaging.Contracts;
 using LegalDesk.Platform.Tenancy.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -161,6 +162,7 @@ public class TimeExpenseDbContext(DbContextOptions options) : DbContext(options)
         // matter_id references Legal's matter: a cross-module foreign key written as SQL in the migration (ADR-0031).
         entry.HasIndex(e => new { e.ProfessionalId, e.WorkedOn }); // the timesheet and the 24-hour check
         entry.HasIndex(e => new { e.MatterId, e.WorkedOn });
+        entry.HasIndex(e => new { e.BilledAsProfessionalId, e.WorkedOn }); // revaluation: time billed as a Professional (ADR-0041 consequences)
         // Unbilled time (Home Dashboard time.unbilled): its filters, then the Matter and the minutes it sums (Billable Time is
         // COALESCE(billable_minutes, duration_minutes), ADR-0053 §1), so the query reads the index only.
         entry.HasIndex(e => new { e.BillingStatus, e.Billable, e.OnPreBill, e.MatterId, e.WorkedMinutes, e.BillableMinutesSet });

@@ -904,8 +904,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                     b.HasIndex("ActivityTypeId")
                         .HasDatabaseName("ix_time_entry_activity_type_id");
 
-                    b.HasIndex("BilledAsProfessionalId")
-                        .HasDatabaseName("ix_time_entry_billed_as_professional_id");
+                    b.HasIndex("BilledAsProfessionalId", "WorkedOn")
+                        .HasDatabaseName("ix_time_entry_billed_as_professional_id_worked_on");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()

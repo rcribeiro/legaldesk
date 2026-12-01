@@ -73,3 +73,10 @@ public sealed record TimeEntryFilter(
 /// </summary>
 public sealed record TimeEntryFact(
     Guid Id, Guid MatterId, Guid BilledAsProfessionalId, DateOnly WorkedOn, int BillableMinutes, bool Billable, string BillingStatus, string? LegacyId);
+
+/// <summary>Whether a User sees a Time Entry, by the same rules as the Time Entries list (own, led Work Groups, view-all).</summary>
+public interface ITimeEntryVisibility
+{
+    /// <summary>Null when the entry doesn't exist; otherwise whether the User sees it.</summary>
+    Task<bool?> MaySeeAsync(Guid entryId, string login, IReadOnlyList<string> roles, IReadOnlySet<string> permissions, CancellationToken cancellationToken);
+}

@@ -920,8 +920,8 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.HasIndex("ActivityTypeId")
                         .HasDatabaseName("IX_TIME_ENTRY_ACTIVITY_TYPE_ID");
 
-                    b.HasIndex("BilledAsProfessionalId")
-                        .HasDatabaseName("IX_TIME_ENTRY_BILLED_AS_PROFESSIONAL_ID");
+                    b.HasIndex("BilledAsProfessionalId", "WorkedOn")
+                        .HasDatabaseName("IX_TIME_ENTRY_BILLED_AS_PROFESSIONAL_ID_WORKED_ON");
 
                     b.HasIndex("LegacySource", "LegacyId")
                         .IsUnique()

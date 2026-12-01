@@ -21,7 +21,7 @@ public partial class Valuations : Migration
                 ENTRY_VALUE = table.Column<decimal>(type: "DECIMAL(24,10)", precision: 24, scale: 10, nullable: false),
                 CATEGORY_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
                 INVOICE_CATEGORY_ID = table.Column<Guid>(type: "RAW(16)", nullable: true),
-                TRACE = table.Column<string>(type: "NCLOB", maxLength: 4000, nullable: false),
+                TRACE = table.Column<string>(type: "NCLOB", nullable: false),
                 FINGERPRINT = table.Column<string>(type: "NVARCHAR2(64)", maxLength: 64, nullable: false),
                 ENGINE_VERSION = table.Column<string>(type: "NVARCHAR2(20)", maxLength: 20, nullable: false),
                 PROBLEM = table.Column<string>(type: "NVARCHAR2(60)", maxLength: 60, nullable: true),

@@ -61,6 +61,12 @@ public sealed class OutboxMessage
     }
 
     public void Progress(string cursor) => Cursor = cursor;
+
+    /// <summary>A newer identical change was coalesced into this one: its work must start over, so nothing after the cursor is lost.</summary>
+    public void RestartProgress() => Cursor = null;
+
+    /// <summary>Extends the claim while the handler works (saved with its progress).</summary>
+    public void RenewLease(DateTimeOffset until) => NextAttemptAt = until;
 }
 
 /// <summary>Maps <see cref="OutboxMessage"/> in a publisher's DbContext without migrations (the Messaging module owns the table).</summary>
@@ -107,10 +113,21 @@ public static class OutboxServiceCollectionExtensions
 public interface IOutboxStatus
 {
     Task<int> PendingAsync(string kind, CancellationToken cancellationToken);
+
+    /// <summary>The oldest pending messages of a kind (at most <paramref name="take"/>), to tell whether one touches a record.</summary>
+    Task<IReadOnlyList<OutboxMessage>> PendingMessagesAsync(string kind, int take, CancellationToken cancellationToken);
 }
 
-/// <summary>Handles the pending messages of a kind now, in the caller's scope: before a Pre-bill (ADR-0041 §6) and in tests.</summary>
+/// <summary>Handles pending messages now, in the caller's scope: before a Pre-bill (ADR-0041 §6) and in tests.</summary>
 public interface IOutboxDrain
 {
+    /// <summary>Every pending message of the kind that is due (tests and tools).</summary>
     Task<int> DrainAsync(string kind, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The pending messages of the kind that <paramref name="affects"/> selects (e.g. those touching a Pre-bill's Matters): due ones
+    /// are handled now, ones another worker holds or that wait for a retry are awaited; false when some are still pending after
+    /// <paramref name="timeout"/> (the caller then stops with a clear issue, never uses stale values).
+    /// </summary>
+    Task<bool> DrainAsync(string kind, Func<OutboxMessage, bool> affects, TimeSpan timeout, CancellationToken cancellationToken);
 }

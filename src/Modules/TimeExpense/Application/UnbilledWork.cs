@@ -95,3 +95,17 @@ internal sealed class TimeEntryFacts(LegalDesk.Modules.TimeExpense.Infrastructur
             .ToListAsync(cancellationToken))
             .Select(e => new TimeEntryFact(e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, e.Minutes, e.Billable, e.BillingStatus.ToString(), e.LegacyId))];
 }
+
+/// <summary>Time &amp; Expense's <see cref="ITimeEntryVisibility"/>: the Time Entry detail's own check.</summary>
+internal sealed class TimeEntryVisibility(LegalDesk.Modules.TimeExpense.Infrastructure.TimeExpenseDbContext db, TimeEntryService entries) : ITimeEntryVisibility
+{
+    public async Task<bool?> MaySeeAsync(Guid entryId, string login, IReadOnlyList<string> roles, IReadOnlySet<string> permissions, CancellationToken cancellationToken)
+    {
+        if (!await db.TimeEntries.AsNoTracking().AnyAsync(e => e.Id == entryId, cancellationToken))
+        {
+            return null;
+        }
+
+        return await entries.GetAsync(entryId, new Actor(login, roles, permissions), cancellationToken) is not null;
+    }
+}

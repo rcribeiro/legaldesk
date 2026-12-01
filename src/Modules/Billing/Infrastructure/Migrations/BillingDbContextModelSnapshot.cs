@@ -1148,8 +1148,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
 
                     b.Property<string>("Trace")
                         .IsRequired()
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)")
+                        .HasColumnType("text")
                         .HasColumnName("trace");
 
                     b.Property<decimal>("Value")
