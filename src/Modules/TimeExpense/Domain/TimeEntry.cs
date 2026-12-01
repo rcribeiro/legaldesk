@@ -14,6 +14,17 @@ public enum BillingStatus
 }
 
 /// <summary>
+/// Billing Review (glossary; ADR-0053 §2): the Matter route's check of what an entry bills, independent of Time Approval.
+/// Reviewed freezes the billing fields until a billing undo.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<BillingReviewStatus>))]
+public enum BillingReviewStatus
+{
+    Pending,
+    Reviewed,
+}
+
+/// <summary>
 /// A record that a Professional worked a number of minutes on a Matter on one day (glossary: Time Entry; ADR-0034). The
 /// Professional's Category for it is read from the Professional Period of its month, never stored here (ADR-0033). Valuing
 /// it, reviewing it and billing it belong to later slices.
@@ -97,8 +108,11 @@ public sealed class TimeEntry : IVersioned
 
     public BillingStatus BillingStatus { get; private set; }
 
-    /// <summary>Marked reviewed in the legacy billing review (<c>REVISAO_FATURAMENTO</c>): locked (LegalDesk 12 RN-157).</summary>
-    public bool Reviewed { get; private set; }
+    /// <summary>
+    /// Marked reviewed by LegalDesk 12's fixed-fee review (<c>REVISAO_FATURAMENTO</c>, column <c>reviewed</c>): locked (RN-157).
+    /// Not the Billing Review (<see cref="BillingReviewStatus"/>); the Fixed Fee slice will own it.
+    /// </summary>
+    public bool FixedFeeReviewed { get; private set; }
 
     /// <summary>On a legacy pre-bill or fixed-fee review (<c>ID_PREFATURA</c>, <c>ID_REVISAO_FIXO</c>): locked (RN-159, RN-195).</summary>
     public bool OnPreBill { get; private set; }
@@ -107,7 +121,16 @@ public sealed class TimeEntry : IVersioned
     /// A billed, written-off, reviewed or pre-billed entry can't be changed or deleted here, nor change approval. The one seam
     /// Billing's states reach: when Pre-bills and write-offs are built, they set these fields and every rule follows.
     /// </summary>
-    public bool Locked => BillingStatus != BillingStatus.Unbilled || Reviewed || OnPreBill;
+    public bool Locked => BillingStatus != BillingStatus.Unbilled || FixedFeeReviewed || OnPreBill;
+
+    /// <summary>Billing Review (ADR-0053 §2): Pending or Reviewed; Reviewed freezes Billable Time, billable, billed-as and the reviewer's Narrative.</summary>
+    public BillingReviewStatus BillingReviewStatus { get; private set; }
+
+    public string? BillingReviewedBy { get; private set; }
+    public DateTimeOffset? BillingReviewedAt { get; private set; }
+
+    /// <summary>Whether the Billing Review is Reviewed.</summary>
+    public bool BillingReviewed => BillingReviewStatus == BillingReviewStatus.Reviewed;
 
     /// <summary>Time Approval (ADR-0042 §5): Pending, Approved (frozen) or Rejected (back to the worker).</summary>
     public ApprovalStatus ApprovalStatus { get; private set; }
@@ -173,7 +196,8 @@ public sealed class TimeEntry : IVersioned
             Id = Guid.CreateVersion7(now),
             BillingStatus = BillingStatus.Unbilled,
             ApprovalStatus = ApprovalStatus.Pending,
-            BilledAsProfessionalId = data.BilledAsProfessionalId ?? data.ProfessionalId,
+            BilledAsProfessionalId = data.ProfessionalId,
+            BillingReviewStatus = BillingReviewStatus.Pending,
             CreatedBy = user,
             CreatedAt = now,
         };
@@ -205,36 +229,114 @@ public sealed class TimeEntry : IVersioned
             BillableMinutesSet = null;
         }
 
-        if (data.BilledAsProfessionalId is { } billedAs)
+        if (BilledAsProfessionalId == ProfessionalId)
         {
-            BilledAsProfessionalId = billedAs;
-        }
-        else if (BilledAsProfessionalId == ProfessionalId)
-        {
-            BilledAsProfessionalId = data.ProfessionalId;
+            BilledAsProfessionalId = data.ProfessionalId; // follows the worker while it was the worker (ADR-0053 §7)
         }
 
         Apply(data, user, now);
     }
 
     /// <summary>
-    /// Changes only who the time is billed as and whether it is billable (a reviewer's or the billing team's correction, ADR-0036
-    /// §8 and its 2026-11-30 amendment).
+    /// After a save that changed the record (anything but the internal note), a Reviewed entry goes back to Pending: the
+    /// reviewer saw other facts (ADR-0053 §4, <c>review-reset</c>). True when it did.
     /// </summary>
-    public void Review(Guid billedAsProfessionalId, bool billable, string user, DateTimeOffset now)
+    public bool ResetBillingReview()
+    {
+        if (!BillingReviewed)
+        {
+            return false;
+        }
+
+        BillingReviewStatus = BillingReviewStatus.Pending;
+        BillingReviewedBy = null;
+        BillingReviewedAt = null;
+        return true;
+    }
+
+    /// <summary>Marks the Billing Review Reviewed (ADR-0053 §4): not locked, Pending, and the quality review not Rejected.</summary>
+    public void MarkBillingReviewed(string user, DateTimeOffset now)
+    {
+        RequireUnlocked();
+        if (BillingReviewed)
+        {
+            throw new DomainException("invalid-review-status", "This time entry is already reviewed.");
+        }
+
+        if (ApprovalStatus == ApprovalStatus.Rejected)
+        {
+            throw new DomainException("entry-rejected", "This time entry was rejected and is about to change: review it after its timekeeper fixes it.");
+        }
+
+        BillingReviewStatus = BillingReviewStatus.Reviewed;
+        BillingReviewedBy = user;
+        BillingReviewedAt = now;
+        Touch(user, now);
+    }
+
+    /// <summary>Undoes the Billing Review (Reviewed to Pending).</summary>
+    public void UndoBillingReview(string user, DateTimeOffset now)
+    {
+        RequireUnlocked();
+        if (!BillingReviewed)
+        {
+            throw new DomainException("invalid-review-status", "This time entry is not reviewed.");
+        }
+
+        BillingReviewStatus = BillingReviewStatus.Pending;
+        BillingReviewedBy = null;
+        BillingReviewedAt = null;
+        Touch(user, now);
+    }
+
+    /// <summary>
+    /// A billing action's own edit (ADR-0053 §4): allowed on any quality state, Approved included, while the Billing Review is
+    /// Pending and the entry isn't locked; it never changes the approval nor resets the Billing Review.
+    /// </summary>
+    private void RequireBillingEditable()
+    {
+        RequireUnlocked();
+        if (BillingReviewed)
+        {
+            throw new DomainException("entry-billing-reviewed", "This time entry is reviewed: undo the review to change its billing.");
+        }
+    }
+
+    /// <summary>Marks the entry billable or non-billable (a billing action); a set Billable Time is kept.</summary>
+    public void SetBillable(bool billable, string user, DateTimeOffset now)
+    {
+        RequireBillingEditable();
+        Billable = billable;
+        Touch(user, now);
+    }
+
+    /// <summary>The billing reviewer's Narrative (ADR-0053 §4: also on Approved entries, until a Pre-bill).</summary>
+    public void EditNarrative(string narrative, string user, DateTimeOffset now)
+    {
+        RequireBillingEditable();
+        Narrative = narrative.Trim();
+        NarrativeSearch = ListText.SearchKey(Narrative);
+        Touch(user, now);
+    }
+
+    /// <summary>The billed-as Professional, as a billing action (interim until the Pre-bill review ships, ADR-0053 §7).</summary>
+    public void SetBilledAs(Guid professionalId, string user, DateTimeOffset now)
+    {
+        RequireBillingEditable();
+        BilledAsProfessionalId = professionalId;
+        Touch(user, now);
+    }
+
+    private void RequireUnlocked()
     {
         if (Locked)
         {
             throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
         }
+    }
 
-        if (Approved)
-        {
-            throw new DomainException("entry-approved", "This time entry is approved and can't be changed. Ask its reviewer to undo the approval.");
-        }
-
-        BilledAsProfessionalId = billedAsProfessionalId;
-        Billable = billable;
+    private void Touch(string user, DateTimeOffset now)
+    {
         UpdatedBy = user;
         UpdatedAt = now;
     }
@@ -247,10 +349,7 @@ public sealed class TimeEntry : IVersioned
     /// </summary>
     public void SetBillableMinutes(int? minutes, int incrementMinutes, string user, DateTimeOffset now)
     {
-        if (Locked)
-        {
-            throw new DomainException("entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed.");
-        }
+        RequireBillingEditable();
 
         int? value = null;
         if (minutes is { } typed)
@@ -353,14 +452,23 @@ public sealed class TimeEntry : IVersioned
 
     /// <summary>Pre-load only: the legacy values, unvalidated and unrounded (ADR-0017).</summary>
     internal void ApplyLegacy(
-        TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now, int? billableMinutes = null)
+        TimeEntryData data, Guid billedAsProfessionalId, BillingStatus status, bool reviewed, bool onPreBill, DateTimeOffset now, int? billableMinutes = null,
+        bool billingReviewed = false)
     {
         Apply(data, "migration", now);
         BillableMinutesSet = billableMinutes; // as repaired by the Pre-load, never re-rounded (spec §6)
         BilledAsProfessionalId = billedAsProfessionalId;
         BillingStatus = status;
-        Reviewed = reviewed;
+        FixedFeeReviewed = reviewed;
         OnPreBill = onPreBill;
+        // LegalDesk 12's Approved and fixed-fee-reviewed entries are Reviewed, by "migration" with no instant (spec §6).
+        var wasReviewed = BillingReviewed;
+        BillingReviewStatus = billingReviewed || reviewed ? BillingReviewStatus.Reviewed : BillingReviewStatus.Pending;
+        if (BillingReviewed != wasReviewed)
+        {
+            BillingReviewedBy = BillingReviewed ? "migration" : null;
+            BillingReviewedAt = null;
+        }
     }
 
     private void Apply(TimeEntryData data, string user, DateTimeOffset now)
@@ -385,12 +493,12 @@ public sealed class TimeEntry : IVersioned
 
 /// <summary>
 /// A Time Entry's fields as the User sends them; <see cref="Minutes"/> is already rounded (<see cref="TimeEntryRules"/>).
-/// <see cref="BilledAsProfessionalId"/> is null unless a permitted User changes who the time is billed as. <see cref="Ebilling"/>
-/// holds the validated codes, or null when the Matter is not e-billed (ADR-0037 §5).
+/// The billable flag and the billed-as Professional are never chosen here (ADR-0053 §7): billing actions change them.
+/// <see cref="Ebilling"/> holds the validated codes, or null when the Matter is not e-billed (ADR-0037 §5).
 /// </summary>
 public sealed record TimeEntryData(
     Guid ProfessionalId, Guid MatterId, Guid ActivityTypeId, DateOnly WorkedOn, int Minutes, string Narrative, string? Note, bool Billable,
-    Guid? BilledAsProfessionalId = null, EbillingCodes? Ebilling = null);
+    EbillingCodes? Ebilling = null);
 
 /// <summary>Durations (ADR-0034, ADR-0044). The arithmetic itself is <see cref="Durations"/>, shared with other modules and the browser.</summary>
 public static class TimeEntryRules

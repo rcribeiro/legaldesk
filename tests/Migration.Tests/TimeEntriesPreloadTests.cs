@@ -73,7 +73,7 @@ public sealed class TimeEntriesPreloadTests(DatabaseFixture database, LegacyOrac
         var ts2 = entries["ts-2"];
         Assert.Equal((professionals["prof-2"], professionals["prof-1"], 38, BillingStatus.Billed, true), (ts2.ProfessionalId, ts2.BilledAsProfessionalId, ts2.WorkedMinutes, ts2.BillingStatus, ts2.Locked));
         Assert.Equal(BillingStatus.WrittenOff, entries["ts-3"].BillingStatus);
-        Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].Reviewed, entries["ts-4"].Locked));
+        Assert.Equal((0, true, true), (entries["ts-4"].WorkedMinutes, entries["ts-4"].FixedFeeReviewed, entries["ts-4"].Locked));
         Assert.Equal((1440, true), (entries["ts-5"].WorkedMinutes, entries["ts-5"].OnPreBill));
         Assert.False(entries.ContainsKey("ts-6")); // its Matter is a blocking problem in Legal's step
         var ts7 = entries["ts-7"];

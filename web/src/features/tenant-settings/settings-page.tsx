@@ -21,6 +21,7 @@ const INCREMENT = "timeExpense.billingIncrementMinutes";
 const CLIENT = "timeExpense.complementaryTimeClientId";
 const MATTER = "timeExpense.vacationMatterId";
 const SHOW_BILLABLE = "timeExpense.showBillableTimeOnTimesheet";
+const JUSTIFY_CUTS = "timeExpense.justifyBillableCuts";
 
 type ClientRef = { id: string; code: string; name: string };
 
@@ -38,6 +39,7 @@ export function SettingsPage() {
   const [client, setClient] = useState<ClientRef | null>(null);
   const [matter, setMatter] = useState<PickedMatter | null>(null);
   const [showBillable, setShowBillable] = useState(false);
+  const [justifyCuts, setJustifyCuts] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,6 +48,7 @@ export function SettingsPage() {
     setLoaded(settings);
     setIncrement(String(settings.values[INCREMENT] ?? ""));
     setShowBillable(settings.values[SHOW_BILLABLE] === true);
+    setJustifyCuts(settings.values[JUSTIFY_CUTS] === true);
     const matterId = settings.values[MATTER];
     setMatter(typeof matterId === "string" ? await loadMatter(api, matterId) : null);
     const clientId = settings.values[CLIENT];
@@ -91,6 +94,7 @@ export function SettingsPage() {
         [CLIENT]: client?.id ?? null,
         [MATTER]: client && matter ? matter.id : null,
         [SHOW_BILLABLE]: showBillable,
+        [JUSTIFY_CUTS]: justifyCuts,
       },
     });
     setBusy(false);
@@ -220,6 +224,18 @@ export function SettingsPage() {
             {m.showBillable}
           </label>
           <p className="pl-6 text-xs text-muted-foreground">{m.showBillableHelp}</p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <Checkbox
+              id="setting-justify-cuts"
+              checked={justifyCuts}
+              disabled={!loaded}
+              onChange={(e) => setJustifyCuts(e.target.checked)}
+            />
+            {m.justifyCuts}
+          </label>
+          <p className="pl-6 text-xs text-muted-foreground">{m.justifyCutsHelp}</p>
         </div>
         <div>
           <Button type="submit" disabled={busy || !loaded}>

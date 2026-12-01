@@ -67,13 +67,13 @@ Quien tiene estos permisos no está sujeto a la regla correspondiente. Dáselos 
 
 **Quién registra clientes y asuntos.** Entre los perfiles que vienen listos, solo **Faturista**, **Administrador de faturamento** y el Administrador registran y modifican clientes y asuntos; los demás los consultan. Para cambiarlo, marca **Registrar y modificar clientes** y **Registrar y modificar asuntos** en el perfil.
 
-**Definir si las horas son facturables** también es un permiso aparte, del Administrador, el Administrador de faturamento, el Faturista y el Sócio revisor. Sin él, el registro nuevo queda **facturable** y, al modificar un registro, se mantiene lo guardado; la casilla **Facturable** aparece sin poder cambiarse, con el motivo. Como con el profesional facturado, nadie define si sus **propias** horas son facturables, aunque tenga el permiso. En un período cerrado, cambiar si las horas son facturables requiere un desbloqueo, una ventana de reclasificación o la excepción de período cerrado.
+**Definir si las horas son facturables** también es un permiso aparte, del Administrador, el Administrador de faturamento, el Faturista y el Sócio revisor. Vale al revisar las horas, en los asuntos en los que el profesional del usuario es socio responsable, revisor del asunto u otro revisor (o con **Revisar horas de todos los asuntos**); en el formulario del registro, la casilla **Facturable** es solo de consulta. Nadie define si sus propias horas son facturables, salvo en los asuntos que revisa.
 
 **Pendientes de facturación.** Consultar la lista de [pendientes de facturación](/billing-issues) es del Faturista, el Sócio revisor, el Administrador de faturamento y el Administrador; descartar y reabrir pendientes, del Faturista y el Administrador.
 
 **Revisión por asunto.** Entre los perfiles que vienen listos, estos permisos son del **Sócio revisor**: **Revisar horas por asunto**, **Editar tiempo facturable**, **Editar la descripción en la revisión**, **Transferir horas a otro asunto**, **Editar la fecha en la revisión** y **Registrar horas en la revisión por asunto**. Valen en los asuntos en los que el profesional del usuario es socio responsable, revisor del asunto o uno de los otros revisores. **Revisar horas de todos los asuntos** queda solo con el Administrador; dáselo a otro perfil solo si quien lo usa debe revisar la facturación de cualquier asunto. Un socio que usa el perfil Advogado necesita el Sócio revisor (o estos permisos en su perfil) para revisar.
 
-**Cambiar el profesional facturado** es un permiso aparte: con él puedes cambiar solo el profesional facturado de las horas que ves, aunque no puedas registrar horas de ese profesional (por ejemplo, un socio revisor). Nadie cambia el profesional facturado de sus propias horas, aunque lo tenga. El Administrador tiene todos estos permisos.
+**Cambiar el profesional facturado** es un permiso aparte: también vale al revisar las horas, en los asuntos que el usuario revisa. Nadie cambia el profesional facturado de sus propias horas. El Administrador tiene todos estos permisos.
 
 ## Dar perfiles a los usuarios
 

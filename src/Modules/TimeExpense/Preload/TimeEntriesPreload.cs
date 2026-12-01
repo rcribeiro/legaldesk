@@ -54,6 +54,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         new("self-approval", "adr-0042"),
         new("justified-rejection-pending", "adr-0042"),
         new("billable-time-explicit", "adr-0053"),
+        new("approval-route-unknown", "adr-0053"),
     ];
 
     /// <summary>
@@ -132,6 +133,13 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             report.Warning("approval-not-cutoff", "FAT_TIMESHEET.FLUXO_APROVACAO");
         }
 
+        if (_approvedReviewed)
+        {
+            // LegalDesk 12 has one status for both screens: an Approved entry is Approved and Reviewed here, exactly as frozen as
+            // it was (LancamentoRevisado.cs:57-87; docs/specs/time-review-by-matter.md §6, ADR-0053 §10).
+            report.Warning("approval-route-unknown", "FAT_TIMESHEET.FLUXO_APROVACAO");
+        }
+
         if (_billableSet)
         {
             // A reviewer revised time in LegalDesk 12: here a revised time stays set even if typed equal to the worked time later
@@ -183,6 +191,9 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
     /// <summary>Whether any legacy entry was approved or rejected (the Tenant used LegalDesk 12's review).</summary>
     private bool _reviewed;
+
+    /// <summary>An Approved legacy entry was found: migrated Approved and Reviewed (warning <c>approval-route-unknown</c>).</summary>
+    private bool _approvedReviewed;
 
     /// <summary>Rejection Reasons (<c>CAD_MOTIVO_REPROVACAO</c>), matched by legacy key; legacy id → id here.</summary>
     private async Task<Dictionary<string, Guid>> LoadRejectionReasonsAsync(PreloadContext context, string s, CancellationToken ct)
@@ -363,9 +374,9 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             var onPreBill = row.Text("ID_PREFATURA") is not null || row.Text("ID_REVISAO_FIXO") is not null;
             if (existing.TryGetValue(legacyId, out var entry))
             {
-                if (!Same(entry, data, billedAs, status, reviewed, onPreBill, billableMinutes))
+                if (!Same(entry, data, billedAs, status, reviewed, onPreBill, billableMinutes, approval.Status == ApprovalStatus.Approved))
                 {
-                    entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes);
+                    entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes, approval.Status == ApprovalStatus.Approved);
                 }
 
                 if (!SameApproval(entry, approval))
@@ -378,7 +389,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
             else
             {
                 entry = TimeEntry.FromLegacy(TimeEntrySource, legacyId, clock.Now);
-                entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes);
+                entry.ApplyLegacy(data, billedAs, status, reviewed, onPreBill, clock.Now, billableMinutes, approval.Status == ApprovalStatus.Approved);
                 entry.ApplyLegacyApproval(approval.Status, approval.RejectedBy, approval.RejectedAt, approval.Note, approval.ResubmittedAt, approval.Response);
                 db.TimeEntries.Add(entry);
                 report.CountCreated();
@@ -563,6 +574,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
                 return new(ApprovalStatus.Pending, null, null, null, resubmitted, response);
             case "A":
                 _reviewed = true;
+                _approvedReviewed = true;
                 return new(ApprovalStatus.Approved, null, null, null, null, null);
             case "R":
                 _reviewed = true;
@@ -605,10 +617,11 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
         && e.RejectionNote == (string.IsNullOrWhiteSpace(a.Note) ? null : a.Note.Trim()) && e.ResubmittedAt == a.ResubmittedAt
         && e.ApprovalResponse == (string.IsNullOrWhiteSpace(a.Response) ? null : a.Response.Trim());
 
-    private static bool Same(TimeEntry e, TimeEntryData d, Guid billedAs, BillingStatus status, bool reviewed, bool onPreBill, int? billableMinutes) =>
+    private static bool Same(TimeEntry e, TimeEntryData d, Guid billedAs, BillingStatus status, bool reviewed, bool onPreBill, int? billableMinutes, bool approved) =>
+        e.BillingReviewed == (approved || reviewed) &&
         e.BillableMinutesSet == billableMinutes && e.ProfessionalId == d.ProfessionalId && e.MatterId == d.MatterId && e.ActivityTypeId == d.ActivityTypeId && e.WorkedOn == d.WorkedOn
         && e.WorkedMinutes == d.Minutes && e.Narrative == (string.IsNullOrWhiteSpace(d.Narrative) ? null : d.Narrative.Trim()) && e.Note == (string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim())
-        && e.Billable == d.Billable && e.BilledAsProfessionalId == billedAs && e.BillingStatus == status && e.Reviewed == reviewed && e.OnPreBill == onPreBill;
+        && e.Billable == d.Billable && e.BilledAsProfessionalId == billedAs && e.BillingStatus == status && e.FixedFeeReviewed == reviewed && e.OnPreBill == onPreBill;
 
     /// <summary>Reconciliation totals in the new database, counted there (never by loading the entries).</summary>
     private async Task TotalsAsync(EntityReport report, CancellationToken ct)

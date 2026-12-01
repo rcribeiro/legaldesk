@@ -252,6 +252,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Recusa justificada aguardando decisão",
     "divergence:justified-rejection-pending.help":
       "No sistema anterior, o profissional respondeu à recusa deste lançamento com uma justificativa, e o revisor ainda não tinha decidido. No LegalDesk, responder a uma recusa é reenviar o lançamento: ele chega pendente, com a justificativa como resposta, e o revisor o aprova ou recusa de novo em Revisão de horas (filtro Com resposta).",
+    "divergence:approval-route-unknown": "Aprovado também como revisado por caso",
+    "divergence:approval-route-unknown.help":
+      "No sistema anterior, a revisão de horas e a revisão por caso gravavam a mesma situação, sem dizer qual tela aprovou. No LegalDesk são duas revisões independentes; os lançamentos aprovados foram trazidos aprovados e revisados por caso, tão travados quanto estavam.",
     "divergence:billable-time-explicit": "Tempo revisado fica definido",
     "divergence:billable-time-explicit.help":
       "No sistema anterior, o tempo revisado voltava a acompanhar o tempo trabalhado quando o revisor digitava o mesmo valor. No LegalDesk, o tempo revisado que o revisor define fica definido até ele escolher voltar a acompanhar o tempo trabalhado; lançamentos com tempos iguais foram trazidos acompanhando o tempo trabalhado.",
@@ -562,6 +565,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Justified rejection awaiting a decision",
     "divergence:justified-rejection-pending.help":
       "In the legacy system, the timekeeper answered this entry's rejection with a justification and the reviewer hadn't decided yet. In LegalDesk, answering a rejection resubmits the entry: it arrives pending, with the justification as its response, and the reviewer approves or rejects it again in Time approval (With response filter).",
+    "divergence:approval-route-unknown": "Approved also counts as matter-reviewed",
+    "divergence:approval-route-unknown.help":
+      "In the legacy system, time approval and matter review wrote the same status, without saying which screen approved. In LegalDesk they are two independent reviews; approved entries were brought over approved and matter-reviewed, as frozen as they were.",
     "divergence:billable-time-explicit": "Billable time stays as set",
     "divergence:billable-time-explicit.help":
       "In the legacy system, billable time went back to following the worked time when a reviewer typed the same value. In LegalDesk, billable time a reviewer sets stays set until they choose to follow the worked time again; entries whose two times were equal were brought over following the worked time.",
@@ -873,6 +879,9 @@ export const migrationReportMessages = defineMessages({
     "divergence:justified-rejection-pending": "Rechazo justificado pendiente de decisión",
     "divergence:justified-rejection-pending.help":
       "En el sistema anterior, el profesional respondió al rechazo de este registro con una justificación y el revisor aún no había decidido. En LegalDesk, responder a un rechazo es reenviar el registro: llega pendiente, con la justificación como respuesta, y el revisor lo aprueba o lo rechaza de nuevo en Aprobación de horas (filtro Con respuesta).",
+    "divergence:approval-route-unknown": "Aprobado también como revisado por asunto",
+    "divergence:approval-route-unknown.help":
+      "En el sistema anterior, la aprobación de horas y la revisión por asunto grababan el mismo estado, sin decir qué pantalla aprobó. En LegalDesk son dos revisiones independientes; los registros aprobados se trajeron aprobados y revisados por asunto, tan bloqueados como estaban.",
     "divergence:billable-time-explicit": "El tiempo facturable queda definido",
     "divergence:billable-time-explicit.help":
       "En el sistema anterior, el tiempo facturable volvía a seguir el tiempo trabajado cuando el revisor escribía el mismo valor. En LegalDesk, el tiempo facturable que define un revisor queda definido hasta que elige volver a seguir el tiempo trabajado; los registros con ambos tiempos iguales se trajeron siguiendo el tiempo trabajado.",

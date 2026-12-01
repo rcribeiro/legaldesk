@@ -37,6 +37,7 @@ public static class TimeExpenseModule
         services.AddScoped<TimeEntryService>();
         services.AddScoped<CutoffExceptionService>();
         services.AddScoped<TimeApprovalService>();
+        services.AddScoped<TimeReviewService>(); // Billing Review and the billing actions (ADR-0053)
         services.AddScoped<RejectionReasonService>();
         services.AddNotificationKind(TimeApprovalNotifications.Definition);
         services.AddScoped<WorkGroupService>();

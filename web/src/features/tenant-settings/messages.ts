@@ -22,6 +22,9 @@ export const tenantSettingsMessages = defineMessages({
     showBillable: "Mostrar o tempo revisado no timesheet",
     showBillableHelp:
       "Cada profissional vê, só para consulta, o tempo revisado dos seus lançamentos e o tempo cobrável da semana. Desligado (padrão), só quem vê as horas de todos vê esses valores.",
+    justifyCuts: "Exigir justificativa para cortar tempo revisado",
+    justifyCutsHelp:
+      "Ligado, quem revisa as horas por caso precisa explicar por que deixa o tempo revisado abaixo do tempo trabalhado; a justificativa fica no histórico do lançamento.",
     none: "Nenhum",
     save: "Salvar",
     saved: "Configurações salvas (versão {version}).",
@@ -47,6 +50,9 @@ export const tenantSettingsMessages = defineMessages({
     showBillable: "Show billable time on the timesheet",
     showBillableHelp:
       "Every timekeeper sees, read-only, the billable time of their entries and the week's billable total. Off (default), only users who see everyone's time see them.",
+    justifyCuts: "Require a reason to cut billable time",
+    justifyCutsHelp:
+      "On, a matter reviewer must explain why they set billable time below the time worked; the reason stays in the entry's history.",
     none: "None",
     save: "Save",
     saved: "Settings saved (version {version}).",
@@ -72,6 +78,9 @@ export const tenantSettingsMessages = defineMessages({
     showBillable: "Mostrar el tiempo facturable en la hoja de tiempo",
     showBillableHelp:
       "Cada profesional ve, solo para consulta, el tiempo facturable de sus registros y el total facturable de la semana. Desactivado (predeterminado), solo quienes ven las horas de todos ven esos valores.",
+    justifyCuts: "Exigir una justificación para recortar el tiempo facturable",
+    justifyCutsHelp:
+      "Activado, quien revisa las horas por asunto debe explicar por qué deja el tiempo facturable por debajo del tiempo trabajado; la justificación queda en el historial del registro.",
     none: "Ninguno",
     save: "Guardar",
     saved: "Configuración guardada (versión {version}).",

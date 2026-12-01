@@ -20,6 +20,8 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
     private const string Increment = "UT_QUANT_MINUTOS";
     private const string ComplementaryClient = "CLIENTE_TEMPOCOMP";
     private const string VacationMatter = "CASO_FERIAS";
+    private const string JustifyCuts = "JUSTIFICA_CORTE_HORAS"; // O4:6039, default N (docs/specs/time-review-by-matter.md §6)
+    private const string ShowRevisedTime = "TIMESHEET_EXIBIR_TEMPO_REVISADO"; // O4:4989, default N
 
     /// <summary>
     /// Every problem code this step reports, each explained on the Migration Report (<c>problem:&lt;code&gt;</c>, checked by
@@ -51,7 +53,7 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
         var preferences = new Dictionary<string, string?>(StringComparer.Ordinal);
         // One licence per installation in practice; the lowest licence wins if a copy has more (as every other step reads all).
         await foreach (var row in context.Source.QueryAsync(
-            $"SELECT p.nome, p.valor FROM {context.Source.Schema}.sis_preferencia p WHERE p.nome IN ('{Increment}', '{ComplementaryClient}', '{VacationMatter}') ORDER BY p.id_licenca, p.nome", ct))
+            $"SELECT p.nome, p.valor FROM {context.Source.Schema}.sis_preferencia p WHERE p.nome IN ('{Increment}', '{ComplementaryClient}', '{VacationMatter}', '{JustifyCuts}', '{ShowRevisedTime}') ORDER BY p.id_licenca, p.nome", ct))
         {
             var name = Convert.ToString(row["NOME"], CultureInfo.InvariantCulture)!;
             if (!preferences.ContainsKey(name))
@@ -66,6 +68,9 @@ internal sealed class TimeExpenseSettingsPreload(ITenantSettings settings, IClie
             [TimeExpenseSettings.BillingIncrementMinutes] = TenantSettingValues.ToJson(null),
             [TimeExpenseSettings.ComplementaryTimeClientId] = TenantSettingValues.ToJson(null),
             [TimeExpenseSettings.VacationMatterId] = TenantSettingValues.ToJson(null),
+            // S is on; N or empty off (general level only; other levels are a Readiness Scan finding, as the Cut-off's).
+            [TimeExpenseSettings.JustifyBillableCuts] = TenantSettingValues.ToJson(preferences.GetValueOrDefault(JustifyCuts) == "S"),
+            [TimeExpenseSettings.ShowBillableTimeOnTimesheet] = TenantSettingValues.ToJson(preferences.GetValueOrDefault(ShowRevisedTime) == "S"),
         };
 
         var increment = preferences.GetValueOrDefault(Increment);
