@@ -149,6 +149,7 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
 
   await page.reload();
   await expect(page.getByText(`A/C: ${contact} (2 contato(s))`)).toBeVisible();
+});
 
 // docs/specs/access-by-permission.md example 1: an Advogado opens a Matter but sees no Billing card and no Regras de
 // faturamento menu; the API refuses the arrangements list. Synthetic demo data.

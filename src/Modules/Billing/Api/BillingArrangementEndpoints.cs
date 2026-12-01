@@ -101,7 +101,8 @@ internal static class BillingArrangementEndpoints
             return Results.Accepted($"/api/billing-issues/coverage-check/{request.Id}", request);
         }).RequirePermission(Permissions.BillingArrangementsEdit);
         issues.MapGet("/coverage-check/{id:guid}", async (Guid id, BillingDbContext db, CancellationToken ct) =>
-            await db.CoverageCheckRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } request ? Results.Ok(request) : Results.NotFound()).RequireAuthorization();
+            await db.CoverageCheckRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct) is { } request ? Results.Ok(request) : Results.NotFound())
+            .RequirePermission(Permissions.BillingIssuesView, Permissions.BillingArrangementsEdit); // billing data (access-by-permission §3.3)
 
         matters.MapPost("/move", async (Guid matterId, MoveCoverage request, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             await service.MoveAsync(matterId, request, FeeTypeEndpoints.ActorOf(http), ct) switch
