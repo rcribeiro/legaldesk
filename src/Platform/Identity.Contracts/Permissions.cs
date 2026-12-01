@@ -27,6 +27,13 @@ public static class Permissions
 
     /// <summary>The main e-mail, phone and Social Profile in the Clients export; without it the file has no contact columns (LGPD, ADR-0035).</summary>
     public const string ClientsExportContacts = "clients.export-contacts";
+
+    /// <summary>
+    /// See full CPFs on screen and in the API (Clients, Persons, Payors, invoice contacts) and search by them; without it a CPF is
+    /// masked (<c>***.456.789-**</c>) and CPF searches find nothing. A CNPJ is public company data and is never masked
+    /// (ADR-0036 §11, LGPD; docs/specs/access-by-permission.md §3.3). Exports keep their own rule (<c>clients.export-tax-ids</c>).
+    /// </summary>
+    public const string PersonsViewTaxIds = "persons.view-tax-ids";
     public const string ProfessionalsManage = "professionals.manage";
     public const string ActivityTypesManage = "activity-types.manage";
 
@@ -164,6 +171,7 @@ public static class Permissions
         new(ClientsEdit, PermissionArea.Registers),
         new(MattersEdit, PermissionArea.Registers),
         new(ClientsExportTaxIds, PermissionArea.Registers),
+        new(PersonsViewTaxIds, PermissionArea.Registers),
         new(ClientsExportContacts, PermissionArea.Registers),
         new(ProfessionalsManage, PermissionArea.Registers),
         new(ActivityTypesManage, PermissionArea.Registers),

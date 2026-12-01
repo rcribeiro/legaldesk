@@ -17,10 +17,10 @@ internal static class DataIssueEndpoints
     {
         var api = endpoints.MapGroup("/api/data-issues").RequireAuthorization().WithTags("Data Issues");
 
-        api.MapGet("/record/{entity}/{recordId:guid}", async (string entity, Guid recordId, IDataIssues issues, DataIssueService service, HttpContext http, CancellationToken ct) =>
+        api.MapGet("/record/{entity}/{recordId:guid}", async (string entity, Guid recordId, DataIssueService service, HttpContext http, CancellationToken ct) =>
         {
             var access = await http.AccessAsync();
-            return service.HiddenFor(access.Has).Contains(entity) ? Results.Forbid() : Results.Ok(await issues.ForRecordAsync(entity, recordId, ct));
+            return service.HiddenFor(access.Has).Contains(entity) ? Results.Forbid() : Results.Ok(await service.ForRecordAsync(entity, recordId, access.Has, ct));
         });
 
         var admin = api.MapGroup("").RequirePermission(Permissions.DataIssuesManage);
@@ -29,10 +29,18 @@ internal static class DataIssueEndpoints
         // sort and f as in /api/clients (docs/ux/list-parity.md).
         admin.MapGet("/", async (string? entity, string? code, string? status, int? page, int? pageSize, string? sort, string[]? f, DataIssueService service,
             HttpContext http, CancellationToken ct) =>
-            DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems)
-                ? Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50, criteria,
-                    service.HiddenFor((await http.AccessAsync()).Has)), ct))
-                : ListResults.Problems(problems));
+        {
+            if (!DataIssueService.Fields.TryParse(sort, f, out var criteria, out var problems))
+            {
+                return ListResults.Problems(problems);
+            }
+
+            var access = await http.AccessAsync();
+            return service.LegacyValueProblems(criteria, access.Has) is { Count: > 0 } refused
+                ? ListResults.Problems(refused)
+                : Results.Ok(await service.ListAsync(new DataIssueQuery(entity, code, StatusOf(status), page ?? 1, pageSize ?? 50, criteria,
+                    service.HiddenFor(access.Has), access.Has), ct));
+        });
 
         admin.MapPost("/{id:guid}/accept", async (Guid id, AcceptRequest request, DataIssueService service, HttpContext http, CancellationToken ct) =>
             await service.AcceptAsync(id, request.Reason, http.User.Identity?.Name ?? "unknown", ct) switch

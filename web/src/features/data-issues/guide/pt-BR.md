@@ -19,6 +19,8 @@ Casos especiais:
 - **Possível duplicidade**: se as duas pessoas forem a mesma, una os cadastros; se não, corrija o CPF/CNPJ de uma delas.
 - **Data de encerramento estimada**: reabra o cliente e encerre-o de novo com a data certa.
 
+Se o seu perfil não tem a permissão **Ver CPFs completos na tela**, o CPF vindo do sistema anterior aparece mascarado (`***.456.789-**`), aqui e na exportação, e a lista não pode ser filtrada nem ordenada pelo valor no sistema anterior. É a proteção de dados pessoais da LGPD (Lei 13.709/2018); o CNPJ é dado público da empresa e aparece sempre completo. Na lista, o CPF ao lado do nome da pessoa aparece sempre mascarado.
+
 ## Aceitar como está
 
 Se o dado estiver certo assim (por exemplo, um CNPJ antigo de uma empresa já baixada), um administrador pode clicar em **Aceitar como está** e informar o motivo. A pendência sai da lista de abertas e fica no histórico, com quem aceitou e por quê.

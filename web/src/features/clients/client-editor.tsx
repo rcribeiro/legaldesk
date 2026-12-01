@@ -261,12 +261,14 @@ export function ClientEditor() {
   // "Buscar dados" reads the Receita Federal company registry, so it needs a CNPJ; a CPF (11 digits) has no public lookup.
   const bareTaxId = String(values.taxId ?? "").replace(/[^0-9A-Za-z]/g, "");
   const isCpf = /^\d{11}$/.test(bareTaxId);
+  // A CPF the server masked (no persons.view-tax-ids, ADR-0036 §11): shown as read, kept on save unless retyped.
+  const maskedCpf = String(values.taxId ?? "").includes("*");
   const lookupButton = (
     <span className="flex flex-col gap-1">
       <Button
         type="button"
         variant="outline"
-        disabled={busy || !values.taxId || isCpf}
+        disabled={busy || !values.taxId || isCpf || maskedCpf}
         aria-describedby={isCpf ? "client-lookup-reason" : undefined}
         onClick={() => void lookupCnpj()}
         data-tour="client-cnpj-lookup"
@@ -280,7 +282,7 @@ export function ClientEditor() {
       )}
     </span>
   );
-  const fields = clientFields(m, values.kind as string | undefined, lookupButton, {
+  const allFields = clientFields(m, values.kind as string | undefined, lookupButton, {
     responsiblePartnerId: (p) => (
       <ProfessionalPicker
         responsible
@@ -343,6 +345,8 @@ export function ClientEditor() {
       />
     ),
   });
+  // A masked CPF says why, in the field's help (ADR-0036 §11).
+  const fields = maskedCpf ? allFields.map((f) => (f.name === "taxId" ? { ...f, help: m.cpfMasked } : f)) : allFields;
   const document = configuration.status === "ok" ? configuration.data.document : { customFields: [], layouts: [] };
   const layout = layoutFor("client", document, defaultClientLayout);
 

@@ -23,7 +23,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
     {
         var identity = data with { Addresses = null };
         var problems = PersonValidator.Validate(identity);
-        if (problems.Count == 0 && await TaxIdTakenAsync(identity, exceptPersonId: null, ct) is { } taken)
+        if (problems.Count == 0 && await TaxIdTakenAsync(identity, exceptPersonId: null, actor.FullTaxIds, ct) is { } taken)
         {
             problems.Add(taken);
         }
@@ -88,7 +88,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
                 warnings.Add(new("name", "same-name-exists", "A Person with this name and no CPF/CNPJ already exists: check it isn't the same one."));
             }
         }
-        else if (await TaxIdTakenAsync(identity, exceptPersonId: null, ct) is { } taken)
+        else if (await TaxIdTakenAsync(identity, exceptPersonId: null, actor.FullTaxIds, ct) is { } taken)
         {
             return Outcome<InvoiceContactCreated>.Invalid([taken]);
         }
@@ -119,13 +119,15 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         }
 
         // Only the edited fields change; the kind, trade name, registrations, phones, Social Profiles and addresses stay as they are.
-        var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, edit.TaxId, person.StateRegistration, person.MunicipalRegistration,
+        // The masked CPF a User without persons.view-tax-ids was shown, sent back, keeps the stored one (ADR-0036 §11).
+        var taxId = edit.TaxId is { } sent && person.TaxId is { } stored && sent == TaxId.MaskCpf(stored) ? stored : edit.TaxId;
+        var identity = new PersonData(person.Kind, edit.Name ?? "", person.TradeName, taxId, person.StateRegistration, person.MunicipalRegistration,
             edit.Email, person.Phone);
         var previousTaxId = person.TaxId;
         // A Person created as an Invoice Contact stays editable without a CPF/CNPJ; any other Person needs one.
         var problems = PersonValidator.Validate(identity, taxIdOptional: person.CreatedAsInvoiceContact);
         var newTaxId = identity.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(identity.TaxId) ? null : TaxId.Normalize(identity.TaxId);
-        if (problems.Count == 0 && newTaxId != previousTaxId && await TaxIdTakenAsync(identity, person.Id, ct) is { } taken)
+        if (problems.Count == 0 && newTaxId != previousTaxId && await TaxIdTakenAsync(identity, person.Id, actor.FullTaxIds, ct) is { } taken)
         {
             problems.Add(taken); // a migrated duplicate stays editable until merged, as long as its tax ID is untouched (ADR-0028)
         }
@@ -154,7 +156,7 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         return Outcome<Person>.Ok(person);
     }
 
-    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, CancellationToken ct)
+    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, bool fullTaxIds, CancellationToken ct)
     {
         if (data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId))
         {
@@ -164,9 +166,11 @@ internal sealed class PersonService(LegalDbContext db, LegalClock clock, IDataIs
         var normalized = TaxId.Normalize(data.TaxId);
         var other = await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.Id != exceptPersonId && p.MergedIntoId == null)
             .Select(p => new { p.Id, p.Name }).FirstOrDefaultAsync(ct);
-        return other is null
-            ? null
-            : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person.");
+        // Without persons.view-tax-ids the answer doesn't say whose CPF it is (a CPF oracle otherwise; a CNPJ is public).
+        return other is null ? null
+            : fullTaxIds || TaxId.MaskCpf(normalized) == normalized
+                ? new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person.")
+                : new FieldProblem("person.taxId", "duplicate-tax-id", "This CPF is already registered for another Person.");
     }
 }
 
@@ -254,7 +258,7 @@ internal sealed class PersonDirectory(LegalDbContext db, ILocalities localities)
         return result;
     }
 
-    public async Task<IReadOnlyList<PersonSummary>> SearchAsync(string text, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<PersonSummary>> SearchAsync(string text, int limit, bool fullTaxIds, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -265,12 +269,13 @@ internal sealed class PersonDirectory(LegalDbContext db, ILocalities localities)
         var taxId = TaxId.Normalize(text);
         var rows = await db.Persons.AsNoTracking()
             .Where(p => p.MergedIntoId == null
-                && (EF.Functions.Like(p.Name.ToUpper(), pattern) || (taxId.Length >= 3 && p.TaxId != null && p.TaxId.StartsWith(taxId))))
+                && (EF.Functions.Like(p.Name.ToUpper(), pattern)
+                    || (taxId.Length >= 3 && p.TaxId != null && p.TaxId.StartsWith(taxId) && (fullTaxIds || p.Kind != PersonKind.Individual))))
             .OrderBy(p => p.Name).ThenBy(p => p.Id)
             .Take(Math.Clamp(limit, 1, 50))
             .Select(p => new { p.Id, p.Kind, p.Name, p.TaxId, p.Email, p.MergedIntoId })
             .ToListAsync(ct);
-        return rows.Select(p => new PersonSummary(p.Id, p.Kind.ToString(), p.Name, p.TaxId, p.Email, p.MergedIntoId)).ToList();
+        return rows.Select(p => new PersonSummary(p.Id, p.Kind.ToString(), p.Name, fullTaxIds ? p.TaxId : TaxId.MaskCpf(p.TaxId), p.Email, p.MergedIntoId)).ToList();
     }
 
     public async Task<IReadOnlyDictionary<string, Guid>> FindByLegacyIdsAsync(string legacySource, IReadOnlyCollection<string> legacyIds, CancellationToken ct)

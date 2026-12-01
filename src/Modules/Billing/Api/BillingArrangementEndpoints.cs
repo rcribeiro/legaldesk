@@ -31,7 +31,7 @@ internal static class BillingArrangementEndpoints
                 ? Results.Ok(await service.ListAsync(new ArrangementQuery(clientId, feeTypeId, matterId, search, status, page ?? 1, pageSize ?? 25, ids), criteria, ct))
                 : ListResults.Problems(problems));
 
-        // Only for those who choose Payors; CPFs masked as in the Clients export (ADR-0036 §8 amendment).
+        // Only for those who choose Payors; CPFs masked without persons.view-tax-ids (ADR-0036 §11).
         edit.MapGet("/payor-candidates", async (string? search, BillingArrangementService service, HttpContext http, CancellationToken ct) =>
             Results.Ok(await service.PayorCandidatesAsync(search ?? "", await ActorAsync(http), ct)));
 

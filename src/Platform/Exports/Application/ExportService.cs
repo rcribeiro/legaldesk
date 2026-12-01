@@ -60,7 +60,8 @@ internal sealed class ExportService(
         var plan = await source.PrepareAsync(query, new ExportActor(access.Login, access.Permissions), ct);
         if (plan.Export is not { } rows)
         {
-            return new StartOutcome(400, null, plan.Problems);
+            // A field the User's Profile doesn't show is 422 field-not-permitted (ADR-0036 §11), as on the list.
+            return new StartOutcome(plan.Problems.Any(p => p.Code == "field-not-permitted") ? 422 : 400, null, plan.Problems);
         }
 
         if (rows.Rows == 0)

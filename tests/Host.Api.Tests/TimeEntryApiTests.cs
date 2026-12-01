@@ -593,7 +593,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         foreach (var query in new[] { "f=billableMinutes:gt:60", "sort=-billableMinutes", "f=billingStatus:in:Billed", "sort=billingStatus", "f=onPreBill:eq:true" })
         {
             var refused = await s.Lawyer.GetAsync($"/api/time-entries?{day}&{query}", ct);
-            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
             Assert.Contains("\"field-not-permitted\"", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         }
 
@@ -627,7 +627,7 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         await GiveAsync(Permissions.TimeEntriesViewOwnBillableTime);
         mine = await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries/{(string)entry["id"]!}", ct), ct);
         Assert.Equal((90, true, null), ((int)mine["billableMinutes"]!, (bool)mine["billableMinutesSet"]!, (string?)mine["billingStatus"]));
-        Assert.Equal(HttpStatusCode.BadRequest, (await s.Lawyer.GetAsync($"/api/time-entries?{day}&sort=-billableMinutes", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await s.Lawyer.GetAsync($"/api/time-entries?{day}&sort=-billableMinutes", ct)).StatusCode);
         Assert.Null((await JsonAsync(await s.Lawyer.GetAsync($"/api/time-entries?{day}", ct), ct))["totals"]!["billableMinutes"]);
         await Assert.ThrowsAsync<DatasetQueryException>(() => MeasureAsync(Permissions.TimeEntriesViewOwnBillableTime));
 

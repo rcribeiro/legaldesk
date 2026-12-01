@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { randomCnpj, signIn } from "./sign-in";
+import { randomCnpj, randomCpf, signIn } from "./sign-in";
 
 // Clients Acceptance Examples 1, 2 and 7 (docs/specs/clients-and-matters.md), through the screens. Synthetic data only.
 // Fields are found by accessible name (what screen readers announce), so the required-field asterisk is not part of it.
@@ -145,4 +145,53 @@ test("a client keeps several e-mails, archives one and restores it", async ({ pa
   await page.getByRole("button", { name: "Restaurar" }).click();
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("button", { name: "Arquivar 2" })).toBeVisible();
+});
+
+// docs/specs/access-by-permission.md example 16: a full CPF is a Permission on screen (persons.view-tax-ids). The Administrador
+// financeiro sees it; the Advogado sees it masked, with the reason. Synthetic data only.
+test("an Advogado sees a client's CPF masked and the Administrador financeiro sees it whole", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, "ana.admin");
+  const cpf = randomCpf();
+  const id = await page.evaluate(
+    async ({ cpf, stamp }) => {
+      const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+      const token = key ? (JSON.parse(sessionStorage.getItem(key)!) as { access_token: string }).access_token : "";
+      const r = await fetch("/api/clients", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          person: {
+            kind: "Individual",
+            name: `Pessoa CPF E2E ${stamp}`,
+            taxId: cpf,
+            addresses: [{ street: "Rua Exemplo", municipalityCode: "3550308", main: true }],
+          },
+        }),
+      });
+      return ((await r.json()) as { id: string }).id;
+    },
+    { cpf, stamp: Date.now() },
+  );
+
+  for (const [user, masked] of [
+    ["bruno.lawyer", true],
+    ["fabio.finance", false],
+  ] as const) {
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await signIn(other, user);
+    await other.goto(`/clients/${id}`);
+    const field = other.getByRole("textbox", { name: "CNPJ/CPF" });
+    if (masked) {
+      await expect(field).toHaveValue(/\*\*\*/);
+      await expect(other.getByText("CPF mascarado", { exact: false })).toBeVisible();
+    } else {
+      await expect(field).toHaveValue(new RegExp(cpf.slice(0, 3)));
+      await expect(other.getByText("CPF mascarado", { exact: false })).toHaveCount(0);
+    }
+    await context.close();
+  }
 });

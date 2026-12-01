@@ -11,9 +11,10 @@ public interface IPersonDirectory
 
     /// <summary>
     /// Persons that are not merged whose name contains <paramref name="text"/> (ignoring case) or whose CPF/CNPJ starts with
-    /// its digits, ordered by name.
+    /// its digits, ordered by name. Without <paramref name="fullTaxIds"/> (the User lacks <c>persons.view-tax-ids</c>) a CPF never
+    /// matches and every CPF in the results is masked (<c>***.456.789-**</c>); a CNPJ is public company data (ADR-0036 §11, LGPD).
     /// </summary>
-    Task<IReadOnlyList<PersonSummary>> SearchAsync(string text, int limit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<PersonSummary>> SearchAsync(string text, int limit, bool fullTaxIds, CancellationToken cancellationToken);
 
     /// <summary>
     /// Pre-load: the Persons migrated from these legacy rows (e.g. source <c>ldesk.cad_pessoa</c>), by legacy ID. A Person

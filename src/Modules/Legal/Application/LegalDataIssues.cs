@@ -120,6 +120,36 @@ internal sealed class LegalDataIssueRecords(LegalDbContext db) : IDataIssueRecor
 {
     public IReadOnlyCollection<string> Entities { get; } = [LegalDataIssues.Person, LegalDataIssues.Client, LegalDataIssues.Matter, LegalDataIssues.Office];
 
+    /// <summary>A Person's invalid or shared CPF is personal data: shown in full only with persons.view-tax-ids (ADR-0036 §11, LGPD).</summary>
+    public string? LegacyValuePermission(string entity, string code) =>
+        entity == LegalDataIssues.Person && code is LegalDataIssues.InvalidTaxId or LegalDataIssues.PossibleDuplicate
+            ? Platform.Identity.Contracts.Permissions.PersonsViewTaxIds
+            : null;
+
+    public IReadOnlyCollection<string> LegacyValuePermissions { get; } = [Platform.Identity.Contracts.Permissions.PersonsViewTaxIds];
+
+    /// <summary>
+    /// The tax id masked: a CPF as <c>***.456.789-**</c>, a CNPJ (14 digits, public company data) as it is, anything else with every
+    /// digit hidden. A possible duplicate's value is "{tax id} (legacy: ids)": only the tax id is masked.
+    /// </summary>
+    public string? MaskLegacyValue(string entity, string code, string? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var cut = code == LegalDataIssues.PossibleDuplicate && value.IndexOf(" (", StringComparison.Ordinal) is var at and > 0 ? at : value.Length;
+        var digits = new string([.. value[..cut].Where(char.IsAsciiDigit)]);
+        var masked = digits.Length switch
+        {
+            14 => value[..cut],
+            11 => TaxId.MaskCpf(digits)!,
+            _ => new string([.. value[..cut].Select(c => char.IsAsciiDigit(c) ? '*' : c)]),
+        };
+        return masked + value[cut..];
+    }
+
     public async Task<IReadOnlyDictionary<Guid, DataIssueRecord>> DescribeAsync(string entity, IReadOnlyCollection<Guid> recordIds, CancellationToken ct)
     {
         var result = new Dictionary<Guid, DataIssueRecord>();
@@ -132,7 +162,8 @@ internal sealed class LegalDataIssueRecords(LegalDbContext db) : IDataIssueRecor
                         .Select(p => new { p.Id, p.Name, p.TaxId, ClientId = db.Clients.Where(c => c.PersonId == p.Id).OrderBy(c => c.Code).Select(c => (Guid?)c.Id).FirstOrDefault() })
                         .ToListAsync(ct))
                     {
-                        result[p.Id] = new($"{p.Name}{(p.TaxId is null ? "" : $" ({p.TaxId})")}", p.ClientId is { } c ? $"/clients/{c}" : null);
+                        // The label only tells records apart: its CPF is always masked (LGPD); the record's screen applies persons.view-tax-ids.
+                        result[p.Id] = new($"{p.Name}{(p.TaxId is null ? "" : $" ({TaxId.MaskCpf(p.TaxId)})")}", p.ClientId is { } c ? $"/clients/{c}" : null);
                     }
                     break;
                 case LegalDataIssues.Client:

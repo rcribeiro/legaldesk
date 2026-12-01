@@ -165,9 +165,10 @@ internal sealed partial class ProfessionalService(
     }
 
     /// <summary>Persons to choose from when adding a Professional, with the Professional each already is, if any.</summary>
-    public async Task<IReadOnlyList<PersonCandidate>> PersonCandidatesAsync(string search, CancellationToken ct)
+    /// <remarks>CPFs matched and shown only with <paramref name="fullTaxIds"/> (<c>persons.view-tax-ids</c>, ADR-0036 §11).</remarks>
+    public async Task<IReadOnlyList<PersonCandidate>> PersonCandidatesAsync(string search, bool fullTaxIds, CancellationToken ct)
     {
-        var found = await persons.SearchAsync(search, 20, ct);
+        var found = await persons.SearchAsync(search, 20, fullTaxIds, ct);
         var ids = found.Select(p => p.Id).ToList();
         var existing = await db.Professionals.AsNoTracking().Where(p => ids.Contains(p.PersonId))
             .Select(p => new { p.PersonId, p.Id, p.Initials }).ToListAsync(ct);
@@ -210,7 +211,7 @@ internal sealed partial class ProfessionalService(
         var professional = Professional.Create(person!.Id, command.Data, period.Values, actor.Login, clock.Now);
         db.Professionals.Add(professional);
         await db.SaveChangesAsync(ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds)));
     }
 
     public async Task<Outcome<ProfessionalView>> UpdateAsync(Guid id, UpdateProfessional command, Actor actor, CancellationToken ct)
@@ -267,7 +268,7 @@ internal sealed partial class ProfessionalService(
         }
 
         await TimeExpenseDataIssues.ResolveAfterSaveAsync(dataIssues, db, professional, person, actor.Login, ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds)));
     }
 
     public async Task<Outcome<ProfessionalView>> DeactivateAsync(Guid id, string? reason, DateOnly? leftOn, int? version, Actor actor, CancellationToken ct)
@@ -362,7 +363,7 @@ internal sealed partial class ProfessionalService(
         }
 
         await TimeExpenseDataIssues.ResolveMissingEntriesAsync(dataIssues, professional, actor.Login, ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds)));
     }
 
     public async Task<IReadOnlyList<StatusChange>> HistoryAsync(Guid id, CancellationToken ct) =>
@@ -391,7 +392,7 @@ internal sealed partial class ProfessionalService(
         await TimeExpenseDataIssues.ResolveAfterStatusChangeAsync(dataIssues, professional.Id, actor.Login, ct);
         // A deactivated duplicate leaves one active Professional for the Person (ADR-0033).
         await TimeExpenseDataIssues.ResolveSharedPersonAsync(dataIssues, db, professional.PersonId, actor.Login, ct);
-        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: true)); // Tenant Admins only
+        return Outcome<ProfessionalView>.Ok(await ViewAsync(professional, ct, canSeeTaxId: actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds)));
     }
 
     private async Task<List<FieldProblem>> ValidateAsync(
