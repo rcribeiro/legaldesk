@@ -18,6 +18,7 @@ import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } f
 import { CoverageEditor } from "./coverage-editor";
 import { billingMessages } from "./messages";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
+import { firmMonth } from "./firm-month";
 
 const LANGUAGES = ["pt-BR", "en", "es"] as const;
 
@@ -82,7 +83,7 @@ export function ArrangementEditor() {
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [deactivating, setDeactivating] = useState(params.get("deactivate") === "1");
-  const [lastMonth, setLastMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [lastMonth, setLastMonth] = useState(firmMonth);
   const [reason, setReason] = useState("");
   const [refresh, setRefresh] = useState(0);
   const history = useApi<ArrangementChange[]>(isNew ? null : `/api/billing-arrangements/${id}/history?r=${refresh}`);

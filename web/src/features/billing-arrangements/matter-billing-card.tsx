@@ -13,6 +13,7 @@ import { useApi } from "@/useApi";
 
 import { ITEM_KINDS, type ArrangementPage, type ItemKind, type MatterCoverage } from "./api";
 import { billingMessages } from "./messages";
+import { firmMonth } from "./firm-month";
 
 /**
  * A Matter's Billing card (spec §7): for each kind of item, the Billing Arrangement that bills it this month, or "not covered",
@@ -31,7 +32,7 @@ export function MatterBillingCard({ matterId, clientId }: { matterId: string; cl
     moving ? `/api/billing-arrangements?clientId=${clientId}&pageSize=100&f=active:eq:true` : null,
   );
   const [target, setTarget] = useState("");
-  const [from, setFrom] = useState(new Date().toISOString().slice(0, 7));
+  const [from, setFrom] = useState(firmMonth);
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
