@@ -11,7 +11,7 @@ test("a page whose code can't be loaded offers a reload, and the reload opens it
   await page.getByRole("link", { name: "Clientes" }).first().click();
   const failure = page.getByRole("alert").filter({ hasText: "Não foi possível carregar esta página" });
   await expect(failure).toBeVisible();
-  await expect(page.getByTestId("tenant")).toHaveText("demo"); // the shell is still there
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Clientes" }).first()).toBeVisible(); // the shell is still there
 
   await page.unroute("**/features/clients/clients-page*");
   await failure.getByRole("button", { name: "Recarregar" }).click();
