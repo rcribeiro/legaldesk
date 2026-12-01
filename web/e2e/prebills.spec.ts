@@ -30,7 +30,7 @@ test("the Faturista generates a pre-bill, follows its batch, opens it and cancel
   await dialog.getByRole("option", { name: new RegExp(setup.clientName) }).click();
   await expect(dialog.getByTestId("prebills-chosen")).toContainText(setup.clientName);
   await dialog.getByLabel("De", { exact: true }).fill("2025-01-01");
-  await dialog.getByLabel("Até", { exact: true }).fill("2025-02-28");
+  await dialog.getByLabel(/^Até/).fill("2025-02-28");
   await dialog.getByRole("button", { name: "Gerar", exact: true }).click();
 
   // The batch page opens at once, says the batch started and follows it until it ends (polling every 5 s).
