@@ -40,7 +40,7 @@ public sealed class ProfileApiTests(DatabaseFixture database)
         var billingAdmin = profiles.Single(p => (string)p!["builtInKey"]! == BuiltInProfiles.BillingAdmin)!;
         Assert.Equal("Administrador de faturamento", (string)billingAdmin["name"]!);
         Assert.Equal(
-            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.BillingViewAmounts, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.RatesEdit, Permissions.RatesView, Permissions.TimeEntriesSetBillable, Permissions.TimeEntriesViewAll],
+            [Permissions.ActivityTypesManage, Permissions.BillingArrangementsEdit, Permissions.BillingArrangementsFeeTypes, Permissions.BillingArrangementsView, Permissions.BillingIssuesView, Permissions.BillingViewAmounts, Permissions.ClientsEdit, Permissions.ClientsExportContacts, Permissions.ClientsExportTaxIds, Permissions.EbillingManage, Permissions.MattersEdit, Permissions.PersonsMerge, Permissions.RatesEdit, Permissions.RatesView, Permissions.TimeEntriesSetBillable, Permissions.TimeEntriesViewAll, Permissions.TimeEntriesViewBilling],
             billingAdmin["permissions"]!.AsArray().Select(p => (string)p!).Order(StringComparer.Ordinal));
         // billing-arrangements.view (access-by-permission.md §3.2): the billing and finance Profiles and the reviewing partner only.
         string[] PermissionsOf(string key) => profiles.Single(p => (string)p!["builtInKey"]! == key)!["permissions"]!.AsArray().Select(p => (string)p!).ToArray();

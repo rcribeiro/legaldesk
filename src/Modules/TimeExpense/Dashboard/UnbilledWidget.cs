@@ -33,7 +33,7 @@ internal sealed class UnbilledWidget : IWidgetDefinition
     public WidgetSize DefaultSize => WidgetSize.L;
     public IReadOnlyList<WidgetSetting> Settings => [];
     public IReadOnlyList<string> Datasets => [TimeEntriesDataset.DatasetKey];
-    public IReadOnlyList<string> ExtraPermissions => [Permissions.TimeEntriesViewAll];
+    public IReadOnlyList<string> ExtraPermissions => [Permissions.TimeEntriesViewAll, Permissions.TimeEntriesViewBilling];
 
     public async Task<WidgetResult> RunAsync(WidgetRun run, CancellationToken cancellationToken)
     {

@@ -49,7 +49,8 @@ export type TimeEntry = {
   id: string;
   version: number;
   professional: { id: string; initials: string; name: string };
-  billedAs: { id: string; initials: string; name: string };
+  /** How time is billed (billed-as, billing status, reviewed, on a Pre-bill): null without `time-entries.view-billing`. */
+  billedAs: { id: string; initials: string; name: string } | null;
   matter: TimeEntryMatter;
   activityType: { id: string; name: string };
   workedOn: string;
@@ -57,7 +58,7 @@ export type TimeEntry = {
   minutes: number;
   /**
    * Billable Time: what billing reads; equals `minutes` while it follows the worked time (`billableMinutesSet` false). Null for
-   * Users who don't see Billable Time (the server's rule: everyone's time, or the Tenant Setting).
+   * Users who don't see it (`time-entries.view-billing`, or `time-entries.view-own-billable-time` on their own entries).
    */
   billableMinutes: number | null;
   billableMinutesSet: boolean | null;
@@ -65,9 +66,9 @@ export type TimeEntry = {
   narrative: string | null;
   note: string | null;
   billable: boolean;
-  billingStatus: BillingStatus;
-  reviewed: boolean;
-  onPreBill: boolean;
+  billingStatus: BillingStatus | null;
+  reviewed: boolean | null;
+  onPreBill: boolean | null;
   locked: boolean;
   openIssues: number;
   approval: TimeEntryApproval;
@@ -99,8 +100,6 @@ export type TimeEntrySettings = {
   vacationMatterId?: string | null;
   /** The Grace Window of Rejected entries, in business days (ADR-0042 §4). */
   rejectedGraceDays?: number;
-  /** The Timesheet shows Billable Time to everyone (`timeExpense.showBillableTimeOnTimesheet`, default off). */
-  showBillableTime?: boolean;
 };
 
 /** A Rejection Reason (Administração › Motivos de recusa). */

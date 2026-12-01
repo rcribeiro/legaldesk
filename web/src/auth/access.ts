@@ -40,6 +40,8 @@ export const PERMISSIONS = [
   "time-entries.edit-team",
   "time-entries.unlock-team-periods",
   "time-entries.unlock-own-periods",
+  "time-entries.view-billing",
+  "time-entries.view-own-billable-time",
   "time-entries.set-billable",
   "time-entries.billing-review",
   "time-entries.billing-review-any",

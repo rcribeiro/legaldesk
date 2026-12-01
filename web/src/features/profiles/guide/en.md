@@ -43,6 +43,10 @@ Leading a **work group** says **whose** time you look after; your **active role*
 
 A leader whose role lacks these permissions **sees** the team's time but doesn't approve, correct or unlock it: the button shows disabled with the reason. Among the built-in roles, **Sócio revisor**, **Gerente jurídico** and **Coordenador** approve; Advogado, Paralegal, Estagiário, Secretariado and Faturista record time but don't approve it. For a lawyer who supervises a team to approve, give them the **Coordenador** role (they switch roles at the top right) or check the permissions on their role. At the top of the **Roles** screen, a notice lists the work group leaders who, with the roles they hold, can't approve or unlock their team's time.
 
+## Who sees how time is billed
+
+The permission **See how time is billed** shows, on the time a user sees, billable time, the billed-as timekeeper and the billing status, and lets them filter, sort, export and chart by them; among the built-in roles, Sócio revisor, Faturista and Administrador de faturamento have it (and every role that marks time billable or changes the billed-as timekeeper). **See the billable time of their own time** shows each timekeeper only the billable time of their own entries: no built-in role has it; check it on the roles that should see it. Without either, a user sees worked time and whether the entry is billable.
+
 ## Create or change a role
 
 In **Administration › Roles**:

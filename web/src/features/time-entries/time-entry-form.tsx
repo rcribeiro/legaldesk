@@ -110,10 +110,15 @@ export function TimeEntryForm({
   const professionalId = professional?.id ?? "";
   // Billed as (ADR-0036 §8): only with time-entries.change-billed-as, and never on the User's own time; empty = the worker.
   const [billedAs, setBilledAs] = useState<ProfessionalOption | null>(
-    entry && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
+    entry?.billedAs && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,
   );
   const billedAsRef = useRef<HTMLInputElement>(null);
-  const changesBilledAs = can("time-entries.change-billed-as") && !!professionalId && professionalId !== me?.id;
+  // Changing who time is billed as needs seeing it too (time-entries.view-billing), or the form would send the worker unseen.
+  const changesBilledAs =
+    can("time-entries.change-billed-as") &&
+    can("time-entries.view-billing") &&
+    !!professionalId &&
+    professionalId !== me?.id;
   const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
   const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
   // E-billing codes (ADR-0037): shown and sent for the Matter's effective Profile; the server ignores them when it is off.
