@@ -2,9 +2,10 @@ import { useState } from "react";
 
 import type { PickerOption } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Field } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { MonthInput } from "@/components/ui/month-input";
 import { firmMonth } from "@/features/billing-arrangements/firm-month";
 import { ProfessionalPicker } from "@/features/professionals/professional-picker";
 import { useI18n } from "@/i18n/i18n";
@@ -190,7 +191,7 @@ export function ExplainRate({ matterId }: { matterId: string }) {
           <ProfessionalPicker value={professional} onPick={setProfessional} />
         </Field>
         <Field id="explain-month" label={m.month}>
-          <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+          <MonthInput value={month} onChange={(e) => setMonth(e.target.value)} />
         </Field>
         <Button type="submit" disabled={!professional || !month}>
           {m.run}

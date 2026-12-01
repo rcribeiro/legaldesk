@@ -193,6 +193,8 @@ export type Instalment = {
   number: number;
   matterId: string;
   matterNumber: string | null;
+  /** The Matter Code (ADR-0049), how screens write the Matter ("67/3"). */
+  matterCode: string | null;
   matterTitle: string | null;
   referenceStart: string;
   referenceEnd: string;

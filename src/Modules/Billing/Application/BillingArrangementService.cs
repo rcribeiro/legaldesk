@@ -666,16 +666,17 @@ internal sealed partial class BillingArrangementService(
         await db.ArrangementChanges.AsNoTracking().Where(c => c.ArrangementId == id).OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
 
     /// <summary>
-    /// Persons to choose as a Payor (any Person not merged; spec §1.2), by name or CPF/CNPJ. A CPF is masked unless the User may
-    /// export full CPFs (ADR-0036 §8 amendment); a CNPJ is public company data and never masked.
+    /// Persons to choose as a Payor (any Person not merged; spec §1.2), by name or CPF/CNPJ. A CPF is matched and shown in full only
+    /// with <c>persons.view-tax-ids</c> (ADR-0036 §11); a CNPJ is public company data and never masked.
     /// </summary>
     public async Task<IReadOnlyList<PayorCandidate>> PayorCandidatesAsync(string search, Actor actor, CancellationToken ct)
     {
-        var found = await persons.SearchAsync(search, 10, ct);
+        // Full CPFs, and matching by them, only for those who see them (persons.view-tax-ids, ADR-0036 §11); a CNPJ is public.
+        var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.PersonsViewTaxIds);
+        var found = await persons.SearchAsync(search, 10, full, ct);
         var ids = found.Select(p => p.Id).ToList();
         var addresses = await persons.AddressesAsync(ids, ct);
         var points = await persons.ContactPointsAsync(ids, ct);
-        var full = actor.Can(LegalDesk.Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
         return found.Select(p => new PayorCandidate(p.Id, p.Name, p.Kind, full ? p.TaxId : MaskCpf(p.TaxId), addresses.GetValueOrDefault(p.Id) ?? [],
             points.GetValueOrDefault(p.Id)?.Emails.Where(e => !e.Archived).ToList() ?? [],
             points.GetValueOrDefault(p.Id)?.Phones.Where(e => !e.Archived).ToList() ?? [])).ToList();

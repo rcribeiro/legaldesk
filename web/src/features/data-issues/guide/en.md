@@ -19,6 +19,8 @@ Special cases:
 - **Possible duplicate**: if both are the same person, merge the records; if not, correct one of the CPF/CNPJs.
 - **Estimated close date**: reopen the client and close it again with the right date.
 
+If your profile doesn't have the permission **See full CPFs on screen**, a CPF from the legacy system shows masked (`***.456.789-**`), here and in the export, and the list can't be filtered or sorted by the legacy value. This protects personal data under the LGPD (Law 13,709/2018); a CNPJ is public company data and always shows in full. In the list, a person's CPF next to the name is always masked.
+
 ## Accept as is
 
 If the value is right as it is (for example, an old CNPJ of a company that has been dissolved), an administrator can click **Accept as is** and give a reason. The issue leaves the open list and stays in the history, with who accepted it and why.

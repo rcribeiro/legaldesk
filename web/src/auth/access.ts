@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   "clients.edit",
   "matters.edit",
   "clients.export-tax-ids",
+  "persons.view-tax-ids",
   "clients.export-contacts",
   "professionals.manage",
   "activity-types.manage",

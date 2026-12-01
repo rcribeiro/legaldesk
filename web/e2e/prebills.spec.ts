@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+
+import { fixedFeeArrangement, generatedPrebill } from "./prebill-fixture";
+import { accessToken, signIn } from "./sign-in";
+
+/**
+ * Pre-bill screens (docs/specs/prebill-emission.md §3.13, example 18): the Faturista generates a fixed-fee arrangement's
+ * Pre-bill from "Gerar pré-faturas", follows the batch, opens the Pre-bill, pages its lines and cancels it with a reason;
+ * a lawyer has no menu and no access, a Sócio revisor sees the Pre-bill with "Cancelar" disabled and why. Set up through the
+ * API with an administrator's session, on the shared demo Tenant, with unique names. Synthetic data only.
+ */
+test("the Faturista generates a pre-bill, follows its batch, opens it and cancels it with a reason", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const setup = await fixedFeeArrangement(admin);
+  await admin.close();
+
+  await signIn(page, "diego.billing");
+  await page.getByRole("link", { name: "Pré-faturas" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Pré-faturas" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Gerar pré-faturas" }).click();
+  const dialog = page.getByRole("dialog", { name: "Gerar pré-faturas" });
+  await dialog.getByLabel("Regras dos clientes escolhidos").check();
+  await dialog.getByRole("searchbox").fill(setup.clientName);
+  await dialog.getByRole("option", { name: new RegExp(setup.clientName) }).click();
+  await expect(dialog.getByTestId("prebills-chosen")).toContainText(setup.clientName);
+  await dialog.getByLabel("De", { exact: true }).fill("2025-01-01");
+  await dialog.getByLabel(/^Até/).fill("2025-02-28");
+  await dialog.getByRole("button", { name: "Gerar", exact: true }).click();
+
+  // The batch page opens at once, says the batch started and follows it until it ends (polling every 5 s).
+  await expect(page).toHaveURL(/\/prebill-batches\//);
+  await expect(page.getByRole("status").filter({ hasText: /Lote \d+ iniciado/ })).toBeVisible();
+  await expect(page.getByTestId("batch-state")).toHaveText("Concluído", { timeout: 90_000 });
+  await expect(page.getByRole("button", { name: /Gerada\s+1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancelar lote" })).toBeDisabled();
+  const unit = page.getByTestId("batch-unit").filter({ hasText: setup.arrangementCode });
+  await expect(unit).toContainText("Gerada");
+  await unit.getByRole("link", { name: /Pré-fatura \d+/ }).click();
+
+  // The Pre-bill: header, the fixed fee's total, its Matter with instalment 1 on the first page of lines.
+  await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 }).getByText("Em revisão")).toBeVisible();
+  await expect(page.getByTestId("prebill-section")).toHaveCount(1);
+  await expect(page.locator("[data-tour='prebill-totals']")).toContainText("1.000,00");
+  await page.getByRole("button", { name: /Ver lançamentos/ }).click();
+  await expect(page.getByTestId("prebill-line")).toHaveCount(1);
+  await expect(page.getByTestId("prebill-line")).toContainText("Parcela 1");
+  await expect(page.getByTestId("prebill-history")).toContainText("Gerada");
+
+  // Cancel with a reason (a DS dialog, never the browser's prompt): confirmed by a banner and the new state.
+  await page.getByRole("button", { name: "Cancelar pré-fatura" }).click();
+  const cancel = page.getByRole("dialog", { name: /Cancelar a pré-fatura \d+\?/ });
+  await expect(cancel.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
+  await cancel.getByLabel("Motivo").fill("Gerada para teste de tela");
+  await cancel.getByRole("button", { name: "Cancelar pré-fatura" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /Pré-fatura \d+ cancelada\./ })).toBeVisible();
+  await expect(page.getByText(/Cancelada em .*: Gerada para teste de tela/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
+
+  // The list shows it under Canceladas, filtered by its batch.
+  await page.getByRole("link", { name: "Ver lote" }).click();
+  await page.getByRole("link", { name: "Ver pré-faturas do lote" }).click();
+  await expect(page.getByTestId("prebill-row")).toHaveCount(1);
+  await expect(page.getByTestId("prebill-row")).toContainText("Cancelada");
+});
+
+test("a lawyer has no pre-bills; a reviewing partner sees one but can't cancel it, and is told why", async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const admin = await browser.newPage();
+  await signIn(admin, "ana.admin");
+  const setup = await fixedFeeArrangement(admin);
+  const prebillId = await generatedPrebill(admin, setup.arrangementId);
+  await admin.close();
+
+  const lawyer = await browser.newPage();
+  await signIn(lawyer, "bruno.lawyer");
+  await expect(lawyer.getByRole("link", { name: "Pré-faturas" })).toHaveCount(0);
+  const denied = await lawyer.request.get("/api/prebills", {
+    headers: { Authorization: `Bearer ${await accessToken(lawyer)}` },
+  });
+  expect(denied.status()).toBe(403);
+  await lawyer.close();
+
+  await signIn(page, "carla.partner");
+  await page.goto(`/prebills/${prebillId}`);
+  await expect(page.getByRole("heading", { level: 1, name: /Pré-fatura \d+/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancelar pré-fatura" })).toBeDisabled();
+  await expect(page.getByText("Seu perfil não permite cancelar pré-faturas").first()).toBeVisible();
+});

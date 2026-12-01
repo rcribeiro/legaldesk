@@ -52,6 +52,12 @@ internal sealed class ClientService(
         .Select(f => new ListProblem("f", "phone-filter-no-digits", "Type at least one digit of the phone number."))
         .FirstOrDefault();
 
+    /// <summary>A list request that filters or sorts by tax ID from a User who doesn't see CPFs: refused (it would reveal them).</summary>
+    public static IReadOnlyList<ListProblem> TaxIdFieldProblems(ListCriteria<Client> criteria, bool fullTaxIds) =>
+        fullTaxIds || !criteria.Sort.Any(k => k.Field.Name == "taxId") && !criteria.Conditions.Any(c => c.Field.Name == "taxId")
+            ? []
+            : [new("taxId", "field-not-permitted", "Your profile doesn't show full CPFs, so the list can't be filtered or sorted by tax ID.")];
+
     public async Task<ClientPage> ListAsync(ClientQuery q, ListCriteria<Client> criteria, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);
@@ -71,7 +77,11 @@ internal sealed class ClientService(
             .ToListAsync(ct);
         // The Responsible Partners' names, one directory call per page (ADR-0051 §5).
         var people = await professionals.GetAsync(items.Select(i => i.ResponsiblePartnerId).OfType<Guid>().ToList(), clock.Today, ct);
-        items = items.Select(i => i with { ResponsiblePartner = ProfessionalRef.Of(i.ResponsiblePartnerId, people) }).ToList();
+        items = items.Select(i => i with
+        {
+            ResponsiblePartner = ProfessionalRef.Of(i.ResponsiblePartnerId, people),
+            TaxId = q.FullTaxIds ? i.TaxId : TaxId.MaskCpf(i.TaxId), // persons.view-tax-ids (LGPD); a CNPJ is never masked
+        }).ToList();
         return new ClientPage(items, total, page, pageSize, StatusCounts.From(counts));
     }
 
@@ -149,7 +159,7 @@ internal sealed class ClientService(
             var taxId = TaxId.Normalize(q.Search);
             query = query.Where(c => EF.Functions.Like(c.Code.ToUpper(), pattern) || EF.Functions.Like(c.Person.Name.ToUpper(), pattern)
                 || (c.Person.TradeName != null && EF.Functions.Like(c.Person.TradeName.ToUpper(), pattern))
-                || (taxId.Length >= 3 && c.Person.TaxId != null && c.Person.TaxId.StartsWith(taxId)));
+                || (taxId.Length >= 3 && c.Person.TaxId != null && c.Person.TaxId.StartsWith(taxId) && (q.FullTaxIds || c.Person.Kind != PersonKind.Individual)));
         }
 
         return criteria.Filter(query);
@@ -190,7 +200,7 @@ internal sealed class ClientService(
         {
             problems.AddRange(PersonValidator.Validate(data));
             problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, data, [], "person", ct));
-            if (problems.Count == 0 && await TaxIdTakenAsync(data, exceptPersonId: null, ct) is { } taken)
+            if (problems.Count == 0 && await TaxIdTakenAsync(data, exceptPersonId: null, actor.FullTaxIds, ct) is { } taken)
             {
                 problems.Add(taken);
             }
@@ -260,6 +270,13 @@ internal sealed class ClientService(
             return Outcome<Client>.Missing();
         }
 
+        // A CPF sent back as the masked value the User was shown (no persons.view-tax-ids) keeps the stored one: the form round-trips
+        // what it read without revealing or erasing it (ADR-0036 §11).
+        if (command.Person.TaxId is { } sent && client.Person.TaxId is { } stored && sent != stored && sent == TaxId.MaskCpf(stored))
+        {
+            command = command with { Person = command.Person with { TaxId = stored } };
+        }
+
         // Reference fields left out of the request keep their saved values (docs/specs/pilot-fields.md §2, API).
         command = command with
         {
@@ -281,7 +298,7 @@ internal sealed class ClientService(
         var problems = PersonValidator.Validate(command.Person, needsMunicipality: AddressRules.NeedsMunicipality(client.Person.Addresses), saved: client.Person);
         problems.AddRange(await AddressRules.CheckMunicipalitiesAsync(localities, command.Person, client.Person.Addresses, "person", ct));
         if (problems.Count == 0 && NormalizedOrNull(command.Person.TaxId) != previousTaxId
-            && await TaxIdTakenAsync(command.Person, client.PersonId, ct) is { } taken)
+            && await TaxIdTakenAsync(command.Person, client.PersonId, actor.FullTaxIds, ct) is { } taken)
         {
             problems.Add(taken);
         }
@@ -403,7 +420,7 @@ internal sealed class ClientService(
 
     private static string? NormalizedOrNull(string? taxId) => string.IsNullOrWhiteSpace(taxId) ? null : TaxId.Normalize(taxId);
 
-    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, CancellationToken ct)
+    private async Task<FieldProblem?> TaxIdTakenAsync(PersonData data, Guid? exceptPersonId, bool fullTaxIds, CancellationToken ct)
     {
         if (data.Kind == PersonKind.Foreign || string.IsNullOrWhiteSpace(data.TaxId))
         {
@@ -412,9 +429,11 @@ internal sealed class ClientService(
 
         var normalized = TaxId.Normalize(data.TaxId);
         var other = await db.Persons.AsNoTracking().Where(p => p.TaxId == normalized && p.Id != exceptPersonId && p.MergedIntoId == null).Select(p => new { p.Id, p.Name }).FirstOrDefaultAsync(ct);
-        return other is null
-            ? null
-            : new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.");
+        // Without persons.view-tax-ids the answer doesn't say whose CPF it is (a CPF oracle otherwise; a CNPJ is public).
+        return other is null ? null
+            : fullTaxIds || TaxId.MaskCpf(normalized) == normalized
+                ? new FieldProblem("person.taxId", "duplicate-tax-id", $"This tax ID is already registered for {other.Name} ({other.Id}). Use that Person to add a branch Client.")
+                : new FieldProblem("person.taxId", "duplicate-tax-id", "This CPF is already registered for another Person.");
     }
 
     /// <summary>The Responsible Partner and Client Group, when new or changed (docs/specs/pilot-fields.md §2).</summary>
@@ -502,7 +521,8 @@ public sealed record ClientExportRow(ClientListItem Item, string? Email, string?
 
 public sealed record ClientPage(IReadOnlyList<ClientListItem> Items, int Total, int Page, int PageSize, StatusCounts Counts);
 
-public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize, bool? WithIssues = null);
+/// <param name="FullTaxIds">The User sees full CPFs (<c>persons.view-tax-ids</c>): otherwise the list masks them and a search by CPF finds nothing.</param>
+public sealed record ClientQuery(string? Search, OpenStatus? Status, ClientStage? Stage, PersonKind? Kind, int Page, int PageSize, bool? WithIssues = null, bool FullTaxIds = false);
 
 /// <summary>How many rows each status tab holds, given the other filters.</summary>
 public sealed record StatusCounts(int Open, int Closed, int All)
@@ -518,6 +538,9 @@ public sealed record StatusCounts(int Open, int Closed, int All)
 /// <summary>Who is acting: the signed-in User.</summary>
 public sealed record Actor(string Login, IReadOnlyList<string> Roles)
 {
+    /// <summary>Whether the User sees full CPFs (<c>persons.view-tax-ids</c>, ADR-0036 §11): a duplicate CPF names its holder only then.</summary>
+    public bool FullTaxIds { get; init; }
+
     public LayoutUser ToLayoutUser() => new(Login, Login, Roles);
 }
 

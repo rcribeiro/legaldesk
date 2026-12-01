@@ -60,6 +60,7 @@ const FILTER_KEYS = ["search", "status", "stage", "kind", "withIssues"] as const
 /** Clients list, following docs/ux/reference-patterns.md (List pages). */
 export function ClientsPage() {
   const { can } = useAccess();
+  const seesCpfs = can("persons.view-tax-ids");
   const { m: am } = useI18n(accessMessages);
   const { m, date, locale } = useI18n(clientMessages);
   const { m: lm } = useI18n(listMessages);
@@ -85,7 +86,8 @@ export function ClientsPage() {
     { key: "code", label: m.code, type: "code" },
     { key: "name", label: m.legalName, type: "text" },
     { key: "tradeName", label: m.tradeName, type: "text" },
-    { key: "taxId", label: m.taxId, type: "text" },
+    // Filtering by tax ID would reveal CPFs: only for who sees them (persons.view-tax-ids, ADR-0036 §11).
+    ...(seesCpfs ? [{ key: "taxId", label: m.taxId, type: "text" as const }] : []),
     { key: "email", label: m.email, type: "text" },
     { key: "phone", label: m.phone, type: "text" },
     { key: "kind", label: m.kind, type: "enum", options: kinds },
@@ -181,7 +183,7 @@ export function ClientsPage() {
               <tr>
                 {th("code", m.code)}
                 {th("name", m.legalName)}
-                {th("taxId", m.taxId)}
+                {seesCpfs ? th("taxId", m.taxId) : <Th>{m.taxId}</Th>}
                 <Th>{m.responsiblePartner}</Th>
                 {th("clientGroupId", m.clientGroup)}
                 {th("stage", m.stage)}

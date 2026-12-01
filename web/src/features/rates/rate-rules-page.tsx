@@ -8,6 +8,7 @@ import { ExportButton, SortableTh } from "@/components/list/sort-filter";
 import { useListUrl } from "@/components/list/use-list-url";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Banner } from "@/components/ui/banner";
 import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
@@ -90,14 +91,7 @@ export function RateRulesPage() {
         )}
       </div>
       <p className="text-sm text-muted-foreground">{m.rulesIntro}</p>
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
       {editing && (
         <RuleEditor
           key={editing === "new" ? "new" : editing.id}

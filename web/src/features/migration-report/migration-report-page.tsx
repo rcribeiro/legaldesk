@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { Banner } from "@/components/ui/banner";
 import { dataIssueMessages, describeIssue } from "@/features/data-issues/messages";
 import { useI18n } from "@/i18n/i18n";
 import { ValuationParitySection } from "@/features/rates/valuation-parity-section";
@@ -508,14 +509,7 @@ function AcceptanceBlock({ run, onAccepted }: { run: Run; onAccepted: () => void
   const a = run.acceptance;
   return (
     <Section title={m.acceptance} intro={a ? undefined : m.acceptanceIntro} tour="report-acceptance">
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
       {a ? (
         <div className="flex flex-col gap-1 rounded-lg border p-4 text-sm" data-testid="report-accepted">
           <p className="flex items-center gap-1 font-semibold text-success">

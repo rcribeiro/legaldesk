@@ -1,0 +1,158 @@
+{
+  "feature": "prebills",
+  "pages": ["/prebills", "/prebills/:id", "/prebill-batches/:id"],
+  "tours": [
+    {
+      "id": "list",
+      "routes": ["/prebills"],
+      "steps": [
+        {
+          "target": "[data-tour='nav-prebills']",
+          "title": { "pt-BR": "Pré-faturas", "en": "Pre-bills", "es": "Prefacturas" },
+          "body": {
+            "pt-BR": "O que cada regra de faturamento tem a faturar num período, com as condições da regra quando foi gerada.",
+            "en": "What each billing arrangement has to bill for a period, with the arrangement's terms as they were when it was generated.",
+            "es": "Lo que cada acuerdo de facturación tiene para facturar en un período, con las condiciones del acuerdo al generarla."
+          }
+        },
+        {
+          "target": "[data-tour='prebills-generate']",
+          "title": { "pt-BR": "Gerar pré-faturas", "en": "Generate pre-bills", "es": "Generar prefacturas" },
+          "body": {
+            "pt-BR": "Escolha as regras ou os clientes, ou todas as regras, e o período. Um lote gera uma pré-fatura por regra.",
+            "en": "Choose arrangements or clients, or all arrangements, and the period. A batch generates one pre-bill per arrangement.",
+            "es": "Elige acuerdos o clientes, o todos los acuerdos, y el período. Un lote genera una prefactura por acuerdo."
+          }
+        },
+        {
+          "target": "[data-tour='prebills-filters']",
+          "title": { "pt-BR": "Filtrar", "en": "Filter", "es": "Filtrar" },
+          "body": {
+            "pt-BR": "Filtre por cliente, regra e fim do período. Os filtros ficam no endereço da página.",
+            "en": "Filter by client, arrangement and period end. Filters stay in the page's address.",
+            "es": "Filtra por cliente, acuerdo y fin del período. Los filtros quedan en la dirección de la página."
+          }
+        },
+        {
+          "target": "[data-tour='status-tabs']",
+          "title": {
+            "pt-BR": "Em revisão e canceladas",
+            "en": "In review and canceled",
+            "es": "En revisión y canceladas"
+          },
+          "body": {
+            "pt-BR": "Toda pré-fatura começa Em revisão. As canceladas ficam com o motivo e o histórico.",
+            "en": "Every pre-bill starts In review. Canceled ones keep their reason and history.",
+            "es": "Toda prefactura empieza En revisión. Las canceladas conservan su motivo e historial."
+          }
+        },
+        {
+          "target": "[data-tour='prebills-list']",
+          "title": { "pt-BR": "Ações", "en": "Actions", "es": "Acciones" },
+          "body": {
+            "pt-BR": "Em Ações: abrir a pré-fatura, cancelá-la com um motivo ou ver o lote que a gerou.",
+            "en": "Under Actions: open the pre-bill, cancel it with a reason, or view the batch that generated it.",
+            "es": "En Acciones: abrir la prefactura, cancelarla con un motivo o ver el lote que la generó."
+          },
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "prebill",
+      "routes": ["/prebills/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='prebill-header']",
+          "title": { "pt-BR": "A pré-fatura", "en": "The pre-bill", "es": "La prefactura" },
+          "body": {
+            "pt-BR": "Cliente, regra de faturamento, período de honorários e moeda desta pré-fatura.",
+            "en": "This pre-bill's client, billing arrangement, fees period and currency.",
+            "es": "Cliente, acuerdo de facturación, período de honorarios y moneda de esta prefactura."
+          }
+        },
+        {
+          "target": "[data-tour='prebill-totals']",
+          "title": { "pt-BR": "Totais", "en": "Totals", "es": "Totales" },
+          "body": {
+            "pt-BR": "Honorários brutos, descontos, honorários líquidos e total, somados a partir dos casos.",
+            "en": "Gross fees, discounts, net fees and total, added up from the matters.",
+            "es": "Honorarios brutos, descuentos, honorarios netos y total, sumados a partir de los asuntos."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-payors']",
+          "title": { "pt-BR": "Pagadores", "en": "Payors", "es": "Pagadores" },
+          "body": {
+            "pt-BR": "A participação de cada pagador e os valores dele, indicando se vêm da regra ou do próprio pagador.",
+            "en": "Each payor's share and terms, marked as from the arrangement or the payor's own.",
+            "es": "La participación de cada pagador y sus condiciones, indicando si vienen del acuerdo o del propio pagador."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='prebill-sections']",
+          "title": { "pt-BR": "Casos e lançamentos", "en": "Matters and entries", "es": "Asuntos y registros" },
+          "body": {
+            "pt-BR": "Cada caso com seus descontos e a parte de cada pagador. Em Ver lançamentos, as horas e parcelas, 50 por vez.",
+            "en": "Each matter with its discounts and each payor's part. Show entries lists its time and installments, 50 at a time.",
+            "es": "Cada asunto con sus descuentos y la parte de cada pagador. En Ver registros, las horas y cuotas, 50 por vez."
+          }
+        },
+        {
+          "target": "[data-tour='prebill-cancel']",
+          "title": { "pt-BR": "Cancelar", "en": "Cancel", "es": "Cancelar" },
+          "body": {
+            "pt-BR": "Cancela com um motivo: os lançamentos voltam a ficar disponíveis para a próxima geração.",
+            "en": "Cancels with a reason: the time entries become available for the next generation.",
+            "es": "Cancela con un motivo: los registros quedan disponibles para la próxima generación."
+          }
+        }
+      ]
+    },
+    {
+      "id": "batch",
+      "routes": ["/prebill-batches/:id"],
+      "steps": [
+        {
+          "target": "[data-tour='batch-progress']",
+          "title": { "pt-BR": "Andamento", "en": "Progress", "es": "Avance" },
+          "body": {
+            "pt-BR": "A tela se atualiza sozinha enquanto o lote está em andamento.",
+            "en": "The page refreshes itself while the batch is running.",
+            "es": "La pantalla se actualiza sola mientras el lote está en curso."
+          }
+        },
+        {
+          "target": "[data-tour='batch-outcomes']",
+          "title": { "pt-BR": "Resultados", "en": "Outcomes", "es": "Resultados" },
+          "body": {
+            "pt-BR": "Quantas regras geraram pré-fatura, não tinham nada a faturar, ficaram com pendências ou falharam. Clique para filtrar.",
+            "en": "How many arrangements got a pre-bill, had nothing to bill, ended with billing issues or failed. Click to filter.",
+            "es": "Cuántos acuerdos generaron prefactura, no tenían nada que facturar, quedaron con pendientes o fallaron. Haz clic para filtrar."
+          }
+        },
+        {
+          "target": "[data-tour='batch-units']",
+          "title": { "pt-BR": "Regras do lote", "en": "Arrangements in the batch", "es": "Acuerdos del lote" },
+          "body": {
+            "pt-BR": "Cada regra com o link para a pré-fatura ou para as pendências que a impediram.",
+            "en": "Each arrangement with a link to its pre-bill or to the billing issues that blocked it.",
+            "es": "Cada acuerdo con el enlace a su prefactura o a los pendientes que la impidieron."
+          },
+          "optional": true
+        },
+        {
+          "target": "[data-tour='batch-actions']",
+          "title": { "pt-BR": "Reprocessar e cancelar", "en": "Re-run and cancel", "es": "Reprocesar y cancelar" },
+          "body": {
+            "pt-BR": "Reprocessar falhas gera de novo as regras que falharam ou ficaram com pendências. Cancelar lote para as que estão na fila.",
+            "en": "Re-run failed generates again the arrangements that failed or ended with billing issues. Cancel batch stops those still queued.",
+            "es": "Reprocesar fallidos genera de nuevo los acuerdos que fallaron o quedaron con pendientes. Cancelar lote detiene los que siguen en cola."
+          }
+        }
+      ]
+    }
+  ]
+}

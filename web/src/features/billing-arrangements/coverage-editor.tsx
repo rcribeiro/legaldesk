@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { MonthInput } from "@/components/ui/month-input";
 import { useI18n } from "@/i18n/i18n";
 import type { Locale } from "@/i18n/locale";
 import { useApi } from "@/useApi";
@@ -168,8 +169,7 @@ export function CoverageEditor({
                   </Select>
                 </span>
                 <span role="cell">
-                  <Input
-                    type="month"
+                  <MonthInput
                     aria-label={`${m.fromMonth} ${i + 1}`}
                     value={row.from}
                     disabled={!canEdit}
@@ -177,8 +177,7 @@ export function CoverageEditor({
                   />
                 </span>
                 <span role="cell">
-                  <Input
-                    type="month"
+                  <MonthInput
                     aria-label={`${m.toMonth} ${i + 1}`}
                     placeholder={m.openEnded}
                     value={row.to}

@@ -195,3 +195,8 @@ export function apiListParams(params: URLSearchParams): string {
   const text = out.toString();
   return text ? `&${text}` : "";
 }
+
+/** True when a list's request was refused with 403: the User's Active Profile may not see it (no filter will help). */
+export function isForbidden(state: { status: string; message?: string }): boolean {
+  return state.status === "error" && !!state.message?.includes("HTTP 403");
+}

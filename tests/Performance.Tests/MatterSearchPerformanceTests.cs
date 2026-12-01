@@ -82,7 +82,7 @@ public sealed class MatterSearchPerformanceTests(DatabaseFixture database)
         {
             ("code", () => new MatterSearch($"{AnyClient()}/1")),
             ("code", () => new MatterSearch($"{AnyClient()}-1")),
-            ("tax-id", () => new MatterSearch(AnyClient().ToString("00000000", CultureInfo.InvariantCulture))),
+            ("tax-id", () => new MatterSearch(AnyClient().ToString("00000000", CultureInfo.InvariantCulture), FullTaxIds: true)),
             // Two rare words of one Matter's title; a common title word and a rare one; the common surname alone (capped);
             // a three-letter prefix (many words share it); a rare word and its Client's surname.
             ("words", () => { var t = volume.TitleOf(AnyMatter()); return new MatterSearch($"{t[1]} {t[2]}"); }),

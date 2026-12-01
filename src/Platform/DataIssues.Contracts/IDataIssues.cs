@@ -71,6 +71,19 @@ public interface IDataIssueRecords
     /// null when anyone who sees the list or the record may.
     /// </summary>
     string? ReadPermission(string entity) => null;
+
+    /// <summary>
+    /// The Permission a User needs to see this issue's legacy value as it is (e.g. an invalid CPF needs <c>persons.view-tax-ids</c>,
+    /// ADR-0036 §11, LGPD); null when anyone who sees the issue may. Without it the value is shown through
+    /// <see cref="MaskLegacyValue"/>, and the list can't be filtered or sorted by legacy value.
+    /// </summary>
+    string? LegacyValuePermission(string entity, string code) => null;
+
+    /// <summary>Every Permission <see cref="LegacyValuePermission"/> may answer: filtering or sorting by legacy value needs them all.</summary>
+    IReadOnlyCollection<string> LegacyValuePermissions => [];
+
+    /// <summary>The legacy value as shown to a User without <see cref="LegacyValuePermission"/>.</summary>
+    string? MaskLegacyValue(string entity, string code, string? value) => value;
 }
 
 public sealed record DataIssueRecord(string Label, string? Link);

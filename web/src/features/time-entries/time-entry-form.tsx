@@ -67,6 +67,7 @@ export function TimeEntryForm({
   onSaved,
   onCancel,
   professionalSearchPath,
+  onProfessionalChange,
 }: {
   entry?: TimeEntry;
   initialMatterId?: string;
@@ -93,6 +94,8 @@ export function TimeEntryForm({
   autoFocus?: boolean;
   onSaved: (entry: TimeEntry) => void;
   onCancel?: () => void;
+  /** The Professional the form records for, each time it changes (the page's Cut-off banner follows their Office). */
+  onProfessionalChange?: (professionalId: string) => void;
 }) {
   const api = useApiClient();
   const { m, format, date } = useI18n(timeEntryMessages);
@@ -108,6 +111,10 @@ export function TimeEntryForm({
         : null,
   );
   const professionalId = professional?.id ?? "";
+  useEffect(() => {
+    onProfessionalChange?.(professionalId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tell the page only when the Professional changes
+  }, [professionalId]);
   // Billed as (ADR-0036 §8): only with time-entries.change-billed-as, and never on the User's own time; empty = the worker.
   const [billedAs, setBilledAs] = useState<ProfessionalOption | null>(
     entry?.billedAs && entry.billedAs.id !== entry.professional.id ? { ...entry.billedAs, displayName: null } : null,

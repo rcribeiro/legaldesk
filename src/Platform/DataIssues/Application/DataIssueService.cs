@@ -101,6 +101,23 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         (await db.Issues.AsNoTracking().Where(i => i.Entity == entity && i.RecordId == recordId).ToListAsync(ct))
             .OrderBy(i => i.Status).ThenBy(i => i.Code, StringComparer.Ordinal).Select(i => i.ToView()).ToList();
 
+    /// <summary>The record's issues as this User may see them: a legacy value they may not read is masked (e.g. a CPF, ADR-0036 §11).</summary>
+    public async Task<IReadOnlyList<DataIssueView>> ForRecordAsync(string entity, Guid recordId, Func<string, bool> has, CancellationToken ct) =>
+        [.. (await ForRecordAsync(entity, recordId, ct)).Select(v => Masked(v, has))];
+
+    /// <summary>Filtering or sorting by legacy value needs every Permission that unmasks one (422 <c>field-not-permitted</c>).</summary>
+    public IReadOnlyList<ListProblem> LegacyValueProblems(ListCriteria<DataIssue> criteria, Func<string, bool> has) =>
+        records.SelectMany(r => r.LegacyValuePermissions).All(has)
+            || !criteria.Sort.Any(k => k.Field.Name == "legacyValue") && !criteria.Conditions.Any(c => c.Field.Name == "legacyValue")
+            ? []
+            : [new("legacyValue", "field-not-permitted", "Your profile doesn't show some legacy values (such as CPFs), so the list can't be filtered or sorted by them.")];
+
+    private DataIssueView Masked(DataIssueView view, Func<string, bool>? has) =>
+        view.LegacyValue is not null && records.FirstOrDefault(r => r.Entities.Contains(view.Entity)) is { } provider
+            && provider.LegacyValuePermission(view.Entity, view.Code) is { } permission && !(has?.Invoke(permission) ?? false)
+            ? view with { LegacyValue = provider.MaskLegacyValue(view.Entity, view.Code, view.LegacyValue) }
+            : view;
+
     public async Task<DataIssuePage> ListAsync(DataIssueQuery q, CancellationToken ct)
     {
         var page = Math.Max(q.Page, 1);
@@ -112,7 +129,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         var items = await Ordered(q, query)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new DataIssuePage(
-            await DescribeAsync(items, ct), total, page, pageSize,
+            await DescribeAsync(items, q.Has, ct), total, page, pageSize,
             counts.OrderBy(c => c.Entity, StringComparer.Ordinal).ThenBy(c => c.Code, StringComparer.Ordinal).Select(c => new DataIssueCount(c.Entity, c.Code, c.Count)).ToList(),
             Enum.GetValues<DataIssueStatus>().ToDictionary(s => s, s => statusCounts.GetValueOrDefault(s)));
     }
@@ -125,7 +142,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
     public async Task<ListExport> ExportAsync(DataIssueQuery q, CancellationToken ct)
     {
         var query = Ordered(q, Filtered(q));
-        return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<DataIssue, DataIssueItem>(ListSnapshot.ReadAsync(db.Database, query.AsAsyncEnumerable, ct), DescribeAsync, cancellationToken: ct), [
+        return ListExport.Of(await query.CountAsync(ct), () => ListPages.DescribeAsync<DataIssue, DataIssueItem>(ListSnapshot.ReadAsync(db.Database, query.AsAsyncEnumerable, ct), (page, t) => DescribeAsync(page, q.Has, t), cancellationToken: ct), [
             ("entity", i => i.Issue.Entity), ("code", i => i.Issue.Code), ("status", i => i.Issue.Status.ToString()), ("record", i => i.Record?.Label),
             ("link", i => i.Record?.Link), ("legacy_id", i => i.Issue.LegacyId), ("legacy_value", i => i.Issue.LegacyValue), ("raised_at", i => i.Issue.RaisedAt),
             ("closed_at", i => i.Issue.ClosedAt), ("closed_by", i => i.Issue.ClosedBy), ("note", i => i.Issue.Note)]);
@@ -215,7 +232,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
         return q.Criteria?.Filter(query) ?? query;
     }
 
-    private async Task<IReadOnlyList<DataIssueItem>> DescribeAsync(IReadOnlyList<DataIssue> issues, CancellationToken ct)
+    private async Task<IReadOnlyList<DataIssueItem>> DescribeAsync(IReadOnlyList<DataIssue> issues, Func<string, bool>? has, CancellationToken ct)
     {
         var described = new Dictionary<(string, Guid), DataIssueRecord>();
         foreach (var group in issues.GroupBy(i => i.Entity))
@@ -229,7 +246,7 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
             }
         }
 
-        return issues.Select(i => new DataIssueItem(i.ToView(), described.GetValueOrDefault((i.Entity, i.RecordId)))).ToList();
+        return issues.Select(i => new DataIssueItem(Masked(i.ToView(), has), described.GetValueOrDefault((i.Entity, i.RecordId)))).ToList();
     }
 
     private static string? Join(IEnumerable<string?> values) =>
@@ -237,10 +254,13 @@ internal sealed class DataIssueService(DataIssuesDbContext db, IEnumerable<IData
 
 }
 
-/// <summary>The list's filters; <paramref name="Hidden"/> are entities the User may not read (their issues are left out).</summary>
+/// <summary>
+/// The list's filters; <paramref name="Hidden"/> are entities the User may not read (their issues are left out); <paramref name="Has"/>
+/// answers the User's Permissions, for legacy values they may not read (masked; none are shown in full without it).
+/// </summary>
 public sealed record DataIssueQuery(
     string? Entity, string? Code, DataIssueStatus? Status, int Page = 1, int PageSize = 50, ListCriteria<DataIssue>? Criteria = null,
-    IReadOnlyCollection<string>? Hidden = null);
+    IReadOnlyCollection<string>? Hidden = null, Func<string, bool>? Has = null);
 
 public sealed record DataIssueItem(DataIssueView Issue, DataIssueRecord? Record);
 

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
+import { Banner } from "@/components/ui/banner";
 import { LayoutForm } from "@/configuration/layout-form";
 import { layoutFor, setValue, type Values } from "@/configuration/layout-values";
 import type { PublishedConfiguration } from "@/configuration/types";
@@ -354,14 +355,7 @@ export function MatterEditor() {
         <DataIssuesNotice records={[{ entity: "matter", id: loaded.id }]} refresh={loaded.version} />
       )}
 
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
 
       {pending && (
         <form

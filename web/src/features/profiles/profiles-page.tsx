@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Checkbox, Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td, Th } from "@/components/ui/table";
+import { Banner } from "@/components/ui/banner";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { useApi } from "@/useApi";
@@ -430,14 +431,7 @@ function UsersTab() {
           <Icon name="person_add" /> {m.addUser}
         </Button>
       </div>
-      {banner && (
-        <p
-          role={banner.kind === "error" ? "alert" : "status"}
-          className={banner.kind === "error" ? "text-destructive" : "text-success"}
-        >
-          {banner.text}
-        </p>
-      )}
+      {banner && <Banner error={banner.kind === "error"}>{banner.text}</Banner>}
       {editor}
       {list.status === "error" && <p role="alert">{list.message}</p>}
       {list.status === "ok" && list.data.items.length === 0 ? (

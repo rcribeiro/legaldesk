@@ -39,8 +39,15 @@ internal sealed class ClientExportSource(ClientService service) : IListExportSou
         }
 
         var full = actor.Can(Platform.Identity.Contracts.Permissions.ClientsExportTaxIds);
+        // Searching, filtering or sorting by CPF needs seeing CPFs, on screen or in the file (persons.view-tax-ids, ADR-0036 §11).
+        var seesCpfs = full || actor.Can(Platform.Identity.Contracts.Permissions.PersonsViewTaxIds);
+        if (ClientService.TaxIdFieldProblems(criteria, seesCpfs) is { Count: > 0 } refused)
+        {
+            return ListExportPlan.Invalid(refused);
+        }
+
         var contacts = actor.Can(Platform.Identity.Contracts.Permissions.ClientsExportContacts); // ADR-0035; personal data (LGPD)
-        return new(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues), criteria, full, cancellationToken, contacts), [], full, contacts);
+        return new(await service.ExportAsync(new ClientQuery(search, status, stage, kind, 1, 1, withIssues, seesCpfs), criteria, full, cancellationToken, contacts), [], full, contacts);
     }
 }
 

@@ -65,7 +65,8 @@ public static class MatterPayorIssues
     /// </summary>
     public static IReadOnlyList<string> Codes { get; } =
         [FallbackToClient, ContactAddressOfOtherPerson, AddressNotFound, Duplicate, CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated,
-            PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied];
+            PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied, MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid,
+            GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied];
 
     /// <summary>
     /// The Matter was in two LegalDesk 12 billing rules: it went to the most recently created one (raised by Billing's Pre-load,
@@ -97,7 +98,46 @@ public static class MatterPayorIssues
     /// </summary>
     public const string PayorSuggestedTermsNotApplied = "payor-suggested-terms-not-applied";
 
+    /// <summary>
+    /// A Caso of a SISJURI group whose currency, languages or Payors differ from the mother Caso's, whose settings the group's arrangement
+    /// took (raised by Billing's Pre-load, docs/specs/billing-arrangements.md §8). The value lists the Caso's own legacy values.
+    /// </summary>
+    public const string MemberDiffers = "arrangement-member-differs";
+
+    /// <summary>
+    /// The SISJURI Caso's Payors name the same Person twice (two addresses of the Client filed under one Person): never merged, so the
+    /// arrangement's Payors are left as they were (the Matter's own keeps Legal's Payor, a new group its mother's) for the firm to set
+    /// (raised by Billing's Pre-load). The value lists the legacy addresses.
+    /// </summary>
+    public const string PayorRepeated = "payor-repeated";
+
+    /// <summary>An invoice copy address of the SISJURI Caso (<c>RCR.COPIAFATURA</c>) wasn't brought over (raised by Billing's Pre-load).</summary>
+    public const string InvoiceCopyNotMigrated = "invoice-copy-not-migrated";
+
+    /// <summary>The SISJURI Caso's discount (<c>DESCPADRAO</c>) is outside −99.99 to 100: the Matter has no Matter discount (raised by Billing's Pre-load).</summary>
+    public const string MatterDiscountInvalid = "matter-discount-invalid";
+
+    /// <summary>
+    /// The SISJURI Caso is a child of a mother/child group, so it rides the mother's arrangement, but SISJURI billed it with its own Payors,
+    /// which differ from the mother's (<c>00 - Atualizacao.sql:22264-22270</c>); informational (raised by Billing's Pre-load). The value lists
+    /// the child's legacy Payors as address codes and shares.
+    /// </summary>
+    public const string GroupMemberOwnPayors = "group-member-own-payors";
+
+    /// <summary>
+    /// The mother Caso of the SISJURI group wasn't brought over here (no Matter, two Matters, or billed by a LegalDesk 12 rule): the group's
+    /// arrangement still took its settings (raised by Billing's Pre-load). The value names the mother and why.
+    /// </summary>
+    public const string GroupMotherNotMigrated = "group-mother-not-migrated";
+
+    /// <summary>
+    /// The Matter was in an active LegalDesk 12 BackOffice billing rule, but LegalDesk 12 wasn't the back-office (<c>LD_BACKOFFICE</c> not
+    /// L), so the rule never billed and wasn't brought over; SISJURI's billing of the Matter was (raised by Billing's Pre-load). The value names the rules.
+    /// </summary>
+    public const string LegacyRuleNotApplied = "legacy-rule-not-applied";
+
     /// <summary>The Matter issues Billing's Pre-load step raises and owns: Legal's step never resolves them.</summary>
     public static IReadOnlyList<string> RaisedByBillingPreload { get; } =
-        [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied];
+        [CoverageConflict, ArrangementCreated, PayorSharesNot100, PayorNotMigrated, PayorSuggestedDiscountNotApplied, PayorSuggestedTermsNotApplied,
+         MemberDiffers, PayorRepeated, InvoiceCopyNotMigrated, MatterDiscountInvalid, GroupMemberOwnPayors, GroupMotherNotMigrated, LegacyRuleNotApplied];
 }

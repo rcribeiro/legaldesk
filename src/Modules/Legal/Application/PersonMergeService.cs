@@ -76,7 +76,10 @@ internal sealed class PersonMergeService(
             .Select(a => new AddressData(a.Street, a.Number, a.Complement, a.District, a.PostalCode, a.City, a.State, a.Country,
                 Main: a.Id == (keptMain ?? newMain)?.Id, Id: a.Id, LegacyId: a.LegacyId, MunicipalityCode: a.MunicipalityCode, Label: a.Label))
             .ToList();
-        var identity = command.Person with { Addresses = addresses };
+        // A User without persons.view-tax-ids sends back the masked CPF they were shown: it stands for that Person's stored one.
+        var taxId = command.Person.TaxId is { } sent && persons.Values.OrderByDescending(p => p.Id == kept.Id).Select(p => p.TaxId)
+            .FirstOrDefault(stored => stored is not null && stored != sent && TaxId.MaskCpf(stored) == sent) is { } restored ? restored : command.Person.TaxId;
+        var identity = command.Person with { TaxId = taxId, Addresses = addresses };
         var problems = PersonValidator.Validate(identity, needsMunicipality: _ => false); // addresses move unchanged
         if (problems.Count == 0 && identity.Kind != PersonKind.Foreign && !string.IsNullOrWhiteSpace(identity.TaxId))
         {
@@ -85,7 +88,9 @@ internal sealed class PersonMergeService(
                 .Where(p => p.TaxId == normalized && p.MergedIntoId == null && !all.Contains(p.Id)).Select(p => p.Name).FirstOrDefaultAsync(ct);
             if (holder is not null)
             {
-                problems.Add(new("person.taxId", "duplicate-tax-id", $"This tax ID belongs to {holder}, who is not part of this merge."));
+                problems.Add(new("person.taxId", "duplicate-tax-id", actor.FullTaxIds || TaxId.MaskCpf(normalized) == normalized
+                    ? $"This tax ID belongs to {holder}, who is not part of this merge."
+                    : "This CPF belongs to another Person, who is not part of this merge."));
             }
         }
 

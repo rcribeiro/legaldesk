@@ -7,7 +7,13 @@ export type ApiProblem = { path: string; code: string; message: string; params?:
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; problems: ApiProblem[] };
 
-async function send<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> {
+async function send<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  extra?: Record<string, string>,
+): Promise<ApiResult<T>> {
   const token = accessToken(); // read now, never captured: a renewed token reaches the next call without new clients
   let response: Response;
   try {
@@ -16,6 +22,7 @@ async function send<T>(method: string, path: string, body?: unknown, signal?: Ab
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...extra,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
@@ -46,7 +53,9 @@ async function send<T>(method: string, path: string, body?: unknown, signal?: Ab
 const apiClient = {
   /** GET; pass `signal` to cancel it (an aborted request resolves as a failure with status 0). */
   get: <T>(path: string, signal?: AbortSignal) => send<T>("GET", path, undefined, signal),
-  post: <T>(path: string, body: unknown = {}) => send<T>("POST", path, body),
+  /** POST; `headers` adds request headers, e.g. an `Idempotency-Key` so a repeated create returns the first result. */
+  post: <T>(path: string, body: unknown = {}, headers?: Record<string, string>) =>
+    send<T>("POST", path, body, undefined, headers),
   put: <T>(path: string, body: unknown) => send<T>("PUT", path, body),
   /** DELETE; a 204 (no content) is a success with no data, else `T` is what the API answers. */
   del: <T = void>(path: string) => send<T>("DELETE", path),
