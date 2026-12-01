@@ -39,9 +39,9 @@ internal sealed class TimersPreload(TimeExpenseDbContext db, TimeExpenseClock cl
 
     public IReadOnlyCollection<IntentionalDivergence> Divergences { get; } =
     [
-        new("timer-was-running", "docs/specs/timesheet-productivity.md"), // migrated paused, with the time up to the Pre-load
-        new("timer-draft-unmapped", "docs/specs/timesheet-productivity.md"), // a Matter or Activity Type of the draft not found
-        new("timer-professional-not-migrated", "docs/specs/timesheet-productivity.md"), // left out: its Professional wasn't brought
+        new("timer-was-running", "spec:timesheet-productivity"), // migrated paused, with the time up to the Pre-load
+        new("timer-draft-unmapped", "spec:timesheet-productivity"), // a Matter or Activity Type of the draft not found
+        new("timer-professional-not-migrated", "spec:timesheet-productivity"), // left out: its Professional wasn't brought
     ];
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)

@@ -40,6 +40,7 @@ export const migrationReportMessages = defineMessages({
     status: "Situação",
     "decision:spec:clients-matters": "especificação de migração de Clientes e Casos",
     "decision:spec:professionals": "especificação de migração de Profissionais",
+    "decision:spec:timesheet-productivity": "especificação de produtividade no timesheet (cronômetros e outros)",
     "decision:adr-0030": "decisão de arquitetura ADR-0030 (escopo do arquivo do sistema anterior)",
     "blocked:run-in-progress":
       "Uma execução mais recente começou e não terminou. Aguarde o fim dela ou peça à equipe de migração para executar a pré-carga de novo.",
@@ -419,6 +420,7 @@ export const migrationReportMessages = defineMessages({
     status: "Status",
     "decision:spec:clients-matters": "Clients and Matters migration spec",
     "decision:spec:professionals": "Timekeepers migration spec",
+    "decision:spec:timesheet-productivity": "timesheet productivity specification (timers and more)",
     "decision:adr-0030": "architecture decision ADR-0030 (legacy archive scope)",
     "blocked:run-in-progress":
       "A newer run started and didn't finish. Wait for it to finish, or ask the migration team to run the pre-load again.",
@@ -803,6 +805,7 @@ export const migrationReportMessages = defineMessages({
     status: "Estado",
     "decision:spec:clients-matters": "especificación de migración de Clientes y Asuntos",
     "decision:spec:professionals": "especificación de migración de Profesionales",
+    "decision:spec:timesheet-productivity": "especificación de productividad en la hoja de tiempo (cronómetros y otros)",
     "decision:adr-0030": "decisión de arquitectura ADR-0030 (alcance del archivo del sistema anterior)",
     "blocked:run-in-progress":
       "Una ejecución más reciente comenzó y no terminó. Espera a que termine o pide al equipo de migración que ejecute la precarga de nuevo.",
