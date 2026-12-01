@@ -181,9 +181,9 @@ public sealed class CutoffApiTests(DatabaseFixture database)
             new { profileIds = new[] { (string)profiles.Single(p => (string?)p!["builtInKey"] == "secretary")!["id"]! } }, ct), ct);
         var secretary = factory.CreateClient().As("iris.secretaria", tenant, "user");
         Assert.Empty((await JsonAsync(await secretary.GetAsync("/api/time-entries/cutoff/status", ct), ct))["unlocks"]!.AsArray());
-        var forBruno = await JsonAsync(await secretary.GetAsync($"/api/time-entries/cutoff/status?professionalId={bruno}", ct), ct);
-        Assert.Equal([bruno], forBruno["unlocks"]!.AsArray().Select(u => (string)u!["professionalId"]!));
-        Assert.Equal("2026-11-30", (string?)forBruno["closedThrough"]);
+        var brunoStatus = await JsonAsync(await secretary.GetAsync($"/api/time-entries/cutoff/status?professionalId={bruno}", ct), ct);
+        Assert.Equal([bruno], brunoStatus["unlocks"]!.AsArray().Select(u => (string)u!["professionalId"]!));
+        Assert.Equal("2026-11-30", (string?)brunoStatus["closedThrough"]);
 
         // A save through the unlock is audited on the entry: who, when, which unlock and its reason.
         await using (var scope = factory.Services.CreateTenantScope(tenant))
