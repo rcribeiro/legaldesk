@@ -426,6 +426,7 @@ export function ProfessionalEditor() {
               >
                 <MonthInput
                   value={effectiveFrom}
+                  min={monthOf(String(values.startedOn ?? today))}
                   onChange={(e) => setEffectiveFrom(e.target.value || monthOf(today))}
                 />
               </Field>

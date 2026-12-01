@@ -13,6 +13,8 @@ const messages = defineMessages({
 });
 
 type Props = Omit<ComponentProps<"input">, "type" | "value" | "defaultValue" | "onChange" | "min" | "max"> & {
+  /** The first month allowed (yyyy-MM): an earlier one typed becomes this one, as the browser's picker did. */
+  min?: string;
   /** The ISO month (yyyy-MM), or "" for none. */
   value?: string;
   defaultValue?: string;
@@ -25,10 +27,11 @@ type Props = Omit<ComponentProps<"input">, "type" | "value" | "defaultValue" | "
  * ("December 2026" on a Portuguese screen), so this is a text field: typed as mm/aaaa (an ISO 2026-12 is read too), with
  * the month's name in the User's language beside it once it is a month. Drop-in for `<Input type="month">`.
  */
-export function MonthInput({ value, defaultValue, onChange, className, ...props }: Props) {
+export function MonthInput({ value, defaultValue, onChange, min, className, ...props }: Props) {
   const { m, locale } = useI18n(messages);
   const [text, setText] = useState(() => monthText(value ?? defaultValue ?? ""));
-  const iso = parseMonth(text);
+  const parsed = parseMonth(text);
+  const iso = parsed && min && parsed < min ? min : parsed;
 
   // A value changed from outside (a reset, another row) shows; the text being typed for the same month stays as typed.
   const [shown, setShown] = useState(value);
@@ -47,7 +50,6 @@ export function MonthInput({ value, defaultValue, onChange, className, ...props 
       <Input
         {...props}
         type="text"
-        inputMode="numeric"
         autoComplete="off"
         placeholder={props.placeholder ?? m.placeholder}
         className={className ?? "w-28"}
@@ -55,7 +57,8 @@ export function MonthInput({ value, defaultValue, onChange, className, ...props 
         onChange={(e) => {
           setText(e.target.value);
           const typed = e.target.value.trim();
-          onChange?.({ target: { value: parseMonth(typed) ?? typed } });
+          const month = parseMonth(typed);
+          onChange?.({ target: { value: month && min && month < min ? min : (month ?? typed) } });
         }}
         onBlur={(e) => {
           if (iso) setText(monthText(iso));

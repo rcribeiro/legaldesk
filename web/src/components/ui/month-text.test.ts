@@ -7,6 +7,8 @@ test("a month is typed as mm/yyyy or pasted as ISO, and shown as mm/yyyy", () =>
   assert.equal(parseMonth("12/2026"), "2026-12");
   assert.equal(parseMonth(" 1/2027 "), "2027-01");
   assert.equal(parseMonth("2026-03"), "2026-03");
+  assert.equal(parseMonth("122026"), "2026-12");
+  assert.equal(parseMonth("12 2026"), "2026-12");
   assert.equal(parseMonth("13/2026"), null);
   assert.equal(parseMonth("dezembro"), null);
   assert.equal(parseMonth(""), null);

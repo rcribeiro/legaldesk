@@ -376,10 +376,6 @@ export function RowActionsTrigger() {
 }
 
 /**
- * A list that failed to load. A link with a filter or sort the API refuses (400) says so in words and offers "Limpar filtros",
- * which leaves only the page itself.
- */
-/**
  * What a list page shows instead of its filters, tabs, table and export when the API refuses the list (403): the User's
  * Profile may not see these records. Use with `isForbidden` (list-query.ts) to leave the rest of the page out.
  */
@@ -392,6 +388,10 @@ export function NoAccess() {
   );
 }
 
+/**
+ * A list that failed to load. A link with a filter or sort the API refuses (400) says so in words and offers "Limpar filtros",
+ * which leaves only the page itself. A list the User may not see (403) shows {@link NoAccess}.
+ */
 export function ListError({ message, onClear }: { message: string; onClear: () => void }) {
   const { m } = useI18n(listMessages);
   if (message.includes("HTTP 403")) return <NoAccess />;
