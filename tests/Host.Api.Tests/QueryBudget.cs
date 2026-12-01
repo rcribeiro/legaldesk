@@ -100,7 +100,18 @@ public static class QueryBudgets
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "budgets.json"));
         using var json = JsonDocument.Parse(file);
-        return json.RootElement.GetProperty("queries").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32(), StringComparer.Ordinal);
+        var budgets = json.RootElement.GetProperty("queries").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32(), StringComparer.Ordinal);
+        // Oracle's own numbers where its provider runs a different count (one batch per table on a save), keyed the same way.
+        if (string.Equals(Environment.GetEnvironmentVariable("LEGALDESK_TEST_DATABASE"), "oracle", StringComparison.OrdinalIgnoreCase)
+            && json.RootElement.TryGetProperty("queriesOracle", out var oracle))
+        {
+            foreach (var p in oracle.EnumerateObject())
+            {
+                budgets[p.Name] = p.Value.GetInt32();
+            }
+        }
+
+        return budgets;
     }
 }
 

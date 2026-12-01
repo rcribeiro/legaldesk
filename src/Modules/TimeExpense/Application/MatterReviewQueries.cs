@@ -52,7 +52,10 @@ internal sealed class MatterReviewQueries(TimeExpenseDbContext db, IMatterDirect
             routes = routes.Where(r => r.Role == MatterReviewRole.Responsible);
         }
 
-        if (q.ClientId is null && q.MatterId is null && end.DayNumber - start.DayNumber >= NarrowDays && await routes.CountAsync(ct) > LargeRoute)
+        // A large route (index range count of the route rows, ≤ 10,000 read before stopping) is bounded: without a Client or
+        // Matter, a long period is refused and a short one has no tab counts (they would sum the whole route).
+        var large = q.ClientId is null && q.MatterId is null && await routes.Take(LargeRoute + 1).CountAsync(ct) > LargeRoute;
+        if (large && end.DayNumber - start.DayNumber >= NarrowDays)
         {
             // Not an error: the screen asks for a Client or a shorter period (Example 23).
             return Outcome<MatterReviewPage>.Ok(new MatterReviewPage([], null, null, NarrowFilter: true));
@@ -69,9 +72,10 @@ internal sealed class MatterReviewQueries(TimeExpenseDbContext db, IMatterDirect
             entries = entries.Where(e => e.ApprovalStatus == approval);
         }
 
-        // The tabs' counts: one aggregate over the route, on the first page only (the screen keeps them while it pages).
+        // The tabs' counts: one aggregate over the route, on the first page only (the screen keeps them while it pages), and only
+        // for a route of at most 10,000 Matters or one Client or Matter: a mass-litigation route shows the tabs without numbers.
         MatterReviewCounts? counts = null;
-        if (string.IsNullOrEmpty(q.After))
+        if (string.IsNullOrEmpty(q.After) && !large)
         {
             var sums = await (from e in entries join r in routes on e.MatterId equals r.MatterId select e).GroupBy(e => 1).Select(g => new
             {
