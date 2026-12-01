@@ -17,6 +17,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useApi } from "@/useApi";
 
 import { MatterBillingCard } from "@/features/billing-arrangements/matter-billing-card";
+import { MatterRatesCard } from "@/features/rates/matter-rates-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 
 import { ClientPicker, type PickedClient } from "./client-picker";
@@ -476,6 +477,7 @@ export function MatterEditor() {
           <MatterBillingCard matterId={loaded.id} clientId={loaded.client.id} />
         </div>
       )}
+      {!isNew && loaded && <MatterRatesCard matterId={loaded.id} />}
     </section>
   );
 }

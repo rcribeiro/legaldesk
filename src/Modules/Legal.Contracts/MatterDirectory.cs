@@ -25,8 +25,8 @@ public interface IMatterDirectory
 
 /// <summary>
 /// A Matter as other modules see it. <paramref name="ClosedOn"/> is set while the Matter is closed; <paramref name="Active"/>
-/// false only hides it from pickers. <paramref name="Code"/> is the Matter Code (ADR-0049), how every screen writes the Matter.
+/// false only hides it from pickers. <paramref name="ParentMatterId"/> is the legal Parent Matter (ADR-0024; Rate Rules inherit along it, ADR-0039 §2). <paramref name="Code"/> is the Matter Code (ADR-0049), how every screen writes the Matter.
 /// </summary>
 public sealed record MatterSummary(
     Guid Id, string Number, string Title, Guid ClientId, string ClientCode, string ClientName, bool Closed, DateOnly? ClosedOn,
-    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "");
+    bool TimeEntriesBlocked, bool Active, DateOnly OpenedOn = default, string Code = "", Guid? ParentMatterId = null);

@@ -91,6 +91,16 @@ async function recordFor(page: Page, route: string): Promise<string> {
         ":id",
         await post("/api/work-groups", { name: `Grupo Tour ${run}`, purposes: ["TimeEntries"] }),
       );
+    case "/rates/tables/:id":
+      return route.replace(
+        ":id",
+        await post("/api/rate-tables", {
+          code: `T${run}`.slice(0, 10),
+          name: `Tabela Tour ${run}`,
+          currency: "BRL",
+          effectiveFrom: "2026-01-01",
+        }),
+      );
     default:
       throw new Error(`No synthetic record for ${route}: add one here.`);
   }
