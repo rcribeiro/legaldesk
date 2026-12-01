@@ -115,7 +115,10 @@ internal sealed class EmissionGenerator(
             }
 
             var foreign = !string.Equals(arrangement.Currency, BillingArrangement.DefaultCurrency, StringComparison.Ordinal);
-            var lead = (int)values.Integer(foreign ? FixedFeeSettings.InstalmentLeadDaysForeign : FixedFeeSettings.InstalmentLeadDays);
+            // The Client's own lead days when it has them (SISJURI's per-Client SUGVENC*), else the Tenant's: one read by key.
+            var clientDays = await db.ClientLeadDays.AsNoTracking().FirstOrDefaultAsync(d => d.ClientId == arrangement.ClientId, ct);
+            var lead = ClientInstalmentLeadDays.Resolve(clientDays, foreign,
+                (int)values.Integer(foreign ? FixedFeeSettings.InstalmentLeadDaysForeign : FixedFeeSettings.InstalmentLeadDays));
             var dueBy = batch.FeesTo.AddDays(lead);
             instalments = await db.Instalments.AsNoTracking()
                 .Where(i => i.ArrangementId == arrangement.Id && i.Status == InstalmentStatus.Pending && i.DueDate <= dueBy)

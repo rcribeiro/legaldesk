@@ -90,7 +90,7 @@ internal sealed partial class BillingArrangementsPreload(
         "FAT_PREFAT_TS_BKO",
         "RCR.PRE_FATURA", "RCR.PRE_FATPASTA", "RCR.PRE_TOTADV", "RCR.COBRANCAPREFAT", "SSJR.FAT_PREFATURA_PAGADORES", "RCR.FATURAMINUTA",
         "RCR.FATURA", "RCR.FATPASTA", "RCR.TOTADV", "SSJR.TIME_SHEET_FATURA", "SSJR.CONDVENCIMENTOS_FATURA", "SSJR.FAT_CONDVENCIMENTOS",
-        "SSJR.CAD_MULTIPAYER_PASTA", "RCR.COPIAFATURA",
+        "SSJR.CAD_MULTIPAYER_PASTA", "RCR.COPIAFATURA", "SSJR.CONDVENCIMENTOS_MINUTA",
     ];
 
     private static IEnumerable<string> Columns(string table, params string[] columns) => columns.Select(c => $"{table}.{c}");
@@ -123,6 +123,9 @@ internal sealed partial class BillingArrangementsPreload(
         {
             await dataIssues.SyncMigrationIssuesAsync(MatterEntity, children.Records, children.Issues, ct, c => c == MatterPayorIssues.GroupMemberOwnPayors);
         }
+
+        // SISJURI's instalments, on the arrangements the groups and children moves just settled (prebill-emission.md §6.1.1).
+        await SisjuriInstalmentsAsync(context, s, ct);
     }
 
     private const string ChildReason = "Caso filho faturado pelas regras do caso principal";
@@ -873,29 +876,7 @@ internal sealed partial class BillingArrangementsPreload(
                 found.Add((BillingDataIssues.InstalmentDueDateRepaired, null));
             }
 
-            string Inv(decimal v) => v.ToString("0.#######", CultureInfo.InvariantCulture);
-
-            // LegalDesk 12 uses the corrected value only when it is above zero (BackOffice LegalDesk 02 - Objetos.sql:150); zero is "not
-            // corrected", a negative one is kept out with a Data Issue.
-            // A value that rounds to 0,00 counts as absent too, with its Data Issue (it was set, but to less than a cent).
-            if (Corrected is { } set && (set < 0m || (set > 0m && Money.Round(set) == 0m)))
-            {
-                found.Add((BillingDataIssues.InstalmentCorrectedNotPositive, Inv(set)));
-            }
-
-            if (Corrected is { } kept && Money.Round(kept) <= 0m)
-            {
-                Corrected = null;
-            }
-            if (Money.Round(Base) != Base || (Corrected is { } c && Money.Round(c) != c))
-            {
-                found.Add((BillingDataIssues.InstalmentValueRounded, Corrected is { } cv ? $"{Inv(Base)}; {Inv(cv)}" : Inv(Base)));
-            }
-
-            if (Money.Round(Base) <= 0m)
-            {
-                found.Add((BillingDataIssues.InstalmentValueNotPositive, Inv(Base)));
-            }
+            Corrected = InstalmentValues(Base, Corrected, found);
 
             var prebill = $"{PrebillNumber ?? Prebill}/{PrebillSituation ?? "?"}";
             InstalmentStatus status;
@@ -923,6 +904,38 @@ internal sealed partial class BillingArrangementsPreload(
         public DateOnly? Due { get; private set; } = Due;
 
         public decimal? Corrected { get; private set; } = Corrected;
+    }
+
+    /// <summary>
+    /// The value checks both legacy systems' instalments share: values in cents by <see cref="Money.Round"/>; returns the corrected
+    /// value kept (LegalDesk 12 and SISJURI use it only above zero, <c>BackOffice LegalDesk 02 - Objetos.sql:150</c>, OBJ:488: zero is "not
+    /// corrected", a negative one, or one under a cent, is kept out with <c>instalment-corrected-not-positive</c>), adding
+    /// <c>instalment-value-rounded</c> and <c>instalment-value-not-positive</c> as found.
+    /// </summary>
+    private static decimal? InstalmentValues(decimal value, decimal? corrected, List<(string Code, string? Value)> found)
+    {
+        static string Inv(decimal v) => v.ToString("0.#######", CultureInfo.InvariantCulture);
+        if (corrected is { } set && (set < 0m || (set > 0m && Money.Round(set) == 0m)))
+        {
+            found.Add((BillingDataIssues.InstalmentCorrectedNotPositive, Inv(set)));
+        }
+
+        if (corrected is { } kept && Money.Round(kept) <= 0m)
+        {
+            corrected = null;
+        }
+
+        if (Money.Round(value) != value || (corrected is { } c && Money.Round(c) != c))
+        {
+            found.Add((BillingDataIssues.InstalmentValueRounded, corrected is { } cv ? $"{Inv(value)}; {Inv(cv)}" : Inv(value)));
+        }
+
+        if (Money.Round(value) <= 0m)
+        {
+            found.Add((BillingDataIssues.InstalmentValueNotPositive, Inv(value)));
+        }
+
+        return corrected;
     }
 
     private static string? Clip(string? text, int max) => text is { } t && t.Length > max ? t[..max] : text;

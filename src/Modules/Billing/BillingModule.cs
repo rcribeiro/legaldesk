@@ -70,6 +70,8 @@ public static class BillingModule
         services.AddScoped<IEbillingProfiles, EbillingProfiles>(); // replaces Time & Expense's fallback (ADR-0037 §2)
         services.AddListExportSource<Api.BillingIssueExportSource>();
         services.AddScoped<FixedFeeService>();
+        services.AddScoped<ClientLeadDaysService>();
+        services.AddScoped<LegalDesk.Platform.Migration.Contracts.IPreloadStep, Preload.FixedFeeSettingsPreload>();
         services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, FixedFeeSettings>();
 
         // Pre-bills and their batches (ADR-0047, ADR-0055; docs/specs/prebill-emission.md §3.10). Emission itself is plan step 7.

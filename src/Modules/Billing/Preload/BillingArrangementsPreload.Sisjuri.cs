@@ -52,6 +52,12 @@ internal sealed partial class BillingArrangementsPreload
             "COD_ENDERECO", "MOEDA", "TITULO", "TPCOBHORA", "TPCOBFIXO", "TPCOBNCOBRAR", "TIPOCOBEXCE", "EXCEDENTEFIXO"),
         .. Columns("SSJR.CAD_MULTIPAYER_PASTA", "COD_CLIENTE", "PASTA", "COD_ENDERECO", "PERCENTUAL"),
         .. Columns("RCR.COPIAFATURA", "CFANCODCLIENTE", "CFANCODPASTA", "CFANCODENDERECO"),
+        // SISJURI's instalments (prebill-emission.md §6.1.1); DATAATUALIZACAO, TIPO_FATURA and EXITO's success-fee rows wait for milestone 3.
+        .. Columns("SSJR.FAT_CONDVENCIMENTOS", "COD_CLIENTE", "PASTA", "SEQUENCIA", "VALORBASE", "VALORATUALIZADO", "DATAVENCIMENTO", "DATAINICIAL", "DATAFINAL",
+            "DESCRICAO", "SITUACAO", "APROVADO", "INSTRUCOES_REVISOR", "FATURA", "ORGNCODIG", "WONCODIGO", "EXITO"),
+        .. Columns("SSJR.CONDVENCIMENTOS_FATURA", "COD_CLIENTE", "PASTA", "SEQUENCIA", "FATURA", "ORGNCODIG", "VALIDA"),
+        .. Columns("SSJR.CONDVENCIMENTOS_MINUTA", "COD_CLIENTE", "PASTA", "SEQUENCIA", "MINUTA", "ORGNCODIG", "VALIDA"),
+        "RCR.PASTA.MOEDACOND",
     ];
 
     /// <summary>The Matter codes this part raises and syncs on the Matters it takes (every Billing Pre-load code but the rules' coverage ones).</summary>

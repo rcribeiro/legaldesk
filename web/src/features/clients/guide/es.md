@@ -59,6 +59,10 @@ El administrador del estudio define los campos personalizados y el diseño de la
 
 En la pantalla de un cliente ya guardado, la sección **Facturación electrónica LEDES** la activa para el cliente: marca **¿Usa facturación electrónica LEDES?**, elige el **conjunto de códigos**, el **formato LEDES** y los **códigos obligatorios** (tarea y actividad, por defecto). Desde entonces, quien registra horas en los asuntos del cliente elige esos códigos. La sección aparece para quien ve los acuerdos de facturación o gestiona la facturación electrónica LEDES; solo los perfiles con el permiso **Gestionar los códigos LEDES y la facturación electrónica LEDES de los clientes** la cambian; cambiarla nunca altera las horas ya registradas. Los códigos están en [Administración › Códigos LEDES](/ebilling/code-sets).
 
+## Anticipación de las cuotas del fijo
+
+En la ficha de un cliente ya guardado, **Anticipación de las cuotas del fijo** indica cuántos días antes del vencimiento las cuotas de honorario fijo del cliente entran en la prefactura, en reales y en moneda extranjera. En blanco rige la anticipación del estudio, de Configuración › Honorario fijo. Quien cambia los acuerdos de facturación la cambia; los valores propios de cada cliente en SISJURI se trajeron.
+
 ## Ordenar, filtrar y exportar
 
 - **Ordenar:** haz clic en el título de una columna para ordenar de forma ascendente; vuelve a hacer clic para descendente y una vez más para volver al orden predeterminado. Con **Shift+clic**, la columna se suma como siguiente criterio (hasta tres) y un número junto a la flecha muestra el orden. Con el teclado: Tab hasta el título y Enter (Shift+Enter para sumar).

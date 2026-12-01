@@ -46,6 +46,14 @@ internal static class FixedFeeEndpoints
             var outcome = await service.DeleteAsync(id, instalmentId, version ?? 0, FeeTypeEndpoints.ActorOf(http), ct);
             return outcome.Value is not null ? Results.NoContent() : ToHttp(outcome);
         });
+
+        // A Client's own instalment lead days (prebill-emission.md §3.4 step 5): read like arrangements, changed with billing-arrangements.edit.
+        endpoints.MapGet("/api/clients/{clientId:guid}/instalment-lead-days", async (Guid clientId, ClientLeadDaysService service, CancellationToken ct) =>
+                await service.GetAsync(clientId, ct) is { } view ? Results.Ok(view) : Results.NotFound())
+            .RequirePermission(BillingArrangementEndpoints.ReadPermissions).WithTags("Billing arrangements");
+        endpoints.MapPut("/api/clients/{clientId:guid}/instalment-lead-days", async (Guid clientId, ClientLeadDaysRequest request, ClientLeadDaysService service, HttpContext http, CancellationToken ct) =>
+                ToHttp(await service.SaveAsync(clientId, request.Version ?? 0, request.LeadDays, request.LeadDaysForeign, FeeTypeEndpoints.ActorOf(http), ct)))
+            .RequirePermission(Permissions.BillingArrangementsEdit).WithTags("Billing arrangements");
     }
 
     private static IResult ToHttp<T>(Outcome<T> outcome, bool created = false) => outcome switch
@@ -60,6 +68,8 @@ internal static class FixedFeeEndpoints
 internal sealed record GenerateRequest(int? Version, Guid? MatterId);
 
 internal sealed record VersionRequest(int? Version);
+
+internal sealed record ClientLeadDaysRequest(int? Version, int? LeadDays, int? LeadDaysForeign);
 
 internal sealed record InstalmentRequest(
     int? Version, Guid? MatterId, DateOnly? ReferenceStart, DateOnly? ReferenceEnd, DateOnly? DueDate, decimal? BaseValue, string? Description, string? ReviewNote)

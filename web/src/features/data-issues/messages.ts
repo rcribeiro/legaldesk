@@ -281,6 +281,21 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Desconto do caso fora do limite",
     "matter-discount-invalid.help":
       "O desconto do caso no SISJURI (ao lado) fica fora de −99,99% a 100%: o caso ficou sem desconto. Informe o desconto certo na regra de faturamento e salve.",
+    "instalment-on-open-legacy-draft": "Parcela em minuta aberta no SISJURI",
+    "instalment-on-open-legacy-draft.help":
+      "A parcela estava numa minuta de fatura ainda aberta no SISJURI (unidade e número ao lado). Ela veio pendente e será faturada pelo LegalDesk. Emita ou cancele a minuta no SISJURI antes da virada, para não faturar duas vezes, e aceite a pendência.",
+    "instalment-billed-without-invoice": "Parcela faturada sem fatura",
+    "instalment-billed-without-invoice.help":
+      "No SISJURI a parcela estava como faturada, mas sem nenhuma fatura válida ligada a ela. Para nunca ser cobrada duas vezes, veio como faturada. Confira no SISJURI e aceite a pendência.",
+    "instalment-situation-unknown": "Situação da parcela desconhecida",
+    "instalment-situation-unknown.help":
+      "A situação da parcela no SISJURI (ao lado) não é pendente, faturada nem baixada. Para nunca ser cobrada duas vezes, veio como faturada. Confira no SISJURI e aceite a pendência.",
+    "instalment-currency-differs": "Moeda do fixo diferente da regra",
+    "instalment-currency-differs.help":
+      "A moeda do honorário fixo do caso no SISJURI (ao lado) é diferente da moeda da regra de faturamento. O valor da parcela veio como estava, na moeda da regra. Confira o valor ou a moeda da regra.",
+    "instalment-outside-coverage": "Parcela fora do período da regra",
+    "instalment-outside-coverage.help":
+      "Nenhuma regra faturava os honorários do caso no mês de referência da parcela (ao lado). Ela ficou na regra mais próxima no tempo. Confira a regra da parcela.",
     "instalment-on-open-legacy-prebill": "Parcela em pré-fatura aberta no sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "A parcela estava numa pré-fatura ainda aberta (número e situação ao lado). Pré-faturas abertas não são trazidas: a parcela veio pendente, liberada para ser faturada no LegalDesk. Aceite a pendência depois de conferir.",
@@ -594,6 +609,21 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Matter discount out of range",
     "matter-discount-invalid.help":
       "The matter's discount in SISJURI (shown) is outside −99.99% to 100%: the matter came over without a discount. Enter the right discount on the billing arrangement and save it.",
+    "instalment-on-open-legacy-draft": "Installment on an open draft invoice in SISJURI",
+    "instalment-on-open-legacy-draft.help":
+      "The installment was on a draft invoice still open in SISJURI (office and number shown). It came in pending and LegalDesk will bill it. Issue or cancel the draft in SISJURI before the cutover so it isn't billed twice, then accept the issue.",
+    "instalment-billed-without-invoice": "Installment billed with no invoice",
+    "instalment-billed-without-invoice.help":
+      "SISJURI had the installment as billed, but with no valid invoice linked to it. So it's never billed twice, it came in as billed. Check in SISJURI, then accept the issue.",
+    "instalment-situation-unknown": "Unknown installment status",
+    "instalment-situation-unknown.help":
+      "The installment's status in SISJURI (shown) isn't pending, billed or written off. So it's never billed twice, it came in as billed. Check in SISJURI, then accept the issue.",
+    "instalment-currency-differs": "Flat fee currency differs from the arrangement's",
+    "instalment-currency-differs.help":
+      "The matter's flat fee currency in SISJURI (shown) differs from the billing arrangement's currency. The installment's amount came over as it was, in the arrangement's currency. Check the amount or the arrangement's currency.",
+    "instalment-outside-coverage": "Installment outside the arrangement's period",
+    "instalment-outside-coverage.help":
+      "No billing arrangement billed the matter's fees in the installment's reference month (shown). It went to the arrangement nearest in time. Check the installment's arrangement.",
     "instalment-on-open-legacy-prebill": "Installment on an open prebill in the previous system",
     "instalment-on-open-legacy-prebill.help":
       "The installment was on a prebill that was still open (number and status shown). Open prebills aren't brought over: the installment came in pending, free to be billed in LegalDesk. Accept the issue once checked.",
@@ -910,6 +940,21 @@ export const dataIssueMessages = defineMessages({
     "matter-discount-invalid": "Descuento del asunto fuera de rango",
     "matter-discount-invalid.help":
       "El descuento del asunto en SISJURI (al lado) está fuera de −99,99% a 100%: el asunto llegó sin descuento. Ingresa el descuento correcto en el acuerdo de facturación y guárdalo.",
+    "instalment-on-open-legacy-draft": "Cuota en un borrador de factura abierto en SISJURI",
+    "instalment-on-open-legacy-draft.help":
+      "La cuota estaba en un borrador de factura todavía abierto en SISJURI (oficina y número al lado). Vino pendiente y LegalDesk la facturará. Emite o cancela el borrador en SISJURI antes del cambio de sistema, para no facturarla dos veces, y acepta la incidencia.",
+    "instalment-billed-without-invoice": "Cuota facturada sin factura",
+    "instalment-billed-without-invoice.help":
+      "En SISJURI la cuota figuraba como facturada, pero sin ninguna factura válida vinculada. Para no cobrarla nunca dos veces, vino como facturada. Revísala en SISJURI y acepta la incidencia.",
+    "instalment-situation-unknown": "Estado de la cuota desconocido",
+    "instalment-situation-unknown.help":
+      "El estado de la cuota en SISJURI (al lado) no es pendiente, facturada ni dada de baja. Para no cobrarla nunca dos veces, vino como facturada. Revísala en SISJURI y acepta la incidencia.",
+    "instalment-currency-differs": "Moneda del fijo distinta de la del acuerdo",
+    "instalment-currency-differs.help":
+      "La moneda del honorario fijo del asunto en SISJURI (al lado) es distinta de la del acuerdo de facturación. El monto de la cuota vino tal cual, en la moneda del acuerdo. Revisa el monto o la moneda del acuerdo.",
+    "instalment-outside-coverage": "Cuota fuera del período del acuerdo",
+    "instalment-outside-coverage.help":
+      "Ningún acuerdo facturaba los honorarios del asunto en el mes de referencia de la cuota (al lado). Quedó en el acuerdo más cercano en el tiempo. Revisa el acuerdo de la cuota.",
     "instalment-on-open-legacy-prebill": "Cuota en una prefactura abierta del sistema anterior",
     "instalment-on-open-legacy-prebill.help":
       "La cuota estaba en una prefactura aún abierta (número y estado al lado). Las prefacturas abiertas no se traen: la cuota llegó pendiente, libre para facturarse en LegalDesk. Acepta la pendiente después de revisarla.",

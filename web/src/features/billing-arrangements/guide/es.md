@@ -48,13 +48,18 @@ Junto a cada uno, la pantalla muestra el **valor efectivo** y de dónde viene: "
 
 En un acuerdo cuyo tipo de honorario es **fijo en cuotas**, completa las **condiciones del fijo**: la moneda, el **monto base** de cada cuota, la **periodicidad** (cada cuántos meses), la **referencia inicial y final** y el **primer vencimiento**. Sin ellas, el acuerdo queda incompleto.
 
-**Generar cuotas** las crea a partir de esas condiciones: la primera vence en el primer vencimiento y las siguientes cada tantos meses, mientras el vencimiento no pase de la referencia final. Cada cuota tiene su **período de referencia**: desde el primer día del mes del vencimiento anterior hasta el último día del mes anterior a su vencimiento (la primera empieza en la referencia inicial). Por ejemplo, mensual con primer vencimiento el 05/10/2026: la cuota que vence el 05/12/2026 es la de noviembre de 2026. Las cuotas quedan en el asunto de menor número que factura el acuerdo.
+**Generar cuotas** las crea a partir de esas condiciones: la primera vence en el primer vencimiento y las siguientes cada tantos meses, mientras el vencimiento no pase de la referencia final. Cada cuota tiene su **período de referencia**: desde el primer día del mes del vencimiento anterior hasta el último día del mes anterior a su vencimiento (el de la primera cuota es siempre el mes anterior al primer vencimiento, cualquiera sea la periodicidad, como en SISJURI). Por ejemplo, mensual con primer vencimiento el 05/10/2026: la cuota que vence el 05/12/2026 es la de noviembre de 2026. La referencia final limita los vencimientos, no los períodos: con referencia de diciembre a febrero y primer vencimiento el 10/01, salen dos cuotas (de diciembre y de enero); para tener la de febrero, usa una referencia final en marzo. Las cuotas quedan en el asunto de menor número que factura el acuerdo.
 
 - Solo puedes generar de nuevo después de eliminar las cuotas pendientes.
 - Una cuota **pendiente** puede cambiarse (vencimiento, monto) o eliminarse.
 - Con **Cuotas requieren aprobación**, cada cuota se aprueba en la lista de cuotas.
 - Mientras haya cuotas pendientes, no se puede cambiar el tipo de honorario del acuerdo.
 - La actualización por índice y las cuotas fijas que se renuevan solas quedan registradas en el acuerdo; la actualización todavía no se calcula.
+- La cuota entra en la prefactura cuando su vencimiento está dentro de la **anticipación** de Configuración › Honorario fijo (en reales o en moneda extranjera). Un cliente puede tener anticipación propia, en la ficha del cliente; en blanco rige la del estudio.
+
+### Cuotas traídas de SISJURI
+
+Las cuotas de SISJURI vinieron al acuerdo que facturaba los honorarios del asunto en el mes de referencia de la cuota, con el mismo monto, vencimiento y período. Las **pendientes** siguen pendientes; las **facturadas** vinieron facturadas, con el número de factura de cada pagador; las **dadas de baja** vinieron dadas de baja. Ninguna cuota se cobra dos veces: ante la duda viene como facturada, con una incidencia de registro para revisar. La numeración es del acuerdo (un acuerdo con varios asuntos numera las cuotas de todos por fecha de vencimiento). Las condiciones de éxito no son cuotas y quedan guardadas para el honorario de éxito.
 
 ## Descuentos
 

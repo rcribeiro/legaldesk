@@ -24,6 +24,7 @@ import { professionalOption, type ProfessionalRef } from "@/features/professiona
 import { entryOption, type EntryRef } from "@/features/reference-lists/entry-ref";
 import { ReferencePicker } from "@/features/reference-lists/reference-picker";
 
+import { ClientLeadDaysCard } from "@/features/billing-arrangements/client-lead-days-card";
 import { ClientArrangements } from "@/features/billing-arrangements/matter-billing-card";
 import { DataIssuesNotice } from "@/features/data-issues/data-issues-notice";
 import { ClientEbillingCard } from "@/features/ebilling/client-ebilling-card";
@@ -643,6 +644,7 @@ export function ClientEditor() {
           <ClientEbillingCard clientId={loaded.id} />
         )}
       {!isNew && loaded && <ClientRatesCard clientId={loaded.id} code={loaded.code} name={loaded.person.name} />}
+      {!isNew && loaded && <ClientLeadDaysCard clientId={loaded.id} />}
     </section>
   );
 }

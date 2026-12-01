@@ -268,10 +268,10 @@ public sealed record InstalmentData(
 /// <summary>
 /// "Generate instalments" (spec billing-arrangements.md §4.1), as SISJURI's "Parcelar" does (<c>CasoCondicoesTipoFatFA.pas:171-225</c>):
 /// due dates from the first due date every <see cref="FixedFeeTerms.PeriodicityMonths"/> months while they are on or before the
-/// reference end, each for the base value; each instalment's reference period runs from the first day of the previous due
-/// date's month to the day before the first day of its own due date's month. The first one's period starts at the terms'
-/// reference start, where SISJURI starts it one month before the first due date whatever the periodicity (Domain Expert
-/// question, prebill-emission.md §8). Pure: no I/O, no clock.
+/// reference end (the reference end filters due dates; the reference start is required but, as in SISJURI, not read), each for the
+/// base value. Each instalment's reference period runs from the first day of the previous due date's month to the day before the
+/// first day of its own due date's month; the first one's starts at the first day of the month before the first due date, whatever
+/// the periodicity (owner decision 2026-12-02, SISJURI <c>:204</c>). Pure: no I/O, no clock.
 /// </summary>
 public static class FixedFeeSchedule
 {
@@ -307,9 +307,9 @@ public static class FixedFeeSchedule
     }
 
     /// <summary>
-    /// Where the first instalment's reference period starts: the one rule the Domain Expert's question 3 (prebill-emission.md §8)
-    /// decides. Built: the terms' reference start. SISJURI's alternative would be <c>Months.Start(terms.FirstDueDate!.Value.AddMonths(-1))</c>
-    /// (<c>CasoCondicoesTipoFatFA.pas:204</c>); the answer changes this line only.
+    /// Where the first instalment's reference period starts: the first day of the month before the first due date, whatever the
+    /// periodicity, as SISJURI's <c>vVencOld := StartOfTheMonth(IncMonth(DATA_VENC, -1))</c> (<c>CasoCondicoesTipoFatFA.pas:204</c>;
+    /// owner decision 2026-12-02, prebill-emission.md §8 question 3).
     /// </summary>
-    public static DateOnly FirstPeriodStart(FixedFeeTerms terms) => Months.Start(terms.ReferenceStart!.Value);
+    public static DateOnly FirstPeriodStart(FixedFeeTerms terms) => Months.Start(terms.FirstDueDate!.Value.AddMonths(-1));
 }

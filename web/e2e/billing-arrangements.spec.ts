@@ -351,3 +351,27 @@ test("making a matter a child moves its billing coverage to the parent's arrange
     await expect(button).toBeDisabled();
   }
 });
+
+// A Client's own flat-fee installment lead time (docs/specs/prebill-emission.md §3.4 step 5): blank uses the firm's; saved on the
+// Client's page. Synthetic data only.
+test("a client gets its own installment lead time, and blank goes back to the firm's", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now() % 100_000_000;
+  const client = `Cliente Antecedência ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+
+  const card = page.getByRole("region", { name: "Antecedência das parcelas do fixo" });
+  await expect(card).toContainText("Do escritório:");
+  await card.getByRole("button", { name: "Editar" }).click();
+  await card.getByRole("textbox", { name: "Em reais (dias)" }).fill("400");
+  await card.getByRole("button", { name: "Salvar" }).click();
+  await expect(card.getByRole("alert")).toContainText("de 0 a 365");
+  await card.getByRole("textbox", { name: "Em reais (dias)" }).fill("7");
+  await card.getByRole("button", { name: "Salvar" }).click();
+  await expect(card.getByRole("status")).toHaveText("Antecedência do cliente salva.");
+  await expect(card.getByRole("definition").first()).toHaveText("7");
+});
