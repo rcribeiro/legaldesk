@@ -10,112 +10,51 @@ public partial class BillingReview : Migration
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<string>(
-            name: "CHANGES",
-            table: "TIME_ENTRY_APPROVAL_HISTORY",
-            type: "CLOB",
-            nullable: true);
-
-        migrationBuilder.AddColumn<string>(
-            name: "KIND",
-            table: "TIME_ENTRY_APPROVAL_HISTORY",
-            type: "NVARCHAR2(10)",
-            maxLength: 10,
-            nullable: false,
-            defaultValue: "Quality");
-
-        migrationBuilder.AddColumn<DateTimeOffset>(
-            name: "BILLING_REVIEWED_AT",
-            table: "TIME_ENTRY",
-            type: "TIMESTAMP(7) WITH TIME ZONE",
-            nullable: true);
-
-        migrationBuilder.AddColumn<string>(
-            name: "BILLING_REVIEWED_BY",
-            table: "TIME_ENTRY",
-            type: "NVARCHAR2(200)",
-            maxLength: 200,
-            nullable: true);
-
-        migrationBuilder.AddColumn<string>(
-            name: "BILLING_REVIEW_STATUS",
-            table: "TIME_ENTRY",
-            type: "NVARCHAR2(10)",
-            maxLength: 10,
-            nullable: false,
-            defaultValue: "Pending");
-
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES",
-            table: "TIME_ENTRY_APPROVAL_HISTORY",
-            sql: "CHANGES IS JSON");
-
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_TIME_ENTRY_APPROVAL_HISTORY_KIND",
-            table: "TIME_ENTRY_APPROVAL_HISTORY",
-            sql: "KIND IN ('Quality', 'Billing')");
+        // Safe to run again after a partial apply (Oracle DDL commits each statement): an existing column (ORA-01430) or
+        // constraint (ORA-02264) is left as it is; CHECKs added ENABLE NOVALIDATE (new rows checked at once, no scan under lock)
+        // and then validated, which reads the table while saves go on (docs/specs/time-review-by-matter.md §4).
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY ADD (CHANGES CLOB)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1430 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY ADD (KIND NVARCHAR2(10) DEFAULT ''Quality'' NOT NULL)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1430 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY ADD (BILLING_REVIEWED_AT TIMESTAMP(7) WITH TIME ZONE)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1430 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY ADD (BILLING_REVIEWED_BY NVARCHAR2(200))'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1430 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY ADD (BILLING_REVIEW_STATUS NVARCHAR2(10) DEFAULT ''Pending'' NOT NULL)'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1430 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY ADD CONSTRAINT CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES CHECK (CHANGES IS JSON) ENABLE NOVALIDATE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2264 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY ADD CONSTRAINT CK_TIME_ENTRY_APPROVAL_HISTORY_KIND CHECK (KIND IN (''Quality'', ''Billing'')) ENABLE NOVALIDATE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2264 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY ADD CONSTRAINT CK_TIME_ENTRY_BILLING_REVIEW_STATUS CHECK (BILLING_REVIEW_STATUS IN (''Pending'', ''Reviewed'')) ENABLE NOVALIDATE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2264 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY MODIFY CONSTRAINT CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES VALIDATE");
+        migrationBuilder.Sql("ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY MODIFY CONSTRAINT CK_TIME_ENTRY_APPROVAL_HISTORY_KIND VALIDATE");
+        migrationBuilder.Sql("ALTER TABLE TIME_ENTRY MODIFY CONSTRAINT CK_TIME_ENTRY_BILLING_REVIEW_STATUS VALIDATE");
 
         // Revisão por caso's level 2 (docs/specs/time-review-by-matter.md §4): ONLINE, or plain where the edition lacks online
         // builds (ORA-00439); an existing one (a rerun) is kept.
         migrationBuilder.Sql("""
-            DECLARE
-              n NUMBER;
+        DECLARE
+          n NUMBER;
+        BEGIN
+          SELECT COUNT(*) INTO n FROM user_indexes WHERE index_name = 'IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID';
+          IF n = 0 THEN
             BEGIN
-              SELECT COUNT(*) INTO n FROM user_indexes WHERE index_name = 'IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID';
-              IF n = 0 THEN
-                BEGIN
-                  EXECUTE IMMEDIATE 'CREATE INDEX IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID ON TIME_ENTRY (MATTER_ID, BILLING_REVIEW_STATUS, WORKED_ON, CREATED_AT, ID) ONLINE';
-                EXCEPTION WHEN OTHERS THEN
-                  IF SQLCODE != -439 THEN RAISE; END IF;
-                  EXECUTE IMMEDIATE 'CREATE INDEX IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID ON TIME_ENTRY (MATTER_ID, BILLING_REVIEW_STATUS, WORKED_ON, CREATED_AT, ID)';
-                END;
-              END IF;
+              EXECUTE IMMEDIATE 'CREATE INDEX IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID ON TIME_ENTRY (MATTER_ID, BILLING_REVIEW_STATUS, WORKED_ON, CREATED_AT, ID) ONLINE';
+            EXCEPTION WHEN OTHERS THEN
+              IF SQLCODE != -439 THEN RAISE; END IF;
+              EXECUTE IMMEDIATE 'CREATE INDEX IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID ON TIME_ENTRY (MATTER_ID, BILLING_REVIEW_STATUS, WORKED_ON, CREATED_AT, ID)';
             END;
-            """);
-
-        migrationBuilder.AddCheckConstraint(
-            name: "CK_TIME_ENTRY_BILLING_REVIEW_STATUS",
-            table: "TIME_ENTRY",
-            sql: "BILLING_REVIEW_STATUS IN ('Pending', 'Reviewed')");
+          END IF;
+        END;
+        """);
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES",
-            table: "TIME_ENTRY_APPROVAL_HISTORY");
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_TIME_ENTRY_APPROVAL_HISTORY_KIND",
-            table: "TIME_ENTRY_APPROVAL_HISTORY");
-
-        migrationBuilder.DropIndex(
-            name: "IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID",
-            table: "TIME_ENTRY");
-
-        migrationBuilder.DropCheckConstraint(
-            name: "CK_TIME_ENTRY_BILLING_REVIEW_STATUS",
-            table: "TIME_ENTRY");
-
-        migrationBuilder.DropColumn(
-            name: "CHANGES",
-            table: "TIME_ENTRY_APPROVAL_HISTORY");
-
-        migrationBuilder.DropColumn(
-            name: "KIND",
-            table: "TIME_ENTRY_APPROVAL_HISTORY");
-
-        migrationBuilder.DropColumn(
-            name: "BILLING_REVIEWED_AT",
-            table: "TIME_ENTRY");
-
-        migrationBuilder.DropColumn(
-            name: "BILLING_REVIEWED_BY",
-            table: "TIME_ENTRY");
-
-        migrationBuilder.DropColumn(
-            name: "BILLING_REVIEW_STATUS",
-            table: "TIME_ENTRY");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'DROP INDEX IX_TIME_ENTRY_MATTER_ID_BILLING_REVIEW_STATUS_WORKED_ON_CREATED_AT_ID'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -1418 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY DROP CONSTRAINT CK_TIME_ENTRY_BILLING_REVIEW_STATUS'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY DROP CONSTRAINT CK_TIME_ENTRY_APPROVAL_HISTORY_KIND'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY DROP CONSTRAINT CK_TIME_ENTRY_APPROVAL_HISTORY_CHANGES'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -2443 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY DROP COLUMN BILLING_REVIEWED_BY'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -904 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY DROP COLUMN BILLING_REVIEWED_AT'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -904 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY DROP COLUMN BILLING_REVIEW_STATUS'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -904 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY DROP COLUMN KIND'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -904 THEN RAISE; END IF; END;");
+        migrationBuilder.Sql("BEGIN EXECUTE IMMEDIATE 'ALTER TABLE TIME_ENTRY_APPROVAL_HISTORY DROP COLUMN CHANGES'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -904 THEN RAISE; END IF; END;");
     }
 }

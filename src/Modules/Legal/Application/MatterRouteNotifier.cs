@@ -10,8 +10,13 @@ namespace LegalDesk.Modules.Legal.Application;
 /// </summary>
 internal sealed partial class MatterRouteNotifier(IMatterDirectory matters, IEnumerable<IMatterReviewRouteHandler> handlers, ILogger<MatterRouteNotifier> logger)
 {
+    /// <remarks>
+    /// Runs after Legal committed: the request's cancellation is not passed on (a User closing the page must not leave the read
+    /// model half written nor turn a saved Matter into an error), and any failure, a cancellation included, is only logged.
+    /// </remarks>
     public async Task NotifyAsync(IReadOnlyCollection<Guid> matterIds, CancellationToken ct)
     {
+        _ = ct;
         if (matterIds.Count == 0)
         {
             return;
@@ -19,13 +24,13 @@ internal sealed partial class MatterRouteNotifier(IMatterDirectory matters, IEnu
 
         try
         {
-            var reviewers = await matters.ReviewersAsync(matterIds, ct);
+            var reviewers = await matters.ReviewersAsync(matterIds, CancellationToken.None);
             foreach (var handler in handlers)
             {
-                await handler.OnMatterReviewersChangedAsync(reviewers.Values.ToList(), ct);
+                await handler.OnMatterReviewersChangedAsync(reviewers.Values.ToList(), CancellationToken.None);
             }
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
             LogFailed(logger, matterIds.Count, e);
         }
