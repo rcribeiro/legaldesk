@@ -36,6 +36,9 @@ import {
 import { ApprovalBadge } from "./approval-badge";
 import { formatDuration, parseDuration } from "./duration";
 import { matterReviewMessages } from "./matter-review-messages";
+import { NO_CODES, type EntryCodeValues } from "@/features/ebilling/api";
+
+import { EbillingFields } from "./ebilling-fields";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
 
@@ -330,7 +333,11 @@ export function MatterReviewEntriesPage() {
   const [busy, setBusy] = useState(false);
   const [narrative, setNarrative] = useState<{ entry: TimeEntry; text: string } | null>(null);
   // Review edits (docs/specs/time-review-by-matter.md §3.6): transfer, a new day, and recording on this Matter.
-  const [transfer, setTransfer] = useState<{ entries: TimeEntry[]; to: PickedMatter | null } | null>(null);
+  const [transfer, setTransfer] = useState<{
+    entries: TimeEntry[];
+    to: PickedMatter | null;
+    codes: EntryCodeValues;
+  } | null>(null);
   const [newDay, setNewDay] = useState<{ entry: TimeEntry; day: string } | null>(null);
   const [recording, setRecording] = useState<{
     who: ProfessionalOption | null;
@@ -338,6 +345,7 @@ export function MatterReviewEntriesPage() {
     day: string;
     time: string;
     narrative: string;
+    codes: EntryCodeValues;
   } | null>(null);
   const types = useApi<ActivityType[]>(recording ? "/api/activity-types?active=true" : null);
   const [cut, setCut] = useState<{ entry: TimeEntry; text: string; justification: string } | null>(null);
@@ -471,6 +479,7 @@ export function MatterReviewEntriesPage() {
       workedOn: recording.day,
       minutes,
       narrative: recording.narrative.trim(),
+      ebilling: recording.codes,
       onReview: true,
     });
     setBusy(false);
@@ -601,7 +610,7 @@ export function MatterReviewEntriesPage() {
           variant="outline"
           disabled={busy || chosen.length === 0 || !mayTransfer}
           title={mayTransfer ? undefined : m.notPermitted}
-          onClick={() => setTransfer({ entries: chosen, to: null })}
+          onClick={() => setTransfer({ entries: chosen, to: null, codes: NO_CODES })}
         >
           <Icon name="drive_file_move" /> {m.transfer}
         </Button>
@@ -610,11 +619,29 @@ export function MatterReviewEntriesPage() {
           disabled={busy || !mayRecord}
           title={mayRecord ? undefined : m.notPermitted}
           data-tour="matter-review-record"
-          onClick={() => setRecording({ who: null, activityTypeId: "", day: to, time: "", narrative: "" })}
+          onClick={() =>
+            setRecording({ who: null, activityTypeId: "", day: to, time: "", narrative: "", codes: NO_CODES })
+          }
         >
           <Icon name="more_time" /> {m.recordHere}
         </Button>
       </div>
+      {(!mayReview || !mayApprove || !mayReject || !mayBillable || !mayTransfer || !mayRecord) && (
+        <p className="text-xs text-muted-foreground" id="matter-review-disabled-reasons">
+          {format(m.disabledReasons, {
+            actions: [
+              !mayReview && m.markReviewed,
+              !mayBillable && m.markNotBillable,
+              !mayApprove && m.approve,
+              !mayReject && m.reject,
+              !mayTransfer && m.transfer,
+              !mayRecord && m.recordHere,
+            ]
+              .filter(Boolean)
+              .join(", "),
+          })}
+        </p>
+      )}
       {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
       {items && items.length === 0 ? (
         <EmptyState icon="fact_check" title={m.emptyTitle} body={m.emptyBody} />
@@ -940,6 +967,9 @@ export function MatterReviewEntriesPage() {
               onClick={() =>
                 void reviewEdit("/api/time-entries/transfer", {
                   matterId: transfer.to!.id,
+                  // The new Matter's e-billing codes when its Profile asks for them (ADR-0037); otherwise each entry keeps its own.
+                  ebilling:
+                    transfer.codes.phase || transfer.codes.task || transfer.codes.activity ? transfer.codes : null,
                   items: transfer.entries.map((e) => ({ id: e.id, version: e.version })),
                 }).then((ok) => ok && setTransfer(null))
               }
@@ -950,13 +980,21 @@ export function MatterReviewEntriesPage() {
         }
       >
         {transfer && (
-          <Field id="matter-review-transfer" label={m.matter}>
-            <MatterPicker
-              id="matter-review-transfer"
-              value={transfer.to}
-              onChange={(to) => setTransfer({ ...transfer, to })}
+          <div className="flex flex-col gap-3">
+            <Field id="matter-review-transfer" label={m.matter}>
+              <MatterPicker
+                id="matter-review-transfer"
+                value={transfer.to}
+                onChange={(to) => setTransfer({ ...transfer, to })}
+              />
+            </Field>
+            <EbillingFields
+              matterId={transfer.to?.id ?? null}
+              value={transfer.codes}
+              onChange={(codes) => setTransfer({ ...transfer, codes })}
+              errors={{}}
             />
-          </Field>
+          </div>
         )}
       </Dialog>
       <Dialog
@@ -1051,6 +1089,12 @@ export function MatterReviewEntriesPage() {
                 onChange={(e) => setRecording({ ...recording, narrative: e.target.value })}
               />
             </Field>
+            <EbillingFields
+              matterId={matterId ?? null}
+              value={recording.codes}
+              onChange={(codes) => setRecording({ ...recording, codes })}
+              errors={{}}
+            />
           </div>
         )}
       </Dialog>

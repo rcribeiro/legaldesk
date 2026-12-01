@@ -307,53 +307,213 @@ internal sealed partial class TimeEntryService(
         await OwnProfessionalIdAsync(actor, ct) is { } own
         && (await matters.ReviewersAsync([matterId], ct)).GetValueOrDefault(matterId)?.RoleOf(own) is not null;
 
+    /// <summary>A review edit of one entry: another Matter (transfer) or another day.</summary>
+    internal sealed record ReviewEdit(TimeEntry Entry, Guid? MatterId, DateOnly? WorkedOn);
+
+    /// <summary>Locks the Professionals' rows in id order (one statement each), so two batches never wait on each other in a cycle.</summary>
+    internal Task LockForReviewAsync(IEnumerable<Guid> professionalIds, CancellationToken ct) => LockProfessionalsAsync(professionalIds.Cast<Guid?>(), ct);
+
     /// <summary>
-    /// A review edit of the record by a Matter reviewer (docs/specs/time-review-by-matter.md §3.6): another Matter (transfer) or
-    /// another day, with every rule of an edit except the right to record for that Professional, which the route replaces. Not on
-    /// Approved or locked entries; Cut-off checked on the stored day and the new one (an Unlock, a Reclassification Window or
-    /// time-entries.closed-period passes, audited); a Reviewed entry goes back to Pending; the quality status is kept (a
-    /// reviewer's edit is no resubmission); a transfer clears a set Billable Time. Saved by the caller (bulk: one transaction).
+    /// Review edits of the record by a Matter reviewer (docs/specs/time-review-by-matter.md §3.6): another Matter (transfer) or
+    /// another day, with the rules of an edit except the right to record for that Professional, which the route replaces. Reads
+    /// once per batch what every entry needs (Matters, Professionals, Activity Types, the Cut-off, the Tenant policy, the
+    /// e-billing check per target and codes), so 500 entries cost a few queries, not thousands. The caller holds the
+    /// transaction and the Professionals' locks, and saves. Not on Approved or locked entries; the stored day and a new day are
+    /// Cut-off checked (an Unlock or time-entries.closed-period passes; a Reclassification Window only a transfer, which keeps
+    /// the day, ADR-0042 §4); a Reviewed entry goes back to Pending; the quality status is kept (no resubmission); a transfer
+    /// clears a set Billable Time. Each entry answers on its own: null problems means applied.
     /// </summary>
-    internal async Task<(TimeEntry? Entry, IReadOnlyList<FieldProblem> Problems)> ApplyReviewEditAsync(
-        TimeEntry entry, Guid? matterId, DateOnly? workedOn, EbillingInput? ebilling, string action, Actor actor, CancellationToken ct)
+    internal async Task<IReadOnlyList<IReadOnlyList<FieldProblem>>> ApplyReviewEditsAsync(
+        IReadOnlyList<ReviewEdit> edits, EbillingInput? ebilling, string action, Actor actor, CancellationToken ct)
     {
-        var input = new TimeEntryInput(entry.ProfessionalId, matterId ?? entry.MatterId, entry.ActivityTypeId, workedOn ?? entry.WorkedOn, entry.WorkedMinutes,
-            entry.Narrative, entry.Note, null, Ebilling: ebilling ?? EbillingInput.Of(entry.Ebilling));
-        await LockProfessionalsAsync([entry.ProfessionalId], ct);
-        var (data, problems) = await ValidateAsync(input, entry, actor, ct);
-        if (problems.Count > 0)
-        {
-            return (null, problems);
-        }
-
-        var before = (Matter: entry.MatterId, Day: entry.WorkedOn);
-        entry.Update(data!, actor.Login, clock.Now);
+        var policy = await TimeEntryPolicy.ReadAsync(settings, ct);
+        var found = await matters.GetAsync(edits.SelectMany(e => new[] { e.Entry.MatterId, e.MatterId ?? e.Entry.MatterId }).Distinct().ToList(), ct);
+        var professionalIds = edits.Select(e => e.Entry.ProfessionalId).Distinct().ToList();
+        var professionals = await db.Professionals.AsNoTracking().WhereIn(p => p.Id, professionalIds).ToDictionaryAsync(p => p.Id, ct);
+        var typeIds = edits.Select(e => e.Entry.ActivityTypeId).Distinct().ToList();
+        var types = await db.ActivityTypes.AsNoTracking().WhereIn(a => a.Id, typeIds).ToDictionaryAsync(a => a.Id, a => a.Active, ct);
+        var cutoff = await CutoffAsync(actor, professionalIds.Cast<Guid?>(), ct);
+        var codes = new Dictionary<(Guid Matter, string? Phase, string? Task, string? Activity), (EbillingCodes? Codes, List<FieldProblem> Problems)>();
         var now = clock.Now;
-        var changes = new List<FieldChange>();
-        if (before.Matter != entry.MatterId)
+        var answers = new List<IReadOnlyList<FieldProblem>>(edits.Count);
+        foreach (var (entry, matterId, workedOn) in edits)
         {
-            changes.Add(new FieldChange("matterId", before.Matter, entry.MatterId));
+            var problems = new List<FieldProblem>();
+            var passes = new List<CutoffPass>();
+            var target = matterId ?? entry.MatterId;
+            var day = workedOn ?? entry.WorkedOn;
+            var matter = found.GetValueOrDefault(target);
+            if (entry.Locked)
+            {
+                problems.Add(new("id", "entry-locked", "This time entry is billed, written off, reviewed or on a pre-bill, and can't be changed."));
+            }
+            else if (entry.Approved)
+            {
+                problems.Add(new("id", EntryApproved, EntryApprovedMessage));
+            }
+            else if (professionals.GetValueOrDefault(entry.ProfessionalId)?.Status != ProfessionalStatus.Active)
+            {
+                problems.Add(new("professionalId", "professional-inactive", "This Professional is inactive and their time can't be changed."));
+            }
+            else if (matter is null)
+            {
+                problems.Add(new("matterId", "required", "Choose the Matter."));
+            }
+            else if (matter.TimeEntriesBlocked || (target != entry.MatterId && found.GetValueOrDefault(entry.MatterId)?.TimeEntriesBlocked == true))
+            {
+                problems.Add(new("matterId", "matter-time-entries-blocked", "Time entries are blocked on this Matter."));
+            }
+            else if (matter.Closed && matter.ClosedOn is { } closedOn && day > closedOn && !actor.Can(Permissions.TimeEntriesClosedMatter))
+            {
+                problems.Add(new("matterId", "matter-closed", "This Matter is closed: it accepts time only up to its close date."));
+            }
+            else if (day > clock.Today && !policy.AcceptsFutureDays(matter.ClientId))
+            {
+                problems.Add(new("workedOn", "future-date", "Time can't be recorded for a future day."));
+            }
+            else if (!types.GetValueOrDefault(entry.ActivityTypeId))
+            {
+                problems.Add(new("activityTypeId", "activity-type-inactive", "This Activity Type is inactive and can't be used."));
+            }
+            else if (string.IsNullOrWhiteSpace(entry.Narrative))
+            {
+                problems.Add(new("narrative", "required", "Describe the work done."));
+            }
+
+            if (problems.Count == 0 && cutoff is not null)
+            {
+                // The stored day: an Unlock or the exemption passes; a Reclassification Window only when the day stays (a transfer).
+                if (cutoff.Check(entry.ProfessionalId, entry.WorkedOn) is var (stored, storedPass) && stored is not null)
+                {
+                    var clientId = found.GetValueOrDefault(entry.MatterId)?.ClientId ?? Guid.Empty;
+                    var window = day == entry.WorkedOn
+                        ? cutoff.Windows.FirstOrDefault(w => w.Covers(actor.Login, entry.ProfessionalId, entry.WorkedOn, entry.MatterId, clientId, cutoff.Now))
+                        : null;
+                    var pass = storedPass ?? (window is null ? null : new CutoffPass(CutoffBypass.ReclassificationWindow, window.Id, null, window.Reason));
+                    if (pass is null)
+                    {
+                        problems.Add(ClosedProblem(stored, cutoff.Calendars.Tenant, stored: true));
+                    }
+                    else
+                    {
+                        passes.Add(pass);
+                    }
+                }
+
+                if (problems.Count == 0 && day != entry.WorkedOn && cutoff.Check(entry.ProfessionalId, day) is var (closed, newPass) && closed is not null)
+                {
+                    if (newPass is null)
+                    {
+                        problems.Add(ClosedProblem(closed, cutoff.Calendars.Tenant, stored: false));
+                    }
+                    else if (!passes.Contains(newPass))
+                    {
+                        passes.Add(newPass);
+                    }
+                }
+            }
+
+            if (problems.Count == 0 && day != entry.WorkedOn)
+            {
+                // A day change adds the time to another day: the 24-hour day and the Category's Daily Hour Limit (one entry).
+                var recorded = await db.TimeEntries.AsNoTracking()
+                    .Where(e => e.ProfessionalId == entry.ProfessionalId && e.WorkedOn == day && e.Id != entry.Id).SumAsync(e => e.WorkedMinutes, ct);
+                if (recorded + entry.WorkedMinutes > TimeEntryRules.MinutesPerDay)
+                {
+                    problems.Add(new("workedOn", "day-over-24h", $"This day would have more than 24 hours for this Professional ({recorded} minutes already recorded)."));
+                }
+                else if (await DailyLimitOfAsync(professionals[entry.ProfessionalId], day, ct) is { } limit && recorded + entry.WorkedMinutes > limit.Minutes
+                    && !IsExemptFromDailyHourLimit(actor))
+                {
+                    problems.Add(new("workedOn", "over-daily-hour-limit",
+                        $"Professionals of the Category {limit.CategoryCode} record at most {limit.Minutes} minutes a day ({recorded} minutes already recorded on this day)."));
+                }
+            }
+
+            EbillingCodes? entryCodes = null;
+            if (problems.Count == 0)
+            {
+                // E-billing codes against the target Matter's Profile (ADR-0037 §5): the codes sent, else the entry's own; checked
+                // once per Matter and codes.
+                var sent = ebilling ?? EbillingInput.Of(entry.Ebilling);
+                var key = (target, sent?.Phase, sent?.Task, sent?.Activity);
+                if (!codes.TryGetValue(key, out var checkedCodes))
+                {
+                    var found2 = new List<FieldProblem>();
+                    checkedCodes = (await ebillingCheck.CheckAsync(target, sent, found2, ct), found2);
+                    codes[key] = checkedCodes;
+                }
+
+                problems.AddRange(checkedCodes.Problems);
+                entryCodes = checkedCodes.Codes;
+            }
+
+            if (problems.Count > 0)
+            {
+                answers.Add(problems);
+                continue;
+            }
+
+            var before = (Matter: entry.MatterId, Day: entry.WorkedOn);
+            entry.Update(new TimeEntryData(entry.ProfessionalId, target, entry.ActivityTypeId, day, entry.WorkedMinutes, entry.Narrative!, entry.Note, entry.Billable, entryCodes),
+                actor.Login, now);
+            var changes = new List<FieldChange>();
+            if (before.Matter != entry.MatterId)
+            {
+                changes.Add(new FieldChange("matterId", before.Matter, entry.MatterId));
+            }
+
+            if (before.Day != entry.WorkedOn)
+            {
+                changes.Add(new FieldChange("workedOn", before.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    entry.WorkedOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+            }
+
+            db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, action, entry.ApprovalStatus, changes, null, actor.Login, now, ReviewKind.Quality));
+            if (entry.ResetBillingReview())
+            {
+                db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "review-reset", entry.ApprovalStatus, null, null, actor.Login, now));
+            }
+
+            foreach (var pass in passes)
+            {
+                db.TimeEntryCutoffUses.Add(TimeEntryCutoffUse.Of(entry.Id, action, pass.Bypass, pass.ExceptionId, pass.Permission, pass.Reason, actor.Login, now));
+            }
+
+            answers.Add([]);
         }
 
-        if (before.Day != entry.WorkedOn)
-        {
-            changes.Add(new FieldChange("workedOn", before.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-                entry.WorkedOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
-        }
-
-        db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, action, entry.ApprovalStatus, changes, null, actor.Login, now, ReviewKind.Quality));
-        if (changes.Count > 0 && entry.ResetBillingReview())
-        {
-            db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "review-reset", entry.ApprovalStatus, null, null, actor.Login, now));
-        }
-
-        AuditPasses(entry.Id, action, actor);
-        return (entry, []);
+        return answers;
     }
 
-    /// <summary>Billing's coverage after a review edit moved an entry (another Matter or day), as for any save (ADR-0045 §2).</summary>
-    internal Task MovedAsync(TimeEntry entry, (Guid MatterId, DateOnly Day, bool Billable) before, string user, CancellationToken ct) =>
-        SavedViewAsync(entry, user, ct, before);
+    /// <summary>
+    /// Billing's coverage after review edits moved entries (ADR-0045 §2): one notice per distinct (Matter, month) left and per
+    /// distinct (Matter, month) reached, however many entries moved.
+    /// </summary>
+    internal async Task MovedAsync(IReadOnlyCollection<(Guid FromMatter, DateOnly FromDay, bool WasBillable, Guid ToMatter, DateOnly ToDay, bool Billable)> moves, string user, CancellationToken ct)
+    {
+        static (Guid, int, int) Month(Guid matter, DateOnly day) => (matter, day.Year, day.Month);
+        foreach (var removed in moves.Where(m => m.WasBillable && Month(m.FromMatter, m.FromDay) != Month(m.ToMatter, m.ToDay))
+            .GroupBy(m => Month(m.FromMatter, m.FromDay)).Select(g => g.First()))
+        {
+            await WorkRemovedAsync(removed.FromMatter, removed.FromDay, user, ct);
+        }
+
+        foreach (var reached in moves.Where(m => m.Billable).GroupBy(m => Month(m.ToMatter, m.ToDay)).Select(g => g.First()))
+        {
+            foreach (var handler in workHandlers)
+            {
+                try
+                {
+                    await handler.OnWorkRecordedAsync(reached.ToMatter, WorkKinds.Fees, reached.ToDay, user, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    LogHandlerFailed(logger, reached.ToMatter, e);
+                }
+            }
+        }
+    }
 
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
     {
