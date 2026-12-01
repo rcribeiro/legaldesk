@@ -26,7 +26,7 @@ public sealed class LegalDemoData(IServiceProvider services)
         }
 
         var created = await services.GetRequiredService<ReferenceListService>()
-            .CreateAsync<Office>(new ReferenceEntryData(code, name, null, null, Active: true), null, Seed, ct);
+            .CreateAsync<Office>(new ReferenceEntryData(code, name, null, null, Active: true), null, null, Seed, ct);
         return Check(created, $"office {code}").Id;
     }
 
