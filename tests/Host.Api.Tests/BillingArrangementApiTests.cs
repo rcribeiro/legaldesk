@@ -20,7 +20,7 @@ namespace LegalDesk.Host.Api.Tests;
 /// <summary>Billing Arrangements, Acceptance Examples 1-6, 9 and 15 of docs/specs/billing-arrangements.md (ADR-0045). Synthetic data only.</summary>
 public sealed class BillingArrangementApiTests(DatabaseFixture database)
 {
-    private static readonly string ThisMonth = DateTime.UtcNow.ToString("yyyy-MM-01");
+    private static readonly string ThisMonth = FirmClock.ThisMonth().ToString("yyyy-MM-01");
 
     [Fact]
     public async Task Example_1_a_new_Matter_gets_its_own_arrangement_covering_every_kind_from_its_opening_month()

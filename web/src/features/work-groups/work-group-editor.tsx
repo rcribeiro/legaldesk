@@ -572,6 +572,7 @@ function Editor({ existing }: { existing: WorkGroup | null }) {
 function threeMonthsBefore(today: string): string {
   const d = new Date(`${today}T00:00:00Z`);
   d.setUTCMonth(d.getUTCMonth() - 3);
+  // eslint-disable-next-line no-restricted-syntax -- arithmetic on a date-only value, not today
   return d.toISOString().slice(0, 10);
 }
 
