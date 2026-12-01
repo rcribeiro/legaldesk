@@ -8,6 +8,13 @@ import { defineMessages } from "@/i18n/locale";
 export const matterReviewMessages = defineMessages({
   "pt-BR": {
     title: "Revisão por caso",
+    transfer: "Transferir para outro caso",
+    transferHelp:
+      "Os lançamentos vão para o caso escolhido; o tempo revisado volta a acompanhar o tempo trabalhado e os revisados voltam para a revisar.",
+    editDay: "Editar data",
+    approvedReason: "Aprovado: desfaça a aprovação para mudar a data",
+    recordHere: "Lançar horas neste caso",
+    recorded: "Lançamento registrado.",
     client: "Cliente",
     approve: "Aprovar",
     reject: "Recusar",
@@ -96,6 +103,8 @@ export const matterReviewMessages = defineMessages({
     "code.justification-required": "falta a justificativa do corte",
     "code.out-of-range": "o tempo vai de 0 a 24 horas",
     "code.stale": "mudou desde que você abriu a lista",
+    "code.same-matter": "já está nesse caso",
+    "code.review-edit-not-permitted": "seu perfil não permite esta ação",
     "code.cannot-approve-own": "ninguém aprova as próprias horas",
     "code.approval-not-permitted": "seu perfil não permite esta ação",
     "code.not-your-team": "você não revisa este caso",
@@ -103,6 +112,13 @@ export const matterReviewMessages = defineMessages({
   },
   en: {
     title: "Matter review",
+    transfer: "Transfer to another matter",
+    transferHelp:
+      "The entries move to the chosen matter; billable time follows the worked time again and reviewed entries go back to review.",
+    editDay: "Edit the date",
+    approvedReason: "Approved: undo the approval to change the date",
+    recordHere: "Record time on this matter",
+    recorded: "Time entry recorded.",
     client: "Client",
     approve: "Approve",
     reject: "Reject",
@@ -190,6 +206,8 @@ export const matterReviewMessages = defineMessages({
     "code.justification-required": "the reason for the cut is missing",
     "code.out-of-range": "time goes from 0 to 24 hours",
     "code.stale": "it changed since you opened the list",
+    "code.same-matter": "it is already on that matter",
+    "code.review-edit-not-permitted": "your role doesn't allow this action",
     "code.cannot-approve-own": "nobody approves their own time",
     "code.approval-not-permitted": "your role doesn't allow this action",
     "code.not-your-team": "you don't review this matter",
@@ -197,6 +215,13 @@ export const matterReviewMessages = defineMessages({
   },
   es: {
     title: "Revisión por asunto",
+    transfer: "Transferir a otro asunto",
+    transferHelp:
+      "Los registros pasan al asunto elegido; el tiempo facturable vuelve a seguir el tiempo trabajado y los revisados vuelven a por revisar.",
+    editDay: "Editar la fecha",
+    approvedReason: "Aprobado: deshaz la aprobación para cambiar la fecha",
+    recordHere: "Registrar horas en este asunto",
+    recorded: "Registro guardado.",
     client: "Cliente",
     approve: "Aprobar",
     reject: "Rechazar",
@@ -286,6 +311,8 @@ export const matterReviewMessages = defineMessages({
     "code.justification-required": "falta la justificación del recorte",
     "code.out-of-range": "el tiempo va de 0 a 24 horas",
     "code.stale": "cambió desde que abriste la lista",
+    "code.same-matter": "ya está en ese asunto",
+    "code.review-edit-not-permitted": "tu perfil no permite esta acción",
     "code.cannot-approve-own": "nadie aprueba sus propias horas",
     "code.approval-not-permitted": "tu perfil no permite esta acción",
     "code.not-your-team": "no revisas este asunto",

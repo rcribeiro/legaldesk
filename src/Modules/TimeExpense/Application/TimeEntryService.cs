@@ -264,12 +264,22 @@ internal sealed partial class TimeEntryService(
     /// <param name="billableCopied">The billable flag is copied from an existing entry (Duplicate), not chosen by the User.</param>
     private async Task<Outcome<TimeEntryView>> CreateAsync(TimeEntryInput input, Actor actor, bool billableCopied, CancellationToken ct)
     {
-        if (!actor.Can(Permissions.TimeEntriesRecord) && !actor.Can(Permissions.TimeEntriesRecordForOthers))
+        // Recording on Revisão por caso (docs/specs/time-review-by-matter.md §3.6): for any active Professional on a Matter of
+        // the User's route, with time-entries.record-on-review; the route replaces the right to record for that Professional.
+        var onReview = input.OnReview && input.MatterId is { } reviewMatter && actor.Can(Permissions.TimeEntriesRecordOnReview)
+            && await OnMatterRouteAsync(actor, reviewMatter, ct);
+        if (input.OnReview && !onReview)
+        {
+            return new(default, [new("matterId", "not-your-matter", "You record time from matter review only on the matters you review, with a role that allows it.")],
+                Forbidden: true);
+        }
+
+        if (!onReview && !actor.Can(Permissions.TimeEntriesRecord) && !actor.Can(Permissions.TimeEntriesRecordForOthers))
         {
             return NotPermitted();
         }
 
-        if (input.ProfessionalId is { } p && await RefusalAsync(actor, WorkGroupRight.Record, p, input.WorkedOn, ct) is { } refused)
+        if (!onReview && input.ProfessionalId is { } p && await RefusalAsync(actor, WorkGroupRight.Record, p, input.WorkedOn, ct) is { } refused)
         {
             return refused;
         }
@@ -291,6 +301,59 @@ internal sealed partial class TimeEntryService(
         await transaction.CommitAsync(ct);
         return Outcome<TimeEntryView>.Ok(Shown(await SavedViewAsync(entry, actor.Login, ct), await BillingVisibilityAsync(actor, ct)));
     }
+
+    /// <summary>Whether the actor's Professional is on the Matter's review route now (ADR-0053 §3), read from the Matter itself.</summary>
+    internal async Task<bool> OnMatterRouteAsync(Actor actor, Guid matterId, CancellationToken ct) =>
+        await OwnProfessionalIdAsync(actor, ct) is { } own
+        && (await matters.ReviewersAsync([matterId], ct)).GetValueOrDefault(matterId)?.RoleOf(own) is not null;
+
+    /// <summary>
+    /// A review edit of the record by a Matter reviewer (docs/specs/time-review-by-matter.md §3.6): another Matter (transfer) or
+    /// another day, with every rule of an edit except the right to record for that Professional, which the route replaces. Not on
+    /// Approved or locked entries; Cut-off checked on the stored day and the new one (an Unlock, a Reclassification Window or
+    /// time-entries.closed-period passes, audited); a Reviewed entry goes back to Pending; the quality status is kept (a
+    /// reviewer's edit is no resubmission); a transfer clears a set Billable Time. Saved by the caller (bulk: one transaction).
+    /// </summary>
+    internal async Task<(TimeEntry? Entry, IReadOnlyList<FieldProblem> Problems)> ApplyReviewEditAsync(
+        TimeEntry entry, Guid? matterId, DateOnly? workedOn, EbillingInput? ebilling, string action, Actor actor, CancellationToken ct)
+    {
+        var input = new TimeEntryInput(entry.ProfessionalId, matterId ?? entry.MatterId, entry.ActivityTypeId, workedOn ?? entry.WorkedOn, entry.WorkedMinutes,
+            entry.Narrative, entry.Note, null, Ebilling: ebilling ?? EbillingInput.Of(entry.Ebilling));
+        await LockProfessionalsAsync([entry.ProfessionalId], ct);
+        var (data, problems) = await ValidateAsync(input, entry, actor, ct);
+        if (problems.Count > 0)
+        {
+            return (null, problems);
+        }
+
+        var before = (Matter: entry.MatterId, Day: entry.WorkedOn);
+        entry.Update(data!, actor.Login, clock.Now);
+        var now = clock.Now;
+        var changes = new List<FieldChange>();
+        if (before.Matter != entry.MatterId)
+        {
+            changes.Add(new FieldChange("matterId", before.Matter, entry.MatterId));
+        }
+
+        if (before.Day != entry.WorkedOn)
+        {
+            changes.Add(new FieldChange("workedOn", before.Day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                entry.WorkedOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, action, entry.ApprovalStatus, changes, null, actor.Login, now, ReviewKind.Quality));
+        if (changes.Count > 0 && entry.ResetBillingReview())
+        {
+            db.TimeEntryApprovalChanges.Add(TimeEntryApprovalChange.OfBilling(entry.Id, "review-reset", entry.ApprovalStatus, null, null, actor.Login, now));
+        }
+
+        AuditPasses(entry.Id, action, actor);
+        return (entry, []);
+    }
+
+    /// <summary>Billing's coverage after a review edit moved an entry (another Matter or day), as for any save (ADR-0045 §2).</summary>
+    internal Task MovedAsync(TimeEntry entry, (Guid MatterId, DateOnly Day, bool Billable) before, string user, CancellationToken ct) =>
+        SavedViewAsync(entry, user, ct, before);
 
     public async Task<Outcome<TimeEntryView>> UpdateAsync(Guid id, int version, TimeEntryInput input, Actor actor, CancellationToken ct)
     {
@@ -985,7 +1048,7 @@ internal static class TimeEntryQueries
 /// <remarks><see cref="Response"/>: the worker's response when saving a Rejected entry (it resubmits it).</remarks>
 public sealed record TimeEntryInput(
     Guid? ProfessionalId, Guid? MatterId, Guid? ActivityTypeId, DateOnly? WorkedOn, int? Minutes, string? Narrative, string? Note, bool? Billable,
-    Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null);
+    Guid? BilledAsProfessionalId = null, string? Response = null, EbillingInput? Ebilling = null, bool OnReview = false);
 
 public sealed record TimeEntryQuery(
     Guid? ProfessionalId, Guid? MatterId, Guid? ClientId, DateOnly? From, DateOnly? To, bool? WithIssues, int Page, int PageSize, bool? Team = null);

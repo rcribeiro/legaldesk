@@ -67,5 +67,15 @@ public sealed class ProfessionalReferencesPreloadTests(DatabaseFixture database,
         Assert.Equal("prof-inexistente", issues.Single(i => i.Code == "reviewer-not-found").LegacyValue);
         Assert.Equal("esc-inexistente", issues.Single(i => i.Code == "office-not-found").LegacyValue);
         Assert.Equal("prof-sumido", issues.Single(i => i.Code == "reviewer-not-migrated").LegacyValue);
+
+        // A rerun after a Matter's legacy reviewers were all removed (time-review-by-matter.md §6): its migrated Other Reviewers
+        // go. m-3 has none in the legacy copy; one migrated row is planted on it, as an earlier run would have left it.
+        var m3 = await legal.Matters.Include(m => m.OtherReviewers).SingleAsync(m => m.LegacyId == "m-3", ct);
+        m3.ApplyLegacyReviewers([(professionals.Single(p => p.Value == "prof-2").Key, "rev-removido")], "ldesk.cad_caso_revisores", "migration", DateTimeOffset.UtcNow);
+        await legal.SaveChangesAsync(ct);
+        legal.ChangeTracker.Clear();
+        Assert.True(await legal.MatterReviewers.AsNoTracking().AnyAsync(r => r.MatterId == m3.Id, ct));
+        await PreloadRunner.RunAsync(services, "pilot_preload", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
+        Assert.False(await legal.MatterReviewers.AsNoTracking().AnyAsync(r => r.MatterId == m3.Id, ct));
     }
 }
