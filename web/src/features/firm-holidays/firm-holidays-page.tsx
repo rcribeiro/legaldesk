@@ -52,7 +52,7 @@ export function FirmHolidaysPage() {
   const api = useApiClient();
   const { can } = useAccess();
   const canEdit = can("configuration.manage");
-  const { m, date, locale, format, number } = useI18n(firmHolidayMessages);
+  const { m, date, locale, format } = useI18n(firmHolidayMessages);
   const { m: lm } = useI18n(listMessages);
   const { m: pm } = useI18n(problemMessages);
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -501,7 +501,9 @@ export function FirmHolidaysPage() {
                     <span className="font-semibold">{h.name}</span>
                     {h.hoursOff != null && (
                       <span className="block text-xs text-muted-foreground">
-                        {format(m.hoursOffValue, { hours: number(h.hoursOff) })}
+                        {format(m.hoursOffValue, {
+                          hours: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(h.hoursOff),
+                        })}
                       </span>
                     )}
                     {h.source === "Preload" && (
