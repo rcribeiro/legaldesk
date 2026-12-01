@@ -78,6 +78,12 @@ public sealed class BillingArrangement : IVersioned
     /// </summary>
     public bool PayorsChangedByUser { get; private set; }
 
+    /// <summary>
+    /// Billing's Pre-load set the Payors from the legacy billing data (SISJURI's multipayer rows): the Payors belong to the arrangement
+    /// (ADR-0045), so Legal's step no longer puts back the Matter's single legacy Payor on a re-run. Billing's step keeps them in step.
+    /// </summary>
+    public bool PayorsSetByBillingPreload { get; private set; }
+
     /// <summary>Where a migrated row came from (ADR-0016), e.g. <c>ldesk.cad_caso</c> for a migrated Matter's own arrangement.</summary>
     public string? LegacySource { get; private set; }
 
@@ -250,6 +256,8 @@ public sealed class BillingArrangement : IVersioned
     }
 
     internal void MarkPayorsChangedByUser() => PayorsChangedByUser = true;
+
+    internal void MarkPayorsSetByBillingPreload() => PayorsSetByBillingPreload = true;
 
     /// <summary>A Fee Type whose method uses no fixed fee clears the terms (spec §2 rule 14).</summary>
     internal void ClearFixedFee() => FixedFee = new();

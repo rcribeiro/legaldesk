@@ -324,6 +324,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
                         .HasColumnType("NUMBER(1)")
                         .HasColumnName("PAYORS_CHANGED_BY_USER");
 
+                    b.Property<bool>("PayorsSetByBillingPreload")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("PAYORS_SET_BY_BILLING_PRELOAD");
+
                     b.Property<string>("Presentation")
                         .IsRequired()
                         .HasMaxLength(20)

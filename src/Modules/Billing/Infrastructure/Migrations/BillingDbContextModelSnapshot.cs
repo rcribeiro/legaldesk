@@ -322,6 +322,10 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("payors_changed_by_user");
 
+                    b.Property<bool>("PayorsSetByBillingPreload")
+                        .HasColumnType("boolean")
+                        .HasColumnName("payors_set_by_billing_preload");
+
                     b.Property<string>("Presentation")
                         .IsRequired()
                         .HasMaxLength(20)
