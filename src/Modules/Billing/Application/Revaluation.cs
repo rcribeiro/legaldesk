@@ -97,6 +97,10 @@ internal sealed class ValuationWriter(
         // The valuations and the "values changed" of the Pre-bills in review they reach are saved together (ADR-0041 §5).
         await using (var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null)
         {
+            // Lock order, always: claim rows first, then valuations. Up to here this transaction has only read (no valuation row or
+            // version is locked: the reads above take no locks and nothing is saved yet), so while it waits on a claim a unit holds,
+            // the unit never waits on it: a unit locks its claim, reads valuations (no locks), links Time Entries and writes its own
+            // rows, none of which this writer locks. A caller that passes in its own transaction must not have written valuations in it.
             if (changed.Count > 0)
             {
                 await LockUnitsAsync(entries, changed, ct);
