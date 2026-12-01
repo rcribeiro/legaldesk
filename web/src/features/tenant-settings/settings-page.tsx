@@ -4,7 +4,7 @@ import { useApiClient, type ApiProblem } from "@/api/http";
 import { problemMessages } from "@/api/problem-messages";
 import { problemText as describe } from "@/api/problem-text";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/form";
+import { Checkbox, Field, Input } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { ClientPicker } from "@/features/matters/client-picker";
 import { loadMatter, type PickedMatter } from "@/features/time-entries/api";
