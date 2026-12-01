@@ -759,6 +759,38 @@ public sealed class BillingArrangementApiTests(DatabaseFixture database)
         Assert.Equal((string)topOwn["id"]!, await FeesOf(below));
         var issues = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent", ct))!["items"]!.AsArray();
         Assert.Equal("Resolved", (string)Assert.Single(issues)!["state"]!);
+
+        // A month already on a Pre-bill of the stray arrangement can't move: the child stays there and the issue opens for its fees.
+        var belowGuid = Guid.Parse(below);
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BillingDbContext>();
+            var strayId = Guid.Parse((string)stray["id"]!);
+            await db.Coverage.Where(c => c.MatterId == belowGuid && c.ItemKind == ItemKind.Fees).ExecuteUpdateAsync(u => u.SetProperty(c => c.ArrangementId, strayId), ct);
+            db.Prebills.Add(LegalDesk.Modules.Billing.Domain.Prebill.Generate(990001, strayId, Guid.Parse((string)client["id"]!), null, FirmClock.ThisMonth().AddMonths(1).AddDays(-1),
+                "Fees", "BRL", null, null, "{}", "test", null, null, "test", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        Assert.Equal((string)stray["id"]!, await FeesOf(below));
+        var blocked = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent&state=Open", ct))!["items"]!.AsArray();
+        Assert.Equal("Fees", (string)Assert.Single(blocked)!["itemKind"]!);
+
+        // No longer a child: the next check resolves its issue.
+        var belowMatter = (await api.GetFromJsonAsync<JsonObject>($"/api/matters/{below}", ct))!;
+        await api.PutAsJsonAsync($"/api/matters/{below}", new { version = (int)belowMatter["version"]!, title = (string)belowMatter["title"]!, openedOn = (string)belowMatter["openedOn"]!, confidential = false, parentMatterId = (string?)null }, ct)
+            .OkAsync(ct);
+        await using (var scope = factory.Services.CreateTenantScope("ba_child_repair"))
+        {
+            await LegalDesk.Modules.Billing.BillingModule.RunCoverageCheckAsync(scope.ServiceProvider, ct);
+        }
+
+        Assert.Empty((await api.GetFromJsonAsync<JsonObject>($"/api/billing-issues?matterId={below}&code=child-not-on-parent&state=Open", ct))!["items"]!.AsArray());
     }
 
     private static string TenantMonth() =>
