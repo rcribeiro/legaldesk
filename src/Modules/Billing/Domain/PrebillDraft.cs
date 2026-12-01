@@ -14,6 +14,11 @@ public sealed record PrebillGenerated(PrebillDraft Draft) : PrebillUnitResult;
 /// <summary>Causes that keep the arrangement's Pre-bill from being correct: one Billing Issue each (billing-arrangements §13).</summary>
 public sealed record PrebillIssuesFound(IReadOnlyList<EmissionIssue> Issues) : PrebillUnitResult;
 
+/// <summary>
+/// Billing Issues another service already raised and keeps (the valuation drain's <c>valuation-pending</c>): the unit ends with them,
+/// raising nothing itself.
+/// </summary>
+
 /// <summary>No line results; <paramref name="Note"/> says which open Pre-bills hold the rest (spec §3.4 step 8).</summary>
 public sealed record PrebillNothingToBill(string? Note = null) : PrebillUnitResult;
 
@@ -31,7 +36,8 @@ public sealed record PrebillDraft(
     IReadOnlyList<PrebillDraftPayorAmount> PayorAmounts,
     IReadOnlyList<PrebillItemVersion> TimeEntries,
     Guid? BillingAttorneyId = null,
-    Guid? BillingOfficeId = null);
+    Guid? BillingOfficeId = null,
+    IReadOnlyList<PrebillItemVersion>? Instalments = null);
 
 /// <summary>A Matter section in Matter code order (<paramref name="Position"/> from 1).</summary>
 public sealed record PrebillDraftSection(Guid MatterId, int Position, decimal FeesGross, decimal Discounts, decimal Expenses = 0m);

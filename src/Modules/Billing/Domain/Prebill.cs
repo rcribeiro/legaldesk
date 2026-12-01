@@ -121,6 +121,22 @@ public sealed class Prebill : IVersioned
         MatterCount = sections.Count;
     }
 
+    /// <summary>
+    /// The current valuations of its lines differ by <paramref name="by"/> (null: they match again); the lines never change (ADR-0041 §5).
+    /// True when that changed what the header says.
+    /// </summary>
+    internal bool MarkValuesChanged(decimal? by)
+    {
+        if (ValuesChanged == (by is not null) && ValuesChangedBy == by)
+        {
+            return false;
+        }
+
+        ValuesChanged = by is not null;
+        ValuesChangedBy = by;
+        return true;
+    }
+
     /// <summary><i>Em revisão</i> → <i>Cancelada</i> with a reason (spec §3.2). The caller releases the items in the same transaction.</summary>
     internal void Cancel(string reason, string user, DateTimeOffset now)
     {

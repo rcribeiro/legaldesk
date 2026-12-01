@@ -18,12 +18,16 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// the queue retries the unit (3 runs, then <see cref="PrebillUnitOutcome.Failed"/>). A unit that committed is never run again: its
 /// outcome is final and the Pre-bill's <c>batch_unit_id</c> is unique.
 /// </summary>
-internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress) : IJobHandler
+internal sealed class PrebillUnitRunner(
+    BillingDbContext db, IPrebillGenerator generator, IPrebillItems items, BillingClock clock, PrebillBatchProgress progress, PrebillValuesChanged valuesChanged) : IJobHandler
 {
     public const string Kind = "prebill-unit";
 
     /// <summary>The worker runs this many units of a Tenant at once (ADR-0047 §8: <c>billing.prebillBatchParallelism</c>, default 4).</summary>
     public const int Parallelism = 4;
+
+    /// <summary>Tests only: runs after a Pre-bill is written and checked, before its unit commits (a revaluation racing the commit).</summary>
+    internal static Func<Task>? BeforeCommitForTests { get; set; }
 
     /// <summary>Lines written per statement batch (spec §4).</summary>
     public const int LineBatch = 500;
@@ -50,6 +54,29 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
             return;
         }
 
+        // Work that may wait runs before the transaction, holding no lock (the valuation drain, ADR-0041 §6).
+        var planned = await db.Arrangements.AsNoTracking().Include(a => a.Coverage).AsSplitQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
+        var prepared = await generator.PrepareAsync(batch, planned, PrebillRouting.Ranges(planned.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo), ct);
+
+        // The drain shares this scope's context and clears it after each batch it values: read the unit again, as it is now.
+        db.ChangeTracker.Clear();
+        unit = await db.PrebillBatchUnits.FirstAsync(u => u.Id == run.SubjectId, ct);
+        if (unit.Ended)
+        {
+            return;
+        }
+
+        if (prepared is PrebillIssuesFound { Issues.Count: > 0 } early)
+        {
+            // valuation-pending: linked to this batch, arrangement and period like every emission Issue.
+            var raised = await RaiseIssuesAsync(planned, batch, early.Issues, clock.Now, ct);
+            unit.End(PrebillUnitOutcome.BillingIssues, clock.Now, issues: raised, note: string.Join(", ", early.Issues.Select(i => i.Code).Distinct()));
+            await ReleaseClaimAsync(unit, ct);
+            await db.SaveChangesAsync(ct);
+            await progress.FinishIfDoneAsync(batch.Id, ct);
+            return;
+        }
+
         unit.Start(clock.Now);
         try
         {
@@ -63,6 +90,10 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
+            // The arrangement's row, locked until the commit: a revaluation of its Matters (ValuationWriter) takes the same row before
+            // saving, so it either finishes before this unit reads the valuations or flags this Pre-bill once it is committed. The row
+            // always exists (a claim row is inserted by the batch, possibly after a writer looked for it).
+            await db.Arrangements.Where(a => a.Id == unit.ArrangementId).ExecuteUpdateAsync(u => u.SetProperty(a => a.UpdatedAt, a => a.UpdatedAt), ct);
             var arrangement = await db.Arrangements.Include(a => a.Coverage).AsSplitQuery().FirstAsync(a => a.Id == unit.ArrangementId, ct);
             var feeType = arrangement.FeeTypeId is { } typeId ? await db.FeeTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == typeId, ct) : null;
             var ranges = PrebillRouting.Ranges(arrangement.Coverage, ItemKind.Fees, batch.FeesFrom, batch.FeesTo);
@@ -79,6 +110,12 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
                     break;
                 case PrebillGenerated generated:
                     var prebill = await WriteAsync(batch, unit, arrangement, generated.Draft, transaction, now, ct);
+                    await valuesChanged.AtCommitAsync(prebill, ct);
+                    if (BeforeCommitForTests is { } hook)
+                    {
+                        await hook();
+                    }
+
                     await ResolveIssuesAsync(arrangement.Id, batch, now, ct);
                     unit.End(PrebillUnitOutcome.Generated, now, prebill.Id);
                     break;
@@ -134,15 +171,19 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
     {
         await items.LinkAsync(draft.TimeEntries, transaction.GetDbTransaction(), ct);
 
-        // Its Fixed-fee Instalments: each must still be pending (another Pre-bill or a User may have taken it), else the unit retries.
+        // Its Fixed-fee Instalments: each must still be pending and as the generator read it (same version: not taken by another
+        // Pre-bill, its value and approval unchanged), and approved when the arrangement requires it; else the unit retries.
+        var read = (draft.Instalments ?? []).ToDictionary(i => i.Id, i => i.Version);
         var instalmentIds = draft.Lines.Where(l => l.Kind == PrebillLineKind.Instalment).Select(l => l.SourceId).ToList();
         foreach (var chunk in instalmentIds.Chunk(500))
         {
             var ids = chunk.ToList();
             var instalments = await db.Instalments.Where(i => ids.Contains(i.Id)).ToListAsync(ct);
-            if (instalments.Count != ids.Count || instalments.Any(i => i.Status != InstalmentStatus.Pending))
+            bool Current(FixedFeeInstalment i) => i.Status == InstalmentStatus.Pending && (draft.Instalments is null || (read.TryGetValue(i.Id, out var v) && v == i.Version))
+                && (i.Approved || !arrangement.InstalmentsNeedApproval);
+            if (instalments.Count != ids.Count || !instalments.All(Current))
             {
-                throw new PrebillItemsChangedException(ids.Count, instalments.Count(i => i.Status == InstalmentStatus.Pending));
+                throw new PrebillItemsChangedException(ids.Count, instalments.Count(Current));
             }
 
             foreach (var instalment in instalments)
@@ -195,7 +236,13 @@ internal sealed class PrebillUnitRunner(BillingDbContext db, IPrebillGenerator g
         var today = clock.Today;
         var matterIds = found.Select(i => i.MatterId).Distinct().ToList();
         var codes = found.Select(i => i.Code).Distinct().ToList();
-        var existing = await db.Issues.Where(i => matterIds.Contains(i.MatterId) && codes.Contains(i.Code) && i.ItemKind == ItemKind.Fees).ToListAsync(ct);
+        var existing = new List<BillingIssue>();
+        foreach (var chunk in matterIds.Chunk(500)) // Oracle allows at most 1,000 values in an IN list
+        {
+            var ids = chunk.ToList();
+            existing.AddRange(await db.Issues.Where(i => ids.Contains(i.MatterId) && codes.Contains(i.Code) && i.ItemKind == ItemKind.Fees).ToListAsync(ct));
+        }
+
         foreach (var cause in found.GroupBy(i => (i.Code, i.MatterId, Month: Months.Start(i.Month))))
         {
             var items = cause.Sum(i => i.Items);

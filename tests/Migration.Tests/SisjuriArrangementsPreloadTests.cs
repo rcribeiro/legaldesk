@@ -18,8 +18,7 @@ namespace LegalDesk.Migration.Tests;
 /// copies, groupings of services and expenses and Matter discounts, on the synthetic RCR tables (02-rcr-arrangements-synthetic.sql).
 /// Runs when LEGALDESK_TEST_LEGACY=1 (CI's Oracle job).
 /// </summary>
-// Lowers the static page size while it runs, so never beside the other tests that change shared legacy state.
-[Collection("Legacy writes")]
+[Collection(nameof(LegacyMutations))] // changes the shared synthetic legacy database (or a static setting): runs alone
 public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]
@@ -124,6 +123,9 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
             ["Database:Provider"] = database.Provider.ToString(),
         }.Concat(storage.Settings)).Build();
         await using var services = PreloadRunner.BuildServices(configuration);
+
+        // First as if LegalDesk 12 were the back-office (L): its rules take coverage on this Tenant.
+        await PreloadRunner.RunAsync(services, "sg_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
         await LegacyAsync("UPDATE ldesk.sis_preferencia SET valor = 'S' WHERE nome = 'LD_BACKOFFICE'", ct);
         try
         {
@@ -132,11 +134,18 @@ public sealed class SisjuriArrangementsPreloadTests(DatabaseFixture database, Le
             Assert.Equal((4L, 4L), (scan.For("billing-arrangement").Totals["rules:LD_BACKOFFICE=S"], scan.For("billing-arrangement").Totals["rulesNotApplied"]));
             Assert.False(scan.For("billing-group").Totals.ContainsKey("casosInLegacyRules"));
 
+            // Then the same Tenant with SISJURI as the back-office: every rule arrangement is deactivated and holds no coverage (its
+            // pending instalments stay, never billed by an inactive arrangement); every Matter is billed by active arrangements, no overlap.
             await PreloadRunner.RunAsync(services, "sg_s", "Pre-load", legacy.ConnectionString, "LDESK", dryRun: false, ct);
             await using var tenant = services.CreateTenantScope("sg_s");
             var billing = tenant.ServiceProvider.GetRequiredService<BillingDbContext>();
-            Assert.False(await billing.Arrangements.AnyAsync(a => a.LegacySource == "ldesk.cad_regra_faturamento", ct));
-            Assert.False(await billing.Instalments.AnyAsync(ct));
+            var rules = await billing.Arrangements.AsNoTracking().Include(a => a.Coverage).Where(a => a.LegacySource == "ldesk.cad_regra_faturamento").ToListAsync(ct);
+            Assert.Equal(4, rules.Count);
+            Assert.All(rules, r => Assert.Equal((false, 0), (r.Active, r.Coverage.Count)));
+            var coverage = await billing.Coverage.AsNoTracking().Join(billing.Arrangements, c => c.ArrangementId, a => a.Id, (c, a) => new { c.MatterId, c.ItemKind, c.ToMonth, a.Active })
+                .ToListAsync(ct);
+            Assert.All(coverage, c => Assert.True(c.Active));
+            Assert.All(coverage.Where(c => c.ToMonth == null).GroupBy(c => (c.MatterId, c.ItemKind)), g => Assert.Single(g));
 
             // Each Matter of an active rule (newest rule first); m-2's rule is inactive. No rule issue of the LegalDesk 12 path is raised.
             var issues = await tenant.ServiceProvider.GetRequiredService<DataIssuesDbContext>().Issues.AsNoTracking()

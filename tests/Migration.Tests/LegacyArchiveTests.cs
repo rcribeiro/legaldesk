@@ -16,8 +16,7 @@ namespace LegalDesk.Migration.Tests;
 /// The Legacy Archive (ADR-0029): every table, row and column of the synthetic legacy database, kept exactly, accounted
 /// for, re-runnable, and following changes and deletions. Runs when LEGALDESK_TEST_LEGACY=1.
 /// </summary>
-// Both change the shared synthetic legacy database while they run: never at the same time (the archive test checks a re-run changes nothing).
-[Collection("Legacy writes")]
+[Collection(nameof(LegacyMutations))] // changes the shared synthetic legacy database (or a static setting): runs alone
 public sealed class LegacyArchiveTests(DatabaseFixture database, LegacyOracleFixture legacy, StorageFixture storage)
 {
     [Fact]

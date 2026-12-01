@@ -1,7 +1,6 @@
 using System.Data.Common;
 using LegalDesk.Modules.Billing.Domain;
 using LegalDesk.Modules.TimeExpense.Contracts;
-using LegalDesk.Platform.Jobs.Contracts;
 
 namespace LegalDesk.Modules.Billing.Application.Prebills;
 
@@ -9,11 +8,17 @@ namespace LegalDesk.Modules.Billing.Application.Prebills;
 /// Decides what one unit bills for its arrangement (docs/specs/prebill-emission.md §3.4): reads the items through
 /// <see cref="IPrebillItems"/> on <see cref="PrebillUnitInput.Transaction"/>, values them and runs the money function, and answers a
 /// Pre-bill to write, Billing Issues or nothing to bill. It never writes: <see cref="PrebillUnitRunner"/> does, in the unit's
-/// transaction. Emission for the hourly and fixed-fee methods is plan step 7; until then the platform registers
-/// <see cref="EmissionNotAvailable"/> and tests register their own.
+/// transaction. The platform's is <see cref="EmissionGenerator"/> (hourly and fixed by instalments); tests may register their own.
 /// </summary>
 public interface IPrebillGenerator
 {
+    /// <summary>
+    /// Runs before the unit's transaction, for work that may wait (the valuation drain, ADR-0041 §6): null to go on, or an outcome that
+    /// ends the unit without generating. Holds no lock on the arrangement's items.
+    /// </summary>
+    Task<PrebillUnitResult?> PrepareAsync(PrebillBatch batch, BillingArrangement arrangement, IReadOnlyList<MatterDays> feesRanges, CancellationToken cancellationToken) =>
+        Task.FromResult<PrebillUnitResult?>(null);
+
     Task<PrebillUnitResult> GenerateAsync(PrebillUnitInput input, CancellationToken cancellationToken);
 }
 
@@ -28,15 +33,3 @@ public sealed record PrebillUnitInput(
     FeeType? FeeType,
     IReadOnlyList<MatterDays> FeesRanges,
     DbTransaction Transaction);
-
-/// <summary>
-/// The generator until emission exists (plan step 7): every unit fails at once with <c>emission-not-available</c>, so no wrong
-/// Pre-bill can be produced and the batch says why.
-/// </summary>
-internal sealed class EmissionNotAvailable : IPrebillGenerator
-{
-    public const string Code = "emission-not-available";
-
-    public Task<PrebillUnitResult> GenerateAsync(PrebillUnitInput input, CancellationToken cancellationToken) =>
-        throw new JobFailedException(Code, "Pre-bill emission arrives with plan step 7 of docs/specs/prebill-emission.md.");
-}

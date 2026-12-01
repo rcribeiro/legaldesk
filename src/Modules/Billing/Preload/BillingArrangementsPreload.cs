@@ -40,6 +40,7 @@ internal sealed partial class BillingArrangementsPreload(
     private const string Actor = "migration";
     public const string InstalmentSource = "ldesk.cad_regra_faturamento_parcela";
     private const string InactiveInLegacy = "Regra inativa no sistema anterior";
+    private const string NotTheBackOffice = "O LegalDesk 12 não era o back-office (LD_BACKOFFICE)";
     private const string MatterEntity = MatterPayorIssues.Entity;
 
     /// <summary>LegalDesk 12's Fee Type codes and the Fee Types the platform seeds for their methods (billing-arrangements §4).</summary>
@@ -293,11 +294,17 @@ internal sealed partial class BillingArrangementsPreload(
     /// </summary>
     private static async Task<string?> BackOfficeAsync(PreloadContext context, string s, EntityReport report, CancellationToken ct)
     {
-        string? value = null;
+        var byLicence = new List<(string Licence, string Value)>();
         await foreach (var values in context.Source.QueryAsync(
-            $"SELECT p.valor FROM {s}.sis_preferencia p WHERE p.nome = '{BackOfficePreference}' ORDER BY p.id_licenca", ct))
+            $"SELECT p.id_licenca, p.valor FROM {s}.sis_preferencia p WHERE p.nome = '{BackOfficePreference}' ORDER BY p.id_licenca", ct))
         {
-            value ??= Text(values, "VALOR") ?? "";
+            byLicence.Add((Text(values, "ID_LICENCA") ?? "", (Text(values, "VALOR") ?? "").ToUpperInvariant()));
+        }
+
+        // The first licence's value decides; licences that disagree block the Cutover until the firm confirms which back-office billed.
+        if (byLicence.Select(l => l.Value).Distinct(StringComparer.Ordinal).Count() > 1)
+        {
+            report.Problem("backoffice-differs-by-licence", string.Join("; ", byLicence.Select(l => $"{l.Licence}={l.Value}")));
         }
 
         await foreach (var values in context.Source.QueryAsync($"""
@@ -310,7 +317,7 @@ internal sealed partial class BillingArrangementsPreload(
             report.Totals[$"rules:{BackOfficePreference}={Text(values, "VALOR") ?? "-"}"] = Convert.ToInt64(values["N"], CultureInfo.InvariantCulture);
         }
 
-        return value?.Trim().ToUpperInvariant();
+        return byLicence.Count > 0 ? byLicence[0].Value : null;
     }
 
     /// <summary>
@@ -343,6 +350,29 @@ internal sealed partial class BillingArrangementsPreload(
         }
 
         var matterIds = await matters.FindByLegacyIdsAsync(LegalLegacySources.Matter, allMatters, ct);
+
+        // A run where LegalDesk 12 was the back-office may have given rules coverage: every Matter's rule-held coverage goes back to its own
+        // arrangement (the SISJURI groups then take it), and every rule arrangement is deactivated with a reason a later L run reverses.
+        // Their pending instalments stay pending on the inactive arrangement, which emission never bills.
+        await ReturnCoverageToOwnArrangementsAsync(new(), matterIds, ct);
+        var deactivated = new List<Guid>();
+        while (await db.Arrangements.Where(a => a.LegacySource == RuleSource && a.Active).OrderBy(a => a.Id).Take(500).ToListAsync(ct) is { Count: > 0 } page)
+        {
+            foreach (var arrangement in page)
+            {
+                arrangement.Deactivate(NotTheBackOffice, Actor, clock.Now);
+                deactivated.Add(arrangement.Id);
+            }
+
+            await db.SaveChangesAsync(ct);
+            db.ChangeTracker.Clear();
+        }
+
+        foreach (var ids in deactivated.Chunk(500))
+        {
+            await db.RefreshStatusAsync(db.Arrangements.Where(a => ids.Contains(a.Id)), Months.Start(clock.Today), force: true, ct);
+        }
+
         var issues = named.Where(n => matterIds.ContainsKey(n.Key)).Select(n => new DataIssueInput(MatterEntity, matterIds[n.Key], LegacyRuleNotApplied, n.Key, n.Value)).ToList();
         return new([], matterIds, issues);
     }
@@ -409,7 +439,7 @@ internal sealed partial class BillingArrangementsPreload(
             {
                 arrangement.Deactivate(InactiveInLegacy, Actor, now);
             }
-            else if (rule.Active && !arrangement.Active && arrangement.InactiveReason == InactiveInLegacy)
+            else if (rule.Active && !arrangement.Active && arrangement.InactiveReason is InactiveInLegacy or NotTheBackOffice)
             {
                 arrangement.Activate(Actor, now); // reactivated in the legacy; one a User deactivated here stays so
             }
