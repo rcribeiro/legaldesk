@@ -3,7 +3,6 @@ using LegalDesk.Modules.Legal.Contracts;
 using LegalDesk.Modules.TimeExpense.Application;
 using LegalDesk.Modules.TimeExpense.Domain;
 using LegalDesk.Modules.TimeExpense.Infrastructure;
-using LegalDesk.Platform.Configuration.Contracts;
 using LegalDesk.Platform.Dashboard.Contracts;
 using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.EntityFrameworkCore;

@@ -106,7 +106,7 @@ public sealed class CutoffApiTests(DatabaseFixture database)
         // A reviewer who may change who time is billed as, without the closed-period exemption, still corrects it on a closed
         // entry: a billing correction, like approval (ADR-0042 §3).
         var reviewerProfile = await JsonAsync(await admin.PostAsJsonAsync("/api/access/profiles",
-            new { name = "Revisor de teste", permissions = new[] { "time-entries.view-all", "time-entries.change-billed-as" } }, ct), ct, HttpStatusCode.Created);
+            new { name = "Revisor de teste", permissions = new[] { "time-entries.view-all", "time-entries.change-billed-as", "time-entries.view-billing" } }, ct), ct, HttpStatusCode.Created);
         await JsonAsync(await admin.PutAsJsonAsync("/api/access/users/rita.revisora/profiles", new { profileIds = new[] { (string)reviewerProfile["id"]! } }, ct), ct);
         var reviewer = factory.CreateClient().As("rita.revisora", tenant, "user");
         var billedAs = await JsonAsync(await reviewer.PutAsJsonAsync($"/api/time-entries/{(string)november["id"]!}",

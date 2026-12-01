@@ -1016,7 +1016,7 @@ internal sealed partial class TimeEntryService(
     /// Whether the actor sees every billing detail (<c>time-entries.view-billing</c>, <see cref="BillingVisibility"/>): the one rule
     /// for totals, list filters and sorts, exports and the Dataset fields.
     /// </summary>
-    public Task<bool> SeesBillableTimeAsync(Actor actor, CancellationToken ct) => Task.FromResult(BillingVisibility.SeesAll(actor.Permissions));
+    public Task<bool> SeesBillableTimeAsync(Actor actor, CancellationToken _) => Task.FromResult(BillingVisibility.SeesAll(actor.Permissions));
 
     /// <summary>What of each entry's billing the actor sees (views): everything, their own Billable Time, or only the billable flag.</summary>
     public async Task<BillingVisibility> BillingVisibilityAsync(Actor actor, CancellationToken ct) =>

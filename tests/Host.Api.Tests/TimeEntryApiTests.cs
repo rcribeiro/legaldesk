@@ -63,8 +63,11 @@ public sealed class TimeEntryApiTests(DatabaseFixture database)
         var created = await JsonAsync(await s.Lawyer.PostAsJsonAsync("/api/time-entries", Entry(s, yesterday, 65, "Análise do contrato fictício"), ct), ct, HttpStatusCode.Created);
         Assert.Equal(70, (int)created["minutes"]!); // 65 minutes, rounded up to the 10-minute increment (RN-200)
         Assert.Equal(s.Bruno, (string)created["professional"]!["id"]!);
-        Assert.Equal(s.Bruno, (string)created["billedAs"]!["id"]!); // billed as the worker
-        Assert.Equal("Unbilled", (string)created["billingStatus"]!);
+        // How it is billed isn't shown to a lawyer (time-entries.view-billing, access-by-permission §3.3); the Administrator sees it.
+        Assert.Equal((null, null), (created["billedAs"]?.ToJsonString(), (string?)created["billingStatus"]));
+        var asAdmin = await JsonAsync(await s.Admin.GetAsync($"/api/time-entries/{(string)created["id"]!}", ct), ct);
+        Assert.Equal(s.Bruno, (string)asAdmin["billedAs"]!["id"]!); // billed as the worker
+        Assert.Equal("Unbilled", (string)asAdmin["billingStatus"]!);
         Assert.False((bool)created["locked"]!);
         Assert.Equal("Consultoria Fictícia", (string)created["matter"]!["title"]!);
 
