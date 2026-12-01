@@ -14,6 +14,18 @@ Um **lançamento de horas** registra o tempo que um profissional trabalhou em um
 
 A tela confirma na hora (por exemplo, "Lançamento salvo: 1:30 em 100/0001 · Consultoria") e limpa o formulário, mantendo o profissional e a data, para você lançar o próximo em seguida.
 
+## Cronômetros
+
+O **cronômetro** na barra do topo mede o tempo de uma tarefa enquanto você trabalha. Abra-o para iniciar um novo cronômetro (com um título, se quiser), pausar ou retomar um, salvá-lo como lançamento ou excluí-lo. Você pode ter até 20 cronômetros; só um roda por vez, então iniciar um pausa o que estava rodando.
+
+Os cronômetros ficam guardados no LegalDesk, não no navegador: um cronômetro continua contando se você fechar a aba ou o notebook, e você vê os mesmos cronômetros em outro computador ou no celular.
+
+- **Atalhos:** **Alt+Shift+T** inicia ou pausa o seu último cronômetro (ou inicia um novo), e **Alt+Shift+S** o salva como lançamento.
+- **Salvar como lançamento** abre o formulário preenchido com o caso, a atividade, a descrição e o tempo do cronômetro. Minuto iniciado conta, e o tempo é arredondado para cima na unidade de tempo do escritório, como em qualquer lançamento. O lançamento passa por todas as regras de um lançamento novo; salvo, o cronômetro some. Se não puder ser salvo, o cronômetro continua.
+- **Um cronômetro que passou da meia-noite** lança o tempo no dia em que começou; o formulário avisa, e você pode mudar a data.
+- **Tempo fora:** se um cronômetro está rodando e você volta depois de alguns minutos sem usar o LegalDesk neste navegador (10, de início), ele pergunta o que fazer com esse tempo: manter, descartar ou mover para um novo cronômetro pausado.
+- Um cronômetro rodando há mais de 10 horas mostra um aviso, caso tenha ficado ligado por engano; o LegalDesk nunca para um cronômetro sozinho.
+
 ## Encontrar o caso
 
 Ao clicar no campo **Caso**, antes de digitar, aparecem até três grupos com até 10 casos cada:

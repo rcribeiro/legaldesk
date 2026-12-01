@@ -9,6 +9,11 @@ export const timeEntryMessages = defineMessages({
   "pt-BR": {
     notCoveredWarning:
       "Lançamento salvo, mas nenhuma regra de faturamento cobre os honorários deste caso neste mês: ele não será faturado até que uma regra o cubra. O faturamento foi avisado (pendência de faturamento).",
+    timerPastMidnight:
+      "O cronômetro começou em outro dia: o lançamento fica no dia em que ele começou. Mude a data se precisar.",
+    timerGone: "Esse cronômetro não existe mais: já foi salvo como lançamento ou excluído.",
+    timerChanged:
+      "O cronômetro mudou depois que você abriu o formulário (continuou contando ou foi alterado em outra aba). Ele foi lido de novo: confira e salve outra vez.",
     timesheet: "Timesheet",
     recordTime: "Lançar horas",
     editEntry: "Editar lançamento de horas",
@@ -137,6 +142,11 @@ export const timeEntryMessages = defineMessages({
   en: {
     notCoveredWarning:
       "Time entry saved, but no billing arrangement covers this matter's fees this month: it won't be billed until one does. Billing has been notified (billing issue).",
+    timerPastMidnight:
+      "The timer started on another day: the entry goes on the day it started. Change the date if you need to.",
+    timerGone: "That timer no longer exists: it was already saved as an entry or deleted.",
+    timerChanged:
+      "The timer changed after you opened the form (it kept counting or was changed in another tab). It was read again: check and save again.",
     timesheet: "Timesheet",
     recordTime: "Record time",
     editEntry: "Edit time entry",
@@ -265,6 +275,11 @@ export const timeEntryMessages = defineMessages({
     notCoveredWarning:
       "Registro guardado, pero ningún acuerdo de facturación cubre los honorarios de este asunto este mes: no se facturará hasta que un acuerdo lo cubra. Se avisó a facturación (pendiente de facturación).",
     timesheet: "Hoja de tiempo",
+    timerPastMidnight:
+      "El cronómetro empezó otro día: el registro queda en el día en que empezó. Cambia la fecha si lo necesitas.",
+    timerGone: "Ese cronómetro ya no existe: ya se guardó como registro o se eliminó.",
+    timerChanged:
+      "El cronómetro cambió después de abrir el formulario (siguió contando o se cambió en otra pestaña). Se leyó de nuevo: revisa y guarda otra vez.",
     recordTime: "Registrar horas",
     editEntry: "Editar registro de horas",
     professional: "Profesional",

@@ -71,6 +71,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='timer-button']",
+          "title": {
+            "pt-BR": "Cronômetros",
+            "en": "Timers",
+            "es": "Cronómetros"
+          },
+          "body": {
+            "pt-BR": "Mede o tempo de uma tarefa e o salva como lançamento. Alt+Shift+T inicia ou pausa; o cronômetro continua contando mesmo com o navegador fechado.",
+            "en": "Times a task and saves it as a time entry. Alt+Shift+T starts or pauses; the timer keeps counting even with the browser closed.",
+            "es": "Mide el tiempo de una tarea y lo guarda como registro. Alt+Shift+T inicia o pausa; el cronómetro sigue contando aunque cierres el navegador."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='time-entry-form']",
           "title": {
             "pt-BR": "Caso, atividade, tempo",

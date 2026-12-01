@@ -31,6 +31,8 @@ import { EbillingFields } from "./ebilling-fields";
 import { decimalAsClock, formatDuration, MAX_MINUTES, minutesToSave, parseDuration } from "./duration";
 import { MatterPicker } from "./matter-picker";
 import { ProfessionalPicker } from "./professional-picker";
+import type { Timer, TimerList } from "@/features/time-entries/timer-api";
+
 import { timeEntryMessages } from "./messages";
 
 const FIELDS = [
@@ -65,6 +67,7 @@ export function TimeEntryForm({
   minDay = () => undefined,
   autoFocus,
   onSaved,
+  timer,
   onCancel,
   professionalSearchPath,
   onProfessionalChange,
@@ -96,6 +99,8 @@ export function TimeEntryForm({
   onCancel?: () => void;
   /** The Professional the form records for, each time it changes (the page's Cut-off banner follows their Office). */
   onProfessionalChange?: (professionalId: string) => void;
+  /** Saving a Timer as an entry (docs/specs/timesheet-productivity.md §3.1): its fields prefill the form, the save goes to the Timer. */
+  timer?: Timer;
 }) {
   const api = useApiClient();
   const { m, format, date } = useI18n(timeEntryMessages);
@@ -123,19 +128,27 @@ export function TimeEntryForm({
   // Billed-as and billable change only on Revisão por caso (ADR-0053 §7): the form never sends them.
   const changesBilledAs = false;
   const [matter, setMatter] = useState<PickedMatter | null>(entry?.matter ?? null);
-  const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? "");
+  const [activityTypeId, setActivityTypeId] = useState(entry?.activityType.id ?? timer?.activityTypeId ?? "");
   // E-billing codes (ADR-0037): shown and sent for the Matter's effective Profile; the server ignores them when it is off.
   const [codes, setCodes] = useState<EntryCodeValues>(
     entry?.ebilling
       ? { phase: entry.ebilling.phase, task: entry.ebilling.task, activity: entry.ebilling.activity }
       : NO_CODES,
   );
-  const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? today);
-  const [timeText, setTimeText] = useState(entry ? formatDuration(entry.minutes) : "");
+  const [workedOn, setWorkedOn] = useState(entry?.workedOn ?? timer?.workedOn ?? today);
+  /** The Timer's version for its save; read again after a 409. */
+  const [timerVersion, setTimerVersion] = useState(timer?.version);
+  const [timeText, setTimeText] = useState(
+    entry
+      ? formatDuration(entry.minutes)
+      : timer
+        ? formatDuration(Math.max(1, Math.ceil(timer.elapsedSeconds / 60)))
+        : "",
+  );
   const [timeTouched, setTimeTouched] = useState(false);
-  const [narrative, setNarrative] = useState(entry?.narrative ?? "");
-  const [note, setNote] = useState(entry?.note ?? "");
-  const [showNote, setShowNote] = useState(!!entry?.note);
+  const [narrative, setNarrative] = useState(entry?.narrative ?? timer?.narrative ?? "");
+  const [note, setNote] = useState(entry?.note ?? timer?.note ?? "");
+  const [showNote, setShowNote] = useState(!!(entry?.note ?? timer?.note));
   // A Rejected entry: saving it resubmits it, with the worker's optional response (ADR-0042 §5).
   const rejected = entry?.approval?.status === "Rejected";
   const [response, setResponse] = useState("");
@@ -151,13 +164,14 @@ export function TimeEntryForm({
   const professionalRef = useRef<HTMLInputElement>(null);
   const activityRef = useRef<HTMLSelectElement>(null);
 
+  const startMatterId = initialMatterId ?? timer?.matterId ?? undefined;
   useEffect(() => {
-    if (entry || !initialMatterId) {
+    if (entry || !startMatterId) {
       if (autoFocus) matterRef.current?.focus();
       return;
     }
     let current = true;
-    void loadMatter(api, initialMatterId).then((picked) => {
+    void loadMatter(api, startMatterId).then((picked) => {
       if (!current || !picked) return;
       setMatter(picked);
       if (autoFocus) activityRef.current?.focus();
@@ -165,7 +179,7 @@ export function TimeEntryForm({
     return () => {
       current = false;
     };
-  }, [api, entry, initialMatterId, autoFocus]);
+  }, [api, entry, startMatterId, autoFocus]);
 
   const maxMinutes = Math.min(settings.maxMinutesPerDay || MAX_MINUTES, MAX_MINUTES);
   const parsed = parseDuration(timeText);
@@ -254,8 +268,18 @@ export function TimeEntryForm({
     };
     const result = entry
       ? await api.put<TimeEntry>(`/api/time-entries/${entry.id}`, body)
-      : await api.post<TimeEntry>("/api/time-entries", body);
+      : timer
+        ? await api.post<TimeEntry>(`/api/timers/${timer.id}/save`, { ...body, version: timerVersion })
+        : await api.post<TimeEntry>("/api/time-entries", body);
     setBusy(false);
+    if (!result.ok && timer && result.status === 409) {
+      // The Timer changed since the form opened: read it again, so the next save sends its current version.
+      const fresh = await api.get<TimerList>("/api/timers");
+      const now = fresh.ok ? fresh.data.timers.find((t) => t.id === timer.id) : undefined;
+      if (now) setTimerVersion(now.version);
+      setBanner({ kind: "error", text: now ? m.timerChanged : m.timerGone });
+      return;
+    }
     if (!result.ok) {
       const onFields = result.problems.filter((p) => FIELDS.includes(p.path));
       const elsewhere = result.problems.filter((p) => !FIELDS.includes(p.path));
@@ -488,7 +512,14 @@ export function TimeEntryForm({
           id="te-time"
           label={m.time}
           required
-          help={decimalHint ? `${timeHelp} ${format(m.timeDecimalHint, { clock: decimalHint })}` : timeHelp}
+          help={[
+            timeHelp,
+            decimalHint ? format(m.timeDecimalHint, { clock: decimalHint }) : "",
+            // A Timer that ran past midnight records its start day (owner, 2026-12-01); the User may change the date.
+            timer && timer.workedOn < today && workedOn === timer.workedOn ? m.timerPastMidnight : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           error={errors.minutes || liveTimeError}
           className="lg:col-span-2"
         >

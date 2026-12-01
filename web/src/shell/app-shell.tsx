@@ -1,6 +1,6 @@
 import { Popover } from "radix-ui";
 import type { RefObject } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router";
 
 import { appMessages } from "@/app-messages";
@@ -29,6 +29,11 @@ import { PreferencesProvider } from "./preferences";
 import { usePreferences } from "./preferences-context";
 import { Sidebar, SIDEBAR_PREFERENCE } from "./sidebar";
 import { useWide } from "./use-wide";
+
+/** The header Timer, its store and texts load after the shell, outside the entry bundle (docs/specs/timesheet-productivity.md §3.1). */
+const TimerButton = lazy(() =>
+  import("@/features/time-entries/timer-button").then((m) => ({ default: m.TimerButton })),
+);
 
 /**
  * The signed-in layout (juriTIs DS Core template "Workarea"; docs/ux/ds-fidelity.md): a 50 px brand header and the
@@ -255,6 +260,14 @@ function Header({
         <div data-slot="profile-switcher" className="flex items-center px-2 empty:hidden">
           <ProfileSwitcher />
         </div>
+
+        {/* Timers (docs/specs/timesheet-productivity.md §3.1): for Users who record their own time. */}
+        {can("time-entries.record") && (
+          // Loaded after the shell (the entry bundle budget): the header slot stays empty for that moment.
+          <Suspense fallback={null}>
+            <TimerButton enabled />
+          </Suspense>
+        )}
 
         <NotificationBell />
 
