@@ -780,6 +780,9 @@ INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_r
   VALUES ('rpar-4', 'r-recente', 'pf-1', 4, TIMESTAMP '2027-01-05 00:00:00 -03:00', 5000, 'C');
 INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, numero_parcela, data_ref_inicial, data_ref_final, valor_base, situacao)
   VALUES ('rpar-5', 'r-recente', 5, TIMESTAMP '2027-01-01 00:00:00 -03:00', TIMESTAMP '2027-01-31 00:00:00 -03:00', 1234.5678, 'P');
+-- rpar-6: on pf-3, canceled (pending, no invoice), with no base amount and a negative adjusted one (both Data Issues).
+INSERT INTO ldesk.cad_regra_faturamento_parcela (id_regra_faturamento_parc, id_regra_faturamento, id_prefatura, numero_parcela, data_vencimento, valor_base, valor_atualizado, situacao)
+  VALUES ('rpar-6', 'r-recente', 'pf-3', 6, TIMESTAMP '2027-02-05 00:00:00 -03:00', 0, -10, 'P');
 INSERT INTO ldesk.fat_prefatura_bko (id_prefat_bko, id_regra_faturamento, status_prefatura, data_inclusao, usuario_inclusao)
   VALUES ('bko-1', 'r-consult', 'FT', TIMESTAMP '2026-09-30 10:00:00 -03:00', 'faturista.ficticio');
 INSERT INTO ldesk.fat_prefatura_bko (id_prefat_bko, id_regra_faturamento, status_prefatura, data_inclusao, usuario_inclusao)

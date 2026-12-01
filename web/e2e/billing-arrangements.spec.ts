@@ -144,13 +144,20 @@ test("a Tenant Admin sends a payor's invoice to another person and bills that pa
   const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${holding}` });
   await contacts.getByRole("searchbox", { name: /Adicionar contato/ }).fill(contact);
   await page.getByRole("option", { name: new RegExp(contact) }).click();
+  // Someone not registered yet: a name and an e-mail, no CPF.
+  await contacts.getByRole("button", { name: "Novo contato" }).click();
+  const form = contacts.getByRole("group", { name: "Novo contato" });
+  await form.getByRole("textbox", { name: "Nome" }).fill(`Maria E2E ${stamp}`);
+  await form.getByRole("textbox", { name: "E-mail" }).fill(`maria.${stamp}@contabil.example`);
+  await form.getByRole("button", { name: "Criar contato" }).click();
+  await expect(contacts).toContainText(`Maria E2E ${stamp}`);
   await contacts.getByRole("radio").nth(1).check();
   await page.getByRole("button", { name: "Salvar regra" }).click();
   await expect(page.getByText("Regra de faturamento salva.")).toBeVisible();
   await expect(page.getByTestId("payors-own-values")).toContainText("1 pagador(es) têm valores próprios");
 
   await page.reload();
-  await expect(page.getByText(`A/C: ${contact} (2 contato(s))`)).toBeVisible();
+  await expect(page.getByText(`A/C: ${contact} (3 contato(s))`)).toBeVisible();
 });
 
 // docs/specs/access-by-permission.md example 1: an Advogado opens a Matter but sees no Billing card and no Regras de
@@ -257,4 +264,40 @@ test("a Tenant Admin gives an arrangement a standard discount, a matter discount
     page.getByRole("group", { name: "Desconto 1" }).getByRole("textbox", { name: "Descrição na fatura" }),
   ).toHaveValue("Desconto contratual");
   await expect(page.getByRole("radio", { name: "Como um só caso" })).toBeChecked();
+});
+
+// A contact created without CPF can be a payor, with a warning to complete the record (ADR-0035 §7).
+test("a payor without CPF is saved with a warning naming it", async ({ page }) => {
+  await signIn(page, "ana.admin");
+  const stamp = Date.now();
+  const client = `Cliente Sem CPF E2E ${stamp}`;
+  const maria = `Maria Sem CPF ${stamp}`;
+  await page.goto("/clients/new");
+  await page.getByRole("textbox", { name: "CNPJ/CPF", exact: true }).fill(randomCnpj());
+  await page.getByRole("textbox", { name: "Razão social" }).fill(client);
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(client);
+  await page.getByRole("link", { name: "Novo caso" }).click();
+  await page.getByRole("textbox", { name: "Título" }).fill("Consultoria sem CPF");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
+  await page.getByRole("region", { name: "Faturamento" }).getByRole("link").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Consultoria sem CPF");
+
+  await page.getByRole("button", { name: `Contatos e valores próprios: ${client}` }).click();
+  const contacts = page.getByRole("region", { name: `Contatos de faturamento: ${client}` });
+  await contacts.getByRole("button", { name: "Novo contato" }).click();
+  const form = contacts.getByRole("group", { name: "Novo contato" });
+  await form.getByRole("textbox", { name: "Nome" }).fill(maria);
+  await form.getByRole("textbox", { name: "E-mail" }).fill(`maria.${stamp}@contabil.example`);
+  await form.getByRole("button", { name: "Criar contato" }).click();
+  await expect(contacts).toContainText(maria);
+
+  await page.getByRole("searchbox", { name: /Adicionar pagador/ }).fill(maria);
+  await page.getByRole("option", { name: new RegExp(maria) }).click();
+  const shares = page.getByRole("spinbutton", { name: /^Percentual/ });
+  await shares.nth(0).fill("50");
+  await shares.nth(1).fill("50");
+  await page.getByRole("button", { name: "Salvar regra" }).click();
+  await expect(page.getByText(`${maria} não tem CPF/CNPJ: complete o cadastro antes de faturar.`)).toBeVisible();
 });

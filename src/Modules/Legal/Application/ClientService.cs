@@ -177,6 +177,14 @@ internal sealed class ClientService(
             {
                 return Outcome<Client>.Invalid("personId", "not-found", "This Person does not exist.");
             }
+
+            // A Client needs its CPF/CNPJ (a Person created as an Invoice Contact may have none); a migrated Person without one
+            // keeps its Data Issue instead (ADR-0028), and a Foreign Person has none by definition.
+            if (person.TaxId is null && person.Kind != PersonKind.Foreign && person.LegacyId is null)
+            {
+                return Outcome<Client>.Invalid("personId", "tax-id-required",
+                    person.Kind == PersonKind.Company ? "This Person has no CNPJ: add it before making it a Client." : "This Person has no CPF: add it before making it a Client.");
+            }
         }
         else if (command.Person is { } data)
         {

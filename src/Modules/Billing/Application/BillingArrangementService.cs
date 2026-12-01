@@ -195,6 +195,7 @@ internal sealed partial class BillingArrangementService(
         payors = payors is { Count: > 0 } ? payors : [new PayorData(client.PersonId, null, 100m)];
         payors = await WithMainAddressesAsync(payors, ct);
         (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
+        warnings.AddRange(await PayorsWithoutTaxIdAsync(payors, ct));
         var problems = await ValidateAsync(clientId, null, data, payors, ct);
         if (problems.Count > 0)
         {
@@ -225,6 +226,7 @@ internal sealed partial class BillingArrangementService(
 
         payors = await WithMainAddressesAsync(payors, ct);
         (payors, var warnings) = await DropArchivedChoicesAsync(payors, ct);
+        warnings.AddRange(await PayorsWithoutTaxIdAsync(payors, ct));
         var problems = await ValidateAsync(arrangement.ClientId, arrangement.Id, data, payors, ct, arrangement.Coverage.Select(c => c.MatterId).ToHashSet());
         if (problems.Count > 0)
         {
@@ -1184,6 +1186,21 @@ internal sealed partial class BillingArrangementService(
             }).ToList(),
         }).ToList();
         return (result, warnings);
+    }
+
+    /// <summary>
+    /// A Payor is the taker of its Invoice's NFS-e, which needs its CPF/CNPJ: a Payor whose Person has none (a Person created
+    /// as an Invoice Contact, or migrated without one) is saved, with a warning naming it, so the firm completes it before
+    /// invoicing (ADR-0035 §7; never blocked, as the migration keeps such Persons, ADR-0028).
+    /// </summary>
+    private async Task<IEnumerable<FieldProblem>> PayorsWithoutTaxIdAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
+    {
+        var people = await persons.GetAsync(payors.Select(p => p.PersonId).Distinct().ToList(), ct);
+        return payors.Select((p, i) => (p, i))
+            .Where(x => people.GetValueOrDefault(x.p.PersonId) is { TaxId: null, Kind: not PersonKinds.Foreign })
+            .Select(x => new FieldProblem($"payors[{x.i}].personId", "payor-without-tax-id",
+                $"{people[x.p.PersonId].Name} has no CPF/CNPJ: add it to the Person before this Payor is invoiced."))
+            .ToList();
     }
 
     /// <summary>A Payor sent without an address is billed at its Person's main address (if it has one).</summary>

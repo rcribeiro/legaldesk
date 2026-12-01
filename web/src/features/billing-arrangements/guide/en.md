@@ -32,7 +32,9 @@ Each payor has one or more **billing contacts**: who receives its invoice. The p
 - If a chosen email, phone or address is removed from the person, the screen says so and uses the main one until you choose another.
 - When two people are merged, the contacts move to the person kept, with the email chosen.
 
-Open **Contacts and own values** on the payor's row to edit them.
+Open **Contacts and own values** on the payor's row to edit them. For someone not registered yet, use **New contact**: a name and an email are enough, no CPF. If a person with the same name and email already exists, that person is used.
+
+A **payor** is the taker of the NFS-e and needs a CPF or CNPJ. A person without one can be chosen as a payor; the arrangement is saved with a warning to complete that person's record before invoicing.
 
 ## A payor's own values
 

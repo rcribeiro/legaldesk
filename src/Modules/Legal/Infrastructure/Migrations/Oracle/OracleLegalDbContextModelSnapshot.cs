@@ -791,6 +791,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations.Oracle
                         .HasColumnType("RAW(16)")
                         .HasColumnName("ID");
 
+                    b.Property<bool>("CreatedAsInvoiceContact")
+                        .HasColumnType("NUMBER(1)")
+                        .HasColumnName("CREATED_AS_INVOICE_CONTACT");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
                         .HasColumnName("CREATED_AT");
