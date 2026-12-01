@@ -1,20 +1,19 @@
-using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
+namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle;
+
+/// <summary>
+/// Invoice Contacts on the arrangement's Payors and the per-Payor overrides (ADR-0035 §7, billing-arrangements.md §1.2, plan
+/// step 4). Every existing Payor gets itself as its primary Invoice Contact (contact id = Payor id, so it runs again safely);
+/// the keys to Legal's person and contact points are cross-module (ADR-0031), written as SQL after the rows.
+/// </summary>
+public partial class InvoiceContacts : Migration
 {
-    /// <summary>
-    /// Invoice Contacts on the arrangement's Payors and the per-Payor overrides (ADR-0035 §7, billing-arrangements.md §1.2, plan
-    /// step 4). Every existing Payor gets itself as its primary Invoice Contact (contact id = Payor id, so it runs again safely);
-    /// the keys to Legal's person and contact points are cross-module (ADR-0031), written as SQL after the rows.
-    /// </summary>
-    public partial class InvoiceContacts : Migration
+    /// <inheritdoc />
+    protected override void Up(MigrationBuilder migrationBuilder)
     {
-        /// <inheritdoc />
-        protected override void Up(MigrationBuilder migrationBuilder)
-        {
         migrationBuilder.AddColumn<string>(
             name: "COVER_LETTER_LANGUAGE_OVERRIDE",
             table: "BILLING_ARRANGEMENT_PAYOR",
@@ -93,15 +92,14 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle
         migrationBuilder.Sql("ALTER TABLE BILLING_ARRANGEMENT_PAYOR_CONTACT ADD CONSTRAINT FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_EMAIL FOREIGN KEY (EMAIL_ID) REFERENCES PERSON_EMAIL (ID)");
         migrationBuilder.Sql("ALTER TABLE BILLING_ARRANGEMENT_PAYOR_CONTACT ADD CONSTRAINT FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_ADDRESS FOREIGN KEY (ADDRESS_ID) REFERENCES PERSON_ADDRESS (ID)");
         migrationBuilder.Sql("ALTER TABLE BILLING_ARRANGEMENT_PAYOR_CONTACT ADD CONSTRAINT FK_BILLING_ARRANGEMENT_PAYOR_CONTACT_PHONE FOREIGN KEY (PHONE_ID) REFERENCES PERSON_PHONE (ID)");
-        }
+    }
 
-        /// <inheritdoc />
-        protected override void Down(MigrationBuilder migrationBuilder)
-        {
-            migrationBuilder.DropTable(name: "BILLING_ARRANGEMENT_PAYOR_CONTACT");
-            migrationBuilder.DropColumn(name: "COVER_LETTER_LANGUAGE_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
-            migrationBuilder.DropColumn(name: "CURRENCY_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
-            migrationBuilder.DropColumn(name: "INVOICE_LANGUAGE_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
-        }
+    /// <inheritdoc />
+    protected override void Down(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.DropTable(name: "BILLING_ARRANGEMENT_PAYOR_CONTACT");
+        migrationBuilder.DropColumn(name: "COVER_LETTER_LANGUAGE_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
+        migrationBuilder.DropColumn(name: "CURRENCY_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
+        migrationBuilder.DropColumn(name: "INVOICE_LANGUAGE_OVERRIDE", table: "BILLING_ARRANGEMENT_PAYOR");
     }
 }
