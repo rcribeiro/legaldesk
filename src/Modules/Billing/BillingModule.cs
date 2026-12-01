@@ -46,9 +46,11 @@ public static class BillingModule
         services.AddScoped<LegalDesk.Platform.DataIssues.Contracts.IDataIssueRecords, BillingDataIssueRecords>();
         services.AddScoped<Api.ValuationParityQueries>();
         services.AddListExportSource<Api.ValuationParityExportSource>();
-        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
         services.AddListExportSource<Api.RateRuleExportSource>();
         services.AddListExportSource<Api.RateTableExportSource>();
+        // Billing's Tenant Settings (valuation rounding; hold Pre-bills until time is reviewed, ADR-0053 §8) and the hold check.
+        services.AddScoped<LegalDesk.Platform.Configuration.Contracts.ITenantSettingsProvider, BillingSettings>();
+        services.AddScoped<PrebillHold>();
         services.AddScoped<BillingArrangementService>();
         services.AddScoped<Demo.BillingDemoData>(); // the demo Tenant's seed only (make seed)
         services.AddScoped<MatterBillingSetup>();
