@@ -6,7 +6,7 @@ import { usePreferences } from "@/shell/preferences-context";
 import { AssistanceContext, type Assistance } from "./assistance-context";
 import { findTarget } from "./find-target";
 import { HelpPanel } from "./help-panel";
-import { FEATURE_GUIDES, guideFor, type FeatureGuide } from "./registry";
+import { guideFor, toursFor, type FeatureGuide } from "./registry";
 import { TourRunner } from "./tour-runner";
 import { AUTO_TOURS_PREFERENCE, tourPreference, type Tour } from "./types";
 
@@ -24,7 +24,21 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [started, setStarted] = useState<{ guide: FeatureGuide; tour: Tour; path: string; auto: boolean } | null>(null);
   const autoTours = preferences.values[AUTO_TOURS_PREFERENCE] !== "off";
-  const current = useMemo(() => guideFor(pathname), [pathname]);
+  const found = useMemo(() => guideFor(pathname), [pathname]);
+  // The page's tours load with it (they are kept out of the entry bundle).
+  const [loaded, setLoaded] = useState<{ page: string; tours: Tour[] } | null>(null);
+  useEffect(() => {
+    if (!found) return;
+    let live = true;
+    void toursFor(found.guide, found.page).then((tours) => live && setLoaded({ page: found.page, tours }));
+    return () => {
+      live = false;
+    };
+  }, [found]);
+  const current = useMemo(
+    () => found && { ...found, tours: loaded?.page === found.page ? loaded.tours : [] },
+    [found, loaded],
+  );
 
   // Leaving the page ends its tour (without recording it, so it is offered again next time).
   const active = started?.path === pathname ? started : null;
@@ -72,11 +86,9 @@ export function AssistanceProvider({ children }: { children: ReactNode }) {
       autoTours,
       setAutoTours: (on) => preferences.set(AUTO_TOURS_PREFERENCE, on ? null : "off"),
       resetTours: () => {
-        for (const guide of FEATURE_GUIDES) {
-          for (const tour of guide.tours) {
-            const name = tourPreference(guide.feature, tour.id);
-            if (preferences.values[name]) preferences.set(name, null);
-          }
+        // Every tour's progress (tour.<feature>.<id>), without loading every guide's tours.
+        for (const name of Object.keys(preferences.values)) {
+          if (name.startsWith("tour.") && preferences.values[name]) preferences.set(name, null);
         }
       },
     }),
