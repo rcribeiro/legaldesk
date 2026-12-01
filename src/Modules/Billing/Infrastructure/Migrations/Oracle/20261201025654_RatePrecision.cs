@@ -4,116 +4,26 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace LegalDesk.Modules.Billing.Infrastructure.Migrations.Oracle;
 
-/// <inheritdoc />
+/// <summary>
+/// Rates and amounts keep 10 decimal places. Plain DDL: the provider's AlterColumn looks the column up in USER_TAB_COLUMNS,
+/// which misses a Tenant schema reached through CURRENT_SCHEMA (ORA-01403). Widening precision and scale together keeps every
+/// stored value.
+/// </summary>
 public partial class RatePrecision : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AlterColumn<decimal>(
-            name: "RATE",
-            table: "RATE_TABLE_RATE",
-            type: "DECIMAL(28,10)",
-            precision: 28,
-            scale: 10,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(18,4)",
-            oldPrecision: 18,
-            oldScale: 4);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "PERCENT",
-            table: "RATE_RULE",
-            type: "DECIMAL(28,10)",
-            precision: 28,
-            scale: 10,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(9,4)",
-            oldPrecision: 9,
-            oldScale: 4,
-            oldNullable: true);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "AMOUNT",
-            table: "RATE_RULE",
-            type: "DECIMAL(28,10)",
-            precision: 28,
-            scale: 10,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(18,4)",
-            oldPrecision: 18,
-            oldScale: 4,
-            oldNullable: true);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "TARIFF_AMOUNT",
-            table: "MATTER_RATE_TERMS",
-            type: "DECIMAL(28,10)",
-            precision: 28,
-            scale: 10,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(18,4)",
-            oldPrecision: 18,
-            oldScale: 4,
-            oldNullable: true);
+        migrationBuilder.Sql("ALTER TABLE RATE_TABLE_RATE MODIFY (RATE DECIMAL(28,10))");
+        migrationBuilder.Sql("ALTER TABLE RATE_RULE MODIFY (PERCENT DECIMAL(28,10), AMOUNT DECIMAL(28,10))");
+        migrationBuilder.Sql("ALTER TABLE MATTER_RATE_TERMS MODIFY (TARIFF_AMOUNT DECIMAL(28,10))");
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AlterColumn<decimal>(
-            name: "RATE",
-            table: "RATE_TABLE_RATE",
-            type: "DECIMAL(18,4)",
-            precision: 18,
-            scale: 4,
-            nullable: false,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(28,10)",
-            oldPrecision: 28,
-            oldScale: 10);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "PERCENT",
-            table: "RATE_RULE",
-            type: "DECIMAL(9,4)",
-            precision: 9,
-            scale: 4,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(28,10)",
-            oldPrecision: 28,
-            oldScale: 10,
-            oldNullable: true);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "AMOUNT",
-            table: "RATE_RULE",
-            type: "DECIMAL(18,4)",
-            precision: 18,
-            scale: 4,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(28,10)",
-            oldPrecision: 28,
-            oldScale: 10,
-            oldNullable: true);
-
-        migrationBuilder.AlterColumn<decimal>(
-            name: "TARIFF_AMOUNT",
-            table: "MATTER_RATE_TERMS",
-            type: "DECIMAL(18,4)",
-            precision: 18,
-            scale: 4,
-            nullable: true,
-            oldClrType: typeof(decimal),
-            oldType: "DECIMAL(28,10)",
-            oldPrecision: 28,
-            oldScale: 10,
-            oldNullable: true);
+        migrationBuilder.Sql("ALTER TABLE RATE_TABLE_RATE MODIFY (RATE DECIMAL(18,4))");
+        migrationBuilder.Sql("ALTER TABLE RATE_RULE MODIFY (PERCENT DECIMAL(9,4), AMOUNT DECIMAL(18,4))");
+        migrationBuilder.Sql("ALTER TABLE MATTER_RATE_TERMS MODIFY (TARIFF_AMOUNT DECIMAL(18,4))");
     }
 }
