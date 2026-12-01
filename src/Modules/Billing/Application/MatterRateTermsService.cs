@@ -36,9 +36,11 @@ internal sealed class MatterRateTermsService(BillingDbContext db, BillingClock c
 
     /// <summary>
     /// Replaces a Matter's terms with <paramref name="rows"/>: rows with an id are updated (their version checked), rows without one
-    /// added, stored rows left out removed. All or nothing.
+    /// added, stored rows left out removed. All or nothing. <paramref name="knownIds"/> are the rows the User loaded (by default the
+    /// rows sent): a stored row the User never saw (added by someone else meanwhile) makes it a conflict, never a silent delete.
     /// </summary>
-    public async Task<Outcome<MatterRateTermsView>> SaveAsync(Guid matterId, IReadOnlyList<MatterRateTermsInput> rows, Actor actor, CancellationToken ct)
+    public async Task<Outcome<MatterRateTermsView>> SaveAsync(
+        Guid matterId, IReadOnlyList<MatterRateTermsInput> rows, IReadOnlyCollection<Guid>? knownIds, Actor actor, CancellationToken ct)
     {
         if ((await matters.GetAsync([matterId], ct)).GetValueOrDefault(matterId) is null)
         {
@@ -48,6 +50,11 @@ internal sealed class MatterRateTermsService(BillingDbContext db, BillingClock c
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.NextAsync(LockKey(matterId), ct);
         var stored = await db.MatterRateTerms.Where(t => t.MatterId == matterId).ToListAsync(ct);
+        var known = (knownIds ?? [.. rows.Where(r => r.Id is not null).Select(r => r.Id!.Value)]).ToHashSet();
+        if (stored.Any(s => !known.Contains(s.Id)))
+        {
+            return Outcome<MatterRateTermsView>.Conflict();
+        }
         var tableIds = rows.Where(r => r.RateTableId is not null).Select(r => r.RateTableId!.Value).Concat(stored.Select(s => s.RateTableId)).Distinct().ToList();
         var tables = await db.RateTables.AsNoTracking().Where(t => tableIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
 
@@ -120,10 +127,10 @@ internal sealed class MatterRateTermsService(BillingDbContext db, BillingClock c
 
         foreach (var row in rows)
         {
-            var data = row.ToData();
             if (row.Id is { } id)
             {
                 var existing = stored.First(s => s.Id == id);
+                var data = row.ToData(existing.InheritParentRules); // omitted: keeps the stored value
                 if (existing.SameAs(data))
                 {
                     continue;
@@ -136,7 +143,7 @@ internal sealed class MatterRateTermsService(BillingDbContext db, BillingClock c
             }
             else
             {
-                var terms = MatterRateTerms.Create(matterId, data, actor.Login, now);
+                var terms = MatterRateTerms.Create(matterId, row.ToData(true), actor.Login, now);
                 db.MatterRateTerms.Add(terms);
                 db.RateChanges.Add(RateChange.Record(RateSubject.MatterRateTerms, matterId, RateChangeKind.Created, terms.EffectiveFrom,
                     Merge(null, Describe(terms, tables)), actor.Login, now));
@@ -271,7 +278,9 @@ internal sealed class MatterRateTermsService(BillingDbContext db, BillingClock c
 /// <summary>One row of a Matter's terms as sent; <see cref="Id"/> and <see cref="Version"/> for rows already stored.</summary>
 public sealed record MatterRateTermsInput(Guid? Id, int Version, DateOnly? EffectiveFrom, Guid? RateTableId, HourlyTariff? HourlyTariff, decimal? TariffAmount, bool? InheritParentRules)
 {
-    public MatterRateTermsData ToData() => new(EffectiveFrom!.Value, RateTableId!.Value, HourlyTariff ?? Domain.HourlyTariff.None, TariffAmount, InheritParentRules ?? true);
+    /// <summary>The row's data; an omitted inheritance flag keeps <paramref name="inheritWhenOmitted"/> (the stored value, or yes for a new row).</summary>
+    public MatterRateTermsData ToData(bool inheritWhenOmitted) =>
+        new(EffectiveFrom!.Value, RateTableId!.Value, HourlyTariff ?? Domain.HourlyTariff.None, TariffAmount, InheritParentRules ?? inheritWhenOmitted);
 }
 
 /// <summary>A Matter's terms with the tables they name, whether the Matter has a parent, and its Client's default table.</summary>

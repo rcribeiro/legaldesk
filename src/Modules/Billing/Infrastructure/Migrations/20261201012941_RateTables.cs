@@ -201,6 +201,7 @@ namespace LegalDesk.Modules.Billing.Infrastructure.Migrations
                 columns: new[] { "rate_table_id", "effective_from" },
                 unique: true);
 
+            migrationBuilder.Sql("CREATE UNIQUE INDEX ux_rate_table_code_upper ON rate_table (UPPER(code))"); // codes are unique ignoring case
             // Time & Expense's category and Legal's matter and client (ADR-0031): both modules are migrated before Billing.
             migrationBuilder.Sql("ALTER TABLE rate_table_rate ADD CONSTRAINT fk_rate_table_rate_category FOREIGN KEY (category_id) REFERENCES category (id) ON DELETE RESTRICT");
             migrationBuilder.Sql("ALTER TABLE matter_rate_terms ADD CONSTRAINT fk_matter_rate_terms_matter FOREIGN KEY (matter_id) REFERENCES matter (id) ON DELETE RESTRICT");

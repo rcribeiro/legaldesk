@@ -99,7 +99,7 @@ function MatterRates({ matterId, canEdit }: { matterId: string; canEdit: boolean
         rateTableId: r.rateTableId || null,
         hourlyTariff: r.tariff,
         tariffAmount: amount,
-        inheritParentRules: r.inherit,
+        inheritParentRules: data.hasParent ? r.inherit : null, // no parent: keep what is stored
       };
     });
     if (Object.keys(found).length) {
@@ -108,7 +108,10 @@ function MatterRates({ matterId, canEdit }: { matterId: string; canEdit: boolean
       return;
     }
     setBusy(true);
-    const result = await api.put<MatterRateTerms>(`/api/matters/${matterId}/rate-terms`, { terms: body });
+    const result = await api.put<MatterRateTerms>(`/api/matters/${matterId}/rate-terms`, {
+      terms: body,
+      knownIds: data.terms.map((t) => t.id), // a row someone else added meanwhile is a conflict, not a delete
+    });
     setBusy(false);
     if (!result.ok) {
       setErrors(Object.fromEntries(result.problems.map((p) => [p.path, message(p)])));

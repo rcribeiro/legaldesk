@@ -59,7 +59,7 @@ internal static class RateEndpoints
                 Results.Ok((await service.HistoryAsync(matterId, ct)).Select(RateChangeResponse.From)))
             .RequirePermission(Permissions.RatesView, Permissions.RatesEdit).WithTags("Rates");
         endpoints.MapPut("/api/matters/{matterId:guid}/rate-terms", async (Guid matterId, MatterRateTermsRequest request, MatterRateTermsService service, HttpContext http, CancellationToken ct) =>
-                await service.SaveAsync(matterId, request.Terms ?? [], FeeTypeEndpoints.ActorOf(http), ct) switch
+                await service.SaveAsync(matterId, request.Terms ?? [], request.KnownIds, FeeTypeEndpoints.ActorOf(http), ct) switch
                 {
                     { NotFound: true } => Results.NotFound(),
                     { Stale: true } => Results.Conflict(new { message = "This Matter's rate terms changed since you loaded them. Reload and try again." }),
@@ -109,7 +109,8 @@ internal sealed record UpdateRateTableRequest(int? Version, string? Code, string
 /// <summary>A version's rates as sent, with the table's version read.</summary>
 internal sealed record RateVersionRequest(int? Version, IReadOnlyList<CategoryRateInput>? Rates);
 
-internal sealed record MatterRateTermsRequest(IReadOnlyList<MatterRateTermsInput>? Terms);
+/// <summary>A Matter's terms as sent, with the ids of the rows the User loaded (so a row added meanwhile is a conflict, not a delete).</summary>
+internal sealed record MatterRateTermsRequest(IReadOnlyList<MatterRateTermsInput>? Terms, IReadOnlyList<Guid>? KnownIds);
 
 internal sealed record ClientRateDefaultRequest(int? Version, Guid? RateTableId);
 

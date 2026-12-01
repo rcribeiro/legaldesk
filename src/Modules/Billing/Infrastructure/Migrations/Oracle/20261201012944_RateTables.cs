@@ -201,6 +201,7 @@ public partial class RateTables : Migration
             table: "RATE_TABLE_VERSION",
             columns: new[] { "RATE_TABLE_ID", "EFFECTIVE_FROM" },
             unique: true);
+        migrationBuilder.Sql("CREATE UNIQUE INDEX UX_RATE_TABLE_CODE_UPPER ON RATE_TABLE (UPPER(CODE))"); // codes are unique ignoring case
         // Time & Expense's category and Legal's matter and client (ADR-0031): both modules are migrated before Billing.
         migrationBuilder.Sql("ALTER TABLE RATE_TABLE_RATE ADD CONSTRAINT FK_RATE_TABLE_RATE_CATEGORY FOREIGN KEY (CATEGORY_ID) REFERENCES CATEGORY (ID)");
         migrationBuilder.Sql("ALTER TABLE MATTER_RATE_TERMS ADD CONSTRAINT FK_MATTER_RATE_TERMS_MATTER FOREIGN KEY (MATTER_ID) REFERENCES MATTER (ID)");

@@ -74,10 +74,14 @@ public sealed class RateTableApiTests(DatabaseFixture database)
 
         var matter = await admin.PostAsJsonAsync("/api/matters", new { clientId, title = "Consultoria Fictícia", openedOn = "2026-03-10" }, ct).OkAsync(ct, HttpStatusCode.Created);
         var matterId = (string)matter["id"]!;
+        Task<HttpResponseMessage> PutTermsAsync(object body) => admin.PutAsJsonAsync($"/api/matters/{matterId}/rate-terms", body, ct);
         var terms = (await admin.GetFromJsonAsync<JsonObject>($"/api/matters/{matterId}/rate-terms", ct))!;
         var first = terms["terms"]!.AsArray().Single()!;
         Assert.Equal(("2026-03-01", "PAD", "None"), ((string)first["effectiveFrom"]!, (string)first["rateTable"]!["code"]!, (string)first["hourlyTariff"]!));
         Assert.Equal("PAD", (string)terms["clientDefault"]!["code"]!);
+
+        // Sending terms without a stored row the User never loaded is a conflict, never a silent delete.
+        Assert.Equal(HttpStatusCode.Conflict, (await PutTermsAsync(new { terms = new[] { new { effectiveFrom = "2026-11-01", rateTableId = esp } } })).StatusCode);
 
         // From 2026-11 a flat rate on another table; a flat rate needs its amount, and two rows can't share a month.
         object Row(JsonNode? row) => new { id = (string)row!["id"]!, version = (int)row["version"]!, effectiveFrom = (string)row["effectiveFrom"]!, rateTableId = (string)row["rateTable"]!["id"]!, hourlyTariff = (string)row["hourlyTariff"]!, tariffAmount = (decimal?)row["tariffAmount"], inheritParentRules = true };
