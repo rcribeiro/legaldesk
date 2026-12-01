@@ -56,6 +56,24 @@ public partial class ScheduledVacations : Migration
                     onDelete: ReferentialAction.Restrict);
             });
 
+        migrationBuilder.CreateTable(
+            name: "SCHEDULED_VACATION_DAY",
+            columns: table => new
+            {
+                VACATION_ID = table.Column<Guid>(type: "RAW(16)", nullable: false),
+                MADE_ON = table.Column<string>(type: "NVARCHAR2(10)", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_SCHEDULED_VACATION_DAY", x => new { x.VACATION_ID, x.MADE_ON });
+                table.ForeignKey(
+                    name: "FK_SCHEDULED_VACATION_DAY_SCHEDULED_VACATION_VACATION_ID",
+                    column: x => x.VACATION_ID,
+                    principalTable: "SCHEDULED_VACATION",
+                    principalColumn: "ID",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
         migrationBuilder.CreateIndex(
             name: "IX_TIME_ENTRY_SCHEDULED_VACATION_ID",
             table: "TIME_ENTRY",
@@ -86,6 +104,9 @@ public partial class ScheduledVacations : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("ALTER TABLE SCHEDULED_VACATION DROP CONSTRAINT FK_SCHEDULED_VACATION_MATTER");
+
+        migrationBuilder.DropTable(
+            name: "SCHEDULED_VACATION_DAY");
 
         migrationBuilder.DropTable(
             name: "SCHEDULED_VACATION");

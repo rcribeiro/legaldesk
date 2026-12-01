@@ -12,7 +12,7 @@ using Oracle.EntityFrameworkCore.Metadata;
 namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
 {
     [DbContext(typeof(OracleTimeExpenseDbContext))]
-    [Migration("20261201222933_ScheduledVacations")]
+    [Migration("20261201234534_ScheduledVacations")]
     partial class ScheduledVacations
     {
         /// <inheritdoc />
@@ -844,6 +844,22 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         {
                             t.HasCheckConstraint("CK_SCHEDULED_VACATION_DAILY_MINUTES", "DAILY_MINUTES BETWEEN 1 AND 1440");
                         });
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacationDay", b =>
+                {
+                    b.Property<Guid>("VacationId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("VACATION_ID");
+
+                    b.Property<string>("Day")
+                        .HasColumnType("NVARCHAR2(10)")
+                        .HasColumnName("MADE_ON");
+
+                    b.HasKey("VacationId", "Day")
+                        .HasName("PK_SCHEDULED_VACATION_DAY");
+
+                    b.ToTable("SCHEDULED_VACATION_DAY", (string)null);
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
@@ -1774,6 +1790,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_SCHEDULED_VACATION_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacationDay", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacation", null)
+                        .WithMany()
+                        .HasForeignKey("VacationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_SCHEDULED_VACATION_DAY_SCHEDULED_VACATION_VACATION_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>

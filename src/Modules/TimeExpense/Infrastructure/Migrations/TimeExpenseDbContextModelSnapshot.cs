@@ -849,6 +849,22 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacationDay", b =>
+                {
+                    b.Property<Guid>("VacationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vacation_id");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("made_on");
+
+                    b.HasKey("VacationId", "Day")
+                        .HasName("pk_scheduled_vacation_day");
+
+                    b.ToTable("scheduled_vacation_day", (string)null);
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1768,6 +1784,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_scheduled_vacation_professional_professional_id");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacationDay", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.ScheduledVacation", null)
+                        .WithMany()
+                        .HasForeignKey("VacationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_vacation_day_scheduled_vacation_vacation_id");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.StatusChange", b =>

@@ -57,6 +57,24 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "scheduled_vacation_day",
+                columns: table => new
+                {
+                    vacation_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    made_on = table.Column<DateOnly>(type: "date", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("pk_scheduled_vacation_day", x => new { x.vacation_id, x.made_on });
+                    table.ForeignKey(
+                        name: "fk_scheduled_vacation_day_scheduled_vacation_vacation_id",
+                        column: x => x.vacation_id,
+                        principalTable: "scheduled_vacation",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "ix_time_entry_scheduled_vacation_id",
                 table: "time_entry",
@@ -86,6 +104,9 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("ALTER TABLE scheduled_vacation DROP CONSTRAINT fk_scheduled_vacation_matter");
+
+            migrationBuilder.DropTable(
+                name: "scheduled_vacation_day");
 
             migrationBuilder.DropTable(
                 name: "scheduled_vacation");
