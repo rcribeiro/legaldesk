@@ -52,9 +52,46 @@ internal sealed class TimeEntryFacts(LegalDesk.Modules.TimeExpense.Infrastructur
             query = query.Where(e => e.LegacySource == legacySource);
         }
 
-        return await query.OrderBy(e => e.Id).Take(Math.Clamp(size, 1, 1000))
-            .Select(e => new TimeEntryFact(e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, e.BillableMinutesSet ?? e.WorkedMinutes, e.Billable,
-                e.BillingStatus.ToString(), e.LegacyId))
-            .ToListAsync(cancellationToken);
+        return await Facts(query, size, cancellationToken);
     }
+
+    public async Task<IReadOnlyList<TimeEntryFact>> FilteredPageAsync(TimeEntryFilter filter, Guid? after, int size, CancellationToken cancellationToken)
+    {
+        var query = db.TimeEntries.AsNoTracking();
+        if (after is { } a)
+        {
+            query = query.Where(e => e.Id.CompareTo(a) > 0);
+        }
+
+        if (filter.EntryIds is { } entries)
+        {
+            var ids = entries.Take(1000).ToList();
+            query = query.Where(e => ids.Contains(e.Id));
+        }
+
+        if (filter.MatterIds is { } matters)
+        {
+            var ids = matters.Take(500).ToList();
+            query = query.Where(e => ids.Contains(e.MatterId));
+        }
+
+        if (filter.ProfessionalIds is { } professionals)
+        {
+            var ids = professionals.Take(500).ToList();
+            query = query.Where(e => ids.Contains(e.BilledAsProfessionalId));
+        }
+
+        if (filter.UnbilledOnly)
+        {
+            query = query.Where(e => e.BillingStatus == BillingStatus.Unbilled);
+        }
+
+        return await Facts(query, size, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<TimeEntryFact>> Facts(IQueryable<TimeEntry> query, int size, CancellationToken cancellationToken) =>
+        [.. (await query.OrderBy(e => e.Id).Take(Math.Clamp(size, 1, 1000))
+            .Select(e => new { e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, Minutes = e.BillableMinutesSet ?? e.WorkedMinutes, e.Billable, e.BillingStatus, e.LegacyId })
+            .ToListAsync(cancellationToken))
+            .Select(e => new TimeEntryFact(e.Id, e.MatterId, e.BilledAsProfessionalId, e.WorkedOn, e.Minutes, e.Billable, e.BillingStatus.ToString(), e.LegacyId))];
 }

@@ -1247,6 +1247,62 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("WORK_GROUP_HISTORY", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Platform.Messaging.Contracts.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("ID");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("NUMBER(10)")
+                        .HasColumnName("ATTEMPTS");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("CREATED_AT");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)")
+                        .HasColumnName("CURSOR");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("NVARCHAR2(2000)")
+                        .HasColumnName("ERROR");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("NVARCHAR2(60)")
+                        .HasColumnName("KIND");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("NEXT_ATTEMPT_AT");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE")
+                        .HasColumnName("PROCESSED_AT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("NCLOB")
+                        .HasColumnName("SCOPE_JSON");
+
+                    b.HasKey("Id")
+                        .HasName("PK_OUTBOX_MESSAGE");
+
+                    b.HasIndex("ProcessedAt", "NextAttemptAt", "CreatedAt")
+                        .HasDatabaseName("IX_OUTBOX_MESSAGE_PROCESSED_AT_NEXT_ATTEMPT_AT_CREATED_AT");
+
+                    b.ToTable("OUTBOX_MESSAGE", null, t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.CutoffUnlock", b =>
                 {
                     b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)

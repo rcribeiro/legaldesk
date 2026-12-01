@@ -54,7 +54,18 @@ public interface ITimeEntryFacts
     /// <paramref name="legacySource"/> when it is given.
     /// </summary>
     Task<IReadOnlyList<TimeEntryFact>> PageAsync(Guid? after, int size, string? legacySource, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Up to <paramref name="size"/> entries after <paramref name="after"/> (by id) matching <paramref name="filter"/>: these entries,
+    /// or those of these Matters (at most 500), or billed as these Professionals; every entry when the filter names none.
+    /// </summary>
+    Task<IReadOnlyList<TimeEntryFact>> FilteredPageAsync(TimeEntryFilter filter, Guid? after, int size, CancellationToken cancellationToken);
 }
+
+/// <summary>Which entries a revaluation reads (ADR-0041 §4); <paramref name="UnbilledOnly"/> skips Billed and Written-off ones.</summary>
+public sealed record TimeEntryFilter(
+    IReadOnlyCollection<Guid>? EntryIds = null, IReadOnlyCollection<Guid>? MatterIds = null, IReadOnlyCollection<Guid>? ProfessionalIds = null,
+    bool UnbilledOnly = true);
 
 /// <summary>
 /// What a valuation reads from a Time Entry: the billed-as Professional, Matter, day, Billable Time (<c>billable_minutes ??

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LegalDesk.Platform.Tenancy;
 using LegalDesk.Platform.Tenancy.Application;
 using LegalDesk.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -140,6 +141,56 @@ public sealed class RateRuleApiTests(DatabaseFixture database)
         Assert.Equal(HttpStatusCode.Forbidden, (await fabio.GetAsync($"/api/rates/explain?matterId={s.M1}&professionalId={s.Cf}&month=2026-11", ct)).StatusCode);
         var lawyer = s.Factory.CreateClient().As("bruno.lawyer", "rate_explain", "user");
         Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/rates/explain?matterId={s.M1}&professionalId={s.Cf}&month=2026-11", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Saving_time_or_a_rule_publishes_a_change_and_the_worker_revalues_only_what_changed()
+    {
+        var s = await SetupAsync("rate_revalue");
+        await using var _ = s.Factory;
+        var ct = s.Ct;
+        var table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}/versions/2026-01", new
+        {
+            version = (int)table["version"]!,
+            rates = new[] { new { categoryId = s.Sr, rate = 600m }, new { categoryId = s.Adv, rate = 400m } },
+        }, ct).OkAsync(ct);
+        var activity = (string)(await s.Api.PostAsJsonAsync("/api/activity-types", new { name = "Pesquisa" }, ct).OkAsync(ct, HttpStatusCode.Created))["id"]!;
+        var entry = (string)(await s.Api.PostAsJsonAsync("/api/time-entries",
+            new { professionalId = s.Cf, matterId = s.M1, activityTypeId = activity, workedOn = "2026-11-03", minutes = 70, narrative = "Pesquisa fictícia", billable = true }, ct)
+            .OkAsync(ct, HttpStatusCode.Created))["id"]!;
+
+        // Example 17: the save returns at once; the worker values the entry (SR 600 for 70 minutes, cents).
+        var before = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}/valuation", ct))!;
+        Assert.True((bool)before["updating"]!);
+        await DrainAsync(s.Factory, "rate_revalue", ct);
+        var first = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}/valuation", ct))!;
+        Assert.Equal((600m, 700m, "Current", false), ((decimal)first["current"]!["rate"]!, (decimal)first["current"]!["value"]!, (string)first["current"]!["state"]!, (bool)first["updating"]!));
+
+        // A Client rule −10% for SR: revalued (540 → 630.00), the old valuation in history with what replaced it.
+        await s.Api.PostAsJsonAsync("/api/rate-rules", Rule("Client", s.Client, "Category", s.Sr, "AddPercent", percent: -10m, start: "2026-11-01"), ct).OkAsync(ct, HttpStatusCode.Created);
+        await DrainAsync(s.Factory, "rate_revalue", ct);
+        var second = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}/valuation", ct))!;
+        Assert.Equal((540m, 630m), ((decimal)second["current"]!["rate"]!, (decimal)second["current"]!["value"]!));
+        var history = second["history"]!.AsArray();
+        Assert.Equal(700m, (decimal)Assert.Single(history)!["value"]!);
+        Assert.StartsWith("outbox:", (string)history[0]!["newCause"]!, StringComparison.Ordinal);
+
+        // Example 22: a change that alters no input (the table's name) adds no history row.
+        table = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/rate-tables/{s.Table}", ct))!;
+        await s.Api.PutAsJsonAsync($"/api/rate-tables/{s.Table}", new { version = (int)table["version"]!, code = "PAD", name = "Padrão 2026", active = true }, ct).OkAsync(ct);
+        await DrainAsync(s.Factory, "rate_revalue", ct);
+        Assert.Single((await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{entry}/valuation", ct))!["history"]!.AsArray());
+
+        // Amounts need billing.view-amounts.
+        var lawyer = s.Factory.CreateClient().As("bruno.lawyer", "rate_revalue", "user");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lawyer.GetAsync($"/api/time-entries/{entry}/valuation", ct)).StatusCode);
+    }
+
+    private static async Task DrainAsync(ApiFactory factory, string tenant, CancellationToken ct)
+    {
+        await using var scope = factory.Services.CreateTenantScope(tenant);
+        await scope.ServiceProvider.GetRequiredService<LegalDesk.Platform.Messaging.Contracts.IOutboxDrain>().DrainAsync("valuation", ct);
     }
 
     private static object Rule(string scopeKind, string scopeId, string targetKind, string targetId, string adjustment, decimal? amount = null, decimal? percent = null,

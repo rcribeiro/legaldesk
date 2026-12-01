@@ -13,6 +13,7 @@ using LegalDesk.Platform.Exports;
 using LegalDesk.Platform.Identity;
 using LegalDesk.Platform.Jobs;
 using LegalDesk.Platform.Localities;
+using LegalDesk.Platform.Messaging;
 using LegalDesk.Platform.Migration;
 using LegalDesk.Platform.Notifications;
 using LegalDesk.Platform.Storage;
@@ -39,6 +40,7 @@ public static class ModuleRegistration
             .AddAuditModule()
             .AddStorageModule(configuration)
             .AddJobsModule(configuration)
+            .AddMessagingModule() // the outbox (ADR-0041 §3): before the modules that publish to it
             .AddNotificationsModule(configuration)
             .AddExportsModule(configuration)
             .AddMigrationModule()

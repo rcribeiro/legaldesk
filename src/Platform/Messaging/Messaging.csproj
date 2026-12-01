@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Messaging: the transactional outbox's table and the worker's dispatcher (ADR-0041 §3, §4). -->
+  <PropertyGroup>
+    <AssemblyName>LegalDesk.Platform.Messaging</AssemblyName>
+    <RootNamespace>LegalDesk.Platform.Messaging</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LegalDesk.Host.Api.Tests" />
+    <ProjectReference Include="../Messaging.Contracts/Messaging.Contracts.csproj" />
+    <ProjectReference Include="../Jobs.Contracts/Jobs.Contracts.csproj" />
+    <ProjectReference Include="../Tenancy.Contracts/Tenancy.Contracts.csproj" />
+  </ItemGroup>
+</Project>

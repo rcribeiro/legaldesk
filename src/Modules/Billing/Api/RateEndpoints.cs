@@ -5,6 +5,7 @@ using LegalDesk.Platform.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 
 namespace LegalDesk.Modules.Billing.Api;
 
@@ -64,6 +65,37 @@ internal static class RateEndpoints
                     : Results.NotFound();
             })
             .RequirePermission(Permissions.RatesView, Permissions.RatesEdit).WithTags("Rates");
+
+        // A Time Entry's valuation: the value, rate, trace and history (ADR-0041 §2), and whether changes are still being applied.
+        endpoints.MapGet("/api/time-entries/{entryId:guid}/valuation", async (Guid entryId, LegalDesk.Modules.Billing.Infrastructure.BillingDbContext db,
+                LegalDesk.Platform.Messaging.Contracts.IOutboxStatus outbox, CancellationToken ct) =>
+            {
+                var current = await db.Valuations.AsNoTracking().FirstOrDefaultAsync(v => v.TimeEntryId == entryId, ct);
+                var history = await db.ValuationChanges.AsNoTracking().Where(c => c.TimeEntryId == entryId).OrderByDescending(c => c.SupersededAt).Take(100).ToListAsync(ct);
+                var pending = await outbox.PendingAsync(LegalDesk.Modules.TimeExpense.Contracts.ValuationScope.Kind, ct);
+                return Results.Ok(new
+                {
+                    timeEntryId = entryId,
+                    updating = pending > 0,
+                    current = current is null ? null : new
+                    {
+                        current.Rate,
+                        current.Currency,
+                        current.Minutes,
+                        current.Value,
+                        current.CategoryId,
+                        current.InvoiceCategoryId,
+                        current.State,
+                        current.EngineVersion,
+                        current.Problem,
+                        current.ValuedAt,
+                        current.Cause,
+                        Trace = System.Text.Json.JsonDocument.Parse(current.Trace).RootElement,
+                    },
+                    history = history.Select(h => new { h.Rate, h.Currency, h.Minutes, h.Value, h.ValuedAt, h.Cause, h.SupersededAt, h.NewCause }),
+                });
+            })
+            .RequirePermission(Permissions.BillingViewAmounts).WithTags("Rates");
 
         // A Matter's "Honorários" card.
         endpoints.MapGet("/api/matters/{matterId:guid}/rate-terms", async (Guid matterId, MatterRateTermsService service, CancellationToken ct) =>

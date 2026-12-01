@@ -75,6 +75,7 @@ internal sealed class TimeEntriesPreload(TimeExpenseDbContext db, TimeExpenseClo
 
     public async Task RunAsync(PreloadContext context, CancellationToken ct)
     {
+        db.SuppressOutbox = true; // Billing's Parity Run values every migrated entry (ADR-0041 §7)
         var s = context.Source.Schema;
         var activityTypes = await LoadActivityTypesAsync(context, s, ct);
         var reasons = await LoadRejectionReasonsAsync(context, s, ct);
