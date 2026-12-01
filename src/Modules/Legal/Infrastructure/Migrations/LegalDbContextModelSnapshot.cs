@@ -785,6 +785,10 @@ namespace LegalDesk.Modules.Legal.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("CreatedAsInvoiceContact")
+                        .HasColumnType("boolean")
+                        .HasColumnName("created_as_invoice_contact");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
