@@ -312,7 +312,7 @@ Pre-load and Parity examples are in §6 and §7.
 | Legacy | Becomes | Rule |
 |---|---|---|
 | Row with `EXITO = 'N'` | `fixed_fee_instalment`, legacy key `ssjr.fat_condvencimentos:<cod_cliente>/<pasta>/<sequencia>` | **Matter** = `PASTA`. **Arrangement** = the one whose fees coverage holds that Matter in the month of `DATAINICIAL` (from the SISJURI groups, `BA` §8). With no covering arrangement: Data Issue `instalment-without-arrangement` on the Matter, and the row stays in the Legacy Archive. |
-| Row with `EXITO = 'S'` | Not an instalment: a success-fee condition. Archived and counted by the Readiness Scan | Success fees are a later milestone |
+| Row with `EXITO = 'S'` | Not an instalment: a success-fee condition. Archived and counted by the Readiness Scan | **Hand-off to milestone 3 (success fee):** its Spec maps these rows from the Legacy Archive, by the same legacy key |
 | `VALORBASE` | Value, `Money.Round` | `instalment-value-rounded` when rounding changed it; `instalment-value-not-positive` when ≤ 0 (the row is kept, never skipped) |
 | `VALORATUALIZADO`, `DATAATUALIZACAO` | Stored corrected value and its date | Correction itself is milestone 3 |
 | `DATAVENCIMENTO`, `DATAINICIAL`, `DATAFINAL` | Due date and reference period | Read from SISJURI, never from LegalDesk 12's copy (which swaps the period dates, `billing-arrangements-research.md` §6). A missing due date is taken from the reference period's end (`instalment-due-date-repaired`). |
