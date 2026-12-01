@@ -1,6 +1,10 @@
-// Home Dashboard bundle budget (docs/specs/home-dashboard.md §7): the JavaScript only the Home Dashboard route loads
-// (its lazy chunk with Recharts, and the chunks only it imports) stays at or under 150 kB gzip. Builds into a temporary
-// folder with the app's Vite config. Runs in `npm run lint`.
+// Bundle budgets, checked in `npm run lint` on a build into a temporary folder with the app's Vite config:
+// - Entry: the JavaScript every page loads before it renders (the entry chunk and the chunks it imports statically). Pages
+//   are lazy per route (App.tsx), so a Feature's code never belongs here. Measured 189.5 kB gzip on 2026-11-30 (435 kB
+//   before route splitting). The number only goes down: lower ENTRY_BUDGET when the entry shrinks; raising it needs a
+//   reason in the PR (efficiency audit §11, ratchet rule).
+// - Home Dashboard (docs/specs/home-dashboard.md §7): the JavaScript only the Home Dashboard route loads (its lazy chunk
+//   with Recharts, and the chunks only it imports) stays at or under 150 kB gzip.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +13,7 @@ import { gzipSync } from "node:zlib";
 import { build } from "vite";
 
 const BUDGET = 150 * 1024;
+const ENTRY_BUDGET = 195 * 1024;
 const outDir = mkdtempSync(join(tmpdir(), "legaldesk-bundle-"));
 try {
   const result = await build({ logLevel: "silent", build: { outDir, emptyOutDir: true, write: false } });
@@ -22,6 +27,16 @@ try {
     c.imports.forEach((i) => walk(byName.get(i)));
   };
   walk(entry);
+  const entrySize = [...eager].reduce((sum, f) => sum + gzipSync(byName.get(f).code).length, 0);
+  const entryKb = (entrySize / 1024).toFixed(1);
+  if (entrySize > ENTRY_BUDGET) {
+    console.error(
+      `FAIL  The entry JavaScript is ${entryKb} kB gzip, over the ${ENTRY_BUDGET / 1024} kB budget (${[...eager].join(", ")}). ` +
+        "Load what only some pages need with the route (React.lazy) or import().",
+    );
+    process.exit(1);
+  }
+  console.log(`Entry bundle: ${entryKb} kB gzip of ${ENTRY_BUDGET / 1024} kB.`);
 
   const board = output.find((c) => c.facadeModuleId?.endsWith("features/home-dashboard/dashboard-board.tsx"));
   if (!board) throw new Error("The Home Dashboard chunk (dashboard-board.tsx) was not found: is it still lazy-loaded?");

@@ -85,6 +85,60 @@ public sealed class BillingArrangement : IVersioned
     public IReadOnlyList<ArrangementPayor> Payors => _payors;
     public IReadOnlyList<BillingCoverage> Coverage => _coverage;
 
+    /// <summary>The fixed-fee terms (spec §4.1), for the methods that use them; all null otherwise. Stored as the fixed_* columns.</summary>
+    public FixedFeeTerms FixedFee
+    {
+        get => new()
+        {
+            Currency = FixedCurrency,
+            BaseValue = FixedBaseValue,
+            BaseDate = FixedBaseDate,
+            PeriodicityMonths = FixedPeriodicityMonths,
+            ReferenceStart = FixedReferenceStart,
+            ReferenceEnd = FixedReferenceEnd,
+            FirstDueDate = FixedFirstDueDate,
+            Correction = FixedCorrection,
+            CorrectionIndex = FixedCorrectionIndex,
+            CorrectionPeriodicityMonths = FixedCorrectionPeriodicityMonths,
+            OpenEnded = FixedOpenEnded,
+            BillAtMatterEnd = FixedBillAtMatterEnd,
+            Description = FixedDescription,
+        };
+        private set
+        {
+            FixedCurrency = value.Currency;
+            FixedBaseValue = value.BaseValue;
+            FixedBaseDate = value.BaseDate;
+            FixedPeriodicityMonths = value.PeriodicityMonths;
+            FixedReferenceStart = value.ReferenceStart;
+            FixedReferenceEnd = value.ReferenceEnd;
+            FixedFirstDueDate = value.FirstDueDate;
+            FixedCorrection = value.Correction;
+            FixedCorrectionIndex = value.CorrectionIndex;
+            FixedCorrectionPeriodicityMonths = value.CorrectionPeriodicityMonths;
+            FixedOpenEnded = value.OpenEnded;
+            FixedBillAtMatterEnd = value.BillAtMatterEnd;
+            FixedDescription = value.Description;
+        }
+    }
+
+    public string? FixedCurrency { get; private set; }
+    public decimal? FixedBaseValue { get; private set; }
+    public DateOnly? FixedBaseDate { get; private set; }
+    public int? FixedPeriodicityMonths { get; private set; }
+    public DateOnly? FixedReferenceStart { get; private set; }
+    public DateOnly? FixedReferenceEnd { get; private set; }
+    public DateOnly? FixedFirstDueDate { get; private set; }
+    public FixedFeeCorrection FixedCorrection { get; private set; }
+    public string? FixedCorrectionIndex { get; private set; }
+    public int? FixedCorrectionPeriodicityMonths { get; private set; }
+    public bool FixedOpenEnded { get; private set; }
+    public bool FixedBillAtMatterEnd { get; private set; }
+    public string? FixedDescription { get; private set; }
+
+    /// <summary>Its instalments need approval before a Pre-bill bills them (LegalDesk 12 <c>REQUER_APROVACAO_PARCELAS</c>, SISJURI <c>APROVAR_PARCELAS</c>).</summary>
+    public bool InstalmentsNeedApproval { get; private set; }
+
     public string CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public string UpdatedBy { get; private set; }
@@ -126,11 +180,28 @@ public sealed class BillingArrangement : IVersioned
         CoverLetterLanguage = data.CoverLetterLanguage;
         Narrative = string.IsNullOrWhiteSpace(data.Narrative) ? null : data.Narrative.Trim();
         Notes = string.IsNullOrWhiteSpace(data.Notes) ? null : data.Notes.Trim();
+        if (data.FixedFee is { } terms)
+        {
+            FixedFee = terms with
+            {
+                Currency = string.IsNullOrWhiteSpace(terms.Currency) ? null : terms.Currency.Trim().ToUpperInvariant(),
+                CorrectionIndex = string.IsNullOrWhiteSpace(terms.CorrectionIndex) ? null : terms.CorrectionIndex.Trim(),
+                Description = string.IsNullOrWhiteSpace(terms.Description) ? null : terms.Description.Trim(),
+            };
+        }
+
+        if (data.InstalmentsNeedApproval is { } approval)
+        {
+            InstalmentsNeedApproval = approval;
+        }
         SetPayors(payors, now);
         Touch(user, now);
     }
 
     internal void MarkPayorsChangedByUser() => PayorsChangedByUser = true;
+
+    /// <summary>A Fee Type whose method uses no fixed fee clears the terms (spec §2 rule 14).</summary>
+    internal void ClearFixedFee() => FixedFee = new();
 
     /// <summary>Replaces the Payors, keeping the row (and its id) of a Person that stays.</summary>
     public void SetPayors(IReadOnlyList<PayorData> payors, DateTimeOffset now)
@@ -481,8 +552,11 @@ public static class Months
 }
 
 /// <summary>An arrangement's settings as sent (Payors and Coverage apart).</summary>
+/// <param name="FixedFee">Null keeps the fixed-fee terms.</param>
+/// <param name="InstalmentsNeedApproval">Null keeps the setting.</param>
 public sealed record ArrangementData(
-    string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes);
+    string Name, Guid? FeeTypeId, string Currency, string InvoiceLanguage, string? CoverLetterLanguage, string? Narrative, string? Notes,
+    FixedFeeTerms? FixedFee = null, bool? InstalmentsNeedApproval = null);
 
 /// <summary>
 /// A Payor as sent: <see cref="AddressId"/> null means the Person's main address. <see cref="Overrides"/> and
@@ -518,6 +592,12 @@ public enum ArrangementChangeKind
     Deactivated,
     Activated,
     PayorsMerged,
+    InstalmentsGenerated,
+    InstalmentAdded,
+    InstalmentChanged,
+    InstalmentApproved,
+    InstalmentUnapproved,
+    InstalmentDeleted,
 }
 
 /// <summary>

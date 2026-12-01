@@ -16,6 +16,8 @@ import { ClientPicker } from "@/features/matters/client-picker";
 
 import { feeTypeName, type Arrangement, type ArrangementChange, type FeeType } from "./api";
 import { CoverageEditor } from "./coverage-editor";
+import { FixedFeeTermsEditor, InstalmentsPanel } from "./fixed-fee-editor";
+import { FIXED_METHODS, fixedFeeBody, fixedFeeNumberErrors, fixedFeeOf, type FixedFeeRow } from "./fixed-fee-rows";
 import { billingMessages } from "./messages";
 import { PayorsEditor, type PayorRow } from "./payors-editor";
 import { firmMonth } from "./firm-month";
@@ -96,6 +98,8 @@ export function ArrangementEditor() {
     notes: "",
   });
   const [payors, setPayors] = useState<PayorRow[]>([]);
+  const [fixedFee, setFixedFee] = useState<FixedFeeRow>(() => fixedFeeOf(null, "pt-BR"));
+  const [needApproval, setNeedApproval] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,6 +114,8 @@ export function ArrangementEditor() {
     setLoaded(a);
     setSettings(settingsOf(a));
     setPayors(payorsOf(a));
+    setFixedFee(fixedFeeOf(a.fixedFee, locale));
+    setNeedApproval(a.instalmentsNeedApproval);
     setClient(a.client);
     setRefresh((r) => r + 1);
   };
@@ -146,6 +152,11 @@ export function ArrangementEditor() {
 
   async function save() {
     if (!client) return setErrors({ clientId: pm.required });
+    const notNumbers = usesFixedFee ? fixedFeeNumberErrors(fixedFee, locale) : [];
+    if (notNumbers.length > 0) {
+      setErrors(Object.fromEntries(notNumbers.map((k) => [k, m.invalidNumber])));
+      return setBanner({ kind: "error", text: pm.attention });
+    }
     setBusy(true);
     setBanner(null);
     const body = {
@@ -174,6 +185,8 @@ export function ArrangementEditor() {
           primary: c.primary,
         })),
       })),
+      fixedFee: usesFixedFee ? fixedFeeBody(fixedFee, locale) : null,
+      instalmentsNeedApproval: needApproval,
     };
     const result = await (
       isNew
@@ -214,6 +227,8 @@ export function ArrangementEditor() {
   const tones = { Ready: "success", Incomplete: "warning", Inactive: "neutral" } as const;
   const activeTypes =
     feeTypes.status === "ok" ? feeTypes.data.filter((t) => t.active || t.id === settings.feeTypeId) : [];
+  const chosenMethod = activeTypes.find((t) => t.id === settings.feeTypeId)?.method;
+  const usesFixedFee = chosenMethod !== undefined && FIXED_METHODS.includes(chosenMethod);
 
   return (
     <section className="flex flex-col gap-6" aria-labelledby="arrangement-heading">
@@ -403,6 +418,17 @@ export function ArrangementEditor() {
           )}
         </div>
 
+        {usesFixedFee && (
+          <FixedFeeTermsEditor
+            value={fixedFee}
+            onChange={setFixedFee}
+            needApproval={needApproval}
+            onNeedApproval={setNeedApproval}
+            errors={errors}
+            disabled={!canEdit}
+          />
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="submit"
@@ -422,6 +448,17 @@ export function ArrangementEditor() {
           )}
         </div>
       </form>
+
+      {loaded && loaded.feeType && FIXED_METHODS.includes(loaded.feeType.method) && (
+        <InstalmentsPanel
+          arrangement={loaded}
+          canEdit={canEdit && loaded.active}
+          onChanged={(text) => {
+            setBanner({ kind: "ok", text });
+            void api.get<Arrangement>(`/api/billing-arrangements/${loaded.id}`).then((r) => r.ok && show(r.data));
+          }}
+        />
+      )}
 
       {loaded && (
         <div data-tour="arrangement-coverage-section">
