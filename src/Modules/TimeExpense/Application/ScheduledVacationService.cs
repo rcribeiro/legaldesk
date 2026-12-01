@@ -35,7 +35,11 @@ internal sealed class ScheduledVacationService(
         return Outcome<IReadOnlyList<ScheduledVacationView>>.Ok(list.Select(View).ToList());
     }
 
-    public async Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, CancellationToken ct)
+    public Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, CancellationToken ct) =>
+        CreateAsync(input, actor, null, ct);
+
+    /// <param name="legacyKey">A migrated vacation's legacy key (the Pre-load, ADR-0016); null for one scheduled here.</param>
+    internal async Task<Outcome<VacationResult>> CreateAsync(ScheduledVacationInput input, Actor actor, (string Source, string Id)? legacyKey, CancellationToken ct)
     {
         if ((input.ProfessionalId ?? await entries.OwnProfessionalAsync(actor, ct)) is not { } pid)
         {
@@ -54,6 +58,11 @@ internal sealed class ScheduledVacationService(
         }
 
         var vacation = ScheduledVacation.Create(data, actor.Login, clock.Now);
+        if (legacyKey is { } key)
+        {
+            vacation.SetLegacyKey(key.Source, key.Id);
+        }
+
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             // Under the Professional's lock, so two overlapping vacations can't both pass the check.

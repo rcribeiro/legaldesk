@@ -157,6 +157,10 @@ export const migrationReportMessages = defineMessages({
     "divergence:timer-draft-unmapped": "Cronômetro sem o caso ou o tipo de atividade",
     "divergence:timer-draft-unmapped.help":
       "O caso ou o tipo de atividade preenchido no cronômetro não foi trazido. O cronômetro veio sem esse campo; o usuário o escolhe ao salvar o lançamento.",
+    "problem:vacation-professional-not-migrated": "Férias aprovadas sem o profissional trazido",
+    "problem:vacation-period-missing": "Férias aprovadas sem período",
+    "problem:vacation-not-scheduled":
+      "Férias aprovadas não agendadas: defina o caso e o tipo de atividade das férias em Configurações e rode de novo",
     "problem:matter-not-migrated": "Caso do lançamento não foi trazido",
     "problem:professional-not-migrated": "Profissional do lançamento não foi trazido",
     "problem:billed-as-professional-not-migrated": "Profissional revisado do lançamento não foi trazido",
@@ -563,6 +567,10 @@ export const migrationReportMessages = defineMessages({
     "divergence:timer-draft-unmapped": "Timer without its matter or activity type",
     "divergence:timer-draft-unmapped.help":
       "The matter or activity type filled in on the timer wasn't brought over. The timer came without that field; the user picks it when saving the entry.",
+    "problem:vacation-professional-not-migrated": "Approved vacation whose timekeeper wasn't brought over",
+    "problem:vacation-period-missing": "Approved vacation without a period",
+    "problem:vacation-not-scheduled":
+      "Approved vacation not scheduled: set the vacation matter and activity type in Settings and run again",
     "problem:matter-not-migrated": "The time entry's matter wasn't brought over",
     "problem:professional-not-migrated": "The time entry's timekeeper wasn't brought over",
     "problem:billed-as-professional-not-migrated": "The time entry's billed-as timekeeper wasn't brought over",
@@ -973,6 +981,10 @@ export const migrationReportMessages = defineMessages({
     "divergence:timer-draft-unmapped": "Cronómetro sin el asunto o el tipo de actividad",
     "divergence:timer-draft-unmapped.help":
       "El asunto o el tipo de actividad del cronómetro no se trajo. El cronómetro vino sin ese campo; el usuario lo elige al guardar el registro.",
+    "problem:vacation-professional-not-migrated": "Vacaciones aprobadas sin el profesional traído",
+    "problem:vacation-period-missing": "Vacaciones aprobadas sin período",
+    "problem:vacation-not-scheduled":
+      "Vacaciones aprobadas no programadas: define el asunto y el tipo de actividad de vacaciones en Configuración y vuelve a ejecutar",
     "problem:matter-not-migrated": "No se trajo el asunto del registro de horas",
     "problem:professional-not-migrated": "No se trajo el profesional del registro de horas",
     "problem:billed-as-professional-not-migrated": "No se trajo el profesional facturado del registro de horas",

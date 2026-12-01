@@ -181,6 +181,13 @@ export const dataIssueMessages = defineMessages({
       "O pagador do sistema anterior não pôde ser trazido; o próprio cliente ficou como pagador. Confira os pagadores na regra de faturamento do caso e salve.",
     professional: "Profissional",
     timeEntry: "Lançamento de horas",
+    "scheduled-vacation": "Férias agendadas",
+    "vacation-day-not-created": "Dia de férias sem lançamento",
+    "vacation-day-not-created.help":
+      "As férias aprovadas no sistema anterior foram agendadas, mas este dia não recebeu lançamento (o valor diz o motivo). Lance o dia ou ajuste as férias.",
+    "vacation-template-unmapped": "Modelo de férias incompleto",
+    "vacation-template-unmapped.help":
+      "O caso ou o tipo de atividade do modelo das férias não foi trazido; valeram os de Configurações. Confira os lançamentos das férias.",
     fixedFeeInstalment: "Parcela de honorário fixo",
     workGroup: "Grupo de trabalho",
     "work-group-unknown-professional": "Integrante não encontrado",
@@ -513,6 +520,13 @@ export const dataIssueMessages = defineMessages({
       "The payor from the legacy system couldn't be brought over, so the client became the payor. Check the payors on the matter's billing arrangement and save.",
     professional: "Timekeeper",
     timeEntry: "Time entry",
+    "scheduled-vacation": "Scheduled vacation",
+    "vacation-day-not-created": "Vacation day without an entry",
+    "vacation-day-not-created.help":
+      "The vacation approved in the previous system was scheduled, but this day got no entry (the value says why). Record the day or change the vacation.",
+    "vacation-template-unmapped": "Incomplete vacation template",
+    "vacation-template-unmapped.help":
+      "The vacation template's matter or activity type wasn't brought over; the ones in Settings were used. Check the vacation's entries.",
     fixedFeeInstalment: "Flat fee installment",
     workGroup: "Work group",
     "work-group-unknown-professional": "Member not found",
@@ -845,6 +859,13 @@ export const dataIssueMessages = defineMessages({
       "No se pudo traer el pagador del sistema anterior; el propio cliente quedó como pagador. Revisa los pagadores en el acuerdo de facturación del asunto y guarda.",
     professional: "Profesional",
     timeEntry: "Registro de horas",
+    "scheduled-vacation": "Vacaciones programadas",
+    "vacation-day-not-created": "Día de vacaciones sin registro",
+    "vacation-day-not-created.help":
+      "Las vacaciones aprobadas en el sistema anterior se programaron, pero este día no recibió registro (el valor dice el motivo). Registra el día o ajusta las vacaciones.",
+    "vacation-template-unmapped": "Plantilla de vacaciones incompleta",
+    "vacation-template-unmapped.help":
+      "El asunto o el tipo de actividad de la plantilla de vacaciones no se trajo; se usaron los de Configuración. Revisa los registros de las vacaciones.",
     fixedFeeInstalment: "Cuota de honorario fijo",
     workGroup: "Grupo de trabajo",
     "work-group-unknown-professional": "Integrante no encontrado",
