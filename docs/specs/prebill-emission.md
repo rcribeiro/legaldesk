@@ -39,7 +39,7 @@ A Pre-bill belongs to one Billing Arrangement and one emission (one Pre-bill Bat
 | itemKinds | Tipos de lançamento | Item kinds | Tipos de registro | The kinds the batch asked for that this arrangement covers; M2 bills **fees** only |
 | currency | Moeda | Billing currency | Moneda de facturación | The arrangement's, from the snapshot |
 | billingAttorney, billingOffice | Sócio responsável, escritório faturador | Billing attorney, billing office | Socio a cargo, oficina | Copied from the snapshot as columns, for filters |
-| snapshot | Condições da regra | Arrangement terms | Condiciones del acuerdo | JSON (`JsonColumn`): §3.3. Never changed after generation |
+| snapshot | Condições da regra | Arrangement terms | Condiciones del acuerdo | JSON (`JsonColumn`): §3.3. Never changed after generation. Keys are camelCase (as are an instalment line's); snapshots and lines written before 2026-12-01 carried some PascalCase keys (`FixedCurrency`, `CorrectedValue`, ...) and are renamed on read (`PrebillSnapshot.CamelCase`), never rewritten. Without `billing.view-amounts` an instalment line hides `baseValue` and `correctedValue` too |
 | totals | Totais | Totals | Totales | fees gross, discounts, fees net, expenses (0 in M2), total; recomputed on every change of lines (review, later) |
 | engineVersion | | | | Version of the pure function (§3.6) that computed it |
 | valuesChanged, valuesChangedBy | Valores mudaram desde a geração | Values changed since generated | Los valores cambiaron | ADR-0041 §5: set when a line's Time Entry is revalued while the Pre-bill is *Em revisão*; the difference in the Pre-bill currency |
@@ -195,7 +195,7 @@ Without `billing.view-amounts` every money field (rates, values, gross, discount
 |---|---|---|---|---|---|
 | `prebills.view` (new) | Ver pré-faturas | View prebills | Ver prefacturas | List, open and export Pre-bills; menu Faturamento › Pré-faturas | Administrador, Sócio revisor, Faturista, Administrador de faturamento, Administrador financeiro; and every Profile holding `prebill-batches.run` or `prebills.cancel` (rule "view follows edit", `access-by-permission.md` §3.5) |
 | `prebills.cancel` (new) | Cancelar pré-faturas | Cancel prebills | Cancelar prefacturas | Cancel a Pre-bill *Em revisão* | Administrador, Faturista, Administrador de faturamento (LegalDesk 12 keeps cancel apart from review: only the `CANCELAR` grant cancels, "o revisor atual não cancela", `BKO/10-estados-e-regras.md:40`) |
-| `prebill-batches.run`, `.view-all` | as `PB` §10 | | | Generate (M2), see every batch | as `PB` §10 (migration of M2 grants `run` and `view-all`; the other three with M4) |
+| `prebill-batches.run`, `.view-all` | as `PB` §10 | | | Generate (M2), see every batch | as `PB` §10 (migration of M2 grants `run` and `view-all` to the Faturista; the other three with M4). Migration `GrantPrebillBatchesRunToBillingAdmin` (2026-12-01) also grants `run` to the Administrador de faturamento |
 | `billing.view-amounts` | as RV §3 | | | Every amount above | as RV §3 |
 | `billing-arrangements.view` | as `access-by-permission.md` | | | The link from a Pre-bill to its arrangement | unchanged |
 | `billing-issues.view`, `.dismiss` | as `BA` §13a | | | | unchanged |

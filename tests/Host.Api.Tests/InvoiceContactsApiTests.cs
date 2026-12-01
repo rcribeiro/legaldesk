@@ -154,6 +154,27 @@ public sealed class InvoiceContactsApiTests(DatabaseFixture database)
     }
 
     [Fact]
+    public async Task A_Payor_with_no_billing_address_is_a_readiness_warning_that_does_not_change_the_status()
+    {
+        var (factory, api, ct) = await ApiAsync("ic_no_address");
+        await using var _ = factory;
+        var client = await ClientAsync(api, "11.222.333/0001-81", ct);
+        var arrangement = await api.OwnArrangementAsync((string)(await MatterAsync(api, client, "Consultoria Fictícia", ct))["id"]!, ct);
+        var payorId = (string)arrangement["payors"]![0]!["personId"]!;
+        var maria = await api.PostAsJsonAsync("/api/persons", new { kind = "Foreign", name = "Maria Exemplo" }, ct).OkAsync(ct, HttpStatusCode.Created);
+
+        var saved = await api.PutPayorsAsync(arrangement, [new { personId = payorId, share = 60m }, new { personId = (string)maria["id"]!, share = 40m }], ct).OkAsync(ct);
+        var shown = (await api.GetFromJsonAsync<JsonObject>($"/api/billing-arrangements/{arrangement["id"]}", ct))!;
+        foreach (var view in new[] { saved, shown })
+        {
+            var warning = Assert.Single(view["warnings"]!.AsArray(), w => (string)w!["code"]! == "payor-without-address")!;
+            // Indexed as the view lists the Payors (largest share first): Maria is the second.
+            Assert.Equal(("payors[1].addressId", (string)maria["id"]!), ((string)warning["path"]!, (string)view["payors"]![1]!["personId"]!));
+            Assert.Equal((string)arrangement["status"]!, (string)view["status"]!);
+        }
+    }
+
+    [Fact]
     public async Task A_chosen_email_archived_later_never_blocks_an_unrelated_save()
     {
         var (factory, api, ct) = await ApiAsync("ic_archived");

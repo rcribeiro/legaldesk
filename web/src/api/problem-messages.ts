@@ -25,6 +25,9 @@ export const problemMessages = defineMessages({
     "invalid-weekday": "Escolha um dia da semana.",
     "invalid-until": "O prazo deve ser no futuro (um desbloqueio, no máximo em 30 dias).",
     "before-from": "A data final não pode ser anterior à inicial.",
+    "due-before-reference":
+      "O primeiro vencimento deve cair num mês posterior ao mês em que começa o período de referência.",
+    "before-reference-start": "O fim do período de referência não pode ser anterior ao início.",
     "already-ended": "Esta exceção já foi encerrada. Recarregue a página.",
     "matter-not-of-client": "O caso deve ser um dos casos do cliente.",
     "unlock-own-days": "Você não pode desbloquear os seus próprios dias. Peça a um revisor.",
@@ -197,6 +200,8 @@ export const problemMessages = defineMessages({
     "invalid-weekday": "Choose a day of the week.",
     "invalid-until": "The deadline must be in the future (for an unlock, at most 30 days ahead).",
     "before-from": "The end date can't be before the start date.",
+    "due-before-reference": "The first due date must fall in a month after the one the reference period starts in.",
+    "before-reference-start": "The reference period can't end before it starts.",
     "already-ended": "This exception has already ended. Reload the page.",
     "matter-not-of-client": "The matter must be one of the client's.",
     "unlock-own-days": "You can't unlock your own days. Ask a reviewer.",
@@ -371,6 +376,9 @@ export const problemMessages = defineMessages({
     "invalid-weekday": "Elige un día de la semana.",
     "invalid-until": "El plazo debe ser futuro (para un desbloqueo, como máximo en 30 días).",
     "before-from": "La fecha final no puede ser anterior a la inicial.",
+    "due-before-reference":
+      "El primer vencimiento debe caer en un mes posterior a aquel en que empieza el período de referencia.",
+    "before-reference-start": "El período de referencia no puede terminar antes de empezar.",
     "already-ended": "Esta excepción ya terminó. Recarga la página.",
     "matter-not-of-client": "El asunto debe ser uno de los del cliente.",
     "unlock-own-days": "No puedes desbloquear tus propios días. Pídeselo a un revisor.",

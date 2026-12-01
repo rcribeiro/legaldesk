@@ -326,8 +326,28 @@ internal sealed class PrebillService(BillingDbContext db, IClientDirectory clien
     /// </summary>
     private static JsonNode? SnapshotFor(string snapshot, bool amounts)
     {
-        var node = JsonNode.Parse(string.IsNullOrEmpty(snapshot) ? "{}" : snapshot);
+        var node = PrebillSnapshot.CamelCase(JsonNode.Parse(string.IsNullOrEmpty(snapshot) ? "{}" : snapshot));
         return amounts || node is null ? node : Allowed(node);
+    }
+
+    /// <summary>
+    /// An instalment line's JSON in camelCase (older lines carried <c>CorrectedValue</c> and <c>Description</c>), and without
+    /// <c>billing.view-amounts</c> without its values, as the line's own value and rate are hidden.
+    /// </summary>
+    private static string? InstalmentFor(string? instalment, bool amounts)
+    {
+        if (string.IsNullOrEmpty(instalment) || PrebillSnapshot.CamelCase(JsonNode.Parse(instalment)) is not JsonObject o)
+        {
+            return instalment;
+        }
+
+        if (!amounts)
+        {
+            o.Remove("baseValue");
+            o.Remove("correctedValue");
+        }
+
+        return o.ToJsonString();
     }
 
     /// <summary>

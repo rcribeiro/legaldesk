@@ -891,7 +891,7 @@ internal sealed partial class BillingArrangementService(
 
         if (t.ReferenceStart is { } s2 && t.FirstDueDate is { } due && Months.Start(due) <= Months.Start(s2))
         {
-            yield return new("fixedFee.firstDueDate", "due-before-reference", "The first due date falls after the month its reference period starts in.");
+            yield return new("fixedFee.firstDueDate", "due-before-reference", "The first due date must be in a month after the one the reference period starts in.");
         }
 
         if (t.Description is { } d && d.Trim().Length > FixedFeeTerms.DescriptionMaxLength)
@@ -1194,6 +1194,19 @@ internal sealed partial class BillingArrangementService(
     /// as an Invoice Contact, or migrated without one) is saved, with a warning naming it, so the firm completes it before
     /// invoicing (ADR-0035 §7; never blocked, as the migration keeps such Persons, ADR-0028).
     /// </summary>
+    /// <summary>
+    /// A readiness warning, on every read, for each Payor with no billing address (its Person had none when it was chosen): the
+    /// arrangement still bills by the hour and its Pre-bills are generated, but the invoice will need the address (spec §13).
+    /// Indexed as the view lists the Payors.
+    /// </summary>
+    private static IEnumerable<FieldProblem> PayorsWithoutAddress(IReadOnlyList<ArrangementPayor> ordered, IReadOnlyDictionary<Guid, PersonSummary> people) =>
+        ordered.Select((p, i) => (p, i)).Where(x => x.p.AddressId is null)
+            .Select(x => new FieldProblem($"payors[{x.i}].addressId", PayorWithoutAddress,
+                $"{people.GetValueOrDefault(x.p.PersonId)?.Name} has no billing address: add one to the Person and choose it before this Payor is invoiced."));
+
+    /// <summary>The readiness warning of a Payor with no billing address (<see cref="PayorsWithoutAddress"/>).</summary>
+    public const string PayorWithoutAddress = "payor-without-address";
+
     private async Task<IEnumerable<FieldProblem>> PayorsWithoutTaxIdAsync(IReadOnlyList<PayorData> payors, CancellationToken ct)
     {
         var people = await persons.GetAsync(payors.Select(p => p.PersonId).Distinct().ToList(), ct);
@@ -1306,11 +1319,12 @@ internal sealed partial class BillingArrangementService(
         var points = await persons.ContactPointsAsync(contactIds.Distinct().ToList(), ct);
         var found = await matters.GetAsync(a.Coverage.Select(c => c.MatterId).Distinct().ToList(), ct);
         var missing = Missing(a, feeType, clock.Today);
+        var ordered = a.PayorsInOrder();
         return new ArrangementView(
             a.Id, a.Version, a.Code, a.Name, new ClientRef(a.ClientId, client?.Code ?? "", client?.Name ?? ""), client?.PersonId,
             feeType is null ? null : FeeTypeRef.From(feeType), a.Currency, a.InvoiceLanguage, a.CoverLetterLanguage, a.Narrative, a.Notes,
             a.Active, a.InactiveReason, StatusOf(a, missing), missing,
-            a.PayorsInOrder().Select(p => new PayorView(
+            ordered.Select(p => new PayorView(
                 p.Id, p.PersonId, people.GetValueOrDefault(p.PersonId)?.Name, p.AddressId,
                 (addresses.GetValueOrDefault(p.PersonId) ?? []).FirstOrDefault(x => x.Id == p.AddressId)?.Label, p.Share, p.PoNumber,
                 addresses.GetValueOrDefault(p.PersonId) ?? [],
@@ -1319,7 +1333,7 @@ internal sealed partial class BillingArrangementService(
             a.Coverage.OrderBy(c => found.GetValueOrDefault(c.MatterId)?.Number.PadLeft(10, '0')).ThenBy(c => c.ItemKind).ThenBy(c => c.FromMonth)
                 .Select(c => new CoverageView(c.Id, c.MatterId, found.GetValueOrDefault(c.MatterId)?.Number, found.GetValueOrDefault(c.MatterId)?.Title,
                     c.ItemKind, c.FromMonth, c.ToMonth, c.Covers(clock.Today), c.MatterDiscountPercent)).ToList(),
-            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, warnings ?? [], a.FixedFee, a.InstalmentsNeedApproval,
+            a.LegacyId, a.CreatedBy, a.CreatedAt, a.UpdatedBy, a.UpdatedAt, [.. warnings ?? [], .. PayorsWithoutAddress(ordered, people)], a.FixedFee, a.InstalmentsNeedApproval,
             a.Discounts.OrderBy(d => d.SortOrder).ThenBy(d => d.Id).Select(d => DiscountView.From(d, d == a.StandardDiscountIn(clock.Today))).ToList(),
             new PresentationData(a.Presentation, a.PresentedAsMatterId, a.PresentedAsTitle, a.ShowLineMatter));
     }

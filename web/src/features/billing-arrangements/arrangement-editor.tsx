@@ -217,6 +217,7 @@ export function ArrangementEditor() {
     const index = /^payors\[(\d+)\]/.exec(w.path)?.[1];
     const name = index === undefined ? "" : (a.payors[Number(index)]?.personName ?? "");
     if (w.code === "payor-without-tax-id") return format(m.payorWithoutTaxId, { name });
+    if (w.code === "payor-without-address") return format(m.payorWithoutAddress, { name });
     if (w.code === "contact-point-archived") return m.contactFallback;
     return w.message;
   };
@@ -305,6 +306,11 @@ export function ArrangementEditor() {
     show(result.data);
   }
 
+  /** What a ready arrangement still needs before it is invoiced (readiness warnings the API sends on every read). */
+  const attention = loaded
+    ? [...new Set(loaded.warnings.filter((w) => w.code === "payor-without-address").map((w) => warningText(w, loaded)))]
+    : [];
+
   if (notFound) return <p role="alert">{m.notFound}</p>;
   if (!isNew && !loaded) return <p className="text-muted-foreground">{m.loading}</p>;
 
@@ -373,6 +379,17 @@ export function ArrangementEditor() {
           <ul className="list-disc pl-5">
             {loaded.missing.map((code) => (
               <li key={code}>{m[`missing.${code}`]}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {loaded && attention.length > 0 && (
+        <div className="rounded-lg border border-warning p-3 text-sm" data-testid="arrangement-attention">
+          <p className="font-semibold">{m.attentionTitle}</p>
+          <ul className="list-disc pl-5">
+            {attention.map((text) => (
+              <li key={text}>{text}</li>
             ))}
           </ul>
         </div>

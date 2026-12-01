@@ -84,6 +84,9 @@ export const billingMessages = defineMessages({
       "Quem recebe a fatura deste pagador. O principal é o destinatário (A/C); os demais recebem cópia. A fatura e a NFS-e vão para o endereço de cobrança do pagador, a menos que você escolha outro endereço de entrega.",
     addContact: "Adicionar contato (nome ou CNPJ/CPF)",
     payorWithoutTaxId: "{name} não tem CPF/CNPJ: complete o cadastro antes de faturar.",
+    payorWithoutAddress:
+      "{name} não tem endereço de cobrança: cadastre um endereço na pessoa e escolha-o no pagador antes de emitir a fatura. As pré-faturas por hora continuam sendo geradas.",
+    attentionTitle: "Atenção antes de faturar:",
     sameNameExists: "Já existe uma pessoa sem CPF/CNPJ com este nome: confira se não é a mesma.",
     newContact: "Novo contato",
     newContactName: "Nome",
@@ -367,6 +370,9 @@ export const billingMessages = defineMessages({
       "Who receives this payor's invoice. The primary contact is the addressee (Attn); the others get a copy. The invoice and the NFS-e go to the payor's billing address unless you choose another mailing address.",
     addContact: "Add contact (name or CNPJ/CPF)",
     payorWithoutTaxId: "{name} has no CPF/CNPJ: complete the record before invoicing.",
+    payorWithoutAddress:
+      "{name} has no billing address: add one to the person and choose it on the payor before the invoice is issued. Hourly prebills are still generated.",
+    attentionTitle: "Check before invoicing:",
     sameNameExists: "A person with this name and no CPF/CNPJ already exists: check it isn't the same one.",
     newContact: "New contact",
     newContactName: "Name",
@@ -654,6 +660,9 @@ export const billingMessages = defineMessages({
       "Quién recibe la factura de este pagador. El principal es el destinatario (Atención); los demás reciben copia. La factura y la NFS-e van a la dirección de facturación del pagador, salvo que elijas otra dirección de envío.",
     addContact: "Agregar contacto (nombre o CNPJ/CPF)",
     payorWithoutTaxId: "{name} no tiene CPF/CNPJ: completa el registro antes de facturar.",
+    payorWithoutAddress:
+      "{name} no tiene dirección de facturación: agrega una a la persona y elígela en el pagador antes de emitir la factura. Las prefacturas por hora se siguen generando.",
+    attentionTitle: "Revisa antes de facturar:",
     sameNameExists: "Ya existe una persona sin CPF/CNPJ con este nombre: verifica que no sea la misma.",
     newContact: "Nuevo contacto",
     newContactName: "Nombre",

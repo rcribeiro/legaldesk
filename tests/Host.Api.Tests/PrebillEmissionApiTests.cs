@@ -331,6 +331,12 @@ public sealed class PrebillEmissionApiTests(DatabaseFixture database)
         Assert.Equal(["Instalment:5000", "TimeInFixedFee:0", "TimeInFixedFee:0"],
             lines.Select(l => $"{(string)l!["kind"]!}:{(decimal)l["value"]!:0}").Order(StringComparer.Ordinal));
         Assert.Equal(september.Order(), lines.Where(l => (string)l!["kind"]! == "TimeInFixedFee").Select(l => (string)l!["sourceId"]!).Order());
+        // Snapshot and instalment line keys are camelCase throughout.
+        var instalment = JsonNode.Parse((string)lines.Single(l => (string)l!["kind"]! == "Instalment")!["instalment"]!)!.AsObject();
+        Assert.Equal(["baseValue", "correctedValue", "description", "number", "reference"], instalment.Select(p => p.Key).Order(StringComparer.Ordinal));
+        var snapshot = (await s.Api.GetFromJsonAsync<JsonObject>($"/api/prebills/{row["id"]}", ct))!["snapshot"]!;
+        Assert.Equal(["baseValue", "currency", "firstDueDate", "instalmentsNeedApproval", "periodicityMonths"],
+            snapshot["fixedFee"]!.AsObject().Select(p => p.Key).Order(StringComparer.Ordinal));
         Assert.True((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{september[0]}", ct))!["locked"]!);
         Assert.False((bool)(await s.Api.GetFromJsonAsync<JsonObject>($"/api/time-entries/{october}", ct))!["locked"]!);
         await using var scope = s.Factory.Services.CreateTenantScope(s.Tenant);

@@ -17,6 +17,8 @@ Los valores de un acuerdo nuevo se **copian** del cliente al crearlo. Cambiar el
 
 Los **pagadores** son de cada acuerdo: quién paga sus facturas y en qué porcentaje. Cada pagador es una persona con CPF o CNPJ (o extranjera), aparece una vez y tiene una **dirección de facturación**, que debe ser suya: **la factura y la NFS-e van a esa dirección**. Sin dirección elegida, vale la dirección principal.
 
+Si la persona del pagador no tiene ninguna dirección, el pagador queda sin **dirección de facturación**. El acuerdo sigue **Listo para facturar** y las prefacturas por hora se generan, pero la pantalla muestra "Revisa antes de facturar": agrega una dirección a la persona y elígela en el pagador antes de emitir la factura, que se envía a esa dirección.
+
 Los porcentajes tienen hasta dos decimales y deben sumar **exactamente 100 %**; el sistema lo verifica al guardar. Por ejemplo, 60 % y 40 % se aceptan; 60 % y 30 %, no. Cada pagador puede tener el **número de orden de compra** del cliente, impreso en sus facturas.
 
 Cuando se unifican dos personas, los pagadores pasan al registro conservado; si ambas pagaban el mismo acuerdo, los porcentajes se suman.

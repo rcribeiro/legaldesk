@@ -17,6 +17,8 @@ Os valores de uma regra nova são **copiados** do cliente na criação. Mudar o 
 
 Os **pagadores** são de cada regra: quem paga as faturas dela e em que percentual. Cada pagador é uma pessoa com CPF ou CNPJ (ou estrangeira), aparece uma vez e tem um **endereço de cobrança**, que deve ser um endereço dela: **a fatura e a NFS-e vão para esse endereço**. Sem endereço escolhido, vale o endereço principal.
 
+Se a pessoa do pagador não tem nenhum endereço, o pagador fica sem **endereço de cobrança**. A regra continua **Pronta para faturar** e as pré-faturas por hora são geradas, mas a tela mostra o aviso "Atenção antes de faturar": cadastre um endereço na pessoa e escolha-o no pagador antes de emitir a fatura, que é enviada para esse endereço.
+
 Os percentuais têm até duas casas decimais e devem somar **exatamente 100%**; o sistema confere ao salvar. Por exemplo, 60% e 40% são aceitos; 60% e 30%, não. Cada pagador pode ter o **número do pedido (PO)** do cliente, impresso nas faturas dele.
 
 Quando duas pessoas são unificadas, os pagadores passam para o cadastro mantido; se as duas pagavam a mesma regra, os percentuais são somados.
