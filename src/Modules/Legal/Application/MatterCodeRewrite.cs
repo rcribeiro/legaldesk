@@ -14,7 +14,7 @@ namespace LegalDesk.Modules.Legal.Application;
 /// <see cref="MatterCodeFormat"/>) and saves them, which also rewrites their code search terms. ~1 s per batch at the design
 /// limit, so 3 million Matters take about 10 minutes.
 /// </summary>
-internal sealed class MatterCodeRewrite(LegalDbContext db, ITenantSettings settings, IDataIssues dataIssues) : IMatterCodeRewrite
+internal sealed class MatterCodeRewrite(LegalDbContext db, ITenantSettings settings, IDataIssues dataIssues, MatterRouteNotifier routes) : IMatterCodeRewrite
 {
     internal const int BatchSize = 5_000;
 
@@ -72,6 +72,7 @@ internal sealed class MatterCodeRewrite(LegalDbContext db, ITenantSettings setti
         }
 
         db.ChangeTracker.Clear();
+        await routes.NotifyAsync(batch.Select(m => m.Id).ToList(), ct); // the Matter review route carries the code (ADR-0053)
     }
 
     private async Task RetrySetApartAsync(MatterCodeFormat format, CancellationToken ct)

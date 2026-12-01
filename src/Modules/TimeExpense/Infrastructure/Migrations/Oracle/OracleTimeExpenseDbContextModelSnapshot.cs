@@ -418,6 +418,46 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                     b.ToTable("FAVORITE_MATTER", (string)null);
                 });
 
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.MatterReviewRoute", b =>
+                {
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("PROFESSIONAL_ID");
+
+                    b.Property<Guid>("MatterId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("MATTER_ID");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(20)
+                        .HasColumnType("NVARCHAR2(20)")
+                        .HasColumnName("ROLE");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("RAW(16)")
+                        .HasColumnName("CLIENT_ID");
+
+                    b.Property<string>("MatterCode")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("NVARCHAR2(120)")
+                        .HasColumnName("MATTER_CODE");
+
+                    b.HasKey("ProfessionalId", "MatterId", "Role")
+                        .HasName("PK_MATTER_REVIEW_ROUTE");
+
+                    b.HasIndex("MatterId")
+                        .HasDatabaseName("IX_MATTER_REVIEW_ROUTE_MATTER_ID");
+
+                    b.HasIndex("ProfessionalId", "MatterCode", "MatterId")
+                        .HasDatabaseName("IX_MATTER_REVIEW_ROUTE_PROFESSIONAL_ID_MATTER_CODE_MATTER_ID");
+
+                    b.ToTable("MATTER_REVIEW_ROUTE", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MATTER_REVIEW_ROUTE_ROLE", "ROLE IN ('Responsible', 'Reviewer', 'Other')");
+                        });
+                });
+
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1340,6 +1380,16 @@ namespace LegalDesk.Modules.TimeExpense.Infrastructure.Migrations.Oracle
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_FAVORITE_MATTER_PROFESSIONAL_PROFESSIONAL_ID");
+                });
+
+            modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.MatterReviewRoute", b =>
+                {
+                    b.HasOne("LegalDesk.Modules.TimeExpense.Domain.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MATTER_REVIEW_ROUTE_PROFESSIONAL_PROFESSIONAL_ID");
                 });
 
             modelBuilder.Entity("LegalDesk.Modules.TimeExpense.Domain.Professional", b =>

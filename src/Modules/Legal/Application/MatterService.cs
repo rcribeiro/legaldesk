@@ -18,7 +18,7 @@ namespace LegalDesk.Modules.Legal.Application;
 internal sealed partial class MatterService(
     LegalDbContext db, IRecordValidator records, LegalClock clock, IDataIssues dataIssues, IEnumerable<IMatterBillingSetup> billing,
     Microsoft.Extensions.Logging.ILogger<MatterService> logger, RecordReferences references, IProfessionalDirectory professionals,
-    MatterNumbering numbering, ITenantSettings settings, IBillingCoverage coverage)
+    MatterNumbering numbering, ITenantSettings settings, IBillingCoverage coverage, MatterRouteNotifier routes)
 {
     /// <summary>The fields the Matters list may be sorted and filtered by (docs/ux/list-parity.md).</summary>
     public static readonly ListFields<Matter> Fields = new ListFields<Matter>()
@@ -406,6 +406,8 @@ internal sealed partial class MatterService(
             await transaction.CommitAsync(ct);
         }
 
+        await routes.NotifyAsync([matter.Id], ct); // the Matter review route (ADR-0053 §3)
+
         // Its own Billing Arrangement: the Client's Person pays 100%, at its main address (ADR-0045 §2).
         var created = new NewMatter(matter.Id, matter.Number, matter.Title, matter.OpenedOn, client.Id, client.PersonId,
             client.Person.Addresses.FirstOrDefault(a => a.Main)?.Id);
@@ -470,6 +472,7 @@ internal sealed partial class MatterService(
             return Outcome<Matter>.Invalid(problems);
         }
 
+        var routeBefore = RouteKey(matter);
         matter.Update(data, actor.Login, clock.Now);
         try
         {
@@ -478,6 +481,11 @@ internal sealed partial class MatterService(
         catch (DbUpdateConcurrencyException)
         {
             return Outcome<Matter>.Conflict();
+        }
+
+        if (RouteKey(matter) != routeBefore)
+        {
+            await routes.NotifyAsync([matter.Id], ct); // the Matter review route (ADR-0053 §3)
         }
         await LegalDataIssues.ResolveAfterMatterSaveAsync(dataIssues, matter.Id, actor.Login, ct);
         return Outcome<Matter>.Ok(matter);
@@ -681,6 +689,10 @@ internal sealed partial class MatterService(
         problems.AddRange(configured.Select(p => new FieldProblem(p.Path, p.Code, p.Message)));
         return problems;
     }
+
+    /// <summary>What the Matter review route reads from a Matter, as one comparable text.</summary>
+    private static string RouteKey(Matter m) =>
+        $"{m.ResponsiblePartnerId}|{m.ReviewerProfessionalId}|{string.Join(",", m.OtherReviewers.Select(r => r.ProfessionalId).Order())}|{m.Code}|{m.ClientId}";
 
     [Microsoft.Extensions.Logging.LoggerMessage(Level = Microsoft.Extensions.Logging.LogLevel.Error, Message = "The Billing Arrangement of new Matter {MatterId} was not created; it will be repaired")]
     private static partial void LogBillingSetupFailed(Microsoft.Extensions.Logging.ILogger logger, Guid matterId, Exception exception);
