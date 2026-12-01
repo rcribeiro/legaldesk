@@ -99,9 +99,9 @@ test("a Tenant Admin sets a client-wide rate exception and ends it", async ({ pa
   await page.getByLabel("Aplica-se a").selectOption("Client");
   await page.getByRole("combobox", { name: "Cliente" }).fill(clientName);
   await page.getByRole("option", { name: new RegExp(clientName) }).click();
-  await page.getByLabel("Categoria", { exact: true }).selectOption({ label: `${category} – Categoria ${category}` });
-  await page.getByLabel("Percentual").fill("-10");
-  await page.getByLabel("Início").fill("2026-11");
+  await page.locator("#rule-target").selectOption({ label: `${category} – Categoria ${category}` });
+  await page.locator("#rule-value").fill("-10");
+  await page.locator("#rule-start").fill("2026-11");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Exceção salva.")).toBeVisible();
 
