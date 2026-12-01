@@ -43,6 +43,20 @@
           "optional": true
         },
         {
+          "target": "[data-tour='view-switch']",
+          "title": {
+            "pt-BR": "Lista ou grade",
+            "en": "List or grid",
+            "es": "Lista o cuadrícula"
+          },
+          "body": {
+            "pt-BR": "A grade mostra a semana por caso e dia: digite o tempo numa célula e tecle Enter.",
+            "en": "The grid shows the week by matter and day: type a time in a cell and press Enter.",
+            "es": "La cuadrícula muestra la semana por asunto y día: escribe un tiempo en una celda y pulsa Enter."
+          },
+          "optional": true
+        },
+        {
           "target": "[data-tour='copy-last-week']",
           "title": {
             "pt-BR": "Copiar semana anterior",

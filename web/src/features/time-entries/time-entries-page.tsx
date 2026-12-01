@@ -60,6 +60,8 @@ import { TimeEntriesTable } from "./time-entries-table";
 import { TimeEntryForm } from "./time-entry-form";
 import { ProfessionalPicker } from "./professional-picker";
 import { WeekNavigator } from "./week-navigator";
+import { WeekGrid } from "./week-grid";
+import { weekGridMessages } from "./week-grid-messages";
 
 const DEFAULT_SETTINGS: TimeEntrySettings = { incrementMinutes: 10, display: "HM", maxMinutesPerDay: 1440 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -280,7 +282,20 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       }).filter(([, v]) => v),
     ).toString() + listParams;
   const range = allDates ? { from: "", to: "" } : day ? { from: day, to: day } : { from, to };
-  const list = useApi<TimeEntryPage>(ready ? `/api/time-entries?${query(range, pageSize, page)}` : null);
+  const gridRequested = params.get("view") === "week-grid" && !teamView && !ranged && !allDates && !!professionalId;
+  // The list isn't read while the Week Grid shows (it reads its own week).
+  const list = useApi<TimeEntryPage>(
+    ready && !gridRequested ? `/api/time-entries?${query(range, pageSize, page)}` : null,
+  );
+  // The Week Grid (docs/specs/timesheet-productivity.md §3.6): one Professional's week at a time, at most 200 entries.
+  const { m: gm } = useI18n(weekGridMessages);
+  const gridProfessional = !teamView && !ranged && !allDates && professionalId ? professionalId : "";
+  const gridView = params.get("view") === "week-grid" && !!gridProfessional;
+  const grid = useApi<TimeEntryPage>(
+    gridView && ready
+      ? `/api/time-entries?professionalId=${gridProfessional}&from=${from}&to=${addDays(from, 6)}&pageSize=200&r=${refresh}`
+      : null,
+  );
   // What the User may do with the team's rows on screen (Work Groups, ADR-0043); the server checks each entry's day again.
   const shownOthers =
     hasTeam && !recordsForOthers && list.status === "ok"
@@ -574,6 +589,32 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
         </div>
       )}
 
+      {gridProfessional && (
+        <div
+          className="flex gap-1 self-start rounded-md border p-0.5"
+          role="group"
+          aria-label={gm.title}
+          data-tour="view-switch"
+        >
+          <Button
+            size="sm"
+            variant={gridView ? "ghost" : "secondary"}
+            aria-pressed={!gridView}
+            onClick={() => go({ view: "" })}
+          >
+            <Icon name="list" size="sm" /> {gm.list}
+          </Button>
+          <Button
+            size="sm"
+            variant={gridView ? "secondary" : "ghost"}
+            aria-pressed={gridView}
+            onClick={() => go({ view: "week-grid", day: "" })}
+          >
+            <Icon name="grid_on" size="sm" /> {gm.grid}
+          </Button>
+        </div>
+      )}
+
       <FilterBar
         filters={filters}
         values={{ professionalId: teamView ? "team" : professionalId, withIssues, matterId }}
@@ -606,58 +647,76 @@ export function TimeEntriesPage({ quickAdd = false }: { quickAdd?: boolean }) {
       )}
       {confirmDialog}
 
-      {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
-      <ResultCount count={list.status === "ok" ? list.data.total : null} />
-      {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
-        <EmptyState icon="search_off" title={lm.noResults} />
-      ) : list.status === "ok" && list.data.items.length === 0 ? (
-        <EmptyState
-          icon="schedule"
-          title={day ? m.emptyDay : m.emptyWeek}
-          body={m.emptyBody}
-          action={
-            !addOpen && (
-              <Button onClick={() => setAddOpen(true)}>
-                <Icon name="more_time" /> {m.recordTime}
-              </Button>
-            )
-          }
+      {gridView && gridProfessional && (
+        <WeekGrid
+          professionalId={gridProfessional}
+          from={from}
+          today={today}
+          entries={grid.status === "ok" ? grid.data.items : []}
+          status={grid.status}
+          truncated={grid.status === "ok" && grid.data.total > grid.data.items.length}
+          onOpenDay={(d, matter) => go({ view: "", day: d, matterId: matter, page: "1" })}
+          incrementMinutes={settings.incrementMinutes}
+          isClosed={(d) => isClosed(gridProfessional, d)}
+          onChanged={() => setRefresh((x) => x + 1)}
         />
-      ) : (
+      )}
+      {!gridView && (
         <>
-          <TimeEntriesTable
-            entries={list.status === "ok" ? list.data.items : null}
-            showProfessional={(seesAll && !professionalId) || teamView}
-            showBillableTime={showBillable}
-            sortsByBilling={viewsBilling}
-            isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
-            reclassification={!!cutoff?.reclassification}
-            sort={sort}
-            onSort={setSort}
-            isDefaultSort={isDefaultSort}
-            onEdit={(entry) => {
-              setBanner(null);
-              // One form at a time, at once: the search-params update renders in a transition, so without this the quick
-              // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
-              setAddOpen(false);
-              go({ entry: entry.id });
-              // The page scrolls inside the shell's <main>, not the window.
-              document.getElementById("main")?.scrollTo({ top: 0 });
-            }}
-            onDuplicate={(entry) => void duplicate(entry)}
-            onCopy={(entry) => {
-              setBanner(null);
-              setCopying(entry);
-            }}
-            onDelete={(entry) => void remove(entry)}
-            mayChange={mayChange}
-            mayDelete={(entry) => may(entry, "Delete")}
-            mayRecord={(entry) => may(entry, "Record")}
-            // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
-            mayChangeBilledAs={() => false}
-          />
-          {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
-            <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+          {list.status === "error" && <ListError message={list.message} onClear={clearAll} />}
+          <ResultCount count={list.status === "ok" ? list.data.total : null} />
+          {list.status === "ok" && list.data.items.length === 0 && conditions.length > 0 ? (
+            <EmptyState icon="search_off" title={lm.noResults} />
+          ) : list.status === "ok" && list.data.items.length === 0 ? (
+            <EmptyState
+              icon="schedule"
+              title={day ? m.emptyDay : m.emptyWeek}
+              body={m.emptyBody}
+              action={
+                !addOpen && (
+                  <Button onClick={() => setAddOpen(true)}>
+                    <Icon name="more_time" /> {m.recordTime}
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <>
+              <TimeEntriesTable
+                entries={list.status === "ok" ? list.data.items : null}
+                showProfessional={(seesAll && !professionalId) || teamView}
+                showBillableTime={showBillable}
+                sortsByBilling={viewsBilling}
+                isClosed={(x) => isClosed(x.professional.id, x.workedOn)}
+                reclassification={!!cutoff?.reclassification}
+                sort={sort}
+                onSort={setSort}
+                isDefaultSort={isDefaultSort}
+                onEdit={(entry) => {
+                  setBanner(null);
+                  // One form at a time, at once: the search-params update renders in a transition, so without this the quick
+                  // add (with its own "Tempo") stayed on screen for a moment and typing could land in it instead.
+                  setAddOpen(false);
+                  go({ entry: entry.id });
+                  // The page scrolls inside the shell's <main>, not the window.
+                  document.getElementById("main")?.scrollTo({ top: 0 });
+                }}
+                onDuplicate={(entry) => void duplicate(entry)}
+                onCopy={(entry) => {
+                  setBanner(null);
+                  setCopying(entry);
+                }}
+                onDelete={(entry) => void remove(entry)}
+                mayChange={mayChange}
+                mayDelete={(entry) => may(entry, "Delete")}
+                mayRecord={(entry) => may(entry, "Record")}
+                // Billed-as and billable change on Revisão por caso now (ADR-0053 §7), never from the Timesheet.
+                mayChangeBilledAs={() => false}
+              />
+              {list.status === "ok" && (list.data.total > pageSize || page > 1) && (
+                <Pagination page={page} pageSize={pageSize} total={list.data.total} onChange={go} />
+              )}
+            </>
           )}
         </>
       )}

@@ -140,6 +140,16 @@ Home follows the same rule: your time indicators count the time the Timesheet sh
 
 The Timesheet shows one week at a time, Monday to Sunday. Use **Previous week**, **This week** and **Next week**. Each day shows the time recorded (today is highlighted); click a day to see only its entries, and click it again to go back to the whole week. The **week total**, also in decimal hours (for example, 1:30 = 1.50 hrs, always two decimals, rounded from the total in minutes), and, for users who may see it, the **billable** total appear above the list.
 
+## The week grid
+
+**Grid** (beside **List**, when you see one timekeeper's week) shows the week as a table: a row per matter (your **favorite matters** first, with a star, then the matters with time this week, then those you add with **Add matter**) and a column per day, with the day's total at the top. Each cell is the time recorded on that matter and day.
+
+- Type a time in an empty cell (1:30, 1,5, 90m) and press **Enter**: below the grid, choose the **activity type** and write the **narrative**, then save. The time is rounded up to the firm's billing increment, as for any entry.
+- In a cell with one entry, typing a new time changes that entry's time. On a cell with several entries, **Enter** lists them, with a link to edit them in the list.
+- When the matter is e-billed, the new entry also asks for its **e-billing codes**. The activity type starts as the last one you used.
+- **Arrows** move between cells, **Ctrl+D** copies a cell's entries to the next day, **Esc** undoes what you typed.
+- A cell can't be typed into when its day is in the future or closed, the matter has time entries blocked, the entry is locked, or the day has several entries on that matter (edit those in the list); the reason shows under the grid when the cell has the focus. While the week loads, or when it has more entries than the grid can show, nothing can be typed.
+
 ## Worked time and billable time
 
 Every entry has two times:
